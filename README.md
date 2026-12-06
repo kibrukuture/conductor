@@ -8,6 +8,23 @@ workspaces, not one chat.
 Primary runtime: OpenCode V2 over its HTTP API. Secondary runtime: T3 Code over
 its MCP endpoint (feature-flagged). The core does not depend on either.
 
+## Reconnect after a T3 Code update (copy this)
+
+If T3 Code updates and the Conductor tools disappear, **nothing is lost**. The engine, its databases and its plans live outside T3, in this workspace. Paste this to the agent:
+
+> Find Conductor in this workspace (`bin/conductor.ts`) and reconnect it to T3 Code:
+> 1. Prove the engine works: `conductor status` (or `bun run bin/conductor.ts status`). It must print the workspace root and `killed: false`.
+> 2. Register its MCP server with `t3_mcp_server_update`:
+>    - name: `conductor`
+>    - command: `bun`
+>    - args: `["run", "<workspace>/bin/conductor.ts", "mcp"]`
+>    - env: `CONDUCTOR_DATABASE=<workspace>/.conductor/conductor.db`, `CONDUCTOR_WORKSPACE=<workspace>`
+> 3. Verify: call `conductor_status`. It must return the workspace root and `killed: false`.
+>
+> `<workspace>` is the directory containing this README. Do not touch the database or the plans.
+
+If the tools do not appear right away, start a new T3 session: MCP tools load at session start.
+
 ## Status
 
 Milestones M0 through M9 are implemented in this repository: schema and state
