@@ -30,7 +30,7 @@ function insertEvent(db: ReturnType<typeof openDatabase>, id: string, status: st
 
 describe("retention", () => {
   test("old processed events are pruned and pending ones stay", () => {
-    const { db, clock, conductor } = setup({ eventsDays: 1, auditDays: 1 });
+    const { db, clock, conductor } = setup({ eventsDays: 1, auditDays: 1, outboxDays: 0 });
     const now = clock.now();
     insertEvent(db, "old-processed", "processed", now - 2 * DAY);
     insertEvent(db, "old-pending", "pending", now - 2 * DAY);
@@ -52,15 +52,15 @@ describe("retention", () => {
   });
 
   test("zero keeps everything", () => {
-    const { db, clock, conductor } = setup({ eventsDays: 0, auditDays: 0 });
+    const { db, clock, conductor } = setup({ eventsDays: 0, auditDays: 0, outboxDays: 0 });
     const now = clock.now();
     insertEvent(db, "old", "processed", now - 365 * DAY);
-    expect(conductor.pruneHistory(now)).toEqual({ events: 0, audit: 0 });
+    expect(conductor.pruneHistory(now)).toEqual({ events: 0, audit: 0, outbox: 0 });
     expect((db.query("SELECT COUNT(*) AS n FROM events").get() as { n: number }).n).toBe(1);
   });
 
   test("the prune runs at most once an hour", () => {
-    const { db, clock, conductor } = setup({ eventsDays: 1, auditDays: 0 });
+    const { db, clock, conductor } = setup({ eventsDays: 1, auditDays: 0, outboxDays: 0 });
     const now = clock.now();
     insertEvent(db, "e1", "processed", now - 2 * DAY);
     expect(conductor.pruneHistory(now).events).toBe(1);
@@ -70,7 +70,7 @@ describe("retention", () => {
   });
 
   test("a tick prunes when configured", () => {
-    const { db, clock, conductor } = setup({ eventsDays: 1, auditDays: 0 });
+    const { db, clock, conductor } = setup({ eventsDays: 1, auditDays: 0, outboxDays: 0 });
     insertEvent(db, "old", "processed", clock.now() - 2 * DAY);
     conductor.tick();
     expect((db.query("SELECT COUNT(*) AS n FROM events WHERE id = 'old'").get() as { n: number }).n).toBe(0);

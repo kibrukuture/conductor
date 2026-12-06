@@ -2774,12 +2774,13 @@ export class Conductor {
    * Deletes only what is safely old: processed events and audit rows past their
    * windows. Pending events are never touched. Throttled to once an hour.
    */
-  pruneHistory(now = this.now): { events: number; audit: number } {
-    if (now - this.lastPruneAt < 60 * 60_000) return { events: 0, audit: 0 };
+  pruneHistory(now = this.now): { events: number; audit: number; outbox: number } {
+    if (now - this.lastPruneAt < 60 * 60_000) return { events: 0, audit: 0, outbox: 0 };
     this.lastPruneAt = now;
-    const { eventsDays, auditDays } = this.config.retention;
+    const { eventsDays, auditDays, outboxDays } = this.config.retention;
     let events = 0;
     let auditRows = 0;
+    let outbox = 0;
     if (eventsDays > 0) {
       const cutoff = now - eventsDays * 86_400_000;
       events = this.db.query("DELETE FROM events WHERE status = 'processed' AND received_at < ?").run(cutoff).changes;
@@ -2794,13 +2795,19 @@ export class Conductor {
       const cutoff = now - auditDays * 86_400_000;
       auditRows = this.db.query("DELETE FROM audit_log WHERE at < ?").run(cutoff).changes;
     }
-    if (events + auditRows > 0) {
+    if (outboxDays > 0) {
+      const cutoff = now - outboxDays * 86_400_000;
+      // Only dead letters: pending and processing work is never dropped.
+      outbox = this.db.query("DELETE FROM outbox WHERE status = 'failed' AND updated_at < ?").run(cutoff).changes;
+    }
+    if (events + auditRows + outbox > 0) {
       audit(this.db, now, "system", "retention.pruned", "workspace", this.workspaceRoot, undefined, {
         events,
         audit: auditRows,
+        outbox,
       });
     }
-    return { events, audit: auditRows };
+    return { events, audit: auditRows, outbox };
   }
 
   /** Read-only views for the agent: recent runs, recent events, current metrics. */
