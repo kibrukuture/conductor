@@ -62,6 +62,8 @@ const FACT_PATTERNS: RegExp[] = [
 
 /** Exact, non-paraphrased facts. Order is stable and duplicates are removed. */
 export function extractFacts(texts: string[], limit = 100): string[] {
+  // A limit of zero means no facts at all, not "one".
+  if (limit <= 0) return [];
   const facts: string[] = [];
   const seen = new Set<string>();
   const push = (fact: string): boolean => {
