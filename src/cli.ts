@@ -19,6 +19,7 @@ import {
   listSessions,
   listTasks,
   type PlanStatus,
+  upsertSession,
 } from "./domain";
 import { parseEvalCases, runClassifierEval, runProposalEval, scoreResults } from "./eval";
 import { startHttpServer } from "./http";
@@ -321,6 +322,33 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
       const request = parsed.positional.slice(1).join(" ");
       print(conductor.classifyRequest(request), ctx.out);
       return 0;
+    }
+    case "session": {
+      if (sub === "list") {
+        print(listSessions(conductor.db), ctx.out);
+        return 0;
+      }
+      if (sub === "create") {
+        const runtimeId = String(parsed.flags.runtime ?? conductor.runtime.id);
+        const runtimeSessionId = String(parsed.flags["runtime-session"] ?? parsed.positional[2] ?? "");
+        if (!runtimeSessionId) throw new ConductorError("invalid_input", "pass --runtime-session <id>");
+        const workspace = ctx.db
+          .query("SELECT id FROM workspaces WHERE root_path = ?")
+          .get(conductor.workspaceRoot) as {
+          id: string;
+        } | null;
+        if (!workspace) throw new ConductorError("not_found", "workspace is not registered");
+        const session = upsertSession(ctx.db, {
+          workspaceId: workspace.id,
+          runtime: runtimeId,
+          runtimeSessionId,
+          now: conductor.clock.now(),
+        });
+        if (parsed.flags.attach) conductor.attachSession(session.id, "cli");
+        print(getSession(ctx.db, session.id), ctx.out);
+        return 0;
+      }
+      break;
     }
     case "attach":
       conductor.attachSession(findSessionId(conductor, String(sub)), "cli");
