@@ -128,8 +128,9 @@ describe("t3code adapter", () => {
     const sent = await adapter.sendPrompt("th_old", "next", { idempotencyKey: "k2" });
     expect(sent.runtimeRunId).toBe("run_2");
     expect(calls[1]!.name).toBe("t3_thread_read"); // baseline before sending
-    expect(calls[2]!.name).toBe("t3_thread_send");
-    expect(calls[2]!.args).toMatchObject({ threadId: "th_old", mode: "auto" });
+    expect(calls[2]!.name).toBe("t3_thread_read"); // marker check before sending
+    expect(calls[3]!.name).toBe("t3_thread_send");
+    expect(calls[3]!.args).toMatchObject({ threadId: "th_old", mode: "auto" });
   });
 
   test("interrupt and question replies use documented tools", async () => {
@@ -151,6 +152,7 @@ describe("t3code adapter", () => {
     const { client } = mockClient((name, args) => {
       if (name === "t3_thread_send") return { threadId: "th_1", runId: "run_new" };
       if (name === "t3_thread_read") {
+        if (args.view === "messages" && args.limit === 20) return { items: [] };
         if (args.view === "messages") {
           messageReads++;
           return messageReads < 3
@@ -180,6 +182,7 @@ describe("t3code adapter", () => {
     const { client } = mockClient((name, args) => {
       if (name === "t3_thread_send") return { threadId: "th_1", runId: "run_new" };
       if (name === "t3_thread_read") {
+        if (args.view === "messages" && args.limit === 20) return { items: [] };
         if (args.view === "messages") {
           messageReads++;
           if (messageReads === 1) {

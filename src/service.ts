@@ -1799,13 +1799,21 @@ export class Conductor {
       return false;
     }
     chargeBudget(this.db, budget.id, { attempts: 1 }, now);
-    appendAttempt(this.db, { runId: run.id, number: run.attempt, promptHash: hashString(composed.text), now });
+    // The marker is outside the composed budget and identifies this run, so a
+    // retried send can be recognized in the thread instead of duplicated.
+    const promptText = `${composed.text}\n\n<!-- conductor:run:${run.id} -->`;
+    appendAttempt(this.db, { runId: run.id, number: run.attempt, promptHash: hashString(promptText), now });
     try {
-      const handle = await adapter.sendPrompt(target.runtime_session_id, composed.text, {
+      const handle = await adapter.sendPrompt(target.runtime_session_id, promptText, {
         idempotencyKey: run.id,
         metadata: { runId: run.id, planId: plan.id, stepId: step.id, title: `${step.key}: ${step.title}` },
       });
       markRunRunning(this.db, run.id, now);
+      if (handle.deduplicated) {
+        audit(this.db, now, "system", "session.prompt_deduplicated", "run", run.id, undefined, {
+          runtimeRunId: handle.runtimeRunId,
+        });
+      }
       this.db.query("UPDATE steps SET verifier_feedback = NULL WHERE id = ?").run(step.id);
       if (contextPressure) {
         this.db.query("UPDATE sessions SET force_handoff_at = NULL, updated_at = ? WHERE id = ?").run(now, target.id);

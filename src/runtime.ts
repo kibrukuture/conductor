@@ -19,6 +19,8 @@ export interface RunHandle {
   sessionId: string;
   idempotencyKey: string;
   startedAt: number;
+  /** The prompt was already in the thread, so nothing was sent again. */
+  deduplicated?: boolean;
 }
 
 export interface PromptOptions {
@@ -549,6 +551,28 @@ export class T3CodeAdapter implements RuntimeAdapter {
           { busy: true },
           true,
         );
+      }
+      // A retried run must not send its prompt twice. The marker at the end of
+      // the prompt is the proof that this exact run was already delivered.
+      const marker = `<!-- conductor:run:${options.idempotencyKey} -->`;
+      const history = (await this.client.callTool("t3_thread_read", {
+        threadId: sessionId,
+        view: "messages",
+        limit: 20,
+        runLimit: 1,
+        maxCharsPerItem: 20_000,
+      })) as { items?: { type?: string; text?: string; runId?: string }[] };
+      const delivered = (history?.items ?? []).find(
+        (item) => item.type === "user_message" && typeof item.text === "string" && item.text.includes(marker),
+      );
+      if (delivered) {
+        return {
+          runtimeRunId: delivered.runId ?? options.idempotencyKey,
+          sessionId,
+          idempotencyKey: options.idempotencyKey,
+          startedAt: this.now(),
+          deduplicated: true,
+        };
       }
     }
     const result = existing
