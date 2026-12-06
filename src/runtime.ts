@@ -75,6 +75,8 @@ export interface RuntimeAdapter {
   contextUsage?(sessionId: string): Promise<{ tokens: number; limit?: number } | null>;
   /** Optional: epoch ms of the session's last real activity, to detect hung turns. */
   activity?(sessionId: string): Promise<number | null>;
+  /** Optional: ask the runtime to compact its own conversation. */
+  compact?(sessionId: string): Promise<void>;
   /** Optional: resolve a manifest to the workspace this adapter will use. */
   dispatch?(
     manifest: WorkspaceManifest,
@@ -204,6 +206,12 @@ export class FakeRuntime implements RuntimeAdapter {
 
   async activity(id: string): Promise<number | null> {
     return this.lastActivity.get(id) ?? this.now();
+  }
+
+  readonly compacts: string[] = [];
+
+  async compact(id: string): Promise<void> {
+    this.compacts.push(id);
   }
 
   async contextUsage(id: string): Promise<{ tokens: number; limit?: number } | null> {
@@ -444,6 +452,11 @@ export class OpenCodeAdapter implements RuntimeAdapter {
       method: "POST",
       body: JSON.stringify({ model }),
     });
+  }
+
+  async compact(sessionId: string): Promise<void> {
+    // OpenCode has a documented compact route.
+    await this.call(`/api/session/${encodeURIComponent(sessionId)}/compact`, { method: "POST" });
   }
 
   async activity(sessionId: string): Promise<number | null> {
@@ -822,6 +835,11 @@ export class T3CodeAdapter implements RuntimeAdapter {
       throw new ConductorError("policy_denied", `manifest root ${root} is outside the thread workspace ${base}`);
     }
     return { rootPath: base, sessionId };
+  }
+
+  async compact(sessionId: string): Promise<void> {
+    // T3 owns the provider-specific /compact command.
+    await this.client.callTool("t3_thread_send", { threadId: sessionId, message: "/compact", mode: "queue" });
   }
 
   async switchModel(sessionId: string, spec: ModelTarget): Promise<void> {

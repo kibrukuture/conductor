@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statfsSync, writeFileSync 
 import { join, resolve } from "node:path";
 import { lintAcceptance } from "./acceptance";
 import { type Classification, classify } from "./classifier";
+import { projectSession } from "./compaction";
 import { type ConductorConfig, DEFAULT_CONFIG } from "./config";
 import { type Clock, ConductorError, hashString, isNetworkError, parseJson, systemClock, toJson, ulid } from "./core";
 import type { Database } from "./db";
@@ -68,6 +69,7 @@ import {
   pausePlan,
   type RunRow,
   recall,
+  recordArtifact,
   recordBudgetLedger,
   recordClassification,
   recoverOutbox,
@@ -2183,9 +2185,9 @@ export class Conductor {
       )
       .all() as SessionRow[];
     const ratio = this.config.continuation.contextPressureRatio;
+    const now = this.now;
     let flagged = 0;
     for (const session of sessions) {
-      if (session.force_handoff_at !== null) continue;
       let usage: { tokens: number; limit?: number } | null;
       try {
         usage = await this.runtime.contextUsage(session.runtime_session_id);
@@ -2193,8 +2195,12 @@ export class Conductor {
         continue;
       }
       if (!usage?.limit || usage.limit <= 0) continue;
-      if (usage.tokens / usage.limit < ratio) continue;
-      const now = this.now;
+      const measured = usage.tokens / usage.limit;
+      if (this.config.compaction.enabled && measured >= this.config.compaction.pressureRatio) {
+        if (await this.compactSession(session, now)) flagged++;
+      }
+      if (session.force_handoff_at !== null) continue;
+      if (measured < ratio) continue;
       this.db.query("UPDATE sessions SET force_handoff_at = ?, updated_at = ? WHERE id = ?").run(now, now, session.id);
       audit(this.db, now, "system", "session.context_pressure", "session", session.id, undefined, {
         tokens: usage.tokens,
@@ -2248,6 +2254,51 @@ export class Conductor {
       sourceId: task.source_id,
       idempotencyKey: `writeback:${plan.id}`,
     });
+  }
+
+  /**
+   * The safe-boundary compaction: never while a run is in flight, always
+   * recoverable (the tape is untouched), always audited and verified by a canary
+   * on the next prompt.
+   */
+  async compactSession(session: SessionRow, now = this.now): Promise<boolean> {
+    if (getActiveRunForSession(this.db, session.id)) return false;
+    const projection = projectSession(this.db, session.id, {
+      keepRecentItems: this.config.compaction.keepRecentItems,
+      toolResultMaxChars: this.config.compaction.toolResultMaxChars,
+      proseTokens: this.config.compaction.proseTokens,
+      maxSummaryPasses: this.config.compaction.maxSummaryPasses,
+    });
+    // Nothing gained is a no-op, not a fake compaction.
+    if (projection.toolResultsCleared === 0 && projection.tokensAfter >= projection.tokensBefore) return false;
+    const dir = join(this.workspaceRoot, ".conductor", "artifacts");
+    mkdirSync(dir, { recursive: true });
+    const path = join(dir, `${session.id}-${now}.json`);
+    const content = JSON.stringify({ sessionId: session.id, ...projection }, null, 2);
+    writeFileSync(path, content);
+    recordArtifact(this.db, {
+      kind: "compaction",
+      path,
+      bytes: content.length,
+      sha256: new Bun.CryptoHasher("sha256").update(content).digest("hex"),
+      now,
+    });
+    audit(this.db, now, "system", "session.compacted", "session", session.id, undefined, {
+      tokensBefore: projection.tokensBefore,
+      tokensAfter: projection.tokensAfter,
+      toolResultsCleared: projection.toolResultsCleared,
+      pass: projection.pass,
+    });
+    this.db.query("UPDATE sessions SET force_handoff_at = ?, updated_at = ? WHERE id = ?").run(now, now, session.id);
+    const adapter = this.runtimes[session.runtime] ?? this.runtime;
+    if (adapter.compact) {
+      try {
+        await adapter.compact(session.runtime_session_id);
+      } catch (error) {
+        this.logger.warn("runtime compaction failed", { error: String(error) });
+      }
+    }
+    return true;
   }
 
   async tick(): Promise<TickResult> {
