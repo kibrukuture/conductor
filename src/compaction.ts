@@ -1,0 +1,202 @@
+import type { Database } from "bun:sqlite";
+import { parseJson, redact } from "./core";
+import { estimateTokens } from "./prompt";
+
+export interface TapeItem {
+  id: string;
+  kind: "user" | "assistant" | "tool_call" | "tool_result" | "other";
+  text: string;
+  toolName?: string;
+  exitCode?: number | null;
+  artifactPath?: string;
+  createdAt?: number;
+}
+
+export interface CompactionPolicy {
+  keepRecentItems: number;
+  toolResultMaxChars: number;
+  proseTokens: number;
+  maxSummaryPasses: number;
+}
+
+export interface Projection {
+  items: TapeItem[];
+  dropped: TapeItem[];
+  retained: number;
+  toolResultsCleared: number;
+  tokensBefore: number;
+  tokensAfter: number;
+  pass: number;
+}
+
+export const FACTS_HEADER = "## Facts (verbatim)";
+
+/** Removes control characters and lone surrogates, then redacts secrets. */
+export function sanitizeText(text: string): string {
+  const redacted = String(redact(text));
+  return (
+    redacted
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: stripping control characters is the point
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, " ")
+      // Only lone surrogates: a valid pair is an emoji, not corruption.
+      .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "\uFFFD")
+  );
+}
+
+const FACT_PATTERNS: RegExp[] = [
+  /(?:[\w.@-]+\/)+[\w.@-]+\.(?:ts|tsx|js|jsx|json|md|vela|sh|sql|yml|yaml|toml|c|h|py|go|rs)\b/g,
+  /\b[0-9A-HJKMNP-TV-Z]{26}\b/g,
+  /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi,
+  /run:[\w:%.~-]+/g,
+  /\b(?:bun|npm|pnpm|yarn|git|docker|clang|sh|bash|node|sqlite3)\s+[^\n]{1,120}/g,
+  /\b(?:error|Error|ERROR|panic|failed|FAIL)[^\n]{0,120}/g,
+  /\bv?\d+\.\d+\.\d+\b/g,
+  /\b(?:decision|decided|chose|because)[^\n]{0,120}/gi,
+];
+
+/** Exact, non-paraphrased facts. Order is stable and duplicates are removed. */
+export function extractFacts(texts: string[], limit = 100): string[] {
+  const facts: string[] = [];
+  const seen = new Set<string>();
+  for (const text of texts) {
+    for (const pattern of FACT_PATTERNS) {
+      for (const match of text.matchAll(pattern)) {
+        const fact = match[0].trim();
+        if (fact.length < 3 || seen.has(fact)) continue;
+        seen.add(fact);
+        facts.push(fact);
+        if (facts.length >= limit) return facts;
+      }
+    }
+  }
+  return facts;
+}
+
+function head(text: string, max: number): string {
+  if (text.length <= max) return text;
+  return `${text.slice(0, Math.max(0, max - 14))}\u2026[truncated]`;
+}
+
+function clearedToolResult(item: TapeItem): string {
+  const status =
+    item.exitCode === undefined || item.exitCode === null ? "" : item.exitCode === 0 ? " ok" : ` exit ${item.exitCode}`;
+  const artifact = item.artifactPath ? ` artifact: ${item.artifactPath}` : "";
+  return `[${item.toolName ?? "tool"}${status}] output cleared (${item.text.length} chars)${artifact}`;
+}
+
+function isFactsItem(item: TapeItem): boolean {
+  return item.id === "facts" || item.text.startsWith(FACTS_HEADER);
+}
+
+/**
+ * Recoverable, mechanical projection. The input is never modified and the
+ * caller keeps the original: only what goes into the window changes.
+ */
+export function projectItems(items: TapeItem[], policy: CompactionPolicy, previousPass = 0): Projection {
+  const safe = items.map((item) => ({ ...item, text: sanitizeText(item.text) }));
+  const tokensBefore = safe.reduce((sum, item) => sum + estimateTokens(item.text), 0);
+  // pass counts projections this tape has been through, including this one.
+  const pass = previousPass + 1;
+
+  const facts = extractFacts(safe.flatMap((item) => (isFactsItem(item) ? [] : [item.text])));
+  const keepRecent = Math.max(0, policy.keepRecentItems);
+  // The anchor is the task itself (the first user item), not merely item zero:
+  // an early tool dump must still be clearable.
+  const anchorIndex = safe.findIndex((item) => item.kind === "user");
+  const anchor = anchorIndex >= 0 ? [safe[anchorIndex]!] : [];
+  const prefix = anchorIndex >= 0 ? safe.slice(0, anchorIndex) : [];
+  const rest = anchorIndex >= 0 ? safe.slice(anchorIndex + 1) : safe;
+  const recent = rest.slice(Math.max(0, rest.length - keepRecent));
+  const middle = [...prefix, ...rest.slice(0, Math.max(0, rest.length - keepRecent))];
+
+  let toolResultsCleared = 0;
+  const projected: TapeItem[] = middle.map((item) => {
+    if (item.kind === "tool_result" && item.text.length > policy.toolResultMaxChars) {
+      toolResultsCleared++;
+      return { ...item, text: clearedToolResult(item) };
+    }
+    // A tool call is never cleared, with or without a result.
+    return item;
+  });
+
+  // Prose budget, newest first: recent context matters more than old prose.
+  let budget = policy.proseTokens * 4;
+  for (let i = projected.length - 1; i >= 0; i--) {
+    const item = projected[i]!;
+    if (item.kind === "tool_call") continue; // structural: never cleared or cut
+    if (item.kind === "tool_result" && item.text.startsWith("[")) continue;
+    if (budget <= 0) {
+      projected[i] = { ...item, text: head(item.text, 120) };
+      continue;
+    }
+    if (item.text.length > budget) {
+      projected[i] = { ...item, text: head(item.text, Math.max(120, budget)) };
+      budget = 0;
+    } else {
+      budget -= item.text.length;
+    }
+  }
+
+  // Anti-drift: a projection of a projection eventually keeps only facts and
+  // the recent window, never prose summarized again and again.
+  const keptMiddle = pass > policy.maxSummaryPasses ? [] : projected;
+  const factsItem: TapeItem | null =
+    facts.length > 0
+      ? {
+          id: "facts",
+          kind: "other",
+          text: `${FACTS_HEADER}\n${facts.map((fact) => `- ${fact}`).join("\n")}`,
+          createdAt: Date.now(),
+        }
+      : null;
+  const output = [...anchor, ...(factsItem ? [factsItem] : []), ...keptMiddle, ...recent];
+  const keptIds = new Set(output.map((item) => item.id));
+  const tokensAfter = output.reduce((sum, item) => sum + estimateTokens(item.text), 0);
+  return {
+    items: output,
+    dropped: safe.filter((item) => !keptIds.has(item.id)),
+    retained: output.length,
+    toolResultsCleared,
+    tokensBefore,
+    tokensAfter,
+    pass,
+  };
+}
+
+/** Maps the stored event tape of one session into projection items. */
+export function readTape(db: Database, sessionId: string): TapeItem[] {
+  const rows = db
+    .query(
+      "SELECT id, type, payload_json, received_at FROM events WHERE source IN (SELECT runtime FROM sessions WHERE id = ?) ORDER BY received_at, rowid",
+    )
+    .all(sessionId) as { id: string; type: string; payload_json: string; received_at: number }[];
+  return rows.map((row) => {
+    const payload = parseJson<Record<string, unknown>>(row.payload_json, {});
+    const kind: TapeItem["kind"] =
+      row.type === "permission_requested" || row.type === "question_asked"
+        ? "tool_call"
+        : row.type === "turn_completed"
+          ? "assistant"
+          : "other";
+    const text =
+      typeof payload.summary === "string" ? payload.summary : `${row.type} ${JSON.stringify(payload).slice(0, 2000)}`;
+    return {
+      id: row.id,
+      kind,
+      text,
+      toolName: typeof payload.tool === "string" ? payload.tool : undefined,
+      exitCode: typeof payload.exitCode === "number" ? payload.exitCode : null,
+      artifactPath: typeof payload.artifactPath === "string" ? payload.artifactPath : undefined,
+      receivedAt: row.received_at,
+    } as TapeItem;
+  });
+}
+
+export function projectSession(
+  db: Database,
+  sessionId: string,
+  policy: CompactionPolicy,
+  previousPass = 0,
+): Projection {
+  return projectItems(readTape(db, sessionId), policy, previousPass);
+}

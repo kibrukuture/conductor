@@ -112,6 +112,16 @@ export interface ConductorConfig {
   retention: { eventsDays: number; auditDays: number; outboxDays: number };
   /** FULL fsyncs every commit, surviving power loss; NORMAL survives crashes only. */
   durability: { synchronous: "NORMAL" | "FULL" };
+  /** Context compaction: projection, canary and trigger. */
+  compaction: {
+    enabled: boolean;
+    pressureRatio: number;
+    keepRecentItems: number;
+    toolResultMaxChars: number;
+    proseTokens: number;
+    maxSummaryPasses: number;
+    canary: boolean;
+  };
   /** How much recalled memory may enter one prompt. */
   memory: { maxTokens: number; consolidateDays: number; maxPerWorkspace: number };
   /** Default timeout per acceptance command when the criterion names none. */
@@ -183,6 +193,15 @@ export const DEFAULT_CONFIG: ConductorConfig = {
   pool: { maxIdle: 2 },
   retention: { eventsDays: 0, auditDays: 0, outboxDays: 0 },
   durability: { synchronous: "NORMAL" },
+  compaction: {
+    enabled: false,
+    pressureRatio: 0.8,
+    keepRecentItems: 12,
+    toolResultMaxChars: 600,
+    proseTokens: 400,
+    maxSummaryPasses: 2,
+    canary: true,
+  },
   memory: { maxTokens: 300, consolidateDays: 0, maxPerWorkspace: 500 },
   acceptance: { defaultTimeoutMs: 10 * 60_000 },
   retry: { baseMs: 500, maxMs: 60_000, maxAttempts: 10, offlineMs: 5 * 60_000 },
