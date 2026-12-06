@@ -429,6 +429,68 @@ export function searchIndex(db: Database, query: string, options: { kind?: strin
   return rows.map((row) => ({ kind: row.kind, entityId: row.entity_id, snippet: row.snippet }));
 }
 
+// ------------------------------------------------------------------ memory
+
+export interface MemoryRow {
+  id: string;
+  workspace_id: string;
+  plan_id: string | null;
+  kind: string;
+  text: string;
+  tags_json: string;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface MemoryHit {
+  id: string;
+  kind: string;
+  text: string;
+  planId: string | null;
+  snippet: string;
+}
+
+export function remember(
+  db: Database,
+  input: { workspaceId: string; planId?: string | null; kind: string; text: string; tags?: string[]; now: number },
+): MemoryRow {
+  const id = ulid();
+  db.query(
+    `INSERT INTO memories (id, workspace_id, plan_id, kind, text, tags_json, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    id,
+    input.workspaceId,
+    input.planId ?? null,
+    input.kind,
+    input.text,
+    toJson(input.tags ?? []),
+    input.now,
+    input.now,
+  );
+  return db.query("SELECT * FROM memories WHERE id = ?").get(id) as MemoryRow;
+}
+
+export function recall(db: Database, query: string, options: { workspaceId: string; limit?: number }): MemoryHit[] {
+  const match = sanitizeFtsQuery(query);
+  if (!match) return [];
+  const rows = db
+    .query(
+      `SELECT m.id, m.kind, m.text, m.plan_id, snippet(memories_fts, 0, '[', ']', '...', 10) AS snippet
+       FROM memories_fts JOIN memories m ON m.rowid = memories_fts.rowid
+       WHERE memories_fts MATCH ? AND m.workspace_id = ?
+       ORDER BY bm25(memories_fts) LIMIT ?`,
+    )
+    .all(match, options.workspaceId, options.limit ?? 5) as {
+    id: string;
+    kind: string;
+    text: string;
+    plan_id: string | null;
+    snippet: string;
+  }[];
+  return rows.map((row) => ({ id: row.id, kind: row.kind, text: row.text, planId: row.plan_id, snippet: row.snippet }));
+}
+
 function transition(
   db: Database,
   table: "plans" | "steps" | "runs" | "approvals" | "tasks",

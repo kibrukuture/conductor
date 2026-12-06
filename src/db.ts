@@ -410,6 +410,34 @@ CREATE TRIGGER search_index_au AFTER UPDATE ON search_index BEGIN
 END;
 `,
   },
+  {
+    version: 13,
+    name: "memories",
+    sql: `
+CREATE TABLE memories (
+  id           TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  plan_id      TEXT REFERENCES plans(id) ON DELETE SET NULL,
+  kind         TEXT NOT NULL,
+  text         TEXT NOT NULL,
+  tags_json    TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(tags_json)),
+  created_at   INTEGER NOT NULL,
+  updated_at   INTEGER NOT NULL
+);
+CREATE INDEX ix_memories_workspace ON memories(workspace_id);
+CREATE VIRTUAL TABLE memories_fts USING fts5(text, content='memories', content_rowid='rowid');
+CREATE TRIGGER memories_ai AFTER INSERT ON memories BEGIN
+  INSERT INTO memories_fts(rowid, text) VALUES (new.rowid, new.text);
+END;
+CREATE TRIGGER memories_ad AFTER DELETE ON memories BEGIN
+  INSERT INTO memories_fts(memories_fts, rowid, text) VALUES ('delete', old.rowid, old.text);
+END;
+CREATE TRIGGER memories_au AFTER UPDATE ON memories BEGIN
+  INSERT INTO memories_fts(memories_fts, rowid, text) VALUES ('delete', old.rowid, old.text);
+  INSERT INTO memories_fts(rowid, text) VALUES (new.rowid, new.text);
+END;
+`,
+  },
 ];
 
 export function openDatabase(path = ":memory:", options: { migrations?: Migration[] } = {}): Database {

@@ -57,10 +57,40 @@ const obj = (properties: Record<string, unknown>, required: string[] = []): Reco
 const str = (description: string): Record<string, unknown> => ({ type: "string", description });
 const num = (description: string): Record<string, unknown> => ({ type: "number", description });
 
+function resolveWorkspaceId(conductor: Conductor, args: Record<string, unknown>): string {
+  if (args.workspaceId) return String(args.workspaceId);
+  if (args.sessionId) {
+    const session = getSession(conductor.db, String(args.sessionId));
+    if (session) return session.workspace_id;
+  }
+  const first = conductor.db.query("SELECT id FROM workspaces ORDER BY created_at LIMIT 1").get() as {
+    id: string;
+  } | null;
+  if (!first) throw new ConductorError("invalid_input", "no workspace exists");
+  return first.id;
+}
+
 async function callTool(conductor: Conductor, name: string, args: Record<string, unknown>): Promise<unknown> {
   switch (name) {
     case "conductor_status":
       return conductor.status();
+    case "conductor_memory_add": {
+      const workspaceId = resolveWorkspaceId(conductor, args);
+      return conductor.remember({
+        workspaceId,
+        planId: args.planId ? String(args.planId) : undefined,
+        kind: String(args.kind ?? "note"),
+        text: String(args.text),
+        tags: Array.isArray(args.tags) ? args.tags.map(String) : undefined,
+      });
+    }
+    case "conductor_memory_search": {
+      const workspaceId = resolveWorkspaceId(conductor, args);
+      return conductor.recall(String(args.query), {
+        workspaceId,
+        limit: args.limit ? Number(args.limit) : undefined,
+      });
+    }
     case "conductor_search":
       return conductor.search(String(args.query), {
         kind: args.kind ? String(args.kind) : undefined,
@@ -254,6 +284,36 @@ export const MCP_TOOLS: McpTool[] = [
     description: "Daemon health, queue depth, blocked steps and pending approvals.",
     inputSchema: obj({}),
     handler: (c) => callTool(c, "conductor_status", {}),
+  },
+  {
+    name: "conductor_memory_add",
+    description: "Remember a fact, decision or outcome so later plans can recall it.",
+    inputSchema: obj(
+      {
+        text: str("What to remember"),
+        kind: str("Category, for example decision, note or plan_outcome"),
+        workspaceId: str("Workspace id (or pass sessionId)"),
+        sessionId: str("Session id, used to resolve the workspace"),
+        planId: str("Optional related plan"),
+        tags: { type: "array", items: { type: "string" } },
+      },
+      ["text"],
+    ),
+    handler: (c, a) => callTool(c, "conductor_memory_add", a),
+  },
+  {
+    name: "conductor_memory_search",
+    description: "Recall memories in a workspace by full text, best match first.",
+    inputSchema: obj(
+      {
+        query: str("Words to search for"),
+        workspaceId: str("Workspace id (or pass sessionId)"),
+        sessionId: str("Session id, used to resolve the workspace"),
+        limit: { type: "number" },
+      },
+      ["query"],
+    ),
+    handler: (c, a) => callTool(c, "conductor_memory_search", a),
   },
   {
     name: "conductor_search",

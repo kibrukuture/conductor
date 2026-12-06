@@ -66,11 +66,13 @@ import {
   type PlanRow,
   pausePlan,
   type RunRow,
+  recall,
   recordBudgetLedger,
   recordClassification,
   recoverOutbox,
   refreshReadySteps,
   releaseLease,
+  remember,
   resumePlan,
   retryOutbox,
   type SearchHit,
@@ -2061,6 +2063,7 @@ export class Conductor {
   async tick(): Promise<TickResult> {
     const now = this.now;
     this.pruneHistory(now);
+    this.recordPlanOutcomes(now);
     this.heartbeatOwnedLeases();
     await this.checkContextPressure();
     expireApprovals(this.db, now);
@@ -2394,6 +2397,46 @@ export class Conductor {
 
   getTask(id: string): TaskRow | null {
     return getTask(this.db, id);
+  }
+
+  remember(input: { workspaceId: string; planId?: string | null; kind: string; text: string; tags?: string[] }) {
+    return remember(this.db, { ...input, now: this.now });
+  }
+
+  recall(query: string, options: { workspaceId: string; limit?: number }) {
+    return recall(this.db, query, options);
+  }
+
+  /**
+   * One memory per finished plan, so a later plan can recall what happened.
+   * Idempotent: a plan that already has an outcome memory is skipped.
+   */
+  recordPlanOutcomes(now = this.now): number {
+    const plans = this.db
+      .query(
+        `SELECT p.* FROM plans p
+         WHERE p.status IN ('done','blocked')
+           AND NOT EXISTS (SELECT 1 FROM memories m WHERE m.plan_id = p.id AND m.kind = 'plan_outcome')`,
+      )
+      .all() as PlanRow[];
+    let recorded = 0;
+    for (const plan of plans) {
+      const session = getSession(this.db, plan.session_id);
+      if (!session) continue;
+      const steps = getPlanSteps(this.db, plan.id);
+      remember(this.db, {
+        workspaceId: session.workspace_id,
+        planId: plan.id,
+        kind: "plan_outcome",
+        text: `Plan "${plan.title}" ended ${plan.status}. Goal: ${plan.goal}. Steps: ${steps
+          .map((s) => `${s.key}:${s.status}`)
+          .join(", ")}`,
+        tags: [plan.status],
+        now,
+      });
+      recorded++;
+    }
+    return recorded;
   }
 
   private lastPruneAt = 0;
