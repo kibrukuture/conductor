@@ -1,0 +1,123 @@
+import { describe, expect, test } from "bun:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DEFAULT_CONFIG } from "../src/config";
+import { FixedClock } from "../src/core";
+import { openDatabase } from "../src/db";
+import { getPlanSteps, listPlans, type StepInput } from "../src/domain";
+import { FakeRuntime } from "../src/runtime";
+import { Conductor, kindRole } from "../src/service";
+
+function harness() {
+  const db = openDatabase(":memory:");
+  const clock = new FixedClock(1_700_000_000_000);
+  const root = mkdtempSync(join(tmpdir(), "conductor-kinds-"));
+  const runtime = new FakeRuntime({ now: () => clock.now() });
+  runtime.addSession("rt-1", "ws");
+  const conductor = new Conductor({
+    db,
+    clock,
+    runtime,
+    ownerId: "daemon-a",
+    workspaceRoot: root,
+    config: {
+      ...DEFAULT_CONFIG,
+      models: {
+        roles: { plan: ["frontier-a", "frontier-b"], execute: ["fast", "slow"], review: ["reviewer"] },
+        cooldownMs: 300_000,
+        prices: {},
+      },
+    },
+  });
+  const workspace = conductor.registerWorkspace({ name: "k", rootPath: root })!;
+  const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
+  conductor.attachSession(session.id, "tester");
+  return { db, conductor, session };
+}
+
+async function expand(delegate: NonNullable<StepInput["delegate"]>) {
+  const ctx = harness();
+  const plan = ctx.conductor.createPlan({
+    sessionId: ctx.session.id,
+    title: "parent",
+    goal: "g",
+    steps: [{ key: "parent", title: "expand", description: "d", acceptance: [], delegate }],
+  });
+  const submitted = ctx.conductor.submitPlan(plan.id);
+  await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
+  await ctx.conductor.tick();
+  const child = listPlans(ctx.db).find((p) => p.parent_plan_id === plan.id)!;
+  return { ctx, child, steps: getPlanSteps(ctx.db, child.id) };
+}
+
+const childSteps: StepInput[] = [
+  { key: "c1", title: "child work", description: "d", acceptance: [] },
+  { key: "c2", title: "pinned", description: "d", acceptance: [], model: "explicit" },
+];
+
+describe("delegation kinds and tiers", () => {
+  test("kind maps to a role", () => {
+    expect(kindRole("explore")).toBe("plan");
+    expect(kindRole("review")).toBe("review");
+    expect(kindRole("implement")).toBe("execute");
+    expect(kindRole("test")).toBe("execute");
+  });
+
+  test("explore uses the plan catalog, first entry by default", async () => {
+    const { steps } = await expand({ title: "child", goal: "g", steps: childSteps, kind: "explore" });
+    expect(steps.find((s) => s.key === "c1")!.model).toBe("frontier-a");
+    expect(steps.find((s) => s.key === "c2")!.model).toBe("explicit");
+  });
+
+  test("the small tier takes the last catalog entry", async () => {
+    const { steps } = await expand({ title: "child", goal: "g", steps: childSteps, kind: "explore", tier: "small" });
+    expect(steps.find((s) => s.key === "c1")!.model).toBe("frontier-b");
+  });
+
+  test("review uses the review catalog", async () => {
+    const { steps } = await expand({ title: "child", goal: "g", steps: childSteps, kind: "review" });
+    expect(steps.find((s) => s.key === "c1")!.model).toBe("reviewer");
+  });
+
+  test("implement uses the execute catalog", async () => {
+    const { steps } = await expand({ title: "child", goal: "g", steps: childSteps, kind: "implement" });
+    expect(steps.find((s) => s.key === "c1")!.model).toBe("fast");
+  });
+
+  test("no kind means no model override", async () => {
+    const { ctx, child, steps } = await expand({ title: "child", goal: "g", steps: childSteps });
+    expect(steps.find((s) => s.key === "c1")!.model).toBeNull();
+    const audit = ctx.db.query("SELECT after_json FROM audit_log WHERE action = 'step.delegated'").get() as {
+      after_json: string;
+    };
+    expect(JSON.parse(audit.after_json).kind).toBeNull();
+    expect(child.id).toBeTruthy();
+  });
+
+  test("a kind with an empty catalog falls back to no override", async () => {
+    const ctx = harness();
+    const plan = ctx.conductor.createPlan({
+      sessionId: ctx.session.id,
+      title: "parent",
+      goal: "g",
+      steps: [
+        {
+          key: "parent",
+          title: "expand",
+          description: "d",
+          acceptance: [],
+          delegate: { title: "c", goal: "g", steps: childSteps, kind: "review" },
+        },
+      ],
+    });
+    // Empty the review catalog after plan creation.
+    (ctx.conductor as unknown as { config: { models: { roles: { review: string[] } } } }).config.models.roles.review =
+      [];
+    const submitted = ctx.conductor.submitPlan(plan.id);
+    await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
+    await ctx.conductor.tick();
+    const child = listPlans(ctx.db).find((p) => p.parent_plan_id === plan.id)!;
+    expect(getPlanSteps(ctx.db, child.id).find((s) => s.key === "c1")!.model).toBeNull();
+  });
+});

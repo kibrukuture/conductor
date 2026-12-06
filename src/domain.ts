@@ -805,7 +805,15 @@ export interface StepInput {
   /** Runtime adapter id for this step, when a workspace has more than one. */
   runtime?: string;
   /** Expand this step into its own child plan before doing any work. */
-  delegate?: { title: string; goal: string; steps: StepInput[] };
+  delegate?: {
+    title: string;
+    goal: string;
+    steps: StepInput[];
+    /** What the child is for; it selects a model role. */
+    kind?: "explore" | "review" | "implement" | "test";
+    /** How much model the child needs. */
+    tier?: "small" | "standard" | "large";
+  };
   /** After acceptance passes, require an independent verdict against this rubric. */
   verifyWith?: { rubric: string; maxAttempts?: number };
 }

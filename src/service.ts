@@ -106,6 +106,7 @@ import {
   inferRole,
   type ModelSpecInput,
   modelCost,
+  parseModelSpec,
   readUsage,
   resolveModel,
   SqliteModelHealth,
@@ -205,6 +206,12 @@ export function normalizeRuntimeType(type: string): string {
 }
 
 /** A campaign ends when the planner replies with {"complete": true}. */
+export function kindRole(kind: "explore" | "review" | "implement" | "test"): "plan" | "execute" | "review" {
+  if (kind === "explore") return "plan";
+  if (kind === "review") return "review";
+  return "execute";
+}
+
 export function parseCompletion(text: string): { reason: string } | null {
   const fenced = extractFencedJson(text ?? "");
   if (!fenced) return null;
@@ -1667,7 +1674,13 @@ export class Conductor {
     }
     const { adapter, target } = resolvedTarget;
     // A delegate step expands into a child plan instead of sending a prompt.
-    const delegate = parseJson<{ title: string; goal: string; steps: StepInput[] } | null>(step.delegate_json, null);
+    const delegate = parseJson<{
+      title: string;
+      goal: string;
+      steps: StepInput[];
+      kind?: "explore" | "review" | "implement" | "test";
+      tier?: "small" | "standard" | "large";
+    } | null>(step.delegate_json, null);
     if (delegate && !step.child_plan_id) {
       const child = createPlanRow(this.db, {
         sessionId: session.id,
@@ -1685,10 +1698,41 @@ export class Conductor {
         )
         .run(child.id, this.now, step.id).changes;
       if (changed === 1) {
+        // Kind selects the model role, tier the position in that role's catalog.
+        let model: string | null = null;
+        if (delegate.kind) {
+          const role = kindRole(delegate.kind);
+          const catalog = this.config.models.roles[role] ?? [];
+          const position = (spec: { model: string }) =>
+            catalog.findIndex((candidate) => parseModelSpec(candidate).model === spec.model);
+          const rank =
+            delegate.tier === "small"
+              ? (a: { model: string }, b: { model: string }) => position(b) - position(a)
+              : undefined;
+          const resolved = resolveModel(
+            { roles: this.config.models.roles },
+            role,
+            new SqliteModelHealth(this.db),
+            this.now,
+            undefined,
+            { rank },
+          );
+          model = resolved.model;
+          if (model) {
+            this.db
+              .query("UPDATE steps SET model = ?, updated_at = ? WHERE plan_id = ? AND model IS NULL")
+              .run(model, this.now, child.id);
+          }
+        }
         // The parent plan was already approved: the child is its execution detail.
         submitPlanRow(this.db, child.id, this.now);
         activatePlan(this.db, child.id, this.now);
-        audit(this.db, this.now, "system", "step.delegated", "step", step.id, undefined, { childPlanId: child.id });
+        audit(this.db, this.now, "system", "step.delegated", "step", step.id, undefined, {
+          childPlanId: child.id,
+          kind: delegate.kind ?? null,
+          tier: delegate.tier ?? null,
+          model,
+        });
         return false;
       }
       cancelPlan(this.db, child.id, this.now, "parent step was not dispatchable");
