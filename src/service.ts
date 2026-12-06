@@ -207,6 +207,16 @@ export function normalizeRuntimeType(type: string): string {
 }
 
 /** A campaign ends when the planner replies with {"complete": true}. */
+export const EFFORT_LEVELS = ["low", "medium", "high", "max"] as const;
+
+/** One level more reasoning effort, or null when there is nothing to raise. */
+export function nextEffort(current: string | null | undefined): string | null {
+  if (!current) return null;
+  const index = EFFORT_LEVELS.indexOf(current as (typeof EFFORT_LEVELS)[number]);
+  if (index < 0 || index >= EFFORT_LEVELS.length - 1) return null;
+  return EFFORT_LEVELS[index + 1] ?? null;
+}
+
 export function kindRole(kind: "explore" | "review" | "implement" | "test"): "plan" | "execute" | "review" {
   if (kind === "explore") return "plan";
   if (kind === "review") return "review";
@@ -1818,6 +1828,22 @@ export class Conductor {
       : undefined;
     await this.applyModelRouting(step, target, now);
     const contextPressure = target.force_handoff_at !== null;
+    // A repair gets one level more reasoning effort when the runtime allows it.
+    if (step.status === "repairing") {
+      if (this.runtime.switchModel) {
+        const from = step.model_variant;
+        const to = nextEffort(from);
+        if (to && to !== from && step.model) {
+          await this.runtime.switchModel(target.runtime_session_id, { model: step.model, variant: to });
+          this.db.query("UPDATE steps SET model_variant = ? WHERE id = ?").run(to, step.id);
+          audit(this.db, now, "system", "session.effort_escalated", "step", step.id, undefined, { from, to });
+        }
+      } else if (!step.effort_noted_at) {
+        audit(this.db, now, "system", "session.effort_unsupported", "step", step.id, undefined, {});
+        this.db.query("UPDATE steps SET effort_noted_at = ? WHERE id = ?").run(now, step.id);
+      }
+    }
+
     const composed = this.composeForStep(step, plan, { planDocumentPath, contextPressure });
     const span = this.tracer?.startSpan("conductor.dispatch", {
       planId: plan.id,
@@ -2058,7 +2084,9 @@ export class Conductor {
         await this.runtime.switchModel(session.runtime_session_id, resolved.spec ?? { model: resolved.model });
         this.recordModelSuccess(resolved.model, now);
         // The step now runs on this model, so cost accounting can price it.
-        this.db.query("UPDATE steps SET model = ?, updated_at = ? WHERE id = ?").run(resolved.model, now, step.id);
+        this.db
+          .query("UPDATE steps SET model = ?, model_variant = ?, updated_at = ? WHERE id = ?")
+          .run(resolved.model, resolved.spec?.variant ?? null, now, step.id);
         audit(this.db, now, "system", "session.model_selected", "session", session.id, undefined, {
           model: resolved.model,
           role,

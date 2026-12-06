@@ -97,6 +97,8 @@ export interface StepRow {
   verifier_json: string | null;
   verifier_plan_id: string | null;
   verifier_feedback: string | null;
+  model_variant: string | null;
+  effort_noted_at: number | null;
   escalated_at: number | null;
   created_at: number;
   updated_at: number;

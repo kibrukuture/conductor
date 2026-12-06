@@ -460,6 +460,14 @@ ALTER TABLE steps ADD COLUMN verifier_feedback TEXT;
 CREATE INDEX ix_steps_verifier_plan ON steps(verifier_plan_id);
 `,
   },
+  {
+    version: 16,
+    name: "effort_tracking",
+    sql: `
+ALTER TABLE steps ADD COLUMN model_variant TEXT;
+ALTER TABLE steps ADD COLUMN effort_noted_at INTEGER;
+`,
+  },
 ];
 
 export function openDatabase(path = ":memory:", options: { migrations?: Migration[] } = {}): Database {
