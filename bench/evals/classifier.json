@@ -1,0 +1,42 @@
+[
+  {
+    "name": "a question stays ephemeral",
+    "request": "What does the lease table do?",
+    "expect": { "decision": "ephemeral", "maxScore": 29 }
+  },
+  {
+    "name": "a one-file fix stays ephemeral",
+    "request": "Fix the null check in src/foo.ts",
+    "expect": { "decision": "ephemeral", "maxScore": 29 }
+  },
+  {
+    "name": "a feature build asks",
+    "request": "Build a REST API with auth, tests, and docs",
+    "expect": { "decision": "ask", "minScore": 30, "maxScore": 70 }
+  },
+  {
+    "name": "a migration proposes",
+    "request": "Migrate the Postgres schema to SQLite across the data layer, keep the API stable, run the test suite",
+    "expect": { "decision": "propose", "minScore": 71 }
+  },
+  {
+    "name": "check Sentry and fix it asks",
+    "request": "Check Sentry for new errors and fix them",
+    "expect": { "decision": "ask", "minScore": 30, "maxScore": 70 }
+  },
+  {
+    "name": "an explicit command always attaches",
+    "request": "/conductor refactor the scheduler",
+    "expect": { "decision": "propose", "minScore": 100 }
+  },
+  {
+    "name": "small talk is ephemeral",
+    "request": "hi",
+    "expect": { "decision": "ephemeral", "maxScore": 29 }
+  },
+  {
+    "name": "a multi-module refactor asks",
+    "request": "Refactor the auth, billing and notification modules across the repository",
+    "expect": { "decision": "ask", "minScore": 30, "maxScore": 70 }
+  }
+]

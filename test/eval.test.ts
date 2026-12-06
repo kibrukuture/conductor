@@ -1,0 +1,79 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { type CliContext, runCli } from "../src/cli";
+import { DEFAULT_CONFIG } from "../src/config";
+import { parseEvalCases, runClassifierEval, runProposalEval, scoreResults } from "../src/eval";
+import { makeCtx } from "./helpers";
+
+const fixturePath = join(process.cwd(), "bench/evals/classifier.json");
+const fixture = () => parseEvalCases(JSON.parse(readFileSync(fixturePath, "utf8")));
+
+describe("eval harness", () => {
+  test("the classifier fixture passes", () => {
+    const results = runClassifierEval(fixture());
+    expect(results.every((result) => result.passed)).toBe(true);
+    expect(scoreResults(results)).toBe(`${results.length}/${results.length}`);
+  });
+
+  test("a wrong expectation fails and names the case", () => {
+    const cases = fixture();
+    cases[6] = { ...cases[6]!, expect: { decision: "propose" } }; // "hi"
+    const results = runClassifierEval(cases);
+    const failed = results.filter((result) => !result.passed);
+    expect(failed.length).toBe(1);
+    expect(failed[0]!.name).toBe("small talk is ephemeral");
+    expect(failed[0]!.reasons[0]).toContain("ephemeral");
+  });
+
+  test("a malformed case file throws", () => {
+    expect(() => parseEvalCases({})).toThrow(/array/);
+    expect(() => parseEvalCases([{ name: "x" }])).toThrow(/request/);
+    expect(() => parseEvalCases([{ name: "x", request: "y" }])).toThrow(/expect/);
+  });
+
+  test("the proposal runner checks step keys", () => {
+    const reply = `\`\`\`json\n${JSON.stringify({
+      title: "t",
+      goal: "g",
+      steps: [
+        { key: "a", title: "a", description: "d", acceptance: [{ kind: "command", command: "true" }] },
+        {
+          key: "b",
+          title: "b",
+          description: "d",
+          acceptance: [{ kind: "command", command: "true" }],
+          dependsOn: ["a"],
+        },
+      ],
+    })}\n\`\`\``;
+    const ok = runProposalEval([{ name: "valid", request: reply, expect: { stepKeys: ["a", "b"] } }]);
+    expect(ok[0]!.passed).toBe(true);
+    const wrong = runProposalEval([{ name: "wrong", request: reply, expect: { stepKeys: ["b"] } }]);
+    expect(wrong[0]!.passed).toBe(false);
+    const garbage = runProposalEval([{ name: "garbage", request: "no plan", expect: {} }]);
+    expect(garbage[0]!.passed).toBe(false);
+  });
+
+  test("the CLI exits 0 on a passing fixture and 1 on a failing one", async () => {
+    const ctx = makeCtx();
+    const output: string[] = [];
+    const cli: CliContext = {
+      conductor: ctx.conductor,
+      config: DEFAULT_CONFIG,
+      db: ctx.db,
+      out: (text) => output.push(text),
+      err: (text) => output.push(text),
+    };
+    expect(await runCli(["eval", "--file", fixturePath], cli)).toBe(0);
+    expect(output.join("\n")).toContain("score:");
+    const bad = join(ctx.root, "bad.json");
+    require("node:fs").writeFileSync(
+      bad,
+      JSON.stringify([{ name: "bad", request: "hi", expect: { decision: "propose" } }]),
+    );
+    output.length = 0;
+    expect(await runCli(["eval", "--file", bad], cli)).toBe(1);
+    expect(output.join("\n")).toContain("FAIL bad");
+  });
+});

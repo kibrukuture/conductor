@@ -20,6 +20,7 @@ import {
   listTasks,
   type PlanStatus,
 } from "./domain";
+import { parseEvalCases, runClassifierEval, runProposalEval, scoreResults } from "./eval";
 import { startHttpServer } from "./http";
 import { createIntegration, type Integration } from "./integrations";
 import { createRotatingLogger } from "./logging";
@@ -261,6 +262,21 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
     );
     return 0;
   }
+  // Eval runs case files against the classifier or the planner. No database.
+  if (command === "eval") {
+    const file = parsed.flags.file;
+    if (!file) throw new ConductorError("invalid_input", "pass --file <cases.json>");
+    const cases = parseEvalCases(JSON.parse(readFileSync(String(file), "utf8")));
+    const results = parsed.flags.kind === "proposal" ? runProposalEval(cases) : runClassifierEval(cases);
+    const out = context?.out ?? ((text: string) => process.stdout.write(`${text}\n`));
+    for (const result of results) {
+      const detail = result.reasons.length ? ` (${result.reasons.join("; ")})` : "";
+      out(`${result.passed ? "PASS" : "FAIL"} ${result.name} ${JSON.stringify(result.actual)}${detail}`);
+    }
+    out(`score: ${scoreResults(results)}`);
+    return results.every((result) => result.passed) ? 0 : 1;
+  }
+
   // T3 auth commands talk to the MCP endpoint only. They deliberately skip the
   // database and runtime so they work from any directory.
   if (command === "t3" && (sub === "login" || sub === "status" || sub === "tools")) {

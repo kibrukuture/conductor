@@ -1,0 +1,93 @@
+import { classify } from "./classifier";
+import { ConductorError } from "./core";
+import { parsePlanProposal, validateProposal } from "./planner";
+
+export interface EvalExpectation {
+  decision?: string;
+  minScore?: number;
+  maxScore?: number;
+  stepKeys?: string[];
+}
+
+export interface EvalCase {
+  name: string;
+  request: string;
+  expect: EvalExpectation;
+}
+
+export interface EvalResult {
+  name: string;
+  passed: boolean;
+  reasons: string[];
+  actual: { decision?: string; score?: number; stepKeys?: string[] };
+}
+
+/** Validates an untrusted case file before it is used. */
+export function parseEvalCases(value: unknown): EvalCase[] {
+  if (!Array.isArray(value)) throw new ConductorError("invalid_input", "eval cases must be an array");
+  return value.map((raw, index) => {
+    if (!raw || typeof raw !== "object") {
+      throw new ConductorError("invalid_input", `case ${index} must be an object`);
+    }
+    const entry = raw as Record<string, unknown>;
+    if (typeof entry.name !== "string" || !entry.name.trim()) {
+      throw new ConductorError("invalid_input", `case ${index} needs a name`);
+    }
+    if (typeof entry.request !== "string" || !entry.request.trim()) {
+      throw new ConductorError("invalid_input", `case ${entry.name} needs a request`);
+    }
+    if (!entry.expect || typeof entry.expect !== "object" || Array.isArray(entry.expect)) {
+      throw new ConductorError("invalid_input", `case ${entry.name} needs an expect object`);
+    }
+    return { name: entry.name, request: entry.request, expect: entry.expect as EvalExpectation };
+  });
+}
+
+export function runClassifierEval(cases: EvalCase[]): EvalResult[] {
+  return cases.map((testCase) => {
+    const actual = classify(testCase.request);
+    const reasons: string[] = [];
+    if (testCase.expect.decision && actual.decision !== testCase.expect.decision) {
+      reasons.push(`decision ${actual.decision} != ${testCase.expect.decision}`);
+    }
+    if (testCase.expect.minScore !== undefined && actual.score < testCase.expect.minScore) {
+      reasons.push(`score ${actual.score} < ${testCase.expect.minScore}`);
+    }
+    if (testCase.expect.maxScore !== undefined && actual.score > testCase.expect.maxScore) {
+      reasons.push(`score ${actual.score} > ${testCase.expect.maxScore}`);
+    }
+    return {
+      name: testCase.name,
+      passed: reasons.length === 0,
+      reasons,
+      actual: { decision: actual.decision, score: actual.score },
+    };
+  });
+}
+
+export function runProposalEval(cases: EvalCase[]): EvalResult[] {
+  return cases.map((testCase) => {
+    try {
+      const proposal = parsePlanProposal(testCase.request);
+      validateProposal(proposal);
+      const stepKeys = proposal.steps.map((step) => step.key);
+      const reasons: string[] = [];
+      if (testCase.expect.stepKeys && JSON.stringify(stepKeys) !== JSON.stringify(testCase.expect.stepKeys)) {
+        reasons.push(`step keys ${JSON.stringify(stepKeys)} != ${JSON.stringify(testCase.expect.stepKeys)}`);
+      }
+      return { name: testCase.name, passed: reasons.length === 0, reasons, actual: { stepKeys } };
+    } catch (error) {
+      return {
+        name: testCase.name,
+        passed: false,
+        reasons: [error instanceof Error ? error.message : String(error)],
+        actual: {},
+      };
+    }
+  });
+}
+
+export function scoreResults(results: EvalResult[]): string {
+  const passed = results.filter((result) => result.passed).length;
+  return `${passed}/${results.length}`;
+}
