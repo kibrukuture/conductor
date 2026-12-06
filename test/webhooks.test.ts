@@ -21,6 +21,12 @@ describe("signature verification", () => {
     expect(verifySignature(secret, body, digest)).toBe(true);
   });
 
+  test("a malformed signature header is rejected without throwing", () => {
+    expect(verifySignature(secret, body, "sha256=nothex")).toBe(false);
+    expect(verifySignature(secret, body, "sha256=")).toBe(false);
+    expect(verifySignature(secret, body, "v0=zzzz")).toBe(false);
+  });
+
   test("rejects a wrong secret, a tampered body and an empty header", () => {
     expect(verifySignature("other", body, `sha256=${digest}`)).toBe(false);
     expect(verifySignature(secret, `${body} `, `sha256=${digest}`)).toBe(false);
