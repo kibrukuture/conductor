@@ -72,7 +72,7 @@ export function openRegistry(config: ConductorConfig, options: RegistryOptions =
     conductors.set(
       name,
       new Conductor({
-        db: openDatabase(path),
+        db: openDatabase(path, { synchronous: config.durability?.synchronous }),
         config,
         runtime: options.runtime,
         workspaceRoot,

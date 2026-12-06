@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 import { lintAcceptance } from "./acceptance";
 import { type Classification, classify } from "./classifier";
 import { type ConductorConfig, DEFAULT_CONFIG } from "./config";
-import { type Clock, ConductorError, hashString, parseJson, systemClock, toJson, ulid } from "./core";
+import { type Clock, ConductorError, hashString, isNetworkError, parseJson, systemClock, toJson, ulid } from "./core";
 import type { Database } from "./db";
 import { tx } from "./db";
 import {
@@ -711,18 +711,21 @@ export class Conductor {
       approvalId: approval.id,
       url: typeof payload.url === "string" ? payload.url : undefined,
     };
+    const causes: string[] = [];
     const results = await Promise.allSettled(
       this.notifiers.map(async (notifier) => {
         try {
           await notifier.send(message);
         } catch (error) {
+          causes.push(`${notifier.id}: ${error instanceof Error ? error.message : String(error)}`);
           this.logger.warn("approval notification failed", { notifier: notifier.id, approvalId, error: String(error) });
           throw error;
         }
       }),
     );
     if (results.every((result) => result.status === "rejected")) {
-      throw new ConductorError("internal", "every approval channel failed", { approvalId }, true);
+      // Keep the causes: the outbox needs to tell an outage from a bad payload.
+      throw new ConductorError("internal", `every approval channel failed: ${causes.join("; ")}`, { approvalId }, true);
     }
   }
 
@@ -1176,13 +1179,15 @@ export class Conductor {
           completeOutbox(this.db, row.id, now);
           processed++;
         } catch (error) {
-          const backoff = Math.min(60_000, 500 * 2 ** (row.attempts - 1));
+          const offline = isNetworkError(error);
+          // A network outage is not a failed attempt: wait it out, never dead-letter.
+          const backoff = offline ? 5 * 60_000 : Math.min(60_000, 500 * 2 ** (row.attempts - 1));
           retryOutbox(this.db, {
             id: row.id,
             error: error instanceof Error ? error.message : String(error),
             availableAt: now + backoff,
             now,
-            maxAttempts: 10,
+            maxAttempts: offline ? Number.MAX_SAFE_INTEGER : 10,
           });
         }
         continue;
@@ -1193,13 +1198,15 @@ export class Conductor {
           completeOutbox(this.db, row.id, now);
           processed++;
         } catch (error) {
-          const backoff = Math.min(60_000, 500 * 2 ** (row.attempts - 1));
+          const offline = isNetworkError(error);
+          // A network outage is not a failed attempt: wait it out, never dead-letter.
+          const backoff = offline ? 5 * 60_000 : Math.min(60_000, 500 * 2 ** (row.attempts - 1));
           retryOutbox(this.db, {
             id: row.id,
             error: error instanceof Error ? error.message : String(error),
             availableAt: now + backoff,
             now,
-            maxAttempts: 10,
+            maxAttempts: offline ? Number.MAX_SAFE_INTEGER : 10,
           });
         }
         continue;

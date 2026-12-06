@@ -110,6 +110,8 @@ export interface ConductorConfig {
   pool: { maxIdle: number };
   /** Days to keep processed events and audit rows. 0 keeps everything. */
   retention: { eventsDays: number; auditDays: number; outboxDays: number };
+  /** FULL fsyncs every commit, surviving power loss; NORMAL survives crashes only. */
+  durability: { synchronous: "NORMAL" | "FULL" };
   /** How much recalled memory may enter one prompt. */
   memory: { maxTokens: number; consolidateDays: number; maxPerWorkspace: number };
   /** OTLP/HTTP JSON span export. */
@@ -162,6 +164,7 @@ export const DEFAULT_CONFIG: ConductorConfig = {
   skills: { limit: 3, maxTokens: 800 },
   pool: { maxIdle: 2 },
   retention: { eventsDays: 0, auditDays: 0, outboxDays: 0 },
+  durability: { synchronous: "NORMAL" },
   memory: { maxTokens: 300, consolidateDays: 0, maxPerWorkspace: 500 },
   tracing: { enabled: false, serviceName: "conductor" },
 };

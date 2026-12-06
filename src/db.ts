@@ -470,13 +470,16 @@ ALTER TABLE steps ADD COLUMN effort_noted_at INTEGER;
   },
 ];
 
-export function openDatabase(path = ":memory:", options: { migrations?: Migration[] } = {}): Database {
+export function openDatabase(
+  path = ":memory:",
+  options: { migrations?: Migration[]; synchronous?: "NORMAL" | "FULL" } = {},
+): Database {
   const db = new Database(path, { create: true, strict: true });
   db.exec("PRAGMA foreign_keys = ON;");
   db.exec("PRAGMA busy_timeout = 5000;");
   if (path !== ":memory:") {
     db.exec("PRAGMA journal_mode = WAL;");
-    db.exec("PRAGMA synchronous = NORMAL;");
+    db.exec(`PRAGMA synchronous = ${options.synchronous ?? "NORMAL"};`);
   }
   migrate(db, options.migrations ?? MIGRATIONS);
   return db;

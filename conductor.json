@@ -30,6 +30,7 @@
   "skills": { "dir": "skills", "limit": 3, "maxTokens": 800 },
   "logging": { "level": "info", "redactPromptBodies": true },
   "notifications": { "sound": "plan" },
+  "durability": { "synchronous": "FULL" },
   "http": { "port": 7717 },
   "daemon": { "tickMs": 1000, "leaseTtlMs": 60000, "heartbeatMs": 20000, "maxConcurrent": 2 }
 }

@@ -83,6 +83,17 @@ export function redact(value: unknown): unknown {
   return value;
 }
 
+const NETWORK_ERROR =
+  /(fetch failed|network|offline|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EPIPE|socket hang up|getaddrinfo)/i;
+
+/** True for failures that mean "the network is gone", not "the work is wrong". */
+export function isNetworkError(error: unknown): boolean {
+  const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+  if (NETWORK_ERROR.test(message)) return true;
+  const cause = error instanceof Error ? error.cause : undefined;
+  return cause !== undefined && cause !== error && isNetworkError(cause);
+}
+
 export function parseJson<T>(value: string | null | undefined, fallback: T): T {
   if (value === null || value === undefined) return fallback;
   try {
