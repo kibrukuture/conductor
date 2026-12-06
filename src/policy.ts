@@ -59,6 +59,12 @@ const RULES: Rule[] = [
     reason: "destructive delete outside the workspace",
   },
   {
+    id: "ask.path_escape",
+    tier: "ask",
+    test: (r) => (r.path?.split(/[\\/]/).includes("..") ? "path with a parent segment" : null),
+    reason: "a path that can leave the workspace needs a human",
+  },
+  {
     id: "ask.merge",
     tier: "ask",
     test: (r) => (/\b(?:git\s+merge|gh\s+pr\s+merge|merge)\b/i.test(text(r)) ? "merge" : null),
