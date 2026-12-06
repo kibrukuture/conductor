@@ -107,7 +107,7 @@ export interface ConductorConfig {
   /** Days to keep processed events and audit rows. 0 keeps everything. */
   retention: { eventsDays: number; auditDays: number };
   /** How much recalled memory may enter one prompt. */
-  memory: { maxTokens: number };
+  memory: { maxTokens: number; consolidateDays: number; maxPerWorkspace: number };
   /** OTLP/HTTP JSON span export. */
   tracing: { enabled: boolean; endpoint?: string; apiKey?: string; serviceName: string };
 }
@@ -156,7 +156,7 @@ export const DEFAULT_CONFIG: ConductorConfig = {
   continuation: { contextPressureRatio: 0.8 },
   skills: { limit: 3, maxTokens: 800 },
   retention: { eventsDays: 0, auditDays: 0 },
-  memory: { maxTokens: 300 },
+  memory: { maxTokens: 300, consolidateDays: 0, maxPerWorkspace: 500 },
   tracing: { enabled: false, serviceName: "conductor" },
 };
 

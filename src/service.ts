@@ -58,6 +58,7 @@ import {
   listPlans,
   listRuns,
   listTasks,
+  type MemoryRow,
   markEventProcessed,
   markRunRunning,
   markSessionAttached,
@@ -2125,6 +2126,10 @@ export class Conductor {
   async tick(): Promise<TickResult> {
     const now = this.now;
     this.pruneHistory(now);
+    if (now - this.lastConsolidateAt >= 86_400_000) {
+      this.lastConsolidateAt = now;
+      this.consolidateMemories(now);
+    }
     this.recordPlanOutcomes(now);
     this.heartbeatOwnedLeases();
     await this.checkContextPressure();
@@ -2668,6 +2673,50 @@ export class Conductor {
   }
 
   private lastPruneAt = 0;
+  private lastConsolidateAt = 0;
+
+  /**
+   * Keeps the memory store healthy: one copy per normalized text, no stale
+   * unlinked memories, and a bounded number per workspace. A memory whose plan
+   * still exists is never deleted.
+   */
+  consolidateMemories(now = this.now): { duplicates: number; stale: number; overflow: number } {
+    const counts = { duplicates: 0, stale: 0, overflow: 0 };
+    const rows = this.db.query("SELECT * FROM memories ORDER BY created_at DESC, rowid DESC").all() as MemoryRow[];
+    const normalize = (text: string) => text.toLowerCase().replace(/\s+/g, " ").trim();
+    const seen = new Set<string>();
+    const perWorkspace = new Map<string, number>();
+    const remove = (id: string) => this.db.query("DELETE FROM memories WHERE id = ?").run(id);
+    for (const row of rows) {
+      if (row.plan_id && getPlan(this.db, row.plan_id)) {
+        perWorkspace.set(row.workspace_id, (perWorkspace.get(row.workspace_id) ?? 0) + 1);
+        continue;
+      }
+      const key = `${row.workspace_id}:${normalize(row.text)}`;
+      if (seen.has(key)) {
+        remove(row.id);
+        counts.duplicates++;
+        continue;
+      }
+      seen.add(key);
+      const days = this.config.memory.consolidateDays;
+      if (days > 0 && row.created_at < now - days * 86_400_000) {
+        remove(row.id);
+        counts.stale++;
+        continue;
+      }
+      const count = (perWorkspace.get(row.workspace_id) ?? 0) + 1;
+      perWorkspace.set(row.workspace_id, count);
+      if (count > this.config.memory.maxPerWorkspace) {
+        remove(row.id);
+        counts.overflow++;
+      }
+    }
+    if (counts.duplicates + counts.stale + counts.overflow > 0) {
+      audit(this.db, now, "system", "memory.consolidated", "workspace", "*", undefined, counts);
+    }
+    return counts;
+  }
 
   /**
    * Deletes only what is safely old: processed events and audit rows past their

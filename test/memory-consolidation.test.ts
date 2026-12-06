@@ -1,0 +1,104 @@
+import { describe, expect, test } from "bun:test";
+import { type ConductorConfig, DEFAULT_CONFIG } from "../src/config";
+import { FixedClock } from "../src/core";
+import { openDatabase } from "../src/db";
+import { FakeRuntime } from "../src/runtime";
+import { Conductor } from "../src/service";
+
+const DAY = 86_400_000;
+
+function setup(memory: Partial<ConductorConfig["memory"]> = {}) {
+  const db = openDatabase(":memory:");
+  const clock = new FixedClock(1_700_000_000_000);
+  const runtime = new FakeRuntime({ now: () => clock.now() });
+  runtime.addSession("rt-1", "ws");
+  const conductor = new Conductor({
+    db,
+    clock,
+    runtime,
+    ownerId: "daemon-a",
+    workspaceRoot: "/tmp",
+    config: { ...DEFAULT_CONFIG, memory: { ...DEFAULT_CONFIG.memory, ...memory } },
+  });
+  const workspace = conductor.registerWorkspace({ name: "m", rootPath: "/tmp" })!;
+  const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
+  return { db, clock, conductor, workspace, session };
+}
+
+describe("memory consolidation", () => {
+  test("duplicates collapse to the newest copy", () => {
+    const ctx = setup();
+    ctx.conductor.remember({ workspaceId: ctx.workspace.id, kind: "note", text: "We use WAL mode" });
+    ctx.conductor.remember({ workspaceId: ctx.workspace.id, kind: "note", text: "we   USE wal MODE" });
+    const counts = ctx.conductor.consolidateMemories();
+    expect(counts.duplicates).toBe(1);
+    const rows = ctx.db.query("SELECT text FROM memories").all() as { text: string }[];
+    expect(rows.length).toBe(1);
+    // The newest row (the second insert) survives.
+    expect(rows[0]!.text).toBe("we   USE wal MODE");
+  });
+
+  test("an old unlinked memory is dropped when the window is set", () => {
+    const ctx = setup({ consolidateDays: 1 });
+    ctx.conductor.remember({ workspaceId: ctx.workspace.id, kind: "note", text: "old fact" });
+    const counts = ctx.conductor.consolidateMemories(ctx.clock.now() + 2 * DAY);
+    expect(counts.stale).toBe(1);
+    expect((ctx.db.query("SELECT COUNT(*) AS n FROM memories").get() as { n: number }).n).toBe(0);
+  });
+
+  test("0 disables the stale window", () => {
+    const ctx = setup({ consolidateDays: 0 });
+    ctx.conductor.remember({ workspaceId: ctx.workspace.id, kind: "note", text: "old fact" });
+    expect(ctx.conductor.consolidateMemories(ctx.clock.now() + 365 * DAY).stale).toBe(0);
+    expect((ctx.db.query("SELECT COUNT(*) AS n FROM memories").get() as { n: number }).n).toBe(1);
+  });
+
+  test("the per-workspace cap drops the oldest unlinked memories", () => {
+    const ctx = setup({ maxPerWorkspace: 2 });
+    ctx.conductor.remember({ workspaceId: ctx.workspace.id, kind: "note", text: "first memory" });
+    ctx.clock.advance(10);
+    ctx.conductor.remember({ workspaceId: ctx.workspace.id, kind: "note", text: "second memory" });
+    ctx.clock.advance(10);
+    ctx.conductor.remember({ workspaceId: ctx.workspace.id, kind: "note", text: "third memory" });
+    const counts = ctx.conductor.consolidateMemories();
+    expect(counts.overflow).toBe(1);
+    const texts = (ctx.db.query("SELECT text FROM memories ORDER BY created_at").all() as { text: string }[]).map(
+      (r) => r.text,
+    );
+    expect(texts).toEqual(["second memory", "third memory"]);
+  });
+
+  test("a plan-linked memory survives even when old and over the cap", () => {
+    const ctx = setup({ consolidateDays: 1, maxPerWorkspace: 1 });
+    ctx.conductor.attachSession(ctx.session.id, "tester");
+    const plan = ctx.conductor.createPlan({
+      sessionId: ctx.session.id,
+      title: "linked",
+      goal: "g",
+      steps: [{ key: "s1", title: "one", description: "d", acceptance: [] }],
+    });
+    ctx.conductor.remember({ workspaceId: ctx.workspace.id, planId: plan.id, kind: "note", text: "linked memory" });
+    ctx.clock.advance(10);
+    ctx.conductor.remember({ workspaceId: ctx.workspace.id, kind: "note", text: "newer unlinked" });
+    const counts = ctx.conductor.consolidateMemories(ctx.clock.now() + 5 * DAY);
+    // Only the unlinked one is stale; the linked one is exempt.
+    expect(counts.stale).toBe(1);
+    const texts = (ctx.db.query("SELECT text FROM memories").all() as { text: string }[]).map((r) => r.text);
+    expect(texts).toContain("linked memory");
+  });
+
+  test("tick consolidates at most once a day", () => {
+    const ctx = setup();
+    ctx.conductor.remember({ workspaceId: ctx.workspace.id, kind: "note", text: "same" });
+    ctx.conductor.remember({ workspaceId: ctx.workspace.id, kind: "note", text: "same" });
+    ctx.conductor.tick();
+    expect((ctx.db.query("SELECT COUNT(*) AS n FROM memories").get() as { n: number }).n).toBe(1);
+    ctx.conductor.remember({ workspaceId: ctx.workspace.id, kind: "note", text: "same" });
+    ctx.clock.advance(1000);
+    ctx.conductor.tick();
+    expect((ctx.db.query("SELECT COUNT(*) AS n FROM memories").get() as { n: number }).n).toBe(2);
+    ctx.clock.advance(DAY);
+    ctx.conductor.tick();
+    expect((ctx.db.query("SELECT COUNT(*) AS n FROM memories").get() as { n: number }).n).toBe(1);
+  });
+});
