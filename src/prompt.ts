@@ -14,6 +14,8 @@ export interface PromptContext {
   contextPressure?: boolean;
   /** Rendered skill bodies that apply to this step. */
   skills?: string;
+  /** Recalled memories for this step, already capped by the memory budget. */
+  memory?: string;
 }
 
 export interface PreviousAttempt {
@@ -156,6 +158,7 @@ function renderContext(context: PromptContext | undefined): string {
     );
   }
   if (context.skills) parts.push(`Skills (apply these):\n${context.skills}`);
+  if (context.memory) parts.push(`Relevant memory:\n${context.memory}`);
   if (context.neighborSteps?.length) {
     parts.push(
       `Plan neighbors:\n${context.neighborSteps.map((s) => `- ${s.key}: ${s.title} (${s.status})`).join("\n")}`,

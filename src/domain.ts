@@ -389,14 +389,17 @@ export function indexFor(
   ).run(kind, entityId, text, now);
 }
 
-/** Turns arbitrary user text into safe FTS5: every token is a quoted phrase. */
-export function sanitizeFtsQuery(query: string): string {
+/**
+ * Turns arbitrary user text into safe FTS5: every token is a quoted phrase.
+ * AND is precise (search); OR is permissive and ranked by bm25 (recall).
+ */
+export function sanitizeFtsQuery(query: string, operator: "AND" | "OR" = "AND"): string {
   return query
     .split(/\s+/)
     .map((token) => token.replace(/["*^():-]/g, "").trim())
     .filter(Boolean)
     .map((token) => `"${token}"`)
-    .join(" ");
+    .join(` ${operator} `);
 }
 
 export interface SearchHit {
@@ -471,8 +474,66 @@ export function remember(
   return db.query("SELECT * FROM memories WHERE id = ?").get(id) as MemoryRow;
 }
 
+const RECALL_STOPWORDS = new Set([
+  "the",
+  "a",
+  "an",
+  "and",
+  "or",
+  "for",
+  "to",
+  "of",
+  "in",
+  "on",
+  "with",
+  "is",
+  "are",
+  "be",
+  "by",
+  "from",
+  "as",
+  "it",
+  "this",
+  "that",
+  "at",
+  "must",
+  "should",
+  "do",
+  "does",
+  "not",
+  "no",
+  "use",
+  "uses",
+  "using",
+  "can",
+  "will",
+  "into",
+  "when",
+  "then",
+  "than",
+  "so",
+  "if",
+  "all",
+  "any",
+  "each",
+  "every",
+  "its",
+  "our",
+  "your",
+  "their",
+]);
+
+/** Recall is permissive but ignores words that would match everything. */
+export function recallQuery(text: string): string {
+  const tokens = text
+    .toLowerCase()
+    .split(/[^a-z0-9_]+/)
+    .filter((token) => token.length > 2 && !RECALL_STOPWORDS.has(token));
+  return sanitizeFtsQuery([...new Set(tokens)].join(" "), "OR");
+}
+
 export function recall(db: Database, query: string, options: { workspaceId: string; limit?: number }): MemoryHit[] {
-  const match = sanitizeFtsQuery(query);
+  const match = recallQuery(query);
   if (!match) return [];
   const rows = db
     .query(

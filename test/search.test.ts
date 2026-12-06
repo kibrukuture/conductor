@@ -62,7 +62,8 @@ describe("search index", () => {
     for (const query of ['"unterminated', "a OR b", "a*", "NEAR(x y)", "(", "-negated", "col:value"]) {
       expect(() => ctx.conductor.search(query)).not.toThrow();
     }
-    expect(sanitizeFtsQuery("a OR b*")).toBe('"a" "OR" "b"');
+    expect(sanitizeFtsQuery("a OR b*")).toBe('"a" AND "OR" AND "b"');
+    expect(sanitizeFtsQuery("a b", "OR")).toBe('"a" OR "b"');
   });
 
   test("indexing the same entity twice replaces its text", () => {

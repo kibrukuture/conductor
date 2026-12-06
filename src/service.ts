@@ -99,7 +99,7 @@ import type { Metrics } from "./metrics";
 import type { Notifier } from "./notify";
 import { createDraftPlan, extractFencedJson, parsePlanProposal, validateProposal } from "./planner";
 import { requestFromPayload, resolvePermission } from "./policy";
-import { type ComposedPrompt, composePrompt } from "./prompt";
+import { type ComposedPrompt, composePrompt, estimateTokens } from "./prompt";
 import {
   estimatedCost,
   inferRole,
@@ -1486,6 +1486,23 @@ export class Conductor {
     return codey ? "deliberate" : "concise";
   }
 
+  /** Recalled memories for a step, rendered and capped by memory.maxTokens. */
+  private memoryFor(step: StepRow, plan: PlanRow): string | undefined {
+    const session = getSession(this.db, plan.session_id);
+    if (!session) return undefined;
+    const hits = recall(this.db, `${plan.goal} ${step.title} ${step.description}`, {
+      workspaceId: session.workspace_id,
+      limit: 10,
+    });
+    const lines: string[] = [];
+    for (const hit of hits) {
+      const candidate = [...lines, `- ${hit.text}`].join("\n");
+      if (estimateTokens(candidate) > this.config.memory.maxTokens) break;
+      lines.push(`- ${hit.text}`);
+    }
+    return lines.length ? lines.join("\n") : undefined;
+  }
+
   composeForStep(
     step: StepRow,
     plan: PlanRow,
@@ -1526,6 +1543,7 @@ export class Conductor {
           artifactPaths,
           approachFile: hasApproach ? APPROACH_FILE : undefined,
           contextPressure: options.contextPressure,
+          memory: this.memoryFor(step, plan),
           skills: renderSkills(
             selectSkills(this.skills, {
               text: `${plan.goal}\n${step.title}\n${step.description}`,
