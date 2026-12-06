@@ -2060,6 +2060,7 @@ export class Conductor {
 
   async tick(): Promise<TickResult> {
     const now = this.now;
+    this.pruneHistory(now);
     this.heartbeatOwnedLeases();
     await this.checkContextPressure();
     expireApprovals(this.db, now);
@@ -2393,6 +2394,35 @@ export class Conductor {
 
   getTask(id: string): TaskRow | null {
     return getTask(this.db, id);
+  }
+
+  private lastPruneAt = 0;
+
+  /**
+   * Deletes only what is safely old: processed events and audit rows past their
+   * windows. Pending events are never touched. Throttled to once an hour.
+   */
+  pruneHistory(now = this.now): { events: number; audit: number } {
+    if (now - this.lastPruneAt < 60 * 60_000) return { events: 0, audit: 0 };
+    this.lastPruneAt = now;
+    const { eventsDays, auditDays } = this.config.retention;
+    let events = 0;
+    let auditRows = 0;
+    if (eventsDays > 0) {
+      const cutoff = now - eventsDays * 86_400_000;
+      events = this.db.query("DELETE FROM events WHERE status = 'processed' AND received_at < ?").run(cutoff).changes;
+    }
+    if (auditDays > 0) {
+      const cutoff = now - auditDays * 86_400_000;
+      auditRows = this.db.query("DELETE FROM audit_log WHERE at < ?").run(cutoff).changes;
+    }
+    if (events + auditRows > 0) {
+      audit(this.db, now, "system", "retention.pruned", "workspace", this.workspaceRoot, undefined, {
+        events,
+        audit: auditRows,
+      });
+    }
+    return { events, audit: auditRows };
   }
 
   /** Full-text search over events, plans and steps. */

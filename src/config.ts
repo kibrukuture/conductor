@@ -104,6 +104,8 @@ export interface ConductorConfig {
   continuation: { contextPressureRatio: number };
   /** Agent skills: markdown instructions matched to a step and injected into its prompt. */
   skills: { dir?: string; limit: number; maxTokens: number };
+  /** Days to keep processed events and audit rows. 0 keeps everything. */
+  retention: { eventsDays: number; auditDays: number };
   /** OTLP/HTTP JSON span export. */
   tracing: { enabled: boolean; endpoint?: string; apiKey?: string; serviceName: string };
 }
@@ -151,6 +153,7 @@ export const DEFAULT_CONFIG: ConductorConfig = {
   },
   continuation: { contextPressureRatio: 0.8 },
   skills: { limit: 3, maxTokens: 800 },
+  retention: { eventsDays: 0, auditDays: 0 },
   tracing: { enabled: false, serviceName: "conductor" },
 };
 
