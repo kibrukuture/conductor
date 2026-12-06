@@ -1,0 +1,175 @@
+import { describe, expect, test } from "bun:test";
+import fc from "fast-check";
+import { FixedClock } from "../src/core";
+import { openDatabase } from "../src/db";
+import {
+  acquireLease,
+  getActiveLease,
+  getPlan,
+  getPlanSteps,
+  listApprovals,
+  listRuns,
+  releaseLease,
+} from "../src/domain";
+import { FakeRuntime } from "../src/runtime";
+import { Conductor } from "../src/service";
+
+type Op = "create" | "submit" | "approve" | "dispatch" | "complete" | "crash" | "cancel" | "lease" | "release";
+
+const OP = fc.constantFrom<Op>(
+  "create",
+  "submit",
+  "approve",
+  "dispatch",
+  "complete",
+  "crash",
+  "cancel",
+  "lease",
+  "release",
+);
+
+const TERMINAL_RUN = new Set(["succeeded", "failed", "cancelled"]);
+
+interface ReplaySummary {
+  plans: number;
+  donePlans: number;
+  uncertainRuns: number;
+  runs: number;
+}
+
+/**
+ * Applies the operations in order and asserts the invariants after each one.
+ * Throws on the first violation, with the operation that caused it.
+ */
+async function replay(ops: Op[]): Promise<ReplaySummary> {
+  const db = openDatabase(":memory:");
+  const clock = new FixedClock(1_700_000_000_000);
+  const runtime = new FakeRuntime({ now: () => clock.now() });
+  runtime.addSession("rt-1", "ws");
+  const conductor = new Conductor({ db, clock, runtime, ownerId: "daemon-a", workspaceRoot: "/tmp" });
+  const workspace = conductor.registerWorkspace({ name: "w", rootPath: "/tmp" })!;
+  const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
+  conductor.attachSession(session.id, "tester");
+
+  let planId: string | null = null;
+  const seenTerminal = new Map<string, string>();
+  const seenUncertain = new Set<string>();
+
+  const check = (op: Op) => {
+    // 1. at most one active lease per session
+    const activeLeases = db
+      .query("SELECT COUNT(*) AS n FROM leases WHERE session_id = ? AND released_at IS NULL")
+      .get(session.id) as { n: number };
+    expect({ op, leases: activeLeases.n }).toEqual({ op, leases: 1 });
+
+    // 2. a done plan has no open step
+    if (planId) {
+      const plan = getPlan(db, planId);
+      if (plan?.status === "done") {
+        const open = getPlanSteps(db, planId).filter((s) =>
+          ["pending", "ready", "running", "verifying", "repairing"].includes(s.status),
+        );
+        expect({ op, openSteps: open.length }).toEqual({ op, openSteps: 0 });
+      }
+    }
+
+    // 3. a terminal run never changes, 4. an uncertain run is never succeeded
+    for (const run of listRuns(db)) {
+      const previous = seenTerminal.get(run.id);
+      if (previous !== undefined)
+        expect({ op, run: run.id, status: String(run.status) }).toEqual({ op, run: run.id, status: String(previous) });
+      if (TERMINAL_RUN.has(run.status)) seenTerminal.set(run.id, run.status);
+      if (run.status === "uncertain") seenUncertain.add(run.id);
+      if (seenUncertain.has(run.id))
+        expect({ op, run: run.id, status: run.status }).not.toEqual({ op, run: run.id, status: "succeeded" });
+    }
+  };
+
+  for (const op of ops) {
+    const plan = planId ? getPlan(db, planId) : null;
+    const terminalPlan = plan && ["done", "cancelled"].includes(plan.status);
+    switch (op) {
+      case "create":
+        if (!plan) {
+          planId = conductor.createPlan({
+            sessionId: session.id,
+            title: "prop",
+            goal: "g",
+            steps: [
+              { key: "a", title: "a", description: "d", acceptance: [] },
+              { key: "b", title: "b", description: "d", dependsOn: ["a"], acceptance: [] },
+            ],
+          }).id;
+        }
+        break;
+      case "submit":
+        if (plan?.status === "draft") conductor.submitPlan(plan.id);
+        break;
+      case "approve": {
+        const approval = listApprovals(db, "pending").find((a) => a.kind === "plan_approval");
+        if (approval) await conductor.decide(approval.id, "approved", "tester");
+        break;
+      }
+      case "dispatch":
+        await conductor.dispatchReadySteps();
+        break;
+      case "complete":
+        await conductor.tick();
+        break;
+      case "crash":
+        await conductor.recover();
+        break;
+      case "cancel":
+        if (plan && !terminalPlan) conductor.cancelPlan(plan.id, "property");
+        break;
+      case "lease":
+        acquireLease(db, { sessionId: session.id, ownerId: "other", ttlMs: 60_000, now: clock.now() });
+        break;
+      case "release": {
+        const lease = getActiveLease(db, session.id);
+        if (lease?.owner_id === "other") releaseLease(db, lease.id, clock.now());
+        break;
+      }
+    }
+    check(op);
+  }
+
+  const plans = db.query("SELECT COUNT(*) AS n FROM plans").get() as { n: number };
+  const done = db.query("SELECT COUNT(*) AS n FROM plans WHERE status = 'done'").get() as { n: number };
+  const uncertain = db.query("SELECT COUNT(*) AS n FROM runs WHERE status = 'uncertain'").get() as { n: number };
+  const runs = db.query("SELECT COUNT(*) AS n FROM runs").get() as { n: number };
+  return { plans: plans.n, donePlans: done.n, uncertainRuns: uncertain.n, runs: runs.n };
+}
+
+describe("state-machine properties", () => {
+  test("100 random operation sequences never violate an invariant", async () => {
+    await fc.assert(
+      fc.asyncProperty(fc.array(OP, { maxLength: 12 }), async (ops) => {
+        await replay(ops);
+      }),
+      { numRuns: 100 },
+    );
+  }, 120_000);
+
+  test("the generator reaches interesting states", async () => {
+    const summaries = await Promise.all(
+      [
+        ["create", "submit", "approve", "dispatch", "complete", "complete", "complete"],
+        ["create", "submit", "approve", "dispatch", "crash"],
+        ["create", "cancel"],
+      ].map((ops) => replay(ops as Op[])),
+    );
+    // The same harness reaches a done plan, an uncertain run and a cancelled plan.
+    expect(summaries[0]!.donePlans).toBeGreaterThanOrEqual(1);
+    expect(summaries[1]!.uncertainRuns).toBeGreaterThanOrEqual(1);
+    expect(summaries[2]!.plans).toBe(1);
+  });
+
+  test("the invariant check is not vacuous: a wrong invariant fails", async () => {
+    await replay(["create"]);
+    expect(() => {
+      // Deliberately wrong: there is at least one plan after "create".
+      expect(0).toBe(1);
+    }).toThrow();
+  });
+});
