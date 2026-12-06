@@ -29,6 +29,8 @@ export interface HttpOptions {
   slackInteractive?: boolean;
   /** Serve several named databases from one listener. */
   registry?: Registry;
+  maxBodyBytes?: number;
+  webhookFreshnessSeconds?: number;
 }
 
 function json(value: unknown, status = 200): Response {
@@ -56,21 +58,21 @@ function errorResponse(error: unknown): Response {
   return json({ error: { code: "internal", message: error instanceof Error ? error.message : String(error) } }, 500);
 }
 
-const MAX_BODY_BYTES = 1_048_576;
+const DEFAULT_MAX_BODY_BYTES = 1_048_576;
 
 /** Reads a body with a hard size cap, so a large request cannot exhaust memory. */
-async function readLimited(req: Request): Promise<string> {
+async function readLimited(req: Request, maxBytes = DEFAULT_MAX_BODY_BYTES): Promise<string> {
   const declared = Number(req.headers.get("content-length") ?? "0");
-  if (declared > MAX_BODY_BYTES) throw new ConductorError("invalid_input", "request body too large");
+  if (declared > maxBytes) throw new ConductorError("invalid_input", "request body too large");
   const text = await req.text();
-  if (text.length > MAX_BODY_BYTES) throw new ConductorError("invalid_input", "request body too large");
+  if (text.length > maxBytes) throw new ConductorError("invalid_input", "request body too large");
   return text;
 }
 
-async function body(req: Request): Promise<Record<string, unknown>> {
+async function body(req: Request, maxBytes?: number): Promise<Record<string, unknown>> {
   if (!req.body) return {};
   try {
-    return JSON.parse(await readLimited(req)) as Record<string, unknown>;
+    return JSON.parse(await readLimited(req, maxBytes)) as Record<string, unknown>;
   } catch {
     return {};
   }
@@ -79,7 +81,7 @@ async function body(req: Request): Promise<Record<string, unknown>> {
 export function createHttpHandler(
   conductor: Conductor,
   token: string,
-  options: Pick<HttpOptions, "webhookSecrets" | "slackInteractive"> = {},
+  options: Pick<HttpOptions, "webhookSecrets" | "slackInteractive" | "maxBodyBytes" | "webhookFreshnessSeconds"> = {},
 ): (req: Request) => Promise<Response> {
   return async (req: Request): Promise<Response> => {
     const url = new URL(req.url);
@@ -95,7 +97,9 @@ export function createHttpHandler(
       }
       const timestamp = req.headers.get("x-slack-request-timestamp") ?? "";
       const nowSeconds = Math.floor(conductor.clock.now() / 1000);
-      const fresh = Number.isFinite(Number(timestamp)) && Math.abs(nowSeconds - Number(timestamp)) <= 300;
+      const fresh =
+        Number.isFinite(Number(timestamp)) &&
+        Math.abs(nowSeconds - Number(timestamp)) <= (options.webhookFreshnessSeconds ?? 300);
       if (!fresh || !verifySignature(secret, `v0:${timestamp}:${raw}`, req.headers.get("x-slack-signature"))) {
         return json({ error: { code: "unauthorized", message: "bad slack signature" } }, 401);
       }
@@ -126,7 +130,7 @@ export function createHttpHandler(
       const integration = parts[1]!;
       let raw: string;
       try {
-        raw = await readLimited(req);
+        raw = await readLimited(req, options.maxBodyBytes);
       } catch {
         return json({ error: { code: "invalid_input", message: "request body too large" } }, 413);
       }
@@ -144,7 +148,9 @@ export function createHttpHandler(
         const timestamp = req.headers.get("x-slack-request-timestamp") ?? "";
         // A signed request is only fresh for five minutes, otherwise it can be replayed.
         const nowSeconds = Math.floor(conductor.clock.now() / 1000);
-        const fresh = Number.isFinite(Number(timestamp)) && Math.abs(nowSeconds - Number(timestamp)) <= 300;
+        const fresh =
+          Number.isFinite(Number(timestamp)) &&
+          Math.abs(nowSeconds - Number(timestamp)) <= (options.webhookFreshnessSeconds ?? 300);
         ok = fresh && verifySignature(secret, `v0:${timestamp}:${raw}`, req.headers.get("x-slack-signature"));
       } else {
         ok = constantTimeEquals(secret, req.headers.get("x-webhook-secret"));
@@ -177,7 +183,7 @@ export function createHttpHandler(
           return json({ ...session, reasons: parseJson(session.classification_reasons_json, []) });
         }
         if (parts.length === 3 && method === "POST") {
-          const payload = await body(req);
+          const payload = await body(req, options.maxBodyBytes);
           const request = String(payload.request ?? "");
           if (parts[2] === "classify") return json(conductor.requestAttachment(parts[1]!, request));
           if (parts[2] === "promote") return json(conductor.promote(parts[1]!, request, "http"));
@@ -192,7 +198,7 @@ export function createHttpHandler(
           return json(listPlans(conductor.db, url.searchParams.get("status") as PlanStatus | undefined));
         }
         if (parts.length === 1 && method === "POST") {
-          const payload = await body(req);
+          const payload = await body(req, options.maxBodyBytes);
           return json(
             conductor.createPlan({
               sessionId: String(payload.sessionId),
@@ -209,7 +215,7 @@ export function createHttpHandler(
           return json({ plan, steps: getPlanSteps(conductor.db, plan.id) });
         }
         if (parts.length === 3 && method === "POST") {
-          const payload = await body(req);
+          const payload = await body(req, options.maxBodyBytes);
           if (parts[2] === "approve")
             return json(await conductor.approvePlan(parts[1]!, String(payload.decidedBy ?? "http")));
           if (parts[2] === "pause") return json(conductor.pausePlan(parts[1]!));
@@ -226,7 +232,7 @@ export function createHttpHandler(
           return json(rows);
         }
         if (parts.length === 3 && method === "POST") {
-          const payload = await body(req);
+          const payload = await body(req, options.maxBodyBytes);
           const step = getStep(conductor.db, parts[1]!);
           if (!step) throw new ConductorError("not_found", `step ${parts[1]}`);
           if (parts[2] === "done") return json(completeStepManually(conductor.db, step.id, conductor.clock.now()));
@@ -242,7 +248,7 @@ export function createHttpHandler(
           return json(listApprovals(conductor.db, url.searchParams.get("status") as ApprovalStatus | undefined));
         }
         if (parts.length === 3 && method === "POST") {
-          const payload = await body(req);
+          const payload = await body(req, options.maxBodyBytes);
           const decision = parts[2] === "approve" ? "approved" : parts[2] === "deny" ? "denied" : null;
           if (!decision) throw new ConductorError("invalid_input", `unknown approval action ${parts[2]}`);
           return json(
@@ -260,7 +266,7 @@ export function createHttpHandler(
         return json(listEvents(conductor.db, Number(url.searchParams.get("limit") ?? 100)));
       if (parts[0] === "tasks" && parts.length === 1 && method === "GET") return json(listTasks(conductor.db));
       if (parts[0] === "stop" && parts.length === 1 && method === "POST") {
-        const payload = await body(req);
+        const payload = await body(req, options.maxBodyBytes);
         conductor.stop(String(payload.reason ?? "http stop"), "http");
         return json({ stopped: true });
       }
@@ -294,7 +300,7 @@ const KNOWN_ROOTS = new Set([
 export function createRegistryHttpHandler(
   registry: Registry,
   token: string,
-  options: Pick<HttpOptions, "webhookSecrets" | "slackInteractive"> = {},
+  options: Pick<HttpOptions, "webhookSecrets" | "slackInteractive" | "maxBodyBytes" | "webhookFreshnessSeconds"> = {},
 ): (req: Request) => Promise<Response> {
   const handlers = new Map<string, (req: Request) => Promise<Response>>();
   const handlerFor = (name: string) => {
@@ -336,10 +342,14 @@ export function startHttpServer(conductor: Conductor, options: HttpOptions) {
     ? createRegistryHttpHandler(options.registry, options.token, {
         webhookSecrets: options.webhookSecrets,
         slackInteractive: options.slackInteractive,
+        maxBodyBytes: options.maxBodyBytes,
+        webhookFreshnessSeconds: options.webhookFreshnessSeconds,
       })
     : createHttpHandler(conductor, options.token, {
         webhookSecrets: options.webhookSecrets,
         slackInteractive: options.slackInteractive,
+        maxBodyBytes: options.maxBodyBytes,
+        webhookFreshnessSeconds: options.webhookFreshnessSeconds,
       });
   return Bun.serve({
     hostname: options.hostname ?? "127.0.0.1",

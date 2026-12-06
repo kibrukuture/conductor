@@ -570,6 +570,8 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
       const server = startHttpServer(conductor, {
         token,
         port: ctx.config.http.port,
+        maxBodyBytes: ctx.config.limits.maxBodyBytes,
+        webhookFreshnessSeconds: ctx.config.limits.webhookFreshnessSeconds,
       });
       const exporter =
         ctx.metrics && ctx.config.metrics.endpoint

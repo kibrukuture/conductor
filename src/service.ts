@@ -1181,13 +1181,15 @@ export class Conductor {
         } catch (error) {
           const offline = isNetworkError(error);
           // A network outage is not a failed attempt: wait it out, never dead-letter.
-          const backoff = offline ? 5 * 60_000 : Math.min(60_000, 500 * 2 ** (row.attempts - 1));
+          const backoff = offline
+            ? this.config.retry.offlineMs
+            : Math.min(this.config.retry.maxMs, this.config.retry.baseMs * 2 ** (row.attempts - 1));
           retryOutbox(this.db, {
             id: row.id,
             error: error instanceof Error ? error.message : String(error),
             availableAt: now + backoff,
             now,
-            maxAttempts: offline ? Number.MAX_SAFE_INTEGER : 10,
+            maxAttempts: offline ? Number.MAX_SAFE_INTEGER : this.config.retry.maxAttempts,
           });
         }
         continue;
@@ -1200,13 +1202,15 @@ export class Conductor {
         } catch (error) {
           const offline = isNetworkError(error);
           // A network outage is not a failed attempt: wait it out, never dead-letter.
-          const backoff = offline ? 5 * 60_000 : Math.min(60_000, 500 * 2 ** (row.attempts - 1));
+          const backoff = offline
+            ? this.config.retry.offlineMs
+            : Math.min(this.config.retry.maxMs, this.config.retry.baseMs * 2 ** (row.attempts - 1));
           retryOutbox(this.db, {
             id: row.id,
             error: error instanceof Error ? error.message : String(error),
             availableAt: now + backoff,
             now,
-            maxAttempts: offline ? Number.MAX_SAFE_INTEGER : 10,
+            maxAttempts: offline ? Number.MAX_SAFE_INTEGER : this.config.retry.maxAttempts,
           });
         }
         continue;
@@ -1284,7 +1288,7 @@ export class Conductor {
           }
         }
         if (abort.signal.aborted) break;
-        await new Promise((resolve) => setTimeout(resolve, 1000));
+        await new Promise((resolve) => setTimeout(resolve, this.config.limits.streamReconnectMs));
       }
     })();
   }
@@ -1390,6 +1394,7 @@ export class Conductor {
       judge: this.judge,
       stepTitle: step.title,
       maxOutputBytes: 8000,
+      defaultTimeoutMs: this.config.acceptance.defaultTimeoutMs,
     });
     span?.end(result.passed ? "ok" : "error", {
       criteria: criteria.length,

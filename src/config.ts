@@ -114,6 +114,12 @@ export interface ConductorConfig {
   durability: { synchronous: "NORMAL" | "FULL" };
   /** How much recalled memory may enter one prompt. */
   memory: { maxTokens: number; consolidateDays: number; maxPerWorkspace: number };
+  /** Default timeout per acceptance command when the criterion names none. */
+  acceptance: { defaultTimeoutMs: number };
+  /** Outbox retry policy. Network outages use offlineMs and never dead-letter. */
+  retry: { baseMs: number; maxMs: number; maxAttempts: number; offlineMs: number };
+  /** Fixed operational numbers that used to be hardcoded. */
+  limits: { maxBodyBytes: number; webhookFreshnessSeconds: number; streamReconnectMs: number };
   /** OTLP/HTTP JSON span export. */
   tracing: { enabled: boolean; endpoint?: string; apiKey?: string; serviceName: string };
 }
@@ -166,6 +172,9 @@ export const DEFAULT_CONFIG: ConductorConfig = {
   retention: { eventsDays: 0, auditDays: 0, outboxDays: 0 },
   durability: { synchronous: "NORMAL" },
   memory: { maxTokens: 300, consolidateDays: 0, maxPerWorkspace: 500 },
+  acceptance: { defaultTimeoutMs: 10 * 60_000 },
+  retry: { baseMs: 500, maxMs: 60_000, maxAttempts: 10, offlineMs: 5 * 60_000 },
+  limits: { maxBodyBytes: 1_048_576, webhookFreshnessSeconds: 300, streamReconnectMs: 1000 },
   tracing: { enabled: false, serviceName: "conductor" },
 };
 
