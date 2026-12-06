@@ -2726,6 +2726,15 @@ export class Conductor {
 
   private lastPruneAt = 0;
   private lastConsolidateAt = 0;
+  private lastOptimizeAt = 0;
+
+  /** `PRAGMA optimize` once a day keeps the planner statistics fresh. */
+  optimizeDatabase(now = this.now): boolean {
+    if (now - this.lastOptimizeAt < 86_400_000) return false;
+    this.lastOptimizeAt = now;
+    this.db.exec("PRAGMA optimize;");
+    return true;
+  }
 
   /**
    * Keeps the memory store healthy: one copy per normalized text, no stale
