@@ -19,13 +19,13 @@ import { getPlan, getPlanSteps } from "../src/domain";
 import { FakeRuntime } from "../src/runtime";
 import { Conductor } from "../src/service";
 
-interface Scenario {
+export interface Scenario {
   name: string;
   detail: string;
   filler: number;
 }
 
-const SCENARIOS: Scenario[] = [
+export const SCENARIOS: Scenario[] = [
   { name: "a file path", detail: "src/detail_one.ts", filler: 20 },
   { name: "an error string", detail: "Error PAIR_TWO: cannot resolve", filler: 25 },
   { name: "a command", detail: "bun run pair_three", filler: 30 },
@@ -34,14 +34,14 @@ const SCENARIOS: Scenario[] = [
   { name: "a decision", detail: "decision: keep the wal", filler: 45 },
 ];
 
-const POLICY: CompactionPolicy = {
+export const PAIRED_POLICY: CompactionPolicy = {
   keepRecentItems: 4,
   toolResultMaxChars: 600,
   proseTokens: 400,
   maxSummaryPasses: 2,
   maxFacts: 100,
 };
-const AGGRESSIVE: CompactionPolicy = {
+export const AGGRESSIVE_POLICY: CompactionPolicy = {
   keepRecentItems: 0,
   toolResultMaxChars: 0,
   proseTokens: 0,
@@ -51,7 +51,7 @@ const AGGRESSIVE: CompactionPolicy = {
 
 const DAY = 86_400_000;
 
-interface Outcome {
+export interface Outcome {
   baseline: string;
   compacted: string;
   classification: "preserved" | "damaged" | "rescued" | "unsolved";
@@ -68,7 +68,7 @@ function tapeText(db: Database): string {
  * One scenario. `policy` null means the compacted leg is skipped and only the
  * baseline is returned, otherwise the midpoint is restored and projected.
  */
-async function runScenario(scenario: Scenario, policy: CompactionPolicy): Promise<Outcome> {
+export async function runScenario(scenario: Scenario, policy: CompactionPolicy): Promise<Outcome> {
   const dir = mkdtempSync(join(tmpdir(), "conductor-paired-"));
   const dbPath = join(dir, "paired.db");
   const snapshotPath = join(dir, "midpoint.db");
@@ -206,11 +206,17 @@ async function runScenario(scenario: Scenario, policy: CompactionPolicy): Promis
   return { baseline, compacted, classification, detailRetained };
 }
 
+/** Runs every scenario under one policy and returns the outcomes. */
+export async function runPairedEval(policy: CompactionPolicy): Promise<{ scenario: Scenario; outcome: Outcome }[]> {
+  const results: { scenario: Scenario; outcome: Outcome }[] = [];
+  for (const scenario of SCENARIOS) results.push({ scenario, outcome: await runScenario(scenario, policy) });
+  return results;
+}
+
 if (import.meta.main) {
   console.log("normal policy");
   let damaged = 0;
-  for (const scenario of SCENARIOS) {
-    const outcome = await runScenario(scenario, POLICY);
+  for (const { scenario, outcome } of await runPairedEval(PAIRED_POLICY)) {
     console.log(
       `${scenario.name.padEnd(16)} baseline=${outcome.baseline.padEnd(8)} compacted=${outcome.compacted.padEnd(8)} ${outcome.classification.padEnd(10)} detail=${outcome.detailRetained ? "kept" : "LOST"}`,
     );
@@ -219,8 +225,7 @@ if (import.meta.main) {
 
   console.log("\naggressive policy (must detect damage)");
   let aggressiveDamaged = 0;
-  for (const scenario of SCENARIOS) {
-    const outcome = await runScenario(scenario, AGGRESSIVE);
+  for (const { scenario, outcome } of await runPairedEval(AGGRESSIVE_POLICY)) {
     console.log(
       `${scenario.name.padEnd(16)} baseline=${outcome.baseline.padEnd(8)} compacted=${outcome.compacted.padEnd(8)} ${outcome.classification.padEnd(10)} detail=${outcome.detailRetained ? "kept" : "LOST"}`,
     );
