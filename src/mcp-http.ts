@@ -1,0 +1,186 @@
+import { ConductorError } from "./core";
+import type { OAuthClient } from "./oauth";
+import type { McpToolClient } from "./runtime";
+
+interface JsonRpcResult {
+  jsonrpc: "2.0";
+  id: number;
+  result?: any;
+  error?: { code: number; message: string; data?: unknown };
+}
+
+export interface McpHttpOptions {
+  url: string;
+  oauth?: OAuthClient;
+  bearerToken?: string;
+  fetch?: typeof fetch;
+  clientName?: string;
+  clientVersion?: string;
+  protocolVersion?: string;
+}
+
+/**
+ * MCP Streamable HTTP client. Implements the `McpToolClient` interface used by
+ * the T3 Code adapter: initialize, tools/list, tools/call, session header, SSE
+ * or JSON responses, and bearer auth from OAuth or a static token.
+ */
+export class McpHttpClient implements McpToolClient {
+  readonly url: string;
+  private oauth?: OAuthClient;
+  private bearerToken?: string;
+  private fetchImpl: typeof fetch;
+  private clientName: string;
+  private clientVersion: string;
+  private protocolVersion: string;
+  private sessionId: string | null = null;
+  private nextId = 1;
+  private initialized: Promise<void> | null = null;
+  private tools: { name: string; description?: string; inputSchema?: unknown }[] = [];
+
+  constructor(options: McpHttpOptions) {
+    this.url = options.url;
+    this.oauth = options.oauth;
+    this.bearerToken = options.bearerToken;
+    this.fetchImpl = options.fetch ?? fetch;
+    this.clientName = options.clientName ?? "conductor";
+    this.clientVersion = options.clientVersion ?? "0.1.0";
+    this.protocolVersion = options.protocolVersion ?? "2025-11-25";
+  }
+
+  private async authHeader(): Promise<string | null> {
+    if (this.oauth) return `Bearer ${await this.oauth.accessToken()}`;
+    if (this.bearerToken) return `Bearer ${this.bearerToken}`;
+    return null;
+  }
+
+  private async post(body: unknown, extraHeaders: Record<string, string> = {}): Promise<Response> {
+    const auth = await this.authHeader();
+    const headers: Record<string, string> = {
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+      ...extraHeaders,
+    };
+    if (auth) headers.authorization = auth;
+    if (this.sessionId) headers["mcp-session-id"] = this.sessionId;
+    return this.fetchImpl(this.url, { method: "POST", headers, body: JSON.stringify(body) });
+  }
+
+  /** Reads either a JSON body or an SSE stream and returns the JSON-RPC result with the matching id. */
+  private async readResult(response: Response, id: number): Promise<JsonRpcResult> {
+    if (!response.ok) {
+      const text = await response.text().catch(() => "");
+      const authChallenge = response.headers.get("www-authenticate");
+      throw new ConductorError(
+        response.status === 401 ? "approval_required" : "internal",
+        `MCP ${this.url} failed: ${response.status}${authChallenge ? ` (${authChallenge})` : ""}`,
+        { status: response.status, body: text.slice(0, 2000) },
+        response.status >= 500 || response.status === 429,
+      );
+    }
+    const contentType = response.headers.get("content-type") ?? "";
+    if (contentType.includes("text/event-stream") && response.body) {
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          let boundary = buffer.indexOf("\n\n");
+          while (boundary >= 0) {
+            const chunk = buffer.slice(0, boundary);
+            buffer = buffer.slice(boundary + 2);
+            const data = chunk
+              .split("\n")
+              .filter((line) => line.startsWith("data:"))
+              .map((line) => line.slice(5).trim())
+              .join("\n");
+            if (data) {
+              const parsed = JSON.parse(data) as JsonRpcResult;
+              if (parsed.id === id) return parsed;
+            }
+            boundary = buffer.indexOf("\n\n");
+          }
+        }
+      } finally {
+        reader.releaseLock();
+      }
+      throw new ConductorError("internal", "MCP stream ended without a result");
+    }
+    const parsed = (await response.json()) as JsonRpcResult;
+    return parsed;
+  }
+
+  private async request(method: string, params: Record<string, unknown> = {}): Promise<any> {
+    const id = this.nextId++;
+    const response = await this.post({ jsonrpc: "2.0", id, method, params });
+    const session = response.headers.get("mcp-session-id");
+    if (session) this.sessionId = session;
+    const result = await this.readResult(response, id);
+    if (result.error) {
+      throw new ConductorError("internal", `MCP ${method} error: ${result.error.message}`, result.error.data, false);
+    }
+    return result.result;
+  }
+
+  async initialize(): Promise<void> {
+    if (this.initialized) return this.initialized;
+    this.initialized = (async () => {
+      await this.request("initialize", {
+        protocolVersion: this.protocolVersion,
+        capabilities: {},
+        clientInfo: { name: this.clientName, version: this.clientVersion },
+      });
+      const auth = await this.authHeader();
+      const headers: Record<string, string> = {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+      };
+      if (auth) headers.authorization = auth;
+      if (this.sessionId) headers["mcp-session-id"] = this.sessionId;
+      await this.fetchImpl(this.url, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
+      });
+      const listed = await this.request("tools/list", {});
+      this.tools = listed?.tools ?? [];
+    })();
+    try {
+      await this.initialized;
+    } catch (error) {
+      this.initialized = null;
+      throw error;
+    }
+    return this.initialized;
+  }
+
+  async listTools(): Promise<{ name: string; description?: string; inputSchema?: unknown }[]> {
+    await this.initialize();
+    return this.tools;
+  }
+
+  async callTool(name: string, args: Record<string, unknown>): Promise<unknown> {
+    await this.initialize();
+    const result = await this.request("tools/call", { name, arguments: args });
+    if (result?.isError) {
+      const text = Array.isArray(result.content)
+        ? result.content.map((part: { text?: string }) => part.text ?? "").join("\n")
+        : JSON.stringify(result.content);
+      throw new ConductorError("internal", `MCP tool ${name} returned an error: ${text}`, result.content);
+    }
+    const text = Array.isArray(result?.content)
+      ? result.content
+          .filter((part: { type?: string }) => part.type === "text")
+          .map((part: { text?: string }) => part.text ?? "")
+          .join("\n")
+      : "";
+    if (!text) return result;
+    try {
+      return JSON.parse(text);
+    } catch {
+      return text;
+    }
+  }
+}

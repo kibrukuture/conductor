@@ -1,0 +1,203 @@
+import { describe, expect, test } from "bun:test";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { FixedClock } from "../src/core";
+import { openDatabase } from "../src/db";
+import { claimOutbox, getActiveLease, getPlan, getPlanSteps, listRuns, listTasks, recoverOutbox } from "../src/domain";
+import type { NormalizedEvent } from "../src/integrations";
+import { FakeRuntime, type RuntimeAdapter, type RuntimeEvent } from "../src/runtime";
+import { Conductor } from "../src/service";
+
+function event(id: string): NormalizedEvent {
+  return {
+    source: "linear",
+    sourceEventId: `issue:${id}:t`,
+    type: "integration_task_created",
+    payload: {
+      task: { source: "linear", sourceId: id, title: `task ${id}`, dedupeKey: `linear:issue:${id}:t` },
+      raw: {},
+    },
+    receivedAt: 1,
+  };
+}
+
+describe("chaos", () => {
+  test("restart mid-run marks the run uncertain, then runtime evidence resolves it", async () => {
+    const root = mkdtempSync(join(tmpdir(), "conductor-chaos-"));
+    const dbPath = join(root, "db.sqlite");
+    const clock = new FixedClock(1_700_000_000_000);
+    const runtime = new FakeRuntime({
+      now: () => clock.now(),
+      onPrompt: (_s, prompt) => {
+        const key = /## Current step\n(\w+):/.exec(prompt)?.[1];
+        if (key === "s1") writeFileSync(join(root, "a.txt"), "one");
+      },
+    });
+    runtime.addSession("rt-1", "ws");
+    const dbA = openDatabase(dbPath);
+    const a = new Conductor({ db: dbA, clock, runtime, ownerId: "daemon-a", workspaceRoot: root });
+    const workspace = a.registerWorkspace({ name: "c", rootPath: root })!;
+    const session = a.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
+    a.attachSession(session.id, "t");
+    const plan = a.createPlan({
+      sessionId: session.id,
+      title: "one",
+      goal: "g",
+      steps: [
+        { key: "s1", title: "first", description: "d", acceptance: [{ kind: "file", path: "a.txt", contains: "one" }] },
+      ],
+    });
+    const submitted = a.submitPlan(plan.id);
+    await a.decide(submitted.approval!.id, "approved", "t");
+    await a.tick();
+    expect(listRuns(dbA)[0]!.status).toBe("running");
+    const runId = listRuns(dbA)[0]!.id;
+    dbA.close();
+
+    const dbB = openDatabase(dbPath);
+    const b = new Conductor({ db: dbB, clock, runtime, ownerId: "daemon-b", workspaceRoot: root });
+    const report = await b.recover();
+    expect(report.uncertainRuns).toBe(1);
+    const uncertain = listRuns(dbB).find((r) => r.id === runId)!;
+    expect(uncertain.status).toBe("uncertain");
+
+    for (let i = 0; i < 5 && getPlan(dbB, plan.id)?.status !== "done"; i++) await b.tick();
+    expect(getPlan(dbB, plan.id)!.status).toBe("done");
+    expect(listRuns(dbB).filter((r) => r.step_id === getPlanSteps(dbB, plan.id)[0]!.id).length).toBe(1);
+    dbB.close();
+  });
+
+  test("attach reclaims an expired lease without a recovery pass", async () => {
+    const root = mkdtempSync(join(tmpdir(), "conductor-lease2-"));
+    const db = openDatabase(":memory:");
+    const clock = new FixedClock(1_000);
+    const runtime = new FakeRuntime({ now: () => clock.now() });
+    runtime.addSession("rt", "ws");
+    const a = new Conductor({ db, clock, runtime, ownerId: "a", workspaceRoot: root });
+    const workspace = a.registerWorkspace({ name: "l", rootPath: root })!;
+    const session = a.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt" });
+    a.attachSession(session.id, "t");
+    clock.advance(61_000);
+    const b = new Conductor({ db, clock, runtime, ownerId: "b", workspaceRoot: root });
+    b.attachSession(session.id, "t");
+    expect(getActiveLease(db, session.id)!.owner_id).toBe("b");
+  });
+
+  test("an expired lease is recovered and the old owner loses ownership", async () => {
+    const root = mkdtempSync(join(tmpdir(), "conductor-lease-"));
+    const db = openDatabase(":memory:");
+    const clock = new FixedClock(1_000);
+    const runtime = new FakeRuntime({ now: () => clock.now() });
+    runtime.addSession("rt", "ws");
+    const a = new Conductor({ db, clock, runtime, ownerId: "a", workspaceRoot: root });
+    const workspace = a.registerWorkspace({ name: "l", rootPath: root })!;
+    const session = a.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt" });
+    a.attachSession(session.id, "t");
+    expect(getActiveLease(db, session.id)!.owner_id).toBe("a");
+    clock.advance(61_000);
+    const b = new Conductor({ db, clock, runtime, ownerId: "b", workspaceRoot: root });
+    const report = await b.recover();
+    expect(report.expiredLeases).toBe(1);
+    expect(getActiveLease(db, session.id)).toBeNull();
+    b.attachSession(session.id, "t");
+    expect(getActiveLease(db, session.id)!.owner_id).toBe("b");
+  });
+
+  test("a stale outbox lock is recovered and the event is processed once", async () => {
+    const db = openDatabase(":memory:");
+    const clock = new FixedClock(1_000);
+    const runtime = new FakeRuntime();
+    runtime.addSession("rt", "ws");
+    const conductor = new Conductor({ db, clock, runtime, ownerId: "a", workspaceRoot: "/tmp" });
+    const workspace = conductor.registerWorkspace({ name: "o", rootPath: "/tmp" })!;
+    conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt" });
+    conductor.ingestIntegrationEvent(event("1"));
+    const claimed = claimOutbox(db, { now: clock.now(), lockMs: 30_000 });
+    expect(claimed).not.toBeNull();
+    clock.advance(31_000);
+    expect(recoverOutbox(db, clock.now())).toBe(1);
+    await conductor.processOutbox();
+    await conductor.processOutbox();
+    expect(listTasks(db).length).toBe(1);
+  });
+
+  test("a duplicate event is processed once and creates one task", async () => {
+    const db = openDatabase(":memory:");
+    const clock = new FixedClock(1_000);
+    const runtime = new FakeRuntime();
+    const conductor = new Conductor({ db, clock, runtime, ownerId: "a", workspaceRoot: "/tmp" });
+    const workspace = conductor.registerWorkspace({ name: "d", rootPath: "/tmp" })!;
+    conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt" });
+    expect(conductor.ingestIntegrationEvent(event("dup"))).toBe(true);
+    expect(conductor.ingestIntegrationEvent(event("dup"))).toBe(false);
+    await conductor.processOutbox();
+    await conductor.processOutbox();
+    expect(listTasks(db).length).toBe(1);
+  });
+
+  test("a push event stream is consumed and drives the outbox without polling", async () => {
+    const db = openDatabase(":memory:");
+    const clock = new FixedClock(1_000);
+    const runtime = new FakeRuntime({ now: () => clock.now() });
+    runtime.addSession("rt", "ws");
+    const conductor = new Conductor({ db, clock, runtime, ownerId: "a", workspaceRoot: "/tmp" });
+    const workspace = conductor.registerWorkspace({ name: "stream", rootPath: "/tmp" })!;
+    conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt" });
+
+    const queued: RuntimeEvent[] = [];
+    const streaming = {
+      ...runtime,
+      capabilities: () => ({ ...runtime.capabilities(), streaming: true }),
+      subscribeEvents: async function* () {
+        while (queued.length > 0) yield queued.shift()!;
+      },
+    } as unknown as RuntimeAdapter;
+    const push = new Conductor({ db, clock, runtime: streaming, ownerId: "a", workspaceRoot: "/tmp" });
+
+    queued.push({
+      source: "opencode",
+      sourceEventId: "ev-stream-1",
+      type: "session.idle",
+      payload: { sessionId: "rt" },
+      receivedAt: clock.now(),
+    });
+    push.startEventStream();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    push.stopEventStream();
+
+    const stored = db.query("SELECT type, status FROM events WHERE source_event_id = 'ev-stream-1'").get() as {
+      type: string;
+      status: string;
+    } | null;
+    expect(stored?.type).toBe("session_idle");
+    expect(stored?.status).toBe("processed");
+  });
+
+  test("a queued run at restart is cancelled and its step returns to ready", async () => {
+    const db = openDatabase(":memory:");
+    const clock = new FixedClock(1_000);
+    const runtime = new FakeRuntime({ now: () => clock.now() });
+    runtime.addSession("rt", "ws");
+    const conductor = new Conductor({ db, clock, runtime, ownerId: "a", workspaceRoot: "/tmp" });
+    const workspace = conductor.registerWorkspace({ name: "q", rootPath: "/tmp" })!;
+    const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt" });
+    conductor.attachSession(session.id, "t");
+    const plan = conductor.createPlan({
+      sessionId: session.id,
+      title: "q",
+      goal: "g",
+      steps: [{ key: "s", title: "s", description: "", acceptance: [] }],
+    });
+    conductor.submitPlan(plan.id);
+    // A run row in queued state without a dispatched prompt.
+    const step = getPlanSteps(db, plan.id)[0]!;
+    db.query(
+      "INSERT INTO runs (id, step_id, session_id, attempt, status, created_at, updated_at) VALUES ('r1', ?, ?, 1, 'queued', 0, 0)",
+    ).run(step.id, session.id);
+    db.query("UPDATE steps SET status = 'running', attempt_count = 1 WHERE id = ?").run(step.id);
+    const report = await conductor.recover();
+    expect(report.cancelledRuns).toBe(1);
+    expect(getPlanSteps(db, plan.id)[0]!.status).toBe("ready");
+  });
+});

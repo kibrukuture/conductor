@@ -1,0 +1,258 @@
+import { beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { FixedClock } from "../src/core";
+import { type Database, openDatabase } from "../src/db";
+import { getPlan, getPlanSteps, getSession, listApprovals, listRuns, listTasks } from "../src/domain";
+import type { NormalizedEvent } from "../src/integrations";
+import { FakeRuntime } from "../src/runtime";
+import { Conductor } from "../src/service";
+
+interface Ctx {
+  db: Database;
+  clock: FixedClock;
+  runtime: FakeRuntime;
+  conductor: Conductor;
+  root: string;
+  workspaceId: string;
+  sessionId: string;
+}
+
+function setup(): Ctx {
+  const db = openDatabase(":memory:");
+  const clock = new FixedClock(1_700_000_000_000);
+  const root = mkdtempSync(join(tmpdir(), "conductor-test-"));
+  const runtime = new FakeRuntime({
+    now: () => clock.now(),
+    onPrompt: (_sessionId, prompt) => {
+      const key = /## Current step\n(\w+):/.exec(prompt)?.[1];
+      const repairing = /## Previous attempt\n(?!\(none\))/.test(prompt);
+      if (key === "s1") writeFileSync(join(root, "a.txt"), "one");
+      if (key === "s2") writeFileSync(join(root, "b.txt"), repairing ? "good" : "bad");
+      if (key === "s3") writeFileSync(join(root, "c.txt"), "three");
+    },
+  });
+  runtime.addSession("rt-1", "ws");
+  const conductor = new Conductor({ db, clock, runtime, ownerId: "daemon-a", workspaceRoot: root });
+  const workspace = conductor.registerWorkspace({ name: "test", rootPath: root })!;
+  const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
+  return { db, clock, runtime, conductor, root, workspaceId: workspace.id, sessionId: session.id };
+}
+
+describe("service flows", () => {
+  let ctx: Ctx;
+  beforeEach(() => {
+    ctx = setup();
+  });
+
+  test("an ephemeral request never attaches", () => {
+    const result = ctx.conductor.requestAttachment(ctx.sessionId, "What does the lease table do?");
+    expect(result.classification.decision).toBe("ephemeral");
+    expect(result.approval).toBeUndefined();
+    expect(getSession(ctx.db, ctx.sessionId)!.attached_at).toBeNull();
+  });
+
+  test("a plan-based request asks once, then attaches on approval", async () => {
+    const result = ctx.conductor.requestAttachment(ctx.sessionId, "Build a REST API with auth, tests, and docs");
+    expect(result.classification.decision).toBe("ask");
+    expect(result.approval).toBeDefined();
+    expect(getSession(ctx.db, ctx.sessionId)!.attached_at).toBeNull();
+
+    await ctx.conductor.decide(result.approval!.id, "approved", "tester");
+    expect(getSession(ctx.db, ctx.sessionId)!.attached_at).not.toBeNull();
+    expect(getSession(ctx.db, ctx.sessionId)!.classification_decision).toBe("attached");
+  });
+
+  test("a declined request is remembered and never attaches", async () => {
+    const result = ctx.conductor.requestAttachment(ctx.sessionId, "Build a REST API with auth, tests, and docs");
+    await ctx.conductor.decide(result.approval!.id, "denied", "tester", "not now");
+    const session = getSession(ctx.db, ctx.sessionId)!;
+    expect(session.classification_decision).toBe("declined");
+    expect(session.attached_at).toBeNull();
+  });
+
+  test("a second daemon cannot attach to a leased session", () => {
+    ctx.conductor.attachSession(ctx.sessionId, "tester");
+    const other = new Conductor({
+      db: ctx.db,
+      clock: ctx.clock,
+      runtime: ctx.runtime,
+      ownerId: "daemon-b",
+      workspaceRoot: ctx.root,
+    });
+    expect(() => other.attachSession(ctx.sessionId, "tester")).toThrow();
+  });
+
+  test("a failure in untouched files blocks at once instead of burning attempts", async () => {
+    const root = ctx.root;
+    Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+    writeFileSync(join(root, "mine.ts"), "export const x = 1;\n");
+    ctx.conductor.attachSession(ctx.sessionId, "tester");
+    const plan = ctx.conductor.createPlan({
+      sessionId: ctx.sessionId,
+      title: "unrelated failure",
+      goal: "g",
+      steps: [
+        {
+          key: "s1",
+          title: "one",
+          description: "d",
+          acceptance: [{ kind: "command", command: "echo 'src/foreign/Other.ts:12: error TS1' >&2; exit 2" }],
+          maxAttempts: 3,
+        },
+      ],
+    });
+    const submitted = ctx.conductor.submitPlan(plan.id);
+    await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
+    await ctx.conductor.tick();
+    await ctx.conductor.tick();
+    const step = ctx.conductor.db.query("SELECT status, attempt_count FROM steps WHERE plan_id = ?").get(plan.id) as {
+      status: string;
+      attempt_count: number;
+    };
+    expect(step.status).toBe("blocked");
+    expect(step.attempt_count).toBe(1);
+    const audit = ctx.db.query("SELECT action FROM audit_log WHERE action = 'step.failure_unrelated'").all() as {
+      action: string;
+    }[];
+    expect(audit.length).toBe(1);
+  });
+
+  test("nothing is dispatched while the runtime session is busy", async () => {
+    ctx.conductor.attachSession(ctx.sessionId, "tester");
+    const plan = ctx.conductor.createPlan({
+      sessionId: ctx.sessionId,
+      title: "busy",
+      goal: "g",
+      steps: [{ key: "s1", title: "one", description: "d", acceptance: [] }],
+    });
+    const submitted = ctx.conductor.submitPlan(plan.id);
+    await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
+    ctx.runtime.setSessionStatus("rt-1", "busy");
+    expect(await ctx.conductor.dispatchReadySteps()).toBe(0);
+    expect(listRuns(ctx.db).length).toBe(0);
+    ctx.runtime.setSessionStatus("rt-1", "idle");
+    expect(await ctx.conductor.dispatchReadySteps()).toBe(1);
+    expect(listRuns(ctx.db).length).toBe(1);
+  });
+
+  test("a three-step plan runs to done, repairing step two once", async () => {
+    ctx.conductor.attachSession(ctx.sessionId, "tester");
+    const plan = ctx.conductor.createPlan({
+      sessionId: ctx.sessionId,
+      title: "build three files",
+      goal: "Create the three files with the expected content.",
+      steps: [
+        {
+          key: "s1",
+          title: "first",
+          description: "write a.txt",
+          acceptance: [{ kind: "file", path: "a.txt", contains: "one" }],
+        },
+        {
+          key: "s2",
+          title: "second",
+          description: "write b.txt",
+          dependsOn: ["s1"],
+          acceptance: [{ kind: "file", path: "b.txt", contains: "good" }],
+        },
+        {
+          key: "s3",
+          title: "third",
+          description: "write c.txt",
+          dependsOn: ["s2"],
+          acceptance: [{ kind: "file", path: "c.txt", contains: "three" }],
+        },
+      ],
+    });
+    const submitted = ctx.conductor.submitPlan(plan.id);
+    expect(submitted.approval).not.toBeNull();
+    await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
+
+    for (let i = 0; i < 30 && getPlan(ctx.db, plan.id)?.status !== "done"; i++) {
+      await ctx.conductor.tick();
+    }
+
+    expect(getPlan(ctx.db, plan.id)!.status).toBe("done");
+    const steps = getPlanSteps(ctx.db, plan.id);
+    expect(steps.every((s) => s.status === "done")).toBe(true);
+    const s2 = steps.find((s) => s.key === "s2")!;
+    expect(s2.attempt_count).toBe(2);
+    expect(listRuns(ctx.db).filter((r) => r.step_id === s2.id).length).toBe(2);
+  });
+
+  test("a duplicate integration event creates one task", async () => {
+    const event: NormalizedEvent = {
+      source: "linear",
+      sourceEventId: "issue:ABC-1:2026-01-01T00:00:00Z",
+      type: "integration_task_created",
+      payload: {
+        task: {
+          source: "linear",
+          sourceId: "ABC-1",
+          title: "ABC-1: Fix the thing",
+          dedupeKey: "linear:issue:ABC-1:2026-01-01T00:00:00Z",
+        },
+        raw: {},
+      },
+      receivedAt: ctx.clock.now(),
+    };
+    expect(ctx.conductor.ingestIntegrationEvent(event)).toBe(true);
+    expect(ctx.conductor.ingestIntegrationEvent(event)).toBe(false);
+    await ctx.conductor.processOutbox();
+    expect(listTasks(ctx.db).length).toBe(1);
+  });
+
+  test("permission requests are decided by risk, not by hand", async () => {
+    class RecordingRuntime extends FakeRuntime {
+      replies: { requestId: string; decision: string }[] = [];
+      override async replyPermission(_sessionId: string, requestId: string, decision: string): Promise<void> {
+        this.replies.push({ requestId, decision });
+      }
+    }
+    const runtime = new RecordingRuntime({ now: () => ctx.clock.now() });
+    runtime.addSession("rt-1", "ws");
+    const conductor = new Conductor({
+      db: ctx.db,
+      clock: ctx.clock,
+      runtime,
+      ownerId: "daemon-a",
+      workspaceRoot: ctx.root,
+    });
+
+    const events = [
+      { id: "ev-safe", requestId: "req-safe", tool: "bash", command: "bun test" },
+      { id: "ev-danger", requestId: "req-danger", tool: "bash", command: "git push origin main" },
+      { id: "ev-merge", requestId: "req-merge", tool: "bash", command: "gh pr merge 12" },
+    ];
+    for (const event of events) {
+      conductor.ingestRuntimeEvent({
+        source: "opencode",
+        sourceEventId: event.id,
+        type: "permission_requested",
+        payload: { sessionId: "rt-1", requestId: event.requestId, tool: event.tool, command: event.command },
+        receivedAt: ctx.clock.now(),
+      });
+    }
+    await conductor.processOutbox();
+    const decided = await conductor.autoDecideApprovals();
+    expect(decided).toBe(2);
+    expect(runtime.replies).toEqual([
+      { requestId: "req-safe", decision: "once" },
+      { requestId: "req-danger", decision: "reject" },
+    ]);
+    const pending = listApprovals(ctx.db, "pending");
+    expect(pending.length).toBe(1);
+    expect(JSON.parse(pending[0]!.payload_json).requestId).toBe("req-merge");
+  });
+
+  test("approval expiry is enforced", async () => {
+    const result = ctx.conductor.requestAttachment(ctx.sessionId, "Build a REST API with auth, tests, and docs");
+    ctx.clock.advance(31 * 60_000);
+    await ctx.conductor.tick();
+    const approval = listApprovals(ctx.db).find((a) => a.id === result.approval!.id)!;
+    expect(approval.status).toBe("expired");
+    await expect(ctx.conductor.decide(approval.id, "approved", "late")).rejects.toThrow();
+  });
+});

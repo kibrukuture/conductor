@@ -1,0 +1,129 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DEFAULT_CONFIG } from "../src/config";
+import { FixedClock } from "../src/core";
+import { openDatabase } from "../src/db";
+import { FakeRuntime } from "../src/runtime";
+import { Conductor } from "../src/service";
+import { HttpSpanExporter, RecordingTracer } from "../src/tracing";
+
+const HEX_TRACE = /^[0-9a-f]{32}$/;
+const HEX_SPAN = /^[0-9a-f]{16}$/;
+
+describe("tracer and OTLP exporter", () => {
+  let server: ReturnType<typeof Bun.serve>;
+  let received: { headers: Headers; body: any }[] = [];
+
+  beforeAll(() => {
+    server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      async fetch(req) {
+        received.push({ headers: req.headers, body: await req.json() });
+        return new Response("{}", { status: 200 });
+      },
+    });
+  });
+
+  afterAll(() => {
+    server.stop(true);
+  });
+
+  test("spans export as a valid OTLP JSON document with hex ids", async () => {
+    received = [];
+    const tracer = new RecordingTracer();
+    const span = tracer.startSpan("conductor.test", { stepKey: "s1", attempt: 2 });
+    span.end("error", { reason: "boom" });
+    const exporter = new HttpSpanExporter(tracer, {
+      endpoint: `http://127.0.0.1:${server.port}/v1/traces`,
+      apiKey: "key",
+      serviceName: "conductor-test",
+    });
+    expect(await exporter.flush()).toBe(true);
+    expect(received.length).toBe(1);
+    expect(received[0]!.headers.get("authorization")).toBe("Bearer key");
+
+    const resourceSpans = received[0]!.body.resourceSpans;
+    expect(resourceSpans[0].resource.attributes[0]).toEqual({
+      key: "service.name",
+      value: { stringValue: "conductor-test" },
+    });
+    const scope = resourceSpans[0].scopeSpans[0];
+    expect(scope.scope.name).toBe("conductor");
+    const exported = scope.spans[0];
+    expect(exported.traceId).toMatch(HEX_TRACE);
+    expect(exported.spanId).toMatch(HEX_SPAN);
+    expect(exported.name).toBe("conductor.test");
+    expect(exported.kind).toBe(1);
+    expect(exported.status.code).toBe(2);
+    expect(exported.startTimeUnixNano).toMatch(/^\d+$/);
+    expect(exported.attributes).toContainEqual({ key: "stepKey", value: { stringValue: "s1" } });
+    expect(exported.attributes).toContainEqual({ key: "attempt", value: { intValue: "2" } });
+    // A successful export drains the buffer.
+    expect(tracer.spans.length).toBe(0);
+  });
+
+  test("an export failure is swallowed and the spans are kept", async () => {
+    const tracer = new RecordingTracer();
+    tracer.startSpan("x").end();
+    const failing = new HttpSpanExporter(tracer, {
+      endpoint: `http://127.0.0.1:${server.port}/v1/traces`,
+      fetch: (async () => new Response("no", { status: 500 })) as unknown as typeof fetch,
+    });
+    expect(await failing.flush()).toBe(false);
+    const throwing = new HttpSpanExporter(tracer, {
+      endpoint: "http://127.0.0.1:1/nope",
+      fetch: (async () => {
+        throw new Error("offline");
+      }) as unknown as typeof fetch,
+    });
+    expect(await throwing.flush()).toBe(false);
+    expect(tracer.spans.length).toBe(1);
+  });
+});
+
+describe("conductor spans", () => {
+  test("a dispatched and verified step produces dispatch and verify spans", async () => {
+    const db = openDatabase(":memory:");
+    const clock = new FixedClock(1_700_000_000_000);
+    const root = mkdtempSync(join(tmpdir(), "conductor-trace-"));
+    const runtime = new FakeRuntime({ now: () => clock.now() });
+    runtime.addSession("rt-1", "ws");
+    const tracer = new RecordingTracer();
+    const conductor = new Conductor({
+      db,
+      clock,
+      runtime,
+      ownerId: "daemon-a",
+      workspaceRoot: root,
+      tracer,
+      config: { ...DEFAULT_CONFIG, policy: { ...DEFAULT_CONFIG.policy, autoAcceptPlans: true } },
+    });
+    const workspace = conductor.registerWorkspace({ name: "t", rootPath: root })!;
+    const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
+    conductor.attachSession(session.id, "tester");
+    const plan = conductor.createPlan({
+      sessionId: session.id,
+      title: "p",
+      goal: "g",
+      steps: [{ key: "s1", title: "one", description: "d", acceptance: [] }],
+    });
+    conductor.submitPlan(plan.id);
+    await conductor.tick();
+    await conductor.tick();
+
+    const spans = tracer.spans;
+    const dispatch = spans.find((s) => s.name === "conductor.dispatch")!;
+    const verify = spans.find((s) => s.name === "conductor.verify")!;
+    expect(dispatch).toBeDefined();
+    expect(verify).toBeDefined();
+    expect(dispatch.attributes.planId).toBe(plan.id);
+    expect(dispatch.attributes.stepKey).toBe("s1");
+    expect(dispatch.status).toBe("ok");
+    expect(dispatch.attributes.runId).toBeTruthy();
+    expect(verify.attributes.runId).toBe(dispatch.attributes.runId);
+    expect(verify.status).toBe("ok");
+  });
+});

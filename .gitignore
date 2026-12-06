@@ -1,0 +1,5 @@
+node_modules/
+.conductor/
+*.db
+*.db-wal
+*.db-shm

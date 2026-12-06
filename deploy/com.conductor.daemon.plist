@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Run Conductord 24/7 on macOS.
+  Replace CONDUCTOR_DIR and then:
+    cp deploy/com.conductor.daemon.plist ~/Library/LaunchAgents/
+    launchctl load ~/Library/LaunchAgents/com.conductor.daemon.plist
+  Logs are rotated by launchd's file descriptors only up to size; rotate them
+  with newsyslog or a cron job if you keep the service running for weeks.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.conductor.daemon</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/kibrukuture/.bun/bin/bun</string>
+    <string>run</string>
+    <string>CONDUCTOR_DIR/bin/conductor.ts</string>
+    <string>daemon</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>CONDUCTOR_DIR</string>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>CONDUCTOR_DIR/.conductor/logs/conductord.log</string>
+  <key>StandardErrorPath</key>
+  <string>CONDUCTOR_DIR/.conductor/logs/conductord.err.log</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>CONDUCTOR_LOG_LEVEL</key>
+    <string>info</string>
+  </dict>
+</dict>
+</plist>

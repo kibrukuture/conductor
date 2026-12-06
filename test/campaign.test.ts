@@ -1,0 +1,163 @@
+import { describe, expect, test } from "bun:test";
+import { DEFAULT_CONFIG } from "../src/config";
+import { getCampaign, getPlan } from "../src/domain";
+import { Conductor, parseCompletion } from "../src/service";
+import { makeCtx, type TestCtx } from "./helpers";
+
+const PROPOSAL = {
+  title: "batch one",
+  goal: "start the compiler",
+  steps: [
+    {
+      key: "lexer",
+      title: "write the lexer",
+      description: "tokens",
+      acceptance: [{ kind: "command", command: "true" }],
+    },
+  ],
+};
+const fenced = (value: unknown) => `\`\`\`json\n${JSON.stringify(value)}\n\`\`\``;
+
+function setup(ctx: TestCtx, options: { maxPlans?: number; durationMs?: number } = {}) {
+  const conductor = new Conductor({
+    db: ctx.db,
+    clock: ctx.clock,
+    runtime: ctx.runtime,
+    ownerId: "daemon-a",
+    workspaceRoot: ctx.root,
+    config: { ...DEFAULT_CONFIG, policy: { ...DEFAULT_CONFIG.policy, autoAcceptPlans: true } },
+  });
+  const workspace = conductor.registerWorkspace({ name: "camp", rootPath: ctx.root })!;
+  const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
+  conductor.attachSession(session.id, "tester");
+  const campaign = conductor.startCampaign({
+    workspaceId: workspace.id,
+    sessionId: session.id,
+    goal: "build a tiny compiler",
+    maxPlans: options.maxPlans ?? 5,
+    durationMs: options.durationMs,
+  });
+  return { conductor, session, campaign, workspace };
+}
+
+describe("campaigns", () => {
+  test("a campaign plans, executes and plans the next batch", async () => {
+    const ctx = makeCtx({ attach: true });
+    const { conductor, campaign } = setup(ctx);
+    ctx.runtime.scriptSession("rt-1", [
+      { outcome: "ok", payload: { summary: fenced(PROPOSAL) } },
+      { outcome: "ok", payload: { summary: fenced({ ...PROPOSAL, title: "batch two" }) } },
+    ]);
+
+    await conductor.tick(); // proposes batch one
+    const request = ctx.db.query("SELECT * FROM planning_requests WHERE campaign_id = ?").get(campaign.id) as {
+      status: string;
+    };
+    expect(request.status).toBe("pending");
+
+    await conductor.tick(); // settles the draft and activates it
+    const afterFirst = getCampaign(ctx.db, campaign.id)!;
+    expect(afterFirst.plan_count).toBe(1);
+    const plan = getPlan(ctx.db, afterFirst.last_plan_id!)!;
+    expect(plan.status).toBe("active");
+
+    for (let i = 0; i < 8 && getPlan(ctx.db, plan.id)!.status !== "done"; i++) await conductor.tick();
+    expect(getPlan(ctx.db, plan.id)!.status).toBe("done");
+
+    await conductor.tick(); // plans batch two
+    expect(
+      (
+        ctx.db.query("SELECT COUNT(*) AS n FROM planning_requests WHERE campaign_id = ?").get(campaign.id) as {
+          n: number;
+        }
+      ).n,
+    ).toBe(2);
+  });
+
+  test("a completion reply ends the campaign and creates no plan", async () => {
+    const ctx = makeCtx({ attach: true });
+    const { conductor, campaign } = setup(ctx);
+    ctx.runtime.scriptSession("rt-1", [
+      { outcome: "ok", payload: { summary: fenced({ complete: true, reason: "all done" }) } },
+    ]);
+    await conductor.tick();
+    await conductor.tick();
+    const settled = getCampaign(ctx.db, campaign.id)!;
+    expect(settled.status).toBe("done");
+    expect(settled.stop_reason).toBe("all done");
+    expect(ctx.db.query("SELECT COUNT(*) AS n FROM plans").get()).toEqual({ n: 0 });
+  });
+
+  test("the plan budget ends the campaign", async () => {
+    const ctx = makeCtx({ attach: true });
+    const { conductor, campaign } = setup(ctx, { maxPlans: 1 });
+    ctx.runtime.scriptSession("rt-1", [{ outcome: "ok", payload: { summary: fenced(PROPOSAL) } }]);
+    await conductor.tick();
+    await conductor.tick();
+    const plan = getPlan(ctx.db, getCampaign(ctx.db, campaign.id)!.last_plan_id!)!;
+    for (let i = 0; i < 8 && getPlan(ctx.db, plan.id)!.status !== "done"; i++) await conductor.tick();
+    await conductor.tick();
+    expect(getCampaign(ctx.db, campaign.id)!.status).toBe("exhausted");
+  });
+
+  test("the deadline ends the campaign", async () => {
+    const ctx = makeCtx({ attach: true });
+    const { conductor, campaign } = setup(ctx, { durationMs: 1000 });
+    ctx.clock.advance(2000);
+    await conductor.tick();
+    expect(getCampaign(ctx.db, campaign.id)!.status).toBe("exhausted");
+    expect(getCampaign(ctx.db, campaign.id)!.stop_reason).toContain("deadline");
+  });
+
+  test("a retry carries the previous validation error into the planning prompt", async () => {
+    const ctx = makeCtx({ attach: true });
+    const { conductor, campaign } = setup(ctx);
+    ctx.runtime.scriptSession("rt-1", [{ outcome: "ok", payload: { summary: "no plan here" } }]);
+    await conductor.tick(); // creates the first request
+    await conductor.tick(); // fails it, then immediately plans again
+    const requests = ctx.db
+      .query("SELECT goal FROM planning_requests WHERE campaign_id = ? ORDER BY rowid")
+      .all(campaign.id) as { goal: string }[];
+    expect(requests.length).toBe(2);
+    expect(requests[1]!.goal).toContain("previous proposal was rejected");
+    expect(requests[1]!.goal).toContain("no fenced json");
+  });
+
+  test("a malformed planning reply does not create a plan and the campaign waits", async () => {
+    const ctx = makeCtx({ attach: true });
+    const { conductor, campaign } = setup(ctx);
+    ctx.runtime.scriptSession("rt-1", [{ outcome: "ok", payload: { summary: "no plan here" } }]);
+    await conductor.tick();
+    await conductor.tick();
+    expect(getCampaign(ctx.db, campaign.id)!.plan_count).toBe(0);
+    expect(ctx.db.query("SELECT COUNT(*) AS n FROM plans").get()).toEqual({ n: 0 });
+  });
+
+  test("a blocked step is carried into the next planning prompt", async () => {
+    const ctx = makeCtx({ attach: true });
+    const { conductor, campaign } = setup(ctx);
+    ctx.runtime.scriptSession("rt-1", [
+      { outcome: "ok", payload: { summary: fenced(PROPOSAL) } },
+      { outcome: "ok", payload: { summary: fenced({ ...PROPOSAL, title: "batch two" }) } },
+    ]);
+    await conductor.tick();
+    await conductor.tick();
+    const plan = getPlan(ctx.db, getCampaign(ctx.db, campaign.id)!.last_plan_id!)!;
+    // Block the step and the plan, as a failed verification would.
+    ctx.db.query("UPDATE steps SET status = 'blocked' WHERE plan_id = ?").run(plan.id);
+    ctx.db.query("UPDATE plans SET status = 'blocked' WHERE id = ?").run(plan.id);
+    await conductor.tick();
+    // A fixed clock gives identical timestamps, so order by insertion order.
+    const latest = ctx.db
+      .query("SELECT goal FROM planning_requests WHERE campaign_id = ? ORDER BY rowid DESC LIMIT 1")
+      .get(campaign.id) as { goal: string };
+    expect(latest.goal).toContain("Blocked and unresolved");
+    expect(latest.goal).toContain("write the lexer");
+  });
+
+  test("parseCompletion only accepts an explicit complete flag", () => {
+    expect(parseCompletion(fenced({ complete: true, reason: "x" }))).toEqual({ reason: "x" });
+    expect(parseCompletion(fenced({ complete: false }))).toBeNull();
+    expect(parseCompletion("nothing")).toBeNull();
+  });
+});

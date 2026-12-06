@@ -1,0 +1,26 @@
+{
+  "name": "conductor",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "module": "src/index.ts",
+  "bin": {
+    "conductor": "./bin/conductor.ts"
+  },
+  "scripts": {
+    "test": "bun test",
+    "bench": "bun test test/bench.test.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "demo": "bun run demo/demo.ts",
+    "demo:t3": "bun run demo/t3-live.ts",
+    "demo:t3mcp": "bun run demo/t3-mcp-live.ts"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.10",
+    "@types/bun": "^1.4.5",
+    "fast-check": "^4.11.0",
+    "typescript": "^7.0.2"
+  }
+}

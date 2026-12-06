@@ -1,0 +1,107 @@
+import { beforeEach, describe, expect, test } from "bun:test";
+import { listApprovals } from "../src/domain";
+import { CliNotifier, createNotifiers, HttpNotifier, type Notifier, T3Notifier } from "../src/notify";
+import type { McpToolClient } from "../src/runtime";
+import { makeCtx, type TestCtx } from "./helpers";
+
+const MESSAGE = { title: "plan_approval", body: '{"title":"p"}', approvalId: "ap_1", url: "https://x/1" };
+
+describe("notifiers", () => {
+  test("cli writes one JSON line", async () => {
+    const lines: string[] = [];
+    await new CliNotifier((line) => lines.push(line)).send(MESSAGE);
+    expect(lines.length).toBe(1);
+    expect(JSON.parse(lines[0]!)).toEqual({ type: "approval", ...MESSAGE });
+  });
+
+  test("http posts the payload with a bearer token", async () => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    const fetchImpl = (async (url: string, init: RequestInit) => {
+      calls.push({ url, init });
+      return new Response("{}", { status: 200 });
+    }) as unknown as typeof fetch;
+    await new HttpNotifier({ url: "https://hook", token: "secret", fetch: fetchImpl }).send(MESSAGE);
+    expect(calls[0]!.url).toBe("https://hook");
+    expect((calls[0]!.init.headers as Record<string, string>).authorization).toBe("Bearer secret");
+    expect(JSON.parse(String(calls[0]!.init.body))).toEqual(MESSAGE);
+  });
+
+  test("http throws on a non-2xx", async () => {
+    const fetchImpl = (async () => new Response("no", { status: 500 })) as unknown as typeof fetch;
+    await expect(new HttpNotifier({ url: "https://hook", fetch: fetchImpl }).send(MESSAGE)).rejects.toThrow(/500/);
+  });
+
+  test("t3 sends a rendered message through t3_thread_send", async () => {
+    const calls: { name: string; args: Record<string, unknown> }[] = [];
+    const client: McpToolClient = {
+      async callTool(name, args) {
+        calls.push({ name, args });
+        return {};
+      },
+    };
+    await new T3Notifier(client, "thread-1").send(MESSAGE);
+    expect(calls[0]!.name).toBe("t3_thread_send");
+    expect(calls[0]!.args).toMatchObject({ threadId: "thread-1", mode: "queue" });
+    expect(String(calls[0]!.args.message)).toContain("Approval id: ap_1");
+  });
+
+  test("createNotifiers selects by channel", () => {
+    const ids = createNotifiers(
+      { channels: ["cli", "http", "t3"], httpUrl: "https://hook", t3ThreadId: "th" },
+      { mcpClient: { callTool: async () => ({}) } },
+    ).map((n) => n.id);
+    expect(ids).toEqual(["cli", "http", "t3"]);
+    expect(createNotifiers({ channels: ["http"] }).length).toBe(0);
+  });
+});
+
+describe("conductor approval routing", () => {
+  let ctx: TestCtx;
+  beforeEach(() => {
+    ctx = makeCtx();
+  });
+
+  test("a pending approval is delivered to every notifier", async () => {
+    const delivered: { title: string; approvalId: string }[] = [];
+    const notifier: Notifier = {
+      id: "recording",
+      async send(message) {
+        delivered.push({ title: message.title, approvalId: message.approvalId });
+      },
+    };
+    const conductor = new (await import("../src/service")).Conductor({
+      db: ctx.db,
+      clock: ctx.clock,
+      runtime: ctx.runtime,
+      ownerId: "daemon-a",
+      workspaceRoot: ctx.root,
+      notifiers: [notifier],
+    });
+    const result = conductor.requestAttachment(ctx.sessionId, "Build a REST API with auth, tests, and docs");
+    await conductor.processOutbox();
+    expect(delivered.length).toBe(1);
+    expect(delivered[0]!.approvalId).toBe(result.approval!.id);
+    expect(delivered[0]!.title).toBe("plan_approval");
+  });
+
+  test("a throwing notifier never prevents the approval row", async () => {
+    const conductor = new (await import("../src/service")).Conductor({
+      db: ctx.db,
+      clock: ctx.clock,
+      runtime: ctx.runtime,
+      ownerId: "daemon-a",
+      workspaceRoot: ctx.root,
+      notifiers: [
+        {
+          id: "broken",
+          async send() {
+            throw new Error("channel down");
+          },
+        },
+      ],
+    });
+    const result = conductor.requestAttachment(ctx.sessionId, "Build a REST API with auth, tests, and docs");
+    await conductor.processOutbox();
+    expect(listApprovals(ctx.db, "pending").find((a) => a.id === result.approval!.id)).toBeDefined();
+  });
+});

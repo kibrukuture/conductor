@@ -1,0 +1,119 @@
+import { describe, expect, test } from "bun:test";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { ConductorError } from "../src/core";
+import { attributeFailure, classifyRetryable, runAcceptance } from "../src/verify";
+
+function root(): string {
+  return mkdtempSync(join(tmpdir(), "conductor-verify-"));
+}
+
+describe("verification runner", () => {
+  test("command acceptance passes and fails on exit code", async () => {
+    const cwd = root();
+    const pass = await runAcceptance([{ kind: "command", command: "echo hello", expectedStdout: "hello" }], {
+      workspaceRoot: cwd,
+    });
+    expect(pass.passed).toBe(true);
+
+    const fail = await runAcceptance([{ kind: "command", command: "echo nope >&2; exit 3" }], { workspaceRoot: cwd });
+    expect(fail.passed).toBe(false);
+    expect(fail.results[0]!.exitCode).toBe(3);
+    expect(fail.retryable).toBe(true);
+  });
+
+  test("expected exit codes are honored", async () => {
+    const cwd = root();
+    const result = await runAcceptance([{ kind: "command", command: "exit 7", expectedExit: 7 }], {
+      workspaceRoot: cwd,
+    });
+    expect(result.passed).toBe(true);
+  });
+
+  test("a timeout fails the command", async () => {
+    const cwd = root();
+    const result = await runAcceptance([{ kind: "command", command: "sleep 5", timeoutMs: 100 }], {
+      workspaceRoot: cwd,
+    });
+    expect(result.passed).toBe(false);
+    expect(result.results[0]!.detail).toContain("timed out");
+  });
+
+  test("file acceptance checks existence and content", async () => {
+    const cwd = root();
+    writeFileSync(join(cwd, "a.txt"), "hello world");
+    const pass = await runAcceptance([{ kind: "file", path: "a.txt", contains: "hello" }], { workspaceRoot: cwd });
+    expect(pass.passed).toBe(true);
+    const fail = await runAcceptance([{ kind: "file", path: "a.txt", contains: "missing" }], { workspaceRoot: cwd });
+    expect(fail.passed).toBe(false);
+    const absent = await runAcceptance([{ kind: "file", path: "nope.txt", contains: "anything" }], {
+      workspaceRoot: cwd,
+    });
+    expect(absent.passed).toBe(false);
+    const absentOk = await runAcceptance([{ kind: "file", path: "nope.txt", exists: false }], { workspaceRoot: cwd });
+    expect(absentOk.passed).toBe(true);
+  });
+
+  test("path traversal is rejected", async () => {
+    const cwd = root();
+    await expect(
+      runAcceptance([{ kind: "file", path: "../outside.txt", exists: true }], { workspaceRoot: cwd }),
+    ).rejects.toBeInstanceOf(ConductorError);
+  });
+
+  test("model acceptance needs a judge and records only the rubric hash", async () => {
+    const cwd = root();
+    const noJudge = await runAcceptance([{ kind: "model", rubric: "the diff is correct" }], { workspaceRoot: cwd });
+    expect(noJudge.passed).toBe(false);
+    expect(noJudge.retryable).toBe(false);
+    expect(noJudge.results[0]!.detail).not.toContain("the diff is correct");
+
+    const judged = await runAcceptance([{ kind: "model", rubric: "the diff is correct" }], {
+      workspaceRoot: cwd,
+      judge: async () => ({ passed: true, reason: "looks right" }),
+    });
+    expect(judged.passed).toBe(true);
+  });
+
+  test("a timeout kills grandchildren that hold the output pipe", async () => {
+    const cwd = root();
+    const started = Date.now();
+    const result = await runAcceptance(
+      [{ kind: "command", command: "sleep 30 & echo started; wait", timeoutMs: 300 }],
+      { workspaceRoot: cwd },
+    );
+    expect(Date.now() - started).toBeLessThan(5_000);
+    expect(result.passed).toBe(false);
+    expect(result.results[0]!.detail).toContain("timed out");
+  });
+
+  test("a command that reads stdin does not hang", async () => {
+    const cwd = root();
+    const started = Date.now();
+    const result = await runAcceptance([{ kind: "command", command: "read line; echo got:$line", timeoutMs: 5_000 }], {
+      workspaceRoot: cwd,
+    });
+    expect(Date.now() - started).toBeLessThan(5_000);
+    expect(result.passed).toBe(true);
+    expect(result.results[0]!.output).toContain("got:");
+  });
+
+  test("failure attribution: foreign files are not ours", () => {
+    const output = "src/other/Thing.ts:10: error TS1: bad\nsrc/mine.ts:2: error TS2: worse";
+    expect(attributeFailure(output, ["src/mine.ts"]).related).toBe(true);
+    const foreign = attributeFailure(output, ["docs/readme.md"]);
+    expect(foreign.related).toBe(false);
+    expect(foreign.foreignFiles.sort()).toEqual(["src/mine.ts", "src/other/Thing.ts"]);
+    expect(attributeFailure("exit 2 with no paths", ["a.ts"]).related).toBe(true);
+  });
+
+  test("missing commands are not retried", async () => {
+    const cwd = root();
+    const result = await runAcceptance([{ kind: "command", command: "definitely-not-a-command-xyz" }], {
+      workspaceRoot: cwd,
+    });
+    expect(result.passed).toBe(false);
+    expect(classifyRetryable(result.results)).toBe(false);
+  });
+});

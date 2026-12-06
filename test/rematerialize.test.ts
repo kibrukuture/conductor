@@ -1,0 +1,91 @@
+import { describe, expect, test } from "bun:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DEFAULT_CONFIG } from "../src/config";
+import { FixedClock } from "../src/core";
+import { openDatabase } from "../src/db";
+import { getPlan, getSession } from "../src/domain";
+import { FakeRuntime } from "../src/runtime";
+import { Conductor } from "../src/service";
+
+interface Ctx {
+  db: ReturnType<typeof openDatabase>;
+  clock: FixedClock;
+  runtime: FakeRuntime;
+  conductor: Conductor;
+  sessionId: string;
+  planId: string;
+}
+
+async function setup(options: { rematerialize: boolean; live?: boolean }): Promise<Ctx> {
+  const db = openDatabase(":memory:");
+  const clock = new FixedClock(1_700_000_000_000);
+  const root = mkdtempSync(join(tmpdir(), "conductor-remat-"));
+  const runtime = new FakeRuntime({ now: () => clock.now() });
+  runtime.addSession("rt-1", "ws");
+  const conductor = new Conductor({
+    db,
+    clock,
+    runtime,
+    ownerId: "daemon-a",
+    workspaceRoot: root,
+    config: {
+      ...DEFAULT_CONFIG,
+      policy: { ...DEFAULT_CONFIG.policy, autoAcceptPlans: true, rematerializeSession: options.rematerialize },
+    },
+  });
+  const workspace = conductor.registerWorkspace({ name: "r", rootPath: root })!;
+  const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
+  conductor.attachSession(session.id, "tester");
+  const plan = conductor.createPlan({
+    sessionId: session.id,
+    title: "needs a chat",
+    goal: "g",
+    steps: [{ key: "s1", title: "one", description: "d", acceptance: [] }],
+  });
+  conductor.submitPlan(plan.id);
+  if (!options.live) runtime.removeSession("rt-1");
+  return { db, clock, runtime, conductor, sessionId: session.id, planId: plan.id };
+}
+
+describe("session re-materialization", () => {
+  test("enabled: a lost session is replaced and the plan stays active", async () => {
+    const ctx = await setup({ rematerialize: true });
+    const report = await ctx.conductor.recover();
+    expect(report).toBeDefined();
+    const session = getSession(ctx.db, ctx.sessionId)!;
+    expect(session.runtime_session_id).not.toBe("rt-1");
+    expect(session.runtime_session_id).toStartWith("fake-session-");
+    expect(getPlan(ctx.db, ctx.planId)!.status).toBe("active");
+    const audit = ctx.db.query("SELECT action FROM audit_log WHERE action = 'session.rematerialized'").all() as {
+      action: string;
+    }[];
+    expect(audit.length).toBe(1);
+    // The lease moved to the new session and is owned by this daemon.
+    const lease = ctx.db
+      .query("SELECT owner_id FROM leases WHERE session_id = ? AND released_at IS NULL")
+      .get(ctx.sessionId) as { owner_id: string };
+    expect(lease.owner_id).toBe("daemon-a");
+  });
+
+  test("disabled: a lost session pauses the plan with a reason", async () => {
+    const ctx = await setup({ rematerialize: false });
+    await ctx.conductor.recover();
+    const plan = getPlan(ctx.db, ctx.planId)!;
+    expect(plan.status).toBe("paused");
+    expect(getSession(ctx.db, ctx.sessionId)!.runtime_session_id).toBe("rt-1");
+    const audit = ctx.db.query("SELECT after_json FROM audit_log WHERE action = 'plan.paused'").get() as {
+      after_json: string;
+    };
+    expect(audit.after_json).toContain("runtime session lost");
+  });
+
+  test("live: a session that still exists is never replaced", async () => {
+    const ctx = await setup({ rematerialize: true, live: true });
+    const before = getSession(ctx.db, ctx.sessionId)!.runtime_session_id;
+    await ctx.conductor.recover();
+    expect(getSession(ctx.db, ctx.sessionId)!.runtime_session_id).toBe(before);
+    expect(getPlan(ctx.db, ctx.planId)!.status).toBe("active");
+  });
+});

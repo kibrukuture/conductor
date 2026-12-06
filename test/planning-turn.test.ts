@@ -1,0 +1,98 @@
+import { beforeEach, describe, expect, test } from "bun:test";
+import { listPlans } from "../src/domain";
+import { makeCtx, type TestCtx } from "./helpers";
+
+const PROPOSAL = {
+  title: "add a health endpoint",
+  goal: "Expose /health",
+  steps: [
+    {
+      key: "route",
+      title: "add the route",
+      description: "Return {ok:true} from /health",
+      acceptance: [{ kind: "command", command: "bun test" }],
+    },
+    {
+      key: "test",
+      title: "test the route",
+      description: "Assert 200 and the body",
+      dependsOn: ["route"],
+      acceptance: [{ kind: "command", command: "bun test" }],
+    },
+  ],
+};
+
+const fenced = (value: unknown) => `Here is the plan:\n\n\`\`\`json\n${JSON.stringify(value, null, 2)}\n\`\`\``;
+
+describe("planning turn", () => {
+  let ctx: TestCtx;
+  beforeEach(() => {
+    ctx = makeCtx({ attach: true });
+  });
+
+  test("a valid reply creates a draft plan", async () => {
+    ctx.runtime.scriptSession("rt-1", [{ outcome: "ok", payload: { summary: fenced(PROPOSAL) } }]);
+    const { requestId } = await ctx.conductor.proposePlan({ sessionId: ctx.sessionId, goal: "add /health" });
+    await ctx.conductor.tick();
+
+    const request = ctx.db.query("SELECT * FROM planning_requests WHERE id = ?").get(requestId) as {
+      status: string;
+      plan_id: string;
+      error: string | null;
+    };
+    expect(request.status).toBe("draft_created");
+    expect(request.error).toBeNull();
+    const plan = listPlans(ctx.db).find((p) => p.id === request.plan_id)!;
+    expect(plan.title).toBe("add a health endpoint");
+    expect(plan.status).toBe("draft");
+    expect(ctx.db.query("SELECT COUNT(*) AS n FROM steps WHERE plan_id = ?").get(plan.id)).toEqual({ n: 2 });
+  });
+
+  test("a malformed reply marks the request failed and creates nothing", async () => {
+    ctx.runtime.scriptSession("rt-1", [{ outcome: "ok", payload: { summary: "I could not make a plan." } }]);
+    const { requestId } = await ctx.conductor.proposePlan({ sessionId: ctx.sessionId, goal: "add /health" });
+    await ctx.conductor.tick();
+
+    const request = ctx.db.query("SELECT * FROM planning_requests WHERE id = ?").get(requestId) as {
+      status: string;
+      error: string | null;
+    };
+    expect(request.status).toBe("failed");
+    expect(request.error).toContain("fenced json");
+    expect(listPlans(ctx.db).length).toBe(0);
+  });
+
+  test("a proposal that fails validation is recorded as failed", async () => {
+    ctx.runtime.scriptSession("rt-1", [
+      {
+        outcome: "ok",
+        payload: { summary: fenced({ ...PROPOSAL, steps: [{ ...PROPOSAL.steps[0], acceptance: [] }] }) },
+      },
+    ]);
+    const { requestId } = await ctx.conductor.proposePlan({ sessionId: ctx.sessionId, goal: "add /health" });
+    await ctx.conductor.tick();
+    const request = ctx.db.query("SELECT * FROM planning_requests WHERE id = ?").get(requestId) as {
+      status: string;
+      error: string;
+    };
+    expect(request.status).toBe("failed");
+    expect(request.error).toContain("acceptance");
+  });
+
+  test("leaves the request pending until a reply arrives", async () => {
+    ctx.runtime.scriptSession("rt-1", [{ outcome: "ok", payload: {} }]);
+    const { requestId } = await ctx.conductor.proposePlan({ sessionId: ctx.sessionId, goal: "add /health" });
+    // A turn with no summary settles as failed only if turn_completed fires.
+    const before = ctx.db.query("SELECT status FROM planning_requests WHERE id = ?").get(requestId) as {
+      status: string;
+    };
+    expect(before.status).toBe("pending");
+  });
+
+  test("an unattached session cannot start a planning turn", async () => {
+    const other = makeCtx();
+    await expect(other.conductor.proposePlan({ sessionId: other.sessionId, goal: "x" })).rejects.toThrow(
+      /not attached/,
+    );
+  });
+});

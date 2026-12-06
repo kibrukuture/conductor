@@ -1,0 +1,137 @@
+import { describe, expect, test } from "bun:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DEFAULT_CONFIG } from "../src/config";
+import { FixedClock } from "../src/core";
+import { openDatabase } from "../src/db";
+import { getPlan, setTaskStatus, upsertTask } from "../src/domain";
+import { GitHubIntegration, LinearIntegration } from "../src/integrations";
+import { FakeRuntime } from "../src/runtime";
+import { Conductor } from "../src/service";
+
+function mockFetch(handler: (url: string, init?: RequestInit) => Response): {
+  fetch: typeof fetch;
+  calls: { url: string; body?: string }[];
+} {
+  const calls: { url: string; body?: string }[] = [];
+  return {
+    calls,
+    fetch: (async (input: string | URL | Request, init?: RequestInit) => {
+      calls.push({ url: String(input), body: init?.body as string | undefined });
+      return handler(String(input), init);
+    }) as unknown as typeof fetch,
+  };
+}
+
+const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
+
+describe("integration report", () => {
+  test("linear sends a commentCreate mutation for the issue", async () => {
+    const mock = mockFetch(() => json({ data: { commentCreate: { success: true } } }));
+    const integration = new LinearIntegration({ token: "lin", fetch: mock.fetch });
+    await integration.report({ title: "Plan done", body: "3/3 steps", sourceId: "issue-1" });
+    const sent = JSON.parse(mock.calls[0]!.body!);
+    expect(sent.query).toContain("commentCreate");
+    expect(sent.variables.issueId).toBe("issue-1");
+    expect(sent.variables.body).toContain("Plan done");
+    expect(mock.calls[0]!.url).toContain("/graphql");
+  });
+
+  test("linear without a source id refuses", async () => {
+    const integration = new LinearIntegration({ token: "lin", fetch: mockFetch(() => json({})).fetch });
+    await expect(integration.report({ title: "x", body: "y" })).rejects.toThrow(/source issue id/);
+  });
+
+  test("github posts an issue comment", async () => {
+    const mock = mockFetch(() => json({ id: 1 }));
+    const integration = new GitHubIntegration({ token: "gh", owner: "o", repo: "r", fetch: mock.fetch });
+    await integration.report({ title: "Plan done", body: "all good", sourceId: "o/r#7" });
+    expect(mock.calls[0]!.url).toContain("/repos/o/r/issues/7/comments");
+    expect(JSON.parse(mock.calls[0]!.body!).body).toContain("Plan done");
+  });
+});
+
+function setup(options: { writeBack: boolean; failing?: boolean }) {
+  const db = openDatabase(":memory:");
+  const clock = new FixedClock(1_700_000_000_000);
+  const root = mkdtempSync(join(tmpdir(), "conductor-writeback-"));
+  const runtime = new FakeRuntime({ now: () => clock.now() });
+  runtime.addSession("rt-1", "ws");
+  const mock = mockFetch(() =>
+    options.failing ? json({ error: "boom" }, 500) : json({ data: { commentCreate: { success: true } } }),
+  );
+  const integration = new LinearIntegration({ token: "lin", fetch: mock.fetch });
+  const conductor = new Conductor({
+    db,
+    clock,
+    runtime,
+    integrations: [integration],
+    ownerId: "daemon-a",
+    workspaceRoot: root,
+    config: {
+      ...DEFAULT_CONFIG,
+      policy: { ...DEFAULT_CONFIG.policy, autoAcceptPlans: true },
+      integrations: { linear: { enabled: true, writeBack: options.writeBack } },
+    },
+  });
+  const workspace = conductor.registerWorkspace({ name: "w", rootPath: root })!;
+  const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
+  conductor.attachSession(session.id, "tester");
+  return { db, clock, runtime, conductor, session, mock };
+}
+
+async function donePlan(ctx: ReturnType<typeof setup>) {
+  const task = upsertTask(ctx.db, {
+    source: "linear",
+    sourceId: "issue-1",
+    title: "fix it",
+    url: "https://linear/issue-1",
+    dedupeKey: "linear:issue-1",
+    now: ctx.clock.now(),
+  }).task;
+  const plan = ctx.conductor.createPlan({
+    sessionId: ctx.session.id,
+    title: "the fix",
+    goal: "g",
+    steps: [{ key: "s1", title: "one", description: "d", acceptance: [] }],
+  });
+  setTaskStatus(ctx.db, task.id, "planned", ctx.clock.now(), plan.id);
+  ctx.conductor.submitPlan(plan.id);
+  for (let i = 0; i < 10 && getPlan(ctx.db, plan.id)?.status !== "done"; i++) await ctx.conductor.tick();
+  expect(getPlan(ctx.db, plan.id)!.status).toBe("done");
+  return plan;
+}
+
+describe("conductor write-back", () => {
+  test("a finished task-linked plan reports once when enabled", async () => {
+    const ctx = setup({ writeBack: true });
+    await donePlan(ctx);
+    await ctx.conductor.processOutbox();
+    await ctx.conductor.processOutbox();
+    expect(ctx.mock.calls.length).toBe(1);
+    expect(JSON.parse(ctx.mock.calls[0]!.body!).variables.issueId).toBe("issue-1");
+  });
+
+  test("write-back disabled sends nothing", async () => {
+    const ctx = setup({ writeBack: false });
+    await donePlan(ctx);
+    await ctx.conductor.processOutbox();
+    expect(ctx.mock.calls.length).toBe(0);
+  });
+
+  test("a failing write-back retries without changing the plan status", async () => {
+    const ctx = setup({ writeBack: true, failing: true });
+    const plan = await donePlan(ctx);
+    await ctx.conductor.processOutbox();
+    // The integration retries the HTTP call, then the outbox keeps the item.
+    expect(ctx.mock.calls.length).toBeGreaterThanOrEqual(1);
+    expect(getPlan(ctx.db, plan.id)!.status).toBe("done");
+    const row = ctx.db.query("SELECT status, attempts FROM outbox WHERE topic = 'integration.write_back'").get() as {
+      status: string;
+      attempts: number;
+    };
+    expect(row.status).toBe("pending");
+    expect(row.attempts).toBe(1);
+  });
+});

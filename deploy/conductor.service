@@ -1,0 +1,17 @@
+[Unit]
+Description=Conductor orchestration daemon
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=CONDUCTOR_DIR
+ExecStart=/usr/local/bin/bun run CONDUCTOR_DIR/bin/conductor.ts daemon
+Restart=on-failure
+RestartSec=5
+Environment=CONDUCTOR_LOG_LEVEL=info
+StandardOutput=append:CONDUCTOR_DIR/.conductor/logs/conductord.log
+StandardError=append:CONDUCTOR_DIR/.conductor/logs/conductord.err.log
+
+[Install]
+WantedBy=default.target

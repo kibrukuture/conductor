@@ -1,0 +1,227 @@
+# Conductor usage
+
+This document covers configuration and the three surfaces: CLI, MCP, HTTP.
+
+## Configuration
+
+Conductor reads `conductor.json` from the workspace root (or the path in
+`--config` / `CONDUCTOR_CONFIG`). Environment variables override the file.
+
+```json
+{
+  "workspaceRoot": "/path/to/workspace",
+  "databasePath": "/path/to/workspace/.conductor/conductor.db",
+  "runtime": { "id": "opencode", "baseUrl": "http://127.0.0.1:49374", "token": "{env:OPENCODE_TOKEN}" },
+  "integrations": {
+    "linear": { "enabled": false },
+    "sentry": { "enabled": false },
+    "slack": { "enabled": false },
+    "notion": { "enabled": false },
+    "github": { "enabled": false }
+  },
+  "classifier": { "askThreshold": 30, "proposeThreshold": 71 },
+  "budgets": { "workspace": { "maxTokens": 2000000, "maxMinutes": 480, "maxAttempts": 40, "maxConcurrent": 2 } },
+  "approvals": { "channels": ["cli"], "planExpiryMinutes": 30, "permissionExpiryMinutes": 10, "mergeExpiryMinutes": 1440 },
+  "prompt": { "tokenBudget": 12000 },
+  "policy": { "autoAcceptPlans": false, "blockPlanOnBlockedStep": true },
+  "logging": { "level": "info", "redactPromptBodies": true },
+  "http": { "port": 7717 },
+  "daemon": { "tickMs": 1000, "leaseTtlMs": 60000, "heartbeatMs": 20000, "maxConcurrent": 2 }
+}
+```
+
+Environment overrides: `CONDUCTOR_RUNTIME`, `CONDUCTOR_DATABASE`,
+`CONDUCTOR_WORKSPACE`, `CONDUCTOR_HTTP_PORT`, `CONDUCTOR_HTTP_TOKEN`,
+`CONDUCTOR_LOG_LEVEL`, `CONDUCTOR_ASK_THRESHOLD`, `CONDUCTOR_PROPOSE_THRESHOLD`,
+`CONDUCTOR_PROMPT_BUDGET`, `CONDUCTOR_KILL`.
+
+## Session policy
+
+Every session has a mode: `off`, `auto` (default), `on`.
+
+The classifier scores the first meaningful request from 0 to 100 and returns
+`ephemeral` (below 30), `ask` (30 to 70), or `propose` (71 and above). An
+explicit `/conductor` scores 100. Every point is attributable to a named reason.
+
+```sh
+conductor classify "Build a REST API with auth, tests, and docs"
+```
+
+Attaching is never silent:
+
+```sh
+conductor attach <session-id>          # explicit
+conductor plan create ...              # requires an attached session
+```
+
+MCP also exposes `conductor_classify`, `conductor_session_get` and the approval
+tools.
+
+## CLI
+
+```
+conductor daemon
+conductor status
+conductor sessions
+conductor attach <session>
+conductor detach <session>
+conductor classify <request>
+conductor plan create --session <id> --title <t> --goal <g> --steps-file steps.json
+conductor plan show <plan-id>
+conductor plan approve <plan-id>
+conductor plan pause|resume <plan-id>
+conductor step next|start|done|block <step-id>
+conductor task list|create
+conductor approvals
+conductor approve <approval-id>
+conductor deny <approval-id>
+conductor budget
+conductor events
+conductor tick
+conductor stop | resume
+conductor doctor
+conductor mcp
+```
+
+`steps.json` is an array of steps:
+
+```json
+[
+  {
+    "key": "s1",
+    "title": "Fix the lease race",
+    "description": "Remove the double acquire in src/leases.ts.",
+    "acceptance": [{ "kind": "command", "command": "bun test test/leases.test.ts" }],
+    "dependsOn": [],
+    "priority": 0,
+    "maxAttempts": 3
+  }
+]
+```
+
+## MCP
+
+`conductor mcp` speaks JSON-RPC over stdio (newline-delimited). Tools:
+
+`conductor_status`, `conductor_sessions_list`, `conductor_session_get`,
+`conductor_classify`, `conductor_plan_create`, `conductor_plan_get`,
+`conductor_plan_update`, `conductor_plan_approve`, `conductor_next_step`,
+`conductor_step_start`, `conductor_step_done`, `conductor_step_block`,
+`conductor_task_create`, `conductor_task_list`, `conductor_approval_list`,
+`conductor_approve`, `conductor_deny`, `conductor_budget_get`, `conductor_stop`.
+
+Destructive tools (`plan_update`, `step_done`, `step_block`, `stop`) require an
+`approvalToken`. Calling one without a token creates a `destructive_action`
+approval and returns `approval_required` with the approval id. A human approves
+it (`conductor approve <id>`), receives a one-time token, and hands it back.
+
+MCP server configuration in OpenCode:
+
+```jsonc
+{
+  "mcp": {
+    "servers": {
+      "conductor": {
+        "type": "local",
+        "command": ["bun", "run", "/path/to/conductor/bin/conductor.ts", "mcp"]
+      }
+    }
+  }
+}
+```
+
+## HTTP API
+
+`conductor daemon` binds 127.0.0.1 and requires `Authorization: Bearer <token>`.
+The token is `http.token`, or `.conductor/token` (generated with mode 600).
+
+Routes: `GET /health`, `GET /status`, `GET /sessions`, `GET /sessions/:id`,
+`POST /sessions/:id/classify`, `POST /sessions/:id/promote`,
+`POST /sessions/:id/detach`, `GET|POST /plans`, `GET /plans/:id`,
+`POST /plans/:id/approve|pause|resume|submit`, `GET /steps`,
+`POST /steps/:id/start|done|block|unblock`, `GET /approvals`,
+`POST /approvals/:id/approve|deny`, `GET /budgets`, `GET /events`,
+`GET /tasks`, `POST /stop`.
+
+## Runtimes
+
+- `opencode`: HTTP against the OpenCode V2 server. Uses `GET /api/session`,
+  `POST /api/session/:id/prompt`, `POST /api/session/:id/interrupt`,
+  `POST /api/session/:id/permission/:requestId/reply` and `GET /api/event`.
+- `t3code`: T3 Code over its MCP endpoint. Only documented tools are used
+  (`t3_thread_list`, `t3_thread_launch`, `t3_thread_wait`, `t3_thread_read`).
+  Construct `T3CodeAdapter` with an MCP client in a host that provides one.
+- `generic-http`: a stub contract for future runtimes.
+
+## T3 Code remote (MCP over OAuth)
+
+The T3 MCP endpoint authenticates with OAuth, not a plain bearer token.
+Conductor implements the full flow: protected resource metadata discovery,
+authorization server metadata, dynamic client registration, PKCE with a
+loopback callback, token storage at `~/.conductor/oauth/<hash>.json` (mode 600)
+and refresh.
+
+```sh
+conductor t3 login --url http://127.0.0.1:3773/mcp
+conductor t3 status --url http://127.0.0.1:3773/mcp
+conductor t3 tools --url http://127.0.0.1:3773/mcp
+```
+
+Then point the runtime at the same URL:
+
+```json
+{ "runtime": { "id": "t3code", "t3code": { "enabled": true, "mcpUrl": "http://127.0.0.1:3773/mcp" } } }
+```
+
+`login` opens (or prints) the authorization URL. Nothing is granted until you
+approve it in the browser. The T3 consent page asks for a sign-in code (mint one
+with `t3 auth pairing create`) and an access level; Conductor needs at least
+Auto to start and message threads, and Read only is not enough. If the server
+has no registration endpoint, a pre-registered client id is required.
+
+The adapter uses the documented T3 tools `t3_thread_list`, `t3_thread_read`,
+`t3_thread_launch`, `t3_thread_send`, `t3_thread_wait`, `t3_thread_interrupt` and
+`t3_pending_request`. Permission approvals cannot be answered through MCP; a
+denial has to happen in the T3 Code app.
+
+## Integrations
+
+| Integration | Reads | Writes |
+| --- | --- | --- |
+| linear | Issues and comments | Plan and PR links when enabled |
+| sentry | New and regressed issues with context | None |
+| slack | Messages when task creation is enabled | Notifications and approvals |
+| notion | Pages and database rows | Only when `writeEnabled` |
+| github | Issues and pull requests | Optional comments |
+
+Every external item is normalized and deduplicated by a stable key, so one
+external event creates at most one task.
+
+## Multiple runtimes
+
+A step may name a runtime with `"runtime": "<adapter id>"`, for example `"opencode"` or `"t3code"`. Conductor resolves the adapter from its runtime registry and dispatches into that runtime's session in the same workspace. Without the field, the plan session's runtime is used. An unknown runtime, or a runtime with no attached session in the workspace, blocks the step with a reason instead of failing silently.
+
+```json
+{ "key": "review", "title": "Review the diff", "description": "...", "runtime": "t3code" }
+```
+
+## Continuation
+
+Conductor keeps working inside one chat. `continuation` controls when a prompt is a
+handoff that rehydrates context:
+
+```json
+{ "continuation": { "enabled": true, "warmWindowMs": 600000, "maxHandoffs": 20 } }
+```
+
+A handoff is used for the first prompt in a chat, after the warm window, and after a
+reattach. It includes the plan ledger, completed step summaries, artifacts, the next
+step and the verification command. `daemon.staleRunMs` (default 15 minutes) controls
+when a running run is checked against the runtime for liveness.
+
+## Recovery
+
+Leases have a TTL (60 seconds by default). After a crash, restart and run
+`conductor daemon` (which recovers on startup) or `conductor tick`. Runs that
+were `running` become `uncertain` and are only resolved by runtime evidence.
+A new daemon cannot drive a session until the old lease expires.

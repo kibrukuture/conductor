@@ -1,0 +1,35 @@
+{
+  "runtime": {
+    "id": "t3code",
+    "t3code": {
+      "enabled": true,
+      "mcpUrl": "http://127.0.0.1:3773/mcp",
+      "projectId": "48cf90b3-76b9-48b8-9f4c-fe1f6e7b1742",
+      "projectPath": "/Users/kibrukuture/.t3/scratch/2026-12-05-the-core-of-the-generalized-77f4f51d",
+      "runtimeMode": "full-access",
+      "provider": "opencode",
+      "model": "subq/subq-savant-latest"
+    }
+  },
+  "classifier": { "askThreshold": 30, "proposeThreshold": 71 },
+  "models": {
+    "roles": {
+      "plan": ["subq/subq-savant-1.4#high"],
+      "execute": ["subq/subq-savant-1.4#high"],
+      "review": ["subq/subq-savant-1.4#high"]
+    },
+    "cooldownMs": 300000
+  },
+  "policy": {
+    "autoAcceptPlans": true,
+    "blockPlanOnBlockedStep": true,
+    "permissionMode": "safe"
+  },
+  "approvals": { "channels": ["cli"], "planExpiryMinutes": 30, "permissionExpiryMinutes": 10, "mergeExpiryMinutes": 1440 },
+  "prompt": { "tokenBudget": 12000, "profile": "deliberate" },
+  "skills": { "dir": "skills", "limit": 3, "maxTokens": 800 },
+  "logging": { "level": "info", "redactPromptBodies": true },
+  "notifications": { "sound": "plan" },
+  "http": { "port": 7717 },
+  "daemon": { "tickMs": 1000, "leaseTtlMs": 60000, "heartbeatMs": 20000, "maxConcurrent": 2 }
+}

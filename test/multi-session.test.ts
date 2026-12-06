@@ -1,0 +1,91 @@
+import { describe, expect, test } from "bun:test";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DEFAULT_CONFIG } from "../src/config";
+import { FixedClock } from "../src/core";
+import { openDatabase } from "../src/db";
+import { getPlan, getPlanSteps, listRuns } from "../src/domain";
+import { FakeRuntime } from "../src/runtime";
+import { Conductor } from "../src/service";
+
+describe("generalization: many sessions and workspaces in one Conductor", () => {
+  test("two plans in two workspaces run concurrently and stay isolated", async () => {
+    const db = openDatabase(":memory:");
+    const clock = new FixedClock(1_700_000_000_000);
+    const roots = [mkdtempSync(join(tmpdir(), "conductor-a-")), mkdtempSync(join(tmpdir(), "conductor-b-"))];
+    const runtime = new FakeRuntime({
+      now: () => clock.now(),
+      onPrompt: (sessionId, prompt) => {
+        const key = /## Current step\n(\w+):/.exec(prompt)?.[1];
+        const root = sessionId === "rt-a" ? roots[0]! : roots[1]!;
+        if (key === "a1") writeFileSync(join(root, "alpha.txt"), "alpha");
+        if (key === "b1") writeFileSync(join(root, "beta.txt"), "beta");
+      },
+    });
+    runtime.addSession("rt-a", "ws-a");
+    runtime.addSession("rt-b", "ws-b");
+    const conductor = new Conductor({
+      db,
+      clock,
+      runtime,
+      ownerId: "daemon-a",
+      workspaceRoot: roots[0]!,
+      config: { ...DEFAULT_CONFIG, policy: { ...DEFAULT_CONFIG.policy, autoAcceptPlans: true } },
+    });
+    const wsA = conductor.registerWorkspace({ name: "a", rootPath: roots[0]! })!;
+    const wsB = conductor.registerWorkspace({ name: "b", rootPath: roots[1]! })!;
+    const sessionA = conductor.ensureSession({ workspaceId: wsA.id, runtimeSessionId: "rt-a" });
+    const sessionB = conductor.ensureSession({ workspaceId: wsB.id, runtimeSessionId: "rt-b" });
+    conductor.attachSession(sessionA.id, "tester");
+    conductor.attachSession(sessionB.id, "tester");
+
+    const planA = conductor.createPlan({
+      sessionId: sessionA.id,
+      title: "A",
+      goal: "write alpha",
+      steps: [
+        {
+          key: "a1",
+          title: "alpha",
+          description: "write alpha.txt",
+          acceptance: [{ kind: "file", path: "alpha.txt", contains: "alpha" }],
+        },
+      ],
+    });
+    const planB = conductor.createPlan({
+      sessionId: sessionB.id,
+      title: "B",
+      goal: "write beta",
+      steps: [
+        {
+          key: "b1",
+          title: "beta",
+          description: "write beta.txt",
+          acceptance: [{ kind: "file", path: "beta.txt", contains: "beta" }],
+        },
+      ],
+    });
+    conductor.submitPlan(planA.id);
+    conductor.submitPlan(planB.id);
+
+    for (
+      let i = 0;
+      i < 10 && (getPlan(db, planA.id)!.status !== "done" || getPlan(db, planB.id)!.status !== "done");
+      i++
+    ) {
+      await conductor.tick();
+    }
+
+    expect(getPlan(db, planA.id)!.status).toBe("done");
+    expect(getPlan(db, planB.id)!.status).toBe("done");
+    expect(getPlanSteps(db, planA.id)[0]!.status).toBe("done");
+    expect(getPlanSteps(db, planB.id)[0]!.status).toBe("done");
+    const runs = listRuns(db);
+    expect(runs.length).toBe(2);
+    expect(new Set(runs.map((r) => r.session_id)).size).toBe(2);
+    // Each plan's prompt pointed at its own workspace.
+    expect(runs.find((r) => r.session_id === sessionA.id)).toBeDefined();
+    expect(runs.find((r) => r.session_id === sessionB.id)).toBeDefined();
+  });
+});
