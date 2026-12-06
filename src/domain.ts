@@ -44,6 +44,8 @@ export interface SessionRow {
   continuation_count: number;
   last_continuation_at: number | null;
   force_handoff_at: number | null;
+  canary_pending_at: number | null;
+  canary_expected_json: string | null;
   created_at: number;
   updated_at: number;
 }

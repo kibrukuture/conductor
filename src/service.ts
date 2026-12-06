@@ -2,7 +2,14 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statfsSync, writeFileSync 
 import { join, resolve } from "node:path";
 import { lintAcceptance } from "./acceptance";
 import { type Classification, classify } from "./classifier";
-import { decideCompaction, type PressureSignals, projectSession } from "./compaction";
+import {
+  buildCanary,
+  checkCanary,
+  decideCompaction,
+  expectedCanary,
+  type PressureSignals,
+  projectSession,
+} from "./compaction";
 import { type ConductorConfig, DEFAULT_CONFIG } from "./config";
 import { type Clock, ConductorError, hashString, isNetworkError, parseJson, systemClock, toJson, ulid } from "./core";
 import type { Database } from "./db";
@@ -309,6 +316,7 @@ export class Conductor {
         if (!run) return;
         finishRunSucceeded(this.db, run.id, payload, now);
         this.settleRunUsage(run.id, now);
+        this.checkCanaryOutcome(run, payload, now);
         this.metrics?.increment("runs_succeeded");
       },
       run_failed: (event, now) => {
@@ -1876,7 +1884,16 @@ export class Conductor {
     chargeBudget(this.db, budget.id, { attempts: 1 }, now);
     // The marker is outside the composed budget and identifies this run, so a
     // retried send can be recognized in the thread instead of duplicated.
-    const promptText = `${composed.text}\n\n<!-- conductor:run:${run.id} -->`;
+    const canaryExpected = target.canary_pending_at
+      ? parseJson<{
+          goal: string;
+          stepKey: string;
+          acceptance: string;
+          nextAction: string;
+        } | null>(target.canary_expected_json, null)
+      : null;
+    const canary = canaryExpected ? `\n\n## Canary\n${buildCanary(canaryExpected)}` : "";
+    const promptText = `${composed.text}${canary}\n\n<!-- conductor:run:${run.id} -->`;
     appendAttempt(this.db, { runId: run.id, number: run.attempt, promptHash: hashString(promptText), now });
     try {
       const handle = await adapter.sendPrompt(target.runtime_session_id, promptText, {
@@ -2262,6 +2279,48 @@ export class Conductor {
    * recoverable (the tape is untouched), always audited and verified by a canary
    * on the next prompt.
    */
+  /**
+   * The canary reply is the direct evidence that the compacted context still
+   * carries the task. A failure re-injects the handoff; either way the outcome
+   * is recorded so the policy can be tuned from data.
+   */
+  checkCanaryOutcome(run: RunRow, payload: Record<string, unknown>, now: number): void {
+    const session = getSession(this.db, run.session_id);
+    if (!session?.canary_pending_at) return;
+    const expected = parseJson<{
+      goal: string;
+      stepKey: string;
+      acceptance: string;
+      nextAction: string;
+    } | null>(session.canary_expected_json, null);
+    const summary = typeof payload.summary === "string" ? payload.summary : "";
+    const result = expected ? checkCanary(summary, expected) : { ok: true, wrong: [] as string[] };
+    const duration = run.started_at !== null ? now - run.started_at : null;
+    const baseline = this.db
+      .query(
+        `SELECT AVG(ended_at - started_at) AS avg FROM (SELECT started_at, ended_at FROM runs
+         WHERE session_id = ? AND status = 'succeeded' AND ended_at IS NOT NULL ORDER BY created_at DESC LIMIT 5)`,
+      )
+      .get(session.id) as { avg: number | null };
+    this.db
+      .query("UPDATE sessions SET canary_pending_at = NULL, canary_expected_json = NULL, updated_at = ? WHERE id = ?")
+      .run(now, session.id);
+    if (result.ok) {
+      audit(this.db, now, "system", "session.canary_passed", "session", session.id);
+    } else {
+      this.db.query("UPDATE sessions SET force_handoff_at = ? WHERE id = ?").run(now, session.id);
+      audit(this.db, now, "system", "session.canary_failed", "session", session.id, undefined, {
+        wrong: result.wrong,
+      });
+    }
+    audit(this.db, now, "system", "session.compaction_outcome", "session", session.id, undefined, {
+      canaryPassed: result.ok,
+      runDurationMs: duration,
+      baselineAvgMs: baseline.avg,
+      improved: duration !== null && baseline.avg !== null ? duration <= baseline.avg : null,
+    });
+  }
+
   /** The evidence the compaction decision is made from. */
   pressureSignals(session: SessionRow, usage: { tokens: number; limit?: number }, now: number): PressureSignals {
     const limit = usage.limit ?? 0;
@@ -2349,7 +2408,15 @@ export class Conductor {
       pass: projection.pass,
       reasons,
     });
-    this.db.query("UPDATE sessions SET force_handoff_at = ?, updated_at = ? WHERE id = ?").run(now, now, session.id);
+    const planRow = this.db
+      .query("SELECT id FROM plans WHERE session_id = ? AND status = 'active' ORDER BY created_at DESC LIMIT 1")
+      .get(session.id) as { id: string } | null;
+    const expected = this.config.compaction.canary && planRow ? expectedCanary(this.db, planRow.id) : null;
+    this.db
+      .query(
+        "UPDATE sessions SET force_handoff_at = ?, canary_pending_at = ?, canary_expected_json = ?, updated_at = ? WHERE id = ?",
+      )
+      .run(now, expected ? now : null, expected ? JSON.stringify(expected) : null, now, session.id);
     const adapter = this.runtimes[session.runtime] ?? this.runtime;
     if (adapter.compact) {
       try {

@@ -468,6 +468,14 @@ ALTER TABLE steps ADD COLUMN model_variant TEXT;
 ALTER TABLE steps ADD COLUMN effort_noted_at INTEGER;
 `,
   },
+  {
+    version: 17,
+    name: "canary_loop",
+    sql: `
+ALTER TABLE sessions ADD COLUMN canary_pending_at INTEGER;
+ALTER TABLE sessions ADD COLUMN canary_expected_json TEXT CHECK (canary_expected_json IS NULL OR json_valid(canary_expected_json));
+`,
+  },
 ];
 
 export function openDatabase(
