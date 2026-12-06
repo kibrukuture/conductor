@@ -44,6 +44,14 @@ describe("redact", () => {
     });
   });
 
+  test("a numeric count under a sensitive-looking key is kept", () => {
+    expect(redact({ tokensBefore: 1000, tokensAfter: 400, token: "abc" })).toEqual({
+      tokensBefore: 1000,
+      tokensAfter: 400,
+      token: "[REDACTED]",
+    });
+  });
+
   test("walks nested arrays and objects", () => {
     expect(redact({ a: [{ token: "x", keep: 1 }, ["sk-abcdef", "plain"]] })).toEqual({
       a: [{ token: "[REDACTED]", keep: 1 }, ["[REDACTED]", "plain"]],

@@ -71,7 +71,8 @@ export function redact(value: unknown): unknown {
   if (value && typeof value === "object") {
     const output: Record<string, unknown> = {};
     for (const [key, inner] of Object.entries(value as Record<string, unknown>)) {
-      output[key] = SENSITIVE_KEY.test(key) ? "[REDACTED]" : redact(inner);
+      // A count under a sensitive-looking key (tokensBefore) is not a secret.
+      output[key] = SENSITIVE_KEY.test(key) && typeof inner !== "number" ? "[REDACTED]" : redact(inner);
     }
     return output;
   }

@@ -257,7 +257,7 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
         "conductor step next|done|block|start",
         "conductor task list|create",
         "conductor approvals | approve <id> | deny <id>",
-        "conductor budget | models [set <role> <model...>] | search <query> | stop | resume | tick | doctor | mcp",
+        "conductor budget | models [set <role> <model...>] | search <query> | compaction-stats [--days N] | stop | resume | tick | doctor | mcp",
         "conductor campaign start --session <id> --goal <text> [--max-plans N] [--hours H] | status | stop <id>",
         "conductor t3 login|tools|status --url <mcp url>",
       ].join("\n"),
@@ -519,6 +519,9 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
       print(conductor.listCampaigns(parsed.positional[2] as never), ctx.out);
       return 0;
     }
+    case "compaction-stats":
+      print(conductor.compactionStats(parsed.flags.days ? Number(parsed.flags.days) : undefined), ctx.out);
+      return 0;
     case "models": {
       if (sub === "set") {
         const role = parsed.positional[2] as "plan" | "execute" | "review" | undefined;

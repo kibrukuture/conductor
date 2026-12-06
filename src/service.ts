@@ -3127,6 +3127,98 @@ export class Conductor {
     return { events, audit: auditRows, outbox };
   }
 
+  /**
+   * What compaction has actually done over a window, and whether the policy
+   * should get more or less eager. It recommends; it never changes thresholds.
+   */
+  compactionStats(
+    days = 7,
+    now = this.now,
+  ): {
+    windowDays: number;
+    compactions: number;
+    canaryPassed: number;
+    canaryFailed: number;
+    averageTokenReduction: number;
+    averageRunMs: number | null;
+    averageBaselineMs: number | null;
+    improved: number;
+    worsened: number;
+    recommendation: "lower-threshold" | "raise-threshold" | "keep";
+    reason: string;
+  } {
+    const since = now - days * 86_400_000;
+    const rows = this.db
+      .query(
+        "SELECT action, after_json FROM audit_log WHERE at >= ? AND action IN ('session.compacted','session.canary_passed','session.canary_failed','session.compaction_outcome')",
+      )
+      .all(since) as { action: string; after_json: string | null }[];
+    let compactions = 0;
+    let canaryPassed = 0;
+    let canaryFailed = 0;
+    let reductionSum = 0;
+    let runSum = 0;
+    let runCount = 0;
+    let baselineSum = 0;
+    let baselineCount = 0;
+    let improved = 0;
+    let worsened = 0;
+    for (const row of rows) {
+      const payload = parseJson<Record<string, unknown>>(row.after_json, {});
+      if (row.action === "session.compacted") {
+        compactions++;
+        const before = Number(payload.tokensBefore ?? 0);
+        const after = Number(payload.tokensAfter ?? 0);
+        if (before > 0) reductionSum += 1 - after / before;
+      } else if (row.action === "session.canary_passed") {
+        canaryPassed++;
+      } else if (row.action === "session.canary_failed") {
+        canaryFailed++;
+      } else {
+        if (typeof payload.runDurationMs === "number") {
+          runSum += payload.runDurationMs;
+          runCount++;
+        }
+        if (typeof payload.baselineAvgMs === "number") {
+          baselineSum += payload.baselineAvgMs;
+          baselineCount++;
+        }
+        if (payload.improved === true) improved++;
+        if (payload.improved === false) worsened++;
+      }
+    }
+    const averageTokenReduction = compactions > 0 ? reductionSum / compactions : 0;
+    const averageRunMs = runCount > 0 ? runSum / runCount : null;
+    const averageBaselineMs = baselineCount > 0 ? baselineSum / baselineCount : null;
+    let recommendation: "lower-threshold" | "raise-threshold" | "keep" = "keep";
+    let reason = "not enough evidence yet";
+    if (canaryFailed > 0) {
+      recommendation = "raise-threshold";
+      reason = `${canaryFailed} canary failure(s): the context was not good enough after compacting`;
+    } else if (compactions >= 5 && canaryPassed > 0 && improved > worsened && averageTokenReduction >= 0.4) {
+      recommendation = "lower-threshold";
+      reason = `compaction is helping (${improved} improved vs ${worsened} worsened, ${(averageTokenReduction * 100).toFixed(0)}% average reduction)`;
+    } else if (compactions >= 5 && worsened > improved) {
+      recommendation = "raise-threshold";
+      reason = `${worsened} worsened vs ${improved} improved: it is compacting too eagerly`;
+    } else if (compactions > 0) {
+      reason = `${compactions} compaction(s), ${canaryPassed} canary pass(es), no clear signal`;
+    }
+    return {
+      windowDays: days,
+      compactions,
+      canaryPassed,
+      canaryFailed,
+      averageTokenReduction,
+      averageRunMs,
+      averageBaselineMs,
+      improved,
+      worsened,
+      recommendation,
+      reason,
+    };
+  }
+
   /** Read-only views for the agent: recent runs, recent events, current metrics. */
   recentRuns(limit = 20): Record<string, unknown>[] {
     const capped = Math.min(Math.max(1, Math.floor(limit)), 100);
