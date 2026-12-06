@@ -123,6 +123,7 @@ export interface ConductorConfig {
     canary: boolean;
     maxFacts: number;
     contextReinjectTokens: number;
+    checkpointTokens: number;
     minFillRatio: number;
     cooldownMs: number;
     scoreThreshold: number;
@@ -217,6 +218,7 @@ export const DEFAULT_CONFIG: ConductorConfig = {
     canary: true,
     maxFacts: 100,
     contextReinjectTokens: 300,
+    checkpointTokens: 500,
     minFillRatio: 0.5,
     cooldownMs: 30 * 60_000,
     scoreThreshold: 3,

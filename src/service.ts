@@ -4,11 +4,13 @@ import { lintAcceptance } from "./acceptance";
 import { type Classification, classify } from "./classifier";
 import {
   buildCanary,
+  buildCheckpoint,
   checkCanary,
   decideCompaction,
   expectedCanary,
   type PressureSignals,
   projectSession,
+  renderCheckpoint,
 } from "./compaction";
 import { type ConductorConfig, DEFAULT_CONFIG } from "./config";
 import { type Clock, ConductorError, hashString, isNetworkError, parseJson, systemClock, toJson, ulid } from "./core";
@@ -1625,6 +1627,9 @@ export class Conductor {
           contextPressure: options.contextPressure,
           memory: this.memoryFor(step, plan),
           projectRules: rulesSession ? this.projectRules(rulesSession) : undefined,
+          checkpoint: rulesSession
+            ? renderCheckpoint(buildCheckpoint(this.db, plan.id), this.config.compaction.checkpointTokens)
+            : undefined,
           skills: renderSkills(
             selectSkills(this.skills, {
               text: `${plan.goal}\n${step.title}\n${step.description}`,

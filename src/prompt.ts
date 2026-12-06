@@ -16,6 +16,8 @@ export interface PromptContext {
   skills?: string;
   /** Project rules (AGENTS.md) re-injected after a handoff. */
   projectRules?: string;
+  /** Seven-section structured checkpoint for a handoff. */
+  checkpoint?: string;
   /** Recalled memories for this step, already capped by the memory budget. */
   memory?: string;
 }
@@ -161,6 +163,7 @@ function renderContext(context: PromptContext | undefined): string {
   }
   if (context.skills) parts.push(`Skills (apply these):\n${context.skills}`);
   if (context.projectRules) parts.push(`Project rules (AGENTS.md):\n${context.projectRules}`);
+  if (context.checkpoint) parts.push(`## Checkpoint\n${context.checkpoint}`);
   if (context.memory) parts.push(`Relevant memory:\n${context.memory}`);
   if (context.neighborSteps?.length) {
     parts.push(
