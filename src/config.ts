@@ -120,6 +120,18 @@ export interface ConductorConfig {
   retry: { baseMs: number; maxMs: number; maxAttempts: number; offlineMs: number };
   /** Fixed operational numbers that used to be hardcoded. */
   limits: { maxBodyBytes: number; webhookFreshnessSeconds: number; streamReconnectMs: number };
+  /** Loop sizes and maintenance cadences. Defaults match historic behavior. */
+  tuning: {
+    outboxBatch: number;
+    verifyBatch: number;
+    dispatchBatch: number;
+    memoryRecallLimit: number;
+    verifyOutputBytes: number;
+    pruneIntervalMs: number;
+    consolidateIntervalMs: number;
+    optimizeIntervalMs: number;
+    uncertainReconcileMs: number;
+  };
   /** OTLP/HTTP JSON span export. */
   tracing: { enabled: boolean; endpoint?: string; apiKey?: string; serviceName: string };
 }
@@ -175,6 +187,17 @@ export const DEFAULT_CONFIG: ConductorConfig = {
   acceptance: { defaultTimeoutMs: 10 * 60_000 },
   retry: { baseMs: 500, maxMs: 60_000, maxAttempts: 10, offlineMs: 5 * 60_000 },
   limits: { maxBodyBytes: 1_048_576, webhookFreshnessSeconds: 300, streamReconnectMs: 1000 },
+  tuning: {
+    outboxBatch: 100,
+    verifyBatch: 10,
+    dispatchBatch: 10,
+    memoryRecallLimit: 10,
+    verifyOutputBytes: 8000,
+    pruneIntervalMs: 60 * 60_000,
+    consolidateIntervalMs: 86_400_000,
+    optimizeIntervalMs: 86_400_000,
+    uncertainReconcileMs: 5 * 60_000,
+  },
   tracing: { enabled: false, serviceName: "conductor" },
 };
 

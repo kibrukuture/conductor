@@ -32,6 +32,40 @@ function server(conductor: Conductor, options: Record<string, unknown>) {
   return `http://127.0.0.1:${s.port}`;
 }
 
+describe("configurable tuning", () => {
+  test("the dispatch batch size comes from config", async () => {
+    const db = openDatabase(":memory:");
+    const clock = new FixedClock(1_700_000_000_000);
+    const runtime = new FakeRuntime({ now: () => clock.now() });
+    for (const id of ["rt-1", "rt-2", "rt-3"]) runtime.addSession(id, "ws");
+    const conductor = new Conductor({
+      db,
+      clock,
+      runtime,
+      ownerId: "daemon-a",
+      workspaceRoot: "/tmp",
+      config: {
+        ...DEFAULT_CONFIG,
+        policy: { ...DEFAULT_CONFIG.policy, autoAcceptPlans: true },
+        tuning: { ...DEFAULT_CONFIG.tuning, dispatchBatch: 1 },
+      },
+    });
+    const workspace = conductor.registerWorkspace({ name: "w", rootPath: "/tmp" })!;
+    for (const id of ["rt-1", "rt-2", "rt-3"]) {
+      const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: id });
+      conductor.attachSession(session.id, "t");
+      const plan = conductor.createPlan({
+        sessionId: session.id,
+        title: "p",
+        goal: "g",
+        steps: [{ key: "s", title: "s", description: "d", acceptance: [] }],
+      });
+      conductor.submitPlan(plan.id);
+    }
+    expect(await conductor.dispatchReadySteps()).toBe(1);
+  });
+});
+
 describe("configurable limits", () => {
   test("the retry attempt cap comes from config", async () => {
     const ctx = conductorWith({ retry: { baseMs: 1, maxMs: 2, maxAttempts: 2, offlineMs: 1 } });

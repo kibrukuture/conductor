@@ -1163,7 +1163,7 @@ export class Conductor {
     }).inserted;
   }
 
-  async processOutbox(limit = 100): Promise<number> {
+  async processOutbox(limit = this.config.tuning.outboxBatch): Promise<number> {
     let processed = 0;
     for (let i = 0; i < limit; i++) {
       const now = this.now;
@@ -1349,7 +1349,10 @@ export class Conductor {
       const workspace = session ? getWorkspace(this.db, session.workspace_id) : null;
       if (!workspace) continue;
       const criteria = parseJson<AcceptanceCriterion[]>(plan.final_check_json, []);
-      const result = await runAcceptance(criteria, { workspaceRoot: workspace.root_path, maxOutputBytes: 8000 });
+      const result = await runAcceptance(criteria, {
+        workspaceRoot: workspace.root_path,
+        maxOutputBytes: this.config.tuning.verifyOutputBytes,
+      });
       ran++;
       tx(this.db, () => {
         if (result.passed) {
@@ -1393,7 +1396,7 @@ export class Conductor {
       workspaceRoot: workspace.root_path,
       judge: this.judge,
       stepTitle: step.title,
-      maxOutputBytes: 8000,
+      maxOutputBytes: this.config.tuning.verifyOutputBytes,
       defaultTimeoutMs: this.config.acceptance.defaultTimeoutMs,
     });
     span?.end(result.passed ? "ok" : "error", {
@@ -1453,7 +1456,7 @@ export class Conductor {
     return result.passed;
   }
 
-  async verifyPendingSteps(limit = 10): Promise<number> {
+  async verifyPendingSteps(limit = this.config.tuning.verifyBatch): Promise<number> {
     const steps = this.db
       .query("SELECT * FROM steps WHERE status = 'verifying' ORDER BY updated_at LIMIT ?")
       .all(limit) as StepRow[];
@@ -1638,7 +1641,7 @@ export class Conductor {
     return false;
   }
 
-  async dispatchReadySteps(limit = 10): Promise<number> {
+  async dispatchReadySteps(limit = this.config.tuning.dispatchBatch): Promise<number> {
     if (this.isKilled()) return 0;
     if (!this.diskGuard()) return 0;
     const candidates = this.db
@@ -2250,7 +2253,7 @@ export class Conductor {
   async tick(): Promise<TickResult> {
     const now = this.now;
     this.pruneHistory(now);
-    if (now - this.lastConsolidateAt >= 86_400_000) {
+    if (now - this.lastConsolidateAt >= this.config.tuning.consolidateIntervalMs) {
       this.lastConsolidateAt = now;
       this.consolidateMemories(now);
     }
@@ -2261,7 +2264,7 @@ export class Conductor {
     const events = await this.pollRuntime();
     let ingested = 0;
     for (const event of events) if (this.ingestRuntimeEvent(event, now)) ingested++;
-    const outboxProcessed = await this.processOutbox(100);
+    const outboxProcessed = await this.processOutbox(this.config.tuning.outboxBatch);
     await this.planNewTasks();
     await this.advanceCampaigns();
     const reconciled =
@@ -2274,8 +2277,8 @@ export class Conductor {
     const approvals = await this.autoDecideApprovals();
     await this.runFinalGates();
     await this.escalateBlockedSteps();
-    const verified = await this.verifyPendingSteps(10);
-    const dispatched = await this.dispatchReadySteps(10);
+    const verified = await this.verifyPendingSteps(this.config.tuning.verifyBatch);
+    const dispatched = await this.dispatchReadySteps(this.config.tuning.dispatchBatch);
     this.enqueueWriteBacks(now);
     this.playSounds(now);
     return { events: ingested, outboxProcessed, approvals, reconciled, verified, dispatched };
@@ -2318,7 +2321,7 @@ export class Conductor {
   }
 
   /** Resolve an uncertain run only with runtime evidence: idle means it is over. */
-  async reconcileUncertain(maxAgeMs = 5 * 60_000): Promise<number> {
+  async reconcileUncertain(maxAgeMs = this.config.tuning.uncertainReconcileMs): Promise<number> {
     const now = this.now;
     const rows = this.db
       .query("SELECT * FROM runs WHERE status = 'uncertain' AND updated_at <= ?")
@@ -2816,7 +2819,7 @@ export class Conductor {
 
   /** `PRAGMA optimize` once a day keeps the planner statistics fresh. */
   optimizeDatabase(now = this.now): boolean {
-    if (now - this.lastOptimizeAt < 86_400_000) return false;
+    if (now - this.lastOptimizeAt < this.config.tuning.optimizeIntervalMs) return false;
     this.lastOptimizeAt = now;
     this.db.exec("PRAGMA optimize;");
     return true;
@@ -2870,7 +2873,7 @@ export class Conductor {
    * windows. Pending events are never touched. Throttled to once an hour.
    */
   pruneHistory(now = this.now): { events: number; audit: number; outbox: number } {
-    if (now - this.lastPruneAt < 60 * 60_000) return { events: 0, audit: 0, outbox: 0 };
+    if (now - this.lastPruneAt < this.config.tuning.pruneIntervalMs) return { events: 0, audit: 0, outbox: 0 };
     this.lastPruneAt = now;
     const { eventsDays, auditDays, outboxDays } = this.config.retention;
     let events = 0;
