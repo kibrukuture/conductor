@@ -58,6 +58,58 @@ const obj = (properties: Record<string, unknown>, required: string[] = []): Reco
 const str = (description: string): Record<string, unknown> => ({ type: "string", description });
 const num = (description: string): Record<string, unknown> => ({ type: "number", description });
 
+export interface ValidationIssue {
+  path: string;
+  message: string;
+}
+
+/**
+ * A JSON-Schema subset: object with required and properties, array with items,
+ * string/number/boolean, and enum. Unknown keys are allowed on purpose.
+ */
+export function validateAgainstSchema(
+  schema: Record<string, unknown>,
+  value: unknown,
+  path = "$",
+): ValidationIssue | null {
+  const type = schema.type as string | undefined;
+  if (type === "object") {
+    if (value === null || typeof value !== "object" || Array.isArray(value)) {
+      return { path, message: "expected object" };
+    }
+    const object = value as Record<string, unknown>;
+    for (const key of (schema.required as string[] | undefined) ?? []) {
+      if (object[key] === undefined) return { path: `${path}.${key}`, message: "is required" };
+    }
+    const properties = (schema.properties as Record<string, Record<string, unknown>> | undefined) ?? {};
+    for (const [key, child] of Object.entries(properties)) {
+      if (object[key] === undefined) continue;
+      const issue = validateAgainstSchema(child, object[key], `${path}.${key}`);
+      if (issue) return issue;
+    }
+    return null;
+  }
+  if (type === "array") {
+    if (!Array.isArray(value)) return { path, message: "expected array" };
+    const items = schema.items as Record<string, unknown> | undefined;
+    if (items) {
+      for (let i = 0; i < value.length; i++) {
+        const issue = validateAgainstSchema(items, value[i], `${path}[${i}]`);
+        if (issue) return issue;
+      }
+    }
+    return null;
+  }
+  if (type === "string" && typeof value !== "string") return { path, message: "expected string" };
+  if (type === "number" && (typeof value !== "number" || Number.isNaN(value)))
+    return { path, message: "expected number" };
+  if (type === "boolean" && typeof value !== "boolean") return { path, message: "expected boolean" };
+  if (Array.isArray(schema.enum) && !schema.enum.includes(value)) {
+    return { path, message: `must be one of ${schema.enum.join(", ")}` };
+  }
+  return null;
+}
+
 function resolveWorkspaceId(conductor: Conductor, args: Record<string, unknown>): string {
   if (args.workspaceId) return String(args.workspaceId);
   if (args.sessionId) {
@@ -663,6 +715,21 @@ export async function handleMcpMessage(conductor: Conductor, message: JsonRpcReq
     const tool = typeof name === "string" ? toolByName(name) : undefined;
     if (!tool) {
       return { jsonrpc: "2.0", id, error: { code: -32602, message: `unknown tool: ${String(name)}` } };
+    }
+    // Validate before the handler: invalid arguments never reach the engine.
+    const issue = validateAgainstSchema(tool.inputSchema, args);
+    if (issue) {
+      const structured = {
+        code: "invalid_input",
+        message: `invalid argument at ${issue.path}: ${issue.message}`,
+        details: issue,
+        retryable: false,
+      };
+      return {
+        jsonrpc: "2.0",
+        id,
+        result: { content: [{ type: "text", text: JSON.stringify({ error: structured }) }], isError: true },
+      };
     }
     try {
       const value = await tool.handler(conductor, args);
