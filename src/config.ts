@@ -115,6 +115,7 @@ export interface ConductorConfig {
   /** Context compaction: projection, canary and trigger. */
   compaction: {
     enabled: boolean;
+    strategy: "runtime" | "local";
     pressureRatio: number;
     keepRecentItems: number;
     toolResultMaxChars: number;
@@ -210,6 +211,7 @@ export const DEFAULT_CONFIG: ConductorConfig = {
   durability: { synchronous: "NORMAL" },
   compaction: {
     enabled: false,
+    strategy: "runtime",
     pressureRatio: 0.8,
     keepRecentItems: 12,
     toolResultMaxChars: 600,

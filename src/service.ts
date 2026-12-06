@@ -2435,12 +2435,27 @@ export class Conductor {
       sha256: new Bun.CryptoHasher("sha256").update(content).digest("hex"),
       now,
     });
+    const adapter = this.runtimes[session.runtime] ?? this.runtime;
+    let compactPath: "projected" | "runtimeCompact" | "native" = "projected";
+    if (this.config.compaction.strategy === "runtime" && adapter.compact) {
+      const native = adapter.capabilities().nativeCompaction === true;
+      try {
+        await adapter.compact(session.runtime_session_id);
+        compactPath = native ? "native" : "runtimeCompact";
+        if (native) {
+          audit(this.db, now, "system", "session.native_compaction", "session", session.id);
+        }
+      } catch (error) {
+        this.logger.warn("runtime compaction failed", { error: String(error) });
+      }
+    }
     audit(this.db, now, "system", "session.compacted", "session", session.id, undefined, {
       tokensBefore: projection.tokensBefore,
       tokensAfter: projection.tokensAfter,
       toolResultsCleared: projection.toolResultsCleared,
       pass: projection.pass,
       reasons,
+      path: compactPath,
     });
     const planRow = this.db
       .query("SELECT id FROM plans WHERE session_id = ? AND status = 'active' ORDER BY created_at DESC LIMIT 1")
@@ -2451,14 +2466,6 @@ export class Conductor {
         "UPDATE sessions SET force_handoff_at = ?, canary_pending_at = ?, canary_expected_json = ?, updated_at = ? WHERE id = ?",
       )
       .run(now, expected ? now : null, expected ? JSON.stringify(expected) : null, now, session.id);
-    const adapter = this.runtimes[session.runtime] ?? this.runtime;
-    if (adapter.compact) {
-      try {
-        await adapter.compact(session.runtime_session_id);
-      } catch (error) {
-        this.logger.warn("runtime compaction failed", { error: String(error) });
-      }
-    }
     return true;
   }
 

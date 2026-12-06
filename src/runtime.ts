@@ -45,6 +45,8 @@ export interface RuntimeCapabilities {
   mcp: boolean;
   worktrees: boolean;
   streaming: boolean;
+  /** The runtime compacts natively instead of via a generic command. */
+  nativeCompaction?: boolean;
 }
 
 export type PermissionDecision = "once" | "always" | "reject";
@@ -307,8 +309,17 @@ export class FakeRuntime implements RuntimeAdapter {
     return this.events.splice(0, this.events.length);
   }
 
+  nativeCompaction = false;
+
   capabilities(): RuntimeCapabilities {
-    return { approvals: true, questions: true, mcp: true, worktrees: true, streaming: false };
+    return {
+      approvals: true,
+      questions: true,
+      mcp: true,
+      worktrees: true,
+      streaming: false,
+      nativeCompaction: this.nativeCompaction,
+    };
   }
 }
 
@@ -869,7 +880,14 @@ export class T3CodeAdapter implements RuntimeAdapter {
   }
 
   capabilities(): RuntimeCapabilities {
-    return { approvals: true, questions: true, mcp: true, worktrees: true, streaming: false };
+    return {
+      approvals: true,
+      questions: true,
+      mcp: true,
+      worktrees: true,
+      streaming: false,
+      nativeCompaction: true,
+    };
   }
 }
 
