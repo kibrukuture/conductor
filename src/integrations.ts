@@ -30,6 +30,12 @@ export interface ReportInput {
   url?: string;
   /** The external item id, so the adapter can post to the right issue or PR. */
   sourceId?: string;
+  /** Stable key for this write, embedded as a marker so duplicates are detectable. */
+  idempotencyKey?: string;
+}
+
+function withMarker(body: string, key?: string): string {
+  return key ? `${body}\n\n<!-- conductor:${key} -->` : body;
 }
 
 export interface Integration {
@@ -178,7 +184,10 @@ export class LinearIntegration implements Integration {
           query,
           variables: {
             issueId: input.sourceId,
-            body: `${input.title}\n\n${input.body}${input.url ? `\n\n${input.url}` : ""}`,
+            body: withMarker(
+              `${input.title}\n\n${input.body}${input.url ? `\n\n${input.url}` : ""}`,
+              input.idempotencyKey,
+            ),
           },
         }),
       }),
@@ -534,7 +543,12 @@ export class GitHubIntegration implements Integration {
           Accept: "application/vnd.github+json",
           "content-type": "application/json",
         },
-        body: JSON.stringify({ body: `${input.title}\n\n${input.body}${input.url ? `\n\n${input.url}` : ""}` }),
+        body: JSON.stringify({
+          body: withMarker(
+            `${input.title}\n\n${input.body}${input.url ? `\n\n${input.url}` : ""}`,
+            input.idempotencyKey,
+          ),
+        }),
       }),
     );
   }

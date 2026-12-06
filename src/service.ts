@@ -2105,6 +2105,7 @@ export class Conductor {
       body: `${done}/${steps.length} steps done${blocked.length ? `, blocked: ${blocked.join(", ")}` : ""}.`,
       url: task.url ?? undefined,
       sourceId: task.source_id,
+      idempotencyKey: `writeback:${plan.id}`,
     });
   }
 

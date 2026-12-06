@@ -110,7 +110,29 @@ describe("conductor write-back", () => {
     await ctx.conductor.processOutbox();
     await ctx.conductor.processOutbox();
     expect(ctx.mock.calls.length).toBe(1);
-    expect(JSON.parse(ctx.mock.calls[0]!.body!).variables.issueId).toBe("issue-1");
+    const sent = JSON.parse(ctx.mock.calls[0]!.body!);
+    expect(sent.variables.issueId).toBe("issue-1");
+    // The marker makes a duplicate detectable even though Linear cannot dedupe.
+    expect(sent.variables.body).toContain("<!-- conductor:writeback:");
+  });
+
+  test("a duplicate webhook delivery creates one task", async () => {
+    const ctx = setup({ writeBack: false });
+    const event = {
+      source: "linear",
+      sourceEventId: "issue:dup:t",
+      type: "integration_task_created" as const,
+      payload: {
+        task: { source: "linear", sourceId: "dup", title: "dup", dedupeKey: "linear:issue:dup:t" },
+        raw: {},
+      },
+      receivedAt: ctx.clock.now(),
+    };
+    expect(ctx.conductor.ingestIntegrationEvent(event)).toBe(true);
+    expect(ctx.conductor.ingestIntegrationEvent(event)).toBe(false);
+    await ctx.conductor.processOutbox();
+    await ctx.conductor.processOutbox();
+    expect((ctx.db.query("SELECT COUNT(*) AS n FROM tasks").get() as { n: number }).n).toBe(1);
   });
 
   test("write-back disabled sends nothing", async () => {
