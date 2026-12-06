@@ -92,6 +92,12 @@ async function callTool(conductor: Conductor, name: string, args: Record<string,
         limit: args.limit ? Number(args.limit) : undefined,
       });
     }
+    case "conductor_runs_list":
+      return conductor.recentRuns(args.limit ? Number(args.limit) : undefined);
+    case "conductor_events_recent":
+      return conductor.recentEvents(args.limit ? Number(args.limit) : undefined);
+    case "conductor_metrics_get":
+      return conductor.metricsSnapshot();
     case "conductor_search":
       return conductor.search(String(args.query), {
         kind: args.kind ? String(args.kind) : undefined,
@@ -316,6 +322,24 @@ export const MCP_TOOLS: McpTool[] = [
       ["query"],
     ),
     handler: (c, a) => callTool(c, "conductor_memory_search", a),
+  },
+  {
+    name: "conductor_runs_list",
+    description: "Recent runs with step key, status and start/end times. Read-only, newest first.",
+    inputSchema: obj({ limit: { type: "number", minimum: 1, maximum: 100 } }),
+    handler: (c, a) => callTool(c, "conductor_runs_list", a),
+  },
+  {
+    name: "conductor_events_recent",
+    description: "Recent normalized events with type, status and timestamps. Read-only, newest first.",
+    inputSchema: obj({ limit: { type: "number", minimum: 1, maximum: 100 } }),
+    handler: (c, a) => callTool(c, "conductor_events_recent", a),
+  },
+  {
+    name: "conductor_metrics_get",
+    description: "Current metrics counters and gauges, or a clear empty result when metrics are not configured.",
+    inputSchema: obj({}),
+    handler: (c) => callTool(c, "conductor_metrics_get", {}),
   },
   {
     name: "conductor_search",

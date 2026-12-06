@@ -2789,6 +2789,34 @@ export class Conductor {
     return { events, audit: auditRows };
   }
 
+  /** Read-only views for the agent: recent runs, recent events, current metrics. */
+  recentRuns(limit = 20): Record<string, unknown>[] {
+    const capped = Math.min(Math.max(1, Math.floor(limit)), 100);
+    return this.db
+      .query(
+        `SELECT r.id, r.status, r.attempt, r.started_at AS startedAt, r.ended_at AS endedAt,
+           s.key AS stepKey, s.title AS stepTitle, p.id AS planId, p.title AS planTitle
+         FROM runs r JOIN steps s ON s.id = r.step_id JOIN plans p ON p.id = s.plan_id
+         ORDER BY r.rowid DESC LIMIT ?`,
+      )
+      .all(capped) as Record<string, unknown>[];
+  }
+
+  recentEvents(limit = 20): Record<string, unknown>[] {
+    const capped = Math.min(Math.max(1, Math.floor(limit)), 100);
+    return this.db
+      .query(
+        `SELECT id, source, type, status, received_at AS receivedAt, processed_at AS processedAt, last_error AS lastError
+         FROM events ORDER BY rowid DESC LIMIT ?`,
+      )
+      .all(capped) as Record<string, unknown>[];
+  }
+
+  metricsSnapshot(): { counters: Record<string, number>; gauges: Record<string, number>; note?: string } {
+    if (!this.metrics) return { counters: {}, gauges: {}, note: "metrics are not configured" };
+    return this.metrics.snapshot();
+  }
+
   /** Full-text search over events, plans and steps. */
   search(query: string, options: { kind?: string; limit?: number } = {}): SearchHit[] {
     return searchIndex(this.db, query, options);

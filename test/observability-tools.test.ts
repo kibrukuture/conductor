@@ -1,0 +1,111 @@
+import { describe, expect, test } from "bun:test";
+import { DEFAULT_CONFIG } from "../src/config";
+import { FixedClock } from "../src/core";
+import { openDatabase } from "../src/db";
+import { handleMcpMessage } from "../src/mcp";
+import { InMemoryMetrics } from "../src/metrics";
+import { FakeRuntime } from "../src/runtime";
+import { Conductor } from "../src/service";
+
+const TABLES = ["events", "runs", "steps", "plans", "outbox", "approvals", "budgets", "budget_ledger", "memories"];
+
+function fingerprint(db: ReturnType<typeof openDatabase>): string {
+  return TABLES.map((table) => {
+    const row = db.query(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number };
+    return `${table}:${row.n}`;
+  }).join(",");
+}
+
+async function setup(withMetrics: boolean) {
+  const db = openDatabase(":memory:");
+  const clock = new FixedClock(1_700_000_000_000);
+  const runtime = new FakeRuntime({ now: () => clock.now() });
+  runtime.addSession("rt-1", "ws");
+  const metrics = withMetrics ? new InMemoryMetrics() : undefined;
+  const conductor = new Conductor({
+    db,
+    clock,
+    runtime,
+    ownerId: "daemon-a",
+    workspaceRoot: "/tmp",
+    metrics,
+    config: { ...DEFAULT_CONFIG, policy: { ...DEFAULT_CONFIG.policy, autoAcceptPlans: true } },
+  });
+  const workspace = conductor.registerWorkspace({ name: "o", rootPath: "/tmp" })!;
+  const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
+  conductor.attachSession(session.id, "tester");
+  const plan = conductor.createPlan({
+    sessionId: session.id,
+    title: "observed plan",
+    goal: "g",
+    steps: [{ key: "obs-step", title: "one", description: "d", acceptance: [] }],
+  });
+  conductor.submitPlan(plan.id);
+  await conductor.tick();
+  await conductor.tick();
+  return { db, conductor, plan };
+}
+
+async function call(conductor: Conductor, name: string, args: Record<string, unknown> = {}) {
+  const response = await handleMcpMessage(conductor, {
+    jsonrpc: "2.0",
+    id: 1,
+    method: "tools/call",
+    params: { name, arguments: args },
+  });
+  const result = (response?.result ?? {}) as { content: { text: string }[]; isError: boolean };
+  expect(result.isError).toBe(false);
+  return JSON.parse(result.content[0]!.text);
+}
+
+describe("agent-visible observability", () => {
+  test("runs_list returns real rows and honors the limit", async () => {
+    const { conductor } = await setup(true);
+    const all = await call(conductor, "conductor_runs_list");
+    expect(all.length).toBe(1);
+    expect(all[0].stepKey).toBe("obs-step");
+    expect(all[0].status).toBe("succeeded");
+    expect(all[0].startedAt).toBeNumber();
+    const capped = await call(conductor, "conductor_runs_list", { limit: 1 });
+    expect(capped.length).toBe(1);
+    const over = await call(conductor, "conductor_runs_list", { limit: 10_000 });
+    expect(over.length).toBeLessThanOrEqual(100);
+  });
+
+  test("events_recent returns real rows and honors the limit", async () => {
+    const { conductor } = await setup(true);
+    const events = await call(conductor, "conductor_events_recent");
+    expect(events.length).toBeGreaterThanOrEqual(1);
+    expect(events[0].type).toBe("turn_completed");
+    expect(events[0].status).toBe("processed");
+    expect((await call(conductor, "conductor_events_recent", { limit: 1 })).length).toBe(1);
+  });
+
+  test("metrics_get returns the snapshot, or a clear empty result", async () => {
+    const withMetrics = await setup(true);
+    const snapshot = await call(withMetrics.conductor, "conductor_metrics_get");
+    expect(snapshot.counters.runs_started).toBe(1);
+    expect(snapshot.counters.runs_succeeded).toBe(1);
+
+    const without = await setup(false);
+    const empty = await call(without.conductor, "conductor_metrics_get");
+    expect(empty.counters).toEqual({});
+    expect(empty.note).toContain("not configured");
+  });
+
+  test("the tools are read-only: the database fingerprint is unchanged", async () => {
+    const { db, conductor } = await setup(true);
+    const before = fingerprint(db);
+    await call(conductor, "conductor_runs_list");
+    await call(conductor, "conductor_events_recent");
+    await call(conductor, "conductor_metrics_get");
+    await call(conductor, "conductor_status");
+    expect(fingerprint(db)).toBe(before);
+  });
+
+  test("a limit of zero or a negative one is clamped, not an error", async () => {
+    const { conductor } = await setup(true);
+    expect((await call(conductor, "conductor_runs_list", { limit: 0 })).length).toBe(1);
+    expect((await call(conductor, "conductor_events_recent", { limit: -5 })).length).toBe(1);
+  });
+});
