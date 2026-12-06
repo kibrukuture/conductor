@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, rmSync, statfsSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statfsSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { lintAcceptance } from "./acceptance";
 import { type Classification, classify } from "./classifier";
@@ -144,6 +144,7 @@ export function jsonLogger(level: string = "info"): Logger {
 
 export const silentLogger: Logger = { info() {}, warn() {}, error() {} };
 
+export const VERDICT_DIR = ".conductor/verdicts";
 export const APPROACH_STEP_KEY = "__approach";
 export const APPROACH_FILE = ".conductor/approach.md";
 
@@ -1366,6 +1367,11 @@ export class Conductor {
       criteria: criteria.length,
       failures: result.results.filter((r) => !r.passed).length,
     });
+    // Acceptance passed but the step asks for an independent verdict first.
+    if (result.passed && step.verifier_json && !step.verifier_plan_id) {
+      await this.spawnVerifier(step, plan, session, workspace, this.now);
+      return false;
+    }
     // If the failure only names files this step never touched, it is not ours
     // to retry: block once instead of burning every attempt.
     let retryable = result.retryable;
@@ -1554,7 +1560,13 @@ export class Conductor {
         },
         previousAttempt: failure
           ? { summary: failure.summary ?? "previous attempt failed", exitCode: null, outputTail: failure.output ?? "" }
-          : undefined,
+          : step.verifier_feedback
+            ? {
+                summary: `Independent review rejected the work: ${step.verifier_feedback}`,
+                exitCode: null,
+                outputTail: "",
+              }
+            : undefined,
         notDo: ["Do not modify unrelated files.", "Do not commit the .conductor directory."],
         verification,
       },
@@ -1749,6 +1761,7 @@ export class Conductor {
         metadata: { runId: run.id, planId: plan.id, stepId: step.id, title: `${step.key}: ${step.title}` },
       });
       markRunRunning(this.db, run.id, now);
+      this.db.query("UPDATE steps SET verifier_feedback = NULL WHERE id = ?").run(step.id);
       if (contextPressure) {
         this.db.query("UPDATE sessions SET force_handoff_at = NULL, updated_at = ? WHERE id = ?").run(now, target.id);
       }
@@ -2291,6 +2304,98 @@ export class Conductor {
   }
 
   /**
+   * Spawns an independent reviewer. It runs in a fresh runtime session when the
+   * adapter can create one, so the review does not share the builder's context.
+   */
+  private async spawnVerifier(
+    step: StepRow,
+    plan: PlanRow,
+    session: SessionRow,
+    workspace: { id: string; root_path: string },
+    now: number,
+  ): Promise<void> {
+    const config = parseJson<{ rubric: string; maxAttempts?: number }>(step.verifier_json, { rubric: "" });
+    const adapter = this.runtimes[session.runtime] ?? this.runtime;
+    let verifierSession = session;
+    if (adapter.createSession) {
+      try {
+        const created = await adapter.createSession(
+          { id: workspace.id, rootPath: workspace.root_path },
+          { title: `Verifier: ${step.title}`, message: "Reply with exactly: ready" },
+        );
+        verifierSession = upsertSession(this.db, {
+          workspaceId: workspace.id,
+          runtime: adapter.id,
+          runtimeSessionId: created.id,
+          now,
+        });
+        markSessionAttached(this.db, verifierSession.id, now);
+      } catch (error) {
+        this.logger.warn("could not create a verifier session; using the parent session", {
+          error: String(error),
+        });
+      }
+    }
+    const verdictPath = `${VERDICT_DIR}/${step.id}.json`;
+    const child = createPlanRow(this.db, {
+      sessionId: verifierSession.id,
+      title: `Verify: ${step.title}`,
+      goal: `Independent review of step ${step.key}: ${config.rubric}`,
+      steps: [
+        {
+          key: "verdict",
+          title: "Independent review",
+          description: [
+            `You are reviewing the work for step ${step.key} (${step.title}). You did not write it; judge it strictly.`,
+            `Rubric: ${config.rubric}`,
+            `Write ${verdictPath} as {"pass": boolean, "reasons": string[]}.`,
+            "Pass only if the rubric is genuinely met. Give concrete reasons for a rejection.",
+          ].join("\n"),
+          acceptance: [
+            {
+              kind: "command",
+              command: `bun -e 'const v = require(process.cwd() + "/${verdictPath}"); process.exit(v.pass ? 0 : 1)'`,
+            },
+          ],
+          maxAttempts: config.maxAttempts ?? 1,
+        },
+      ],
+      parentPlanId: plan.id,
+      parentStepId: step.id,
+      author: "verifier",
+      now,
+    });
+    submitPlanRow(this.db, child.id, now);
+    activatePlan(this.db, child.id, now);
+    // The parent waits in `running` while the verifier owns the outcome;
+    // leaving it in `verifying` would re-verify it and mark it done.
+    this.db
+      .query(
+        "UPDATE steps SET status = 'running', verifier_plan_id = ?, updated_at = ? WHERE id = ? AND verifier_plan_id IS NULL",
+      )
+      .run(child.id, now, step.id);
+    audit(this.db, now, "system", "step.verifier_spawned", "step", step.id, undefined, {
+      verifierPlanId: child.id,
+      sessionId: verifierSession.id,
+    });
+  }
+
+  private readVerdictReasons(stepId: string): string {
+    const step = getStep(this.db, stepId);
+    const plan = step ? getPlan(this.db, step.plan_id) : null;
+    const session = plan ? getSession(this.db, plan.session_id) : null;
+    const workspace = session ? getWorkspace(this.db, session.workspace_id) : null;
+    if (!workspace) return "the independent review failed";
+    try {
+      const path = resolveInside(workspace.root_path, `${VERDICT_DIR}/${stepId}.json`);
+      const verdict = parseJson<{ reasons?: string[] }>(readFileSync(path, "utf8"), {});
+      return (verdict.reasons ?? []).join("; ").slice(0, 1000) || "the independent review returned no reasons";
+    } catch {
+      return "the independent review failed without a readable verdict";
+    }
+  }
+
+  /**
    * A delegate step waits on its child plan without holding a runtime turn.
    * Child done promotes the parent to verifying, child failed repairs it.
    */
@@ -2309,6 +2414,42 @@ export class Conductor {
       child_status: string;
     }[];
     let advanced = 0;
+    // Verifier children: done means the parent passes, a blocked verdict repairs it.
+    const verifierRows = this.db
+      .query(
+        `SELECT s.id AS step_id, s.plan_id, s.attempt_count, s.max_attempts, p.status AS child_status
+         FROM steps s JOIN plans p ON p.id = s.verifier_plan_id WHERE s.status = 'running'`,
+      )
+      .all() as {
+      step_id: string;
+      plan_id: string;
+      attempt_count: number;
+      max_attempts: number;
+      child_status: string;
+    }[];
+    for (const row of verifierRows) {
+      if (row.child_status === "done") {
+        const changed = this.db
+          .query("UPDATE steps SET status = 'done', updated_at = ? WHERE id = ? AND status = 'running'")
+          .run(now, row.step_id).changes;
+        if (changed === 1) {
+          refreshReadySteps(this.db, row.plan_id, now);
+          evaluatePlan(this.db, row.plan_id, now);
+        }
+        advanced += changed;
+      } else if (row.child_status === "blocked" || row.child_status === "cancelled") {
+        const next = row.attempt_count < row.max_attempts ? "repairing" : "blocked";
+        const reasons = this.readVerdictReasons(row.step_id);
+        // Clear the verifier link so a repaired attempt gets a fresh review.
+        const changed = this.db
+          .query(
+            "UPDATE steps SET status = ?, verifier_feedback = ?, verifier_plan_id = NULL, updated_at = ? WHERE id = ? AND status = 'running'",
+          )
+          .run(next, reasons, now, row.step_id).changes;
+        if (changed === 1 && next === "blocked") evaluatePlan(this.db, row.plan_id, now);
+        advanced += changed;
+      }
+    }
     for (const row of rows) {
       if (row.child_status === "done") {
         advanced += this.db
@@ -2332,7 +2473,7 @@ export class Conductor {
     const steps = this.db
       .query(
         // A delegated step waits on its child plan and is legitimately runless.
-        `SELECT s.* FROM steps s WHERE s.status = 'running' AND s.child_plan_id IS NULL AND NOT EXISTS (
+        `SELECT s.* FROM steps s WHERE s.status = 'running' AND s.child_plan_id IS NULL AND s.verifier_plan_id IS NULL AND NOT EXISTS (
            SELECT 1 FROM runs r WHERE r.step_id = s.id AND r.status IN ('queued','running','uncertain'))`,
       )
       .all() as StepRow[];

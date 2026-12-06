@@ -450,6 +450,16 @@ ALTER TABLE steps ADD COLUMN delegate_json TEXT CHECK (delegate_json IS NULL OR 
 CREATE INDEX ix_steps_child_plan ON steps(child_plan_id);
 `,
   },
+  {
+    version: 15,
+    name: "verifier_child",
+    sql: `
+ALTER TABLE steps ADD COLUMN verifier_json TEXT CHECK (verifier_json IS NULL OR json_valid(verifier_json));
+ALTER TABLE steps ADD COLUMN verifier_plan_id TEXT REFERENCES plans(id) ON DELETE SET NULL;
+ALTER TABLE steps ADD COLUMN verifier_feedback TEXT;
+CREATE INDEX ix_steps_verifier_plan ON steps(verifier_plan_id);
+`,
+  },
 ];
 
 export function openDatabase(path = ":memory:", options: { migrations?: Migration[] } = {}): Database {

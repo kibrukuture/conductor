@@ -94,6 +94,9 @@ export interface StepRow {
   runtime: string | null;
   child_plan_id: string | null;
   delegate_json: string | null;
+  verifier_json: string | null;
+  verifier_plan_id: string | null;
+  verifier_feedback: string | null;
   escalated_at: number | null;
   created_at: number;
   updated_at: number;
@@ -803,6 +806,8 @@ export interface StepInput {
   runtime?: string;
   /** Expand this step into its own child plan before doing any work. */
   delegate?: { title: string; goal: string; steps: StepInput[] };
+  /** After acceptance passes, require an independent verdict against this rubric. */
+  verifyWith?: { rubric: string; maxAttempts?: number };
 }
 
 export function validatePlanSteps(steps: StepInput[]): void {
@@ -884,8 +889,8 @@ export function createPlan(
       const stepId = ulid();
       db.query(
         `INSERT INTO steps (id, plan_id, plan_version, key, title, description, acceptance_json, depends_on_json,
-           status, priority, max_attempts, attempt_count, model, runtime, delegate_json, created_at, updated_at)
-         VALUES (?, ?, 1, ?, ?, ?, ?, ?, 'pending', ?, ?, 0, ?, ?, ?, ?, ?)`,
+           status, priority, max_attempts, attempt_count, model, runtime, delegate_json, verifier_json, created_at, updated_at)
+         VALUES (?, ?, 1, ?, ?, ?, ?, ?, 'pending', ?, ?, 0, ?, ?, ?, ?, ?, ?)`,
       ).run(
         stepId,
         id,
@@ -899,6 +904,7 @@ export function createPlan(
         step.model ?? null,
         step.runtime ?? null,
         step.delegate ? toJson(step.delegate) : null,
+        step.verifyWith ? toJson(step.verifyWith) : null,
         input.now,
         input.now,
       );
