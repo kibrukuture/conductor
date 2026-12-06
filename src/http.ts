@@ -15,6 +15,7 @@ import {
   listTasks,
   type PlanStatus,
 } from "./domain";
+import { DEFAULT_DATABASE, type Registry } from "./registry";
 import type { Conductor } from "./service";
 import { constantTimeEquals, extractChallenge, normalizeWebhook, verifySignature } from "./webhooks";
 
@@ -26,6 +27,8 @@ export interface HttpOptions {
   webhookSecrets?: Record<string, string>;
   /** Accept Slack approval buttons at /webhooks/slack/interactive. */
   slackInteractive?: boolean;
+  /** Serve several named databases from one listener. */
+  registry?: Registry;
 }
 
 function json(value: unknown, status = 200): Response {
@@ -268,11 +271,76 @@ export function createHttpHandler(
   };
 }
 
+const KNOWN_ROOTS = new Set([
+  "health",
+  "status",
+  "sessions",
+  "plans",
+  "steps",
+  "approvals",
+  "budgets",
+  "events",
+  "tasks",
+  "stop",
+  "webhooks",
+  "models",
+  "campaigns",
+]);
+
+/**
+ * Routes `/<database>/<path>` to a named Conductor and leaves the rest on the
+ * default one. The bearer token is checked first, except for signed webhooks.
+ */
+export function createRegistryHttpHandler(
+  registry: Registry,
+  token: string,
+  options: Pick<HttpOptions, "webhookSecrets" | "slackInteractive"> = {},
+): (req: Request) => Promise<Response> {
+  const handlers = new Map<string, (req: Request) => Promise<Response>>();
+  const handlerFor = (name: string) => {
+    let handler = handlers.get(name);
+    if (!handler) {
+      handler = createHttpHandler(registry.get(name), token, options);
+      handlers.set(name, handler);
+    }
+    return handler;
+  };
+  return async (req: Request): Promise<Response> => {
+    const url = new URL(req.url);
+    const segments = url.pathname.split("/").filter(Boolean);
+    const first = segments[0];
+    const isWebhook = first === "webhooks";
+    if (!isWebhook) {
+      const auth = req.headers.get("authorization");
+      if (!auth || !constantTimeEquals(auth, `Bearer ${token}`)) {
+        return json({ error: { code: "unauthorized", message: "missing or invalid bearer token" } }, 401);
+      }
+    }
+    if (first && registry.has(first)) {
+      const target = new URL(`/${segments.slice(1).join("/")}${url.search}`, url.origin).toString();
+      const init = {
+        method: req.method,
+        headers: req.headers,
+        ...(req.method === "GET" || req.method === "HEAD" ? {} : { body: req.body, duplex: "half" as const }),
+      } as RequestInit;
+      const rewritten = new Request(target, init);
+      return handlerFor(first)(rewritten);
+    }
+    if (!first || KNOWN_ROOTS.has(first)) return handlerFor(DEFAULT_DATABASE)(req);
+    return json({ error: { code: "not_found", message: `unknown database: ${first}` } }, 404);
+  };
+}
+
 export function startHttpServer(conductor: Conductor, options: HttpOptions) {
-  const handler = createHttpHandler(conductor, options.token, {
-    webhookSecrets: options.webhookSecrets,
-    slackInteractive: options.slackInteractive,
-  });
+  const handler = options.registry
+    ? createRegistryHttpHandler(options.registry, options.token, {
+        webhookSecrets: options.webhookSecrets,
+        slackInteractive: options.slackInteractive,
+      })
+    : createHttpHandler(conductor, options.token, {
+        webhookSecrets: options.webhookSecrets,
+        slackInteractive: options.slackInteractive,
+      });
   return Bun.serve({
     hostname: options.hostname ?? "127.0.0.1",
     port: options.port ?? 7717,
