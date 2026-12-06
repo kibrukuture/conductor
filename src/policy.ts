@@ -166,8 +166,10 @@ export interface ResolvedVerdict extends RiskVerdict {
 
 export function resolvePermission(request: PermissionRequest, mode: PermissionMode = "safe"): ResolvedVerdict {
   const verdict = classifyPermission(request);
-  // Merges and destructive actions are never auto-approved, in any mode.
-  const neverAuto = verdict.rule === "ask.merge" || verdict.rule === "ask.destructive_kind";
+  // Merges, destructive actions and workspace-escaping paths are never
+  // auto-approved, in any mode.
+  const neverAuto =
+    verdict.rule === "ask.merge" || verdict.rule === "ask.destructive_kind" || verdict.rule === "ask.path_escape";
   let action: ResolvedVerdict["action"];
   if (verdict.tier === "deny") {
     action = "deny";

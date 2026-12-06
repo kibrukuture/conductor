@@ -53,10 +53,21 @@ function errorResponse(error: unknown): Response {
   return json({ error: { code: "internal", message: error instanceof Error ? error.message : String(error) } }, 500);
 }
 
+const MAX_BODY_BYTES = 1_048_576;
+
+/** Reads a body with a hard size cap, so a large request cannot exhaust memory. */
+async function readLimited(req: Request): Promise<string> {
+  const declared = Number(req.headers.get("content-length") ?? "0");
+  if (declared > MAX_BODY_BYTES) throw new ConductorError("invalid_input", "request body too large");
+  const text = await req.text();
+  if (text.length > MAX_BODY_BYTES) throw new ConductorError("invalid_input", "request body too large");
+  return text;
+}
+
 async function body(req: Request): Promise<Record<string, unknown>> {
   if (!req.body) return {};
   try {
-    return (await req.json()) as Record<string, unknown>;
+    return JSON.parse(await readLimited(req)) as Record<string, unknown>;
   } catch {
     return {};
   }
@@ -110,7 +121,12 @@ export function createHttpHandler(
     // Webhooks authenticate with their provider signature, not the bearer token.
     if (parts[0] === "webhooks" && parts.length === 2 && method === "POST") {
       const integration = parts[1]!;
-      const raw = await req.text();
+      let raw: string;
+      try {
+        raw = await readLimited(req);
+      } catch {
+        return json({ error: { code: "invalid_input", message: "request body too large" } }, 413);
+      }
       const secret = options.webhookSecrets?.[integration];
       if (!secret) {
         return json(
@@ -140,7 +156,8 @@ export function createHttpHandler(
     }
 
     const auth = req.headers.get("authorization");
-    if (auth !== `Bearer ${token}`) {
+    // Constant-time comparison: a bearer token must not leak through timing.
+    if (!auth || !constantTimeEquals(auth, `Bearer ${token}`)) {
       return json({ error: { code: "unauthorized", message: "missing or invalid bearer token" } }, 401);
     }
     try {

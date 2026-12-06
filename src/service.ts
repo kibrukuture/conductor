@@ -2775,6 +2775,12 @@ export class Conductor {
     if (eventsDays > 0) {
       const cutoff = now - eventsDays * 86_400_000;
       events = this.db.query("DELETE FROM events WHERE status = 'processed' AND received_at < ?").run(cutoff).changes;
+      // Pruned events must not leave searchable ghosts behind.
+      if (events > 0) {
+        this.db
+          .query("DELETE FROM search_index WHERE kind = 'event' AND entity_id NOT IN (SELECT id FROM events)")
+          .run();
+      }
     }
     if (auditDays > 0) {
       const cutoff = now - auditDays * 86_400_000;
