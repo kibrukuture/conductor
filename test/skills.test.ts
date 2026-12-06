@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FixedClock } from "../src/core";
@@ -17,6 +17,27 @@ function writeSkill(root: string, name: string, description: string, body: strin
 }
 
 describe("skills", () => {
+  test("the repository's own skills all load", () => {
+    const loaded = loadSkills(join(process.cwd(), "skills"));
+    const names = loaded.map((s) => s.name);
+    for (const name of [
+      "typescript-strict",
+      "sqlite-migrations",
+      "repo-structure",
+      "conductor-plan",
+      "campaign-operations",
+      "compaction",
+    ]) {
+      expect(names).toContain(name);
+    }
+    expect(loaded.length).toBe(6);
+  });
+
+  test("AGENTS.md stays short enough to be read every turn", () => {
+    const lines = readFileSync(join(process.cwd(), "AGENTS.md"), "utf8").split("\n").length;
+    expect(lines).toBeLessThan(50);
+  });
+
   test("parses frontmatter and body", () => {
     const skill = parseSkill(skillText("a", "does a", "body line"))!;
     expect(skill.name).toBe("a");
