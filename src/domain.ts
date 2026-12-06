@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { ConductorError, parseJson, toJson, ulid } from "./core";
+import { ConductorError, parseJson, redact, toJson, ulid } from "./core";
 import { tx } from "./db";
 
 export type PlanStatus = "draft" | "awaiting_approval" | "active" | "paused" | "blocked" | "done" | "cancelled";
@@ -599,8 +599,8 @@ export function audit(
     action,
     entityType,
     entityId,
-    before === undefined ? null : toJson(before),
-    after === undefined ? null : toJson(after),
+    before === undefined ? null : toJson(redact(before)),
+    after === undefined ? null : toJson(redact(after)),
     now,
     now,
     now,
@@ -1004,6 +1004,11 @@ export function cancelPlan(db: Database, planId: string, now: number, reason?: s
     db.query(
       "UPDATE runs SET status = 'cancelled', ended_at = ?, updated_at = ? WHERE step_id IN (SELECT id FROM steps WHERE plan_id = ?) AND status IN ('queued','running','uncertain')",
     ).run(now, now, planId);
+    // A pending approval for a cancelled plan can never be acted on.
+    db.query("UPDATE approvals SET status = 'cancelled', updated_at = ? WHERE plan_id = ? AND status = 'pending'").run(
+      now,
+      planId,
+    );
     audit(db, now, "system", "plan.cancelled", "plan", planId, undefined, { reason });
     return getPlan(db, planId)!;
   });

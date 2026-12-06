@@ -106,8 +106,13 @@ async function replay(ops: Op[]): Promise<ReplaySummary> {
         if (plan?.status === "draft") conductor.submitPlan(plan.id);
         break;
       case "approve": {
-        const approval = listApprovals(db, "pending").find((a) => a.kind === "plan_approval");
-        if (approval) await conductor.decide(approval.id, "approved", "tester");
+        // Only a plan that is actually awaiting approval has an actionable approval.
+        if (plan?.status === "awaiting_approval") {
+          const approval = listApprovals(db, "pending").find(
+            (a) => a.kind === "plan_approval" && a.plan_id === plan.id,
+          );
+          if (approval) await conductor.decide(approval.id, "approved", "tester");
+        }
         break;
       }
       case "dispatch":

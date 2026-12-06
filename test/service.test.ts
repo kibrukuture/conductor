@@ -247,6 +247,21 @@ describe("service flows", () => {
     expect(JSON.parse(pending[0]!.payload_json).requestId).toBe("req-merge");
   });
 
+  test("cancelling a plan cancels its pending approvals", async () => {
+    ctx.conductor.attachSession(ctx.sessionId, "tester");
+    const plan = ctx.conductor.createPlan({
+      sessionId: ctx.sessionId,
+      title: "cancel me",
+      goal: "g",
+      steps: [{ key: "s1", title: "one", description: "d", acceptance: [] }],
+    });
+    const submitted = ctx.conductor.submitPlan(plan.id);
+    expect(listApprovals(ctx.db, "pending").length).toBe(1);
+    ctx.conductor.cancelPlan(plan.id, "superseded");
+    expect(listApprovals(ctx.db, "pending").length).toBe(0);
+    await expect(ctx.conductor.decide(submitted.approval!.id, "approved", "late")).rejects.toThrow();
+  });
+
   test("approval expiry is enforced", async () => {
     const result = ctx.conductor.requestAttachment(ctx.sessionId, "Build a REST API with auth, tests, and docs");
     ctx.clock.advance(31 * 60_000);

@@ -54,6 +54,35 @@ export class ConductorError extends Error {
   }
 }
 
+const SENSITIVE_KEY = /token|secret|password|authorization|api[-_]?key/i;
+const SECRET_SHAPES = [
+  /\bBearer\s+[A-Za-z0-9._-]+/g,
+  /\bsk-[A-Za-z0-9_-]{6,}\b/g,
+  /\bghp_[A-Za-z0-9]{6,}\b/g,
+  /\bxox[baprs]-[A-Za-z0-9-]{6,}\b/g,
+];
+
+/**
+ * Removes secrets from a value before it is stored or logged. A sensitive key
+ * is masked whole; a secret-looking string is masked in place.
+ */
+export function redact(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map((entry) => redact(entry));
+  if (value && typeof value === "object") {
+    const output: Record<string, unknown> = {};
+    for (const [key, inner] of Object.entries(value as Record<string, unknown>)) {
+      output[key] = SENSITIVE_KEY.test(key) ? "[REDACTED]" : redact(inner);
+    }
+    return output;
+  }
+  if (typeof value === "string") {
+    let text = value;
+    for (const pattern of SECRET_SHAPES) text = text.replace(pattern, "[REDACTED]");
+    return text;
+  }
+  return value;
+}
+
 export function parseJson<T>(value: string | null | undefined, fallback: T): T {
   if (value === null || value === undefined) return fallback;
   try {
