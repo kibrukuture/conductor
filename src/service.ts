@@ -51,6 +51,7 @@ import {
   getTask,
   getWorkspace,
   heartbeatLease,
+  indexFor,
   ingestEvent,
   listApprovals,
   listCampaigns,
@@ -72,10 +73,12 @@ import {
   releaseLease,
   resumePlan,
   retryOutbox,
+  type SearchHit,
   type SessionMode,
   type SessionRow,
   type StepInput,
   type StepRow,
+  searchIndex,
   setFinalCheckStatus,
   setIntegrationCursor,
   setSessionMode,
@@ -912,6 +915,7 @@ export class Conductor {
         .query("UPDATE plans SET version = ?, title = ?, goal = ?, updated_at = ? WHERE id = ?")
         .run(version, input.title ?? plan.title, input.goal ?? plan.goal, now, planId);
       for (const step of input.steps) {
+        const stepId = ulid();
         this.db
           .query(
             `INSERT INTO steps (id, plan_id, plan_version, key, title, description, acceptance_json, depends_on_json,
@@ -919,7 +923,7 @@ export class Conductor {
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, 0, ?, ?, ?, ?)`,
           )
           .run(
-            ulid(),
+            stepId,
             planId,
             version,
             step.key,
@@ -934,7 +938,9 @@ export class Conductor {
             now,
             now,
           );
+        indexFor(this.db, "step", stepId, `${step.title} ${step.description}`, now);
       }
+      indexFor(this.db, "plan", planId, `${input.title ?? plan.title} ${input.goal ?? plan.goal}`, now);
       this.db
         .query(
           "INSERT INTO plan_versions (id, plan_id, version, diff_json, author, reason, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -2387,6 +2393,11 @@ export class Conductor {
 
   getTask(id: string): TaskRow | null {
     return getTask(this.db, id);
+  }
+
+  /** Full-text search over events, plans and steps. */
+  search(query: string, options: { kind?: string; limit?: number } = {}): SearchHit[] {
+    return searchIndex(this.db, query, options);
   }
 
   updateTaskStatus(id: string, status: Parameters<typeof setTaskStatus>[2]): TaskRow {

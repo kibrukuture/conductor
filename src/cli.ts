@@ -254,7 +254,7 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
         "conductor step next|done|block|start",
         "conductor task list|create",
         "conductor approvals | approve <id> | deny <id>",
-        "conductor budget | models [set <role> <model...>] | stop | resume | tick | doctor | mcp",
+        "conductor budget | models [set <role> <model...>] | search <query> | stop | resume | tick | doctor | mcp",
         "conductor campaign start --session <id> --goal <text> [--max-plans N] [--hours H] | status | stop <id>",
         "conductor t3 login|tools|status --url <mcp url>",
       ].join("\n"),
@@ -517,6 +517,15 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
       print(conductor.modelCatalog(), ctx.out);
       return 0;
     }
+    case "search":
+      print(
+        conductor.search(parsed.positional.slice(1).join(" "), {
+          kind: parsed.flags.kind as string | undefined,
+          limit: parsed.flags.limit ? Number(parsed.flags.limit) : undefined,
+        }),
+        ctx.out,
+      );
+      return 0;
     case "events":
       print(listEvents(conductor.db, Number(parsed.flags.limit ?? 50)), ctx.out);
       return 0;

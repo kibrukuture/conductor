@@ -385,6 +385,31 @@ ALTER TABLE planning_requests ADD COLUMN campaign_id TEXT REFERENCES campaigns(i
 CREATE INDEX ix_planning_requests_campaign ON planning_requests(campaign_id);
 `,
   },
+  {
+    version: 12,
+    name: "search_index",
+    sql: `
+CREATE TABLE search_index (
+  id         INTEGER PRIMARY KEY,
+  kind       TEXT NOT NULL,
+  entity_id  TEXT NOT NULL,
+  text       TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX ux_search_index_entity ON search_index(kind, entity_id);
+CREATE VIRTUAL TABLE search_fts USING fts5(text, content='search_index', content_rowid='id');
+CREATE TRIGGER search_index_ai AFTER INSERT ON search_index BEGIN
+  INSERT INTO search_fts(rowid, text) VALUES (new.id, new.text);
+END;
+CREATE TRIGGER search_index_ad AFTER DELETE ON search_index BEGIN
+  INSERT INTO search_fts(search_fts, rowid, text) VALUES ('delete', old.id, old.text);
+END;
+CREATE TRIGGER search_index_au AFTER UPDATE ON search_index BEGIN
+  INSERT INTO search_fts(search_fts, rowid, text) VALUES ('delete', old.id, old.text);
+  INSERT INTO search_fts(rowid, text) VALUES (new.id, new.text);
+END;
+`,
+  },
 ];
 
 export function openDatabase(path = ":memory:", options: { migrations?: Migration[] } = {}): Database {

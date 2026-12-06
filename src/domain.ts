@@ -373,6 +373,62 @@ export interface ArtifactRow {
   updated_at: number;
 }
 
+// ------------------------------------------------------------------- search
+
+/** Upserts one searchable entity. The FTS table follows through triggers. */
+export function indexFor(
+  db: Database,
+  kind: "event" | "plan" | "step" | "memory",
+  entityId: string,
+  text: string,
+  now: number,
+): void {
+  db.query(
+    `INSERT INTO search_index (kind, entity_id, text, created_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT(kind, entity_id) DO UPDATE SET text = excluded.text`,
+  ).run(kind, entityId, text, now);
+}
+
+/** Turns arbitrary user text into safe FTS5: every token is a quoted phrase. */
+export function sanitizeFtsQuery(query: string): string {
+  return query
+    .split(/\s+/)
+    .map((token) => token.replace(/["*^():-]/g, "").trim())
+    .filter(Boolean)
+    .map((token) => `"${token}"`)
+    .join(" ");
+}
+
+export interface SearchHit {
+  kind: string;
+  entityId: string;
+  snippet: string;
+}
+
+export function searchIndex(db: Database, query: string, options: { kind?: string; limit?: number } = {}): SearchHit[] {
+  const match = sanitizeFtsQuery(query);
+  if (!match) return [];
+  const limit = options.limit ?? 20;
+  const rows = options.kind
+    ? (db
+        .query(
+          `SELECT s.kind, s.entity_id, snippet(search_fts, 0, '[', ']', '...', 12) AS snippet
+           FROM search_fts JOIN search_index s ON s.id = search_fts.rowid
+           WHERE search_fts MATCH ? AND s.kind = ?
+           ORDER BY bm25(search_fts) LIMIT ?`,
+        )
+        .all(match, options.kind, limit) as { kind: string; entity_id: string; snippet: string }[])
+    : (db
+        .query(
+          `SELECT s.kind, s.entity_id, snippet(search_fts, 0, '[', ']', '...', 12) AS snippet
+           FROM search_fts JOIN search_index s ON s.id = search_fts.rowid
+           WHERE search_fts MATCH ?
+           ORDER BY bm25(search_fts) LIMIT ?`,
+        )
+        .all(match, limit) as { kind: string; entity_id: string; snippet: string }[]);
+  return rows.map((row) => ({ kind: row.kind, entityId: row.entity_id, snippet: row.snippet }));
+}
+
 function transition(
   db: Database,
   table: "plans" | "steps" | "runs" | "approvals" | "tasks",
@@ -692,12 +748,13 @@ export function createPlan(
       input.now,
     );
     for (const step of input.steps) {
+      const stepId = ulid();
       db.query(
         `INSERT INTO steps (id, plan_id, plan_version, key, title, description, acceptance_json, depends_on_json,
            status, priority, max_attempts, attempt_count, model, runtime, created_at, updated_at)
          VALUES (?, ?, 1, ?, ?, ?, ?, ?, 'pending', ?, ?, 0, ?, ?, ?, ?)`,
       ).run(
-        ulid(),
+        stepId,
         id,
         step.key,
         step.title,
@@ -711,7 +768,9 @@ export function createPlan(
         input.now,
         input.now,
       );
+      indexFor(db, "step", stepId, `${step.title} ${step.description}`, input.now);
     }
+    indexFor(db, "plan", id, `${input.title} ${input.goal}`, input.now);
     refreshReadySteps(db, id, input.now);
     audit(db, input.now, input.author ?? "system", "plan.created", "plan", id, undefined, { title: input.title });
     return getPlan(db, id)!;
@@ -1434,6 +1493,9 @@ export function ingestEvent(
         input.now,
         input.now,
       );
+    if (result.changes === 1) {
+      indexFor(db, "event", id, `${input.type} ${toJson(input.payload).slice(0, 500)}`, input.now);
+    }
     if (result.changes === 0) {
       return {
         inserted: false,

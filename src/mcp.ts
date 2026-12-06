@@ -61,6 +61,11 @@ async function callTool(conductor: Conductor, name: string, args: Record<string,
   switch (name) {
     case "conductor_status":
       return conductor.status();
+    case "conductor_search":
+      return conductor.search(String(args.query), {
+        kind: args.kind ? String(args.kind) : undefined,
+        limit: args.limit ? Number(args.limit) : undefined,
+      });
     case "conductor_sessions_list":
       return listSessions(conductor.db, args.workspaceId as string | undefined).map((s) => ({
         ...s,
@@ -249,6 +254,19 @@ export const MCP_TOOLS: McpTool[] = [
     description: "Daemon health, queue depth, blocked steps and pending approvals.",
     inputSchema: obj({}),
     handler: (c) => callTool(c, "conductor_status", {}),
+  },
+  {
+    name: "conductor_search",
+    description: "Full-text search over recorded events, plans and steps. Returns kind, entity id and a snippet.",
+    inputSchema: obj(
+      {
+        query: str("Words to search for"),
+        kind: { type: "string", enum: ["event", "plan", "step", "memory"] },
+        limit: { type: "number", description: "Max hits (default 20)" },
+      },
+      ["query"],
+    ),
+    handler: (c, a) => callTool(c, "conductor_search", a),
   },
   {
     name: "conductor_sessions_list",
