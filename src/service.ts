@@ -22,7 +22,7 @@ import {
   claimOutbox,
   completeOutbox,
   completeVerification,
-  countRunningRuns,
+  countRunningRunsForWorkspace,
   createApproval,
   createCampaign,
   createPlanningRequest,
@@ -1710,7 +1710,8 @@ export class Conductor {
 
     const workspace = getWorkspace(this.db, session.workspace_id);
     const budget = this.ensureDayBudget(session.workspace_id, now);
-    const running = countRunningRuns(this.db, plan.id);
+    // The concurrency cap is per workspace, not per plan: several plans share it.
+    const running = countRunningRunsForWorkspace(this.db, target.workspace_id);
     const check = checkBudget(this.db, budget.id, { concurrent: running, attempts: 1 });
     if (!check.ok) {
       enqueueOutbox(this.db, {

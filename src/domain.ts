@@ -1753,6 +1753,20 @@ export function countRunningRuns(db: Database, planId?: string): number {
   return (db.query("SELECT COUNT(*) AS n FROM runs WHERE status = 'running'").get() as { n: number }).n;
 }
 
+/** Running runs across every plan in one workspace, for the concurrency cap. */
+export function countRunningRunsForWorkspace(db: Database, workspaceId: string): number {
+  const row = db
+    .query(
+      `SELECT COUNT(*) AS n FROM runs r
+       JOIN steps s ON s.id = r.step_id
+       JOIN plans p ON p.id = s.plan_id
+       JOIN sessions se ON se.id = p.session_id
+       WHERE r.status = 'running' AND se.workspace_id = ?`,
+    )
+    .get(workspaceId) as { n: number };
+  return row.n;
+}
+
 export function countStepsByStatus(db: Database, planId: string): Record<string, number> {
   const rows = db
     .query(
