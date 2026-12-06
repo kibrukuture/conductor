@@ -57,6 +57,25 @@ export function allSpecs(): CaseSpec[] {
   return specs;
 }
 
+/** Seeded random cases: tiny tapes, zero recent window, three passes, huge needles. */
+export function randomSpecs(count: number, seed = 7): CaseSpec[] {
+  const rand = rng(seed);
+  const sizes = [1, 2, 7, 10, 50, 100, 500, 1000, 2000, 5000];
+  const specs: CaseSpec[] = [];
+  for (let n = 0; n < count; n++) {
+    specs.push({
+      id: 10_000 + n,
+      size: sizes[Math.floor(rand() * sizes.length)]!,
+      mix: MIXES[Math.floor(rand() * MIXES.length)]!,
+      needles: Math.min(200, Math.floor(rand() * 200)),
+      keepRecent: Math.floor(rand() * 20),
+      toolResultMaxChars: 50 + Math.floor(rand() * 2000),
+      passes: 1 + Math.floor(rand() * 3),
+    });
+  }
+  return specs;
+}
+
 /** At least 120 sampled deterministically: every fourth combination. */
 export function sampledSpecs(stride = 4): CaseSpec[] {
   return allSpecs().filter((spec) => spec.id % stride === 0);
@@ -190,9 +209,20 @@ export function runCase(spec: CaseSpec): CaseResult {
 
   const failures: string[] = [];
   if (retention < 1) failures.push(`retention ${(retention * 100).toFixed(0)}% < 100%`);
-  // Only meaningful when there is tool output outside the recent window.
-  const hasClearable = spec.size > spec.keepRecent + 2;
-  if (spec.mix === "tool-heavy" && hasClearable && toolReduction < 0.5) {
+  // The threshold only makes sense when most tool output is outside the
+  // protected anchor and recent window.
+  const anchorIndex = items.findIndex((item) => item.kind === "user");
+  const rest = anchorIndex >= 0 ? items.slice(anchorIndex + 1) : items;
+  const protectedIds = new Set(
+    [...(anchorIndex >= 0 ? [items[anchorIndex]!] : []), ...rest.slice(Math.max(0, rest.length - spec.keepRecent))].map(
+      (item) => item.id,
+    ),
+  );
+  const protectedToolBytes = items
+    .filter((item) => item.kind === "tool_result" && protectedIds.has(item.id))
+    .reduce((sum, item) => sum + item.text.length, 0);
+  const enoughClearable = toolBefore - protectedToolBytes >= toolBefore * 0.5;
+  if (spec.mix === "tool-heavy" && enoughClearable && toolReduction < 0.5) {
     failures.push(`tool reduction ${(toolReduction * 100).toFixed(0)}% < 50%`);
   }
   if (recoverability < 1) failures.push(`recoverability ${(recoverability * 100).toFixed(0)}% < 100%`);
@@ -216,20 +246,25 @@ export function runAll(specs: CaseSpec[] = sampledSpecs()): { results: CaseResul
 }
 
 if (import.meta.main) {
-  const specs = sampledSpecs();
-  console.log(`${specs.length} sampled cases of ${allSpecs().length}`);
-  console.log("id  size mix        needles keep clear passes  retain  tool   token  recover canary");
+  const specs = [...allSpecs(), ...randomSpecs(500)];
+  const showTable = process.argv.includes("--table");
+  console.log(`${specs.length} cases (${allSpecs().length} matrix + 500 random)`);
+  if (showTable) {
+    console.log("id  size mix        needles keep clear passes  retain  tool   token  recover canary");
+  }
   const { results, failed } = runAll(specs);
-  for (const result of results) {
-    const s = result.spec;
-    console.log(
-      `${String(s.id).padStart(3)} ${String(s.size).padStart(5)} ${s.mix.padEnd(10)} ${String(s.needles).padStart(7)} ${String(s.keepRecent).padStart(4)} ${String(s.toolResultMaxChars).padStart(5)} ${String(s.passes).padStart(6)} ${(result.retention * 100).toFixed(0).padStart(6)}% ${(result.toolReduction * 100).toFixed(0).padStart(5)}% ${(result.tokenReduction * 100).toFixed(0).padStart(5)}% ${(result.recoverability * 100).toFixed(0).padStart(7)}% ${result.canary ? "yes" : "NO"}`,
-    );
+  if (showTable) {
+    for (const result of results.slice(0, 120)) {
+      const s = result.spec;
+      console.log(
+        `${String(s.id).padStart(3)} ${String(s.size).padStart(5)} ${s.mix.padEnd(10)} ${String(s.needles).padStart(7)} ${String(s.keepRecent).padStart(4)} ${String(s.toolResultMaxChars).padStart(5)} ${String(s.passes).padStart(6)} ${(result.retention * 100).toFixed(0).padStart(6)}% ${(result.toolReduction * 100).toFixed(0).padStart(5)}% ${(result.tokenReduction * 100).toFixed(0).padStart(5)}% ${(result.recoverability * 100).toFixed(0).padStart(7)}% ${result.canary ? "yes" : "NO"}`,
+      );
+    }
   }
   console.log(`\n${results.length - failed.length}/${results.length} cases passed`);
   if (failed.length > 0) {
     for (const result of failed.slice(0, 10))
-      console.error(`FAIL case ${result.spec.id}: ${result.failures.join("; ")}`);
+      console.error(`FAIL case ${result.spec.id} ${JSON.stringify(result.spec)}: ${result.failures.join("; ")}`);
     process.exit(1);
   }
 }
