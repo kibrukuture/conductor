@@ -1,6 +1,8 @@
 import type { Database } from "bun:sqlite";
 import { parseJson, redact } from "./core";
+import { getPlan, getPlanSteps } from "./domain";
 import { estimateTokens } from "./prompt";
+import { type AcceptanceCriterion, acceptanceToCommand } from "./verify";
 
 export interface TapeItem {
   id: string;
@@ -199,4 +201,84 @@ export function projectSession(
   previousPass = 0,
 ): Projection {
   return projectItems(readTape(db, sessionId), policy, previousPass);
+}
+
+// ------------------------------------------------------------------ canary
+
+export interface CanaryExpected {
+  goal: string;
+  stepKey: string;
+  acceptance: string;
+  nextAction: string;
+}
+
+const OPEN_STEP = new Set(["ready", "running", "verifying", "repairing"]);
+
+/** The four facts a compacted context must still know, read from the database. */
+export function expectedCanary(db: Database, planId: string): CanaryExpected {
+  const plan = getPlan(db, planId);
+  if (!plan) throw new Error(`unknown plan: ${planId}`);
+  const steps = getPlanSteps(db, planId);
+  const step =
+    steps.find((candidate) => OPEN_STEP.has(candidate.status)) ??
+    steps.find((candidate) => candidate.status === "pending");
+  if (!step) return { goal: plan.goal, stepKey: "none", acceptance: "none", nextAction: "none" };
+  const criteria = parseJson<AcceptanceCriterion[]>(step.acceptance_json, []);
+  const acceptance = criteria.length > 0 ? acceptanceToCommand(criteria).command : "none";
+  const nextAction =
+    step.status === "ready"
+      ? `dispatch ${step.key}`
+      : step.status === "running"
+        ? `wait for ${step.key}`
+        : step.status === "repairing"
+          ? `repair ${step.key}`
+          : step.status === "verifying"
+            ? `verify ${step.key}`
+            : step.status === "blocked"
+              ? `unblock or repair ${step.key}`
+              : `start ${step.key}`;
+  return { goal: plan.goal, stepKey: step.key, acceptance, nextAction };
+}
+
+/** The question. Fixed labels, because the answer is checked mechanically. */
+export function buildCanary(_expected: CanaryExpected): string {
+  return [
+    "Before continuing, restate these four facts from the plan, each on its own line:",
+    "Goal: <the plan goal>",
+    "Current step: <the step key>",
+    "Acceptance: <the acceptance command, or none>",
+    "Next: <the next action>",
+    "",
+    `If you are unsure, say unknown. Do not guess.`,
+  ].join("\n");
+}
+
+function normalize(value: string): string {
+  return value
+    .trim()
+    .replace(/[.,;:]+$/, "")
+    .replace(/^[`*_"'[\s]+|[`*_"'\]\s]+$/g, "")
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+}
+
+const LABELS: Record<keyof CanaryExpected, RegExp> = {
+  goal: /(?:^|\n)\s*[-*\s]*\**\s*goal\s*\**\s*[:=]\s*(.+)/i,
+  stepKey: /(?:^|\n)\s*[-*\s]*\**\s*(?:current step|step)\s*(?:key)?\s*\**\s*[:=]\s*(.+)/i,
+  acceptance: /(?:^|\n)\s*[-*\s]*\**\s*(?:acceptance(?: command)?|command)\s*\**\s*[:=]\s*(.+)/i,
+  nextAction: /(?:^|\n)\s*[-*\s]*\**\s*(?:next action|next)\s*\**\s*[:=]\s*(.+)/i,
+};
+
+/**
+ * Tolerant about formatting, strict about values: a plausible but wrong reply
+ * must fail, which is the whole point of the canary.
+ */
+export function checkCanary(reply: string, expected: CanaryExpected): { ok: boolean; wrong: string[] } {
+  const wrong: string[] = [];
+  for (const key of Object.keys(LABELS) as (keyof CanaryExpected)[]) {
+    const match = LABELS[key].exec(reply ?? "");
+    const got = match ? normalize(match[1]!) : "";
+    if (!got || got !== normalize(expected[key])) wrong.push(key);
+  }
+  return { ok: wrong.length === 0, wrong };
 }
