@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statfsSync, writeFileSync 
 import { join, resolve } from "node:path";
 import { lintAcceptance } from "./acceptance";
 import { type Classification, classify } from "./classifier";
-import { projectSession } from "./compaction";
+import { decideCompaction, type PressureSignals, projectSession } from "./compaction";
 import { type ConductorConfig, DEFAULT_CONFIG } from "./config";
 import { type Clock, ConductorError, hashString, isNetworkError, parseJson, systemClock, toJson, ulid } from "./core";
 import type { Database } from "./db";
@@ -2196,8 +2196,9 @@ export class Conductor {
       }
       if (!usage?.limit || usage.limit <= 0) continue;
       const measured = usage.tokens / usage.limit;
-      if (this.config.compaction.enabled && measured >= this.config.compaction.pressureRatio) {
-        if (await this.compactSession(session, now)) flagged++;
+      if (this.config.compaction.enabled) {
+        const decision = decideCompaction(this.pressureSignals(session, usage, now), this.config.compaction);
+        if (decision.compact && (await this.compactSession(session, now, decision.reasons))) flagged++;
       }
       if (session.force_handoff_at !== null) continue;
       if (measured < ratio) continue;
@@ -2261,7 +2262,65 @@ export class Conductor {
    * recoverable (the tape is untouched), always audited and verified by a canary
    * on the next prompt.
    */
-  async compactSession(session: SessionRow, now = this.now): Promise<boolean> {
+  /** The evidence the compaction decision is made from. */
+  pressureSignals(session: SessionRow, usage: { tokens: number; limit?: number }, now: number): PressureSignals {
+    const limit = usage.limit ?? 0;
+    const fillRatio = limit > 0 ? usage.tokens / limit : 0;
+    const runs = this.db
+      .query(
+        "SELECT status, started_at, ended_at, token_usage_json, summary FROM runs WHERE session_id = ? ORDER BY created_at DESC LIMIT 12",
+      )
+      .all(session.id) as Pick<RunRow, "status" | "started_at" | "ended_at" | "token_usage_json" | "summary">[];
+    const durations = runs
+      .filter((run) => run.started_at !== null && run.ended_at !== null)
+      .map((run) => run.ended_at! - run.started_at!);
+    const median = (values: number[]): number => {
+      if (values.length === 0) return 0;
+      const sorted = [...values].sort((a, b) => a - b);
+      const middle = Math.floor(sorted.length / 2);
+      return sorted.length % 2 === 1 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
+    };
+    const recent = median(durations.slice(0, 5));
+    const baseline = median(durations.slice(5, 10));
+    const latencyFactor = recent > 0 && baseline > 0 ? recent / baseline : 1;
+    const hourAgo = now - 3_600_000;
+    const failuresLastHour = runs.filter((run) => run.status === "failed" && (run.ended_at ?? 0) >= hourAgo).length;
+    const resets = runs.filter((run) => /ECONNRESET|socket|provider error|connection/i.test(run.summary ?? "")).length;
+    const growth = runs
+      .filter((run) => run.token_usage_json)
+      .slice(0, 5)
+      .map((run) => {
+        const tokens = readUsage(parseJson<Record<string, unknown>>(run.token_usage_json!, {}));
+        return tokens.input + tokens.output;
+      });
+    const averageGrowth = growth.length > 0 ? growth.reduce((sum, value) => sum + value, 0) / growth.length : 0;
+    const openStep = this.db
+      .query(
+        `SELECT s.attempt_count FROM steps s JOIN plans p ON p.id = s.plan_id
+         WHERE p.session_id = ? AND p.status = 'active' AND s.status IN ('running','repairing','verifying','ready')
+         ORDER BY s.created_at LIMIT 1`,
+      )
+      .get(session.id) as { attempt_count: number } | null;
+    const lastCompacted = this.db
+      .query("SELECT MAX(at) AS at FROM audit_log WHERE action = 'session.compacted' AND entity_id = ?")
+      .get(session.id) as { at: number | null };
+    const lastCanaryFailure = this.db
+      .query("SELECT MAX(at) AS at FROM audit_log WHERE action = 'session.canary_failed' AND entity_id = ?")
+      .get(session.id) as { at: number | null };
+    return {
+      fillRatio,
+      projectedRatio: limit > 0 ? (usage.tokens + averageGrowth) / limit : 0,
+      latencyFactor,
+      failuresLastHour,
+      resets,
+      repairs: Math.max(0, (openStep?.attempt_count ?? 1) - 1),
+      canaryFailed:
+        lastCanaryFailure.at !== null && (lastCompacted.at === null || lastCanaryFailure.at > lastCompacted.at),
+      minutesSinceLastCompaction: lastCompacted.at === null ? null : (now - lastCompacted.at) / 60_000,
+    };
+  }
+
+  async compactSession(session: SessionRow, now = this.now, reasons: string[] = []): Promise<boolean> {
     if (getActiveRunForSession(this.db, session.id)) return false;
     const projection = projectSession(this.db, session.id, {
       keepRecentItems: this.config.compaction.keepRecentItems,
@@ -2288,6 +2347,7 @@ export class Conductor {
       tokensAfter: projection.tokensAfter,
       toolResultsCleared: projection.toolResultsCleared,
       pass: projection.pass,
+      reasons,
     });
     this.db.query("UPDATE sessions SET force_handoff_at = ?, updated_at = ? WHERE id = ?").run(now, now, session.id);
     const adapter = this.runtimes[session.runtime] ?? this.runtime;

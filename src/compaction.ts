@@ -300,3 +300,76 @@ export function checkCanary(reply: string, expected: CanaryExpected): { ok: bool
   }
   return { ok: wrong.length === 0, wrong };
 }
+
+// ---------------------------------------------------------------- pressure
+
+export interface PressureSignals {
+  fillRatio: number;
+  projectedRatio: number;
+  latencyFactor: number;
+  failuresLastHour: number;
+  resets: number;
+  repairs: number;
+  canaryFailed: boolean;
+  minutesSinceLastCompaction: number | null;
+}
+
+export interface CompactionDecision {
+  compact: boolean;
+  score: number;
+  reasons: string[];
+}
+
+export interface CompactionPolicyFull extends CompactionPolicy {
+  pressureRatio: number;
+  minFillRatio: number;
+  cooldownMs: number;
+  scoreThreshold: number;
+  weights: {
+    fill: number;
+    projected: number;
+    latency: number;
+    failures: number;
+    resets: number;
+    repairs: number;
+    canary: number;
+  };
+}
+
+/**
+ * Compaction is a decision, not a threshold: fill is the leading indicator,
+ * degradation is the evidence, hysteresis keeps it from thrashing, and a
+ * failed canary overrides everything because the context is provably bad.
+ */
+export function decideCompaction(signals: PressureSignals, policy: CompactionPolicyFull): CompactionDecision {
+  const reasons: string[] = [];
+  let score = 0;
+  const add = (condition: boolean, weight: number, reason: string) => {
+    if (!condition) return;
+    score += weight;
+    reasons.push(reason);
+  };
+
+  if (signals.fillRatio >= policy.pressureRatio)
+    add(true, policy.weights.fill, `context ${(signals.fillRatio * 100).toFixed(0)}% full`);
+  if (signals.projectedRatio >= policy.pressureRatio)
+    add(true, policy.weights.projected, `next turn would reach ${(signals.projectedRatio * 100).toFixed(0)}%`);
+  if (signals.latencyFactor >= 1.5)
+    add(true, policy.weights.latency, `turns ${signals.latencyFactor.toFixed(1)}x slower than baseline`);
+  if (signals.failuresLastHour >= 2)
+    add(true, policy.weights.failures, `${signals.failuresLastHour} failures in the last hour`);
+  if (signals.resets >= 2) add(true, policy.weights.resets, `${signals.resets} provider resets`);
+  if (signals.repairs >= 2) add(true, policy.weights.repairs, `${signals.repairs} repairs on the open step`);
+  if (signals.canaryFailed)
+    add(true, policy.weights.canary, "the canary failed: the context no longer carries the task");
+
+  // Stay long: never compact a small context, never twice in a row.
+  const tooSmall = signals.fillRatio < policy.minFillRatio && !signals.canaryFailed;
+  if (tooSmall) reasons.push(`below the minimum fill ${(policy.minFillRatio * 100).toFixed(0)}%`);
+  const cooling =
+    signals.minutesSinceLastCompaction !== null && signals.minutesSinceLastCompaction * 60_000 < policy.cooldownMs;
+  if (cooling) reasons.push(`compacted ${signals.minutesSinceLastCompaction!.toFixed(0)} minutes ago`);
+
+  const compact = !tooSmall && !cooling && score >= policy.scoreThreshold;
+  return { compact, score, reasons };
+}

@@ -76,6 +76,17 @@ describe("compaction trigger", () => {
     expect((ctx.db.query("SELECT COUNT(*) AS n FROM events").get() as { n: number }).n).toBe(6);
   });
 
+  test("it does not compact twice in a row (cooldown)", async () => {
+    const { ctx, conductor, submitted } = setup();
+    await conductor.decide(submitted.approval!.id, "approved", "tester");
+    await seedTape(ctx, conductor);
+    ctx.runtime.setContextUsage("rt-1", { tokens: 900, limit: 1000 });
+    await conductor.tick();
+    expect(compactedAudits(ctx)).toBe(1);
+    await conductor.tick();
+    expect(compactedAudits(ctx)).toBe(1);
+  });
+
   test("an active run refuses compaction", async () => {
     const { ctx, conductor, submitted } = setup();
     await conductor.decide(submitted.approval!.id, "approved", "tester");

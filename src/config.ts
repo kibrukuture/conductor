@@ -122,6 +122,18 @@ export interface ConductorConfig {
     maxSummaryPasses: number;
     canary: boolean;
     maxFacts: number;
+    minFillRatio: number;
+    cooldownMs: number;
+    scoreThreshold: number;
+    weights: {
+      fill: number;
+      projected: number;
+      latency: number;
+      failures: number;
+      resets: number;
+      repairs: number;
+      canary: number;
+    };
   };
   /** How much recalled memory may enter one prompt. */
   memory: { maxTokens: number; consolidateDays: number; maxPerWorkspace: number };
@@ -203,6 +215,10 @@ export const DEFAULT_CONFIG: ConductorConfig = {
     maxSummaryPasses: 2,
     canary: true,
     maxFacts: 100,
+    minFillRatio: 0.5,
+    cooldownMs: 30 * 60_000,
+    scoreThreshold: 3,
+    weights: { fill: 2, projected: 2, latency: 2, failures: 1, resets: 2, repairs: 1, canary: 10 },
   },
   memory: { maxTokens: 300, consolidateDays: 0, maxPerWorkspace: 500 },
   acceptance: { defaultTimeoutMs: 10 * 60_000 },
