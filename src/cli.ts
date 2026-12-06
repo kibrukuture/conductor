@@ -4,7 +4,7 @@ import { lintAcceptance } from "./acceptance";
 import { type ConductorConfig, loadConfig } from "./config";
 import { ConductorError, parseJson } from "./core";
 import { Daemon } from "./daemon";
-import { type Database, openDatabase } from "./db";
+import type { Database } from "./db";
 import {
   type ApprovalStatus,
   blockStep,
@@ -30,9 +30,10 @@ import { HttpMetricsExporter, InMemoryMetrics } from "./metrics";
 import { createNotifiers } from "./notify";
 import { OAuthClient } from "./oauth";
 import { createDraftPlan, parsePlanProposal } from "./planner";
+import { openRegistry, type Registry } from "./registry";
 import { writeRoleModels } from "./routing";
 import { GenericHttpAdapter, OpenCodeAdapter, type RuntimeAdapter, T3CodeAdapter } from "./runtime";
-import { Conductor, jsonLogger } from "./service";
+import { type Conductor, jsonLogger } from "./service";
 import { createSoundPlayer } from "./sound";
 import { T3CliAdapter } from "./t3-cli";
 import { instantiateTemplate } from "./templates";
@@ -41,6 +42,7 @@ export interface CliContext {
   conductor: Conductor;
   config: ConductorConfig;
   db: Database;
+  registry?: Registry;
   metrics?: InMemoryMetrics;
   out: (text: string) => void;
   err: (text: string) => void;
@@ -143,26 +145,23 @@ export function defaultConfigPath(explicit?: string): string | undefined {
   return existsSync(local) ? local : undefined;
 }
 
-export function buildConductor(options: { configPath?: string; dbPath?: string; ownerId?: string } = {}): CliContext {
+export function buildConductor(
+  options: { configPath?: string; dbPath?: string; ownerId?: string; database?: string } = {},
+): CliContext {
   const config = loadConfig(defaultConfigPath(options.configPath), process.env);
   const workspaceRoot = config.workspaceRoot ?? process.cwd();
-  const dbPath = options.dbPath ?? config.databasePath ?? join(workspaceRoot, ".conductor", "conductor.db");
-  mkdirSync(dirname(dbPath), { recursive: true });
-  const db = openDatabase(dbPath);
   const runtime = createRuntime(config);
   const metrics = config.metrics.enabled ? new InMemoryMetrics() : undefined;
-  const conductor = new Conductor({
-    db,
-    config,
+  const registry = openRegistry(options.dbPath ? { ...config, databasePath: options.dbPath } : config, {
     runtime,
-    integrations: createIntegrations(config),
-    ownerId: options.ownerId ?? `conductor:${process.pid}`,
     workspaceRoot,
+    ownerId: options.ownerId,
+    metrics,
     logger: config.logging.file
       ? createRotatingLogger(config.logging.file, { maxBytes: config.logging.maxBytes, keep: config.logging.keep })
       : jsonLogger(config.logging.level),
-    metrics,
     sound: createSoundPlayer(config.notifications.sound),
+    integrations: createIntegrations(config),
     notifiers: createNotifiers(
       {
         channels: config.approvals.channels,
@@ -178,6 +177,8 @@ export function buildConductor(options: { configPath?: string; dbPath?: string; 
       },
     ),
   });
+  const conductor = registry.get(options.database);
+  const db = conductor.db;
   const existing = db.query("SELECT id FROM workspaces WHERE root_path = ?").get(workspaceRoot) as {
     id: string;
   } | null;
@@ -188,6 +189,7 @@ export function buildConductor(options: { configPath?: string; dbPath?: string; 
     conductor,
     config,
     db,
+    registry,
     metrics,
     out: (text) => process.stdout.write(`${text}\n`),
     err: (text) => process.stderr.write(`${text}\n`),
@@ -304,6 +306,7 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
     : buildConductor({
         configPath: parsed.flags.config as string | undefined,
         dbPath: parsed.flags.db as string | undefined,
+        database: parsed.flags.database as string | undefined,
       });
   const { conductor } = ctx;
 

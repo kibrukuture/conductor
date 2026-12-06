@@ -11,6 +11,8 @@ export interface BudgetLimits {
 export interface ConductorConfig {
   workspaceRoot?: string;
   databasePath?: string;
+  /** Named databases served by one process: name to SQLite path. */
+  databases: Record<string, string>;
   runtime: {
     id: "opencode" | "t3code" | "generic-http";
     baseUrl?: string;
@@ -115,6 +117,7 @@ export interface ConductorConfig {
 }
 
 export const DEFAULT_CONFIG: ConductorConfig = {
+  databases: {},
   runtime: { id: "opencode", baseUrl: "http://127.0.0.1:49374" },
   integrations: {
     linear: { enabled: false },

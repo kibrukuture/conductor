@@ -1,0 +1,89 @@
+import { describe, expect, test } from "bun:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { type ConductorConfig, DEFAULT_CONFIG } from "../src/config";
+import { ConductorError } from "../src/core";
+import { listWorkspaces, upsertSession } from "../src/domain";
+import { openRegistry } from "../src/registry";
+
+function config(dir: string): ConductorConfig {
+  return {
+    ...DEFAULT_CONFIG,
+    databasePath: join(dir, "default.db"),
+    databases: { alpha: join(dir, "alpha.db"), beta: join(dir, "beta.db") },
+  };
+}
+
+describe("named database registry", () => {
+  test("opens the default and every named database", () => {
+    const dir = mkdtempSync(join(tmpdir(), "conductor-registry-"));
+    const registry = openRegistry(config(dir));
+    expect(registry.names()).toEqual(["alpha", "beta", "default"]);
+    expect(registry.has("alpha")).toBe(true);
+    registry.closeAll();
+  });
+
+  test("databases are isolated from each other", () => {
+    const dir = mkdtempSync(join(tmpdir(), "conductor-registry-"));
+    const registry = openRegistry(config(dir));
+    const alpha = registry.get("alpha");
+    const beta = registry.get("beta");
+    const wsA = alpha.registerWorkspace({ name: "A", rootPath: "/tmp/a" })!;
+    const wsB = beta.registerWorkspace({ name: "B", rootPath: "/tmp/b" })!;
+    expect(listWorkspaces(alpha.db).map((w) => w.id)).toEqual([wsA.id]);
+    expect(listWorkspaces(beta.db).map((w) => w.id)).toEqual([wsB.id]);
+    upsertSession(alpha.db, { workspaceId: wsA.id, runtime: "opencode", runtimeSessionId: "rt-a", now: 1 });
+    expect((alpha.db.query("SELECT COUNT(*) AS n FROM sessions").get() as { n: number }).n).toBe(1);
+    expect((beta.db.query("SELECT COUNT(*) AS n FROM sessions").get() as { n: number }).n).toBe(0);
+    registry.closeAll();
+  });
+
+  test("an unknown name is a typed not_found error", () => {
+    const dir = mkdtempSync(join(tmpdir(), "conductor-registry-"));
+    const registry = openRegistry(config(dir));
+    try {
+      registry.get("nope");
+      throw new Error("should have thrown");
+    } catch (error) {
+      expect(error).toBeInstanceOf(ConductorError);
+      expect((error as ConductorError).code).toBe("not_found");
+    }
+    registry.closeAll();
+  });
+
+  test("closeAll closes every conductor", () => {
+    const dir = mkdtempSync(join(tmpdir(), "conductor-registry-"));
+    const registry = openRegistry(config(dir));
+    const alpha = registry.get("alpha");
+    registry.closeAll();
+    expect(registry.names()).toEqual([]);
+    expect(() => alpha.db.query("SELECT 1").get()).toThrow();
+  });
+
+  test("reopening the same paths sees earlier writes", () => {
+    const dir = mkdtempSync(join(tmpdir(), "conductor-registry-"));
+    const first = openRegistry(config(dir));
+    first.get("alpha").registerWorkspace({ name: "A", rootPath: "/tmp/a" });
+    first.closeAll();
+    const second = openRegistry(config(dir));
+    expect(listWorkspaces(second.get("alpha").db).length).toBe(1);
+    expect(listWorkspaces(second.get("beta").db).length).toBe(0);
+    second.closeAll();
+  });
+
+  test("the CLI selects a named database with --database", () => {
+    const dir = mkdtempSync(join(tmpdir(), "conductor-registry-"));
+    const path = join(dir, "conductor.json");
+    require("node:fs").writeFileSync(path, JSON.stringify(config(dir)));
+    const cli = join(process.cwd(), "bin", "conductor.ts");
+    const good = Bun.spawnSync(["bun", "run", cli, "models", "--database", "alpha", "--config", path]);
+    expect(good.exitCode).toBe(0);
+    expect(good.stdout.toString()).toContain("roles");
+
+    const bad = Bun.spawnSync(["bun", "run", cli, "models", "--database", "nope", "--config", path], {
+      stderr: "pipe",
+    });
+    expect(bad.exitCode).not.toBe(0);
+  });
+});
