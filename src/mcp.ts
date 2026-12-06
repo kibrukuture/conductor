@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { lintAcceptance } from "./acceptance";
 import { ConductorError, parseJson } from "./core";
 import {
@@ -8,6 +9,7 @@ import {
   getPlanSteps,
   getSession,
   getStep,
+  getWorkspace,
   listApprovals,
   listBudgets,
   listPlans,
@@ -17,6 +19,7 @@ import {
   upsertTask,
 } from "./domain";
 import { createDraftPlan, type PlanProposal, parsePlanProposal } from "./planner";
+import { materializeManifest } from "./runtime";
 import type { Conductor } from "./service";
 import { instantiateTemplate, listTemplates } from "./templates";
 
@@ -150,6 +153,21 @@ async function callTool(conductor: Conductor, name: string, args: Record<string,
       return conductor.recentEvents(args.limit ? Number(args.limit) : undefined);
     case "conductor_metrics_get":
       return conductor.metricsSnapshot();
+    case "conductor_manifest_materialize": {
+      const workspaceId = resolveWorkspaceId(conductor, args);
+      const workspace = getWorkspace(conductor.db, workspaceId);
+      if (!workspace) throw new ConductorError("not_found", `workspace ${workspaceId}`);
+      const baseDir = args.baseDir ? resolve(workspace.root_path, String(args.baseDir)) : workspace.root_path;
+      return materializeManifest(
+        {
+          rootPath: String(args.rootPath),
+          files: Array.isArray(args.files) ? args.files.map(String) : undefined,
+          env: (args.env as Record<string, string> | undefined) ?? undefined,
+          mounts: Array.isArray(args.mounts) ? (args.mounts as { source: string; target: string }[]) : undefined,
+        },
+        baseDir,
+      );
+    }
     case "conductor_search":
       return conductor.search(String(args.query), {
         kind: args.kind ? String(args.kind) : undefined,
@@ -392,6 +410,24 @@ export const MCP_TOOLS: McpTool[] = [
     description: "Current metrics counters and gauges, or a clear empty result when metrics are not configured.",
     inputSchema: obj({}),
     handler: (c) => callTool(c, "conductor_metrics_get", {}),
+  },
+  {
+    name: "conductor_manifest_materialize",
+    description:
+      "Validate a workspace manifest against a workspace root, create its directories, and return the resolved manifest. A path that escapes the root is refused.",
+    inputSchema: obj(
+      {
+        rootPath: str("Root of the run, relative or absolute inside the workspace"),
+        sessionId: str("Session id, to resolve the workspace"),
+        workspaceId: str("Workspace id (alternative to sessionId)"),
+        baseDir: str("Optional subdirectory of the workspace root"),
+        files: { type: "array", items: { type: "string" }, description: "Files to reserve directories for" },
+        env: { type: "object", description: "Environment for the run" },
+        mounts: { type: "array", items: { type: "object" }, description: "{source, target} pairs" },
+      },
+      ["rootPath"],
+    ),
+    handler: (c, a) => callTool(c, "conductor_manifest_materialize", a),
   },
   {
     name: "conductor_search",

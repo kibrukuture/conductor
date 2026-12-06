@@ -1,0 +1,104 @@
+import { describe, expect, test } from "bun:test";
+import { existsSync, mkdtempSync, realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { ConductorError } from "../src/core";
+import { handleMcpMessage } from "../src/mcp";
+import {
+  FakeRuntime,
+  type McpToolClient,
+  materializeManifest,
+  T3CodeAdapter,
+  type WorkspaceManifest,
+} from "../src/runtime";
+import { makeCtx } from "./helpers";
+
+function base(): string {
+  return mkdtempSync(join(tmpdir(), "conductor-manifest-"));
+}
+
+const MANIFEST: WorkspaceManifest = {
+  rootPath: "run-1",
+  files: ["src/a.ts", "docs/b.md"],
+  env: { CI: "1" },
+  mounts: [{ source: "/tmp/cache", target: "cache" }],
+};
+
+describe("materializeManifest", () => {
+  test("creates the root and the file directories", () => {
+    const dir = base();
+    const real = realpathSync(dir);
+    const resolved = materializeManifest(MANIFEST, dir);
+    expect(resolved.rootPath).toBe(join(real, "run-1"));
+    expect(existsSync(join(real, "run-1", "src"))).toBe(true);
+    expect(existsSync(join(real, "run-1", "docs"))).toBe(true);
+    expect(resolved.env).toEqual({ CI: "1" });
+  });
+
+  test("an absolute root inside the base is fine", () => {
+    const dir = base();
+    const real = realpathSync(dir);
+    expect(materializeManifest({ rootPath: join(dir, "inside") }, dir).rootPath).toBe(join(real, "inside"));
+  });
+
+  test("a root outside the base is refused", () => {
+    const dir = base();
+    expect(() => materializeManifest({ rootPath: "../outside" }, dir)).toThrow(ConductorError);
+    expect(() => materializeManifest({ rootPath: "/etc" }, dir)).toThrow(/policy_denied|escapes/);
+  });
+
+  test("a file outside the base is refused", () => {
+    const dir = base();
+    expect(() => materializeManifest({ rootPath: "run", files: ["../../escape.ts"] }, dir)).toThrow(/escapes/);
+    expect(() => materializeManifest({ rootPath: "run", mounts: [{ source: "/x", target: "../../y" }] }, dir)).toThrow(
+      /escapes/,
+    );
+  });
+});
+
+describe("adapter dispatch", () => {
+  test("the fake records exactly the manifest it was given", async () => {
+    const runtime = new FakeRuntime();
+    runtime.addSession("rt-1", "ws");
+    const result = await runtime.dispatch!(MANIFEST, "rt-1");
+    expect(runtime.manifests).toEqual([MANIFEST]);
+    expect(result).toEqual({ rootPath: "run-1", sessionId: "rt-1" });
+  });
+
+  test("the T3 adapter maps a manifest to the thread workspace", async () => {
+    const client: McpToolClient = {
+      async callTool(name) {
+        if (name === "t3_thread_read") {
+          return { thread: { threadId: "th_1", worktreePath: "/tmp/thread-wt", status: "idle" }, items: [] };
+        }
+        return {};
+      },
+    };
+    const adapter = new T3CodeAdapter(client);
+    expect(await adapter.dispatch!({ rootPath: "/tmp/thread-wt/sub" }, "th_1")).toEqual({
+      rootPath: "/tmp/thread-wt",
+      sessionId: "th_1",
+    });
+    await expect(adapter.dispatch!({ rootPath: "/etc" }, "th_1")).rejects.toBeInstanceOf(ConductorError);
+  });
+});
+
+describe("MCP visibility", () => {
+  test("the manifest tool materializes under the workspace", async () => {
+    const ctx = makeCtx();
+    const response = await handleMcpMessage(ctx.conductor, {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: {
+        name: "conductor_manifest_materialize",
+        arguments: { sessionId: ctx.sessionId, rootPath: "run-x", files: ["a/b.txt"] },
+      },
+    });
+    const result = (response?.result ?? {}) as { content: { text: string }[]; isError: boolean };
+    expect(result.isError).toBe(false);
+    const manifest = JSON.parse(result.content[0]!.text);
+    expect(manifest.rootPath).toBe(join(realpathSync(ctx.root), "run-x"));
+    expect(existsSync(join(realpathSync(ctx.root), "run-x", "a"))).toBe(true);
+  });
+});

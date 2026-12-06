@@ -1,3 +1,5 @@
+import { existsSync, mkdirSync, realpathSync } from "node:fs";
+import { dirname, resolve, sep } from "node:path";
 import { ConductorError } from "./core";
 
 export interface WorkspaceRef {
@@ -73,6 +75,60 @@ export interface RuntimeAdapter {
   contextUsage?(sessionId: string): Promise<{ tokens: number; limit?: number } | null>;
   /** Optional: epoch ms of the session's last real activity, to detect hung turns. */
   activity?(sessionId: string): Promise<number | null>;
+  /** Optional: resolve a manifest to the workspace this adapter will use. */
+  dispatch?(
+    manifest: WorkspaceManifest,
+    sessionId: string,
+  ): Promise<{ rootPath: string; sessionId?: string; baseUrl?: string }>;
+}
+
+/**
+ * What a step needs from its workspace. It is a description, not a promise
+ * about how any adapter provides it.
+ */
+export interface WorkspaceManifest {
+  rootPath: string;
+  files?: string[];
+  env?: Record<string, string>;
+  mounts?: { source: string; target: string }[];
+}
+
+/**
+ * Validates the manifest against an allowed base, creates the directories and
+ * returns the resolved manifest. Anything that escapes the base is refused.
+ */
+export function materializeManifest(manifest: WorkspaceManifest, baseDir: string): WorkspaceManifest {
+  // Compare real paths even when the target does not exist yet: /var is a
+  // symlink to /private/var on macOS, and a naive resolve() would mismatch.
+  const realOf = (path: string): string => {
+    let current = resolve(path);
+    const tail: string[] = [];
+    while (!existsSync(current)) {
+      const parent = dirname(current);
+      if (parent === current) break;
+      tail.unshift(current.slice(parent.length).replace(/^\//, ""));
+      current = parent;
+    }
+    return [existsSync(current) ? realpathSync(current) : current, ...tail].join(sep);
+  };
+  const base = realOf(baseDir);
+  const inside = (candidate: string): string => {
+    const real = realOf(resolve(base, candidate));
+    if (real !== base && !real.startsWith(base + sep)) {
+      throw new ConductorError("policy_denied", `path escapes the workspace base: ${candidate}`);
+    }
+    return real;
+  };
+  const root = inside(manifest.rootPath);
+  mkdirSync(root, { recursive: true });
+  for (const file of manifest.files ?? []) {
+    const path = inside(resolve(root, file));
+    mkdirSync(dirname(path), { recursive: true });
+  }
+  for (const mount of manifest.mounts ?? []) {
+    inside(resolve(root, mount.target));
+  }
+  return { ...manifest, rootPath: root };
 }
 
 /** A run that is active in the database, so polling does not depend on process memory. */
@@ -152,6 +208,13 @@ export class FakeRuntime implements RuntimeAdapter {
 
   async contextUsage(id: string): Promise<{ tokens: number; limit?: number } | null> {
     return this.contextUsageMap.get(id) ?? null;
+  }
+
+  readonly manifests: WorkspaceManifest[] = [];
+
+  async dispatch(manifest: WorkspaceManifest, sessionId: string): Promise<{ rootPath: string; sessionId?: string }> {
+    this.manifests.push(manifest);
+    return { rootPath: manifest.rootPath, sessionId };
   }
 
   async switchModel(sessionId: string, spec: ModelTarget): Promise<void> {
@@ -749,6 +812,18 @@ export class T3CodeAdapter implements RuntimeAdapter {
     return events;
   }
 
+  async dispatch(manifest: WorkspaceManifest, sessionId: string): Promise<{ rootPath: string; sessionId?: string }> {
+    const info = await this.getSession(sessionId);
+    const worktree = (info.raw as { worktreePath?: string | null } | undefined)?.worktreePath;
+    if (!worktree) throw new ConductorError("policy_denied", "the thread has no workspace");
+    const base = resolve(worktree);
+    const root = resolve(manifest.rootPath);
+    if (root !== base && !root.startsWith(base + sep)) {
+      throw new ConductorError("policy_denied", `manifest root ${root} is outside the thread workspace ${base}`);
+    }
+    return { rootPath: base, sessionId };
+  }
+
   async switchModel(sessionId: string, spec: ModelTarget): Promise<void> {
     // T3 changes an existing thread's model through t3_thread_configure.
     await this.client.callTool("t3_thread_configure", {
@@ -834,6 +909,13 @@ export class GenericHttpAdapter implements RuntimeAdapter {
       idempotencyKey: options.idempotencyKey,
       startedAt: Date.now(),
     };
+  }
+
+  async dispatch(
+    manifest: WorkspaceManifest,
+    sessionId: string,
+  ): Promise<{ rootPath: string; sessionId?: string; baseUrl?: string }> {
+    return { rootPath: manifest.rootPath, sessionId, baseUrl: this.baseUrl };
   }
 
   async interrupt(sessionId: string): Promise<void> {
