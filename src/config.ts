@@ -121,6 +121,7 @@ export interface ConductorConfig {
     proseTokens: number;
     maxSummaryPasses: number;
     canary: boolean;
+    maxFacts: number;
   };
   /** How much recalled memory may enter one prompt. */
   memory: { maxTokens: number; consolidateDays: number; maxPerWorkspace: number };
@@ -201,6 +202,7 @@ export const DEFAULT_CONFIG: ConductorConfig = {
     proseTokens: 400,
     maxSummaryPasses: 2,
     canary: true,
+    maxFacts: 100,
   },
   memory: { maxTokens: 300, consolidateDays: 0, maxPerWorkspace: 500 },
   acceptance: { defaultTimeoutMs: 10 * 60_000 },

@@ -19,6 +19,7 @@ export interface CompactionPolicy {
   toolResultMaxChars: number;
   proseTokens: number;
   maxSummaryPasses: number;
+  maxFacts?: number;
 }
 
 export interface Projection {
@@ -45,6 +46,9 @@ export function sanitizeText(text: string): string {
   );
 }
 
+const FACT_BOUNDARY =
+  /(?=\b(?:Error|ERROR|error|panic|failed|FAIL|bun|npm|pnpm|yarn|git|docker|clang|sh|bash|node|sqlite3|decision|decided|chose|because)\b)/;
+
 const FACT_PATTERNS: RegExp[] = [
   /(?:[\w.@-]+\/)+[\w.@-]+\.(?:ts|tsx|js|jsx|json|md|vela|sh|sql|yml|yaml|toml|c|h|py|go|rs)\b/g,
   /\b[0-9A-HJKMNP-TV-Z]{26}\b/g,
@@ -60,14 +64,23 @@ const FACT_PATTERNS: RegExp[] = [
 export function extractFacts(texts: string[], limit = 100): string[] {
   const facts: string[] = [];
   const seen = new Set<string>();
+  const push = (fact: string): boolean => {
+    const trimmed = fact.trim();
+    if (trimmed.length < 3 || seen.has(trimmed)) return false;
+    seen.add(trimmed);
+    facts.push(trimmed);
+    return facts.length >= limit;
+  };
   for (const text of texts) {
-    for (const pattern of FACT_PATTERNS) {
-      for (const match of text.matchAll(pattern)) {
-        const fact = match[0].trim();
-        if (fact.length < 3 || seen.has(fact)) continue;
-        seen.add(fact);
-        facts.push(fact);
-        if (facts.length >= limit) return facts;
+    for (const line of text.split("\n")) {
+      // Split before every fact keyword so one greedy tail cannot swallow the
+      // next fact (a real needle was lost this way).
+      for (const segment of line.split(FACT_BOUNDARY)) {
+        for (const pattern of FACT_PATTERNS) {
+          for (const match of segment.matchAll(pattern)) {
+            if (push(match[0])) return facts;
+          }
+        }
       }
     }
   }
@@ -86,7 +99,7 @@ function clearedToolResult(item: TapeItem): string {
   return `[${item.toolName ?? "tool"}${status}] output cleared (${item.text.length} chars)${artifact}`;
 }
 
-function isFactsItem(item: TapeItem): boolean {
+function _isFactsItem(item: TapeItem): boolean {
   return item.id === "facts" || item.text.startsWith(FACTS_HEADER);
 }
 
@@ -100,7 +113,12 @@ export function projectItems(items: TapeItem[], policy: CompactionPolicy, previo
   // pass counts projections this tape has been through, including this one.
   const pass = previousPass + 1;
 
-  const facts = extractFacts(safe.flatMap((item) => (isFactsItem(item) ? [] : [item.text])));
+  // Facts items are read too, so facts carry forward across passes instead of
+  // disappearing the second time a tape is projected.
+  const facts = extractFacts(
+    safe.map((item) => item.text),
+    policy.maxFacts ?? 100,
+  );
   const keepRecent = Math.max(0, policy.keepRecentItems);
   // The anchor is the task itself (the first user item), not merely item zero:
   // an early tool dump must still be clearable.
