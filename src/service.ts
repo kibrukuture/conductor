@@ -413,10 +413,21 @@ export class Conductor {
         delta: false,
       },
     );
-    await this.runtime.sendPrompt(session.runtime_session_id, composed.text, {
-      idempotencyKey: requestId,
-      metadata: { planningRequestId: requestId, title: "Plan: draft" },
-    });
+    try {
+      await this.runtime.sendPrompt(session.runtime_session_id, composed.text, {
+        idempotencyKey: requestId,
+        metadata: { planningRequestId: requestId, title: "Plan: draft" },
+      });
+    } catch (error) {
+      // A request whose prompt never went out must not block the campaign.
+      updatePlanningRequest(
+        this.db,
+        requestId,
+        { status: "failed", error: error instanceof Error ? error.message : String(error) },
+        now,
+      );
+      throw error;
+    }
     return { requestId, promptHash: hashString(composed.text) };
   }
 
@@ -563,6 +574,16 @@ export class Conductor {
       if (failed.n >= 3) {
         updateCampaign(this.db, campaign.id, { status: "exhausted", stopReason: "planning failed 3 times" }, now);
         continue;
+      }
+      // Do not plan into a busy chat: the prompt would be refused and the batch
+      // would be wasted.
+      const planningSession = getSession(this.db, campaign.session_id);
+      if (planningSession) {
+        try {
+          if ((await this.runtime.getSession(planningSession.runtime_session_id)).status === "busy") continue;
+        } catch {
+          // Unreadable runtime: try anyway, proposePlan records a failure.
+        }
       }
       const lastPlan = campaign.last_plan_id ? getPlan(this.db, campaign.last_plan_id) : null;
       if (lastPlan && !["done", "blocked", "cancelled"].includes(lastPlan.status)) {

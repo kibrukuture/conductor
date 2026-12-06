@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { listPlans } from "../src/domain";
+import { FakeRuntime } from "../src/runtime";
+import { Conductor } from "../src/service";
 import { makeCtx, type TestCtx } from "./helpers";
 
 const PROPOSAL = {
@@ -87,6 +89,30 @@ describe("planning turn", () => {
       status: string;
     };
     expect(before.status).toBe("pending");
+  });
+
+  test("a failed send marks the request failed instead of leaving it pending", async () => {
+    class BrokenSendRuntime extends FakeRuntime {
+      override async sendPrompt(): Promise<never> {
+        throw new Error("send failed");
+      }
+    }
+    const runtime = new BrokenSendRuntime({ now: () => ctx.clock.now() });
+    runtime.addSession("rt-1", "ws");
+    const conductor = new Conductor({
+      db: ctx.db,
+      clock: ctx.clock,
+      runtime,
+      ownerId: "daemon-a",
+      workspaceRoot: ctx.root,
+    });
+    await expect(conductor.proposePlan({ sessionId: ctx.sessionId, goal: "x" })).rejects.toThrow(/send failed/);
+    const request = ctx.db.query("SELECT status, error FROM planning_requests ORDER BY rowid DESC LIMIT 1").get() as {
+      status: string;
+      error: string;
+    };
+    expect(request.status).toBe("failed");
+    expect(request.error).toContain("send failed");
   });
 
   test("an unattached session cannot start a planning turn", async () => {

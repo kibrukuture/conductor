@@ -109,6 +109,28 @@ describe("campaigns", () => {
     expect(getCampaign(ctx.db, campaign.id)!.stop_reason).toContain("deadline");
   });
 
+  test("a busy chat is not planned into", async () => {
+    const ctx = makeCtx({ attach: true });
+    const { conductor, campaign } = setup(ctx);
+    ctx.runtime.setSessionStatus("rt-1", "busy");
+    await conductor.tick();
+    const requests = ctx.db
+      .query("SELECT COUNT(*) AS n FROM planning_requests WHERE campaign_id = ?")
+      .get(campaign.id) as {
+      n: number;
+    };
+    expect(requests.n).toBe(0);
+    ctx.runtime.setSessionStatus("rt-1", "idle");
+    await conductor.tick();
+    expect(
+      (
+        ctx.db.query("SELECT COUNT(*) AS n FROM planning_requests WHERE campaign_id = ?").get(campaign.id) as {
+          n: number;
+        }
+      ).n,
+    ).toBe(1);
+  });
+
   test("a retry carries the previous validation error into the planning prompt", async () => {
     const ctx = makeCtx({ attach: true });
     const { conductor, campaign } = setup(ctx);
