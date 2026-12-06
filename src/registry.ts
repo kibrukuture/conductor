@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import type { ConductorConfig } from "./config";
 import { ConductorError } from "./core";
 import { openDatabase } from "./db";
+import { getSession, type SessionRow } from "./domain";
 import type { RuntimeAdapter } from "./runtime";
 import { Conductor } from "./service";
 
@@ -36,6 +37,14 @@ export class Registry {
 
   has(name: string): boolean {
     return this.conductors.has(name);
+  }
+
+  /** Resolves a session inside one named database, or throws a typed not_found. */
+  session(name: string, sessionId: string): SessionRow {
+    const conductor = this.get(name);
+    const session = getSession(conductor.db, sessionId);
+    if (!session) throw new ConductorError("not_found", `session ${sessionId} is not in database ${name}`);
+    return session;
   }
 
   names(): string[] {
