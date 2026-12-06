@@ -1653,6 +1653,35 @@ export class Conductor {
       return false;
     }
     const { adapter, target } = resolvedTarget;
+    // A delegate step expands into a child plan instead of sending a prompt.
+    const delegate = parseJson<{ title: string; goal: string; steps: StepInput[] } | null>(step.delegate_json, null);
+    if (delegate && !step.child_plan_id) {
+      const child = createPlanRow(this.db, {
+        sessionId: session.id,
+        title: delegate.title,
+        goal: delegate.goal,
+        steps: delegate.steps,
+        parentPlanId: plan.id,
+        parentStepId: step.id,
+        author: "delegation",
+        now: this.now,
+      });
+      const changed = this.db
+        .query(
+          "UPDATE steps SET child_plan_id = ?, status = 'running', updated_at = ? WHERE id = ? AND status IN ('ready','repairing')",
+        )
+        .run(child.id, this.now, step.id).changes;
+      if (changed === 1) {
+        // The parent plan was already approved: the child is its execution detail.
+        submitPlanRow(this.db, child.id, this.now);
+        activatePlan(this.db, child.id, this.now);
+        audit(this.db, this.now, "system", "step.delegated", "step", step.id, undefined, { childPlanId: child.id });
+        return false;
+      }
+      cancelPlan(this.db, child.id, this.now, "parent step was not dispatchable");
+      return false;
+    }
+
     // One run per session: never inject a second prompt while a turn is in flight.
     if (getActiveRunForSession(this.db, target.id)) return false;
     // The runtime is the second source of truth: a turn started outside Conductor
@@ -2092,6 +2121,7 @@ export class Conductor {
     await this.planNewTasks();
     await this.advanceCampaigns();
     const reconciled =
+      this.advanceDelegations(now) +
       (await this.reconcileStaleRuns()) +
       (await this.reapStalledRuns()) +
       (await this.reapTimedOutRuns()) +
@@ -2258,12 +2288,49 @@ export class Conductor {
     return reaped;
   }
 
+  /**
+   * A delegate step waits on its child plan without holding a runtime turn.
+   * Child done promotes the parent to verifying, child failed repairs it.
+   */
+  advanceDelegations(now = this.now): number {
+    const rows = this.db
+      .query(
+        `SELECT s.id AS step_id, s.plan_id, s.attempt_count, s.max_attempts, p.status AS child_status
+         FROM steps s JOIN plans p ON p.id = s.child_plan_id
+         WHERE s.status = 'running'`,
+      )
+      .all() as {
+      step_id: string;
+      plan_id: string;
+      attempt_count: number;
+      max_attempts: number;
+      child_status: string;
+    }[];
+    let advanced = 0;
+    for (const row of rows) {
+      if (row.child_status === "done") {
+        advanced += this.db
+          .query("UPDATE steps SET status = 'verifying', updated_at = ? WHERE id = ? AND status = 'running'")
+          .run(now, row.step_id).changes;
+      } else if (row.child_status === "blocked" || row.child_status === "cancelled") {
+        const next = row.attempt_count < row.max_attempts ? "repairing" : "blocked";
+        const changed = this.db
+          .query("UPDATE steps SET status = ?, updated_at = ? WHERE id = ? AND status = 'running'")
+          .run(next, now, row.step_id).changes;
+        if (changed === 1 && next === "blocked") evaluatePlan(this.db, row.plan_id, now);
+        advanced += changed;
+      }
+    }
+    return advanced;
+  }
+
   /** A step left running with no live run goes back to repair (or blocks). */
   reconcileOrphanedSteps(): number {
     const now = this.now;
     const steps = this.db
       .query(
-        `SELECT s.* FROM steps s WHERE s.status = 'running' AND NOT EXISTS (
+        // A delegated step waits on its child plan and is legitimately runless.
+        `SELECT s.* FROM steps s WHERE s.status = 'running' AND s.child_plan_id IS NULL AND NOT EXISTS (
            SELECT 1 FROM runs r WHERE r.step_id = s.id AND r.status IN ('queued','running','uncertain'))`,
       )
       .all() as StepRow[];

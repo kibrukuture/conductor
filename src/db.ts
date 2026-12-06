@@ -438,6 +438,18 @@ CREATE TRIGGER memories_au AFTER UPDATE ON memories BEGIN
 END;
 `,
   },
+  {
+    version: 14,
+    name: "delegation",
+    sql: `
+ALTER TABLE plans ADD COLUMN parent_plan_id TEXT REFERENCES plans(id) ON DELETE CASCADE;
+ALTER TABLE plans ADD COLUMN parent_step_id TEXT REFERENCES steps(id) ON DELETE CASCADE;
+CREATE INDEX ix_plans_parent ON plans(parent_plan_id);
+ALTER TABLE steps ADD COLUMN child_plan_id TEXT REFERENCES plans(id) ON DELETE SET NULL;
+ALTER TABLE steps ADD COLUMN delegate_json TEXT CHECK (delegate_json IS NULL OR json_valid(delegate_json));
+CREATE INDEX ix_steps_child_plan ON steps(child_plan_id);
+`,
+  },
 ];
 
 export function openDatabase(path = ":memory:", options: { migrations?: Migration[] } = {}): Database {

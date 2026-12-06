@@ -1,0 +1,135 @@
+import { describe, expect, test } from "bun:test";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { FixedClock } from "../src/core";
+import { openDatabase } from "../src/db";
+import type { StepInput } from "../src/domain";
+import { getPlan, getPlanSteps, listPlans, listRuns } from "../src/domain";
+import { FakeRuntime } from "../src/runtime";
+import { Conductor } from "../src/service";
+
+function setup(_options: { childSucceeds?: boolean } = {}) {
+  const db = openDatabase(":memory:");
+  const clock = FixedClock ? new FixedClock(1_700_000_000_000) : null;
+  return { db, clock };
+}
+
+function harness(options: { childSucceeds?: boolean } = {}) {
+  const db = openDatabase(":memory:");
+  const clock = new FixedClock(1_700_000_000_000);
+  const root = mkdtempSync(join(tmpdir(), "conductor-delegate-"));
+  const prompts: string[] = [];
+  const runtime = new FakeRuntime({
+    now: () => clock.now(),
+    onPrompt: (_sessionId, prompt) => {
+      prompts.push(prompt);
+      const key = /## Current step\n(\w+):/.exec(prompt)?.[1];
+      if (key === "c1") writeFileSync(join(root, "child.txt"), options.childSucceeds === false ? "bad" : "done");
+    },
+  });
+  runtime.addSession("rt-1", "ws");
+  const conductor = new Conductor({ db, clock, runtime, ownerId: "daemon-a", workspaceRoot: root });
+  const workspace = conductor.registerWorkspace({ name: "d", rootPath: root })!;
+  const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
+  conductor.attachSession(session.id, "tester");
+  return { db, clock, conductor, workspace, session, prompts, root };
+}
+
+function delegateStep(overrides: Partial<StepInput> = {}): StepInput {
+  return {
+    key: "parent",
+    title: "expand the work",
+    description: "delegate to a child plan",
+    acceptance: [{ kind: "file", path: "child.txt", contains: "done" }],
+    maxAttempts: 1,
+    delegate: {
+      title: "child plan",
+      goal: "do the child work",
+      steps: [
+        {
+          key: "c1",
+          title: "child work",
+          description: "write child.txt",
+          acceptance: [{ kind: "file", path: "child.txt", contains: "done" }],
+          maxAttempts: 1,
+        },
+      ],
+    },
+    ...overrides,
+  };
+}
+
+describe("sub-plan delegation", () => {
+  test("a delegate step creates a child plan that runs first, then the parent verifies", async () => {
+    const ctx = harness();
+    const plan = ctx.conductor.createPlan({
+      sessionId: ctx.session.id,
+      title: "parent plan",
+      goal: "g",
+      steps: [delegateStep()],
+    });
+    const submitted = ctx.conductor.submitPlan(plan.id);
+    await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
+
+    await ctx.conductor.tick(); // expands the delegate
+    const child = listPlans(ctx.db).find((p) => p.parent_plan_id === plan.id)!;
+    expect(child).toBeDefined();
+    expect(getPlanSteps(ctx.db, plan.id)[0]!.child_plan_id).toBe(child.id);
+    expect(getPlanSteps(ctx.db, plan.id)[0]!.status).toBe("running");
+    expect(ctx.prompts.length).toBe(0); // the parent sent nothing
+
+    for (let i = 0; i < 12 && getPlan(ctx.db, plan.id)?.status !== "done"; i++) await ctx.conductor.tick();
+
+    expect(getPlan(ctx.db, child.id)!.status).toBe("done");
+    expect(getPlan(ctx.db, plan.id)!.status).toBe("done");
+    expect(getPlanSteps(ctx.db, plan.id)[0]!.status).toBe("done");
+    // Only the child ever produced a run.
+    const parentRuns = listRuns(ctx.db).filter((run) => run.step_id === getPlanSteps(ctx.db, plan.id)[0]!.id);
+    expect(parentRuns.length).toBe(0);
+    expect(ctx.prompts.length).toBe(1);
+  });
+
+  test("a blocked child blocks the parent", async () => {
+    const ctx = harness({ childSucceeds: false });
+    const plan = ctx.conductor.createPlan({
+      sessionId: ctx.session.id,
+      title: "parent plan",
+      goal: "g",
+      steps: [delegateStep()],
+    });
+    const submitted = ctx.conductor.submitPlan(plan.id);
+    await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
+    for (let i = 0; i < 10 && getPlan(ctx.db, plan.id)?.status === "active"; i++) await ctx.conductor.tick();
+    const child = listPlans(ctx.db).find((p) => p.parent_plan_id === plan.id)!;
+    expect(getPlan(ctx.db, child.id)!.status).toBe("blocked");
+    const parentStep = getPlanSteps(ctx.db, plan.id)[0]!;
+    expect(["blocked", "repairing"]).toContain(parentStep.status);
+    expect(getPlan(ctx.db, plan.id)!.status).toBe("blocked");
+  });
+
+  test("plan_get exposes children over MCP", async () => {
+    const ctx = harness();
+    const plan = ctx.conductor.createPlan({
+      sessionId: ctx.session.id,
+      title: "parent plan",
+      goal: "g",
+      steps: [delegateStep()],
+    });
+    const submitted = ctx.conductor.submitPlan(plan.id);
+    await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
+    await ctx.conductor.tick();
+    const { handleMcpMessage } = await import("../src/mcp");
+    const response = await handleMcpMessage(ctx.conductor, {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: "conductor_plan_get", arguments: { planId: plan.id } },
+    });
+    const body = JSON.parse(((response?.result ?? {}) as { content: { text: string }[] }).content[0]!.text);
+    expect(body.children.length).toBe(1);
+    expect(body.children[0].parent_step_id).toBe(getPlanSteps(ctx.db, plan.id)[0]!.id);
+  });
+});
+
+void setup;

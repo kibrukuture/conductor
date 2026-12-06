@@ -68,6 +68,8 @@ export interface PlanRow {
   goal: string;
   status: PlanStatus;
   budget_id: string | null;
+  parent_plan_id: string | null;
+  parent_step_id: string | null;
   final_check_json: string | null;
   final_check_status: "none" | "pending" | "passed" | "failed";
   created_at: number;
@@ -90,6 +92,8 @@ export interface StepRow {
   attempt_count: number;
   model: string | null;
   runtime: string | null;
+  child_plan_id: string | null;
+  delegate_json: string | null;
   escalated_at: number | null;
   created_at: number;
   updated_at: number;
@@ -797,6 +801,8 @@ export interface StepInput {
   model?: string;
   /** Runtime adapter id for this step, when a workspace has more than one. */
   runtime?: string;
+  /** Expand this step into its own child plan before doing any work. */
+  delegate?: { title: string; goal: string; steps: StepInput[] };
 }
 
 export function validatePlanSteps(steps: StepInput[]): void {
@@ -835,6 +841,8 @@ export function createPlan(
     steps: StepInput[];
     budgetId?: string | null;
     finalCheck?: unknown[] | null;
+    parentPlanId?: string | null;
+    parentStepId?: string | null;
     author?: string;
     reason?: string;
     now: number;
@@ -845,14 +853,16 @@ export function createPlan(
     const id = ulid();
     const finalCheck = input.finalCheck && input.finalCheck.length > 0 ? toJson(input.finalCheck) : null;
     db.query(
-      `INSERT INTO plans (id, session_id, version, title, goal, status, budget_id, final_check_json, final_check_status, created_at, updated_at)
-       VALUES (?, ?, 1, ?, ?, 'draft', ?, ?, ?, ?, ?)`,
+      `INSERT INTO plans (id, session_id, version, title, goal, status, budget_id, parent_plan_id, parent_step_id, final_check_json, final_check_status, created_at, updated_at)
+       VALUES (?, ?, 1, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id,
       input.sessionId,
       input.title,
       input.goal,
       input.budgetId ?? null,
+      input.parentPlanId ?? null,
+      input.parentStepId ?? null,
       finalCheck,
       finalCheck ? "pending" : "none",
       input.now,
@@ -874,8 +884,8 @@ export function createPlan(
       const stepId = ulid();
       db.query(
         `INSERT INTO steps (id, plan_id, plan_version, key, title, description, acceptance_json, depends_on_json,
-           status, priority, max_attempts, attempt_count, model, runtime, created_at, updated_at)
-         VALUES (?, ?, 1, ?, ?, ?, ?, ?, 'pending', ?, ?, 0, ?, ?, ?, ?)`,
+           status, priority, max_attempts, attempt_count, model, runtime, delegate_json, created_at, updated_at)
+         VALUES (?, ?, 1, ?, ?, ?, ?, ?, 'pending', ?, ?, 0, ?, ?, ?, ?, ?)`,
       ).run(
         stepId,
         id,
@@ -888,6 +898,7 @@ export function createPlan(
         step.maxAttempts ?? 3,
         step.model ?? null,
         step.runtime ?? null,
+        step.delegate ? toJson(step.delegate) : null,
         input.now,
         input.now,
       );

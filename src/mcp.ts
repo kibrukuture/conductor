@@ -10,6 +10,7 @@ import {
   getStep,
   listApprovals,
   listBudgets,
+  listPlans,
   listSessions,
   listTasks,
   type TaskStatus,
@@ -173,7 +174,8 @@ async function callTool(conductor: Conductor, name: string, args: Record<string,
     case "conductor_plan_get": {
       const plan = getPlan(conductor.db, String(args.planId));
       if (!plan) throw new ConductorError("not_found", `plan ${args.planId}`);
-      return { plan, steps: getPlanSteps(conductor.db, plan.id) };
+      const children = listPlans(conductor.db).filter((candidate) => candidate.parent_plan_id === plan.id);
+      return { plan, steps: getPlanSteps(conductor.db, plan.id), children };
     }
     case "conductor_plan_update": {
       conductor.requireDestructiveToken(args.approvalToken as string | undefined, ["destructive_action"], {
