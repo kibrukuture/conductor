@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.conductor.campaigns</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>/Users/kibrukuture/.t3/scratch/2026-12-05-the-core-of-the-generalized-77f4f51d/deploy/campaign-supervisor.sh</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>/Users/kibrukuture/.t3/scratch/2026-12-05-the-core-of-the-generalized-77f4f51d</string>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>/Users/kibrukuture/.t3/scratch/2026-12-05-the-core-of-the-generalized-77f4f51d/.conductor/logs/supervisor.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/kibrukuture/.t3/scratch/2026-12-05-the-core-of-the-generalized-77f4f51d/.conductor/logs/supervisor.err.log</string>
+</dict>
+</plist>
