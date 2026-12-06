@@ -28,6 +28,7 @@
   "approvals": { "channels": ["cli"], "planExpiryMinutes": 30, "permissionExpiryMinutes": 10, "mergeExpiryMinutes": 1440 },
   "prompt": { "tokenBudget": 12000, "profile": "deliberate" },
   "skills": { "dir": "skills", "limit": 3, "maxTokens": 800 },
+  "compaction": { "enabled": true },
   "logging": { "level": "info", "redactPromptBodies": true },
   "notifications": { "sound": "plan" },
   "durability": { "synchronous": "FULL" },
