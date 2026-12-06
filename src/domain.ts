@@ -1238,6 +1238,9 @@ export function finishRun(
         transition(db, "steps", step.id, ["running"], "blocked", {}, options.now);
       }
     }
+    // A step that just blocked must block its plan too, or the campaign never
+    // plans a repair. The verification path does this; the run path must too.
+    if (getStep(db, step.id)?.status === "blocked") evaluatePlan(db, step.plan_id, options.now);
     audit(
       db,
       options.now,

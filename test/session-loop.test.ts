@@ -254,3 +254,31 @@ describe("migrations", () => {
     db.close();
   });
 });
+
+describe("blocked plans", () => {
+  test("a run failure that exhausts attempts blocks its plan", async () => {
+    const db = openDatabase(":memory:");
+    const clock = new FixedClock(1_700_000_000_000);
+    class SendFails extends FakeRuntime {
+      override async sendPrompt(): Promise<never> {
+        throw new Error("thread failed");
+      }
+    }
+    const runtime = new SendFails({ now: () => clock.now() });
+    runtime.addSession("rt-1", "ws");
+    const conductor = new Conductor({ db, clock, runtime, ownerId: "d", workspaceRoot: "/tmp" });
+    const workspace = conductor.registerWorkspace({ name: "w", rootPath: "/tmp" })!;
+    const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
+    conductor.attachSession(session.id, "t");
+    const plan = conductor.createPlan({
+      sessionId: session.id,
+      title: "p",
+      goal: "g",
+      steps: [{ key: "s1", title: "s", description: "d", acceptance: [], maxAttempts: 1 }],
+    });
+    const submitted = conductor.submitPlan(plan.id);
+    await conductor.decide(submitted.approval!.id, "approved", "t");
+    await conductor.tick();
+    expect(getPlan(db, plan.id)!.status).toBe("blocked");
+  });
+});
