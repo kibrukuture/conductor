@@ -14,6 +14,8 @@ export interface PromptContext {
   contextPressure?: boolean;
   /** Rendered skill bodies that apply to this step. */
   skills?: string;
+  /** Project rules (AGENTS.md) re-injected after a handoff. */
+  projectRules?: string;
   /** Recalled memories for this step, already capped by the memory budget. */
   memory?: string;
 }
@@ -158,6 +160,7 @@ function renderContext(context: PromptContext | undefined): string {
     );
   }
   if (context.skills) parts.push(`Skills (apply these):\n${context.skills}`);
+  if (context.projectRules) parts.push(`Project rules (AGENTS.md):\n${context.projectRules}`);
   if (context.memory) parts.push(`Relevant memory:\n${context.memory}`);
   if (context.neighborSteps?.length) {
     parts.push(

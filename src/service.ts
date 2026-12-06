@@ -1538,6 +1538,33 @@ export class Conductor {
     return codey ? "deliberate" : "concise";
   }
 
+  /**
+   * AGENTS.md re-injected after a handoff, bounded and read only inside the
+   * workspace root. A symlink that escapes the root is never followed.
+   */
+  private projectRules(session: SessionRow): string | undefined {
+    const workspace = getWorkspace(this.db, session.workspace_id);
+    if (!workspace) return undefined;
+    let text: string;
+    try {
+      const path = resolveInside(workspace.root_path, "AGENTS.md");
+      if (!existsSync(path)) return undefined;
+      text = readFileSync(path, "utf8");
+    } catch {
+      return undefined;
+    }
+    const cap = this.config.compaction.contextReinjectTokens;
+    const lines: string[] = [];
+    for (const line of text.split("\n")) {
+      if (estimateTokens([...lines, line].join("\n")) > cap) {
+        lines.push("[...truncated]");
+        break;
+      }
+      lines.push(line);
+    }
+    return lines.join("\n");
+  }
+
   /** Recalled memories for a step, rendered and capped by memory.maxTokens. */
   private memoryFor(step: StepRow, plan: PlanRow): string | undefined {
     const session = getSession(this.db, plan.session_id);
@@ -1560,6 +1587,7 @@ export class Conductor {
     plan: PlanRow,
     options: { planDocumentPath?: string; contextPressure?: boolean } = {},
   ): ComposedPrompt {
+    const rulesSession = options.contextPressure ? getSession(this.db, plan.session_id) : null;
     const acceptance = parseJson<AcceptanceCriterion[]>(step.acceptance_json, []);
     const verification = acceptanceToCommand(acceptance);
     const previousRun = getLatestRunForStep(this.db, step.id);
@@ -1596,6 +1624,7 @@ export class Conductor {
           approachFile: hasApproach ? APPROACH_FILE : undefined,
           contextPressure: options.contextPressure,
           memory: this.memoryFor(step, plan),
+          projectRules: rulesSession ? this.projectRules(rulesSession) : undefined,
           skills: renderSkills(
             selectSkills(this.skills, {
               text: `${plan.goal}\n${step.title}\n${step.description}`,

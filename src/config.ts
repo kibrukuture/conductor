@@ -122,6 +122,7 @@ export interface ConductorConfig {
     maxSummaryPasses: number;
     canary: boolean;
     maxFacts: number;
+    contextReinjectTokens: number;
     minFillRatio: number;
     cooldownMs: number;
     scoreThreshold: number;
@@ -215,6 +216,7 @@ export const DEFAULT_CONFIG: ConductorConfig = {
     maxSummaryPasses: 2,
     canary: true,
     maxFacts: 100,
+    contextReinjectTokens: 300,
     minFillRatio: 0.5,
     cooldownMs: 30 * 60_000,
     scoreThreshold: 3,
