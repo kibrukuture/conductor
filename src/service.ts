@@ -100,6 +100,7 @@ import type { Metrics } from "./metrics";
 import type { Notifier } from "./notify";
 import { createDraftPlan, extractFencedJson, parsePlanProposal, validateProposal } from "./planner";
 import { requestFromPayload, resolvePermission } from "./policy";
+import { SessionPool } from "./pool";
 import { type ComposedPrompt, composePrompt, estimateTokens } from "./prompt";
 import {
   estimatedCost,
@@ -251,6 +252,7 @@ export class Conductor {
   private logger: Logger;
   private notifiers: Notifier[];
   private skills: Skill[];
+  private pool: SessionPool;
   private metrics?: Metrics;
   private sound: SoundPlayer;
   private tracer?: Tracer;
@@ -269,6 +271,7 @@ export class Conductor {
     this.logger = options.logger ?? silentLogger;
     this.notifiers = options.notifiers ?? [];
     this.skills = this.config.skills.dir ? loadSkills(resolve(this.workspaceRoot, this.config.skills.dir)) : [];
+    this.pool = new SessionPool(this.config.pool.maxIdle);
     this.metrics = options.metrics;
     this.sound = options.sound ?? silentSound;
     this.tracer = options.tracer;
@@ -1682,8 +1685,37 @@ export class Conductor {
       tier?: "small" | "standard" | "large";
     } | null>(step.delegate_json, null);
     if (delegate && !step.child_plan_id) {
+      // A warm subagent session is reused when the pool has one for this role.
+      const role = delegate.kind ? kindRole(delegate.kind) : "execute";
+      let childSessionId = session.id;
+      if (this.config.pool.maxIdle > 0 && adapter.createSession) {
+        const pooled = this.pool.acquire(role);
+        if (pooled) {
+          childSessionId = pooled.id;
+          audit(this.db, this.now, "system", "session.reused", "session", pooled.id, undefined, { role });
+        } else {
+          const workspaceForChild = getWorkspace(this.db, session.workspace_id);
+          try {
+            const created = await adapter.createSession(
+              { id: workspaceForChild!.id, rootPath: workspaceForChild!.root_path },
+              { title: `Subagent: ${delegate.title}`, message: "Reply with exactly: ready" },
+            );
+            const childSession = upsertSession(this.db, {
+              workspaceId: workspaceForChild!.id,
+              runtime: adapter.id,
+              runtimeSessionId: created.id,
+              now: this.now,
+            });
+            markSessionAttached(this.db, childSession.id, this.now);
+            childSessionId = childSession.id;
+            audit(this.db, this.now, "system", "session.pool_created", "session", childSession.id, undefined, { role });
+          } catch {
+            childSessionId = session.id;
+          }
+        }
+      }
       const child = createPlanRow(this.db, {
-        sessionId: session.id,
+        sessionId: childSessionId,
         title: delegate.title,
         goal: delegate.goal,
         steps: delegate.steps,
@@ -2519,6 +2551,20 @@ export class Conductor {
           .run(next, now, row.step_id).changes;
         if (changed === 1 && next === "blocked") evaluatePlan(this.db, row.plan_id, now);
         advanced += changed;
+      } else {
+        continue;
+      }
+      // The child is terminal: its session goes back to the pool.
+      if (this.config.pool.maxIdle > 0) {
+        const parentStep = getStep(this.db, row.step_id);
+        const childPlan = parentStep?.child_plan_id ? getPlan(this.db, parentStep.child_plan_id) : null;
+        const delegate = parseJson<{ kind?: "explore" | "review" | "implement" | "test" } | null>(
+          parentStep?.delegate_json ?? "null",
+          null,
+        );
+        if (childPlan) {
+          this.pool.release({ id: childPlan.session_id, role: delegate?.kind ? kindRole(delegate.kind) : "execute" });
+        }
       }
     }
     return advanced;

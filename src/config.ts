@@ -104,6 +104,8 @@ export interface ConductorConfig {
   continuation: { contextPressureRatio: number };
   /** Agent skills: markdown instructions matched to a step and injected into its prompt. */
   skills: { dir?: string; limit: number; maxTokens: number };
+  /** Idle runtime sessions kept warm per role. 0 disables the pool. */
+  pool: { maxIdle: number };
   /** Days to keep processed events and audit rows. 0 keeps everything. */
   retention: { eventsDays: number; auditDays: number; outboxDays: number };
   /** How much recalled memory may enter one prompt. */
@@ -155,6 +157,7 @@ export const DEFAULT_CONFIG: ConductorConfig = {
   },
   continuation: { contextPressureRatio: 0.8 },
   skills: { limit: 3, maxTokens: 800 },
+  pool: { maxIdle: 2 },
   retention: { eventsDays: 0, auditDays: 0, outboxDays: 0 },
   memory: { maxTokens: 300, consolidateDays: 0, maxPerWorkspace: 500 },
   tracing: { enabled: false, serviceName: "conductor" },
