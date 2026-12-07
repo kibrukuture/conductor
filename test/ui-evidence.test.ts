@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { type ConductorConfig, DEFAULT_CONFIG } from "../src/config";
-import { ConductorError } from "../src/core";
 import { handleMcpMessage } from "../src/mcp";
 import { Conductor } from "../src/service";
+import { type ConductorConfig, DEFAULT_CONFIG } from "../src/shared/config";
+import { ConductorError } from "../src/shared/core";
 import { makeCtx, type TestCtx } from "./helpers";
 
 function setup(requireVisualEvidence: boolean): { ctx: TestCtx; conductor: Conductor } {

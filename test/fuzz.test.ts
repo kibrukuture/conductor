@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
-import { ConductorError } from "../src/core";
 import { handleMcpMessage, type JsonRpcResponse } from "../src/mcp";
 import { parsePlanProposal } from "../src/planner";
+import { ConductorError } from "../src/shared/core";
 import { normalizeWebhook } from "../src/webhooks";
 import { makeCtx } from "./helpers";
 

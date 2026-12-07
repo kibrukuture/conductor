@@ -2,11 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FixedClock } from "../src/core";
-import { openDatabase } from "../src/db";
 import { getPlan, getPlanSteps } from "../src/domain";
 import { FakeRuntime } from "../src/runtime";
 import { Conductor } from "../src/service";
+import { FixedClock } from "../src/shared/core";
+import { openDatabase } from "../src/shared/db";
 
 function harness(verdict: { pass: boolean; reasons: string[] }) {
   const db = openDatabase(":memory:");

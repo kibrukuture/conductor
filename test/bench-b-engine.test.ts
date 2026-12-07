@@ -2,9 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DEFAULT_CONFIG } from "../src/config";
-import { FixedClock } from "../src/core";
-import { openDatabase } from "../src/db";
 import {
   acquireLease,
   claimOutbox,
@@ -20,6 +17,9 @@ import {
 } from "../src/domain";
 import { FakeRuntime } from "../src/runtime";
 import { Conductor } from "../src/service";
+import { DEFAULT_CONFIG } from "../src/shared/config";
+import { FixedClock } from "../src/shared/core";
+import { openDatabase } from "../src/shared/db";
 import { makeCtx, type TestCtx, THREE_STEPS } from "./helpers";
 
 async function approvedPlan(

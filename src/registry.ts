@@ -1,11 +1,11 @@
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { ConductorConfig } from "./config";
-import { ConductorError } from "./core";
-import { openDatabase } from "./db";
 import { getSession, type SessionRow } from "./domain";
 import type { RuntimeAdapter } from "./runtime";
 import { Conductor } from "./service";
+import type { ConductorConfig } from "./shared/config";
+import { ConductorError } from "./shared/core";
+import { openDatabase } from "./shared/db";
 
 export const DEFAULT_DATABASE = "default";
 

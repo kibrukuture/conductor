@@ -7,13 +7,13 @@
  */
 import { describe, expect, test } from "bun:test";
 import { classify } from "../src/classifier";
-import { FixedClock } from "../src/core";
-import { openDatabase } from "../src/db";
 import { claimOutbox, getActiveLease, getPlan, getPlanSteps, listRuns, listTasks, recoverOutbox } from "../src/domain";
 import { requestFromPayload, resolvePermission } from "../src/policy";
 import { composePrompt } from "../src/prompt";
 import { FakeRuntime } from "../src/runtime";
 import { Conductor } from "../src/service";
+import { FixedClock } from "../src/shared/core";
+import { openDatabase } from "../src/shared/db";
 import { runAcceptance } from "../src/verify";
 import { makeCtx, THREE_STEPS } from "./helpers";
 

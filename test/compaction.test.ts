@@ -7,7 +7,7 @@ import {
   sanitizeText,
   type TapeItem,
 } from "../src/compaction";
-import { openDatabase } from "../src/db";
+import { openDatabase } from "../src/shared/db";
 
 const POLICY: CompactionPolicy = {
   keepRecentItems: 3,

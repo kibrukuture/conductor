@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { ConductorError } from "./core";
 import type { Conductor } from "./service";
+import { ConductorError } from "./shared/core";
 
 export interface CheckResult {
   name: string;

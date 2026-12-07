@@ -2,12 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DEFAULT_CONFIG } from "../src/config";
-import { ConductorError, FixedClock } from "../src/core";
-import { openDatabase } from "../src/db";
 import { getPlan, getPlanSteps, listApprovals } from "../src/domain";
 import { FakeRuntime } from "../src/runtime";
 import { Conductor } from "../src/service";
+import { DEFAULT_CONFIG } from "../src/shared/config";
+import { ConductorError, FixedClock } from "../src/shared/core";
+import { openDatabase } from "../src/shared/db";
 
 function setup(runtime: FakeRuntime) {
   const db = openDatabase(":memory:");

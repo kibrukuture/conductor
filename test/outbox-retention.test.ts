@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { type ConductorConfig, DEFAULT_CONFIG } from "../src/config";
-import { FixedClock } from "../src/core";
-import { openDatabase } from "../src/db";
 import { FakeRuntime } from "../src/runtime";
 import { Conductor } from "../src/service";
+import { type ConductorConfig, DEFAULT_CONFIG } from "../src/shared/config";
+import { FixedClock } from "../src/shared/core";
+import { openDatabase } from "../src/shared/db";
 
 const DAY = 86_400_000;
 

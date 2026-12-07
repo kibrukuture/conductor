@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { type CliContext, runCli } from "../src/cli";
-import { DEFAULT_CONFIG } from "../src/config";
 import { getPlan } from "../src/domain";
+import { DEFAULT_CONFIG } from "../src/shared/config";
 import { makeCtx, type TestCtx, THREE_STEPS } from "./helpers";
 
 describe("cli", () => {

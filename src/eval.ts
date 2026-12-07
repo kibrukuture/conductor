@@ -1,6 +1,6 @@
 import { classify } from "./classifier";
-import { ConductorError } from "./core";
 import { parsePlanProposal, validateProposal } from "./planner";
+import { ConductorError } from "./shared/core";
 
 export interface EvalExpectation {
   decision?: string;

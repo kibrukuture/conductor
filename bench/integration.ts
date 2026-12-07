@@ -10,11 +10,11 @@
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FixedClock } from "../src/core";
-import { openDatabase } from "../src/db";
 import { startHttpServer } from "../src/http";
 import { FakeRuntime } from "../src/runtime";
 import { Conductor } from "../src/service";
+import { FixedClock } from "../src/shared/core";
+import { openDatabase } from "../src/shared/db";
 
 const failures: string[] = [];
 const note = (message: string) => console.log(message);

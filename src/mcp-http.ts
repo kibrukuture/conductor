@@ -1,6 +1,6 @@
-import { ConductorError } from "./core";
 import type { OAuthClient } from "./oauth";
 import type { McpToolClient } from "./runtime";
+import { ConductorError } from "./shared/core";
 
 interface JsonRpcResult {
   jsonrpc: "2.0";

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { type ConductorConfig, DEFAULT_CONFIG } from "../src/config";
 import { Conductor } from "../src/service";
+import { type ConductorConfig, DEFAULT_CONFIG } from "../src/shared/config";
 import { makeCtx, type TestCtx } from "./helpers";
 
 function setup(strategy: "runtime" | "local", nativeCompaction = false) {

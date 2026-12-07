@@ -2,10 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DEFAULT_CONFIG } from "../src/config";
 import { handleMcpMessage, type JsonRpcResponse } from "../src/mcp";
 import { StaticModelCatalog } from "../src/model-catalog";
 import { Conductor } from "../src/service";
+import { DEFAULT_CONFIG } from "../src/shared/config";
 import { makeCtx } from "./helpers";
 
 const MODEL = "opencode-go/deepseek-v4.1-flash#high";

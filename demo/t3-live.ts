@@ -8,11 +8,11 @@
  */
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { DEFAULT_CONFIG } from "../src/config";
-import { sleep } from "../src/core";
-import { openDatabase } from "../src/db";
 import { getPlan, getPlanSteps } from "../src/domain";
 import { Conductor } from "../src/service";
+import { DEFAULT_CONFIG } from "../src/shared/config";
+import { sleep } from "../src/shared/core";
+import { openDatabase } from "../src/shared/db";
 import { T3CliAdapter } from "../src/t3-cli";
 
 const projectRoot = process.cwd();

@@ -2,10 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FixedClock } from "../src/core";
-import { openDatabase } from "../src/db";
 import { FakeRuntime } from "../src/runtime";
 import { Conductor } from "../src/service";
+import { FixedClock } from "../src/shared/core";
+import { openDatabase } from "../src/shared/db";
 import { loadSkills, parseSkill, renderSkills, type Skill, scoreSkill, selectSkills } from "../src/skills";
 
 const skillText = (name: string, description: string, body: string) =>
@@ -112,7 +112,7 @@ describe("skills", () => {
       ownerId: "daemon-a",
       workspaceRoot: root,
       config: {
-        ...(await import("../src/config")).DEFAULT_CONFIG,
+        ...(await import("../src/shared/config")).DEFAULT_CONFIG,
         skills: { dir: "skills", limit: 2, maxTokens: 800 },
       },
     });

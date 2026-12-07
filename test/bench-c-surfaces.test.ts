@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { createHmac } from "node:crypto";
 import { lintAcceptance } from "../src/acceptance";
-import { openDatabase } from "../src/db";
 import { recall, remember, sanitizeFtsQuery } from "../src/domain";
 import { InMemoryMetrics, metricKey } from "../src/metrics";
 import { parsePlanProposal, validateProposal } from "../src/planner";
 import { composePrompt } from "../src/prompt";
 import { estimatedCost, modelCost, parseModelSpec, readUsage, resolveModel } from "../src/routing";
+import { openDatabase } from "../src/shared/db";
 import { HttpSpanExporter, RecordingTracer } from "../src/tracing";
 import { attributeFailure } from "../src/verify";
 import { constantTimeEquals, extractChallenge, normalizeWebhook, verifySignature } from "../src/webhooks";

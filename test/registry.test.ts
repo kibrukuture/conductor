@@ -2,10 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type ConductorConfig, DEFAULT_CONFIG } from "../src/config";
-import { ConductorError } from "../src/core";
 import { listWorkspaces, upsertSession } from "../src/domain";
 import { openRegistry } from "../src/registry";
+import { type ConductorConfig, DEFAULT_CONFIG } from "../src/shared/config";
+import { ConductorError } from "../src/shared/core";
 
 function config(dir: string): ConductorConfig {
   return {

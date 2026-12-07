@@ -3,9 +3,9 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { lintAcceptance } from "../src/acceptance";
 import { type CliContext, runCli } from "../src/cli";
-import { DEFAULT_CONFIG } from "../src/config";
 import { handleMcpMessage } from "../src/mcp";
 import { Conductor } from "../src/service";
+import { DEFAULT_CONFIG } from "../src/shared/config";
 import { makeCtx, type TestCtx } from "./helpers";
 
 describe("acceptance linter", () => {

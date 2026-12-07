@@ -1,4 +1,3 @@
-import { ConductorError } from "./core";
 import type {
   PermissionDecision,
   PromptOptions,
@@ -10,6 +9,7 @@ import type {
   TrackedRun,
   WorkspaceRef,
 } from "./runtime";
+import { ConductorError } from "./shared/core";
 
 export interface CliResult {
   stdout: string;

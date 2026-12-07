@@ -2,10 +2,10 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type ConductorConfig, DEFAULT_CONFIG } from "../src/config";
 import { startHttpServer } from "../src/http";
 import { openRegistry, type Registry } from "../src/registry";
 import { FakeRuntime } from "../src/runtime";
+import { type ConductorConfig, DEFAULT_CONFIG } from "../src/shared/config";
 
 const TOKEN = "registry-token";
 

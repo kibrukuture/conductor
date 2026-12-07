@@ -10,11 +10,11 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { classify } from "../src/classifier";
-import { FixedClock } from "../src/core";
-import { openDatabase } from "../src/db";
 import { getPlan, getPlanSteps, listRuns } from "../src/domain";
 import { FakeRuntime } from "../src/runtime";
 import { Conductor } from "../src/service";
+import { FixedClock } from "../src/shared/core";
+import { openDatabase } from "../src/shared/db";
 
 const root = mkdtempSync(join(tmpdir(), "conductor-demo-"));
 const db = openDatabase(":memory:");

@@ -1,4 +1,4 @@
-import { clamp } from "./core";
+import { clamp } from "./shared/core";
 import type { AcceptanceCriterion } from "./verify";
 
 export interface PromptContext {

@@ -3,8 +3,8 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { lintAcceptance } from "../src/acceptance";
-import { ConductorError } from "../src/core";
-import { openDatabase } from "../src/db";
+import { ConductorError } from "../src/shared/core";
+import { openDatabase } from "../src/shared/db";
 import { acceptanceToCommand, resolveInside, runAcceptance } from "../src/verify";
 
 function workspace(): string {

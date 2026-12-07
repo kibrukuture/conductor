@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type CliContext, runCli } from "../src/cli";
-import { DEFAULT_CONFIG } from "../src/config";
 import { parseEvalCases, runClassifierEval, runProposalEval, scoreResults } from "../src/eval";
+import { DEFAULT_CONFIG } from "../src/shared/config";
 import { makeCtx } from "./helpers";
 
 const fixturePath = join(process.cwd(), "bench/evals/classifier.json");

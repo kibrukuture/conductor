@@ -1,4 +1,3 @@
-import { ConductorError, parseJson } from "./core";
 import {
   type ApprovalStatus,
   blockStep,
@@ -17,6 +16,7 @@ import {
 } from "./domain";
 import { DEFAULT_DATABASE, type Registry } from "./registry";
 import type { Conductor } from "./service";
+import { ConductorError, parseJson } from "./shared/core";
 import { constantTimeEquals, extractChallenge, normalizeWebhook, verifySignature } from "./webhooks";
 
 export interface HttpOptions {

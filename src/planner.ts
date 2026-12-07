@@ -1,6 +1,6 @@
-import { ConductorError } from "./core";
 import { type PlanRow, type StepInput, validatePlanSteps } from "./domain";
 import type { Conductor } from "./service";
+import { ConductorError } from "./shared/core";
 
 export interface ProposedStep extends StepInput {
   acceptance: unknown[];

@@ -1,7 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
-import { FixedClock } from "../src/core";
-import { openDatabase } from "../src/db";
 import {
   acquireLease,
   createPlan,
@@ -16,6 +14,8 @@ import {
 } from "../src/domain";
 import { FakeRuntime } from "../src/runtime";
 import { Conductor } from "../src/service";
+import { FixedClock } from "../src/shared/core";
+import { openDatabase } from "../src/shared/db";
 
 describe("state machines", () => {
   test("plan validation rejects duplicate keys, unknown deps and cycles", () => {

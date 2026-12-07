@@ -2,12 +2,12 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FixedClock } from "../src/core";
-import { type Database, openDatabase } from "../src/db";
 import { getPlan, getPlanSteps, getSession, listApprovals, listRuns, listTasks } from "../src/domain";
 import type { NormalizedEvent } from "../src/integrations";
 import { FakeRuntime } from "../src/runtime";
 import { Conductor } from "../src/service";
+import { FixedClock } from "../src/shared/core";
+import { type Database, openDatabase } from "../src/shared/db";
 
 interface Ctx {
   db: Database;

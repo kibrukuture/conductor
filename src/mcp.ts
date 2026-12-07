@@ -1,6 +1,5 @@
 import { resolve } from "node:path";
 import { lintAcceptance } from "./acceptance";
-import { ConductorError, parseJson } from "./core";
 import {
   type ApprovalStatus,
   blockStep,
@@ -21,6 +20,7 @@ import {
 import { createDraftPlan, type PlanProposal, parsePlanProposal } from "./planner";
 import { materializeManifest } from "./runtime";
 import type { Conductor } from "./service";
+import { ConductorError, parseJson } from "./shared/core";
 import { instantiateTemplate, listTemplates } from "./templates";
 
 export interface JsonRpcRequest {

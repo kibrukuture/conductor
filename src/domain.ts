@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { ConductorError, parseJson, redact, toJson, ulid } from "./core";
-import { tx } from "./db";
+import { ConductorError, parseJson, redact, toJson, ulid } from "./shared/core";
+import { tx } from "./shared/db";
 
 export type PlanStatus = "draft" | "awaiting_approval" | "active" | "paused" | "blocked" | "done" | "cancelled";
 export type StepStatus = "pending" | "ready" | "running" | "verifying" | "done" | "repairing" | "blocked" | "cancelled";

@@ -1,5 +1,5 @@
-import { ConductorError } from "./core";
 import { type StepInput, validatePlanSteps } from "./domain";
+import { ConductorError } from "./shared/core";
 
 export interface PlanTemplate {
   name: string;

@@ -2,9 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type ConductorConfig, DEFAULT_CONFIG } from "../src/config";
 import { FakeRuntime } from "../src/runtime";
 import { Conductor } from "../src/service";
+import { type ConductorConfig, DEFAULT_CONFIG } from "../src/shared/config";
 import { makeCtx } from "./helpers";
 
 function setup(options: { agents?: string | null; symlinkTo?: string; reinjectTokens?: number } = {}) {

@@ -3,8 +3,8 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type CliContext, runCli } from "../src/cli";
-import { DEFAULT_CONFIG } from "../src/config";
 import { handleMcpMessage } from "../src/mcp";
+import { DEFAULT_CONFIG } from "../src/shared/config";
 import { makeCtx } from "./helpers";
 
 function cliFor(_cwdConfig: string): { cli: CliContext; output: string[] } {

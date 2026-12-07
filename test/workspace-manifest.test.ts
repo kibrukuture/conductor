@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ConductorError } from "../src/core";
 import { handleMcpMessage } from "../src/mcp";
 import {
   FakeRuntime,
@@ -11,6 +10,7 @@ import {
   T3CodeAdapter,
   type WorkspaceManifest,
 } from "../src/runtime";
+import { ConductorError } from "../src/shared/core";
 import { makeCtx } from "./helpers";
 
 function base(): string {

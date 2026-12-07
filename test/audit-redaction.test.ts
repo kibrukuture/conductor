@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { redact } from "../src/core";
-import { openDatabase } from "../src/db";
 import { audit } from "../src/domain";
+import { redact } from "../src/shared/core";
+import { openDatabase } from "../src/shared/db";
 
 describe("redact", () => {
   test("masks sensitive keys whole", () => {

@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { DEFAULT_CONFIG } from "../src/config";
-import { ConductorError } from "../src/core";
 import { McpHttpClient } from "../src/mcp-http";
 import { Conductor } from "../src/service";
+import { DEFAULT_CONFIG } from "../src/shared/config";
+import { ConductorError } from "../src/shared/core";
 import { T3CliAdapter } from "../src/t3-cli";
 import { makeCtx } from "./helpers";
 

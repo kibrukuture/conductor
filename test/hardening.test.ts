@@ -2,12 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DEFAULT_CONFIG } from "../src/config";
-import { FixedClock } from "../src/core";
-import { openDatabase } from "../src/db";
-import { createRotatingLogger, RotatingFileWriter } from "../src/logging";
 import { FakeRuntime } from "../src/runtime";
 import { Conductor } from "../src/service";
+import { DEFAULT_CONFIG } from "../src/shared/config";
+import { FixedClock } from "../src/shared/core";
+import { openDatabase } from "../src/shared/db";
+import { createRotatingLogger, RotatingFileWriter } from "../src/shared/logging";
 
 function tempDir(): string {
   return mkdtempSync(join(tmpdir(), "conductor-logs-"));

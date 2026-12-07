@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { expectedCanary } from "../src/compaction";
-import { DEFAULT_CONFIG } from "../src/config";
 import type { RunRow } from "../src/domain";
 import { Conductor } from "../src/service";
+import { DEFAULT_CONFIG } from "../src/shared/config";
 import { makeCtx, type TestCtx } from "./helpers";
 
 function setup(): { ctx: TestCtx; conductor: Conductor; planId: string } {

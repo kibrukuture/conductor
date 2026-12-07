@@ -2,12 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FixedClock } from "../src/core";
-import { openDatabase } from "../src/db";
 import { getPlan, getPlanSteps, getSession } from "../src/domain";
 import { loadTape, saveTape, TapeRecorder, TapeReplayer } from "../src/replay";
 import { FakeRuntime, type RuntimeAdapter } from "../src/runtime";
 import { Conductor } from "../src/service";
+import { FixedClock } from "../src/shared/core";
+import { openDatabase } from "../src/shared/db";
 import { THREE_STEPS } from "./helpers";
 
 const PLAIN_STEPS = THREE_STEPS.map((step) => ({ ...step, acceptance: [] }));

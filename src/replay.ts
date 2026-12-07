@@ -1,5 +1,4 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import { ConductorError, hashString } from "./core";
 import type {
   PermissionDecision,
   PromptOptions,
@@ -10,6 +9,7 @@ import type {
   RuntimeSession,
   WorkspaceRef,
 } from "./runtime";
+import { ConductorError, hashString } from "./shared/core";
 
 export interface TapeEntry {
   seq: number;

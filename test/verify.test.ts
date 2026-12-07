@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ConductorError } from "../src/core";
+import { ConductorError } from "../src/shared/core";
 import { attributeFailure, classifyRetryable, runAcceptance } from "../src/verify";
 
 function root(): string {

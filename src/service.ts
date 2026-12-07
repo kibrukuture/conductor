@@ -13,10 +13,6 @@ import {
   projectSession,
   renderCheckpoint,
 } from "./compaction";
-import { type ConductorConfig, DEFAULT_CONFIG } from "./config";
-import { type Clock, ConductorError, hashString, isNetworkError, parseJson, systemClock, toJson, ulid } from "./core";
-import type { Database } from "./db";
-import { tx } from "./db";
 import {
   type ApprovalRow,
   acquireLease,
@@ -129,6 +125,19 @@ import {
   SqliteModelHealth,
 } from "./routing";
 import type { ModelTarget, RuntimeAdapter, RuntimeEvent, TrackedRun } from "./runtime";
+import { type ConductorConfig, DEFAULT_CONFIG } from "./shared/config";
+import {
+  type Clock,
+  ConductorError,
+  hashString,
+  isNetworkError,
+  parseJson,
+  systemClock,
+  toJson,
+  ulid,
+} from "./shared/core";
+import type { Database } from "./shared/db";
+import { tx } from "./shared/db";
 import { loadSkills, renderSkills, type Skill, selectSkills } from "./skills";
 import { type SoundPlayer, silentSound } from "./sound";
 import type { Tracer } from "./tracing";

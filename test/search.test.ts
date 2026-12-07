@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { openDatabase } from "../src/db";
 import { indexFor, sanitizeFtsQuery, searchIndex } from "../src/domain";
+import { openDatabase } from "../src/shared/db";
 import { makeCtx } from "./helpers";
 
 const now = 1_700_000_000_000;

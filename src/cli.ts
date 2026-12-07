@@ -1,10 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, statfsSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { lintAcceptance } from "./acceptance";
-import { type ConductorConfig, loadConfig } from "./config";
-import { ConductorError, parseJson } from "./core";
 import { Daemon } from "./daemon";
-import type { Database } from "./db";
 import {
   type ApprovalStatus,
   blockStep,
@@ -24,7 +21,6 @@ import {
 import { parseEvalCases, runClassifierEval, runProposalEval, scoreResults } from "./eval";
 import { startHttpServer } from "./http";
 import { createIntegration, type Integration } from "./integrations";
-import { createRotatingLogger } from "./logging";
 import { serveMcpStdio } from "./mcp";
 import { McpHttpClient } from "./mcp-http";
 import { HttpMetricsExporter, InMemoryMetrics } from "./metrics";
@@ -36,6 +32,10 @@ import { openRegistry, type Registry } from "./registry";
 import { writeRoleModels } from "./routing";
 import { GenericHttpAdapter, OpenCodeAdapter, type RuntimeAdapter, T3CodeAdapter } from "./runtime";
 import { type Conductor, jsonLogger } from "./service";
+import { type ConductorConfig, loadConfig } from "./shared/config";
+import { ConductorError, parseJson } from "./shared/core";
+import type { Database } from "./shared/db";
+import { createRotatingLogger } from "./shared/logging";
 import { createSoundPlayer } from "./sound";
 import { T3CliAdapter } from "./t3-cli";
 import { instantiateTemplate } from "./templates";

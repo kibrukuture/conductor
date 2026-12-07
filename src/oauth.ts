@@ -1,6 +1,6 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { ConductorError, hashString, parseJson } from "./core";
+import { ConductorError, hashString, parseJson } from "./shared/core";
 
 export interface OAuthTokenSet {
   accessToken: string;

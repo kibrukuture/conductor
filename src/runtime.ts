@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, realpathSync } from "node:fs";
 import { dirname, resolve, sep } from "node:path";
-import { ConductorError } from "./core";
+import { ConductorError } from "./shared/core";
 
 export interface WorkspaceRef {
   id: string;

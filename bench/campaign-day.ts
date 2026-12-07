@@ -9,14 +9,14 @@
  */
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { DEFAULT_CONFIG } from "../src/config";
-import { sleep } from "../src/core";
-import { openDatabase } from "../src/db";
 import { getCampaign, getPlanSteps, getSession, listPlans } from "../src/domain";
 import { McpHttpClient } from "../src/mcp-http";
 import { OAuthClient } from "../src/oauth";
 import { T3CodeAdapter } from "../src/runtime";
 import { Conductor, jsonLogger } from "../src/service";
+import { DEFAULT_CONFIG } from "../src/shared/config";
+import { sleep } from "../src/shared/core";
+import { openDatabase } from "../src/shared/db";
 
 function arg(name: string, fallback: number): number {
   const index = process.argv.indexOf(`--${name}`);

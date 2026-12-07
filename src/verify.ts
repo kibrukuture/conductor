@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { existsSync, realpathSync } from "node:fs";
 import { resolve, sep } from "node:path";
-import { ConductorError, hashString } from "./core";
+import { ConductorError, hashString } from "./shared/core";
 
 export type AcceptanceCriterion =
   | {

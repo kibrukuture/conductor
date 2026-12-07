@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
 import { classify } from "../src/classifier";
-import { ConductorError } from "../src/core";
 import { sanitizeFtsQuery } from "../src/domain";
 import { parsePlanProposal } from "../src/planner";
 import { resolvePermission } from "../src/policy";
+import { ConductorError } from "../src/shared/core";
 import { attributeFailure } from "../src/verify";
 
 // Properties, not examples: random inputs must never crash or violate a rule.

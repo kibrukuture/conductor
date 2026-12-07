@@ -1,7 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
-import { FixedClock } from "../src/core";
-import { openDatabase } from "../src/db";
 import {
   acquireLease,
   getActiveLease,
@@ -13,6 +11,8 @@ import {
 } from "../src/domain";
 import { FakeRuntime } from "../src/runtime";
 import { Conductor } from "../src/service";
+import { FixedClock } from "../src/shared/core";
+import { openDatabase } from "../src/shared/db";
 
 type Op = "create" | "submit" | "approve" | "dispatch" | "complete" | "crash" | "cancel" | "lease" | "release";
 

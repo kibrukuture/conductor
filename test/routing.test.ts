@@ -2,9 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DEFAULT_CONFIG } from "../src/config";
-import { FixedClock } from "../src/core";
-import { openDatabase } from "../src/db";
 import {
   formatModelSpec,
   inferRole,
@@ -16,6 +13,9 @@ import {
 } from "../src/routing";
 import { FakeRuntime, type ModelTarget } from "../src/runtime";
 import { Conductor } from "../src/service";
+import { DEFAULT_CONFIG } from "../src/shared/config";
+import { FixedClock } from "../src/shared/core";
+import { openDatabase } from "../src/shared/db";
 
 const CATALOG: ModelCatalog = {
   roles: { plan: ["frontier-1", "frontier-2"], execute: ["deepseek-1", "deepseek-2"], review: [] },

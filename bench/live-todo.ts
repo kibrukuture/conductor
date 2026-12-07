@@ -9,14 +9,14 @@
  */
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { DEFAULT_CONFIG } from "../src/config";
-import { sleep } from "../src/core";
-import { openDatabase } from "../src/db";
 import { getPlan, getPlanSteps, listRuns } from "../src/domain";
 import { McpHttpClient } from "../src/mcp-http";
 import { OAuthClient } from "../src/oauth";
 import { T3CodeAdapter } from "../src/runtime";
 import { Conductor } from "../src/service";
+import { DEFAULT_CONFIG } from "../src/shared/config";
+import { sleep } from "../src/shared/core";
+import { openDatabase } from "../src/shared/db";
 import { runAcceptance } from "../src/verify";
 
 const MCP_URL = process.env.T3_MCP_URL ?? "http://127.0.0.1:3773/mcp";
