@@ -173,8 +173,9 @@ tokens) and 17s with `reasoning_effort: none`, both returning structured finding
 referee therefore reviews without thinking by default, admits chunks in concurrency six,
 and caches each verdict by model, reasoning mode and prompt hash under
 `.conductor/review-cache`. CI restores and saves that cache, so a push reviews only the
-chunks it changed. Every finding still blocks; the cache reuses an identical review, it
-never waives one.
+chunks it changed. A reviewer finding blocks unless the adjudicator refutes it with
+concrete evidence from the diff; a refutation without evidence, a failed adjudicator or a
+malformed reply fails closed. The cache reuses an identical review, it never waives one.
 
 Before auto-merge is enabled, prove the referee on history. Run it over the existing plan
 commits and a seeded set of regressions (a deleted test, a weakened assertion, a broken

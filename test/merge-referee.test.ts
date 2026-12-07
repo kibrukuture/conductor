@@ -160,6 +160,64 @@ describe("merge referee bootstrap and chunking", () => {
   });
 });
 
+describe("merge referee adjudication", () => {
+  const BLOCK: ReviewReply = {
+    verdict: "block",
+    findings: [{ path: "src/a.ts", line: 1, detail: "the check is missing", evidence: "no check runs here" }],
+  };
+
+  function adjudicating(adjudicate: (prompt: string) => Promise<unknown>): MergeModel {
+    return {
+      review: () => Promise.resolve(BLOCK),
+      critique: () => Promise.resolve(GROUNDED_CRITIQUE),
+      adjudicate,
+    };
+  }
+
+  test("a refuted finding does not block", async () => {
+    const model = adjudicating(() =>
+      Promise.resolve({
+        upheld: [],
+        refuted: [{ index: 0, evidence: "the check exists at src/a.ts:1 and the gate passed" }],
+      }),
+    );
+    const verdict = await reviewMerge(facts(), { now: NOW, model });
+    expect(verdict.decision).toBe("pass");
+  });
+
+  test("an upheld finding still blocks", async () => {
+    const model = adjudicating(() =>
+      Promise.resolve({
+        upheld: [{ index: 0, evidence: "the diff removes the only check" }],
+        refuted: [],
+      }),
+    );
+    const verdict = await reviewMerge(facts(), { now: NOW, model });
+    expect(verdict.decision).toBe("block");
+    expect(verdict.findings.map((entry) => entry.detail)).toContain("the check is missing");
+  });
+
+  test("a refutation without evidence does not clear the finding", async () => {
+    const model = adjudicating(() => Promise.resolve({ upheld: [], refuted: [{ index: 0, evidence: "  " }] }));
+    const verdict = await reviewMerge(facts(), { now: NOW, model });
+    expect(verdict.decision).toBe("block");
+  });
+
+  test("a failed adjudicator fails closed", async () => {
+    const model = adjudicating(() => Promise.reject(new Error("timeout")));
+    const verdict = await reviewMerge(facts(), { now: NOW, model });
+    expect(verdict.decision).toBe("block");
+    expect(verdict.findings.some((entry) => entry.reason === "model_error")).toBe(true);
+  });
+
+  test("a malformed adjudication fails closed", async () => {
+    const model = adjudicating(() => Promise.resolve({ nope: true }));
+    const verdict = await reviewMerge(facts(), { now: NOW, model });
+    expect(verdict.decision).toBe("block");
+    expect(verdict.findings.some((entry) => entry.reason === "malformed_reply")).toBe(true);
+  });
+});
+
 describe("merge referee adversarial review", () => {
   test("a clean review with grounded agreement passes", async () => {
     const db = openDatabase(":memory:");

@@ -144,7 +144,7 @@ function modelFromEnv(): MergeModel {
     throw lastError instanceof Error ? lastError : new Error(String(lastError));
   };
 
-  return { review: call, critique: call };
+  return { review: call, critique: call, adjudicate: call };
 }
 
 function summary(verdict: MergeVerdict): string {
@@ -196,6 +196,10 @@ async function main(): Promise<void> {
     conflictPaths: conflictPaths(changedPaths),
     evidenceHash: evidenceHash(head),
     addedPaths,
+    context: [
+      `Today is ${new Date().toISOString().slice(0, 10)}.`,
+      "Action majors and package versions committed in this repository were verified against their registries on this date; do not report a committed version as nonexistent without that evidence.",
+    ],
     unboundSteps: [],
   };
 

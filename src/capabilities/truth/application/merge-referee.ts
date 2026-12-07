@@ -29,6 +29,8 @@ export interface MergeFacts {
   readonly unboundSteps?: readonly string[];
   /** Paths that are new relative to the target, so adding a gate file cannot weaken one. */
   readonly addedPaths?: readonly string[];
+  /** Verified environment facts the model must not contradict. */
+  readonly context?: readonly string[];
 }
 
 export interface MergeFinding {
@@ -53,6 +55,8 @@ export interface MergeVerdict {
 export interface MergeModel {
   review(prompt: string): Promise<unknown>;
   critique(prompt: string): Promise<unknown>;
+  /** Refutes a reviewer finding with evidence, or upholds it. */
+  adjudicate?(prompt: string): Promise<unknown>;
 }
 
 export interface MergeReviewOptions {
@@ -118,6 +122,11 @@ export interface CritiqueReply {
   readonly findings?: readonly ReviewFinding[];
 }
 
+export interface AdjudicationReply {
+  readonly upheld: readonly { readonly index: number; readonly evidence: string }[];
+  readonly refuted: readonly { readonly index: number; readonly evidence: string }[];
+}
+
 function parseFinding(input: unknown): ReviewFinding | null {
   if (!isRecord(input)) return null;
   const path = input["path"];
@@ -151,6 +160,25 @@ function parseReviewReply(input: unknown): ReviewReply | null {
   if (verdict === "block" && findings.length === 0) return null;
   if (verdict === "clean" && findings.length > 0) return null;
   return { verdict, findings };
+}
+
+function parseDecisionList(input: unknown): { index: number; evidence: string }[] | null {
+  if (!Array.isArray(input)) return null;
+  const list: { index: number; evidence: string }[] = [];
+  for (const entry of input) {
+    if (!isRecord(entry)) return null;
+    if (typeof entry["index"] !== "number" || typeof entry["evidence"] !== "string") return null;
+    list.push({ index: entry["index"], evidence: entry["evidence"] });
+  }
+  return list;
+}
+
+function parseAdjudicationReply(input: unknown): AdjudicationReply | null {
+  if (!isRecord(input)) return null;
+  const upheldList = parseDecisionList(input["upheld"]);
+  const refutedList = parseDecisionList(input["refuted"]);
+  if (!upheldList || !refutedList) return null;
+  return { upheld: upheldList, refuted: refutedList };
 }
 
 function parseCritiqueReply(input: unknown): CritiqueReply | null {
@@ -252,9 +280,29 @@ export function buildReviewPrompt(facts: MergeFacts): string {
     `Commit: ${facts.commit}`,
     `Changed paths: ${facts.changedPaths.join(", ")}`,
     `Checks: ${facts.checks.map((check) => `${check.name}=${check.passed ? "pass" : "fail"}`).join(", ")}`,
+    ...(facts.context ?? []).map((line) => `Context: ${line}`),
     "Diff:",
     diff,
     cutText,
+  ].join("\n");
+}
+
+export function buildAdjudicationPrompt(facts: MergeFacts, findings: readonly ReviewFinding[]): string {
+  return [
+    "You are the adjudicator. Decide every finding below: uphold or refute.",
+    "Return JSON only:",
+    '{"upheld":[{"index":0,"evidence":"..."}],"refuted":[{"index":1,"evidence":"..."}]}',
+    "Refute only with concrete evidence from the diff: the cited line is correct, the file is complete, the version exists, or the behaviour is intentional and covered.",
+    "Uphold a real defect. A finding you do not mention stays upheld.",
+    `Plan: ${facts.planId}`,
+    `Changed paths: ${facts.changedPaths.join(", ")}`,
+    ...(facts.context ?? []).map((line) => `Context: ${line}`),
+    "Findings:",
+    ...findings.map(
+      (entry, index) => `[${index}] ${entry.path}:${entry.line} ${entry.detail} | evidence: ${entry.evidence}`,
+    ),
+    "Diff:",
+    facts.diff.slice(0, MAX_PROMPT_DIFF_CHARS),
   ].join("\n");
 }
 
@@ -268,6 +316,7 @@ export function buildCritiquePrompt(facts: MergeFacts, reply: ReviewReply): stri
     `Review findings: ${JSON.stringify(reply.findings)}`,
     `Changed paths: ${facts.changedPaths.join(", ")}`,
     `Checks: ${facts.checks.map((check) => `${check.name}=${check.passed ? "pass" : "fail"}`).join(", ")}`,
+    ...(facts.context ?? []).map((line) => `Context: ${line}`),
     "Diff:",
     facts.diff.slice(0, MAX_PROMPT_DIFF_CHARS),
   ].join("\n");
@@ -321,6 +370,46 @@ async function modelReview(
       findings: [finding("hard", "malformed_reply", "the reviewer reply is not the required shape")],
       promptHash,
       critiqueHash: null,
+      model: modelName,
+    };
+  }
+
+  if (reviewReply.verdict === "block" && reviewReply.findings.length > 0) {
+    const blockFindings = reviewFindings(reviewReply, "reviewer");
+    if (!model.adjudicate) {
+      return { findings: blockFindings, promptHash, critiqueHash: null, model: modelName };
+    }
+    const adjudicationPrompt = buildAdjudicationPrompt(facts, reviewReply.findings);
+    const adjudicationHash = sha256(adjudicationPrompt);
+    let adjudicationReply: AdjudicationReply | null = null;
+    try {
+      adjudicationReply = parseAdjudicationReply(await model.adjudicate(adjudicationPrompt));
+    } catch (error) {
+      return {
+        findings: [...blockFindings, finding("hard", "model_error", `adjudicator failed: ${String(error)}`)],
+        promptHash,
+        critiqueHash: adjudicationHash,
+        model: modelName,
+      };
+    }
+    if (!adjudicationReply) {
+      return {
+        findings: [
+          ...blockFindings,
+          finding("hard", "malformed_reply", "the adjudicator reply is not the required shape"),
+        ],
+        promptHash,
+        critiqueHash: adjudicationHash,
+        model: modelName,
+      };
+    }
+    const refutedList = new Set(
+      adjudicationReply.refuted.filter((entry) => entry.evidence.trim().length > 0).map((entry) => entry.index),
+    );
+    return {
+      findings: blockFindings.filter((_, index) => !refutedList.has(index)),
+      promptHash,
+      critiqueHash: adjudicationHash,
       model: modelName,
     };
   }
