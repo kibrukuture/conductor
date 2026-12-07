@@ -6,8 +6,9 @@
  *   bun test test/bench.test.ts
  */
 import { describe, expect, test } from "bun:test";
+import { getActiveLease } from "../src/capabilities/leases";
 import { classify } from "../src/classifier";
-import { claimOutbox, getActiveLease, getPlan, getPlanSteps, listRuns, listTasks, recoverOutbox } from "../src/domain";
+import { claimOutbox, getPlan, getPlanSteps, listRuns, listTasks, recoverOutbox } from "../src/domain";
 import { requestFromPayload, resolvePermission } from "../src/policy";
 import { composePrompt } from "../src/prompt";
 import { FakeRuntime } from "../src/runtime";

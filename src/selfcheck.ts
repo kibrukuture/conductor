@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { expireLeases } from "./capabilities/leases";
 import type { Conductor } from "./service";
 import { ConductorError } from "./shared/core";
 
@@ -87,7 +88,7 @@ export function selfCheck(conductor: Conductor, options: { fix?: boolean } = {})
     db.query("SELECT COUNT(*) AS n FROM leases WHERE released_at IS NULL AND expires_at <= ?").get(now) as { n: number }
   ).n;
   report("leases", expiredLeases > 0, `${expiredLeases} expired`, () => {
-    require("./domain").expireLeases(db, now);
+    expireLeases(db, now);
     return "released";
   });
 

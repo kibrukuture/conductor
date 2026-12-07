@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statfsSync, writeFileSync 
 import { join, resolve } from "node:path";
 import { lintAcceptance } from "./acceptance";
 import { recordArtifact } from "./capabilities/artifacts";
+import { acquireLease, expireLeases, getActiveLease, heartbeatLease, releaseLease } from "./capabilities/leases";
 import { type Classification, classify } from "./classifier";
 import {
   buildCanary,
@@ -16,7 +17,6 @@ import {
 } from "./compaction";
 import {
   type ApprovalRow,
-  acquireLease,
   activatePlan,
   appendAttempt,
   audit,
@@ -41,9 +41,7 @@ import {
   ensureBudget,
   evaluatePlan,
   expireApprovals,
-  expireLeases,
   finishRun,
-  getActiveLease,
   getActiveRunForSession,
   getApproval,
   getCampaign,
@@ -58,7 +56,6 @@ import {
   getStep,
   getTask,
   getWorkspace,
-  heartbeatLease,
   indexFor,
   ingestEvent,
   listApprovals,
@@ -80,7 +77,6 @@ import {
   recordClassification,
   recoverOutbox,
   refreshReadySteps,
-  releaseLease,
   remember,
   resumePlan,
   retryOutbox,

@@ -1,14 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
-import {
-  acquireLease,
-  getActiveLease,
-  getPlan,
-  getPlanSteps,
-  listApprovals,
-  listRuns,
-  releaseLease,
-} from "../src/domain";
+import { acquireLease, getActiveLease, releaseLease } from "../src/capabilities/leases";
+import { getPlan, getPlanSteps, listApprovals, listRuns } from "../src/domain";
 import { FakeRuntime } from "../src/runtime";
 import { Conductor } from "../src/service";
 import { FixedClock } from "../src/shared/core";

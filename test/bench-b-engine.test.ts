@@ -2,18 +2,15 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { acquireLease, getActiveLease, heartbeatLease, releaseLease } from "../src/capabilities/leases";
 import {
-  acquireLease,
   claimOutbox,
   countRunningRunsForWorkspace,
-  getActiveLease,
   getPlan,
   getPlanSteps,
-  heartbeatLease,
   listRuns,
   listTasks,
   recoverOutbox,
-  releaseLease,
 } from "../src/domain";
 import { FakeRuntime } from "../src/runtime";
 import { Conductor } from "../src/service";
