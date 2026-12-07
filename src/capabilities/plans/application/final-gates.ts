@@ -1,0 +1,56 @@
+import type { Database } from "bun:sqlite";
+import { audit, evaluatePlan, getPlanSteps, getSession, getWorkspace, setFinalCheckStatus } from "../../../domain";
+import type { ConductorConfig } from "../../../shared/config";
+import { parseJson } from "../../../shared/core";
+import { tx } from "../../../shared/db";
+import type { Logger } from "../../../shared/logging";
+import { type AcceptanceCriterion, runAcceptance } from "../../../verify";
+import type { PlanRow } from "../domain/plan";
+
+/** The state a plan-level final check reads. */
+export interface FinalGateHost {
+  readonly db: Database;
+  readonly config: ConductorConfig;
+  readonly now: number;
+  readonly logger: Logger;
+}
+
+export async function runFinalGates(host: FinalGateHost): Promise<number> {
+  const now = host.now;
+  const plans = host.db
+    .query("SELECT * FROM plans WHERE status = 'active' AND final_check_status = 'pending'")
+    .all() as PlanRow[];
+  let ran = 0;
+  for (const plan of plans) {
+    const steps = getPlanSteps(host.db, plan.id);
+    const settled = steps.every((s) => s.status === "done" || s.status === "cancelled");
+    if (!settled) continue;
+    const session = getSession(host.db, plan.session_id);
+    const workspace = session ? getWorkspace(host.db, session.workspace_id) : null;
+    if (!workspace) continue;
+    const criteria = parseJson<AcceptanceCriterion[]>(plan.final_check_json, []);
+    const result = await runAcceptance(criteria, {
+      workspaceRoot: workspace.root_path,
+      maxOutputBytes: host.config.tuning.verifyOutputBytes,
+    });
+    ran++;
+    tx(host.db, () => {
+      if (result.passed) {
+        setFinalCheckStatus(host.db, plan.id, "passed", now);
+        evaluatePlan(host.db, plan.id, now);
+        audit(host.db, now, "system", "plan.final_check_passed", "plan", plan.id);
+      } else {
+        setFinalCheckStatus(host.db, plan.id, "failed", now);
+        host.db
+          .query("UPDATE plans SET status = 'blocked', updated_at = ? WHERE id = ? AND status = 'active'")
+          .run(now, plan.id);
+        audit(host.db, now, "system", "plan.final_check_failed", "plan", plan.id, undefined, {
+          summary: result.failureSummary,
+          output: result.outputTail,
+        });
+      }
+    });
+    host.logger.info("final gate ran", { planId: plan.id, passed: result.passed });
+  }
+  return ran;
+}

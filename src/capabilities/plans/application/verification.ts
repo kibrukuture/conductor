@@ -1,0 +1,240 @@
+import type { Database } from "bun:sqlite";
+import { readFileSync } from "node:fs";
+import {
+  activatePlan,
+  audit,
+  completeVerification,
+  createPlan as createPlanRow,
+  getPlan,
+  getSession,
+  getStep,
+  getWorkspace,
+  markSessionAttached,
+  submitPlan as submitPlanRow,
+  upsertSession,
+} from "../../../domain";
+import type { Metrics } from "../../../metrics";
+import type { RuntimeAdapter } from "../../../runtime";
+import type { ConductorConfig } from "../../../shared/config";
+import { parseJson, toJson } from "../../../shared/core";
+import { tx } from "../../../shared/db";
+import { resolveInside } from "../../../shared/fs";
+import type { Logger } from "../../../shared/logging";
+import type { Tracer } from "../../../tracing";
+import { type AcceptanceCriterion, attributeFailure, type JudgeContext, runAcceptance } from "../../../verify";
+import { designReviewSections } from "../../compaction";
+import { getLatestRunForStep } from "../../runs";
+import type { SessionRow } from "../../sessions/domain/session";
+import type { PlanRow, StepRow } from "../domain/plan";
+
+export const VERDICT_DIR = ".conductor/verdicts";
+
+/** The engine state a verification pass reads. */
+export interface VerificationHost {
+  readonly db: Database;
+  readonly config: ConductorConfig;
+  readonly now: number;
+  readonly runtime: RuntimeAdapter;
+  readonly runtimes: Record<string, RuntimeAdapter>;
+  readonly logger: Logger;
+  readonly metrics?: Metrics;
+  readonly tracer?: Tracer;
+  readonly judge?: (rubric: string, context: JudgeContext) => Promise<{ passed: boolean; reason: string }>;
+  changedFiles(rootPath: string): string[];
+}
+
+export async function verifyStep(host: VerificationHost, step: StepRow): Promise<boolean> {
+  if (step.status !== "verifying") return false;
+  const plan = getPlan(host.db, step.plan_id);
+  if (!plan) return false;
+  const session = getSession(host.db, plan.session_id);
+  if (!session) return false;
+  const workspace = getWorkspace(host.db, session.workspace_id);
+  if (!workspace) return false;
+  const criteria = parseJson<AcceptanceCriterion[]>(step.acceptance_json, []);
+  const run = getLatestRunForStep(host.db, step.id);
+  const span = host.tracer?.startSpan("conductor.verify", {
+    planId: plan.id,
+    stepKey: step.key,
+    ...(run ? { runId: run.id } : {}),
+  });
+  const result = await runAcceptance(criteria, {
+    workspaceRoot: workspace.root_path,
+    judge: host.judge,
+    stepTitle: step.title,
+    maxOutputBytes: host.config.tuning.verifyOutputBytes,
+    defaultTimeoutMs: host.config.acceptance.defaultTimeoutMs,
+    db: host.db,
+  });
+  span?.end(result.passed ? "ok" : "error", {
+    criteria: criteria.length,
+    failures: result.results.filter((r) => !r.passed).length,
+  });
+  // Acceptance passed but the step asks for an independent verdict first.
+  if (result.passed && step.verifier_json && !step.verifier_plan_id) {
+    await spawnVerifier(host, step, plan, session, workspace, host.now);
+    return false;
+  }
+  // If the failure only names files this step never touched, it is not ours
+  // to retry: block once instead of burning every attempt.
+  let retryable = result.retryable;
+  let failureSummary = result.failureSummary;
+  if (!result.passed && retryable) {
+    const changed = host.changedFiles(workspace.root_path);
+    // Attribution needs a known change set; without git there is nothing to compare.
+    const attribution =
+      changed.length > 0 ? attributeFailure(`${result.failureSummary}\n${result.outputTail}`, changed) : null;
+    if (attribution && !attribution.related) {
+      retryable = false;
+      failureSummary = `unrelated failure (no changed file in the output; saw ${attribution.foreignFiles
+        .slice(0, 3)
+        .join(", ")}): ${result.failureSummary}`;
+      audit(host.db, host.now, "system", "step.failure_unrelated", "step", step.id, undefined, {
+        mentioned: attribution.mentioned.slice(0, 10),
+        changed: changed.slice(0, 10),
+      });
+    }
+  }
+  const now = host.now;
+  tx(host.db, () => {
+    if (!result.passed && run) {
+      const failure = {
+        summary: failureSummary,
+        output: result.outputTail,
+        retryable,
+      };
+      host.db
+        .query("UPDATE runs SET summary = ?, updated_at = ? WHERE id = ?")
+        .run(`${result.failureSummary}\n${result.outputTail}`.slice(0, 4000), now, run.id);
+      host.db
+        .query("UPDATE attempts SET failure_json = ?, updated_at = ? WHERE run_id = ?")
+        .run(toJson(failure), now, run.id);
+    }
+    completeVerification(host.db, {
+      stepId: step.id,
+      passed: result.passed,
+      retryable,
+      now,
+      failure: failureSummary,
+    });
+  });
+  if (!result.passed) host.metrics?.increment("verifications_failed");
+  host.logger.info("step verified", { stepId: step.id, passed: result.passed, retryable });
+  return result.passed;
+}
+
+export async function verifyPendingSteps(
+  host: VerificationHost,
+  limit = host.config.tuning.verifyBatch,
+): Promise<number> {
+  const steps = host.db
+    .query("SELECT * FROM steps WHERE status = 'verifying' ORDER BY updated_at LIMIT ?")
+    .all(limit) as StepRow[];
+  let verified = 0;
+  for (const step of steps) {
+    if (await verifyStep(host, step)) verified++;
+  }
+  return verified;
+}
+
+// --------------------------------------------------------------- dispatch
+async function spawnVerifier(
+  host: VerificationHost,
+  step: StepRow,
+  plan: PlanRow,
+  session: SessionRow,
+  workspace: { id: string; root_path: string },
+  now: number,
+): Promise<void> {
+  const config = parseJson<{ rubric: string; maxAttempts?: number }>(step.verifier_json, { rubric: "" });
+  const adapter = host.runtimes[session.runtime] ?? host.runtime;
+  let verifierSession = session;
+  if (adapter.createSession) {
+    try {
+      const created = await adapter.createSession(
+        { id: workspace.id, rootPath: workspace.root_path },
+        { title: `Verifier: ${step.title}`, message: "Reply with exactly: ready" },
+      );
+      verifierSession = upsertSession(host.db, {
+        workspaceId: workspace.id,
+        runtime: adapter.id,
+        runtimeSessionId: created.id,
+        now,
+      });
+      markSessionAttached(host.db, verifierSession.id, now);
+    } catch (error) {
+      host.logger.warn("could not create a verifier session; using the parent session", {
+        error: String(error),
+      });
+    }
+  }
+  const verdictPath = `${VERDICT_DIR}/${step.id}.json`;
+  const designSections = designReviewSections(config.rubric, host.config.policy.requireDesignReview);
+  // A design review needs a finding for every section, enforced by the
+  // verdict command itself, not by hoping the reviewer is thorough.
+  const verdictCommand =
+    designSections.length > 0
+      ? `bun -e 'const v = require(process.cwd() + "/${verdictPath}"); const need = ${JSON.stringify(designSections)}; const miss = need.filter((k) => !v.findings || !v.findings[k]); process.exit(v.pass && miss.length === 0 ? 0 : 1)'`
+      : `bun -e 'const v = require(process.cwd() + "/${verdictPath}"); process.exit(v.pass ? 0 : 1)'`;
+  const child = createPlanRow(host.db, {
+    sessionId: verifierSession.id,
+    title: `Verify: ${step.title}`,
+    goal: `Independent review of step ${step.key}: ${config.rubric}`,
+    steps: [
+      {
+        key: "verdict",
+        title: "Independent review",
+        description: [
+          `You are reviewing the work for step ${step.key} (${step.title}). You did not write it; judge it strictly.`,
+          `Rubric: ${config.rubric}`,
+          `Write ${verdictPath} as {"pass": boolean, "reasons": string[]${
+            designSections.length > 0 ? ', "findings": { "<section>": string }' : ""
+          }}.`,
+          "Pass only if the rubric is genuinely met. Give concrete reasons for a rejection.",
+          ...(designSections.length > 0
+            ? [`Design review sections, one finding each: ${designSections.join(", ")}.`]
+            : []),
+        ].join("\n"),
+        acceptance: [{ kind: "command", command: verdictCommand }],
+        maxAttempts: config.maxAttempts ?? 1,
+      },
+    ],
+    parentPlanId: plan.id,
+    parentStepId: step.id,
+    author: "verifier",
+    now,
+  });
+  submitPlanRow(host.db, child.id, now);
+  activatePlan(host.db, child.id, now);
+  // The parent waits in `running` while the verifier owns the outcome;
+  // leaving it in `verifying` would re-verify it and mark it done.
+  host.db
+    .query(
+      "UPDATE steps SET status = 'running', verifier_plan_id = ?, updated_at = ? WHERE id = ? AND verifier_plan_id IS NULL",
+    )
+    .run(child.id, now, step.id);
+  audit(host.db, now, "system", "step.verifier_spawned", "step", step.id, undefined, {
+    verifierPlanId: child.id,
+    sessionId: verifierSession.id,
+  });
+}
+
+export function readVerdictReasons(host: { readonly db: Database }, stepId: string): string {
+  const step = getStep(host.db, stepId);
+  const plan = step ? getPlan(host.db, step.plan_id) : null;
+  const session = plan ? getSession(host.db, plan.session_id) : null;
+  const workspace = session ? getWorkspace(host.db, session.workspace_id) : null;
+  if (!workspace) return "the independent review failed";
+  try {
+    const path = resolveInside(workspace.root_path, `${VERDICT_DIR}/${stepId}.json`);
+    const verdict = parseJson<{ reasons?: string[] }>(readFileSync(path, "utf8"), {});
+    return (verdict.reasons ?? []).join("; ").slice(0, 1000) || "the independent review returned no reasons";
+  } catch {
+    return "the independent review failed without a readable verdict";
+  }
+}
+
+/**
+ * A delegate step waits on its child plan without holding a runtime turn.
+ * Child done promotes the parent to verifying, child failed repairs it.
+ */

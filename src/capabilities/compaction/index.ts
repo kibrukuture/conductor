@@ -20,3 +20,9 @@ export {
   renderCheckpoint,
   sanitizeText,
 } from "./application/compaction";
+export {
+  checkContextPressure,
+  compactSession,
+  type PressureHost,
+  pressureSignals,
+} from "./application/pressure";

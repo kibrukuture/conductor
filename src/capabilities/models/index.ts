@@ -1,4 +1,25 @@
 export {
+  type LiveModelView,
+  type ModelAdminHost,
+  type ModelCatalogView,
+  type ModelCatalogWithLiveView,
+  type ModelHealthView,
+  type ModelRolesView,
+  type ModelValidationView,
+  modelCatalog,
+  modelCatalogWithLive,
+  setModels,
+  setRoleModels,
+  validateModel,
+} from "./application/model-admin";
+export {
+  applyModelRouting,
+  type ModelRoutingHost,
+  recordModelFailure,
+  recordModelSuccess,
+  switchSessionModel,
+} from "./application/model-routing";
+export {
   catalogFromCapabilities,
   closestModels,
   createModelCatalog,
@@ -12,9 +33,11 @@ export {
   writeJsonAtomic,
 } from "./model-catalog";
 export {
+  EFFORT_LEVELS,
   estimatedCost,
   formatModelSpec,
   inferRole,
+  kindRole,
   type ModelCatalog,
   type ModelHealth,
   type ModelPrices,
@@ -23,6 +46,7 @@ export {
   type ModelSpec,
   type ModelSpecInput,
   modelCost,
+  nextEffort,
   parseModelSpec,
   readUsage,
   resolveModel,

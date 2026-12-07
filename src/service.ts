@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, statfsSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { lintAcceptance } from "./acceptance";
 import {
@@ -9,73 +9,88 @@ import {
   getApproval,
   listApprovals,
 } from "./capabilities/approvals";
-import { recordArtifact } from "./capabilities/artifacts";
 import {
-  buildCanary,
   buildCheckpoint,
   checkCanary,
-  decideCompaction,
-  designReviewSections,
-  expectedCanary,
+  checkContextPressure,
+  compactSession,
   type PressureSignals,
-  projectSession,
+  pressureSignals,
   renderCheckpoint,
 } from "./capabilities/compaction";
 import { type EventRow, getEvent, ingestEvent, markEventProcessed } from "./capabilities/events";
-import { acquireLease, expireLeases, getActiveLease, heartbeatLease, releaseLease } from "./capabilities/leases";
+import { acquireLease, getActiveLease, heartbeatLease, releaseLease } from "./capabilities/leases";
 import {
-  closestModels,
-  estimatedCost,
-  inferRole,
-  type ModelCatalogEntry,
+  applyModelRouting,
   type ModelCatalogSource,
-  type ModelRole,
+  type ModelCatalogView,
+  type ModelCatalogWithLiveView,
   type ModelSpecInput,
-  modelCost,
-  parseModelSpec,
-  readUsage,
+  type ModelValidationView,
+  modelCatalog,
+  modelCatalogWithLive,
+  recordModelFailure,
+  recordModelSuccess,
   resolveModel,
   SqliteModelHealth,
-  writeJsonAtomic,
+  setModels,
+  setRoleModels,
+  switchSessionModel,
+  validateModel,
 } from "./capabilities/models";
+import {
+  advanceDelegations,
+  reconcileOrphanedSteps,
+  runFinalGates,
+  verifyPendingSteps,
+  verifyStep,
+} from "./capabilities/plans";
 import {
   beginStepAttempt,
   countRunningRunsForWorkspace,
-  finishRun,
+  dispatchReadySteps,
+  finishRunCancelled,
+  finishRunFailed,
+  finishRunSucceeded,
+  finishRunUncertain,
   getActiveRunForSession,
   getLatestRunForStep,
   getRun,
   listRuns,
   markRunRunning,
+  pollRuntime,
+  type RecoveryReport,
+  reapStalledRuns,
+  reapTimedOutRuns,
+  reconcileStaleRuns,
+  reconcileUncertain,
+  recover,
+  settleRunUsage,
+  startStep,
 } from "./capabilities/runs";
+import type { RunPort } from "./capabilities/runs/application/port";
+import { rematerializeLostSessions } from "./capabilities/sessions";
 import { type Classification, classify } from "./classifier";
 import {
   type ApprovalRow,
   activatePlan,
-  appendAttempt,
   audit,
-  blockStep,
   type CampaignRow,
   type CampaignStatus,
   cancelPlan,
-  chargeBudget,
-  checkBudget,
   claimOutbox,
   completeOutbox,
-  completeVerification,
   createCampaign,
   createPlanningRequest,
   createPlan as createPlanRow,
   enqueueOutbox,
   ensureBudget,
-  evaluatePlan,
   getCampaign,
   getIntegrationCursor,
   getPlan,
   getPlanningRequest,
   getPlanSteps,
   getSession,
-  getStep,
   getTask,
   getWorkspace,
   indexFor,
@@ -90,9 +105,7 @@ import {
   pausePlan,
   type RunRow,
   recall,
-  recordBudgetLedger,
   recordClassification,
-  recoverOutbox,
   refreshReadySteps,
   remember,
   resumePlan,
@@ -103,7 +116,6 @@ import {
   type StepInput,
   type StepRow,
   searchIndex,
-  setFinalCheckStatus,
   setIntegrationCursor,
   setSessionMode,
   setTaskStatus,
@@ -125,7 +137,7 @@ import { createDraftPlan, extractFencedJson, parsePlanProposal, validateProposal
 import { requestFromPayload, resolvePermission } from "./policy";
 import { SessionPool } from "./pool";
 import { type ComposedPrompt, composePrompt, estimateTokens } from "./prompt";
-import type { ModelTarget, RuntimeAdapter, RuntimeEvent, TrackedRun } from "./runtime";
+import type { ModelTarget, RuntimeAdapter, RuntimeEvent } from "./runtime";
 import { type ConductorConfig, DEFAULT_CONFIG } from "./shared/config";
 import {
   type Clock,
@@ -140,38 +152,14 @@ import {
 import type { Database } from "./shared/db";
 import { tx } from "./shared/db";
 import { resolveInside } from "./shared/fs";
+import { jsonLogger, type Logger, silentLogger } from "./shared/logging";
 import { loadSkills, renderSkills, type Skill, selectSkills } from "./skills";
 import { type SoundPlayer, silentSound } from "./sound";
 import type { Tracer } from "./tracing";
-import {
-  type AcceptanceCriterion,
-  acceptanceToCommand,
-  attributeFailure,
-  type JudgeContext,
-  runAcceptance,
-} from "./verify";
+import { type AcceptanceCriterion, acceptanceToCommand, type JudgeContext } from "./verify";
 
-export interface Logger {
-  info(message: string, fields?: Record<string, unknown>): void;
-  warn(message: string, fields?: Record<string, unknown>): void;
-  error(message: string, fields?: Record<string, unknown>): void;
-}
-
-export function jsonLogger(level: string = "info"): Logger {
-  const order = ["debug", "info", "warn", "error"];
-  const min = order.indexOf(level) < 0 ? 1 : order.indexOf(level);
-  const emit = (lvl: string, message: string, fields?: Record<string, unknown>) => {
-    if (order.indexOf(lvl) < min) return;
-    console.error(JSON.stringify({ ts: new Date().toISOString(), level: lvl, msg: message, ...(fields ?? {}) }));
-  };
-  return {
-    info: (m, f) => emit("info", m, f),
-    warn: (m, f) => emit("warn", m, f),
-    error: (m, f) => emit("error", m, f),
-  };
-}
-
-export const silentLogger: Logger = { info() {}, warn() {}, error() {} };
+export type { Logger };
+export { jsonLogger, silentLogger };
 
 export const VERDICT_DIR = ".conductor/verdicts";
 export const APPROACH_STEP_KEY = "__approach";
@@ -211,14 +199,6 @@ export interface TickResult {
   dispatched: number;
 }
 
-export interface RecoveryReport {
-  expiredLeases: number;
-  uncertainRuns: number;
-  cancelledRuns: number;
-  recoveredOutbox: number;
-  expiredApprovals: number;
-}
-
 export interface AttachmentResult {
   classification: Classification;
   approval?: ApprovalRow;
@@ -239,22 +219,7 @@ export function normalizeRuntimeType(type: string): string {
   return "runtime.unknown";
 }
 
-/** A campaign ends when the planner replies with {"complete": true}. */
-export const EFFORT_LEVELS = ["low", "medium", "high", "max"] as const;
-
-/** One level more reasoning effort, or null when there is nothing to raise. */
-export function nextEffort(current: string | null | undefined): string | null {
-  if (!current) return null;
-  const index = EFFORT_LEVELS.indexOf(current as (typeof EFFORT_LEVELS)[number]);
-  if (index < 0 || index >= EFFORT_LEVELS.length - 1) return null;
-  return EFFORT_LEVELS[index + 1] ?? null;
-}
-
-export function kindRole(kind: "explore" | "review" | "implement" | "test"): "plan" | "execute" | "review" {
-  if (kind === "explore") return "plan";
-  if (kind === "review") return "review";
-  return "execute";
-}
+export { kindRole, nextEffort } from "./capabilities/models";
 
 export function parseCompletion(text: string): { reason: string } | null {
   const fenced = extractFencedJson(text ?? "");
@@ -286,25 +251,26 @@ export class Conductor {
   readonly db: Database;
   readonly clock: Clock;
   readonly config: ConductorConfig;
-  private readonly configPath?: string;
-  private readonly modelCatalogSource?: ModelCatalogSource;
+  readonly configPath?: string;
+  readonly modelCatalogSource?: ModelCatalogSource;
   readonly runtime: RuntimeAdapter;
   readonly runtimes: Record<string, RuntimeAdapter>;
   readonly integrations: Integration[];
   readonly ownerId: string;
   readonly workspaceRoot: string;
-  private judge?: ConductorOptions["judge"];
-  private logger: Logger;
+  readonly judge?: ConductorOptions["judge"];
+  readonly logger: Logger;
   private notifiers: Notifier[];
   private skills: Skill[];
-  private pool: SessionPool;
-  private health: ConnectionHealth;
-  private metrics?: Metrics;
+  readonly pool: SessionPool;
+  readonly health: ConnectionHealth;
+  readonly metrics?: Metrics;
   private sound: SoundPlayer;
-  private tracer?: Tracer;
+  readonly tracer?: Tracer;
   private reauthOAuth?: (capture: (url: string) => void) => OAuthClient;
   private reauthMintCode?: () => { code: string; expiresAt: string };
   private handlers: Record<string, (event: EventRow, now: number) => void> = {};
+  readonly runs: RunPort;
 
   constructor(options: ConductorOptions) {
     this.db = options.db;
@@ -331,10 +297,21 @@ export class Conductor {
     this.reauthMintCode = options.reauthMintCode;
     this.configPath = options.configPath;
     this.modelCatalogSource = options.modelCatalog;
+    this.runs = {
+      beginAttempt: (input) => beginStepAttempt(this.db, input),
+      markRunning: (runId, now) => markRunRunning(this.db, runId, now),
+      activeRunForSession: (sessionId) => getActiveRunForSession(this.db, sessionId),
+      runningForWorkspace: (workspaceId) => countRunningRunsForWorkspace(this.db, workspaceId),
+      finishFailed: (runId, retryable, payload, now) => finishRunFailed(this.db, runId, retryable, payload, now),
+      finishUncertain: (runId, now) => finishRunUncertain(this.db, runId, now),
+      finishCancelled: (runId, now) => finishRunCancelled(this.db, runId, now),
+      selectRun: (runId) => getRun(this.db, runId),
+      selectRuns: (status) => listRuns(this.db, status),
+    };
     this.handlers = this.buildHandlers();
   }
 
-  private get now(): number {
+  get now(): number {
     return this.clock.now();
   }
 
@@ -352,7 +329,7 @@ export class Conductor {
         const run = this.resolveRun(payload);
         if (!run) return;
         finishRunSucceeded(this.db, run.id, payload, now);
-        this.settleRunUsage(run.id, now);
+        settleRunUsage(this, run.id, now);
         this.checkCanaryOutcome(run, payload, now);
         this.metrics?.increment("runs_succeeded");
       },
@@ -362,7 +339,7 @@ export class Conductor {
         if (!run) return;
         const retryable = payload.retryable !== false;
         finishRunFailed(this.db, run.id, retryable, payload, now);
-        this.settleRunUsage(run.id, now);
+        settleRunUsage(this, run.id, now);
         this.metrics?.increment("runs_failed");
       },
       permission_requested: (event, now) => {
@@ -733,7 +710,7 @@ export class Conductor {
    * Approval creation is durable first, notification second: the row and an
    * outbox entry commit together, and the worker delivers to every channel.
    */
-  private requestApproval(input: Parameters<typeof createApproval>[1]): ApprovalRow {
+  requestApproval(input: Parameters<typeof createApproval>[1]): ApprovalRow {
     const approval = createApproval(this.db, input);
     const pending = (
       this.db.query("SELECT COUNT(*) AS n FROM approvals WHERE status = 'pending'").get() as { n: number }
@@ -1301,18 +1278,7 @@ export class Conductor {
   }
 
   async pollRuntime(): Promise<RuntimeEvent[]> {
-    if (!this.runtime.poll) return [];
-    // Active runs come from the database, so a restarted process still watches
-    // turns that the previous process dispatched.
-    const tracked = this.db
-      .query(
-        `SELECT r.id AS runId, s.runtime_session_id AS sessionId,
-           (SELECT a.result FROM attempts a WHERE a.run_id = r.id ORDER BY a.number DESC LIMIT 1) AS runtimeRunId
-         FROM runs r JOIN sessions s ON s.id = r.session_id
-         WHERE r.status IN ('running','queued','uncertain')`,
-      )
-      .all() as TrackedRun[];
-    return this.runtime.poll(tracked);
+    return pollRuntime(this.db, this.runtime);
   }
 
   private streamAbort: AbortController | null = null;
@@ -1394,139 +1360,18 @@ export class Conductor {
    * broken, so a plan that declares a final check is not done until it runs.
    */
   async runFinalGates(): Promise<number> {
-    const now = this.now;
-    const plans = this.db
-      .query("SELECT * FROM plans WHERE status = 'active' AND final_check_status = 'pending'")
-      .all() as PlanRow[];
-    let ran = 0;
-    for (const plan of plans) {
-      const steps = getPlanSteps(this.db, plan.id);
-      const settled = steps.every((s) => s.status === "done" || s.status === "cancelled");
-      if (!settled) continue;
-      const session = getSession(this.db, plan.session_id);
-      const workspace = session ? getWorkspace(this.db, session.workspace_id) : null;
-      if (!workspace) continue;
-      const criteria = parseJson<AcceptanceCriterion[]>(plan.final_check_json, []);
-      const result = await runAcceptance(criteria, {
-        workspaceRoot: workspace.root_path,
-        maxOutputBytes: this.config.tuning.verifyOutputBytes,
-      });
-      ran++;
-      tx(this.db, () => {
-        if (result.passed) {
-          setFinalCheckStatus(this.db, plan.id, "passed", now);
-          evaluatePlan(this.db, plan.id, now);
-          audit(this.db, now, "system", "plan.final_check_passed", "plan", plan.id);
-        } else {
-          setFinalCheckStatus(this.db, plan.id, "failed", now);
-          this.db
-            .query("UPDATE plans SET status = 'blocked', updated_at = ? WHERE id = ? AND status = 'active'")
-            .run(now, plan.id);
-          audit(this.db, now, "system", "plan.final_check_failed", "plan", plan.id, undefined, {
-            summary: result.failureSummary,
-            output: result.outputTail,
-          });
-        }
-      });
-      this.logger.info("final gate ran", { planId: plan.id, passed: result.passed });
-    }
-    return ran;
+    return runFinalGates(this);
   }
 
   // ---------------------------------------------------------------- verify
 
   async verifyStep(step: StepRow): Promise<boolean> {
-    if (step.status !== "verifying") return false;
-    const plan = getPlan(this.db, step.plan_id);
-    if (!plan) return false;
-    const session = getSession(this.db, plan.session_id);
-    if (!session) return false;
-    const workspace = getWorkspace(this.db, session.workspace_id);
-    if (!workspace) return false;
-    const criteria = parseJson<AcceptanceCriterion[]>(step.acceptance_json, []);
-    const run = getLatestRunForStep(this.db, step.id);
-    const span = this.tracer?.startSpan("conductor.verify", {
-      planId: plan.id,
-      stepKey: step.key,
-      ...(run ? { runId: run.id } : {}),
-    });
-    const result = await runAcceptance(criteria, {
-      workspaceRoot: workspace.root_path,
-      judge: this.judge,
-      stepTitle: step.title,
-      maxOutputBytes: this.config.tuning.verifyOutputBytes,
-      defaultTimeoutMs: this.config.acceptance.defaultTimeoutMs,
-      db: this.db,
-    });
-    span?.end(result.passed ? "ok" : "error", {
-      criteria: criteria.length,
-      failures: result.results.filter((r) => !r.passed).length,
-    });
-    // Acceptance passed but the step asks for an independent verdict first.
-    if (result.passed && step.verifier_json && !step.verifier_plan_id) {
-      await this.spawnVerifier(step, plan, session, workspace, this.now);
-      return false;
-    }
-    // If the failure only names files this step never touched, it is not ours
-    // to retry: block once instead of burning every attempt.
-    let retryable = result.retryable;
-    let failureSummary = result.failureSummary;
-    if (!result.passed && retryable) {
-      const changed = this.changedFiles(workspace.root_path);
-      // Attribution needs a known change set; without git there is nothing to compare.
-      const attribution =
-        changed.length > 0 ? attributeFailure(`${result.failureSummary}\n${result.outputTail}`, changed) : null;
-      if (attribution && !attribution.related) {
-        retryable = false;
-        failureSummary = `unrelated failure (no changed file in the output; saw ${attribution.foreignFiles
-          .slice(0, 3)
-          .join(", ")}): ${result.failureSummary}`;
-        audit(this.db, this.now, "system", "step.failure_unrelated", "step", step.id, undefined, {
-          mentioned: attribution.mentioned.slice(0, 10),
-          changed: changed.slice(0, 10),
-        });
-      }
-    }
-    const now = this.now;
-    tx(this.db, () => {
-      if (!result.passed && run) {
-        const failure = {
-          summary: failureSummary,
-          output: result.outputTail,
-          retryable,
-        };
-        this.db
-          .query("UPDATE runs SET summary = ?, updated_at = ? WHERE id = ?")
-          .run(`${result.failureSummary}\n${result.outputTail}`.slice(0, 4000), now, run.id);
-        this.db
-          .query("UPDATE attempts SET failure_json = ?, updated_at = ? WHERE run_id = ?")
-          .run(toJson(failure), now, run.id);
-      }
-      completeVerification(this.db, {
-        stepId: step.id,
-        passed: result.passed,
-        retryable,
-        now,
-        failure: failureSummary,
-      });
-    });
-    if (!result.passed) this.metrics?.increment("verifications_failed");
-    this.logger.info("step verified", { stepId: step.id, passed: result.passed, retryable });
-    return result.passed;
+    return verifyStep(this, step);
   }
 
   async verifyPendingSteps(limit = this.config.tuning.verifyBatch): Promise<number> {
-    const steps = this.db
-      .query("SELECT * FROM steps WHERE status = 'verifying' ORDER BY updated_at LIMIT ?")
-      .all(limit) as StepRow[];
-    let verified = 0;
-    for (const step of steps) {
-      if (await this.verifyStep(step)) verified++;
-    }
-    return verified;
+    return verifyPendingSteps(this, limit);
   }
-
-  // --------------------------------------------------------------- dispatch
 
   /**
    * The plan is a document in the workspace, not a paragraph repeated in every
@@ -1706,328 +1551,12 @@ export class Conductor {
     );
   }
 
-  /**
-   * A full disk corrupts SQLite and loses work, so dispatch stops before it
-   * happens. The audit entry is throttled to one per minute.
-   */
-  private diskGuard(): boolean {
-    let free: number;
-    try {
-      const stats = statfsSync(this.workspaceRoot);
-      free = stats.bavail * stats.bsize;
-    } catch {
-      return true; // cannot measure, do not block
-    }
-    if (free >= this.config.daemon.minFreeBytes) return true;
-    const now = this.now;
-    const last = this.db.query("SELECT MAX(at) AS at FROM audit_log WHERE action = 'daemon.disk_low'").get() as {
-      at: number | null;
-    };
-    if (!last.at || now - last.at >= 60_000) {
-      audit(this.db, now, "system", "daemon.disk_low", "workspace", this.workspaceRoot, undefined, {
-        freeBytes: free,
-        minFreeBytes: this.config.daemon.minFreeBytes,
-      });
-    }
-    return false;
-  }
-
   async dispatchReadySteps(limit = this.config.tuning.dispatchBatch): Promise<number> {
-    if (this.isKilled()) return 0;
-    if (!this.diskGuard()) return 0;
-    const candidates = this.db
-      .query(
-        `SELECT s.* FROM steps s JOIN plans p ON p.id = s.plan_id
-         WHERE p.status = 'active' AND s.status IN ('ready','repairing')
-         ORDER BY s.priority DESC, s.created_at LIMIT ?`,
-      )
-      .all(limit) as StepRow[];
-    let dispatched = 0;
-    for (const step of candidates) {
-      if (await this.dispatchStep(step)) dispatched++;
-    }
-    return dispatched;
+    return dispatchReadySteps(this, limit);
   }
 
   async startStep(stepId: string): Promise<boolean> {
-    const step = getStep(this.db, stepId);
-    if (!step) throw new ConductorError("not_found", `step ${stepId}`);
-    if (step.status !== "ready" && step.status !== "repairing") {
-      throw new ConductorError("conflict", `step is ${step.status}`);
-    }
-    return this.dispatchStep(step);
-  }
-
-  /**
-   * Resolves the runtime and session a step runs in. A step may name a runtime;
-   * otherwise it uses the plan's session runtime. A workspace can hold one
-   * session per runtime, so a different runtime means a different session.
-   */
-  private resolveTarget(
-    step: StepRow,
-    session: SessionRow,
-  ): { adapter: RuntimeAdapter; target: SessionRow } | { error: string } {
-    const runtimeName = step.runtime ?? session.runtime;
-    const adapter = this.runtimes[runtimeName] ?? (this.runtime.id === runtimeName ? this.runtime : null);
-    if (!adapter) return { error: `unknown runtime: ${runtimeName}` };
-    if (runtimeName === session.runtime) return { adapter, target: session };
-    const target = this.db
-      .query(
-        "SELECT * FROM sessions WHERE workspace_id = ? AND runtime = ? AND detached_at IS NULL ORDER BY created_at LIMIT 1",
-      )
-      .get(session.workspace_id, runtimeName) as SessionRow | null;
-    if (!target) return { error: `no session for runtime ${runtimeName} in this workspace` };
-    return { adapter, target };
-  }
-
-  private async dispatchStep(step: StepRow): Promise<boolean> {
-    const plan = getPlan(this.db, step.plan_id);
-    if (plan?.status !== "active") return false;
-    const session = getSession(this.db, plan.session_id);
-    if (!session) return false;
-    const resolvedTarget = this.resolveTarget(step, session);
-    if ("error" in resolvedTarget) {
-      blockStep(this.db, step.id, this.now, resolvedTarget.error);
-      evaluatePlan(this.db, step.plan_id, this.now);
-      return false;
-    }
-    const { adapter, target } = resolvedTarget;
-    // A delegate step expands into a child plan instead of sending a prompt.
-    const delegate = parseJson<{
-      title: string;
-      goal: string;
-      steps: StepInput[];
-      kind?: "explore" | "review" | "implement" | "test";
-      tier?: "small" | "standard" | "large";
-    } | null>(step.delegate_json, null);
-    if (delegate && !step.child_plan_id) {
-      // A warm subagent session is reused when the pool has one for this role.
-      const role = delegate.kind ? kindRole(delegate.kind) : "execute";
-      let childSessionId = session.id;
-      if (this.config.pool.maxIdle > 0 && adapter.createSession) {
-        const pooled = this.pool.acquire(role);
-        if (pooled) {
-          childSessionId = pooled.id;
-          audit(this.db, this.now, "system", "session.reused", "session", pooled.id, undefined, { role });
-        } else {
-          const workspaceForChild = getWorkspace(this.db, session.workspace_id);
-          try {
-            const created = await adapter.createSession(
-              { id: workspaceForChild!.id, rootPath: workspaceForChild!.root_path },
-              { title: `Subagent: ${delegate.title}`, message: "Reply with exactly: ready" },
-            );
-            const childSession = upsertSession(this.db, {
-              workspaceId: workspaceForChild!.id,
-              runtime: adapter.id,
-              runtimeSessionId: created.id,
-              now: this.now,
-            });
-            markSessionAttached(this.db, childSession.id, this.now);
-            childSessionId = childSession.id;
-            audit(this.db, this.now, "system", "session.pool_created", "session", childSession.id, undefined, { role });
-          } catch {
-            childSessionId = session.id;
-          }
-        }
-      }
-      const child = createPlanRow(this.db, {
-        sessionId: childSessionId,
-        title: delegate.title,
-        goal: delegate.goal,
-        steps: delegate.steps,
-        parentPlanId: plan.id,
-        parentStepId: step.id,
-        author: "delegation",
-        now: this.now,
-      });
-      const changed = this.db
-        .query(
-          "UPDATE steps SET child_plan_id = ?, status = 'running', updated_at = ? WHERE id = ? AND status IN ('ready','repairing')",
-        )
-        .run(child.id, this.now, step.id).changes;
-      if (changed === 1) {
-        // Kind selects the model role, tier the position in that role's catalog.
-        let model: string | null = null;
-        if (delegate.kind) {
-          const role = kindRole(delegate.kind);
-          const catalog = this.config.models.roles[role] ?? [];
-          const position = (spec: { model: string }) =>
-            catalog.findIndex((candidate) => parseModelSpec(candidate).model === spec.model);
-          const rank =
-            delegate.tier === "small"
-              ? (a: { model: string }, b: { model: string }) => position(b) - position(a)
-              : undefined;
-          const resolved = resolveModel(
-            { roles: this.config.models.roles },
-            role,
-            new SqliteModelHealth(this.db),
-            this.now,
-            undefined,
-            { rank },
-          );
-          model = resolved.model;
-          if (model) {
-            this.db
-              .query("UPDATE steps SET model = ?, updated_at = ? WHERE plan_id = ? AND model IS NULL")
-              .run(model, this.now, child.id);
-          }
-        }
-        // The parent plan was already approved: the child is its execution detail.
-        submitPlanRow(this.db, child.id, this.now);
-        activatePlan(this.db, child.id, this.now);
-        audit(this.db, this.now, "system", "step.delegated", "step", step.id, undefined, {
-          childPlanId: child.id,
-          kind: delegate.kind ?? null,
-          tier: delegate.tier ?? null,
-          model,
-        });
-        return false;
-      }
-      cancelPlan(this.db, child.id, this.now, "parent step was not dispatchable");
-      return false;
-    }
-
-    // One run per session: never inject a second prompt while a turn is in flight.
-    if (getActiveRunForSession(this.db, target.id)) return false;
-    // The runtime is the second source of truth: a turn started outside Conductor
-    // still counts as busy, and a prompt must wait for it to finish.
-    let busy = false;
-    try {
-      busy = (await adapter.getSession(target.runtime_session_id)).status === "busy";
-    } catch {
-      // Unreadable runtime: let the send attempt surface the real error.
-    }
-    // Never stack a step behind a running turn: the previous work must be
-    // finished and verified first, or its bugs get built upon.
-    if (busy) return false;
-    // A runtime known to be unreachable is not worth a failed attempt.
-    if (this.health.isUnhealthy(target.runtime)) return false;
-    const now = this.now;
-    let lease = getActiveLease(this.db, session.id);
-    if (lease && lease.expires_at <= now) {
-      releaseLease(this.db, lease.id, now);
-      lease = null;
-    }
-    if (lease && lease.owner_id !== this.ownerId) return false;
-    if (!lease) {
-      lease = acquireLease(this.db, {
-        sessionId: session.id,
-        ownerId: this.ownerId,
-        ttlMs: this.config.daemon.leaseTtlMs,
-        now,
-      });
-    }
-    if (!lease) return false;
-
-    const workspace = getWorkspace(this.db, session.workspace_id);
-    const budget = this.ensureDayBudget(session.workspace_id, now);
-    // The concurrency cap is per workspace, not per plan: several plans share it.
-    const running = countRunningRunsForWorkspace(this.db, target.workspace_id);
-    const check = checkBudget(this.db, budget.id, { concurrent: running, attempts: 1 });
-    if (!check.ok) {
-      enqueueOutbox(this.db, {
-        topic: "budget.exhausted",
-        payload: { planId: plan.id, reason: check.reason },
-        dedupeKey: `budget:${plan.id}:${now}`,
-        now,
-      });
-      return false;
-    }
-
-    const workspaceForDoc = getWorkspace(this.db, session.workspace_id);
-    const planDocumentPath = workspaceForDoc
-      ? this.writePlanDocument(plan, step, workspaceForDoc.root_path)
-      : undefined;
-    await this.applyModelRouting(step, target, now);
-    const contextPressure = target.force_handoff_at !== null;
-    // A repair gets one level more reasoning effort when the runtime allows it.
-    if (step.status === "repairing") {
-      if (this.runtime.switchModel) {
-        const from = step.model_variant;
-        const to = nextEffort(from);
-        if (to && to !== from && step.model) {
-          await this.runtime.switchModel(target.runtime_session_id, { model: step.model, variant: to });
-          this.db.query("UPDATE steps SET model_variant = ? WHERE id = ?").run(to, step.id);
-          audit(this.db, now, "system", "session.effort_escalated", "step", step.id, undefined, { from, to });
-        }
-      } else if (!step.effort_noted_at) {
-        audit(this.db, now, "system", "session.effort_unsupported", "step", step.id, undefined, {});
-        this.db.query("UPDATE steps SET effort_noted_at = ? WHERE id = ?").run(now, step.id);
-      }
-    }
-
-    const composed = this.composeForStep(step, plan, { planDocumentPath, contextPressure });
-    const span = this.tracer?.startSpan("conductor.dispatch", {
-      planId: plan.id,
-      stepKey: step.key,
-      runtime: adapter.id,
-    });
-    let run: RunRow;
-    try {
-      run = beginStepAttempt(this.db, { stepId: step.id, sessionId: target.id, now });
-    } catch {
-      return false;
-    }
-    chargeBudget(this.db, budget.id, { attempts: 1 }, now);
-    // The marker is outside the composed budget and identifies this run, so a
-    // retried send can be recognized in the thread instead of duplicated.
-    const canaryExpected = target.canary_pending_at
-      ? parseJson<{
-          goal: string;
-          stepKey: string;
-          acceptance: string;
-          nextAction: string;
-        } | null>(target.canary_expected_json, null)
-      : null;
-    const canary = canaryExpected ? `\n\n## Canary\n${buildCanary(canaryExpected)}` : "";
-    const promptText = `${composed.text}${canary}\n\n<!-- conductor:run:${run.id} -->`;
-    appendAttempt(this.db, { runId: run.id, number: run.attempt, promptHash: hashString(promptText), now });
-    try {
-      const handle = await adapter.sendPrompt(target.runtime_session_id, promptText, {
-        idempotencyKey: run.id,
-        metadata: { runId: run.id, planId: plan.id, stepId: step.id, title: `${step.key}: ${step.title}` },
-      });
-      markRunRunning(this.db, run.id, now);
-      if (handle.deduplicated) {
-        audit(this.db, now, "system", "session.prompt_deduplicated", "run", run.id, undefined, {
-          runtimeRunId: handle.runtimeRunId,
-        });
-      }
-      this.db.query("UPDATE steps SET verifier_feedback = NULL WHERE id = ?").run(step.id);
-      if (contextPressure) {
-        this.db.query("UPDATE sessions SET force_handoff_at = NULL, updated_at = ? WHERE id = ?").run(now, target.id);
-      }
-      this.metrics?.increment("runs_started");
-      this.metrics?.increment("steps_dispatched");
-      this.db
-        .query("UPDATE attempts SET result = ?, updated_at = ? WHERE run_id = ?")
-        .run(handle.runtimeRunId, now, run.id);
-      this.logger.info("step dispatched", { stepId: step.id, runId: run.id, workspace: workspace?.id });
-      span?.end("ok", { runId: run.id });
-      return true;
-    } catch (error) {
-      // A refused prompt is not automatically retryable: a 401 or a bad request
-      // will fail the same way three times and waste the attempts.
-      const retryable = error instanceof ConductorError ? error.retryable : true;
-      finishRunFailed(this.db, run.id, retryable, { error: String(error) }, now);
-      if (error instanceof ConductorError && (error.details as { reauth?: boolean } | undefined)?.reauth) {
-        audit(this.db, now, "system", "session.reauth_required", "session", target.id, undefined, {
-          error: String(error).slice(0, 300),
-        });
-        this.requestApproval({
-          sessionId: target.id,
-          kind: "permission_reply",
-          payload: { reauth: true, message: "T3 authorization expired: run `conductor t3 login --url <mcp url>`" },
-          channel: this.config.approvals.channels[0] ?? "cli",
-          expiresAt: now + 24 * 3_600_000,
-          now,
-        });
-        if (this.config.auth.autoReauth) void this.autoReauthorize(target.id);
-      }
-      this.logger.error("dispatch failed", { stepId: step.id, error: String(error) });
-      span?.end("error", { runId: run.id, error: String(error).slice(0, 200) });
-      return false;
-    }
+    return startStep(this, stepId);
   }
 
   /**
@@ -2085,249 +1614,32 @@ export class Conductor {
   }
 
   /** The configured role catalog plus the health of every model seen. */
-  modelCatalog(): {
-    roles: { plan: ModelSpecInput[]; execute: ModelSpecInput[]; review: ModelSpecInput[] };
-    health: { model: string; failures: number; cooldown_until: number | null }[];
-  } {
-    return {
-      roles: this.config.models.roles,
-      health: this.db.query("SELECT model, failures, cooldown_until FROM model_health ORDER BY model").all() as {
-        model: string;
-        failures: number;
-        cooldown_until: number | null;
-      }[],
-    };
+  modelCatalog(): ModelCatalogView {
+    return modelCatalog(this);
   }
 
   /** Changes routing for this process. The CLI persists it to conductor.json. */
   setRoleModels(role: "plan" | "execute" | "review", models: ModelSpecInput[]): void {
-    this.config.models.roles[role] = models;
+    setRoleModels(this, role, models);
   }
 
-  /**
-   * The configured catalog plus the live runtime catalog when a source exists.
-   * `live` is additive: existing callers still read `roles` and `health`.
-   */
-  async modelCatalogWithLive(): Promise<{
-    roles: { plan: ModelSpecInput[]; execute: ModelSpecInput[]; review: ModelSpecInput[] };
-    health: { model: string; failures: number; cooldown_until: number | null }[];
-    runtimeModel: string | null;
-    live: { available: boolean; source: string; models: ModelCatalogEntry[]; error?: string };
-  }> {
-    const base = this.modelCatalog();
-    const runtimeModel = this.config.runtime.t3code?.model ?? null;
-    if (!this.modelCatalogSource) {
-      return {
-        ...base,
-        runtimeModel,
-        live: { available: false, source: "none", models: [], error: "no model catalog source configured" },
-      };
-    }
-    try {
-      const models = await this.modelCatalogSource.list();
-      return {
-        ...base,
-        runtimeModel,
-        live: { available: models.length > 0, source: this.modelCatalogSource.name, models },
-      };
-    } catch (error) {
-      return {
-        ...base,
-        runtimeModel,
-        live: {
-          available: false,
-          source: this.modelCatalogSource.name,
-          models: [],
-          error: error instanceof Error ? error.message : String(error),
-        },
-      };
-    }
+  async modelCatalogWithLive(): Promise<ModelCatalogWithLiveView> {
+    return modelCatalogWithLive(this);
   }
 
-  private async liveModels(): Promise<ModelCatalogEntry[] | null> {
-    if (!this.modelCatalogSource) return null;
-    try {
-      return await this.modelCatalogSource.list();
-    } catch {
-      return null;
-    }
+  async validateModel(model: string, variant?: string): Promise<ModelValidationView> {
+    return validateModel(this, model, variant);
   }
 
-  /** Checks one reference against the live catalog, including its variant. */
-  async validateModel(
-    model: string,
-    variant?: string,
-  ): Promise<{
-    valid: boolean;
-    id: string;
-    label: string;
-    context?: number;
-    variants: string[];
-    reason: string | null;
-    closest: string[];
-  }> {
-    const spec = parseModelSpec(variant ? { model, variant } : model);
-    const models = await this.liveModels();
-    if (!models) {
-      return {
-        valid: false,
-        id: spec.model,
-        label: spec.model,
-        variants: [],
-        reason: "model catalog unavailable",
-        closest: [],
-      };
-    }
-    const entry = models.find((candidate) => candidate.id === spec.model || candidate.model === spec.model);
-    if (!entry) {
-      return {
-        valid: false,
-        id: spec.model,
-        label: spec.model,
-        variants: [],
-        reason: `unknown model: ${spec.model}`,
-        closest: closestModels(spec.model, models),
-      };
-    }
-    if (spec.variant && !entry.variants.includes(spec.variant)) {
-      return {
-        valid: false,
-        id: entry.id,
-        label: entry.label,
-        context: entry.context,
-        variants: entry.variants,
-        reason: `variant ${spec.variant} is not offered by ${entry.label}`,
-        closest: [],
-      };
-    }
-    return {
-      valid: true,
-      id: entry.id,
-      label: entry.label,
-      context: entry.context,
-      variants: entry.variants,
-      reason: null,
-      closest: [],
-    };
-  }
-
-  /**
-   * Validates and persists a model change. With no configPath it only mutates
-   * this process, which keeps the original in-memory tool behaviour.
-   */
-  async setModels(input: {
-    role?: ModelRole;
-    models?: ModelSpecInput[];
-    runtimeModel?: string;
-    allowSubq?: boolean;
-    actor?: string;
-    approvalToken?: string;
-  }): Promise<Awaited<ReturnType<Conductor["modelCatalogWithLive"]>>> {
-    const role = input.role;
-    const models = input.models;
-    if (role && !["plan", "execute", "review"].includes(role)) {
-      throw new ConductorError("invalid_input", `unknown role: ${role}`);
-    }
-    if (role && (!models || models.length === 0)) {
-      throw new ConductorError("invalid_input", "models must be a non-empty array");
-    }
-    if (!role && !input.runtimeModel) {
-      throw new ConductorError(
-        "invalid_input",
-        models ? "role is required when models is set" : "pass role/models or runtimeModel",
-      );
-    }
-    const requested = [...(models ?? []), ...(input.runtimeModel ? [input.runtimeModel] : [])];
-    for (const candidate of requested) {
-      const spec = parseModelSpec(candidate);
-      if (!input.allowSubq && /subq|savant/i.test(spec.model)) {
-        throw new ConductorError("policy_denied", `SubQ is not allowed without allowSubq: ${spec.model}`);
-      }
-    }
-
-    if (this.configPath) {
-      for (const candidate of requested) {
-        const spec = parseModelSpec(candidate);
-        const check = await this.validateModel(spec.model, spec.variant);
-        if (!check.valid) {
-          throw new ConductorError("invalid_input", check.reason ?? `invalid model: ${spec.model}`, check);
-        }
-      }
-      this.requireDestructiveToken(input.approvalToken, ["destructive_action"], {
-        payload: {
-          tool: "conductor_models_set",
-          role: role ?? null,
-          models: models ?? null,
-          runtimeModel: input.runtimeModel ?? null,
-        },
-      });
-
-      type ConfigShape = {
-        models?: { roles?: Record<string, ModelSpecInput[]> };
-        runtime?: { t3code?: { model?: string } };
-      } & Record<string, unknown>;
-      const before = JSON.parse(readFileSync(this.configPath, "utf8")) as ConfigShape;
-      const next = structuredClone(before);
-      if (role && models) {
-        next.models = next.models ?? {};
-        next.models.roles = next.models.roles ?? {};
-        next.models.roles[role] = models;
-      }
-      if (input.runtimeModel) {
-        next.runtime = next.runtime ?? {};
-        next.runtime.t3code = next.runtime.t3code ?? {};
-        next.runtime.t3code.model = input.runtimeModel;
-      }
-      writeJsonAtomic(this.configPath, next);
-      if (role && models) this.config.models.roles[role] = models;
-      if (input.runtimeModel && this.config.runtime.t3code) {
-        this.config.runtime.t3code.model = input.runtimeModel;
-      }
-      audit(this.db, this.now, input.actor ?? "mcp", "models.changed", "config", this.configPath, before, next);
-      return this.modelCatalogWithLive();
-    }
-
-    if (role && models) this.setRoleModels(role, models);
-    if (input.runtimeModel && this.config.runtime.t3code) {
-      this.config.runtime.t3code.model = input.runtimeModel;
-    }
-    return this.modelCatalogWithLive();
-  }
-
-  /**
-   * Prices a finished run's token usage: the ledger gets the dollars, the day
-   * budget gets the tokens. Unknown models and missing usage are no-ops.
-   */
-  private settleRunUsage(runId: string, now: number): void {
-    const run = getRun(this.db, runId);
-    if (!run?.token_usage_json) return;
-    const step = getStep(this.db, run.step_id);
-    const session = getSession(this.db, run.session_id);
-    if (!step || !session) return;
-    const usage = parseJson<Record<string, unknown>>(run.token_usage_json, {});
-    const tokens = readUsage(usage);
-    const total = tokens.input + tokens.output;
-    if (total === 0) return;
-    const cost = modelCost(step.model ?? "", usage, this.config.models.prices);
-    const minutes = run.started_at && run.ended_at ? Math.ceil((run.ended_at - run.started_at) / 60_000) : 0;
-    const budget = this.ensureDayBudget(session.workspace_id, now);
-    chargeBudget(this.db, budget.id, { tokens: total, minutes }, now);
-    recordBudgetLedger(this.db, { budgetId: budget.id, runId, tokens: total, minutes, cost, now });
+  async setModels(input: Parameters<typeof setModels>[1]): Promise<ModelCatalogWithLiveView> {
+    return setModels(this, input);
   }
 
   /** Lets an agent change the model of its own session mid-run. */
+  /** Lets an agent change the model of its own session mid-run. */
   async switchSessionModel(sessionId: string, spec: ModelTarget): Promise<void> {
-    const session = getSession(this.db, sessionId);
-    if (!session) throw new ConductorError("not_found", `session ${sessionId}`);
-    if (!this.runtime.switchModel) {
-      throw new ConductorError("policy_denied", "this runtime cannot switch models");
-    }
-    await this.runtime.switchModel(session.runtime_session_id, spec);
-    this.recordModelSuccess(spec.model, this.now);
-    audit(this.db, this.now, "system", "session.model_switched", "session", session.id, undefined, spec);
+    return switchSessionModel(this, sessionId, spec);
   }
-
-  /** Workspace files with uncommitted changes, used to attribute failures. */
   changedFiles(rootPath: string): string[] {
     try {
       const result = Bun.spawnSync(["git", "-C", rootPath, "status", "--porcelain"]);
@@ -2343,22 +1655,11 @@ export class Conductor {
   }
 
   recordModelFailure(model: string, now: number): void {
-    const cooldown = now + this.config.models.cooldownMs;
-    this.db
-      .query(
-        `INSERT INTO model_health (model, failures, cooldown_until, updated_at) VALUES (?, 1, ?, ?)
-         ON CONFLICT(model) DO UPDATE SET failures = failures + 1, cooldown_until = ?, updated_at = ?`,
-      )
-      .run(model, cooldown, now, cooldown, now);
+    recordModelFailure(this, model, now);
   }
 
   recordModelSuccess(model: string, now: number): void {
-    this.db
-      .query(
-        `INSERT INTO model_health (model, failures, cooldown_until, updated_at) VALUES (?, 0, NULL, ?)
-         ON CONFLICT(model) DO UPDATE SET failures = 0, cooldown_until = NULL, updated_at = ?`,
-      )
-      .run(model, now, now);
+    recordModelSuccess(this, model, now);
   }
 
   /**
@@ -2367,73 +1668,9 @@ export class Conductor {
    * cooled down and the next one is tried, so one dead model never blocks work.
    */
   async applyModelRouting(step: StepRow, session: SessionRow, now: number): Promise<string | null> {
-    const catalog = this.config.models.roles;
-    const hasCatalog = catalog.plan.length + catalog.execute.length + catalog.review.length > 0;
-    if (!hasCatalog) {
-      if (!step.model) return null;
-      if (this.runtime.switchModel) {
-        await this.runtime.switchModel(session.runtime_session_id, { model: step.model });
-        audit(this.db, now, "system", "session.model_switched", "session", session.id, undefined, {
-          model: step.model,
-        });
-      } else {
-        audit(this.db, now, "system", "session.model_unsupported", "session", session.id, undefined, {
-          model: step.model,
-        });
-      }
-      return step.model;
-    }
-
-    const role = inferRole(step);
-    const health = new SqliteModelHealth(this.db);
-    let requested = step.model ?? undefined;
-    for (;;) {
-      const prices = this.config.models.prices;
-      const rank =
-        role === "execute" && this.config.policy.preferCheapExecution && Object.keys(prices).length > 0
-          ? (a: { model: string }, b: { model: string }) =>
-              estimatedCost(a.model, prices) - estimatedCost(b.model, prices)
-          : undefined;
-      const resolved = resolveModel({ roles: catalog }, role, health, now, requested, { rank });
-      if (!resolved.model) {
-        audit(this.db, now, "system", "session.model_exhausted", "session", session.id, undefined, {
-          role,
-          skipped: resolved.skipped,
-        });
-        return null;
-      }
-      if (!this.runtime.switchModel) {
-        audit(this.db, now, "system", "session.model_unsupported", "session", session.id, undefined, {
-          model: resolved.model,
-        });
-        return resolved.model;
-      }
-      try {
-        await this.runtime.switchModel(session.runtime_session_id, resolved.spec ?? { model: resolved.model });
-        this.recordModelSuccess(resolved.model, now);
-        // The step now runs on this model, so cost accounting can price it.
-        this.db
-          .query("UPDATE steps SET model = ?, model_variant = ?, updated_at = ? WHERE id = ?")
-          .run(resolved.model, resolved.spec?.variant ?? null, now, step.id);
-        audit(this.db, now, "system", "session.model_selected", "session", session.id, undefined, {
-          model: resolved.model,
-          role,
-          skipped: resolved.skipped,
-        });
-        return resolved.model;
-      } catch (error) {
-        this.recordModelFailure(resolved.model, now);
-        audit(this.db, now, "system", "session.model_failed", "session", session.id, undefined, {
-          model: resolved.model,
-          role,
-          error: String(error),
-        });
-        requested = undefined;
-      }
-    }
+    return applyModelRouting(this, step, session, now);
   }
-
-  private ensureDayBudget(workspaceId: string, now: number): ReturnType<typeof ensureBudget> {
+  ensureDayBudget(workspaceId: string, now: number): ReturnType<typeof ensureBudget> {
     const period = new Date(now).toISOString().slice(0, 10);
     const limits = this.config.budgets.day ?? this.config.budgets.workspace;
     return ensureBudget(this.db, {
@@ -2487,54 +1724,18 @@ export class Conductor {
    * compacted away.
    */
   async checkContextPressure(): Promise<number> {
-    const sessions = this.db
-      .query(
-        `SELECT s.* FROM sessions s
-         WHERE s.attached_at IS NOT NULL AND s.detached_at IS NULL
-           AND EXISTS (SELECT 1 FROM plans p WHERE p.session_id = s.id AND p.status = 'active')`,
-      )
-      .all() as SessionRow[];
-    const ratio = this.config.continuation.contextPressureRatio;
-    const now = this.now;
-    let flagged = 0;
-    for (const session of sessions) {
-      // A runtime may expose no usage source (the T3 CLI does not). Compaction
-      // still runs on degradation signals; only the fill-based handoff below
-      // needs a measured limit.
-      let usage: { tokens: number; limit?: number } | null = null;
-      if (this.runtime.contextUsage) {
-        try {
-          usage = await this.runtime.contextUsage(session.runtime_session_id);
-        } catch {
-          continue;
-        }
-      }
-      if (this.config.compaction.enabled) {
-        const decision = decideCompaction(
-          this.pressureSignals(session, usage ?? { tokens: 0, limit: 0 }, now),
-          this.config.compaction,
-        );
-        if (decision.compact && (await this.compactSession(session, now, decision.reasons))) flagged++;
-      }
-      if (!usage?.limit || usage.limit <= 0) continue;
-      const measured = usage.tokens / usage.limit;
-      if (session.force_handoff_at !== null) continue;
-      if (measured < ratio) continue;
-      this.db.query("UPDATE sessions SET force_handoff_at = ?, updated_at = ? WHERE id = ?").run(now, now, session.id);
-      audit(this.db, now, "system", "session.context_pressure", "session", session.id, undefined, {
-        tokens: usage.tokens,
-        limit: usage.limit,
-        ratio,
-      });
-      flagged++;
-    }
-    return flagged;
+    return checkContextPressure(this);
   }
 
-  /**
-   * A finished plan that came from a task reports back once. The outbox dedupe
-   * key makes it idempotent, and a failed report only retries the delivery.
-   */
+  /** The evidence the compaction decision is made from. */
+  pressureSignals(session: SessionRow, usage: { tokens: number; limit?: number }, now: number): PressureSignals {
+    return pressureSignals(this, session, usage, now);
+  }
+
+  async compactSession(session: SessionRow, now = this.now, reasons: string[] = []): Promise<boolean> {
+    return compactSession(this, session, now, reasons);
+  }
+
   enqueueWriteBacks(now = this.now): number {
     const rows = this.db
       .query(
@@ -2622,121 +1823,6 @@ export class Conductor {
     });
   }
 
-  /** The evidence the compaction decision is made from. */
-  pressureSignals(session: SessionRow, usage: { tokens: number; limit?: number }, now: number): PressureSignals {
-    const limit = usage.limit ?? 0;
-    const fillRatio = limit > 0 ? usage.tokens / limit : 0;
-    const runs = this.db
-      .query(
-        "SELECT status, started_at, ended_at, token_usage_json, summary FROM runs WHERE session_id = ? ORDER BY created_at DESC LIMIT 12",
-      )
-      .all(session.id) as Pick<RunRow, "status" | "started_at" | "ended_at" | "token_usage_json" | "summary">[];
-    const durations = runs
-      .filter((run) => run.started_at !== null && run.ended_at !== null)
-      .map((run) => run.ended_at! - run.started_at!);
-    const median = (values: number[]): number => {
-      if (values.length === 0) return 0;
-      const sorted = [...values].sort((a, b) => a - b);
-      const middle = Math.floor(sorted.length / 2);
-      return sorted.length % 2 === 1 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
-    };
-    const recent = median(durations.slice(0, 5));
-    const baseline = median(durations.slice(5, 10));
-    const latencyFactor = recent > 0 && baseline > 0 ? recent / baseline : 1;
-    const hourAgo = now - 3_600_000;
-    const failuresLastHour = runs.filter((run) => run.status === "failed" && (run.ended_at ?? 0) >= hourAgo).length;
-    const resets = runs.filter((run) => /ECONNRESET|socket|provider error|connection/i.test(run.summary ?? "")).length;
-    const growth = runs
-      .filter((run) => run.token_usage_json)
-      .slice(0, 5)
-      .map((run) => {
-        const tokens = readUsage(parseJson<Record<string, unknown>>(run.token_usage_json!, {}));
-        return tokens.input + tokens.output;
-      });
-    const averageGrowth = growth.length > 0 ? growth.reduce((sum, value) => sum + value, 0) / growth.length : 0;
-    const openStep = this.db
-      .query(
-        `SELECT s.attempt_count FROM steps s JOIN plans p ON p.id = s.plan_id
-         WHERE p.session_id = ? AND p.status = 'active' AND s.status IN ('running','repairing','verifying','ready')
-         ORDER BY s.created_at LIMIT 1`,
-      )
-      .get(session.id) as { attempt_count: number } | null;
-    const lastCompacted = this.db
-      .query("SELECT MAX(at) AS at FROM audit_log WHERE action = 'session.compacted' AND entity_id = ?")
-      .get(session.id) as { at: number | null };
-    const lastCanaryFailure = this.db
-      .query("SELECT MAX(at) AS at FROM audit_log WHERE action = 'session.canary_failed' AND entity_id = ?")
-      .get(session.id) as { at: number | null };
-    return {
-      fillRatio,
-      projectedRatio: limit > 0 ? (usage.tokens + averageGrowth) / limit : 0,
-      fillUnknown: limit <= 0,
-      latencyFactor,
-      failuresLastHour,
-      resets,
-      repairs: Math.max(0, (openStep?.attempt_count ?? 1) - 1),
-      canaryFailed:
-        lastCanaryFailure.at !== null && (lastCompacted.at === null || lastCanaryFailure.at > lastCompacted.at),
-      minutesSinceLastCompaction: lastCompacted.at === null ? null : (now - lastCompacted.at) / 60_000,
-    };
-  }
-
-  async compactSession(session: SessionRow, now = this.now, reasons: string[] = []): Promise<boolean> {
-    if (getActiveRunForSession(this.db, session.id)) return false;
-    const projection = projectSession(this.db, session.id, {
-      keepRecentItems: this.config.compaction.keepRecentItems,
-      toolResultMaxChars: this.config.compaction.toolResultMaxChars,
-      proseTokens: this.config.compaction.proseTokens,
-      maxSummaryPasses: this.config.compaction.maxSummaryPasses,
-    });
-    // Nothing gained is a no-op, not a fake compaction.
-    if (projection.toolResultsCleared === 0 && projection.tokensAfter >= projection.tokensBefore) return false;
-    const dir = join(this.workspaceRoot, ".conductor", "artifacts");
-    mkdirSync(dir, { recursive: true });
-    const path = join(dir, `${session.id}-${now}.json`);
-    const content = JSON.stringify({ sessionId: session.id, ...projection }, null, 2);
-    writeFileSync(path, content);
-    recordArtifact(this.db, {
-      kind: "compaction",
-      path,
-      bytes: content.length,
-      sha256: new Bun.CryptoHasher("sha256").update(content).digest("hex"),
-      now,
-    });
-    const adapter = this.runtimes[session.runtime] ?? this.runtime;
-    let compactPath: "projected" | "runtimeCompact" | "native" = "projected";
-    if (this.config.compaction.strategy === "runtime" && adapter.compact) {
-      const native = adapter.capabilities().nativeCompaction === true;
-      try {
-        await adapter.compact(session.runtime_session_id);
-        compactPath = native ? "native" : "runtimeCompact";
-        if (native) {
-          audit(this.db, now, "system", "session.native_compaction", "session", session.id);
-        }
-      } catch (error) {
-        this.logger.warn("runtime compaction failed", { error: String(error) });
-      }
-    }
-    audit(this.db, now, "system", "session.compacted", "session", session.id, undefined, {
-      tokensBefore: projection.tokensBefore,
-      tokensAfter: projection.tokensAfter,
-      toolResultsCleared: projection.toolResultsCleared,
-      pass: projection.pass,
-      reasons,
-      path: compactPath,
-    });
-    const planRow = this.db
-      .query("SELECT id FROM plans WHERE session_id = ? AND status = 'active' ORDER BY created_at DESC LIMIT 1")
-      .get(session.id) as { id: string } | null;
-    const expected = this.config.compaction.canary && planRow ? expectedCanary(this.db, planRow.id) : null;
-    this.db
-      .query(
-        "UPDATE sessions SET force_handoff_at = ?, canary_pending_at = ?, canary_expected_json = ?, updated_at = ? WHERE id = ?",
-      )
-      .run(now, expected ? now : null, expected ? JSON.stringify(expected) : null, now, session.id);
-    return true;
-  }
-
   /**
    * Probes each runtime at most every healthIntervalMs. Audits only the
    * transitions (lost, reconnected), backs off exponentially, and hands a
@@ -2812,427 +1898,36 @@ export class Conductor {
   }
 
   async recover(): Promise<RecoveryReport> {
-    const now = this.now;
-    const expired = expireLeases(this.db, now);
-    const running = listRuns(this.db, "running");
-    for (const run of running) {
-      finishRunUncertain(this.db, run.id, now);
-      this.metrics?.increment("runs_uncertain");
-    }
-    const queued = listRuns(this.db, "queued");
-    for (const run of queued) {
-      finishRunCancelled(this.db, run.id, now);
-    }
-    const rematerialized = await this.rematerializeLostSessions();
-    const recoveredOutbox = recoverOutbox(this.db, now);
-    this.db.query("UPDATE events SET status = 'pending', updated_at = ? WHERE status = 'processing'").run(now);
-    const expiredApprovals = expireApprovals(this.db, now);
-    for (const plan of listPlans(this.db)) {
-      if (plan.status === "active") refreshReadySteps(this.db, plan.id, now);
-    }
-    this.logger.info("recovery complete", {
-      expiredLeases: expired.length,
-      uncertainRuns: running.length,
-      cancelledRuns: queued.length,
-      rematerialized: rematerialized.replaced,
-      paused: rematerialized.paused,
-      recoveredOutbox,
-    });
-    return {
-      expiredLeases: expired.length,
-      uncertainRuns: running.length,
-      cancelledRuns: queued.length,
-      recoveredOutbox,
-      expiredApprovals,
-    };
+    return recover(this);
   }
 
-  /** Resolve an uncertain run only with runtime evidence: idle means it is over. */
   async reconcileUncertain(maxAgeMs = this.config.tuning.uncertainReconcileMs): Promise<number> {
-    const now = this.now;
-    const rows = this.db
-      .query("SELECT * FROM runs WHERE status = 'uncertain' AND updated_at <= ?")
-      .all(now - maxAgeMs) as RunRow[];
-    let reconciled = 0;
-    for (const run of rows) {
-      const session = getSession(this.db, run.session_id);
-      if (!session) continue;
-      let status: string;
-      try {
-        status = (await this.runtime.getSession(session.runtime_session_id)).status;
-      } catch {
-        continue;
-      }
-      if (status !== "idle") continue;
-      finishRunCancelled(this.db, run.id, now);
-      reconciled++;
-    }
-    return reconciled;
+    return reconcileUncertain(this, maxAgeMs);
   }
 
-  /**
-   * A run marked running whose turn actually died would block the plan forever.
-   * Only the runtime can say whether the turn is still alive, so ask it: busy
-   * keeps the run, idle marks it uncertain (never succeeded), unknown leaves it.
-   */
   async reconcileStaleRuns(maxIdleMs = this.config.daemon.staleRunMs): Promise<number> {
-    const now = this.now;
-    const rows = this.db
-      .query(`SELECT r.* FROM runs r WHERE r.status = 'running' AND r.started_at IS NOT NULL AND r.started_at <= ?`)
-      .all(now - maxIdleMs) as RunRow[];
-    let reconciled = 0;
-    for (const run of rows) {
-      const session = getSession(this.db, run.session_id);
-      if (!session) continue;
-      let status: string;
-      try {
-        status = (await this.runtime.getSession(session.runtime_session_id)).status;
-      } catch (error) {
-        this.logger.warn("stale run check failed", { runId: run.id, error: String(error) });
-        continue;
-      }
-      if (status !== "idle") continue;
-      finishRunUncertain(this.db, run.id, now);
-      this.metrics?.increment("runs_uncertain");
-      reconciled++;
-    }
-    return reconciled;
+    return reconcileStaleRuns(this, maxIdleMs);
   }
 
-  /**
-   * A hung runtime turn reports "busy" forever, so the stale check cannot help.
-   * After maxRunMs the run is interrupted and failed, and the step repairs.
-   */
   async reapTimedOutRuns(maxRunMs = this.config.daemon.maxRunMs): Promise<number> {
-    if (!maxRunMs) return 0;
-    const now = this.now;
-    const rows = this.db
-      .query("SELECT * FROM runs WHERE status = 'running' AND started_at IS NOT NULL AND started_at <= ?")
-      .all(now - maxRunMs) as RunRow[];
-    let reaped = 0;
-    for (const run of rows) {
-      const session = getSession(this.db, run.session_id);
-      if (!session) continue;
-      const adapter = this.runtimes[session.runtime] ?? this.runtime;
-      try {
-        await adapter.interrupt(session.runtime_session_id);
-      } catch (error) {
-        this.logger.warn("could not interrupt a timed out run", { runId: run.id, error: String(error) });
-      }
-      finishRunFailed(this.db, run.id, true, { error: `run exceeded ${maxRunMs}ms and was interrupted` }, now);
-      audit(this.db, now, "system", "run.timed_out", "run", run.id, undefined, { maxRunMs });
-      this.metrics?.increment("runs_timed_out");
-      reaped++;
-    }
-    return reaped;
+    return reapTimedOutRuns(this, maxRunMs);
   }
 
-  /**
-   * A hung turn keeps reporting "running", so status alone cannot tell it from
-   * a long build. The runtime's last-activity time can: no activity for
-   * stallMs means the turn is dead, so interrupt it and let the step repair.
-   */
   async reapStalledRuns(stallMs = this.config.daemon.stallMs): Promise<number> {
-    if (!stallMs) return 0;
-    const now = this.now;
-    const rows = this.db
-      .query("SELECT * FROM runs WHERE status = 'running' AND started_at IS NOT NULL AND started_at <= ?")
-      .all(now - stallMs) as RunRow[];
-    let reaped = 0;
-    for (const run of rows) {
-      const session = getSession(this.db, run.session_id);
-      if (!session) continue;
-      const adapter = this.runtimes[session.runtime] ?? this.runtime;
-      if (!adapter.activity) continue;
-      let last: number | null;
-      try {
-        last = await adapter.activity(session.runtime_session_id);
-      } catch {
-        continue;
-      }
-      if (last === null || now - last < stallMs) continue;
-      try {
-        await adapter.interrupt(session.runtime_session_id);
-      } catch (error) {
-        this.logger.warn("could not interrupt a stalled run", { runId: run.id, error: String(error) });
-      }
-      finishRunFailed(this.db, run.id, true, { error: `no activity for ${stallMs}ms; interrupted` }, now);
-      audit(this.db, now, "system", "run.stalled", "run", run.id, undefined, { stallMs, lastActivityAt: last });
-      this.metrics?.increment("runs_stalled");
-      reaped++;
-    }
-    return reaped;
+    return reapStalledRuns(this, stallMs);
   }
 
-  /**
-   * Spawns an independent reviewer. It runs in a fresh runtime session when the
-   * adapter can create one, so the review does not share the builder's context.
-   */
-  private async spawnVerifier(
-    step: StepRow,
-    plan: PlanRow,
-    session: SessionRow,
-    workspace: { id: string; root_path: string },
-    now: number,
-  ): Promise<void> {
-    const config = parseJson<{ rubric: string; maxAttempts?: number }>(step.verifier_json, { rubric: "" });
-    const adapter = this.runtimes[session.runtime] ?? this.runtime;
-    let verifierSession = session;
-    if (adapter.createSession) {
-      try {
-        const created = await adapter.createSession(
-          { id: workspace.id, rootPath: workspace.root_path },
-          { title: `Verifier: ${step.title}`, message: "Reply with exactly: ready" },
-        );
-        verifierSession = upsertSession(this.db, {
-          workspaceId: workspace.id,
-          runtime: adapter.id,
-          runtimeSessionId: created.id,
-          now,
-        });
-        markSessionAttached(this.db, verifierSession.id, now);
-      } catch (error) {
-        this.logger.warn("could not create a verifier session; using the parent session", {
-          error: String(error),
-        });
-      }
-    }
-    const verdictPath = `${VERDICT_DIR}/${step.id}.json`;
-    const designSections = designReviewSections(config.rubric, this.config.policy.requireDesignReview);
-    // A design review needs a finding for every section, enforced by the
-    // verdict command itself, not by hoping the reviewer is thorough.
-    const verdictCommand =
-      designSections.length > 0
-        ? `bun -e 'const v = require(process.cwd() + "/${verdictPath}"); const need = ${JSON.stringify(designSections)}; const miss = need.filter((k) => !v.findings || !v.findings[k]); process.exit(v.pass && miss.length === 0 ? 0 : 1)'`
-        : `bun -e 'const v = require(process.cwd() + "/${verdictPath}"); process.exit(v.pass ? 0 : 1)'`;
-    const child = createPlanRow(this.db, {
-      sessionId: verifierSession.id,
-      title: `Verify: ${step.title}`,
-      goal: `Independent review of step ${step.key}: ${config.rubric}`,
-      steps: [
-        {
-          key: "verdict",
-          title: "Independent review",
-          description: [
-            `You are reviewing the work for step ${step.key} (${step.title}). You did not write it; judge it strictly.`,
-            `Rubric: ${config.rubric}`,
-            `Write ${verdictPath} as {"pass": boolean, "reasons": string[]${
-              designSections.length > 0 ? ', "findings": { "<section>": string }' : ""
-            }}.`,
-            "Pass only if the rubric is genuinely met. Give concrete reasons for a rejection.",
-            ...(designSections.length > 0
-              ? [`Design review sections, one finding each: ${designSections.join(", ")}.`]
-              : []),
-          ].join("\n"),
-          acceptance: [{ kind: "command", command: verdictCommand }],
-          maxAttempts: config.maxAttempts ?? 1,
-        },
-      ],
-      parentPlanId: plan.id,
-      parentStepId: step.id,
-      author: "verifier",
-      now,
-    });
-    submitPlanRow(this.db, child.id, now);
-    activatePlan(this.db, child.id, now);
-    // The parent waits in `running` while the verifier owns the outcome;
-    // leaving it in `verifying` would re-verify it and mark it done.
-    this.db
-      .query(
-        "UPDATE steps SET status = 'running', verifier_plan_id = ?, updated_at = ? WHERE id = ? AND verifier_plan_id IS NULL",
-      )
-      .run(child.id, now, step.id);
-    audit(this.db, now, "system", "step.verifier_spawned", "step", step.id, undefined, {
-      verifierPlanId: child.id,
-      sessionId: verifierSession.id,
-    });
-  }
-
-  private readVerdictReasons(stepId: string): string {
-    const step = getStep(this.db, stepId);
-    const plan = step ? getPlan(this.db, step.plan_id) : null;
-    const session = plan ? getSession(this.db, plan.session_id) : null;
-    const workspace = session ? getWorkspace(this.db, session.workspace_id) : null;
-    if (!workspace) return "the independent review failed";
-    try {
-      const path = resolveInside(workspace.root_path, `${VERDICT_DIR}/${stepId}.json`);
-      const verdict = parseJson<{ reasons?: string[] }>(readFileSync(path, "utf8"), {});
-      return (verdict.reasons ?? []).join("; ").slice(0, 1000) || "the independent review returned no reasons";
-    } catch {
-      return "the independent review failed without a readable verdict";
-    }
-  }
-
-  /**
-   * A delegate step waits on its child plan without holding a runtime turn.
-   * Child done promotes the parent to verifying, child failed repairs it.
-   */
   advanceDelegations(now = this.now): number {
-    const rows = this.db
-      .query(
-        `SELECT s.id AS step_id, s.plan_id, s.attempt_count, s.max_attempts, p.status AS child_status
-         FROM steps s JOIN plans p ON p.id = s.child_plan_id
-         WHERE s.status = 'running'`,
-      )
-      .all() as {
-      step_id: string;
-      plan_id: string;
-      attempt_count: number;
-      max_attempts: number;
-      child_status: string;
-    }[];
-    let advanced = 0;
-    // Verifier children: done means the parent passes, a blocked verdict repairs it.
-    const verifierRows = this.db
-      .query(
-        `SELECT s.id AS step_id, s.plan_id, s.attempt_count, s.max_attempts, p.status AS child_status
-         FROM steps s JOIN plans p ON p.id = s.verifier_plan_id WHERE s.status = 'running'`,
-      )
-      .all() as {
-      step_id: string;
-      plan_id: string;
-      attempt_count: number;
-      max_attempts: number;
-      child_status: string;
-    }[];
-    for (const row of verifierRows) {
-      if (row.child_status === "done") {
-        const changed = this.db
-          .query("UPDATE steps SET status = 'done', updated_at = ? WHERE id = ? AND status = 'running'")
-          .run(now, row.step_id).changes;
-        if (changed === 1) {
-          refreshReadySteps(this.db, row.plan_id, now);
-          evaluatePlan(this.db, row.plan_id, now);
-        }
-        advanced += changed;
-      } else if (row.child_status === "blocked" || row.child_status === "cancelled") {
-        const next = row.attempt_count < row.max_attempts ? "repairing" : "blocked";
-        const reasons = this.readVerdictReasons(row.step_id);
-        // Clear the verifier link so a repaired attempt gets a fresh review.
-        const changed = this.db
-          .query(
-            "UPDATE steps SET status = ?, verifier_feedback = ?, verifier_plan_id = NULL, updated_at = ? WHERE id = ? AND status = 'running'",
-          )
-          .run(next, reasons, now, row.step_id).changes;
-        if (changed === 1 && next === "blocked") evaluatePlan(this.db, row.plan_id, now);
-        advanced += changed;
-      }
-    }
-    for (const row of rows) {
-      if (row.child_status === "done") {
-        advanced += this.db
-          .query("UPDATE steps SET status = 'verifying', updated_at = ? WHERE id = ? AND status = 'running'")
-          .run(now, row.step_id).changes;
-      } else if (row.child_status === "blocked" || row.child_status === "cancelled") {
-        const next = row.attempt_count < row.max_attempts ? "repairing" : "blocked";
-        const changed = this.db
-          .query("UPDATE steps SET status = ?, updated_at = ? WHERE id = ? AND status = 'running'")
-          .run(next, now, row.step_id).changes;
-        if (changed === 1 && next === "blocked") evaluatePlan(this.db, row.plan_id, now);
-        advanced += changed;
-      } else {
-        continue;
-      }
-      // The child is terminal: its session goes back to the pool.
-      if (this.config.pool.maxIdle > 0) {
-        const parentStep = getStep(this.db, row.step_id);
-        const childPlan = parentStep?.child_plan_id ? getPlan(this.db, parentStep.child_plan_id) : null;
-        const delegate = parseJson<{ kind?: "explore" | "review" | "implement" | "test" } | null>(
-          parentStep?.delegate_json ?? "null",
-          null,
-        );
-        if (childPlan) {
-          this.pool.release({ id: childPlan.session_id, role: delegate?.kind ? kindRole(delegate.kind) : "execute" });
-        }
-      }
-    }
-    return advanced;
+    return advanceDelegations(this, now);
   }
 
   /** A step left running with no live run goes back to repair (or blocks). */
   reconcileOrphanedSteps(): number {
-    const now = this.now;
-    const steps = this.db
-      .query(
-        // A delegated step waits on its child plan and is legitimately runless.
-        `SELECT s.* FROM steps s WHERE s.status = 'running' AND s.child_plan_id IS NULL AND s.verifier_plan_id IS NULL AND NOT EXISTS (
-           SELECT 1 FROM runs r WHERE r.step_id = s.id AND r.status IN ('queued','running','uncertain'))`,
-      )
-      .all() as StepRow[];
-    let reconciled = 0;
-    for (const step of steps) {
-      const next = step.attempt_count < step.max_attempts ? "repairing" : "blocked";
-      const changed = this.db
-        .query("UPDATE steps SET status = ?, updated_at = ? WHERE id = ? AND status = 'running'")
-        .run(next, now, step.id).changes;
-      if (changed === 1) {
-        reconciled++;
-        if (next === "blocked") evaluatePlan(this.db, step.plan_id, now);
-      }
-    }
-    return reconciled;
+    return reconcileOrphanedSteps(this);
   }
 
-  /**
-   * A plan whose runtime session is gone cannot make progress. The runtime is
-   * the only judge of "gone", so a live session is never touched. Under policy
-   * the session is replaced in place; otherwise the plan pauses with a reason.
-   */
   async rematerializeLostSessions(): Promise<{ replaced: number; paused: number }> {
-    const now = this.now;
-    let replaced = 0;
-    let paused = 0;
-    for (const plan of listPlans(this.db, "active")) {
-      const session = getSession(this.db, plan.session_id);
-      if (!session?.attached_at || session.detached_at) continue;
-      try {
-        await this.runtime.getSession(session.runtime_session_id);
-        continue; // live, never replace
-      } catch (error) {
-        if (!(error instanceof ConductorError) || error.code !== "not_found") continue;
-      }
-      if (!this.config.policy.rematerializeSession || !this.runtime.createSession) {
-        pausePlan(this.db, plan.id, now, "runtime session lost");
-        paused++;
-        continue;
-      }
-      const workspace = getWorkspace(this.db, session.workspace_id);
-      if (!workspace) continue;
-      const replacement = await this.runtime.createSession(
-        { id: workspace.id, rootPath: workspace.root_path },
-        {
-          title: `Conductor reattach: ${plan.title}`,
-          message: `Read .conductor/plans/${plan.id}.md and reply with exactly: ready`,
-        },
-      );
-      this.db
-        .query("UPDATE sessions SET runtime_session_id = ?, updated_at = ? WHERE id = ?")
-        .run(replacement.id, now, session.id);
-      const lease = getActiveLease(this.db, session.id);
-      if (lease) {
-        this.db.query("UPDATE leases SET released_at = ?, updated_at = ? WHERE id = ?").run(now, now, lease.id);
-      }
-      acquireLease(this.db, {
-        sessionId: session.id,
-        ownerId: this.ownerId,
-        ttlMs: this.config.daemon.leaseTtlMs,
-        now,
-      });
-      audit(
-        this.db,
-        now,
-        "system",
-        "session.rematerialized",
-        "session",
-        session.id,
-        {
-          runtimeSessionId: session.runtime_session_id,
-        },
-        { runtimeSessionId: replacement.id, planId: plan.id },
-      );
-      replaced++;
-    }
-    return { replaced, paused };
+    return rematerializeLostSessions(this);
   }
 
   // ---------------------------------------------------------- integrations
@@ -3714,44 +2409,6 @@ function missingRuntime(): unknown {
       return { approvals: false, questions: false, mcp: false, worktrees: false, streaming: false };
     },
   };
-}
-
-// Helpers that keep the run transitions in one place.
-
-function finishRunSucceeded(db: Database, runId: string, payload: Record<string, unknown>, now: number): void {
-  finishRun(db, runId, "succeeded", {
-    now,
-    summary: typeof payload.summary === "string" ? payload.summary : "turn completed",
-    tokenUsage: payload.usage,
-  });
-}
-
-function finishRunFailed(
-  db: Database,
-  runId: string,
-  retryable: boolean,
-  payload: Record<string, unknown>,
-  now: number,
-): void {
-  finishRun(db, runId, "failed", {
-    now,
-    retryable,
-    summary:
-      typeof payload.error === "string"
-        ? payload.error
-        : typeof payload.summary === "string"
-          ? payload.summary
-          : "run failed",
-    failure: payload,
-  });
-}
-
-function finishRunUncertain(db: Database, runId: string, now: number): void {
-  finishRun(db, runId, "uncertain", { now });
-}
-
-function finishRunCancelled(db: Database, runId: string, now: number): void {
-  finishRun(db, runId, "cancelled", { now });
 }
 
 /** A one-time T3 sign-in code, minted by the local CLI when it exists. */

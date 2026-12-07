@@ -54,3 +54,25 @@ export function createRotatingLogger(path: string, options: RotatingWriterOption
     error: (message, fields) => emit("error", message, fields),
   };
 }
+
+export interface Logger {
+  info(message: string, fields?: Record<string, unknown>): void;
+  warn(message: string, fields?: Record<string, unknown>): void;
+  error(message: string, fields?: Record<string, unknown>): void;
+}
+
+export function jsonLogger(level: string = "info"): Logger {
+  const order = ["debug", "info", "warn", "error"];
+  const min = order.indexOf(level) < 0 ? 1 : order.indexOf(level);
+  const emit = (lvl: string, message: string, fields?: Record<string, unknown>) => {
+    if (order.indexOf(lvl) < min) return;
+    console.error(JSON.stringify({ ts: new Date().toISOString(), level: lvl, msg: message, ...(fields ?? {}) }));
+  };
+  return {
+    info: (m, f) => emit("info", m, f),
+    warn: (m, f) => emit("warn", m, f),
+    error: (m, f) => emit("error", m, f),
+  };
+}
+
+export const silentLogger: Logger = { info() {}, warn() {}, error() {} };

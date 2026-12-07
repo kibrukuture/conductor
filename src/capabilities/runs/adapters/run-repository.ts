@@ -150,3 +150,42 @@ export function countRunningRunsForWorkspace(db: Database, workspaceId: string):
     .get(workspaceId) as { n: number };
   return row.n;
 }
+
+// Terminal transitions with the payload each caller already has, kept beside
+// the generic finishRun so every run ends through the same guarded update.
+
+export function finishRunSucceeded(db: Database, runId: string, payload: Record<string, unknown>, now: number): void {
+  finishRun(db, runId, "succeeded", {
+    now,
+    summary: typeof payload.summary === "string" ? payload.summary : "turn completed",
+    tokenUsage: payload.usage,
+  });
+}
+
+export function finishRunFailed(
+  db: Database,
+  runId: string,
+  retryable: boolean,
+  payload: Record<string, unknown>,
+  now: number,
+): void {
+  finishRun(db, runId, "failed", {
+    now,
+    retryable,
+    summary:
+      typeof payload.error === "string"
+        ? payload.error
+        : typeof payload.summary === "string"
+          ? payload.summary
+          : "run failed",
+    failure: payload,
+  });
+}
+
+export function finishRunUncertain(db: Database, runId: string, now: number): void {
+  finishRun(db, runId, "uncertain", { now });
+}
+
+export function finishRunCancelled(db: Database, runId: string, now: number): void {
+  finishRun(db, runId, "cancelled", { now });
+}

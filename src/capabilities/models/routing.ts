@@ -142,3 +142,20 @@ export class SqliteModelHealth implements ModelHealth {
     return !!row?.cooldown_until && row.cooldown_until > now;
   }
 }
+
+/** One level more reasoning effort, or null when there is nothing to raise. */
+export const EFFORT_LEVELS = ["low", "medium", "high", "max"] as const;
+
+export function nextEffort(current: string | null | undefined): string | null {
+  if (!current) return null;
+  const index = EFFORT_LEVELS.indexOf(current as (typeof EFFORT_LEVELS)[number]);
+  if (index < 0 || index >= EFFORT_LEVELS.length - 1) return null;
+  return EFFORT_LEVELS[index + 1] ?? null;
+}
+
+/** The model role a delegate kind runs under. */
+export function kindRole(kind: "explore" | "review" | "implement" | "test"): "plan" | "execute" | "review" {
+  if (kind === "explore") return "plan";
+  if (kind === "review") return "review";
+  return "execute";
+}

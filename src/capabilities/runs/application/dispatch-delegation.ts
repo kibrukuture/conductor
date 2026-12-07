@@ -1,0 +1,131 @@
+import type { Database } from "bun:sqlite";
+import {
+  activatePlan,
+  audit,
+  cancelPlan,
+  createPlan as createPlanRow,
+  getWorkspace,
+  markSessionAttached,
+  submitPlan as submitPlanRow,
+  upsertSession,
+} from "../../../domain";
+import type { SessionPool } from "../../../pool";
+import type { RuntimeAdapter } from "../../../runtime";
+import type { ConductorConfig } from "../../../shared/config";
+import { kindRole, parseModelSpec, resolveModel, SqliteModelHealth } from "../../models";
+import type { PlanRow, StepInput, StepRow } from "../../plans/domain/plan";
+import type { SessionRow } from "../../sessions/domain/session";
+
+/** The subset of the engine a delegate expansion reads. */
+export interface RunDelegationHost {
+  readonly db: Database;
+  readonly config: ConductorConfig;
+  readonly now: number;
+  readonly pool: SessionPool;
+}
+
+export interface Delegation {
+  title: string;
+  goal: string;
+  steps: StepInput[];
+  kind?: "explore" | "review" | "implement" | "test";
+  tier?: "small" | "standard" | "large";
+}
+
+/**
+ * A delegate step expands into a child plan instead of sending a prompt.
+ * The child is activated here; the parent step waits for it to finish.
+ */
+export async function expandDelegation(
+  host: RunDelegationHost,
+  step: StepRow,
+  plan: PlanRow,
+  session: SessionRow,
+  adapter: RuntimeAdapter,
+  delegate: Delegation,
+): Promise<void> {
+  // A warm subagent session is reused when the pool has one for this role.
+  const role = delegate.kind ? kindRole(delegate.kind) : "execute";
+  let childSessionId = session.id;
+  if (host.config.pool.maxIdle > 0 && adapter.createSession) {
+    const pooled = host.pool.acquire(role);
+    if (pooled) {
+      childSessionId = pooled.id;
+      audit(host.db, host.now, "system", "session.reused", "session", pooled.id, undefined, { role });
+    } else {
+      const workspaceForChild = getWorkspace(host.db, session.workspace_id);
+      try {
+        const created = await adapter.createSession(
+          { id: workspaceForChild!.id, rootPath: workspaceForChild!.root_path },
+          { title: `Subagent: ${delegate.title}`, message: "Reply with exactly: ready" },
+        );
+        const childSession = upsertSession(host.db, {
+          workspaceId: workspaceForChild!.id,
+          runtime: adapter.id,
+          runtimeSessionId: created.id,
+          now: host.now,
+        });
+        markSessionAttached(host.db, childSession.id, host.now);
+        childSessionId = childSession.id;
+        audit(host.db, host.now, "system", "session.pool_created", "session", childSession.id, undefined, { role });
+      } catch {
+        childSessionId = session.id;
+      }
+    }
+  }
+  const child = createPlanRow(host.db, {
+    sessionId: childSessionId,
+    title: delegate.title,
+    goal: delegate.goal,
+    steps: delegate.steps,
+    parentPlanId: plan.id,
+    parentStepId: step.id,
+    author: "delegation",
+    now: host.now,
+  });
+  const changed = host.db
+    .query(
+      "UPDATE steps SET child_plan_id = ?, status = 'running', updated_at = ? WHERE id = ? AND status IN ('ready','repairing')",
+    )
+    .run(child.id, host.now, step.id).changes;
+  if (changed === 1) {
+    // Kind selects the model role, tier the position in that role's catalog.
+    let model: string | null = null;
+    if (delegate.kind) {
+      const role = kindRole(delegate.kind);
+      const catalog = host.config.models.roles[role] ?? [];
+      const position = (spec: { model: string }) =>
+        catalog.findIndex((candidate) => parseModelSpec(candidate).model === spec.model);
+      const rank =
+        delegate.tier === "small"
+          ? (a: { model: string }, b: { model: string }) => position(b) - position(a)
+          : undefined;
+      const resolved = resolveModel(
+        { roles: host.config.models.roles },
+        role,
+        new SqliteModelHealth(host.db),
+        host.now,
+        undefined,
+        { rank },
+      );
+      model = resolved.model;
+      if (model) {
+        host.db
+          .query("UPDATE steps SET model = ?, updated_at = ? WHERE plan_id = ? AND model IS NULL")
+          .run(model, host.now, child.id);
+      }
+    }
+    // The parent plan was already approved: the child is its execution detail.
+    submitPlanRow(host.db, child.id, host.now);
+    activatePlan(host.db, child.id, host.now);
+    audit(host.db, host.now, "system", "step.delegated", "step", step.id, undefined, {
+      childPlanId: child.id,
+      kind: delegate.kind ?? null,
+      tier: delegate.tier ?? null,
+      model,
+    });
+    return;
+  }
+  cancelPlan(host.db, child.id, host.now, "parent step was not dispatchable");
+  return;
+}
