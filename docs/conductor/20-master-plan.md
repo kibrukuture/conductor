@@ -210,3 +210,8 @@ service split because every later gate is easier on a navigable tree.
   edit to them reopens the decision.
 - The dependency gate was vacuous until `5211c08`. It now scans imports itself,
   reports zero violations and zero cycles, and the baseline holds no keys.
+- Step 6, `visual-capture` (this commit): a `visual` capability renders a
+  document in headless Chromium with a fixed viewport, locale, timezone,
+  clock and PRNG, waits for fonts and two frames, and writes a PNG with its
+  sha256. Two captures of the same fixture are byte-identical. Running the
+  suite needs `bun run visual:install` once per machine.

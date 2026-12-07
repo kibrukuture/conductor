@@ -17,7 +17,8 @@
     "format": "biome format --write .",
     "demo": "bun run demo/demo.ts",
     "demo:t3": "bun run demo/t3-live.ts",
-    "demo:t3mcp": "bun run demo/t3-mcp-live.ts"
+    "demo:t3mcp": "bun run demo/t3-mcp-live.ts",
+    "visual:install": "playwright install chromium"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
@@ -28,6 +29,7 @@
     "eslint-plugin-boundaries": "^7.4.5",
     "fast-check": "^4.11.0",
     "pixelmatch": "^8.0.0",
+    "playwright": "^1.65.2",
     "sharp": "^0.35.6",
     "typescript": "^7.0.2"
   }
