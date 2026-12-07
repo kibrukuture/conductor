@@ -1,8 +1,8 @@
+export { Daemon } from "./app/daemon";
+export { handleMcpMessage, MCP_TOOLS, serveMcpStdio } from "./app/mcp";
 export type { Classification, ClassificationReason } from "./classifier";
 export { CLASSIFIER_VERSION, classify, DEFAULT_THRESHOLDS } from "./classifier";
-export { Daemon } from "./daemon";
 export type { Integration, NormalizedEvent } from "./integrations";
-export { handleMcpMessage, MCP_TOOLS, serveMcpStdio } from "./mcp";
 export { composePrompt, redactSecrets } from "./prompt";
 export type { RuntimeAdapter, RuntimeEvent, RuntimeSession } from "./runtime";
 export { FakeRuntime, GenericHttpAdapter, OpenCodeAdapter, T3CodeAdapter } from "./runtime";

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createHmac } from "node:crypto";
+import { startHttpServer } from "../src/app/http";
 import { listTasks } from "../src/domain";
-import { startHttpServer } from "../src/http";
 import { constantTimeEquals, extractChallenge, normalizeWebhook, verifySignature } from "../src/webhooks";
 import { makeCtx, type TestCtx } from "./helpers";
 

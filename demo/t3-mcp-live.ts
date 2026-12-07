@@ -12,9 +12,9 @@
  */
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { McpHttpClient } from "../src/app/mcp-http";
 import { listRuns } from "../src/capabilities/runs";
 import { getPlan, getPlanSteps } from "../src/domain";
-import { McpHttpClient } from "../src/mcp-http";
 import { OAuthClient } from "../src/oauth";
 import { T3CodeAdapter } from "../src/runtime";
 import { Conductor } from "../src/service";

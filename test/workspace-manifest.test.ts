@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { handleMcpMessage } from "../src/mcp";
+import { handleMcpMessage } from "../src/app/mcp";
 import {
   FakeRuntime,
   type McpToolClient,

@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type CliContext, runCli } from "../src/cli";
-import { handleMcpMessage } from "../src/mcp";
+import { type CliContext, runCli } from "../src/app/cli";
+import { handleMcpMessage } from "../src/app/mcp";
 import { DEFAULT_CONFIG } from "../src/shared/config";
 import { makeCtx } from "./helpers";
 

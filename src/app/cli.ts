@@ -1,10 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, statfsSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { lintAcceptance } from "./acceptance";
-import { listApprovals } from "./capabilities/approvals";
-import { listEvents } from "./capabilities/events";
-import { createModelCatalog, writeRoleModels } from "./capabilities/models";
-import { Daemon } from "./daemon";
+import { lintAcceptance } from "../acceptance";
+import { listApprovals } from "../capabilities/approvals";
+import { listEvents } from "../capabilities/events";
+import { createModelCatalog, writeRoleModels } from "../capabilities/models";
 import {
   type ApprovalStatus,
   blockStep,
@@ -18,26 +17,27 @@ import {
   listTasks,
   type PlanStatus,
   upsertSession,
-} from "./domain";
-import { parseEvalCases, runClassifierEval, runProposalEval, scoreResults } from "./eval";
+} from "../domain";
+import { parseEvalCases, runClassifierEval, runProposalEval, scoreResults } from "../eval";
+import { createIntegration, type Integration } from "../integrations";
+import { HttpMetricsExporter, InMemoryMetrics } from "../metrics";
+import { createNotifiers } from "../notify";
+import { OAuthClient } from "../oauth";
+import { createDraftPlan, parsePlanProposal } from "../planner";
+import { openRegistry, type Registry } from "../registry";
+import { GenericHttpAdapter, OpenCodeAdapter, type RuntimeAdapter, T3CodeAdapter } from "../runtime";
+import { type Conductor, jsonLogger } from "../service";
+import { type ConductorConfig, loadConfig } from "../shared/config";
+import { ConductorError, parseJson } from "../shared/core";
+import type { Database } from "../shared/db";
+import { createRotatingLogger } from "../shared/logging";
+import { createSoundPlayer } from "../sound";
+import { T3CliAdapter } from "../t3-cli";
+import { instantiateTemplate } from "../templates";
+import { Daemon } from "./daemon";
 import { startHttpServer } from "./http";
-import { createIntegration, type Integration } from "./integrations";
 import { serveMcpStdio } from "./mcp";
 import { McpHttpClient } from "./mcp-http";
-import { HttpMetricsExporter, InMemoryMetrics } from "./metrics";
-import { createNotifiers } from "./notify";
-import { OAuthClient } from "./oauth";
-import { createDraftPlan, parsePlanProposal } from "./planner";
-import { openRegistry, type Registry } from "./registry";
-import { GenericHttpAdapter, OpenCodeAdapter, type RuntimeAdapter, T3CodeAdapter } from "./runtime";
-import { type Conductor, jsonLogger } from "./service";
-import { type ConductorConfig, loadConfig } from "./shared/config";
-import { ConductorError, parseJson } from "./shared/core";
-import type { Database } from "./shared/db";
-import { createRotatingLogger } from "./shared/logging";
-import { createSoundPlayer } from "./sound";
-import { T3CliAdapter } from "./t3-cli";
-import { instantiateTemplate } from "./templates";
 
 export interface CliContext {
   conductor: Conductor;
@@ -594,7 +594,7 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
       print({ resumed: true }, ctx.out);
       return 0;
     case "selfcheck": {
-      const { selfCheck } = await import("./selfcheck");
+      const { selfCheck } = await import("../selfcheck");
       const results = selfCheck(conductor, { fix: parsed.flags["dry-run"] !== true });
       print(results, ctx.out);
       return results.some((r) => r.status === "blocked") ? 1 : 0;
@@ -606,7 +606,7 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
       await serveMcpStdio(conductor);
       return 0;
     case "daemon": {
-      const { acquireDaemonLock } = await import("./selfcheck");
+      const { acquireDaemonLock } = await import("../selfcheck");
       const lock = acquireDaemonLock(conductor.workspaceRoot);
       const token = resolveHttpToken(conductor.workspaceRoot, ctx.config);
       const server = startHttpServer(conductor, {

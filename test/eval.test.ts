@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { type CliContext, runCli } from "../src/cli";
+import { type CliContext, runCli } from "../src/app/cli";
 import { parseEvalCases, runClassifierEval, runProposalEval, scoreResults } from "../src/eval";
 import { DEFAULT_CONFIG } from "../src/shared/config";
 import { makeCtx } from "./helpers";

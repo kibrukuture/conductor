@@ -1,6 +1,6 @@
 import { closeSync, existsSync, fsyncSync, openSync, renameSync, writeSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { McpHttpClient } from "../../mcp-http";
+import { McpHttpClient } from "../../app/mcp-http";
 import type { ConductorConfig } from "../../shared/config";
 import { ConductorError } from "../../shared/core";
 

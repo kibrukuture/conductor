@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { McpHttpClient } from "../src/mcp-http";
+import { McpHttpClient } from "../src/app/mcp-http";
 
 interface Call {
   method: string;

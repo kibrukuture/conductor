@@ -1,5 +1,5 @@
-import { listApprovals } from "./capabilities/approvals";
-import { listEvents } from "./capabilities/events";
+import { listApprovals } from "../capabilities/approvals";
+import { listEvents } from "../capabilities/events";
 import {
   type ApprovalStatus,
   blockStep,
@@ -13,11 +13,11 @@ import {
   listSessions,
   listTasks,
   type PlanStatus,
-} from "./domain";
-import { DEFAULT_DATABASE, type Registry } from "./registry";
-import type { Conductor } from "./service";
-import { ConductorError, parseJson } from "./shared/core";
-import { constantTimeEquals, extractChallenge, normalizeWebhook, verifySignature } from "./webhooks";
+} from "../domain";
+import { DEFAULT_DATABASE, type Registry } from "../registry";
+import type { Conductor } from "../service";
+import { ConductorError, parseJson } from "../shared/core";
+import { constantTimeEquals, extractChallenge, normalizeWebhook, verifySignature } from "../webhooks";
 
 export interface HttpOptions {
   token: string;

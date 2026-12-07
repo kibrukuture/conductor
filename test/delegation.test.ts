@@ -120,7 +120,7 @@ describe("sub-plan delegation", () => {
     const submitted = ctx.conductor.submitPlan(plan.id);
     await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
     await ctx.conductor.tick();
-    const { handleMcpMessage } = await import("../src/mcp");
+    const { handleMcpMessage } = await import("../src/app/mcp");
     const response = await handleMcpMessage(ctx.conductor, {
       jsonrpc: "2.0",
       id: 1,

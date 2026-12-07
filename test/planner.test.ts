@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type CliContext, runCli } from "../src/cli";
+import { type CliContext, runCli } from "../src/app/cli";
+import { handleMcpMessage } from "../src/app/mcp";
 import { getPlan, getPlanSteps } from "../src/domain";
-import { handleMcpMessage } from "../src/mcp";
 import { createDraftPlan, type PlanProposal, parsePlanProposal, validateProposal } from "../src/planner";
 import { DEFAULT_CONFIG } from "../src/shared/config";
 import { makeCtx, type TestCtx } from "./helpers";

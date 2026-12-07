@@ -7,7 +7,7 @@
  */
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { McpHttpClient } from "../src/mcp-http";
+import { McpHttpClient } from "../src/app/mcp-http";
 import { OAuthClient } from "../src/oauth";
 import { T3CodeAdapter } from "../src/runtime";
 import { sleep } from "../src/shared/core";

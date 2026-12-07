@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { McpHttpClient } from "../src/mcp-http";
+import { McpHttpClient } from "../src/app/mcp-http";
 import { OAuthClient } from "../src/oauth";
 import { ConductorError } from "../src/shared/core";
 

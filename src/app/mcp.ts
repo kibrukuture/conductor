@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
-import { lintAcceptance } from "./acceptance";
-import { listApprovals } from "./capabilities/approvals";
+import { lintAcceptance } from "../acceptance";
+import { listApprovals } from "../capabilities/approvals";
 import {
   type ApprovalStatus,
   blockStep,
@@ -16,12 +16,12 @@ import {
   listTasks,
   type TaskStatus,
   upsertTask,
-} from "./domain";
-import { createDraftPlan, type PlanProposal, parsePlanProposal } from "./planner";
-import { materializeManifest } from "./runtime";
-import type { Conductor } from "./service";
-import { ConductorError, parseJson } from "./shared/core";
-import { instantiateTemplate, listTemplates } from "./templates";
+} from "../domain";
+import { createDraftPlan, type PlanProposal, parsePlanProposal } from "../planner";
+import { materializeManifest } from "../runtime";
+import type { Conductor } from "../service";
+import { ConductorError, parseJson } from "../shared/core";
+import { instantiateTemplate, listTemplates } from "../templates";
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";

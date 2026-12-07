@@ -1,5 +1,5 @@
-import type { HttpMetricsExporter } from "./metrics";
-import type { Conductor } from "./service";
+import type { HttpMetricsExporter } from "../metrics";
+import type { Conductor } from "../service";
 
 export class Daemon {
   private timer: ReturnType<typeof setTimeout> | null = null;

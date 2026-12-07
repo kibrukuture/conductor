@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { handleMcpMessage } from "../src/mcp";
+import { handleMcpMessage } from "../src/app/mcp";
 import { InMemoryMetrics } from "../src/metrics";
 import { FakeRuntime } from "../src/runtime";
 import { Conductor } from "../src/service";

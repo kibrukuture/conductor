@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { handleMcpMessage, validateAgainstSchema } from "../src/mcp";
+import { handleMcpMessage, validateAgainstSchema } from "../src/app/mcp";
 import { makeCtx } from "./helpers";
 
 async function call(conductor: ReturnType<typeof makeCtx>["conductor"], name: string, args: Record<string, unknown>) {

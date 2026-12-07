@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { startHttpServer } from "../src/http";
+import { startHttpServer } from "../src/app/http";
 import { makeCtx, type TestCtx, THREE_STEPS } from "./helpers";
 
 const TOKEN = "test-token";
