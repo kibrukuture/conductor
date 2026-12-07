@@ -1,0 +1,204 @@
+import type { Database } from "bun:sqlite";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { getPlanSteps, getSession, getWorkspace, recall } from "../../../domain";
+import { type ComposedPrompt, composePrompt, estimateTokens } from "../../../prompt";
+import type { PlanRow, SessionRow, StepRow } from "../../../rows";
+import type { ConductorConfig } from "../../../shared/config";
+import { parseJson } from "../../../shared/core";
+import { resolveInside } from "../../../shared/fs";
+import { renderSkills, type Skill, selectSkills } from "../../../skills";
+import { type AcceptanceCriterion, acceptanceToCommand } from "../../../verify";
+import { buildCheckpoint, renderCheckpoint } from "../../compaction";
+import { getLatestRunForStep } from "../../runs";
+import { APPROACH_FILE, APPROACH_STEP_KEY } from "./plan-lifecycle";
+
+/** The state prompt composition reads. */
+export interface PromptCompositionHost {
+  readonly db: Database;
+  readonly config: ConductorConfig;
+  readonly skills: Skill[];
+}
+
+/**
+ * The plan is a document in the workspace, not a paragraph repeated in every
+ * prompt. It is regenerated right before each dispatch so it is always the
+ * state the agent is about to act on.
+ */
+export function writePlanDocument(
+  host: PromptCompositionHost,
+  plan: PlanRow,
+  current: StepRow,
+  rootPath: string,
+): string {
+  const relative = `.conductor/plans/${plan.id}.md`;
+  const absolute = resolveInside(rootPath, relative);
+  const steps = getPlanSteps(host.db, plan.id);
+  const box = (status: string) => (status === "done" ? "[x]" : status === "cancelled" ? "[-]" : "[ ]");
+  const lines = [
+    `# Plan: ${plan.title}`,
+    "",
+    `Goal: ${plan.goal}`,
+    `Status: ${plan.status} (version ${plan.version})`,
+    `Current step: ${current.key}`,
+    "",
+    "## Steps (authoritative)",
+    ...steps.map(
+      (s) => `- ${box(s.status)} ${s.key}: ${s.title} [${s.status}, attempts ${s.attempt_count}/${s.max_attempts}]`,
+    ),
+    "",
+    ...(steps.some((s) => s.key === APPROACH_STEP_KEY) ? [`Approach file: ${APPROACH_FILE}`, ""] : []),
+    "## Rules",
+    "- Work only inside the workspace root.",
+    "- Do not push to the default branch. Use the conductor/ branch prefix.",
+    "- Never force push and never delete branches.",
+    "- Do not print or commit secrets, including the .conductor directory.",
+    "",
+    "## Step details",
+    ...steps.flatMap((s) => [
+      `### ${s.key}: ${s.title}`,
+      s.description,
+      `Acceptance: ${s.acceptance_json}`,
+      s.depends_on_json !== "[]" ? `Depends on: ${s.depends_on_json}` : "",
+      "",
+    ]),
+    "Continue from the current step. Do not restart completed steps.",
+  ].filter((line) => line !== "");
+  mkdirSync(join(absolute, ".."), { recursive: true });
+  writeFileSync(absolute, `${lines.join("\n")}\n`);
+  return relative;
+}
+
+/**
+ * An explicit profile wins. `auto` reads the plan: a step that runs a command
+ * or describes a code change gets the deliberate discipline.
+ */
+export function resolvePromptProfile(host: PromptCompositionHost, planId: string): "concise" | "deliberate" {
+  const configured = host.config.prompt.profile;
+  if (configured === "concise" || configured === "deliberate") return configured;
+  const codey = getPlanSteps(host.db, planId).some((step) => {
+    const acceptance = parseJson<AcceptanceCriterion[]>(step.acceptance_json, []);
+    if (acceptance.some((criterion) => criterion.kind === "command")) return true;
+    return /\b(fix|implement|build|refactor|migrate|debug)\b/i.test(`${step.title} ${step.description}`);
+  });
+  return codey ? "deliberate" : "concise";
+}
+
+/**
+ * AGENTS.md re-injected after a handoff, bounded and read only inside the
+ * workspace root. A symlink that escapes the root is never followed.
+ */
+function projectRules(host: PromptCompositionHost, session: SessionRow): string | undefined {
+  const workspace = getWorkspace(host.db, session.workspace_id);
+  if (!workspace) return undefined;
+  let text: string;
+  try {
+    const path = resolveInside(workspace.root_path, "AGENTS.md");
+    if (!existsSync(path)) return undefined;
+    text = readFileSync(path, "utf8");
+  } catch {
+    return undefined;
+  }
+  const cap = host.config.compaction.contextReinjectTokens;
+  const lines: string[] = [];
+  for (const line of text.split("\n")) {
+    if (estimateTokens([...lines, line].join("\n")) > cap) {
+      lines.push("[...truncated]");
+      break;
+    }
+    lines.push(line);
+  }
+  return lines.join("\n");
+}
+
+function memoryFor(host: PromptCompositionHost, step: StepRow, plan: PlanRow): string | undefined {
+  const session = getSession(host.db, plan.session_id);
+  if (!session) return undefined;
+  const hits = recall(host.db, `${plan.goal} ${step.title} ${step.description}`, {
+    workspaceId: session.workspace_id,
+    limit: 10,
+  });
+  const lines: string[] = [];
+  for (const hit of hits) {
+    const candidate = [...lines, `- ${hit.text}`].join("\n");
+    if (estimateTokens(candidate) > host.config.memory.maxTokens) break;
+    lines.push(`- ${hit.text}`);
+  }
+  return lines.length ? lines.join("\n") : undefined;
+}
+
+export function composeForStep(
+  host: PromptCompositionHost,
+  step: StepRow,
+  plan: PlanRow,
+  options: { planDocumentPath?: string; contextPressure?: boolean } = {},
+): ComposedPrompt {
+  const rulesSession = options.contextPressure ? getSession(host.db, plan.session_id) : null;
+  const acceptance = parseJson<AcceptanceCriterion[]>(step.acceptance_json, []);
+  const verification = acceptanceToCommand(acceptance);
+  const previousRun = getLatestRunForStep(host.db, step.id);
+  const previousAttempt = previousRun
+    ? (host.db.query("SELECT * FROM attempts WHERE run_id = ? ORDER BY number DESC LIMIT 1").get(previousRun.id) as {
+        failure_json: string | null;
+      } | null)
+    : null;
+  // A verification failure writes failure_json. A failed or stalled turn only
+  // writes the run summary, so fall back to it: the repair prompt must carry
+  // what actually went wrong either way.
+  const failure = previousAttempt?.failure_json
+    ? parseJson<{ summary?: string; output?: string }>(previousAttempt.failure_json, {})
+    : previousRun?.summary && ["failed", "uncertain", "cancelled"].includes(previousRun.status)
+      ? { summary: previousRun.summary, output: "" }
+      : undefined;
+  const artifactPaths = previousRun
+    ? (host.db.query("SELECT path FROM artifacts WHERE run_id = ?").all(previousRun.id) as { path: string }[]).map(
+        (a) => a.path,
+      )
+    : [];
+  const hasApproach = getPlanSteps(host.db, plan.id).some((s) => s.key === APPROACH_STEP_KEY);
+  // Every prompt is a delta: the step, its acceptance, the last failure and
+  // the verification command. The plan lives in the plan document, not here.
+  return composePrompt(
+    {
+      goal: plan.goal,
+      step: { key: step.key, title: step.title, description: step.description },
+      acceptance,
+      constraints: [],
+      context: {
+        planDocumentPath: options.planDocumentPath,
+        artifactPaths,
+        approachFile: hasApproach ? APPROACH_FILE : undefined,
+        contextPressure: options.contextPressure,
+        memory: memoryFor(host, step, plan),
+        projectRules: rulesSession ? projectRules(host, rulesSession) : undefined,
+        checkpoint: rulesSession
+          ? renderCheckpoint(buildCheckpoint(host.db, plan.id), host.config.compaction.checkpointTokens)
+          : undefined,
+        skills: renderSkills(
+          selectSkills(host.skills, {
+            text: `${plan.goal}\n${step.title}\n${step.description}`,
+            limit: host.config.skills.limit,
+            maxTokens: host.config.skills.maxTokens,
+          }),
+        ),
+      },
+      previousAttempt: failure
+        ? { summary: failure.summary ?? "previous attempt failed", exitCode: null, outputTail: failure.output ?? "" }
+        : step.verifier_feedback
+          ? {
+              summary: `Independent review rejected the work: ${step.verifier_feedback}`,
+              exitCode: null,
+              outputTail: "",
+            }
+          : undefined,
+      notDo: ["Do not modify unrelated files.", "Do not commit the .conductor directory."],
+      verification,
+    },
+    {
+      tokenBudget: host.config.prompt.tokenBudget,
+      secrets: [host.config.runtime.token].filter((s): s is string => !!s),
+      delta: true,
+      deliberate: resolvePromptProfile(host, plan.id) === "deliberate",
+    },
+  );
+}

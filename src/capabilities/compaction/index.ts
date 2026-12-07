@@ -1,3 +1,4 @@
+export { type CanaryHost, checkCanaryOutcome } from "./application/canary";
 export {
   buildCanary,
   buildCheckpoint,

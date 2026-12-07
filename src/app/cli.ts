@@ -420,7 +420,15 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
         const file = parsed.flags.file;
         if (!file) throw new ConductorError("invalid_input", "pass --file <proposal>");
         const proposal = parsePlanProposal(readFileSync(String(file), "utf8"));
-        print(createDraftPlan(conductor, findSessionId(conductor, String(parsed.flags.session)), proposal), ctx.out);
+        print(
+          createDraftPlan(
+            conductor.db,
+            (input) => conductor.createPlan(input),
+            findSessionId(conductor, String(parsed.flags.session)),
+            proposal,
+          ),
+          ctx.out,
+        );
         return 0;
       }
       if (sub === "show") {

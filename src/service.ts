@@ -1,25 +1,12 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { lintAcceptance } from "./acceptance";
-import {
-  consumeApprovalToken as consumeApprovalTokenRow,
-  createApproval,
-  decideApproval,
-  expireApprovals,
-  getApproval,
-  listApprovals,
-} from "./capabilities/approvals";
-import {
-  buildCheckpoint,
-  checkCanary,
-  checkContextPressure,
-  compactSession,
-  type PressureSignals,
-  pressureSignals,
-  renderCheckpoint,
-} from "./capabilities/compaction";
+import * as approvalFlow from "./capabilities/approvals";
+import { expireApprovals, listApprovals } from "./capabilities/approvals";
+import * as campaignLifecycle from "./capabilities/campaigns";
+import * as compactionLifecycle from "./capabilities/compaction";
+import { checkContextPressure, compactSession, type PressureSignals, pressureSignals } from "./capabilities/compaction";
 import { type EventRow, getEvent, ingestEvent, markEventProcessed } from "./capabilities/events";
-import { acquireLease, getActiveLease, heartbeatLease, releaseLease } from "./capabilities/leases";
+import * as leaseLifecycle from "./capabilities/leases";
 import {
   applyModelRouting,
   type ModelCatalogSource,
@@ -31,13 +18,13 @@ import {
   modelCatalogWithLive,
   recordModelFailure,
   recordModelSuccess,
-  resolveModel,
-  SqliteModelHealth,
   setModels,
   setRoleModels,
   switchSessionModel,
   validateModel,
 } from "./capabilities/models";
+import * as planLifecycle from "./capabilities/plans";
+import * as promptComposition from "./capabilities/plans";
 import {
   advanceDelegations,
   reconcileOrphanedSteps,
@@ -45,6 +32,7 @@ import {
   verifyPendingSteps,
   verifyStep,
 } from "./capabilities/plans";
+import * as runLifecycle from "./capabilities/runs";
 import {
   beginStepAttempt,
   countRunningRunsForWorkspace,
@@ -54,7 +42,6 @@ import {
   finishRunSucceeded,
   finishRunUncertain,
   getActiveRunForSession,
-  getLatestRunForStep,
   getRun,
   listRuns,
   markRunRunning,
@@ -69,46 +56,34 @@ import {
   startStep,
 } from "./capabilities/runs";
 import type { RunPort } from "./capabilities/runs/application/port";
+import { resolveRun } from "./capabilities/runs/application/resolve-run";
+import * as sessionAttachment from "./capabilities/sessions";
 import { rematerializeLostSessions } from "./capabilities/sessions";
-import { type Classification, classify } from "./classifier";
+import type { Classification } from "./classifier";
 import {
   type ApprovalRow,
-  activatePlan,
   audit,
   type CampaignRow,
   type CampaignStatus,
   cancelPlan,
   claimOutbox,
   completeOutbox,
-  createCampaign,
-  createPlanningRequest,
-  createPlan as createPlanRow,
-  enqueueOutbox,
-  ensureBudget,
-  getCampaign,
+  type ensureBudget,
   getIntegrationCursor,
   getPlan,
   getPlanningRequest,
   getPlanSteps,
   getSession,
   getTask,
-  getWorkspace,
-  indexFor,
-  listCampaigns,
+  type getWorkspace,
   listPlans,
   listTasks,
   type MemoryRow,
-  markSessionAttached,
-  markSessionDetached,
-  type PlanningRequestRow,
   type PlanRow,
   pausePlan,
   type RunRow,
   recall,
-  recordClassification,
-  refreshReadySteps,
   remember,
-  resumePlan,
   retryOutbox,
   type SearchHit,
   type SessionMode,
@@ -117,46 +92,27 @@ import {
   type StepRow,
   searchIndex,
   setIntegrationCursor,
-  setSessionMode,
   setTaskStatus,
-  submitPlan as submitPlanRow,
   type TaskRow,
-  unblockStep as unblockStepRow,
-  updateCampaign,
-  updatePlanningRequest,
-  upsertSession,
   upsertTask,
-  validatePlanSteps,
 } from "./domain";
 import { ConnectionHealth } from "./health";
 import type { Integration, NormalizedEvent } from "./integrations";
 import type { Metrics } from "./metrics";
 import type { Notifier } from "./notify";
 import { OAuthClient } from "./oauth";
-import { createDraftPlan, extractFencedJson, parsePlanProposal, validateProposal } from "./planner";
 import { requestFromPayload, resolvePermission } from "./policy";
 import { SessionPool } from "./pool";
-import { type ComposedPrompt, composePrompt, estimateTokens } from "./prompt";
+import type { ComposedPrompt } from "./prompt";
 import type { ModelTarget, RuntimeAdapter, RuntimeEvent } from "./runtime";
 import { type ConductorConfig, DEFAULT_CONFIG } from "./shared/config";
-import {
-  type Clock,
-  ConductorError,
-  hashString,
-  isNetworkError,
-  parseJson,
-  systemClock,
-  toJson,
-  ulid,
-} from "./shared/core";
+import { type Clock, ConductorError, isNetworkError, parseJson, systemClock } from "./shared/core";
 import type { Database } from "./shared/db";
 import { tx } from "./shared/db";
-import { resolveInside } from "./shared/fs";
 import { jsonLogger, type Logger, silentLogger } from "./shared/logging";
-import { loadSkills, renderSkills, type Skill, selectSkills } from "./skills";
+import { loadSkills, type Skill } from "./skills";
 import { type SoundPlayer, silentSound } from "./sound";
 import type { Tracer } from "./tracing";
-import { type AcceptanceCriterion, acceptanceToCommand, type JudgeContext } from "./verify";
 
 export type { Logger };
 export { jsonLogger, silentLogger };
@@ -165,30 +121,9 @@ export const VERDICT_DIR = ".conductor/verdicts";
 export const APPROACH_STEP_KEY = "__approach";
 export const APPROACH_FILE = ".conductor/approach.md";
 
-export interface ConductorOptions {
-  db: Database;
-  clock?: Clock;
-  config?: ConductorConfig;
-  runtime?: RuntimeAdapter;
-  /** Additional adapters a step can name, keyed by runtime id. */
-  runtimes?: Record<string, RuntimeAdapter>;
-  integrations?: Integration[];
-  ownerId?: string;
-  workspaceRoot?: string;
-  judge?: (rubric: string, context: JudgeContext) => Promise<{ passed: boolean; reason: string }>;
-  logger?: Logger;
-  notifiers?: Notifier[];
-  metrics?: Metrics;
-  sound?: SoundPlayer;
-  tracer?: Tracer;
-  /** Test seams for the automatic reauthorization. */
-  reauthOAuth?: (capture: (url: string) => void) => OAuthClient;
-  reauthMintCode?: () => { code: string; expiresAt: string };
-  /** The conductor.json this process owns, so model changes can be persisted. */
-  configPath?: string;
-  /** The live model catalog, used to validate changes before they are written. */
-  modelCatalog?: ModelCatalogSource;
-}
+import type { ConductorOptions } from "./service-options";
+
+export type { ConductorOptions };
 
 export interface TickResult {
   events: number;
@@ -197,11 +132,6 @@ export interface TickResult {
   reconciled: number;
   verified: number;
   dispatched: number;
-}
-
-export interface AttachmentResult {
-  classification: Classification;
-  approval?: ApprovalRow;
 }
 
 export function normalizeRuntimeType(type: string): string {
@@ -220,18 +150,8 @@ export function normalizeRuntimeType(type: string): string {
 }
 
 export { kindRole, nextEffort } from "./capabilities/models";
-
-export function parseCompletion(text: string): { reason: string } | null {
-  const fenced = extractFencedJson(text ?? "");
-  if (!fenced) return null;
-  try {
-    const parsed = JSON.parse(fenced);
-    if (parsed && parsed.complete === true) return { reason: String(parsed.reason ?? "goal complete") };
-  } catch {
-    return null;
-  }
-  return null;
-}
+export type { AttachmentResult } from "./capabilities/sessions";
+export { parseCompletion } from "./planner";
 
 function extractSessionId(payload: Record<string, unknown>): string | null {
   // Prefer the runtime's own id: stored events also carry the conductor session
@@ -260,12 +180,12 @@ export class Conductor {
   readonly workspaceRoot: string;
   readonly judge?: ConductorOptions["judge"];
   readonly logger: Logger;
-  private notifiers: Notifier[];
-  private skills: Skill[];
+  readonly notifiers: Notifier[];
+  readonly skills: Skill[];
   readonly pool: SessionPool;
   readonly health: ConnectionHealth;
   readonly metrics?: Metrics;
-  private sound: SoundPlayer;
+  readonly sound: SoundPlayer;
   readonly tracer?: Tracer;
   private reauthOAuth?: (capture: (url: string) => void) => OAuthClient;
   private reauthMintCode?: () => { code: string; expiresAt: string };
@@ -323,19 +243,19 @@ export class Conductor {
         const requestId = typeof payload.idempotencyKey === "string" ? payload.idempotencyKey : null;
         const planning = requestId ? getPlanningRequest(this.db, requestId) : null;
         if (planning) {
-          if (planning.status === "pending") this.settlePlanningRequest(planning, payload, now);
+          if (planning.status === "pending") planLifecycle.settlePlanningRequest(this, planning, payload, now);
           return;
         }
-        const run = this.resolveRun(payload);
+        const run = resolveRun(this.runs, payload);
         if (!run) return;
         finishRunSucceeded(this.db, run.id, payload, now);
         settleRunUsage(this, run.id, now);
-        this.checkCanaryOutcome(run, payload, now);
+        compactionLifecycle.checkCanaryOutcome(this, run, payload, now);
         this.metrics?.increment("runs_succeeded");
       },
       run_failed: (event, now) => {
         const payload = parseJson<Record<string, unknown>>(event.payload_json, {});
-        const run = this.resolveRun(payload);
+        const run = resolveRun(this.runs, payload);
         if (!run) return;
         const retryable = payload.retryable !== false;
         finishRunFailed(this.db, run.id, retryable, payload, now);
@@ -409,522 +329,90 @@ export class Conductor {
     };
   }
 
-  /**
-   * Asks the agent in an attached session to turn a goal into a plan. The reply
-   * comes back as a normal turn event and is settled by the event handler, so a
-   * restart never loses the request.
-   */
-  async proposePlan(input: {
-    sessionId: string;
-    goal: string;
-    taskId?: string | null;
-    campaignId?: string | null;
-    author?: string;
-  }): Promise<{ requestId: string; promptHash: string }> {
-    const session = getSession(this.db, input.sessionId);
-    if (!session) throw new ConductorError("not_found", `session ${input.sessionId}`);
-    if (!session.attached_at || session.detached_at) {
-      throw new ConductorError("policy_denied", "session is not attached; accept the plan approval first");
-    }
-    const now = this.now;
-    const requestId = ulid();
-    createPlanningRequest(this.db, {
-      id: requestId,
-      sessionId: session.id,
-      taskId: input.taskId,
-      campaignId: input.campaignId,
-      goal: input.goal,
-      now,
-    });
-    const composed = composePrompt(
-      {
-        goal: input.goal,
-        step: {
-          key: "__planning",
-          title: "Draft a plan",
-          description:
-            "Turn the goal into a small DAG of steps. Every step needs acceptance criteria (prefer a command that really runs) and the steps must be acyclic. Do not start the work yet.",
-        },
-        acceptance: [],
-        constraints: [
-          "Reply with exactly one fenced json block and nothing else that matters.",
-          'Shape: {"title": string, "goal": string, "steps": [{"key": string, "title": string, "description": string, "acceptance": [{"kind": "command", "command": string}], "dependsOn": string[]}]}',
-        ],
-        context: {},
-        notDo: ["Do not edit files in this turn."],
-        verification: {
-          command: "(no command: your reply is the plan)",
-          expected: "one fenced json block matching the shape",
-        },
-      },
-      {
-        tokenBudget: this.config.prompt.tokenBudget,
-        secrets: [this.config.runtime.token].filter((s): s is string => !!s),
-        // The planning goal must be visible: a delta prompt omits the Goal section.
-        delta: false,
-      },
-    );
-    try {
-      await this.runtime.sendPrompt(session.runtime_session_id, composed.text, {
-        idempotencyKey: requestId,
-        metadata: { planningRequestId: requestId, title: "Plan: draft" },
-      });
-    } catch (error) {
-      // A request whose prompt never went out must not block the campaign.
-      updatePlanningRequest(
-        this.db,
-        requestId,
-        { status: "failed", error: error instanceof Error ? error.message : String(error) },
-        now,
-      );
-      throw error;
-    }
-    return { requestId, promptHash: hashString(composed.text) };
+  async proposePlan(input: Parameters<typeof planLifecycle.proposePlan>[1]): Promise<{
+    requestId: string;
+    promptHash: string;
+  }> {
+    return planLifecycle.proposePlan(this, input);
   }
 
-  /**
-   * Turns new tasks into planning requests. The plan is drafted by the agent in
-   * the first attached session; the unique index on task_id makes a second
-   * request for the same task impossible.
-   */
   async planNewTasks(limit = 10): Promise<number> {
-    if (!this.config.policy.autoPlanFromTasks) return 0;
-    const session = this.db
-      .query("SELECT * FROM sessions WHERE attached_at IS NOT NULL AND detached_at IS NULL ORDER BY created_at LIMIT 1")
-      .get() as SessionRow | null;
-    if (!session) return 0;
-    const tasks = this.db
-      .query(
-        `SELECT t.* FROM tasks t
-         WHERE t.status = 'new'
-           AND NOT EXISTS (SELECT 1 FROM planning_requests p WHERE p.task_id = t.id)
-         ORDER BY t.priority DESC, t.created_at LIMIT ?`,
-      )
-      .all(limit) as TaskRow[];
-    let started = 0;
-    for (const task of tasks) {
-      try {
-        await this.proposePlan({
-          sessionId: session.id,
-          taskId: task.id,
-          goal: [task.title, task.body ?? "", task.url ? `Source: ${task.url}` : ""].filter(Boolean).join("\n\n"),
-        });
-        started++;
-      } catch (error) {
-        this.logger.warn("could not plan task", { taskId: task.id, error: String(error) });
-      }
-    }
-    return started;
+    return planLifecycle.planNewTasks(this, limit);
   }
 
   /** Applies the agent's planning reply: a validated draft, or a recorded failure. */
-  private settlePlanningRequest(request: PlanningRequestRow, payload: Record<string, unknown>, now: number): void {
-    const summary = typeof payload.summary === "string" ? payload.summary : "";
-    const campaign = request.campaign_id ? getCampaign(this.db, request.campaign_id) : null;
 
-    // A campaign ends when the agent says the goal is complete.
-    if (campaign && parseCompletion(summary)) {
-      const completion = parseCompletion(summary)!;
-      updatePlanningRequest(this.db, request.id, { status: "cancelled", error: completion.reason }, now);
-      updateCampaign(this.db, campaign.id, { status: "done", stopReason: completion.reason }, now);
-      audit(this.db, now, "system", "campaign.completed", "campaign", campaign.id, undefined, completion);
-      return;
-    }
-
-    try {
-      const proposal = parsePlanProposal(summary);
-      validateProposal(proposal);
-      const plan = createDraftPlan(this, request.session_id, proposal);
-      updatePlanningRequest(this.db, request.id, { status: "draft_created", planId: plan.id }, now);
-      if (campaign) {
-        this.db.query("UPDATE plans SET campaign_id = ?, updated_at = ? WHERE id = ?").run(campaign.id, now, plan.id);
-        updateCampaign(this.db, campaign.id, { planCount: campaign.plan_count + 1, lastPlanId: plan.id }, now);
-        if (this.config.policy.autoAcceptPlans) {
-          const submitted = this.submitPlan(plan.id);
-          if (submitted.approval) {
-            this.decide(submitted.approval.id, "approved", "campaign").catch(() => {});
-          }
-        }
-      }
-      if (request.task_id) {
-        setTaskStatus(this.db, request.task_id, "planned", now, plan.id);
-        enqueueOutbox(this.db, {
-          topic: "task.planned",
-          payload: { taskId: request.task_id, planId: plan.id, requestId: request.id },
-          dedupeKey: `task.planned:${request.task_id}`,
-          now,
-        });
-      }
-      audit(this.db, now, "system", "planning.draft_created", "planning_request", request.id, undefined, {
-        planId: plan.id,
-        campaignId: campaign?.id,
-      });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      // Keep enough of the reply to tell "empty summary" from "unparseable plan".
-      const hint = summary
-        ? ` (reply ${summary.length} chars, starts: ${summary.slice(0, 160).replace(/\s+/g, " ")})`
-        : " (empty reply)";
-      updatePlanningRequest(this.db, request.id, { status: "failed", error: `${message}${hint}` }, now);
-      audit(this.db, now, "system", "planning.failed", "planning_request", request.id, undefined, {
-        error: message,
-        replyChars: summary.length,
-      });
-    }
+  startCampaign(input: Parameters<typeof campaignLifecycle.startCampaign>[1]): CampaignRow {
+    return campaignLifecycle.startCampaign(this, input);
   }
 
-  startCampaign(input: {
-    workspaceId: string;
-    sessionId: string;
-    goal: string;
-    maxPlans?: number;
-    durationMs?: number;
-  }): CampaignRow {
-    const now = this.now;
-    const campaign = createCampaign(this.db, {
-      workspaceId: input.workspaceId,
-      sessionId: input.sessionId,
-      goal: input.goal,
-      maxPlans: input.maxPlans ?? 12,
-      deadlineAt: input.durationMs ? now + input.durationMs : null,
-      now,
-    });
-    audit(this.db, now, "system", "campaign.started", "campaign", campaign.id, undefined, {
-      goal: input.goal,
-      maxPlans: campaign.max_plans,
-      deadlineAt: campaign.deadline_at,
-    });
-    return campaign;
-  }
-
-  /**
-   * The loop that outlives one plan: when a campaign's last plan is finished it
-   * plans the next batch from what is done, until the goal is met, the deadline
-   * passes, or the plan budget is spent.
-   */
   async advanceCampaigns(): Promise<number> {
-    const now = this.now;
-    let advanced = 0;
-    for (const campaign of listCampaigns(this.db, "active")) {
-      if (campaign.deadline_at !== null && now >= campaign.deadline_at) {
-        updateCampaign(this.db, campaign.id, { status: "exhausted", stopReason: "deadline reached" }, now);
-        continue;
-      }
-      if (campaign.plan_count >= campaign.max_plans) {
-        updateCampaign(this.db, campaign.id, { status: "exhausted", stopReason: "plan budget spent" }, now);
-        continue;
-      }
-      const pending = this.db
-        .query("SELECT id FROM planning_requests WHERE campaign_id = ? AND status = 'pending' LIMIT 1")
-        .get(campaign.id);
-      if (pending) continue;
-      // A planner that keeps failing must not spin forever.
-      const failed = this.db
-        .query("SELECT COUNT(*) AS n FROM planning_requests WHERE campaign_id = ? AND status = 'failed'")
-        .get(campaign.id) as { n: number };
-      if (failed.n >= 3) {
-        updateCampaign(this.db, campaign.id, { status: "exhausted", stopReason: "planning failed 3 times" }, now);
-        continue;
-      }
-      // Do not plan into a busy chat: the prompt would be refused and the batch
-      // would be wasted.
-      const planningSession = getSession(this.db, campaign.session_id);
-      if (planningSession) {
-        try {
-          if ((await this.runtime.getSession(planningSession.runtime_session_id)).status === "busy") continue;
-        } catch {
-          // Unreadable runtime: try anyway, proposePlan records a failure.
-        }
-      }
-      const lastPlan = campaign.last_plan_id ? getPlan(this.db, campaign.last_plan_id) : null;
-      if (lastPlan && !["done", "blocked", "cancelled"].includes(lastPlan.status)) {
-        if (lastPlan.status === "draft" && this.config.policy.autoAcceptPlans) {
-          const submitted = this.submitPlan(lastPlan.id);
-          if (submitted.approval) await this.decide(submitted.approval.id, "approved", "campaign");
-        }
-        continue;
-      }
-      await this.proposePlan({
-        sessionId: campaign.session_id,
-        campaignId: campaign.id,
-        goal: this.campaignGoalPrompt(campaign),
-      });
-      advanced++;
-    }
-    return advanced;
+    return campaignLifecycle.advanceCampaigns(this);
   }
 
   /** Gives the planner the goal, what is finished, and how to stop. */
-  private campaignGoalPrompt(campaign: CampaignRow): string {
-    const plans = this.db
-      .query("SELECT * FROM plans WHERE campaign_id = ? ORDER BY created_at")
-      .all(campaign.id) as PlanRow[];
-    const completed: string[] = [];
-    const blocked: string[] = [];
-    for (const plan of plans) {
-      for (const step of getPlanSteps(this.db, plan.id)) {
-        if (step.status === "done") completed.push(`${step.title} (${plan.title})`);
-        if (step.status === "blocked") blocked.push(`${step.key}: ${step.title} (${plan.title})`);
-      }
-    }
-    const lastFailure = this.db
-      .query(
-        "SELECT error FROM planning_requests WHERE campaign_id = ? AND status = 'failed' ORDER BY created_at DESC LIMIT 1",
-      )
-      .get(campaign.id) as { error: string | null } | null;
-    return [
-      `Campaign goal: ${campaign.goal}`,
-      "",
-      completed.length
-        ? `Already completed:\n${completed.map((c) => `- ${c}`).join("\n")}`
-        : "Nothing is completed yet.",
-      "",
-      ...(blocked.length
-        ? [
-            `Blocked and unresolved:\n${blocked.map((b) => `- ${b}`).join("\n")}`,
-            "Each blocked step is still broken. Include a repair step for it, or say explicitly why it is dropped.",
-            "",
-          ]
-        : []),
-      ...(lastFailure?.error
-        ? [
-            `The previous proposal was rejected: ${lastFailure.error}`,
-            "Fix exactly that and reply again with one fenced json block.",
-            "",
-          ]
-        : []),
-      `This is batch ${campaign.plan_count + 1} of at most ${campaign.max_plans}. Propose the next batch of at most 4 steps that makes real progress.`,
-      'If the goal is fully met, reply instead with a fenced json block: {"complete": true, "reason": "<why>"}.',
-    ].join("\n");
-  }
 
   stopCampaign(campaignId: string, reason = "stopped by user"): CampaignRow {
-    return updateCampaign(this.db, campaignId, { status: "cancelled", stopReason: reason }, this.now);
+    return campaignLifecycle.stopCampaign(this, campaignId, reason);
   }
 
   listCampaigns(status?: CampaignStatus): CampaignRow[] {
-    return listCampaigns(this.db, status);
+    return campaignLifecycle.listCampaignLifecycle(this, status);
   }
 
-  /**
-   * Approval creation is durable first, notification second: the row and an
-   * outbox entry commit together, and the worker delivers to every channel.
-   */
-  requestApproval(input: Parameters<typeof createApproval>[1]): ApprovalRow {
-    const approval = createApproval(this.db, input);
-    const pending = (
-      this.db.query("SELECT COUNT(*) AS n FROM approvals WHERE status = 'pending'").get() as { n: number }
-    ).n;
-    this.metrics?.gauge("approvals_pending", pending);
-    enqueueOutbox(this.db, {
-      topic: "approval.created",
-      payload: { approvalId: approval.id },
-      dedupeKey: `approval:${approval.id}`,
-      now: input.now,
-    });
-    return approval;
+  requestApproval(input: Parameters<typeof approvalFlow.requestApproval>[1]): ApprovalRow {
+    return approvalFlow.requestApproval(this, input);
   }
 
   async notifyApproval(approvalId: string): Promise<void> {
-    const approval = getApproval(this.db, approvalId);
-    if (!approval || this.notifiers.length === 0) return;
-    const payload = parseJson<Record<string, unknown>>(approval.payload_json, {});
-    const message = {
-      title: approval.kind,
-      body: JSON.stringify(payload).slice(0, 1000),
-      approvalId: approval.id,
-      url: typeof payload.url === "string" ? payload.url : undefined,
-    };
-    const causes: string[] = [];
-    const results = await Promise.allSettled(
-      this.notifiers.map(async (notifier) => {
-        try {
-          await notifier.send(message);
-        } catch (error) {
-          causes.push(`${notifier.id}: ${error instanceof Error ? error.message : String(error)}`);
-          this.logger.warn("approval notification failed", { notifier: notifier.id, approvalId, error: String(error) });
-          throw error;
-        }
-      }),
-    );
-    if (results.every((result) => result.status === "rejected")) {
-      // Keep the causes: the outbox needs to tell an outage from a bad payload.
-      throw new ConductorError("internal", `every approval channel failed: ${causes.join("; ")}`, { approvalId }, true);
-    }
-  }
-
-  private resolveRun(payload: Record<string, unknown>): RunRow | null {
-    const key = payload.idempotencyKey;
-    if (typeof key === "string") {
-      const run = getRun(this.db, key);
-      if (run) return run;
-    }
-    const sessionId = payload.sessionId;
-    if (typeof sessionId !== "string") return null;
-    return getActiveRunForSession(this.db, sessionId);
+    return approvalFlow.notifyApproval(this, approvalId);
   }
 
   // ------------------------------------------------------------- workspaces
 
   registerWorkspace(input: { name: string; rootPath: string; policy?: unknown }): ReturnType<typeof getWorkspace> {
-    const existing = this.db.query("SELECT * FROM workspaces WHERE root_path = ?").get(input.rootPath) as {
-      id: string;
-    } | null;
-    if (existing) return getWorkspace(this.db, existing.id);
-    const now = this.now;
-    const id = ulid();
-    this.db
-      .query(
-        "INSERT INTO workspaces (id, name, root_path, policy_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
-      )
-      .run(id, input.name, input.rootPath, toJson(input.policy ?? {}), now, now);
-    return getWorkspace(this.db, id);
+    return sessionAttachment.registerWorkspace(this, input);
   }
 
-  ensureSession(input: {
-    workspaceId: string;
-    runtime?: string;
-    runtimeSessionId: string;
-    mode?: SessionMode;
-  }): SessionRow {
-    return upsertSession(this.db, {
-      workspaceId: input.workspaceId,
-      runtime: input.runtime ?? this.runtime.id,
-      runtimeSessionId: input.runtimeSessionId,
-      mode: input.mode,
-      now: this.now,
-    });
+  ensureSession(input: Parameters<typeof sessionAttachment.ensureSession>[1]): SessionRow {
+    return sessionAttachment.ensureSession(this, input);
   }
 
   setMode(sessionId: string, mode: SessionMode): SessionRow {
-    return setSessionMode(this.db, sessionId, mode, this.now);
+    return sessionAttachment.setMode(this, sessionId, mode);
   }
 
   // ------------------------------------------------------- classification
 
   classifyRequest(request: string, options: { mode?: SessionMode; autoAccept?: boolean } = {}): Classification {
-    return classify(request, {
-      mode: options.mode ?? "auto",
-      thresholds: {
-        ask: this.config.classifier.askThreshold,
-        propose: this.config.classifier.proposeThreshold,
-      },
-      autoAccept: options.autoAccept ?? this.config.policy.autoAcceptPlans,
-    });
+    return sessionAttachment.classifyRequest(this, request, options);
   }
 
-  requestAttachment(sessionId: string, request: string): AttachmentResult {
-    const session = getSession(this.db, sessionId);
-    if (!session) throw new ConductorError("not_found", `session ${sessionId}`);
-    const now = this.now;
-    const classification = this.classifyRequest(request, { mode: session.mode });
-    recordClassification(this.db, sessionId, {
-      score: classification.score,
-      reasons: classification.reasons,
-      decision: classification.decision,
-      requestHash: classification.requestHash,
-      classifierVersion: classification.classifierVersion,
-      now,
-    });
-    if (classification.decision === "attached") {
-      this.attachSession(sessionId, "policy");
-      return { classification };
-    }
-    if (classification.decision === "ephemeral" || classification.decision === "disabled") {
-      return { classification };
-    }
-    const approval = this.requestApproval({
-      sessionId,
-      kind: "plan_approval",
-      payload: { scope: "attachment", classification, request },
-      channel: this.config.approvals.channels[0] ?? "cli",
-      expiresAt: now + this.config.approvals.planExpiryMinutes * 60_000,
-      now,
-    });
-    return { classification, approval };
+  requestAttachment(sessionId: string, request: string): sessionAttachment.AttachmentResult {
+    return sessionAttachment.requestAttachment(this, sessionId, request);
   }
 
   attachSession(sessionId: string, actor: string): void {
-    const session = getSession(this.db, sessionId);
-    if (!session) throw new ConductorError("not_found", `session ${sessionId}`);
-    const now = this.now;
-    let lease = getActiveLease(this.db, sessionId);
-    // An expired lease belongs to nobody: reclaim it instead of refusing forever.
-    if (lease && lease.expires_at <= now) {
-      releaseLease(this.db, lease.id, now);
-      lease = null;
-    }
-    if (lease && lease.owner_id !== this.ownerId) {
-      throw new ConductorError("lease_held", `session ${sessionId} is leased by ${lease.owner_id}`);
-    }
-    if (!lease || lease.expires_at <= now) {
-      if (lease) releaseLease(this.db, lease.id, now);
-      lease = acquireLease(this.db, {
-        sessionId,
-        ownerId: this.ownerId,
-        ttlMs: this.config.daemon.leaseTtlMs,
-        now,
-      });
-    }
-    if (!lease) throw new ConductorError("lease_held", `could not acquire lease for ${sessionId}`);
-    markSessionAttached(this.db, sessionId, now);
-    audit(this.db, now, actor, "session.attached", "session", sessionId);
+    sessionAttachment.attachSession(this, sessionId, actor);
   }
 
   detachSession(sessionId: string, actor: string): void {
-    const now = this.now;
-    const lease = getActiveLease(this.db, sessionId);
-    if (lease && lease.owner_id === this.ownerId) releaseLease(this.db, lease.id, now);
-    markSessionDetached(this.db, sessionId, now);
-    for (const plan of listPlans(this.db)) {
-      if (plan.session_id === sessionId && (plan.status === "active" || plan.status === "blocked")) {
-        pausePlan(this.db, plan.id, now, "session detached");
-      }
-    }
-    audit(this.db, now, actor, "session.detached", "session", sessionId);
+    sessionAttachment.detachSession(this, sessionId, actor);
   }
 
   promote(sessionId: string, request: string, actor: string): Classification {
-    const session = getSession(this.db, sessionId);
-    if (!session) throw new ConductorError("not_found", `session ${sessionId}`);
-    const classification = this.classifyRequest(request, { mode: "on", autoAccept: true });
-    recordClassification(this.db, sessionId, {
-      score: classification.score,
-      reasons: classification.reasons,
-      decision: "promoted",
-      requestHash: classification.requestHash,
-      classifierVersion: classification.classifierVersion,
-      now: this.now,
-    });
-    this.attachSession(sessionId, actor);
-    return classification;
+    return sessionAttachment.promote(this, sessionId, request, actor);
   }
 
-  issueApprovalToken(input: {
-    kind: string;
-    sessionId?: string | null;
-    planId?: string | null;
-    stepId?: string | null;
-    payload: unknown;
-  }): { approval: ApprovalRow; token: string } {
-    const token = crypto.randomUUID().replace(/-/g, "");
-    const now = this.now;
-    const approval = this.requestApproval({
-      sessionId: input.sessionId ?? null,
-      planId: input.planId ?? null,
-      stepId: input.stepId ?? null,
-      kind: input.kind,
-      payload: input.payload,
-      channel: "mcp",
-      expiresAt: now + this.config.approvals.mergeExpiryMinutes * 60_000,
-      tokenHash: hashString(token),
-      now,
-    });
-    return { approval, token };
+  issueApprovalToken(input: Parameters<typeof approvalFlow.issueApprovalToken>[1]): {
+    approval: ApprovalRow;
+    token: string;
+  } {
+    return approvalFlow.issueApprovalToken(this, input);
   }
 
   consumeApprovalToken(token: string, kinds: string[]): ApprovalRow {
-    return consumeApprovalTokenRow(this.db, token, kinds, this.now);
+    return approvalFlow.consumeToken(this, token, kinds);
   }
 
   requireDestructiveToken(
@@ -932,68 +420,11 @@ export class Conductor {
     kinds: string[],
     request: { planId?: string | null; stepId?: string | null; sessionId?: string | null; payload: unknown },
   ): ApprovalRow {
-    if (token) return this.consumeApprovalToken(token, kinds);
-    const { approval } = this.issueApprovalToken({
-      kind: "destructive_action",
-      planId: request.planId,
-      stepId: request.stepId,
-      sessionId: request.sessionId,
-      payload: request.payload,
-    });
-    throw new ConductorError("approval_required", "approval required for this destructive action", {
-      approvalId: approval.id,
-    });
+    return approvalFlow.requireDestructive(this, token, kinds, request);
   }
 
   updatePlan(planId: string, input: { title?: string; goal?: string; steps: StepInput[] }, actor: string): PlanRow {
-    const now = this.now;
-    return tx(this.db, () => {
-      const plan = getPlan(this.db, planId);
-      if (!plan) throw new ConductorError("not_found", `plan ${planId}`);
-      if (plan.status !== "draft" && plan.status !== "awaiting_approval") {
-        throw new ConductorError("conflict", "only a draft or awaiting plan can be updated");
-      }
-      validatePlanSteps(input.steps);
-      const version = plan.version + 1;
-      this.db
-        .query("UPDATE plans SET version = ?, title = ?, goal = ?, updated_at = ? WHERE id = ?")
-        .run(version, input.title ?? plan.title, input.goal ?? plan.goal, now, planId);
-      for (const step of input.steps) {
-        const stepId = ulid();
-        this.db
-          .query(
-            `INSERT INTO steps (id, plan_id, plan_version, key, title, description, acceptance_json, depends_on_json,
-             status, priority, max_attempts, attempt_count, model, runtime, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, 0, ?, ?, ?, ?)`,
-          )
-          .run(
-            stepId,
-            planId,
-            version,
-            step.key,
-            step.title,
-            step.description,
-            toJson(step.acceptance ?? []),
-            toJson(step.dependsOn ?? []),
-            step.priority ?? 0,
-            step.maxAttempts ?? 3,
-            step.model ?? null,
-            step.runtime ?? null,
-            now,
-            now,
-          );
-        indexFor(this.db, "step", stepId, `${step.title} ${step.description}`, now);
-      }
-      indexFor(this.db, "plan", planId, `${input.title ?? plan.title} ${input.goal ?? plan.goal}`, now);
-      this.db
-        .query(
-          "INSERT INTO plan_versions (id, plan_id, version, diff_json, author, reason, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        )
-        .run(ulid(), planId, version, toJson(input), actor, "plan update", now, now);
-      refreshReadySteps(this.db, planId, now);
-      audit(this.db, now, actor, "plan.updated", "plan", planId, undefined, { version });
-      return getPlan(this.db, planId)!;
-    });
+    return planLifecycle.updatePlan(this, planId, input, actor);
   }
 
   async decide(
@@ -1002,167 +433,37 @@ export class Conductor {
     decidedBy: string,
     reason?: string,
   ): Promise<ApprovalRow & { token?: string }> {
-    const now = this.now;
-    const approval = decideApproval(this.db, { id: approvalId, decision, decidedBy, reason, now });
-    const payload = parseJson<Record<string, unknown>>(approval.payload_json, {});
-    if (payload.scope === "attachment" && approval.session_id) {
-      const classification = payload.classification as Classification | undefined;
-      if (decision === "approved") {
-        this.attachSession(approval.session_id, decidedBy);
-        if (classification) {
-          recordClassification(this.db, approval.session_id, {
-            score: classification.score,
-            reasons: classification.reasons,
-            decision: "attached",
-            requestHash: classification.requestHash,
-            classifierVersion: classification.classifierVersion,
-            now,
-          });
-        }
-      } else if (classification) {
-        recordClassification(this.db, approval.session_id, {
-          score: classification.score,
-          reasons: classification.reasons,
-          decision: "declined",
-          requestHash: classification.requestHash,
-          classifierVersion: classification.classifierVersion,
-          now,
-        });
-      }
-    } else if (payload.scope === "plan" && approval.plan_id) {
-      if (decision === "approved") activatePlan(this.db, approval.plan_id, now);
-      else cancelPlan(this.db, approval.plan_id, now, "plan denied");
-    } else if (approval.kind === "permission_reply" && approval.session_id) {
-      const session = getSession(this.db, approval.session_id);
-      const requestId = payload.requestId;
-      if (session && typeof requestId === "string") {
-        try {
-          await this.runtime.replyPermission(
-            session.runtime_session_id,
-            requestId,
-            decision === "approved" ? "once" : "reject",
-          );
-        } catch (error) {
-          this.logger.warn("permission reply failed", { approvalId, error: String(error) });
-        }
-      }
-    }
-    if (approval.kind === "destructive_action" && decision === "approved") {
-      const token = crypto.randomUUID().replace(/-/g, "");
-      this.db
-        .query("UPDATE approvals SET token_hash = ?, updated_at = ? WHERE id = ?")
-        .run(hashString(token), now, approvalId);
-      return { ...getApproval(this.db, approvalId)!, token };
-    }
-    return getApproval(this.db, approvalId)!;
+    return planLifecycle.decide(this, approvalId, decision, decidedBy, reason);
   }
 
   // ----------------------------------------------------------------- plans
 
-  createPlan(input: {
-    sessionId: string;
-    title: string;
-    goal: string;
-    steps: StepInput[];
-    author?: string;
-    finalCheck?: AcceptanceCriterion[];
-    requireApproach?: boolean;
-  }): PlanRow {
-    const session = getSession(this.db, input.sessionId);
-    if (!session) throw new ConductorError("not_found", `session ${input.sessionId}`);
-    if (!session.attached_at || session.detached_at) {
-      throw new ConductorError("policy_denied", "session is not attached; accept the plan approval first");
-    }
-    if (this.config.policy.requireVisualEvidence) {
-      for (const step of input.steps) {
-        const uiText = `${step.title} ${step.description} ${JSON.stringify(step.acceptance ?? [])}`;
-        // `.vela` is a test workload, not a UI signal Conductor should know.
-        const touchesUi = /(^|[\s/])(ui|desktop|web)\//i.test(uiText) || /\.(tsx|jsx|html|css|scss)\b/i.test(uiText);
-        const hasArtifact = (step.acceptance ?? []).some(
-          (criterion) => (criterion as { kind?: string } | null)?.kind === "artifact",
-        );
-        if (touchesUi && !hasArtifact) {
-          throw new ConductorError(
-            "invalid_input",
-            `step ${step.key} touches a UI surface but has no artifact acceptance (screenshot or recording)`,
-            { stepKey: step.key },
-          );
-        }
-      }
-    }
-    if (this.config.policy.requireStrongAcceptance) {
-      for (const step of input.steps) {
-        const lint = lintAcceptance(step.acceptance as AcceptanceCriterion[] | undefined);
-        if (lint.level === "warn") {
-          throw new ConductorError("invalid_input", `step ${step.key} has weak acceptance criteria`, lint.findings);
-        }
-      }
-    }
-    const requireApproach = input.requireApproach ?? this.config.policy.requireApproach;
-    const steps: StepInput[] = requireApproach
-      ? [
-          {
-            key: APPROACH_STEP_KEY,
-            title: "Write the approach",
-            description:
-              "Before any code, write a short approach: what you will change, in what order, and how you will prove it. Write it to .conductor/approach.md. Do not modify source files in this step.",
-            acceptance: [{ kind: "file", path: APPROACH_FILE, exists: true }],
-          },
-          ...input.steps.map((step) => ({
-            ...step,
-            dependsOn: [...new Set([APPROACH_STEP_KEY, ...(step.dependsOn ?? [])])],
-          })),
-        ]
-      : input.steps;
-    return createPlanRow(this.db, {
-      sessionId: input.sessionId,
-      title: input.title,
-      goal: input.goal,
-      steps,
-      finalCheck: input.finalCheck,
-      author: input.author ?? "system",
-      now: this.now,
-    });
+  createPlan(input: Parameters<typeof planLifecycle.createPlan>[1]): PlanRow {
+    return planLifecycle.createPlan(this, input);
   }
 
   submitPlan(planId: string): { plan: PlanRow; approval: ApprovalRow | null } {
-    const now = this.now;
-    const plan = submitPlanRow(this.db, planId, now);
-    if (this.config.policy.autoAcceptPlans) {
-      return { plan: activatePlan(this.db, planId, now), approval: null };
-    }
-    const approval = this.requestApproval({
-      sessionId: plan.session_id,
-      planId,
-      kind: "plan_approval",
-      payload: { scope: "plan", title: plan.title, steps: getPlanSteps(this.db, planId).length },
-      channel: this.config.approvals.channels[0] ?? "cli",
-      expiresAt: now + this.config.approvals.planExpiryMinutes * 60_000,
-      now,
-    });
-    return { plan, approval };
+    return planLifecycle.submitPlan(this, planId);
   }
 
   approvePlan(planId: string, decidedBy: string, reason?: string): Promise<ApprovalRow> {
-    const approval = listApprovals(this.db, "pending").find((a) => a.plan_id === planId && a.kind === "plan_approval");
-    if (!approval) throw new ConductorError("not_found", "no pending approval for this plan");
-    return this.decide(approval.id, "approved", decidedBy, reason);
+    return planLifecycle.approvePlan(this, planId, decidedBy, reason);
   }
 
   pausePlan(planId: string): PlanRow {
-    return pausePlan(this.db, planId, this.now);
+    return planLifecycle.pausePlan(this, planId);
   }
 
   resumePlan(planId: string): PlanRow {
-    return resumePlan(this.db, planId, this.now);
+    return planLifecycle.resumePlan(this, planId);
   }
 
   cancelPlan(planId: string, reason?: string): PlanRow {
-    return cancelPlan(this.db, planId, this.now, reason);
+    return planLifecycle.cancelPlan(this, planId, reason);
   }
 
   unblockStep(stepId: string): StepRow {
-    return unblockStepRow(this.db, stepId, this.now);
+    return planLifecycle.unblockStep(this, stepId);
   }
 
   // ----------------------------------------------------------------- events
@@ -1210,7 +511,7 @@ export class Conductor {
       );
       if (row.topic === "integration.write_back" && payload.planId && payload.taskId) {
         try {
-          await this.deliverWriteBack(payload.planId, payload.taskId);
+          await planLifecycle.deliverWriteBack(this, payload.planId, payload.taskId);
           completeOutbox(this.db, row.id, now);
           processed++;
         } catch (error) {
@@ -1373,182 +674,18 @@ export class Conductor {
     return verifyPendingSteps(this, limit);
   }
 
-  /**
-   * The plan is a document in the workspace, not a paragraph repeated in every
-   * prompt. It is regenerated right before each dispatch so it is always the
-   * state the agent is about to act on.
-   */
   writePlanDocument(plan: PlanRow, current: StepRow, rootPath: string): string {
-    const relative = `.conductor/plans/${plan.id}.md`;
-    const absolute = resolveInside(rootPath, relative);
-    const steps = getPlanSteps(this.db, plan.id);
-    const box = (status: string) => (status === "done" ? "[x]" : status === "cancelled" ? "[-]" : "[ ]");
-    const lines = [
-      `# Plan: ${plan.title}`,
-      "",
-      `Goal: ${plan.goal}`,
-      `Status: ${plan.status} (version ${plan.version})`,
-      `Current step: ${current.key}`,
-      "",
-      "## Steps (authoritative)",
-      ...steps.map(
-        (s) => `- ${box(s.status)} ${s.key}: ${s.title} [${s.status}, attempts ${s.attempt_count}/${s.max_attempts}]`,
-      ),
-      "",
-      ...(steps.some((s) => s.key === APPROACH_STEP_KEY) ? [`Approach file: ${APPROACH_FILE}`, ""] : []),
-      "## Rules",
-      "- Work only inside the workspace root.",
-      "- Do not push to the default branch. Use the conductor/ branch prefix.",
-      "- Never force push and never delete branches.",
-      "- Do not print or commit secrets, including the .conductor directory.",
-      "",
-      "## Step details",
-      ...steps.flatMap((s) => [
-        `### ${s.key}: ${s.title}`,
-        s.description,
-        `Acceptance: ${s.acceptance_json}`,
-        s.depends_on_json !== "[]" ? `Depends on: ${s.depends_on_json}` : "",
-        "",
-      ]),
-      "Continue from the current step. Do not restart completed steps.",
-    ].filter((line) => line !== "");
-    mkdirSync(join(absolute, ".."), { recursive: true });
-    writeFileSync(absolute, `${lines.join("\n")}\n`);
-    return relative;
-  }
-
-  /**
-   * An explicit profile wins. `auto` reads the plan: a step that runs a command
-   * or describes a code change gets the deliberate discipline.
-   */
-  resolvePromptProfile(planId: string): "concise" | "deliberate" {
-    const configured = this.config.prompt.profile;
-    if (configured === "concise" || configured === "deliberate") return configured;
-    const codey = getPlanSteps(this.db, planId).some((step) => {
-      const acceptance = parseJson<AcceptanceCriterion[]>(step.acceptance_json, []);
-      if (acceptance.some((criterion) => criterion.kind === "command")) return true;
-      return /\b(fix|implement|build|refactor|migrate|debug)\b/i.test(`${step.title} ${step.description}`);
-    });
-    return codey ? "deliberate" : "concise";
-  }
-
-  /**
-   * AGENTS.md re-injected after a handoff, bounded and read only inside the
-   * workspace root. A symlink that escapes the root is never followed.
-   */
-  private projectRules(session: SessionRow): string | undefined {
-    const workspace = getWorkspace(this.db, session.workspace_id);
-    if (!workspace) return undefined;
-    let text: string;
-    try {
-      const path = resolveInside(workspace.root_path, "AGENTS.md");
-      if (!existsSync(path)) return undefined;
-      text = readFileSync(path, "utf8");
-    } catch {
-      return undefined;
-    }
-    const cap = this.config.compaction.contextReinjectTokens;
-    const lines: string[] = [];
-    for (const line of text.split("\n")) {
-      if (estimateTokens([...lines, line].join("\n")) > cap) {
-        lines.push("[...truncated]");
-        break;
-      }
-      lines.push(line);
-    }
-    return lines.join("\n");
+    return promptComposition.writePlanDocument(this, plan, current, rootPath);
   }
 
   /** Recalled memories for a step, rendered and capped by memory.maxTokens. */
-  private memoryFor(step: StepRow, plan: PlanRow): string | undefined {
-    const session = getSession(this.db, plan.session_id);
-    if (!session) return undefined;
-    const hits = recall(this.db, `${plan.goal} ${step.title} ${step.description}`, {
-      workspaceId: session.workspace_id,
-      limit: 10,
-    });
-    const lines: string[] = [];
-    for (const hit of hits) {
-      const candidate = [...lines, `- ${hit.text}`].join("\n");
-      if (estimateTokens(candidate) > this.config.memory.maxTokens) break;
-      lines.push(`- ${hit.text}`);
-    }
-    return lines.length ? lines.join("\n") : undefined;
-  }
 
   composeForStep(
     step: StepRow,
     plan: PlanRow,
     options: { planDocumentPath?: string; contextPressure?: boolean } = {},
   ): ComposedPrompt {
-    const rulesSession = options.contextPressure ? getSession(this.db, plan.session_id) : null;
-    const acceptance = parseJson<AcceptanceCriterion[]>(step.acceptance_json, []);
-    const verification = acceptanceToCommand(acceptance);
-    const previousRun = getLatestRunForStep(this.db, step.id);
-    const previousAttempt = previousRun
-      ? (this.db.query("SELECT * FROM attempts WHERE run_id = ? ORDER BY number DESC LIMIT 1").get(previousRun.id) as {
-          failure_json: string | null;
-        } | null)
-      : null;
-    // A verification failure writes failure_json. A failed or stalled turn only
-    // writes the run summary, so fall back to it: the repair prompt must carry
-    // what actually went wrong either way.
-    const failure = previousAttempt?.failure_json
-      ? parseJson<{ summary?: string; output?: string }>(previousAttempt.failure_json, {})
-      : previousRun?.summary && ["failed", "uncertain", "cancelled"].includes(previousRun.status)
-        ? { summary: previousRun.summary, output: "" }
-        : undefined;
-    const artifactPaths = previousRun
-      ? (this.db.query("SELECT path FROM artifacts WHERE run_id = ?").all(previousRun.id) as { path: string }[]).map(
-          (a) => a.path,
-        )
-      : [];
-    const hasApproach = getPlanSteps(this.db, plan.id).some((s) => s.key === APPROACH_STEP_KEY);
-    // Every prompt is a delta: the step, its acceptance, the last failure and
-    // the verification command. The plan lives in the plan document, not here.
-    return composePrompt(
-      {
-        goal: plan.goal,
-        step: { key: step.key, title: step.title, description: step.description },
-        acceptance,
-        constraints: [],
-        context: {
-          planDocumentPath: options.planDocumentPath,
-          artifactPaths,
-          approachFile: hasApproach ? APPROACH_FILE : undefined,
-          contextPressure: options.contextPressure,
-          memory: this.memoryFor(step, plan),
-          projectRules: rulesSession ? this.projectRules(rulesSession) : undefined,
-          checkpoint: rulesSession
-            ? renderCheckpoint(buildCheckpoint(this.db, plan.id), this.config.compaction.checkpointTokens)
-            : undefined,
-          skills: renderSkills(
-            selectSkills(this.skills, {
-              text: `${plan.goal}\n${step.title}\n${step.description}`,
-              limit: this.config.skills.limit,
-              maxTokens: this.config.skills.maxTokens,
-            }),
-          ),
-        },
-        previousAttempt: failure
-          ? { summary: failure.summary ?? "previous attempt failed", exitCode: null, outputTail: failure.output ?? "" }
-          : step.verifier_feedback
-            ? {
-                summary: `Independent review rejected the work: ${step.verifier_feedback}`,
-                exitCode: null,
-                outputTail: "",
-              }
-            : undefined,
-        notDo: ["Do not modify unrelated files.", "Do not commit the .conductor directory."],
-        verification,
-      },
-      {
-        tokenBudget: this.config.prompt.tokenBudget,
-        secrets: [this.config.runtime.token].filter((s): s is string => !!s),
-        delta: true,
-        deliberate: this.resolvePromptProfile(plan.id) === "deliberate",
-      },
-    );
+    return promptComposition.composeForStep(this, step, plan, options);
   }
 
   async dispatchReadySteps(limit = this.config.tuning.dispatchBatch): Promise<number> {
@@ -1559,58 +696,8 @@ export class Conductor {
     return startStep(this, stepId);
   }
 
-  /**
-   * A blocked step is not necessarily a dead end. Escalate it once: extra
-   * attempts, the stronger role model, and the plan reopened if it was blocked.
-   * `escalated_at` guarantees it happens at most once per step.
-   */
   async escalateBlockedSteps(): Promise<number> {
-    const escalation = this.config.policy.escalation;
-    if (!escalation.enabled) return 0;
-    const now = this.now;
-    const steps = this.db
-      .query(
-        `SELECT s.* FROM steps s JOIN plans p ON p.id = s.plan_id
-         WHERE s.status = 'blocked' AND s.escalated_at IS NULL AND p.status IN ('active','blocked')
-         ORDER BY s.priority DESC, s.created_at`,
-      )
-      .all() as StepRow[];
-    const health = new SqliteModelHealth(this.db);
-    let escalated = 0;
-    for (const step of steps) {
-      const plan = getPlan(this.db, step.plan_id);
-      if (!plan) continue;
-      const resolved = resolveModel({ roles: this.config.models.roles }, escalation.role, health, now);
-      const changed = tx(this.db, () => {
-        const updated = this.db
-          .query(
-            `UPDATE steps SET status = 'ready', max_attempts = max_attempts + ?, model = COALESCE(?, model),
-               escalated_at = ?, updated_at = ?
-             WHERE id = ? AND status = 'blocked' AND escalated_at IS NULL`,
-          )
-          .run(escalation.extraAttempts, resolved.model, now, now, step.id).changes;
-        if (updated !== 1) return 0;
-        audit(this.db, now, "system", "step.escalated", "step", step.id, undefined, {
-          extraAttempts: escalation.extraAttempts,
-          model: resolved.model,
-          role: escalation.role,
-        });
-        enqueueOutbox(this.db, {
-          topic: "step.escalated",
-          payload: { stepId: step.id, planId: plan.id, model: resolved.model },
-          dedupeKey: `escalation:${step.id}`,
-          now,
-        });
-        if (plan.status === "blocked") {
-          this.db
-            .query("UPDATE plans SET status = 'active', updated_at = ? WHERE id = ? AND status = 'blocked'")
-            .run(now, plan.id);
-        }
-        return updated;
-      });
-      escalated += changed;
-    }
-    return escalated;
+    return promptComposition.escalateBlockedSteps(this);
   }
 
   /** The configured role catalog plus the health of every model seen. */
@@ -1671,52 +758,16 @@ export class Conductor {
     return applyModelRouting(this, step, session, now);
   }
   ensureDayBudget(workspaceId: string, now: number): ReturnType<typeof ensureBudget> {
-    const period = new Date(now).toISOString().slice(0, 10);
-    const limits = this.config.budgets.day ?? this.config.budgets.workspace;
-    return ensureBudget(this.db, {
-      scope: "day",
-      scopeId: workspaceId,
-      period,
-      limits: limits
-        ? {
-            maxTokens: limits.maxTokens,
-            maxMinutes: limits.maxMinutes,
-            maxAttempts: limits.maxAttempts,
-            maxConcurrent: limits.maxConcurrent,
-          }
-        : undefined,
-      now,
-    });
+    return runLifecycle.ensureDayBudget(this.db, this.config, now, workspaceId);
   }
 
   // ---------------------------------------------------------------- tick
 
   heartbeatOwnedLeases(): number {
-    const now = this.now;
-    const rows = this.db.query("SELECT * FROM leases WHERE owner_id = ? AND released_at IS NULL").all(this.ownerId) as {
-      id: string;
-    }[];
-    let beat = 0;
-    for (const row of rows) {
-      if (
-        heartbeatLease(this.db, { leaseId: row.id, ownerId: this.ownerId, ttlMs: this.config.daemon.leaseTtlMs, now })
-      )
-        beat++;
-    }
-    return beat;
+    return leaseLifecycle.heartbeatOwnedLeases(this.db, this.ownerId, this.config.daemon.leaseTtlMs, this.now);
   }
 
   /** Sounds once per finished turn and once per terminal plan, based on what changed since the tick started. */
-  private playSounds(since: number): void {
-    const ended = this.db
-      .query("SELECT COUNT(*) AS n FROM runs WHERE ended_at >= ? AND status IN ('succeeded','failed','cancelled')")
-      .get(since) as { n: number };
-    if (ended.n > 0) this.sound.play("turn");
-    const finished = this.db
-      .query("SELECT COUNT(*) AS n FROM plans WHERE updated_at >= ? AND status IN ('done','blocked','cancelled')")
-      .get(since) as { n: number };
-    if (finished.n > 0) this.sound.play("plan");
-  }
 
   /**
    * Flags chats that are close to their context limit so the next prompt
@@ -1737,43 +788,11 @@ export class Conductor {
   }
 
   enqueueWriteBacks(now = this.now): number {
-    const rows = this.db
-      .query(
-        `SELECT p.id AS plan_id, t.id AS task_id FROM plans p
-         JOIN tasks t ON t.plan_id = p.id
-         WHERE p.status IN ('done','blocked')`,
-      )
-      .all() as { plan_id: string; task_id: string }[];
-    let queued = 0;
-    for (const row of rows) {
-      const inserted = enqueueOutbox(this.db, {
-        topic: "integration.write_back",
-        payload: { planId: row.plan_id, taskId: row.task_id },
-        dedupeKey: `writeback:${row.plan_id}`,
-        now,
-      });
-      if (inserted) queued++;
-    }
-    return queued;
+    return planLifecycle.enqueueWriteBacks(this, now);
   }
 
-  private async deliverWriteBack(planId: string, taskId: string): Promise<void> {
-    const plan = getPlan(this.db, planId);
-    const task = getTask(this.db, taskId);
-    if (!plan || !task) return;
-    if (!this.config.integrations[task.source]?.writeBack) return;
-    const integration = this.integrations.find((i) => i.id === task.source);
-    if (!integration?.report) return;
-    const steps = getPlanSteps(this.db, plan.id);
-    const done = steps.filter((s) => s.status === "done").length;
-    const blocked = steps.filter((s) => s.status === "blocked").map((s) => s.key);
-    await integration.report({
-      title: `Conductor: ${plan.title} is ${plan.status}`,
-      body: `${done}/${steps.length} steps done${blocked.length ? `, blocked: ${blocked.join(", ")}` : ""}.`,
-      url: task.url ?? undefined,
-      sourceId: task.source_id,
-      idempotencyKey: `writeback:${plan.id}`,
-    });
+  checkCanaryOutcome(run: RunRow, payload: Record<string, unknown>, now: number): void {
+    compactionLifecycle.checkCanaryOutcome(this, run, payload, now);
   }
 
   /**
@@ -1781,47 +800,6 @@ export class Conductor {
    * recoverable (the tape is untouched), always audited and verified by a canary
    * on the next prompt.
    */
-  /**
-   * The canary reply is the direct evidence that the compacted context still
-   * carries the task. A failure re-injects the handoff; either way the outcome
-   * is recorded so the policy can be tuned from data.
-   */
-  checkCanaryOutcome(run: RunRow, payload: Record<string, unknown>, now: number): void {
-    const session = getSession(this.db, run.session_id);
-    if (!session?.canary_pending_at) return;
-    const expected = parseJson<{
-      goal: string;
-      stepKey: string;
-      acceptance: string;
-      nextAction: string;
-    } | null>(session.canary_expected_json, null);
-    const summary = typeof payload.summary === "string" ? payload.summary : "";
-    const result = expected ? checkCanary(summary, expected) : { ok: true, wrong: [] as string[] };
-    const duration = run.started_at !== null ? now - run.started_at : null;
-    const baseline = this.db
-      .query(
-        `SELECT AVG(ended_at - started_at) AS avg FROM (SELECT started_at, ended_at FROM runs
-         WHERE session_id = ? AND status = 'succeeded' AND ended_at IS NOT NULL ORDER BY created_at DESC LIMIT 5)`,
-      )
-      .get(session.id) as { avg: number | null };
-    this.db
-      .query("UPDATE sessions SET canary_pending_at = NULL, canary_expected_json = NULL, updated_at = ? WHERE id = ?")
-      .run(now, session.id);
-    if (result.ok) {
-      audit(this.db, now, "system", "session.canary_passed", "session", session.id);
-    } else {
-      this.db.query("UPDATE sessions SET force_handoff_at = ? WHERE id = ?").run(now, session.id);
-      audit(this.db, now, "system", "session.canary_failed", "session", session.id, undefined, {
-        wrong: result.wrong,
-      });
-    }
-    audit(this.db, now, "system", "session.compaction_outcome", "session", session.id, undefined, {
-      canaryPassed: result.ok,
-      runDurationMs: duration,
-      baselineAvgMs: baseline.avg,
-      improved: duration !== null && baseline.avg !== null ? duration <= baseline.avg : null,
-    });
-  }
 
   /**
    * Probes each runtime at most every healthIntervalMs. Audits only the
@@ -1893,7 +871,7 @@ export class Conductor {
     const verified = await this.verifyPendingSteps(this.config.tuning.verifyBatch);
     const dispatched = await this.dispatchReadySteps(this.config.tuning.dispatchBatch);
     this.enqueueWriteBacks(now);
-    this.playSounds(now);
+    runLifecycle.playSounds(this, now);
     return { events: ingested, outboxProcessed, approvals, reconciled, verified, dispatched };
   }
 

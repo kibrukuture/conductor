@@ -49,7 +49,7 @@ Partial moves:
 | Engine core | DONE | plans, runs, approvals, leases, events, compaction, campaigns, selfcheck |
 | Auth and health | DONE | forced refresh, reauth timeout, health probe |
 | Model MCP | BUILT by the other session | commit `37cae76`; DB row stale |
-| Structure, capabilities | PARTIAL | 10 capabilities and `src/app`; `service.ts` still 3,782 lines |
+| Structure, capabilities | PARTIAL | 10 capabilities and `src/app`; `service.ts` 1,421 lines after the lifecycle split |
 | Structure, zero baseline | NOT DONE | 12 files over 300 lines; 1 folder over 15 |
 | Visual, artifact criterion | DONE | `src/verify.ts`, `test/artifact.test.ts` |
 | Visual, UI evidence policy | DONE BUT OFF | code exists; `requireVisualEvidence` absent from config |
@@ -183,3 +183,14 @@ service split because every later gate is easier on a navigable tree.
    recording. Frame sequence is deterministic and preferred.
 3. Whether `autoPush` is per plan or per step. Per plan is the default.
 4. Whether the day budget is per plan or per workspace. Per plan for long refactors.
+
+## Progress
+
+- Step 1, `service-split-dispatch` (commit `20bbf94`): the run lifecycle moved
+  out. `service.ts` 3,782 to 2,439.
+- Step 2, `service-split-plan-lifecycle` (this commit): plan creation, approval,
+  campaign control, session attachment, approvals, prompt composition and the
+  small per-tick helpers moved out. `service.ts` 2,439 to 1,421. The service and
+  planner no longer import each other, so one baseline cycle is gone.
+- The dependency gate was vacuous until `5211c08`. It now scans imports itself
+  and records 14 pre-existing violations in `structure-baseline.json`.

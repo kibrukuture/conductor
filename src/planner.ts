@@ -1,5 +1,5 @@
+import type { Database } from "bun:sqlite";
 import { type PlanRow, type StepInput, validatePlanSteps } from "./domain";
-import type { Conductor } from "./service";
 import { ConductorError } from "./shared/core";
 
 export interface ProposedStep extends StepInput {
@@ -47,6 +47,19 @@ export function parsePlanProposal(text: string): PlanProposal {
   return proposal;
 }
 
+/** A campaign ends when the planner replies with {"complete": true}. */
+export function parseCompletion(text: string): { reason: string } | null {
+  const fenced = extractFencedJson(text ?? "");
+  if (!fenced) return null;
+  try {
+    const parsed = JSON.parse(fenced);
+    if (parsed && parsed.complete === true) return { reason: String(parsed.reason ?? "goal complete") };
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 export function validateProposal(proposal: PlanProposal): void {
   if (!proposal || typeof proposal !== "object") throw new ConductorError("invalid_input", "proposal is required");
   if (typeof proposal.title !== "string" || !proposal.title.trim()) {
@@ -79,17 +92,30 @@ export function validateProposal(proposal: PlanProposal): void {
 }
 
 /** Stores the proposal as a draft plan and records it in plan_versions. */
-export function createDraftPlan(conductor: Conductor, sessionId: string, proposal: PlanProposal): PlanRow {
+export function createDraftPlan(
+  db: Database,
+  createPlan: (input: {
+    sessionId: string;
+    title: string;
+    goal: string;
+    steps: StepInput[];
+    author?: string;
+  }) => PlanRow,
+  sessionId: string,
+  proposal: PlanProposal,
+): PlanRow {
   validateProposal(proposal);
-  const plan = conductor.createPlan({
+  const plan = createPlan({
     sessionId,
     title: proposal.title,
     goal: proposal.goal,
     steps: proposal.steps,
     author: "planner",
   });
-  conductor.db
-    .query("UPDATE plan_versions SET diff_json = ?, reason = ? WHERE plan_id = ? AND version = 1")
-    .run(JSON.stringify(proposal), "planner proposal", plan.id);
+  db.query("UPDATE plan_versions SET diff_json = ?, reason = ? WHERE plan_id = ? AND version = 1").run(
+    JSON.stringify(proposal),
+    "planner proposal",
+    plan.id,
+  );
   return plan;
 }

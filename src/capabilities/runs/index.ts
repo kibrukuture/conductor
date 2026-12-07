@@ -13,6 +13,7 @@ export {
   listRuns,
   markRunRunning,
 } from "./adapters/run-repository";
+export { ensureDayBudget } from "./application/budget";
 export { dispatchReadySteps, startStep } from "./application/dispatch";
 export { dispatchStep } from "./application/dispatch-step";
 export { resolveTarget } from "./application/dispatch-target";
@@ -25,5 +26,7 @@ export {
   reconcileUncertain,
   recover,
 } from "./application/recovery";
+export { resolveRun } from "./application/resolve-run";
 export { settleRunUsage } from "./application/settlement";
+export { playSounds, type SoundHost } from "./application/sound";
 export type { RunRow, RunStatus } from "./domain/run";

@@ -265,7 +265,7 @@ async function callTool(conductor: Conductor, name: string, args: Record<string,
         args.proposal && typeof args.proposal === "object"
           ? (args.proposal as PlanProposal)
           : parsePlanProposal(String(args.text ?? ""));
-      return createDraftPlan(conductor, sessionId, proposal);
+      return createDraftPlan(conductor.db, (input) => conductor.createPlan(input), sessionId, proposal);
     }
     case "conductor_plan_get": {
       const plan = getPlan(conductor.db, String(args.planId));
