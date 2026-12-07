@@ -1,7 +1,8 @@
 import type { Database } from "bun:sqlite";
-import { existsSync, realpathSync } from "node:fs";
-import { resolve, sep } from "node:path";
-import { ConductorError, hashString } from "./shared/core";
+import { existsSync } from "node:fs";
+import { verifyArtifact } from "./capabilities/artifacts";
+import { hashString } from "./shared/core";
+import { resolveInside } from "./shared/fs";
 
 export type AcceptanceCriterion =
   | {
@@ -48,16 +49,6 @@ export interface VerifyContext {
   defaultTimeoutMs?: number;
   /** Needed by mustChange, which compares against stored artifacts. */
   db?: Database;
-}
-
-export function resolveInside(root: string, relative: string): string {
-  const realRoot = existsSync(root) ? realpathSync(root) : resolve(root);
-  const target = resolve(realRoot, relative);
-  const realTarget = existsSync(target) ? realpathSync(target) : target;
-  if (realTarget !== realRoot && !realTarget.startsWith(realRoot + sep)) {
-    throw new ConductorError("policy_denied", `path escapes workspace root: ${relative}`);
-  }
-  return realTarget;
 }
 
 function tail(text: string, maxBytes: number): string {
@@ -167,44 +158,6 @@ async function runFile(
   return { kind: "file", passed: true, detail: `${criterion.path} accepted` };
 }
 
-async function runArtifact(
-  criterion: Extract<AcceptanceCriterion, { kind: "artifact" }>,
-  ctx: VerifyContext,
-): Promise<CriterionResult> {
-  const path = resolveInside(ctx.workspaceRoot, criterion.path);
-  if (!existsSync(path)) {
-    return { kind: "artifact", passed: false, detail: `${criterion.path} does not exist` };
-  }
-  const content = await Bun.file(path).arrayBuffer();
-  const minBytes = criterion.minBytes ?? 1;
-  if (content.byteLength < minBytes) {
-    return {
-      kind: "artifact",
-      passed: false,
-      detail: `${criterion.path} is ${content.byteLength} bytes, below the ${minBytes} byte minimum`,
-    };
-  }
-  const digest = new Bun.CryptoHasher("sha256").update(content).digest("hex");
-  if (criterion.mustChange && ctx.db) {
-    const previous = ctx.db
-      .query("SELECT sha256 FROM artifacts WHERE path IN (?, ?) ORDER BY created_at DESC LIMIT 1")
-      .get(path, criterion.path) as { sha256: string } | null;
-    if (previous?.sha256 === digest) {
-      return {
-        kind: "artifact",
-        passed: false,
-        detail: `${criterion.path} did not change since the last run (sha256 ${digest.slice(0, 12)})`,
-      };
-    }
-  }
-  return {
-    kind: "artifact",
-    passed: true,
-    detail: `${criterion.path} ${content.byteLength} bytes, sha256 ${digest.slice(0, 12)}`,
-    output: digest,
-  };
-}
-
 async function runModel(
   criterion: Extract<AcceptanceCriterion, { kind: "model" }>,
   ctx: VerifyContext,
@@ -265,7 +218,7 @@ export async function runAcceptance(criteria: AcceptanceCriterion[], ctx: Verify
   for (const criterion of criteria) {
     if (criterion.kind === "command") results.push(await runCommand(criterion, ctx));
     else if (criterion.kind === "file") results.push(await runFile(criterion, ctx));
-    else if (criterion.kind === "artifact") results.push(await runArtifact(criterion, ctx));
+    else if (criterion.kind === "artifact") results.push(await verifyArtifact(criterion, ctx));
     else results.push(await runModel(criterion, ctx));
   }
   const failures = results.filter((r) => !r.passed);

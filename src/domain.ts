@@ -373,17 +373,6 @@ export function updatePlanningRequest(
   return getPlanningRequest(db, id)!;
 }
 
-export interface ArtifactRow {
-  id: string;
-  run_id: string | null;
-  kind: string;
-  path: string;
-  bytes: number;
-  sha256: string;
-  created_at: number;
-  updated_at: number;
-}
-
 // ------------------------------------------------------------------- search
 
 /** Upserts one searchable entity. The FTS table follows through triggers. */
@@ -1699,25 +1688,6 @@ export function markEventProcessed(db: Database, eventId: string, now: number): 
 
 export function markEventFailed(db: Database, eventId: string, error: string, now: number): void {
   db.query("UPDATE events SET status = 'failed', last_error = ?, updated_at = ? WHERE id = ?").run(error, now, eventId);
-}
-
-// ------------------------------------------------------------------ artifacts
-
-export function recordArtifact(
-  db: Database,
-  input: { runId?: string | null; kind: string; path: string; bytes: number; sha256: string; now: number },
-): ArtifactRow {
-  const id = ulid();
-  db.query(
-    `INSERT INTO artifacts (id, run_id, kind, path, bytes, sha256, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(id, input.runId ?? null, input.kind, input.path, input.bytes, input.sha256, input.now, input.now);
-  return db.query("SELECT * FROM artifacts WHERE id = ?").get(id) as ArtifactRow;
-}
-
-export function listArtifacts(db: Database, runId?: string): ArtifactRow[] {
-  if (runId)
-    return db.query("SELECT * FROM artifacts WHERE run_id = ? ORDER BY created_at").all(runId) as ArtifactRow[];
-  return db.query("SELECT * FROM artifacts ORDER BY created_at").all() as ArtifactRow[];
 }
 
 // ------------------------------------------------------- integration cursors

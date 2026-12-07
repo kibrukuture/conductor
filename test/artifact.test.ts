@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { lintAcceptance } from "../src/acceptance";
 import { ConductorError } from "../src/shared/core";
 import { openDatabase } from "../src/shared/db";
-import { acceptanceToCommand, resolveInside, runAcceptance } from "../src/verify";
+import { resolveInside } from "../src/shared/fs";
+import { acceptanceToCommand, runAcceptance } from "../src/verify";
 
 function workspace(): string {
   return mkdtempSync(join(tmpdir(), "conductor-artifact-"));

@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, statfsSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { lintAcceptance } from "./acceptance";
+import { recordArtifact } from "./capabilities/artifacts";
 import { type Classification, classify } from "./classifier";
 import {
   buildCanary,
@@ -75,7 +76,6 @@ import {
   pausePlan,
   type RunRow,
   recall,
-  recordArtifact,
   recordBudgetLedger,
   recordClassification,
   recoverOutbox,
@@ -138,6 +138,7 @@ import {
 } from "./shared/core";
 import type { Database } from "./shared/db";
 import { tx } from "./shared/db";
+import { resolveInside } from "./shared/fs";
 import { loadSkills, renderSkills, type Skill, selectSkills } from "./skills";
 import { type SoundPlayer, silentSound } from "./sound";
 import type { Tracer } from "./tracing";
@@ -146,7 +147,6 @@ import {
   acceptanceToCommand,
   attributeFailure,
   type JudgeContext,
-  resolveInside,
   runAcceptance,
 } from "./verify";
 

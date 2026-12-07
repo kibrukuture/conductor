@@ -1,0 +1,34 @@
+/** One stored artifact: a file on disk plus its content digest. */
+export interface ArtifactRow {
+  id: string;
+  run_id: string | null;
+  kind: string;
+  path: string;
+  bytes: number;
+  sha256: string;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface ArtifactInput {
+  runId?: string | null;
+  kind: string;
+  path: string;
+  bytes: number;
+  sha256: string;
+  now: number;
+}
+
+/** The part of an artifact acceptance criterion this capability needs. */
+export interface ArtifactCheck {
+  path: string;
+  minBytes?: number;
+  mustChange?: boolean;
+}
+
+export interface ArtifactCheckResult {
+  kind: "artifact";
+  passed: boolean;
+  detail: string;
+  output?: string;
+}

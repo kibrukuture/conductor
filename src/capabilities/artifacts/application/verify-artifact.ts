@@ -1,0 +1,42 @@
+import type { Database } from "bun:sqlite";
+import { existsSync } from "node:fs";
+import { resolveInside } from "../../../shared/fs";
+import { selectLatestArtifactDigest } from "../adapters/artifact-repository";
+import type { ArtifactCheck, ArtifactCheckResult } from "../domain/artifact";
+
+/** Checks one artifact criterion: existence, minimum size, digest change. */
+export async function verifyArtifact(
+  criterion: ArtifactCheck,
+  ctx: { workspaceRoot: string; db?: Database },
+): Promise<ArtifactCheckResult> {
+  const path = resolveInside(ctx.workspaceRoot, criterion.path);
+  if (!existsSync(path)) {
+    return { kind: "artifact", passed: false, detail: `${criterion.path} does not exist` };
+  }
+  const content = await Bun.file(path).arrayBuffer();
+  const minBytes = criterion.minBytes ?? 1;
+  if (content.byteLength < minBytes) {
+    return {
+      kind: "artifact",
+      passed: false,
+      detail: `${criterion.path} is ${content.byteLength} bytes, below the ${minBytes} byte minimum`,
+    };
+  }
+  const digest = new Bun.CryptoHasher("sha256").update(content).digest("hex");
+  if (criterion.mustChange && ctx.db) {
+    const previous = selectLatestArtifactDigest(ctx.db, path, criterion.path);
+    if (previous === digest) {
+      return {
+        kind: "artifact",
+        passed: false,
+        detail: `${criterion.path} did not change since the last run (sha256 ${digest.slice(0, 12)})`,
+      };
+    }
+  }
+  return {
+    kind: "artifact",
+    passed: true,
+    detail: `${criterion.path} ${content.byteLength} bytes, sha256 ${digest.slice(0, 12)}`,
+    output: digest,
+  };
+}
