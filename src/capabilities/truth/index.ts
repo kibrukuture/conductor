@@ -10,6 +10,8 @@ export {
   validateCommit,
   validateHistory,
 } from "./application/commit-graph";
+export type { ConflictFailure, ConflictModel, ConflictOutcome, ConflictRequest } from "./application/conflict-resolver";
+export { resolveConflicts } from "./application/conflict-resolver";
 export { captureEvidence, readEvidenceManifest } from "./application/evidence";
 export type {
   CommitOutcome,

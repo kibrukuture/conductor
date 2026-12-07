@@ -99,6 +99,11 @@
       "lines": 418,
       "sha256": "b2d2af39d733c656d91f1400f5f06a655ccbeb05c41c43fc5f1771d8159becfb",
       "proof": "The merge referee: deterministic blockers, adversarial review, verdict and truth record are one decision about whether a change may land."
+    },
+    "src/capabilities/truth/application/conflict-resolver.ts": {
+      "lines": 370,
+      "sha256": "0a2c7a5f52546eb65a0899e9aba22c509b0a0ebbc36c839bcbf8acfa06436e6a",
+      "proof": "The conflict resolver: rebase, tool and model resolution, validation, secret scan and gate are one attempt to produce a trustworthy resolved commit."
     }
   }
 }
