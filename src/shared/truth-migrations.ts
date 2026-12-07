@@ -83,3 +83,12 @@ export const V22_LIVE_WORKTREE = `
 CREATE UNIQUE INDEX ux_runs_live_worktree ON runs(worktree_path)
 WHERE worktree_path IS NOT NULL AND status IN ('queued','running','uncertain');
 `;
+
+// Dispatch diagnostics: a busy thread records when it became busy, and a
+// refused dispatch attaches its gate to the step so status and the next prompt
+// can name it.
+export const V23_DISPATCH_GATES = `
+ALTER TABLE sessions ADD COLUMN thread_busy_since INTEGER;
+ALTER TABLE steps ADD COLUMN dispatch_blocked_json TEXT CHECK (dispatch_blocked_json IS NULL OR json_valid(dispatch_blocked_json));
+CREATE INDEX ix_sessions_thread_busy ON sessions(thread_busy_since) WHERE thread_busy_since IS NOT NULL;
+`;

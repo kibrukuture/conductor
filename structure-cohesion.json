@@ -26,8 +26,8 @@
       "proof": "The request classifier: thresholds, feature extraction and mode policy make one decision."
     },
     "src/shared/db.ts": {
-      "lines": 593,
-      "sha256": "4cc138bfac4d51c15dc639eb88fe5c2fa10a53b5678a5267aac00cbcd29ed855",
+      "lines": 600,
+      "sha256": "28aceb8c0fdda79f3b300699314be9e4dbbca066a099b79ced0cfdbe4fb58b28",
       "proof": "The database seam: connection pragmas, the ordered migration registry and the transactional migrate runner must stay in one file."
     },
     "src/engine/service.ts": {
@@ -46,8 +46,8 @@
       "proof": "The MCP tool catalog: one table of tool names, schemas and handlers. It is data, not logic."
     },
     "src/app/cli/run.ts": {
-      "lines": 439,
-      "sha256": "ba79fe5ee3728becd8d5c43b966710f8e20e249913484b9c89b8975a985e7992",
+      "lines": 469,
+      "sha256": "faa18878709a1d0722465511a4997ed726744ecb84bfefab1cb68453a88dc0d3",
       "proof": "The CLI command dispatcher: one switch over the command tree, with each branch delegating immediately."
     },
     "src/capabilities/compaction/application/compaction.ts": {
@@ -59,6 +59,11 @@
       "lines": 306,
       "sha256": "b5d08932b3e6d53dcf0fe70570f09d4414fd302bd7be34fdf934ddc4954c5afb",
       "proof": "The truth reconciler: git checks, the stale transition, truth events and dependent blocking are one audit pass over a step."
+    },
+    "src/capabilities/runs/application/dispatch-diagnostics.ts": {
+      "lines": 431,
+      "sha256": "5e37478ddcb118af440d9a5b29f76fe3ad1509b642fc3ec70596af11a4d36c75",
+      "proof": "The dispatch diagnosis: every gate, the refusal record and stale-thread reaping describe one question, why a step cannot run."
     }
   }
 }

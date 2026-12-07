@@ -344,7 +344,13 @@ CREATE INDEX ix_planning_requests_status ON planning_requests(status);
 CREATE INDEX ix_planning_requests_session ON planning_requests(session_id);
 `;
 
-import { V19_RUN_TRUTH, V20_STEP_TRUTH_STATUS, V21_TRUTH_EVENTS, V22_LIVE_WORKTREE } from "./truth-migrations";
+import {
+  V19_RUN_TRUTH,
+  V20_STEP_TRUTH_STATUS,
+  V21_TRUTH_EVENTS,
+  V22_LIVE_WORKTREE,
+  V23_DISPATCH_GATES,
+} from "./truth-migrations";
 
 export const MIGRATIONS: Migration[] = [
   { version: 1, name: "initial", sql: V1_SCHEMA },
@@ -499,6 +505,7 @@ WHERE session_id IS NULL
   { version: 20, name: "step_truth_status", sql: V20_STEP_TRUTH_STATUS },
   { version: 21, name: "truth_events", sql: V21_TRUTH_EVENTS },
   { version: 22, name: "live_worktree", sql: V22_LIVE_WORKTREE },
+  { version: 23, name: "dispatch_diagnostics", sql: V23_DISPATCH_GATES },
 ];
 
 export function openDatabase(

@@ -437,6 +437,23 @@ criteria. The branch ref moves in one compare-and-swap `update-ref`.
 - Not: `git merge`. A plain merge can leave a conflicted or unverified tree on
   the branch.
 
+## Dispatch gate
+
+One named reason a ready step cannot start: kill switch, disk, plan or step
+state, session, runtime, lease, budget, concurrency, an active run, a busy
+thread, or runtime health. A refusal always carries a gate and a detail.
+
+- Witness: `DispatchGate`, `explainDispatch`, `dispatch_blocked_json`.
+- Not: a failed run. A gate stopped the run before it existed.
+
+## Budget change
+
+Raising or lowering a budget's caps, with the before and after recorded. It
+requires a destructive approval token because it changes spend.
+
+- Witness: `setBudgetLimits`, `budget.changed`, `conductor budget set`.
+- Not: charging spend (`chargeBudget`); that moves the used counters.
+
 ## Truth
 
 The record of what actually happened to a step, checked against git: the base and
@@ -544,5 +561,6 @@ never edited; the next change appends a new one.
 | `audit_log` | who changed what |
 | `schema_migrations` | applied schema order |
 | `truth_events` | commit, tree, evidence and hash-chained truth per step |
+| `sessions` (busy marker) | when the current thread turn became busy |
 | `runs` (worktree columns) | the worktree a live run owns and its base commit |
 | `runs` (truth columns) | per-run base/result commit, tree, paths and evidence |

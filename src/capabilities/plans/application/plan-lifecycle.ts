@@ -24,6 +24,7 @@ import { tx } from "../../../shared/db";
 import type { Logger } from "../../../shared/logging";
 import type { createApproval } from "../../approvals";
 import { decideApproval, getApproval, listApprovals } from "../../approvals";
+import { preflightDispatch, recordDispatchBlocked } from "../../runs";
 import { ensureVisualEvidence } from "./visual-evidence";
 
 export const APPROACH_STEP_KEY = "__approach";
@@ -38,6 +39,9 @@ export interface PlanLifecycleHost {
   readonly now: number;
   readonly runtime: RuntimeAdapter;
   readonly logger: Logger;
+  readonly ownerId?: string;
+  readonly workspaceRoot?: string;
+  isKilled?(): boolean;
   requestApproval(input: ApprovalInput): ApprovalRow;
   attachSession(sessionId: string, actor: string): void;
 }
@@ -134,8 +138,10 @@ export async function decide(
       });
     }
   } else if (payload.scope === "plan" && approval.plan_id) {
-    if (decision === "approved") activatePlan(host.db, approval.plan_id, now);
-    else cancelPlanRow(host.db, approval.plan_id, now, "plan denied");
+    if (decision === "approved") {
+      activatePlan(host.db, approval.plan_id, now);
+      preflightPlan(host, approval.plan_id);
+    } else cancelPlanRow(host.db, approval.plan_id, now, "plan denied");
   } else if (approval.kind === "permission_reply" && approval.session_id) {
     const session = getSession(host.db, approval.session_id);
     const requestId = payload.requestId;
@@ -214,11 +220,38 @@ export function createPlan(
   });
 }
 
+/**
+ * Names the gate a freshly activated plan is waiting on. The runtime-busy
+ * gate needs network I/O and is checked by dispatch itself; every local gate
+ * (kill switch, session, lease, budget, concurrency) is checked here.
+ */
+function preflightPlan(host: PlanLifecycleHost, planId: string): void {
+  const first = getPlanSteps(host.db, planId)
+    .filter((step) => step.status === "ready" || step.status === "repairing")
+    .sort((left, right) => right.priority - left.priority || left.created_at - right.created_at)[0];
+  if (!first) return;
+  const decision = preflightDispatch(
+    {
+      db: host.db,
+      config: host.config,
+      now: host.now,
+      runtime: host.runtime,
+      ...(host.ownerId === undefined ? {} : { ownerId: host.ownerId }),
+      ...(host.workspaceRoot === undefined ? {} : { workspaceRoot: host.workspaceRoot }),
+      killed: host.isKilled?.() ?? false,
+    },
+    first,
+  );
+  if (!decision.ok) recordDispatchBlocked(host.db, planId, decision, host.now, "plan.dispatch_blocked");
+}
+
 export function submitPlan(host: PlanLifecycleHost, planId: string): { plan: PlanRow; approval: ApprovalRow | null } {
   const now = host.now;
   const plan = submitPlanRow(host.db, planId, now);
   if (host.config.policy.autoAcceptPlans) {
-    return { plan: activatePlan(host.db, planId, now), approval: null };
+    const activatedPlan = activatePlan(host.db, planId, now);
+    preflightPlan(host, planId);
+    return { plan: activatedPlan, approval: null };
   }
   const approval = host.requestApproval({
     sessionId: plan.session_id,

@@ -43,6 +43,7 @@ export interface TickHost {
   reapTimedOutRuns(): Promise<number>;
   reconcileUncertain(): Promise<number>;
   reconcileOrphanedSteps(): number;
+  reapStaleThreads(now: number): number;
   reconcileTruth(): Promise<number>;
   rematerializeLostSessions(): Promise<{ replaced: number; paused: number }>;
   autoDecideApprovals(): Promise<number>;
@@ -66,6 +67,8 @@ export class TickLoop {
     if (this.host.maintenance.dueForConsolidation(now)) this.host.maintenance.consolidateMemories(now);
     this.host.recordPlanOutcomes(now);
     this.host.heartbeatOwnedLeases();
+    // A thread marked busy past the stall window is named, not silently waited on.
+    this.host.reapStaleThreads(now);
     await this.host.checkContextPressure();
     expireApprovals(this.host.db, now);
     const events = await this.host.pollRuntime();

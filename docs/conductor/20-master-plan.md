@@ -306,3 +306,9 @@ service split because every later gate is easier on a navigable tree.
   database claim backed by a partial unique index, a guarded merge that rebases
   or fast-forwards only after acceptance passes on the merged tree, and a
   refusal to remove a live run's worktree.
+- Step 25, `dispatch-diagnostics` (this commit): a dispatch refusal names its
+  gate (`explainDispatch`/`dispatchTrace`), `conductor why` prints every gate,
+  status carries budget/thread/lease/health/refusal, `budget set` needs a
+  destructive token and audits before/after, activation preflights local gates
+  and writes the plan document header, stale threads are audited and released,
+  and the T3 CLI JSON contract is checked and recorded.

@@ -15,6 +15,24 @@ export {
 } from "./adapters/run-repository";
 export { ensureDayBudget } from "./application/budget";
 export { dispatchReadySteps, startStep } from "./application/dispatch";
+export type {
+  BlockedRecord,
+  DispatchCheck,
+  DispatchDecision,
+  DispatchExplanation,
+  DispatchFacts,
+  DispatchGate,
+  PreflightFacts,
+} from "./application/dispatch-diagnostics";
+export {
+  clearDispatchBlocked,
+  dispatchTrace,
+  explainDispatch,
+  preflightDispatch,
+  readDispatchBlocked,
+  reapStaleThreads,
+  recordDispatchBlocked,
+} from "./application/dispatch-diagnostics";
 export { dispatchStep } from "./application/dispatch-step";
 export { resolveTarget } from "./application/dispatch-target";
 export { pollRuntime } from "./application/poll";

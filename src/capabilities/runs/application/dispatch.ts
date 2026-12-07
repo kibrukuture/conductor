@@ -60,7 +60,6 @@ export async function dispatchReadySteps(
   host: RunDispatchHost & RunStepHost,
   limit = host.config.tuning.dispatchBatch,
 ): Promise<number> {
-  if (host.isKilled()) return 0;
   if (!diskGuard(host)) return 0;
   const candidates = host.db
     .query(

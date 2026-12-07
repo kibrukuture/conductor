@@ -4,6 +4,7 @@ import { expireApprovals } from "../capabilities/approvals/index";
 import { expireLeases } from "../capabilities/leases/index";
 import { recoverOutbox } from "../engine/domain";
 import type { Conductor } from "../engine/service";
+import { checkT3Cli, recordT3CliCheck } from "../runtime/t3-cli-contract";
 import { ConductorError } from "../shared/core";
 
 export interface CheckResult {
@@ -192,6 +193,16 @@ export function selfCheck(conductor: Conductor, options: { fix?: boolean } = {})
     return "one attempt restored";
   });
 
+  if (conductor.runtime.id === "t3code") {
+    const t3Check = checkT3Cli({ now });
+    recordT3CliCheck(db, t3Check, now);
+    const broken = t3Check.version === null || !t3Check.jsonOk;
+    report(
+      "t3 cli contract",
+      broken,
+      t3Check.error ?? `version ${t3Check.version ?? "unknown"}, json ${t3Check.jsonOk}`,
+    );
+  }
   checks.push({
     name: "kill switch",
     status: conductor.isKilled() ? "blocked" : "ok",

@@ -1,7 +1,7 @@
 # Dispatch diagnostics: no silent refusal
 
 Written 2026-12-07, after the first plan failed to start for four minutes with no visible
-reason. This file is a plan, not an implementation.
+reason. The built parts are listed at the end.
 
 ## What happened
 
@@ -147,3 +147,35 @@ When a plan is submitted or activated, run `explainDispatch` for its first ready
 - `conductor why structure-gate-report` would have named the exact gate and the fix.
 - A stale thread would have shown `thread_busy_since` and been reaped, instead of looking
   like a healthy wait.
+
+## Built (2026-12-07)
+
+The consolidated step implements the plan above:
+
+- `dispatchTrace` and `explainDispatch` in
+  `runs/application/dispatch-diagnostics.ts` return one check per gate:
+  kill switch, disk, plan status, step status, session, runtime, lease, budget,
+  concurrency, active run, runtime busy and runtime health.
+- `dispatchStep` runs the decision first and records a refusal on every ready
+  step of the plan (`dispatch_blocked_json`) plus a `dispatch.blocked` audit
+  row, deduplicated to one per minute. An unknown runtime still blocks the
+  step, because no tick will fix it.
+- `conductor why <step>` prints the decision and the full check list.
+  `conductor status` carries the budget (period, attempts, tokens, minutes,
+  concurrency), `dispatch_blocked`, `thread_status`, `thread_busy_since`,
+  `lease_owner` and `runtime_health`.
+- `preflightDispatch` runs the local gates when a plan is submitted or its
+  approval is approved, records `plan.dispatch_blocked`, and the plan document
+  gains `Dispatch: waiting on <gate> (<detail>)`. The thread-busy gate needs a
+  runtime call, so preflight deliberately stops at the local gates and dispatch
+  names the busy thread.
+- `budget set --scope day --attempts N --reason ...` requires a destructive
+  approval token and writes `budget.changed` with before and after.
+- `sessions.thread_busy_since` is set when a run starts and cleared when it
+  ends; `reapStaleThreads` audits `thread.stale_running` once, releases the
+  marker and lets the run reaper reconcile the run.
+- `checkT3Cli` runs `t3 --version` and one `t3 thread show <id> --json`, records
+  `t3.contract_checked`; a missing version or unparseable JSON blocks selfcheck.
+
+Not built: a status endpoint per gate beyond the earliest refusal (the full
+list is `conductor why`), and pushing the CLI contract check into daemon start.

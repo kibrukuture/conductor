@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
-import { ulid } from "../../shared/core";
+import { ConductorError, mustExist, ulid } from "../../shared/core";
 import { tx } from "../../shared/db";
+import { audit } from "./audit";
 import type { BudgetRow } from "./types";
 
 export function ensureBudget(
@@ -109,3 +110,48 @@ export function listBudgets(db: Database): BudgetRow[] {
 }
 
 // --------------------------------------------------------------------- outbox
+
+export interface BudgetSettings {
+  readonly scope: "workspace" | "plan" | "day";
+  readonly scopeId: string;
+  readonly period: string;
+  readonly maxAttempts?: number;
+  readonly maxTokens?: number;
+  readonly maxMinutes?: number;
+  readonly maxConcurrent?: number;
+  readonly reason: string;
+  readonly actor?: string;
+  readonly now: number;
+}
+
+/**
+ * Changes an existing budget's caps and records the before/after. A budget is
+ * never created here: raising a cap on a row that does not exist hides a
+ * missing allowance behind a new one.
+ */
+export function setBudgetLimits(db: Database, settings: BudgetSettings): BudgetRow {
+  return tx(db, () => {
+    const before = getBudgetByScope(db, settings.scope, settings.scopeId, settings.period);
+    if (!before) {
+      throw new ConductorError("not_found", `no ${settings.scope} budget for ${settings.scopeId} ${settings.period}`);
+    }
+    db.query(
+      `UPDATE budgets SET max_attempts = COALESCE(?, max_attempts), max_tokens = COALESCE(?, max_tokens),
+         max_minutes = COALESCE(?, max_minutes), max_concurrent = COALESCE(?, max_concurrent), updated_at = ?
+       WHERE id = ?`,
+    ).run(
+      settings.maxAttempts ?? null,
+      settings.maxTokens ?? null,
+      settings.maxMinutes ?? null,
+      settings.maxConcurrent ?? null,
+      settings.now,
+      before.id,
+    );
+    const after = mustExist(getBudget(db, before.id), "row");
+    audit(db, settings.now, settings.actor ?? "cli", "budget.changed", "budget", before.id, before, {
+      ...after,
+      reason: settings.reason,
+    });
+    return after;
+  });
+}

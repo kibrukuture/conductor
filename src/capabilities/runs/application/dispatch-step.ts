@@ -16,7 +16,7 @@ import type { ConnectionHealth } from "../../../runtime/health";
 import type { SessionPool } from "../../../runtime/pool";
 import type { RuntimeAdapter } from "../../../runtime/runtime";
 import type { ConductorConfig } from "../../../shared/config";
-import { ConductorError, hashString, parseJson } from "../../../shared/core";
+import { ConductorError, hashString, mustExist, parseJson } from "../../../shared/core";
 import type { Logger } from "../../../shared/logging";
 import type { Metrics } from "../../../telemetry/metrics";
 import type { Tracer } from "../../../telemetry/tracing";
@@ -25,6 +25,12 @@ import { acquireLease, getActiveLease, releaseLease } from "../../leases";
 import { nextEffort } from "../../models";
 import type { RunRow } from "../domain/run";
 import { type Delegation, expandDelegation } from "./dispatch-delegation";
+import {
+  clearDispatchBlocked,
+  type DispatchDecision,
+  explainDispatch,
+  recordDispatchBlocked,
+} from "./dispatch-diagnostics";
 import { resolveTarget } from "./dispatch-target";
 import type { RunPort } from "./port";
 
@@ -36,6 +42,8 @@ export interface RunStepHost {
   readonly runtimes: Record<string, RuntimeAdapter>;
   readonly ownerId: string;
   readonly now: number;
+  readonly workspaceRoot: string;
+  isKilled(): boolean;
   readonly logger: Logger;
   readonly metrics?: Metrics;
   readonly tracer?: Tracer;
@@ -62,14 +70,39 @@ export interface RunStepHost {
 }
 
 export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<boolean> {
-  const plan = getPlan(host.db, step.plan_id);
-  if (plan?.status !== "active") return false;
-  const session = getSession(host.db, plan.session_id);
-  if (!session) return false;
+  const now = host.now;
+  // Every refusal names a gate. The same decision is what `conductor why`
+  // prints and what status shows, so there is no second explanation path.
+  const decision = await explainDispatch(host, step);
+  if (!decision.ok) {
+    if (decision.gate === "budget_exhausted" || decision.gate === "concurrency_limit") {
+      enqueueOutbox(host.db, {
+        topic: "budget.exhausted",
+        payload: { planId: step.plan_id, gate: decision.gate, reason: decision.detail },
+        dedupeKey: `budget:${step.plan_id}:${now}`,
+        now,
+      });
+    }
+    recordDispatchBlocked(host.db, step.plan_id, decision, now);
+    // An unknown runtime cannot heal by waiting; the existing contract blocks
+    // the step so the plan shows what to fix.
+    if (decision.gate === "runtime_unknown") {
+      blockStep(host.db, step.id, now, decision.detail);
+      evaluatePlan(host.db, step.plan_id, now);
+    }
+    return false;
+  }
+
+  const plan = mustExist(getPlan(host.db, step.plan_id), "row");
+  const session = mustExist(getSession(host.db, plan.session_id), "row");
   const resolvedTarget = resolveTarget(host, step, session);
   if ("error" in resolvedTarget) {
-    blockStep(host.db, step.id, host.now, resolvedTarget.error);
-    evaluatePlan(host.db, step.plan_id, host.now);
+    recordDispatchBlocked(
+      host.db,
+      step.plan_id,
+      { ok: false, gate: "runtime_unknown", detail: resolvedTarget.error },
+      now,
+    );
     return false;
   }
   const { adapter, target } = resolvedTarget;
@@ -80,28 +113,20 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
     return false;
   }
 
-  // One run per session: never inject a second prompt while a turn is in flight.
-  if (host.runs.activeRunForSession(target.id)) return false;
-  // The runtime is the second source of truth: a turn started outside Conductor
-  // still counts as busy, and a prompt must wait for it to finish.
-  let busy = false;
-  try {
-    busy = (await adapter.getSession(target.runtime_session_id)).status === "busy";
-  } catch {
-    // Unreadable runtime: let the send attempt surface the real error.
-  }
-  // Never stack a step behind a running turn: the previous work must be
-  // finished and verified first, or its bugs get built upon.
-  if (busy) return false;
-  // A runtime known to be unreachable is not worth a failed attempt.
-  if (host.health.isUnhealthy(target.runtime)) return false;
-  const now = host.now;
   let lease = getActiveLease(host.db, session.id);
   if (lease && lease.expires_at <= now) {
     releaseLease(host.db, lease.id, now);
     lease = null;
   }
-  if (lease && lease.owner_id !== host.ownerId) return false;
+  if (lease && lease.owner_id !== host.ownerId) {
+    recordDispatchBlocked(
+      host.db,
+      step.plan_id,
+      { ok: false, gate: "lease_held", detail: `lease held by ${lease.owner_id} until ${lease.expires_at}` },
+      now,
+    );
+    return false;
+  }
   if (!lease) {
     lease = acquireLease(host.db, {
       sessionId: session.id,
@@ -110,20 +135,32 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
       now,
     });
   }
-  if (!lease) return false;
+  if (!lease) {
+    recordDispatchBlocked(
+      host.db,
+      step.plan_id,
+      { ok: false, gate: "lease_held", detail: "could not acquire the lease" },
+      now,
+    );
+    return false;
+  }
 
   const workspace = getWorkspace(host.db, session.workspace_id);
   const budget = host.ensureDayBudget(session.workspace_id, now);
   // The concurrency cap is per workspace, not per plan: several plans share it.
+  // Re-checked after the lease because another dispatch may have charged first.
   const running = host.runs.runningForWorkspace(target.workspace_id);
   const check = checkBudget(host.db, budget.id, { concurrent: running, attempts: 1 });
   if (!check.ok) {
+    const gate = (check.reason ?? "").includes("concurrency") ? "concurrency_limit" : "budget_exhausted";
+    const decision: DispatchDecision = { ok: false, gate, detail: check.reason ?? "budget exhausted" };
     enqueueOutbox(host.db, {
       topic: "budget.exhausted",
-      payload: { planId: plan.id, reason: check.reason },
+      payload: { planId: plan.id, gate, reason: decision.detail },
       dedupeKey: `budget:${plan.id}:${now}`,
       now,
     });
+    recordDispatchBlocked(host.db, plan.id, decision, now);
     return false;
   }
 
@@ -194,6 +231,7 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
       .query("UPDATE attempts SET result = ?, updated_at = ? WHERE run_id = ?")
       .run(handle.runtimeRunId, now, run.id);
     host.logger.info("step dispatched", { stepId: step.id, runId: run.id, workspace: workspace?.id });
+    clearDispatchBlocked(host.db, plan.id, now);
     span?.end("ok", { runId: run.id });
     return true;
   } catch (error) {
@@ -201,7 +239,8 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
     // will fail the same way three times and waste the attempts.
     const retryable = error instanceof ConductorError ? error.retryable : true;
     host.runs.finishFailed(run.id, retryable, { error: String(error) }, now);
-    if (error instanceof ConductorError && (error.details as { reauth?: boolean } | undefined)?.reauth) {
+    const details = error instanceof ConductorError ? error.details : undefined;
+    if (typeof details === "object" && details !== null && "reauth" in details && details.reauth === true) {
       audit(host.db, now, "system", "session.reauth_required", "session", target.id, undefined, {
         error: String(error).slice(0, 300),
       });

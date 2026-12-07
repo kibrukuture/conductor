@@ -36,12 +36,17 @@ export function writePlanDocument(
   const absolute = resolveInside(rootPath, relative);
   const steps = getPlanSteps(host.db, plan.id);
   const box = (status: string) => (status === "done" ? "[x]" : status === "cancelled" ? "[-]" : "[ ]");
+  const blockedStep = steps.find((step) => step.dispatch_blocked_json !== null);
+  const blocked = blockedStep
+    ? parseJson<{ gate?: string; detail?: string } | null>(blockedStep.dispatch_blocked_json, null)
+    : null;
   const lines = [
     `# Plan: ${plan.title}`,
     "",
     `Goal: ${plan.goal}`,
     `Status: ${plan.status} (version ${plan.version})`,
     `Current step: ${currentStep.key}`,
+    ...(blocked?.gate ? [`Dispatch: waiting on ${blocked.gate} (${blocked.detail ?? ""})`] : []),
     "",
     "## Steps (authoritative)",
     ...steps.map(

@@ -3,17 +3,21 @@ import type { PressureSignals } from "../capabilities/compaction/index";
 import { checkContextPressure, compactSession, pressureSignals } from "../capabilities/compaction/index";
 import * as eventLifecycle from "../capabilities/events/index";
 import * as leaseLifecycle from "../capabilities/leases/index";
-import type { PlanRow } from "../capabilities/plans/index";
+import type { PlanRow, StepRow } from "../capabilities/plans/index";
 import * as runLifecycle from "../capabilities/runs/index";
 import type { SessionRow } from "../capabilities/sessions/index";
+import type { ConnectionHealth } from "../runtime/health";
 import type { Integration, NormalizedEvent } from "../runtime/integrations";
 import type { RuntimeAdapter } from "../runtime/runtime";
 import type { ConductorConfig } from "../shared/config";
+import { ConductorError, row } from "../shared/core";
 import { changedFiles as gitChangedFiles } from "../shared/fs";
 import type { Logger } from "../shared/logging";
 import type { Metrics } from "../telemetry/metrics";
-import type { ensureBudget, SearchHit, setTaskStatus, TaskRow } from "./domain";
+import { type ensureBudget, type SearchHit, setBudgetLimits, type setTaskStatus, type TaskRow } from "./domain";
 import * as readModel from "./read-model";
+import type { ApprovalRow } from "./rows";
+import { getPlan } from "./store";
 
 /** Engine state the detached API methods read through `this`. */
 export interface ConductorHost {
@@ -27,7 +31,13 @@ export interface ConductorHost {
   readonly workspaceRoot: string;
   readonly logger: Logger;
   readonly metrics?: Metrics;
+  readonly health: ConnectionHealth;
   isKilled(): boolean;
+  requireDestructiveToken(
+    token: string | undefined,
+    kinds: string[],
+    request: { planId?: string | null; stepId?: string | null; sessionId?: string | null; payload: unknown },
+  ): ApprovalRow;
   ingestIntegrationEvent(event: NormalizedEvent, now?: number): boolean;
   activeRunForSession(sessionId: string): { id: string } | null;
 }
@@ -125,6 +135,84 @@ export const engineApi = {
 
   updateTaskStatus(this: ConductorHost, id: string, status: Parameters<typeof setTaskStatus>[2]): TaskRow {
     return readModel.updateTaskStatus(this, id, status);
+  },
+
+  /** The full dispatch decision for one step, one line per gate. */
+  async explainStep(
+    this: ConductorHost,
+    key: string,
+    planId?: string,
+  ): Promise<{
+    step: { id: string; key: string; status: string; planId: string };
+    plan: { id: string; title: string; status: string } | null;
+    explanation: runLifecycle.DispatchExplanation;
+  }> {
+    const step = planId
+      ? row<StepRow>(this.db.query("SELECT * FROM steps WHERE key = ? AND plan_id = ?").get(key, planId))
+      : row<StepRow>(this.db.query("SELECT * FROM steps WHERE key = ? ORDER BY created_at DESC LIMIT 1").get(key));
+    if (!step) throw new ConductorError("not_found", `step ${key}`);
+    const plan = getPlan(this.db, step.plan_id);
+    const dispatchReport = await runLifecycle.dispatchTrace(this, step);
+    return {
+      step: { id: step.id, key: step.key, status: step.status, planId: step.plan_id },
+      plan: plan ? { id: plan.id, title: plan.title, status: plan.status } : null,
+      explanation: dispatchReport,
+    };
+  },
+
+  /** Changes a budget's caps; needs a destructive approval like any spend change. */
+  setBudget(
+    this: ConductorHost,
+    input: {
+      scope?: "day" | "workspace" | "plan";
+      scopeId?: string;
+      period?: string;
+      attempts?: number;
+      tokens?: number;
+      minutes?: number;
+      concurrent?: number;
+      reason: string;
+      approvalToken?: string;
+    },
+  ): ReturnType<typeof setBudgetLimits> {
+    if (!input.reason || input.reason.trim().length === 0) {
+      throw new ConductorError("invalid_input", "a budget change needs a reason");
+    }
+    const workspace = row<{ id: string }>(
+      this.db.query("SELECT id FROM workspaces WHERE root_path = ?").get(this.workspaceRoot),
+    );
+    const scope = input.scope ?? "day";
+    const scopeId = input.scopeId ?? workspace?.id;
+    if (!scopeId) throw new ConductorError("not_found", "workspace is not registered");
+    const period = input.period ?? new Date(this.now).toISOString().slice(0, 10);
+    this.requireDestructiveToken(input.approvalToken, ["destructive_action"], {
+      payload: {
+        tool: "conductor_budget_set",
+        scope,
+        scopeId,
+        period,
+        attempts: input.attempts ?? null,
+        tokens: input.tokens ?? null,
+        minutes: input.minutes ?? null,
+        concurrent: input.concurrent ?? null,
+        reason: input.reason,
+      },
+    });
+    return setBudgetLimits(this.db, {
+      scope,
+      scopeId,
+      period,
+      reason: input.reason,
+      maxAttempts: input.attempts,
+      maxTokens: input.tokens,
+      maxMinutes: input.minutes,
+      maxConcurrent: input.concurrent,
+      now: this.now,
+    });
+  },
+
+  reapStaleThreads(this: ConductorHost, now = this.now): number {
+    return runLifecycle.reapStaleThreads(this.db, now, this.config.daemon.stallMs);
   },
 };
 

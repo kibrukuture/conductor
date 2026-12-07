@@ -57,7 +57,15 @@ export function beginStepAttempt(db: Database, input: { stepId: string; sessionI
 export function markRunRunning(db: Database, runId: string, now: number): RunRow {
   const ok = transition(db, "runs", runId, ["queued"], "running", { started_at: now }, now);
   if (!ok) throw new ConductorError("conflict", "run is not queued");
-  return mustExist(getRun(db, runId), "row");
+  const run = mustExist(getRun(db, runId), "row");
+  // The thread is busy from the moment the turn starts. Dispatch decisions use
+  // this to say "busy since" instead of waiting silently.
+  db.query("UPDATE sessions SET thread_busy_since = ?, updated_at = ? WHERE id = ? AND thread_busy_since IS NULL").run(
+    now,
+    now,
+    run.session_id,
+  );
+  return run;
 }
 
 export function finishRun(
@@ -93,6 +101,12 @@ export function finishRun(
       options.now,
     );
     if (!ok) throw new ConductorError("conflict", `run is ${run.status}`);
+    // A finished turn releases the thread; leaving the timestamp behind would
+    // make an idle session look permanently busy.
+    db.query("UPDATE sessions SET thread_busy_since = NULL, updated_at = ? WHERE id = ?").run(
+      options.now,
+      run.session_id,
+    );
     const step = mustExist(getStep(db, run.step_id), "row");
     if (status === "succeeded") {
       transition(db, "steps", step.id, ["running"], "verifying", {}, options.now);

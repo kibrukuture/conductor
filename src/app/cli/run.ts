@@ -41,7 +41,8 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
         "conductor step next|done|block|start",
         "conductor task list|create",
         "conductor approvals | approve <id> | deny <id>",
-        "conductor budget | models [set <role> <model...>] | search <query> | compaction-stats [--days N] | stop | resume | tick | selfcheck [--dry-run] | doctor | mcp",
+        "conductor why <step> [--plan <id>] | budget [set --scope day --attempts N --reason <text> [--approval-token T]]",
+        "conductor models [set <role> <model...>] | search <query> | compaction-stats [--days N] | stop | resume | tick | selfcheck [--dry-run] | doctor | mcp",
         "conductor campaign start --session <id> --goal <text> [--max-plans N] [--hours H] | status | stop <id>",
         "conductor t3 login|tools|status --url <mcp url>",
       ].join("\n"),
@@ -314,9 +315,38 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
     case "deny":
       print(await conductor.decide(String(sub), "denied", "cli", parsed.flags.reason as string | undefined), ctx.out);
       return 0;
-    case "budget":
-      print(listBudgets(conductor.db), ctx.out);
+    case "why": {
+      const key = String(parsed.positional[1] ?? "");
+      if (!key) throw new ConductorError("invalid_input", "pass a step key: conductor why <step>");
+      print(await conductor.explainStep(key, parsed.flags.plan ? String(parsed.flags.plan) : undefined), ctx.out);
       return 0;
+    }
+    case "budget": {
+      if (sub !== "set") {
+        print(listBudgets(conductor.db), ctx.out);
+        return 0;
+      }
+      const number = (flag: unknown) => (flag === undefined ? undefined : Number(flag));
+      const scopeFlag = parsed.flags.scope === undefined ? undefined : String(parsed.flags.scope);
+      if (scopeFlag !== undefined && scopeFlag !== "day" && scopeFlag !== "workspace" && scopeFlag !== "plan") {
+        throw new ConductorError("invalid_input", "scope must be day, workspace or plan");
+      }
+      print(
+        conductor.setBudget({
+          scope: scopeFlag,
+          scopeId: parsed.flags["scope-id"] ? String(parsed.flags["scope-id"]) : undefined,
+          period: parsed.flags.period ? String(parsed.flags.period) : undefined,
+          attempts: number(parsed.flags.attempts),
+          tokens: number(parsed.flags.tokens),
+          minutes: number(parsed.flags.minutes),
+          concurrent: number(parsed.flags.concurrent),
+          reason: String(parsed.flags.reason ?? ""),
+          approvalToken: parsed.flags["approval-token"] ? String(parsed.flags["approval-token"]) : undefined,
+        }),
+        ctx.out,
+      );
+      return 0;
+    }
     case "campaign": {
       if (sub === "start") {
         const sessionId = findSessionId(conductor, String(parsed.flags.session));

@@ -146,6 +146,6 @@ describe("truth schema", () => {
     const versions = MIGRATIONS.map((migration) => migration.version);
     expect(new Set(versions).size).toBe(versions.length);
     expect([...versions].sort((a, b) => a - b)).toEqual(versions);
-    expect(Math.max(...versions)).toBe(22);
+    expect(Math.max(...versions)).toBe(23);
   });
 });
