@@ -32,6 +32,7 @@
   "logging": { "level": "info", "redactPromptBodies": true },
   "notifications": { "sound": "plan" },
   "durability": { "synchronous": "FULL" },
+  "dispatch": { "busyMode": "queue" },
   "http": { "port": 7717 },
   "daemon": { "tickMs": 1000, "leaseTtlMs": 60000, "heartbeatMs": 20000, "maxConcurrent": 2 }
 }

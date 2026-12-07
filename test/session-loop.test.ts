@@ -262,10 +262,15 @@ describe("blocked plans", () => {
     const step = getPlanSteps(ctx.db, plan.id)[0]!;
     ctx.conductor.db.query("UPDATE steps SET status = 'blocked' WHERE id = ?").run(step.id);
     ctx.conductor.db.query("UPDATE plans SET status = 'blocked' WHERE id = ?").run(plan.id);
-    const { unblockStep } = await import("../src/domain");
+    const { unblockStep, beginStepAttempt } = await import("../src/domain");
+    ctx.db.query("UPDATE steps SET attempt_count = max_attempts WHERE id = ?").run(step.id);
     unblockStep(ctx.db, step.id, ctx.clock.now());
     expect(getPlan(ctx.db, plan.id)!.status).toBe("active");
     expect(getPlanSteps(ctx.db, plan.id)[0]!.status).toBe("ready");
+    // An exhausted step gets one more attempt, or "ready" would be a lie.
+    expect(() =>
+      beginStepAttempt(ctx.db, { stepId: step.id, sessionId: ctx.session.id, now: ctx.clock.now() }),
+    ).not.toThrow();
   });
 
   test("a run failure that exhausts attempts blocks its plan", async () => {

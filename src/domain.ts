@@ -1098,6 +1098,11 @@ export function unblockStep(db: Database, stepId: string, now: number): StepRow 
   const ok = transition(db, "steps", stepId, ["blocked"], "ready", {}, now);
   if (!ok) throw new ConductorError("conflict", "step is not blocked");
   const step = getStep(db, stepId)!;
+  // Unblocking after an external outage must give the step a chance to run:
+  // without one more attempt, "ready" would still be undispatchable.
+  db.query(
+    "UPDATE steps SET max_attempts = CASE WHEN attempt_count >= max_attempts THEN attempt_count + 1 ELSE max_attempts END WHERE id = ?",
+  ).run(stepId);
   // A plan blocked only by this step must come back to life, or the ready step
   // can never dispatch.
   const stillBlocked = db
