@@ -75,7 +75,7 @@ describe("auth recovery", () => {
       workspaceRoot: root,
       config: {
         ...DEFAULT_CONFIG,
-        auth: { autoReauth: true, reauthTimeoutMs: 1000, healthIntervalMs: 60_000 },
+        auth: { autoReauth: true, reauthTimeoutMs: 1000, healthIntervalMs: 60_000, maxBackoffMs: 300_000 },
         runtime: { id: "t3code", t3code: { enabled: true, mcpUrl: "http://127.0.0.1:1/mcp" } },
       },
       reauthOAuth: (capture) =>
@@ -124,7 +124,7 @@ describe("auth recovery", () => {
       workspaceRoot: root,
       config: {
         ...DEFAULT_CONFIG,
-        auth: { autoReauth: true, reauthTimeoutMs: 30, healthIntervalMs: 60_000 },
+        auth: { autoReauth: true, reauthTimeoutMs: 30, healthIntervalMs: 60_000, maxBackoffMs: 300_000 },
         runtime: { id: "t3code", t3code: { enabled: true, mcpUrl: "http://127.0.0.1:1/mcp" } },
       },
       reauthOAuth: (capture) => {

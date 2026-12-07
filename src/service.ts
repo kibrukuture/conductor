@@ -106,6 +106,7 @@ import {
   upsertTask,
   validatePlanSteps,
 } from "./domain";
+import { ConnectionHealth } from "./health";
 import type { Integration, NormalizedEvent } from "./integrations";
 import type { Metrics } from "./metrics";
 import type { Notifier } from "./notify";
@@ -278,6 +279,7 @@ export class Conductor {
   private notifiers: Notifier[];
   private skills: Skill[];
   private pool: SessionPool;
+  private health: ConnectionHealth;
   private metrics?: Metrics;
   private sound: SoundPlayer;
   private tracer?: Tracer;
@@ -299,6 +301,10 @@ export class Conductor {
     this.notifiers = options.notifiers ?? [];
     this.skills = this.config.skills.dir ? loadSkills(resolve(this.workspaceRoot, this.config.skills.dir)) : [];
     this.pool = new SessionPool(this.config.pool.maxIdle);
+    this.health = new ConnectionHealth({
+      intervalMs: this.config.auth.healthIntervalMs,
+      maxBackoffMs: this.config.auth.maxBackoffMs,
+    });
     this.metrics = options.metrics;
     this.sound = options.sound ?? silentSound;
     this.tracer = options.tracer;
@@ -1861,6 +1867,8 @@ export class Conductor {
     // Never stack a step behind a running turn: the previous work must be
     // finished and verified first, or its bugs get built upon.
     if (busy) return false;
+    // A runtime known to be unreachable is not worth a failed attempt.
+    if (this.health.isUnhealthy(target.runtime)) return false;
     const now = this.now;
     let lease = getActiveLease(this.db, session.id);
     if (lease && lease.expires_at <= now) {
@@ -2498,6 +2506,39 @@ export class Conductor {
     return true;
   }
 
+  /**
+   * Probes each runtime at most every healthIntervalMs. Audits only the
+   * transitions (lost, reconnected), backs off exponentially, and hands a
+   * persistently failing runtime to the reauth worker.
+   */
+  async probeRuntimeHealth(now = this.now): Promise<number> {
+    let probed = 0;
+    for (const [name, adapter] of Object.entries(this.runtimes)) {
+      if (!this.health.canProbe(name, now)) continue;
+      probed++;
+      try {
+        await adapter.listSessions({ id: "health", rootPath: this.workspaceRoot });
+        const { recovered } = this.health.recordSuccess(name);
+        if (recovered) audit(this.db, now, "system", "session.reconnected", "runtime", name);
+      } catch (error) {
+        const { lost, failures, backoffMs } = this.health.recordFailure(name, now);
+        if (lost) {
+          audit(this.db, now, "system", "session.connection_lost", "runtime", name, undefined, {
+            error: String(error).slice(0, 200),
+            backoffMs,
+          });
+        }
+        if (failures >= 3) {
+          const session = this.db
+            .query("SELECT id FROM sessions WHERE attached_at IS NOT NULL AND detached_at IS NULL LIMIT 1")
+            .get() as { id: string } | null;
+          if (session) void this.autoReauthorize(session.id);
+        }
+      }
+    }
+    return probed;
+  }
+
   async tick(): Promise<TickResult> {
     const now = this.now;
     this.pruneHistory(now);
@@ -2512,6 +2553,7 @@ export class Conductor {
     const events = await this.pollRuntime();
     let ingested = 0;
     for (const event of events) if (this.ingestRuntimeEvent(event, now)) ingested++;
+    await this.probeRuntimeHealth(now);
     const outboxProcessed = await this.processOutbox(this.config.tuning.outboxBatch);
     await this.planNewTasks();
     await this.advanceCampaigns();
