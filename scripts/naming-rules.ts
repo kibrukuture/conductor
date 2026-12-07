@@ -497,3 +497,183 @@ export function lintSource(sourceText: string, options: LintOptions = {}): Namin
 
   return violations;
 }
+
+export type CohesionRule = "cohesion" | "folder-cohesion" | "shallow" | "co-change";
+
+export interface CohesionViolation {
+  readonly file: string;
+  readonly line: number;
+  readonly name: string;
+  readonly rule: CohesionRule;
+  readonly message: string;
+}
+
+/** A file may export this many distinct head nouns before it is a grab bag. */
+export const MAX_FILE_HEADS = 3;
+
+/** A folder may cover this many distinct head nouns before it loses its concept. */
+export const MAX_FOLDER_HEADS = 6;
+
+/** Shallow-split guard: a split module needs this much to be worth an interface. */
+export const MIN_SPLIT_LINES = 80;
+export const MIN_SPLIT_EXPORTS = 2;
+
+/** Names a module exports, from its top-level export declarations. */
+export function exportedNames(sourceText: string): string[] {
+  const source = parse(sourceText, { sourceType: "module", plugins: ["typescript"], errorRecovery: true });
+  const names: string[] = [];
+  for (const statement of source.program.body) {
+    if (t.isExportDefaultDeclaration(statement)) continue;
+    if (t.isExportAllDeclaration(statement)) continue;
+    if (t.isExportNamedDeclaration(statement)) {
+      if (statement.declaration) {
+        const declaration = statement.declaration;
+        if (t.isVariableDeclaration(declaration)) {
+          for (const declarator of declaration.declarations) {
+            if (t.isIdentifier(declarator.id)) names.push(declarator.id.name);
+          }
+        } else if ("id" in declaration && declaration.id && t.isIdentifier(declaration.id)) {
+          names.push(declaration.id.name);
+        }
+      }
+      for (const specifier of statement.specifiers) {
+        if (t.isExportSpecifier(specifier) && t.isIdentifier(specifier.exported)) {
+          names.push(specifier.exported.name);
+        }
+      }
+    }
+  }
+  return names;
+}
+
+/** One concept per file: the exported head nouns must stay concentrated. */
+export function checkFileCohesion(sourceText: string, file: string): CohesionViolation | null {
+  const heads = new Set<string>();
+  for (const name of exportedNames(sourceText)) {
+    const tokens = tokenize(name);
+    const head = headNoun(tokens);
+    if (head) heads.add(head);
+  }
+  if (heads.size <= MAX_FILE_HEADS) return null;
+  const sorted = [...heads].sort();
+  return {
+    file,
+    line: 1,
+    name: sorted.join("+"),
+    rule: "cohesion",
+    message: `${file}: exports ${heads.size} concepts (${sorted.join(", ")}); one concept per file`,
+  };
+}
+
+/** One concept per folder: the union of its files' exported heads must stay narrow. */
+export function checkFolderCohesion(files: readonly { file: string; source: string }[]): CohesionViolation[] {
+  const folders = new Map<string, Set<string>>();
+  for (const { file, source } of files) {
+    const folder = file.split("/").slice(0, -1).join("/") || ".";
+    const heads = folders.get(folder) ?? new Set<string>();
+    for (const name of exportedNames(source)) {
+      const head = headNoun(tokenize(name));
+      if (head) heads.add(head);
+    }
+    folders.set(folder, heads);
+  }
+  const violations: CohesionViolation[] = [];
+  for (const [folder, heads] of folders) {
+    if (heads.size <= MAX_FOLDER_HEADS) continue;
+    const sorted = [...heads].sort();
+    violations.push({
+      file: folder,
+      line: 1,
+      name: folder,
+      rule: "folder-cohesion",
+      message: `${folder}: ${heads.size} concepts across its files (${sorted.join(", ")}); the folder has no single purpose`,
+    });
+  }
+  return violations;
+}
+
+export interface SplitModule {
+  readonly path: string;
+  readonly exports: number;
+  readonly lines: number;
+}
+
+/**
+ * A deep module should not be split into shallow ones. Every proposed module
+ * must carry at least two exports and 80 lines; otherwise the split buys
+ * interface cost without hiding anything.
+ */
+export function shallowSplit(modules: readonly SplitModule[]): SplitModule[] {
+  return modules.filter((module) => module.exports < MIN_SPLIT_EXPORTS || module.lines < MIN_SPLIT_LINES);
+}
+
+/** A file that already is a shallow module by itself. */
+export function checkShallowFile(sourceText: string, file: string, lines: number): CohesionViolation | null {
+  const base = file.split("/").pop() ?? file;
+  if (base === "index.ts" || base.endsWith(".test.ts")) return null;
+  const exports = exportedNames(sourceText);
+  if (lines >= MIN_SPLIT_LINES || exports.length !== 1) return null;
+  return {
+    file,
+    line: 1,
+    name: exports[0] ?? base,
+    rule: "shallow",
+    message: `${file}: ${lines} lines with one export; the interface hides nothing`,
+  };
+}
+
+export interface Commit {
+  readonly files: readonly string[];
+}
+
+/**
+ * Share of a file's commits that also touched its own folder. Low share means
+ * the file changes for reasons outside its neighbourhood.
+ */
+export function coChangeShare(
+  file: string,
+  commits: readonly Commit[],
+  folderPrefix: string,
+): { commits: number; together: number; share: number } {
+  const touching = commits.filter((commit) => commit.files.includes(file));
+  const together = touching.filter((commit) =>
+    commit.files.some((candidate) => candidate !== file && candidate.startsWith(folderPrefix)),
+  );
+  return {
+    commits: touching.length,
+    together: together.length,
+    share: touching.length === 0 ? 1 : together.length / touching.length,
+  };
+}
+
+/** Files over the soft size need 0.8 of their commits inside their own folder. */
+export function checkCoChange(
+  file: string,
+  lines: number,
+  commits: readonly Commit[],
+  folderPrefix: string,
+  minShare = 0.8,
+  minCommits = 3,
+): CohesionViolation | null {
+  if (lines <= 300) return null;
+  const { commits: touching, share } = coChangeShare(file, commits, folderPrefix);
+  if (touching < minCommits || share >= minShare) return null;
+  return {
+    file,
+    line: 1,
+    name: file,
+    rule: "co-change",
+    message: `${file}: ${(share * 100).toFixed(0)}% of its ${touching} commits landed with its folder (< ${
+      minShare * 100
+    }%); it changes for foreign reasons`,
+  };
+}
+
+export function folderPrefixOf(file: string): string {
+  const parts = file.split("/");
+  if (parts[0] === "src" && parts[1] === "capabilities" && parts[2]) {
+    return `${parts.slice(0, 3).join("/")}/`;
+  }
+  if (parts[0] === "src" && parts.length > 2 && parts[1]) return `${parts.slice(0, 2).join("/")}/`;
+  return "src/";
+}

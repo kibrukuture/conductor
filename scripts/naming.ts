@@ -1,6 +1,14 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { type NamingViolation, lintSource } from "./naming-rules";
+import {
+  checkCoChange,
+  checkFileCohesion,
+  checkFolderCohesion,
+  checkShallowFile,
+  type Commit,
+  folderPrefixOf,
+  lintSource,
+} from "./naming-rules";
 
 const ROOT = process.cwd();
 const BASELINE = "naming-baseline.json";
@@ -16,8 +24,40 @@ function walk(dir: string): string[] {
   return out;
 }
 
-function key(violation: NamingViolation): string {
+interface Violation {
+  readonly file: string;
+  readonly line: number;
+  readonly name: string;
+  readonly rule: string;
+  readonly message: string;
+}
+
+function key(violation: Violation): string {
   return `${violation.file}|${violation.rule}|${violation.name}`;
+}
+
+/** Source commits from the recent history, for the co-change check. */
+function readCommits(limit = 300): Commit[] {
+  const result = Bun.spawnSync(["git", "-C", ROOT, "log", `-n`, String(limit), "--name-only", "--pretty=format:__COMMIT__"], {
+    stdout: "pipe",
+    stderr: "ignore",
+  });
+  if (result.exitCode !== 0) return [];
+  const commits: Commit[] = [];
+  let files: string[] = [];
+  const flush = () => {
+    if (files.length > 0) commits.push({ files });
+    files = [];
+  };
+  for (const line of result.stdout.toString().split("\n")) {
+    if (line.trim() === "__COMMIT__") {
+      flush();
+      continue;
+    }
+    if (line.startsWith("src/") && line.endsWith(".ts")) files.push(line);
+  }
+  flush();
+  return commits;
 }
 
 function readBaseline(): string[] | null {
@@ -33,10 +73,24 @@ function readBaseline(): string[] | null {
 function main(): number {
   const write = Bun.argv.includes("--write-baseline");
   const files = walk(resolve(ROOT, "src"));
-  const violations: NamingViolation[] = [];
+  const violations: Violation[] = [];
+  const sources: { file: string; source: string; lines: number }[] = [];
   for (const file of files) {
     const rel = relative(ROOT, file);
-    violations.push(...lintSource(readFileSync(file, "utf8"), { file: rel }));
+    const source = readFileSync(file, "utf8");
+    const lines = source.split("\n").length;
+    sources.push({ file: rel, source, lines });
+    violations.push(...lintSource(source, { file: rel }));
+    const fileCohesion = checkFileCohesion(source, rel);
+    if (fileCohesion) violations.push(fileCohesion);
+    const shallow = checkShallowFile(source, rel, lines);
+    if (shallow) violations.push(shallow);
+  }
+  violations.push(...checkFolderCohesion(sources));
+  const commits = readCommits();
+  for (const { file, lines } of sources) {
+    const violation = checkCoChange(file, lines, commits, folderPrefixOf(file));
+    if (violation) violations.push(violation);
   }
   const keys = [...new Set(violations.map(key))].sort();
   const counts = new Map<string, number>();

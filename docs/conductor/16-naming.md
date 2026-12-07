@@ -344,3 +344,15 @@ depends on the type system, the guards and the glossary, all of which are in the
 `bun run lint:naming` compares against `naming-baseline.json`, which currently records 1078
 existing sites. New violations fail. `bun run lint:naming --write-baseline` is the only way to
 accept debt, and it should only run with a review.
+
+### Cohesion checks
+
+The gate also enforces the four cohesion checks from `17-structure.md`:
+
+- `cohesion`: a file exporting more than three distinct head nouns is a grab bag.
+- `folder-cohesion`: a folder whose files cover more than six heads has no single purpose.
+- `co-change`: a file over 300 lines whose commits land with its own folder less than 80% of the
+  time changes for foreign reasons.
+- `shallow`: a file under 80 lines with exactly one export is interface cost without hiding.
+- `shallowSplit(modules)` is the guard applied before a split: each proposed module needs two
+  exports and 80 lines.

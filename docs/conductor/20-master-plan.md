@@ -243,3 +243,8 @@ service split because every later gate is easier on a navigable tree.
   source file and checks head-noun vocabulary, type specificity, ordinal
   siblings, and case plus file names. Existing debt is a 1078-key ratchet;
   the ratchet step removes it.
+- Step 13, `naming-cohesion` (this commit): the gate now also checks exported
+  head-noun concentration per file, folder-wide concept spread, a git co-change
+  share for files over the soft limit, and the shallow-split guard (two
+  exports and 80 lines per proposed module). Existing debt joins the same
+  baseline; the new rules account for 111 of its keys.
