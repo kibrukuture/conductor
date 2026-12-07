@@ -32,6 +32,8 @@
     "autoAcceptPlans": true,
     "blockPlanOnBlockedStep": true,
     "permissionMode": "safe",
+    "requireVisualEvidence": true,
+    "requireDesignReview": true,
     "rematerializeSession": true
   },
   "approvals": {

@@ -229,3 +229,9 @@ service split because every later gate is easier on a navigable tree.
   to H.264 MP4 at a constant rate, the duration is read back with ffprobe and
   must sit in the 15 to 45 second window, frames must share one even size, and
   the project-start snapshot is captured and checked non-blank.
+- Step 10, `visual-policy-on` (this commit): the shipped policy requires
+  visual evidence and a design review. Every UI step gets a screenshot
+  artifact at `.conductor/evidence/<step>.png` when it names none; a step
+  that names only a video is refused. The design checklist now applies to UI
+  steps instead of every verifier, so turning the policy on does not demand
+  design findings for a migration.

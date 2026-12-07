@@ -24,6 +24,7 @@ import { tx } from "../../../shared/db";
 import type { Logger } from "../../../shared/logging";
 import type { createApproval } from "../../approvals";
 import { decideApproval, getApproval, listApprovals } from "../../approvals";
+import { ensureVisualEvidence } from "./visual-evidence";
 
 export const APPROACH_STEP_KEY = "__approach";
 export const APPROACH_FILE = ".conductor/approach.md";
@@ -54,12 +55,13 @@ export function updatePlan(
     if (plan.status !== "draft" && plan.status !== "awaiting_approval") {
       throw new ConductorError("conflict", "only a draft or awaiting plan can be updated");
     }
-    validatePlanSteps(input.steps);
+    const withEvidence = ensureVisualEvidence(input.steps, host.config.policy.requireVisualEvidence);
+    validatePlanSteps(withEvidence);
     const version = plan.version + 1;
     host.db
       .query("UPDATE plans SET version = ?, title = ?, goal = ?, updated_at = ? WHERE id = ?")
       .run(version, input.title ?? plan.title, input.goal ?? plan.goal, now, planId);
-    for (const step of input.steps) {
+    for (const step of withEvidence) {
       const stepId = ulid();
       host.db
         .query(
@@ -90,7 +92,7 @@ export function updatePlan(
       .query(
         "INSERT INTO plan_versions (id, plan_id, version, diff_json, author, reason, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
       )
-      .run(ulid(), planId, version, toJson(input), actor, "plan update", now, now);
+      .run(ulid(), planId, version, toJson({ ...input, steps: withEvidence }), actor, "plan update", now, now);
     refreshReadySteps(host.db, planId, now);
     audit(host.db, now, actor, "plan.updated", "plan", planId, undefined, { version });
     return getPlan(host.db, planId)!;
@@ -176,25 +178,9 @@ export function createPlan(
   if (!session.attached_at || session.detached_at) {
     throw new ConductorError("policy_denied", "session is not attached; accept the plan approval first");
   }
-  if (host.config.policy.requireVisualEvidence) {
-    for (const step of input.steps) {
-      const uiText = `${step.title} ${step.description} ${JSON.stringify(step.acceptance ?? [])}`;
-      // `.vela` is a test workload, not a UI signal Conductor should know.
-      const touchesUi = /(^|[\s/])(ui|desktop|web)\//i.test(uiText) || /\.(tsx|jsx|html|css|scss)\b/i.test(uiText);
-      const hasArtifact = (step.acceptance ?? []).some(
-        (criterion) => (criterion as { kind?: string } | null)?.kind === "artifact",
-      );
-      if (touchesUi && !hasArtifact) {
-        throw new ConductorError(
-          "invalid_input",
-          `step ${step.key} touches a UI surface but has no artifact acceptance (screenshot or recording)`,
-          { stepKey: step.key },
-        );
-      }
-    }
-  }
+  const withEvidence = ensureVisualEvidence(input.steps, host.config.policy.requireVisualEvidence);
   if (host.config.policy.requireStrongAcceptance) {
-    for (const step of input.steps) {
+    for (const step of withEvidence) {
       const lint = lintAcceptance(step.acceptance as AcceptanceCriterion[] | undefined);
       if (lint.level === "warn") {
         throw new ConductorError("invalid_input", `step ${step.key} has weak acceptance criteria`, lint.findings);
@@ -211,12 +197,12 @@ export function createPlan(
             "Before any code, write a short approach: what you will change, in what order, and how you will prove it. Write it to .conductor/approach.md. Do not modify source files in this step.",
           acceptance: [{ kind: "file", path: APPROACH_FILE, exists: true }],
         },
-        ...input.steps.map((step) => ({
+        ...withEvidence.map((step) => ({
           ...step,
           dependsOn: [...new Set([APPROACH_STEP_KEY, ...(step.dependsOn ?? [])])],
         })),
       ]
-    : input.steps;
+    : withEvidence;
   return createPlanRow(host.db, {
     sessionId: input.sessionId,
     title: input.title,

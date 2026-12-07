@@ -19,7 +19,11 @@ function harness(verdict: (sections: readonly string[]) => Record<string, unknow
     onPrompt: (_sessionId, prompt) => {
       prompts.push(prompt);
       const key = /## Current step\n(\w+):/.exec(prompt)?.[1];
-      if (key === "p1") writeFileSync(join(root, "page.html"), "<html></html>");
+      if (key === "p1") {
+        writeFileSync(join(root, "page.html"), "<html></html>");
+        mkdirSync(join(root, "evidence"), { recursive: true });
+        writeFileSync(join(root, "evidence", "p1.png"), Buffer.alloc(16, 7));
+      }
       if (key === "verdict") {
         const path = /(\.conductor\/verdicts\/[\w]+\.json)/.exec(prompt)?.[1];
         if (path) {
@@ -43,7 +47,10 @@ function harness(verdict: (sections: readonly string[]) => Record<string, unknow
         key: "p1",
         title: "restyle the dock",
         description: "d",
-        acceptance: [{ kind: "file", path: "page.html", exists: true }],
+        acceptance: [
+          { kind: "file", path: "page.html", exists: true },
+          { kind: "artifact", path: "evidence/p1.png", mediaType: "image/png", minBytes: 8 },
+        ],
         verifyWith: { rubric: "design review of the dock layout" },
         maxAttempts: 1,
       },

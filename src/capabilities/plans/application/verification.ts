@@ -21,6 +21,7 @@ import type { Metrics } from "../../../telemetry/metrics";
 import type { Tracer } from "../../../telemetry/tracing";
 import { designReviewSections } from "../../compaction";
 import { getLatestRunForStep } from "../../runs";
+import { touchesUiSurface } from "./visual-evidence";
 
 export const VERDICT_DIR = ".conductor/verdicts";
 
@@ -164,7 +165,15 @@ async function spawnVerifier(
     }
   }
   const verdictPath = `${VERDICT_DIR}/${step.id}.json`;
-  const designSections = designReviewSections(config.rubric, host.config.policy.requireDesignReview);
+  const designSections = designReviewSections(
+    config.rubric,
+    host.config.policy.requireDesignReview &&
+      touchesUiSurface({
+        title: step.title,
+        description: step.description,
+        acceptance: [step.acceptance_json],
+      }),
+  );
   // A design review needs a finding for every section, enforced by the
   // verdict command itself, not by hoping the reviewer is thorough.
   const verdictCommand =
