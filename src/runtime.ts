@@ -29,6 +29,8 @@ export interface PromptOptions {
   idempotencyKey: string;
   timeoutMs?: number;
   metadata?: Record<string, unknown>;
+  /** How to reach a busy thread: wait (default), queue a new turn, steer, restart. */
+  mode?: "auto" | "queue" | "steer" | "restart";
 }
 
 export interface RuntimeEvent {
@@ -631,7 +633,11 @@ export class T3CodeAdapter implements RuntimeAdapter {
       };
       baselineRunId = before?.thread?.latestRunId;
       // Never stack a prompt on a running turn unless queuing was asked for.
-      if (threadStatus(before?.thread?.status) === "busy" && this.launchOptions.sendMode !== "queue") {
+      if (
+        threadStatus(before?.thread?.status) === "busy" &&
+        this.launchOptions.sendMode !== "queue" &&
+        options.mode !== "queue"
+      ) {
         throw new ConductorError(
           "conflict",
           "thread is busy; wait for the current turn to finish",
@@ -666,7 +672,7 @@ export class T3CodeAdapter implements RuntimeAdapter {
       ? ((await this.client.callTool("t3_thread_send", {
           threadId: sessionId,
           message: prompt,
-          mode: this.launchOptions.sendMode ?? "auto",
+          mode: options.mode ?? this.launchOptions.sendMode ?? "auto",
           clientRequestId: options.idempotencyKey,
         })) as { threadId?: string; runId?: string })
       : ((await this.client.callTool("t3_thread_launch", {

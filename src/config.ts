@@ -108,6 +108,8 @@ export interface ConductorConfig {
   skills: { dir?: string; limit: number; maxTokens: number };
   /** Idle runtime sessions kept warm per role. 0 disables the pool. */
   pool: { maxIdle: number };
+  /** How to reach a busy chat: wait for idle or queue the step behind the turn. */
+  dispatch: { busyMode: "wait" | "queue" };
   /** Days to keep processed events and audit rows. 0 keeps everything. */
   retention: { eventsDays: number; auditDays: number; outboxDays: number };
   /** FULL fsyncs every commit, surviving power loss; NORMAL survives crashes only. */
@@ -207,6 +209,7 @@ export const DEFAULT_CONFIG: ConductorConfig = {
   continuation: { contextPressureRatio: 0.8 },
   skills: { limit: 3, maxTokens: 800 },
   pool: { maxIdle: 2 },
+  dispatch: { busyMode: "wait" },
   retention: { eventsDays: 0, auditDays: 0, outboxDays: 0 },
   durability: { synchronous: "NORMAL" },
   compaction: {

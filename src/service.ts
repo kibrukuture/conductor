@@ -1845,11 +1845,15 @@ export class Conductor {
     if (getActiveRunForSession(this.db, target.id)) return false;
     // The runtime is the second source of truth: a turn started outside Conductor
     // still counts as busy, and a prompt must wait for it to finish.
+    let busy = false;
     try {
-      if ((await adapter.getSession(target.runtime_session_id)).status === "busy") return false;
+      busy = (await adapter.getSession(target.runtime_session_id)).status === "busy";
     } catch {
       // Unreadable runtime: let the send attempt surface the real error.
     }
+    // Waiting for idle is the safe default; queueing lets a step follow the
+    // running turn instead of idling for minutes.
+    if (busy && this.config.dispatch.busyMode !== "queue") return false;
     const now = this.now;
     let lease = getActiveLease(this.db, session.id);
     if (lease && lease.expires_at <= now) {
@@ -1933,6 +1937,7 @@ export class Conductor {
     try {
       const handle = await adapter.sendPrompt(target.runtime_session_id, promptText, {
         idempotencyKey: run.id,
+        ...(busy ? { mode: "queue" as const } : {}),
         metadata: { runId: run.id, planId: plan.id, stepId: step.id, title: `${step.key}: ${step.title}` },
       });
       markRunRunning(this.db, run.id, now);
