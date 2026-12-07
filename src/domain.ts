@@ -1097,8 +1097,17 @@ export function blockStep(db: Database, stepId: string, now: number, reason?: st
 export function unblockStep(db: Database, stepId: string, now: number): StepRow {
   const ok = transition(db, "steps", stepId, ["blocked"], "ready", {}, now);
   if (!ok) throw new ConductorError("conflict", "step is not blocked");
+  const step = getStep(db, stepId)!;
+  // A plan blocked only by this step must come back to life, or the ready step
+  // can never dispatch.
+  const stillBlocked = db
+    .query("SELECT COUNT(*) AS n FROM steps WHERE plan_id = ? AND plan_version = ? AND status = 'blocked'")
+    .get(step.plan_id, step.plan_version) as { n: number };
+  if (stillBlocked.n === 0) {
+    transition(db, "plans", step.plan_id, ["blocked"], "active", {}, now);
+  }
   audit(db, now, "system", "step.unblocked", "step", stepId);
-  return getStep(db, stepId)!;
+  return step;
 }
 
 export function completeStepManually(db: Database, stepId: string, now: number): StepRow {

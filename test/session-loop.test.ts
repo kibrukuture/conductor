@@ -256,6 +256,18 @@ describe("migrations", () => {
 });
 
 describe("blocked plans", () => {
+  test("unblocking the last blocked step reactivates the plan", async () => {
+    const ctx = setup();
+    const plan = await startPlan(ctx, TWO_STEPS);
+    const step = getPlanSteps(ctx.db, plan.id)[0]!;
+    ctx.conductor.db.query("UPDATE steps SET status = 'blocked' WHERE id = ?").run(step.id);
+    ctx.conductor.db.query("UPDATE plans SET status = 'blocked' WHERE id = ?").run(plan.id);
+    const { unblockStep } = await import("../src/domain");
+    unblockStep(ctx.db, step.id, ctx.clock.now());
+    expect(getPlan(ctx.db, plan.id)!.status).toBe("active");
+    expect(getPlanSteps(ctx.db, plan.id)[0]!.status).toBe("ready");
+  });
+
   test("a run failure that exhausts attempts blocks its plan", async () => {
     const db = openDatabase(":memory:");
     const clock = new FixedClock(1_700_000_000_000);
