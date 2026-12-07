@@ -286,3 +286,8 @@ service split because every later gate is easier on a navigable tree.
   steps accept `stale` and `unverified`; `truth_events` is the hash-chained
   log. The steps table rebuild runs with foreign keys off around migrations
   and verifies `foreign_key_check` before restoring them.
+- Step 21, `truth-evidence` (this commit): `captureEvidence` runs each
+  command, writes stdout, stderr and a meta file, hashes every stream, records
+  tool versions, redacted environment and artifact hashes, then writes the
+  manifest and returns its sha256. A non-zero exit is recorded; a missing
+  artifact is an input error.

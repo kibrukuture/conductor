@@ -444,3 +444,21 @@ Migrations 19 to 21 implement the storage half of this design:
 
 The reconciler, evidence bundle and commit graph are not built yet; only the
 storage they will write is.
+
+## Evidence bundle built (2026-12-07)
+
+`captureEvidence` implements the bundle layout from this design:
+
+- one directory per step and run, sanitized against path traversal;
+- `acceptance-NN.stdout`, `.stderr` and `.meta.json` per command, with sha256,
+  byte count and a truncation flag;
+- exit code, timeout flag and duration; a timeout kills the child and records
+  `exitCode: null` instead of throwing;
+- tool versions for bun, git, tsc and eslint (null when unavailable);
+- selected environment variables with secret-looking keys redacted;
+- artifact path, byte count and sha256;
+- `manifest.json` and its sha256, plus `readEvidenceManifest` with a shape
+  check at the boundary.
+
+The database columns for `evidence_hash` and `evidence_path` were added in the
+previous step; the verify loop that writes them is still to come.
