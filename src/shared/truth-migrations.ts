@@ -92,3 +92,12 @@ ALTER TABLE sessions ADD COLUMN thread_busy_since INTEGER;
 ALTER TABLE steps ADD COLUMN dispatch_blocked_json TEXT CHECK (dispatch_blocked_json IS NULL OR json_valid(dispatch_blocked_json));
 CREATE INDEX ix_sessions_thread_busy ON sessions(thread_busy_since) WHERE thread_busy_since IS NOT NULL;
 `;
+
+// A plan owns one branch created from master at activation. The recorded base
+// commit is the only base the branch may descend from, and the branch stays
+// until a plan.landed event allows the landing operation to delete it.
+export const V24_PLAN_REF = `
+ALTER TABLE plans ADD COLUMN branch TEXT;
+ALTER TABLE plans ADD COLUMN base_commit TEXT;
+CREATE INDEX ix_plans_branch ON plans(branch) WHERE branch IS NOT NULL;
+`;

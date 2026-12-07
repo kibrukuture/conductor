@@ -1,0 +1,185 @@
+import { describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  appendTruthEvent,
+  checkPlanBranch,
+  createPlanBranch,
+  deletePlanBranch,
+  readPlanBranch,
+} from "../src/capabilities/truth";
+import { rows } from "../src/shared/core";
+import { type Database, openDatabase } from "../src/shared/db";
+
+const NOW = 1_700_000_000_000;
+const PLAN_ID = "01MPLAN";
+
+interface Fixture {
+  readonly db: Database;
+  readonly root: string;
+}
+
+function git(root: string, args: readonly string[]): string {
+  const run = Bun.spawnSync(["git", "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
+  if (run.exitCode !== 0) throw new Error(`git ${args.join(" ")} failed: ${run.stderr.toString()}`);
+  return run.stdout.toString().trim();
+}
+
+function commitFile(root: string, name: string, text: string): string {
+  writeFileSync(join(root, name), text);
+  git(root, ["add", "."]);
+  git(root, ["commit", "-q", "-m", name]);
+  return git(root, ["rev-parse", "HEAD"]);
+}
+
+function fixture(status = "awaiting_approval"): Fixture {
+  const root = mkdtempSync(join(tmpdir(), "conductor-plan-branch-"));
+  git(root, ["init", "-q", "-b", "master"]);
+  git(root, ["config", "user.email", "conductor@local"]);
+  git(root, ["config", "user.name", "Conductor"]);
+  commitFile(root, "base.txt", "base\n");
+
+  const db = openDatabase(":memory:");
+  mkdirSync(join(root, "src"), { recursive: true });
+  db.query("INSERT INTO workspaces (id, name, root_path, created_at, updated_at) VALUES ('ws', 'ws', ?, ?, ?)").run(
+    root,
+    NOW,
+    NOW,
+  );
+  db.query(
+    `INSERT INTO sessions (id, workspace_id, runtime, runtime_session_id, created_at, updated_at)
+     VALUES ('session', 'ws', 'generic-http', 'runtime', ?, ?)`,
+  ).run(NOW, NOW);
+  db.query(
+    `INSERT INTO plans (id, session_id, version, title, goal, status, created_at, updated_at)
+     VALUES (?, 'session', 1, 'plan', 'goal', ?, ?, ?)`,
+  ).run(PLAN_ID, status, NOW, NOW);
+  return { db, root };
+}
+
+function request(setup: Fixture, overrides: Record<string, unknown> = {}) {
+  return { db: setup.db, root: setup.root, planId: PLAN_ID, now: NOW, ...overrides };
+}
+
+function branchExists(root: string): boolean {
+  const run = Bun.spawnSync(
+    ["git", "-C", root, "rev-parse", "--verify", "--quiet", `refs/heads/conductor/${PLAN_ID}`],
+    { stdout: "pipe", stderr: "pipe" },
+  );
+  return run.exitCode === 0;
+}
+
+describe("plan branch lifecycle", () => {
+  test("creates one branch from the current master and records its base", () => {
+    const setup = fixture();
+    const masterTip = git(setup.root, ["rev-parse", "master"]);
+    const record = createPlanBranch(request(setup));
+
+    expect(record.planId).toBe(PLAN_ID);
+    expect(record.branch).toBe(`conductor/${PLAN_ID}`);
+    expect(record.baseCommit).toBe(masterTip);
+    expect(git(setup.root, ["rev-parse", `conductor/${PLAN_ID}`])).toBe(masterTip);
+
+    const stored = readPlanBranch(setup.db, PLAN_ID);
+    expect(stored).not.toBeNull();
+    expect(stored?.baseCommit).toBe(masterTip);
+
+    const events = rows<{ event: string; commit_sha: string }>(
+      setup.db.query("SELECT event, commit_sha FROM truth_events WHERE event = 'plan.branch_created'").all(),
+    );
+    expect(events).toHaveLength(1);
+    expect(events[0]?.commit_sha).toBe(masterTip);
+  });
+
+  test("a second activation is refused and leaves the base unchanged", () => {
+    const setup = fixture();
+    const first = createPlanBranch(request(setup));
+    commitFile(setup.root, "later.txt", "later\n");
+
+    expect(() => createPlanBranch(request(setup, { now: NOW + 1 }))).toThrow("already has branch");
+    expect(git(setup.root, ["rev-parse", `conductor/${PLAN_ID}`])).toBe(first.baseCommit);
+    expect(readPlanBranch(setup.db, PLAN_ID)?.baseCommit).toBe(first.baseCommit);
+  });
+
+  test("a pre-existing branch is refused as a duplicate", () => {
+    const setup = fixture();
+    git(setup.root, ["branch", `conductor/${PLAN_ID}`, "master"]);
+
+    expect(() => createPlanBranch(request(setup))).toThrow("already exists");
+    expect(readPlanBranch(setup.db, PLAN_ID)).toBeNull();
+  });
+
+  test("a finished plan takes no branch", () => {
+    const setup = fixture("done");
+    expect(() => createPlanBranch(request(setup))).toThrow("takes no branch");
+  });
+
+  test("a missing base branch is refused", () => {
+    const setup = fixture();
+    expect(() => createPlanBranch(request(setup, { baseRef: "absent" }))).toThrow("cannot resolve base branch");
+  });
+
+  test("the recorded branch and base verify", () => {
+    const setup = fixture();
+    const created = createPlanBranch(request(setup));
+    const checked = checkPlanBranch(request(setup));
+    expect(checked.branch).toBe(created.branch);
+    expect(checked.baseCommit).toBe(created.baseCommit);
+  });
+
+  test("a branch without a recorded base is refused", () => {
+    const setup = fixture();
+    createPlanBranch(request(setup));
+    setup.db.query("UPDATE plans SET base_commit = NULL WHERE id = ?").run(PLAN_ID);
+    expect(() => checkPlanBranch(request(setup))).toThrow("no recorded branch and base");
+  });
+
+  test("a branch created from a foreign base is refused", () => {
+    const setup = fixture();
+    createPlanBranch(request(setup));
+    git(setup.root, ["checkout", "-q", "--orphan", "foreign"]);
+    commitFile(setup.root, "foreign.txt", "foreign\n");
+    git(setup.root, ["checkout", "-q", "master"]);
+    git(setup.root, ["branch", "-f", `conductor/${PLAN_ID}`, "foreign"]);
+
+    expect(() => checkPlanBranch(request(setup))).toThrow("does not descend");
+  });
+
+  test("a missing branch is a named failure", () => {
+    const setup = fixture();
+    createPlanBranch(request(setup));
+    git(setup.root, ["branch", "-D", `conductor/${PLAN_ID}`]);
+    expect(() => checkPlanBranch(request(setup))).toThrow("is missing");
+  });
+
+  test("deleting before plan.landed is denied and keeps the branch", () => {
+    const setup = fixture();
+    createPlanBranch(request(setup));
+    expect(() => deletePlanBranch(request(setup))).toThrow("has not landed");
+    expect(branchExists(setup.root)).toBe(true);
+  });
+
+  test("a landed plan's branch is deleted and the record cleared", () => {
+    const setup = fixture();
+    createPlanBranch(request(setup));
+    appendTruthEvent(setup.db, {
+      stepId: null,
+      runId: null,
+      event: "plan.landed",
+      commitSha: "landed",
+      payload: { planId: PLAN_ID, branch: `conductor/${PLAN_ID}` },
+      now: NOW + 1,
+    });
+
+    expect(deletePlanBranch(request(setup, { now: NOW + 2 }))).toBe(true);
+    expect(branchExists(setup.root)).toBe(false);
+    expect(readPlanBranch(setup.db, PLAN_ID)).toBeNull();
+
+    const events = rows<{ event: string }>(
+      setup.db.query("SELECT event FROM truth_events WHERE event = 'plan.branch_deleted'").all(),
+    );
+    expect(events).toHaveLength(1);
+    expect(deletePlanBranch(request(setup, { now: NOW + 3 }))).toBe(false);
+  });
+});

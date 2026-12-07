@@ -199,8 +199,15 @@ Depends: A3, A5, A6, A7.
 ### A10 `plan-branch-lifecycle`
 
 A plan creates `conductor/<plan-id>` from the current `master` at activation, records
-`base_commit`, and refuses a duplicate branch or a foreign base. On landing, the branch is
-kept until `plan.landed`, then deleted only by the landing operation.
+`base_commit` on the plan row, and refuses a duplicate branch or a foreign base. On landing,
+the branch is kept until `plan.landed`, then deleted only by the landing operation.
+
+`createPlanBranch` refuses a plan that already has a branch, a branch ref that already exists,
+and a finished plan. `checkPlanBranch` refuses a plan without a recorded base, a branch that
+lost its ref, and a branch that does not descend from its recorded base. `deletePlanBranch`
+refuses without a `plan.landed` event and deletes through `update-ref -d <ref> <expected>`, so
+a moved branch is not silently removed. Creation and deletion append `plan.branch_created`
+and `plan.branch_deleted` to `truth_events`. Schema migration 24 adds the two plan columns.
 
 Acceptance: `bun test test/plan-branch.test.ts`.
 

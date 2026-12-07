@@ -82,6 +82,17 @@ export {
   hardFindings,
   reviewMerge,
 } from "./application/merge-referee";
+export type {
+  PlanBranchDeleteRequest,
+  PlanBranchRecord,
+  PlanBranchRequest,
+} from "./application/plan-branch";
+export {
+  checkPlanBranch,
+  createPlanBranch,
+  deletePlanBranch,
+  readPlanBranch,
+} from "./application/plan-branch";
 export { reconcileTruth } from "./application/reconcile";
 export type { TruthChainIssue, TruthEventInput } from "./application/truth-log";
 export { appendTruthEvent, canonicalJson, truthHead, verifyTruthChain } from "./application/truth-log";

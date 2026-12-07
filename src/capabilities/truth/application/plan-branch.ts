@@ -1,0 +1,191 @@
+import type { Database } from "bun:sqlite";
+import { ConductorError, row } from "../../../shared/core";
+import { planBranch } from "./commit-graph";
+import { appendTruthEvent } from "./truth-log";
+
+interface PlanBranchRow {
+  readonly id: string;
+  readonly status: string;
+  readonly branch: string | null;
+  readonly base_commit: string | null;
+}
+
+export interface PlanBranchRecord {
+  readonly planId: string;
+  readonly branch: string;
+  readonly baseCommit: string;
+}
+
+export interface PlanBranchRequest {
+  readonly db: Database;
+  readonly root: string;
+  readonly planId: string;
+  readonly now: number;
+  /** The branch a new plan branch starts from. `master` by default. */
+  readonly baseRef?: string;
+}
+
+export interface PlanBranchDeleteRequest {
+  readonly db: Database;
+  readonly root: string;
+  readonly planId: string;
+  readonly now: number;
+}
+
+interface GitRun {
+  readonly code: number;
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
+function git(root: string, args: readonly string[]): GitRun {
+  const run = Bun.spawnSync(["git", "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
+  return {
+    code: run.exitCode,
+    stdout: run.stdout.toString().trim(),
+    stderr: run.stderr.toString().trim(),
+  };
+}
+
+function planRow(db: Database, planId: string): PlanBranchRow {
+  const planState = row<PlanBranchRow>(
+    db.query("SELECT id, status, branch, base_commit FROM plans WHERE id = ?").get(planId),
+  );
+  if (!planState) throw new ConductorError("not_found", `plan ${planId}`);
+  return planState;
+}
+
+function branchCommit(root: string, branch: string): string | null {
+  const run = git(root, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]);
+  return run.code === 0 && run.stdout ? run.stdout : null;
+}
+
+function isAncestor(root: string, baseCommit: string, branch: string): boolean {
+  return git(root, ["merge-base", "--is-ancestor", baseCommit, `refs/heads/${branch}`]).code === 0;
+}
+
+/**
+ * Creates the plan's one branch from the current master and records its base.
+ * A plan that already has a branch, or a branch name already present in the
+ * repository, is a duplicate and is refused.
+ */
+export function createPlanBranch(request: PlanBranchRequest): PlanBranchRecord {
+  const plan = planRow(request.db, request.planId);
+  if (plan.status === "done" || plan.status === "cancelled") {
+    throw new ConductorError("conflict", `plan ${request.planId} is ${plan.status} and takes no branch`);
+  }
+  if (plan.branch) {
+    throw new ConductorError("conflict", `plan ${request.planId} already has branch ${plan.branch}`);
+  }
+  const branchRef = planBranch(request.planId);
+  const existing = branchCommit(request.root, branchRef);
+  if (existing) {
+    throw new ConductorError("conflict", `branch ${branchRef} already exists at ${existing}`);
+  }
+
+  const baseRef = request.baseRef ?? "master";
+  const baseRun = git(request.root, ["rev-parse", "--verify", "--quiet", `refs/heads/${baseRef}`]);
+  const baseCommit = baseRun.code === 0 ? baseRun.stdout : "";
+  if (!baseCommit) throw new ConductorError("invalid_input", `cannot resolve base branch ${baseRef}`);
+
+  const created = git(request.root, ["branch", branchRef, baseCommit]);
+  if (created.code !== 0) {
+    throw new ConductorError("internal", `git could not create ${branchRef}: ${created.stderr}`);
+  }
+  const recorded = request.db
+    .query("UPDATE plans SET branch = ?, base_commit = ?, updated_at = ? WHERE id = ? AND branch IS NULL")
+    .run(branchRef, baseCommit, request.now, request.planId).changes;
+  if (recorded !== 1) {
+    git(request.root, ["update-ref", "-d", `refs/heads/${branchRef}`, baseCommit]);
+    throw new ConductorError("conflict", `plan ${request.planId} recorded a branch while activation ran`);
+  }
+
+  appendTruthEvent(request.db, {
+    stepId: null,
+    runId: null,
+    event: "plan.branch_created",
+    commitSha: baseCommit,
+    payload: { planId: request.planId, branch: branchRef, base: baseRef, baseCommit },
+    now: request.now,
+  });
+  return { planId: request.planId, branch: branchRef, baseCommit };
+}
+
+/**
+ * Verifies the branch is the one the plan recorded and still descends from its
+ * recorded base. A branch created from another base is foreign and is refused.
+ */
+export function checkPlanBranch(request: PlanBranchRequest): PlanBranchRecord {
+  const plan = planRow(request.db, request.planId);
+  if (!plan.branch || !plan.base_commit) {
+    throw new ConductorError("conflict", `plan ${request.planId} has no recorded branch and base`);
+  }
+  const expected = planBranch(request.planId);
+  if (plan.branch !== expected) {
+    throw new ConductorError("conflict", `plan ${request.planId} recorded foreign branch ${plan.branch}`);
+  }
+  const headCommit = branchCommit(request.root, plan.branch);
+  if (!headCommit) throw new ConductorError("conflict", `branch ${plan.branch} is missing`);
+  if (!isAncestor(request.root, plan.base_commit, plan.branch)) {
+    throw new ConductorError(
+      "conflict",
+      `branch ${plan.branch} does not descend from its recorded base ${plan.base_commit}`,
+    );
+  }
+  return { planId: request.planId, branch: plan.branch, baseCommit: plan.base_commit };
+}
+
+function hasLandedEvent(db: Database, planId: string): boolean {
+  const landedEvent = row<{ id: string }>(
+    db
+      .query(
+        `SELECT id FROM truth_events
+         WHERE event = 'plan.landed' AND json_extract(payload_json, '$.planId') = ?
+         LIMIT 1`,
+      )
+      .get(planId),
+  );
+  return landedEvent !== null;
+}
+
+/**
+ * Deletes the branch only after `plan.landed`, and only the branch the plan
+ * recorded. The ref compare-and-swap refuses a branch that moved meanwhile.
+ */
+export function deletePlanBranch(request: PlanBranchDeleteRequest): boolean {
+  const plan = planRow(request.db, request.planId);
+  if (!plan.branch) return false;
+  if (!hasLandedEvent(request.db, request.planId)) {
+    throw new ConductorError("policy_denied", `plan ${request.planId} has not landed; its branch stays`);
+  }
+  const headCommit = branchCommit(request.root, plan.branch);
+  if (!headCommit) {
+    request.db
+      .query("UPDATE plans SET branch = NULL, updated_at = ? WHERE id = ? AND branch = ?")
+      .run(request.now, request.planId, plan.branch);
+    return false;
+  }
+  const removeRun = git(request.root, ["update-ref", "-d", `refs/heads/${plan.branch}`, headCommit]);
+  if (removeRun.code !== 0) {
+    throw new ConductorError("conflict", `branch ${plan.branch} moved during the landing delete: ${removeRun.stderr}`);
+  }
+  request.db
+    .query("UPDATE plans SET branch = NULL, updated_at = ? WHERE id = ? AND branch = ?")
+    .run(request.now, request.planId, plan.branch);
+  appendTruthEvent(request.db, {
+    stepId: null,
+    runId: null,
+    event: "plan.branch_deleted",
+    commitSha: headCommit,
+    payload: { planId: request.planId, branch: plan.branch },
+    now: request.now,
+  });
+  return true;
+}
+
+/** Reads the recorded branch without touching git. */
+export function readPlanBranch(db: Database, planId: string): PlanBranchRecord | null {
+  const plan = planRow(db, planId);
+  if (!plan.branch || !plan.base_commit) return null;
+  return { planId, branch: plan.branch, baseCommit: plan.base_commit };
+}

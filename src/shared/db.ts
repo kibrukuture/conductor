@@ -298,12 +298,10 @@ CREATE TABLE policies (
 CREATE UNIQUE INDEX ux_policies_workspace_name ON policies(workspace_id, name);
 CREATE INDEX ix_policies_workspace_enabled ON policies(workspace_id, enabled);
 `;
-
 const V2_CONTINUATION = `
 ALTER TABLE sessions ADD COLUMN continuation_count INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE sessions ADD COLUMN last_continuation_at INTEGER;
 `;
-
 const V3_FINAL_GATE = `
 ALTER TABLE plans ADD COLUMN final_check_json TEXT CHECK (final_check_json IS NULL OR json_valid(final_check_json));
 ALTER TABLE plans ADD COLUMN final_check_status TEXT NOT NULL DEFAULT 'none'
@@ -350,6 +348,7 @@ import {
   V21_TRUTH_EVENTS,
   V22_LIVE_WORKTREE,
   V23_DISPATCH_GATES,
+  V24_PLAN_REF,
 } from "./truth-migrations";
 
 export const MIGRATIONS: Migration[] = [
@@ -506,6 +505,7 @@ WHERE session_id IS NULL
   { version: 21, name: "truth_events", sql: V21_TRUTH_EVENTS },
   { version: 22, name: "live_worktree", sql: V22_LIVE_WORKTREE },
   { version: 23, name: "dispatch_diagnostics", sql: V23_DISPATCH_GATES },
+  { version: 24, name: "plan_branch", sql: V24_PLAN_REF },
 ];
 
 export function openDatabase(
