@@ -399,3 +399,7 @@ recorded as known debt rather than hidden.
 The gate also records `src/engine/service.ts` as co-change debt for the same
 reason as `run.ts`: it is the composition root, over the soft size, and its last
 three commits touched capabilities rather than `src/engine/` neighbours.
+
+The configuration module joins the co-change record: at 316 lines it is the
+schema and the defaults for every key, and its recent commits changed
+capabilities rather than `src/shared/` neighbours.

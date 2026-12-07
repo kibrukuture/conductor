@@ -532,3 +532,30 @@ Not wired into dispatch yet: the runtime contract cannot yet point a session at
 a worktree, so an automatic claim would be a directory the agent never uses.
 The commit/push policy step consumes this primitive once runs are given a
 worktree session.
+
+## Commit and push policy built (2026-12-07)
+
+`truth/application/git-policy.ts` implements mechanism 7 as an enforced API:
+
+- `commitStep` commits exactly the declared changed paths. Any other dirty
+  path, or a change already staged by someone else, refuses the commit as
+  `dirty_unrelated`. `.conductor/` is engine state and is never treated as
+  owner dirt.
+- The commit message is the machine record from `commitMessage`; author and
+  committer are `Conductor <conductor@local>`.
+- The secret scan reads the exact files being committed and refuses private
+  keys, AWS/GitHub/Slack/OpenAI/Google credential shapes, and any configured
+  secret. It names the rule and the path, never the value.
+- `pushPlanBranch` refuses force, delete, a suite that did not pass on this
+  commit, a dirty secret scan, unapproved protected-path changes, `master` or
+  `main`, a branch without the configured prefix, and a non-fast-forward. On
+  success the remote, ref and commit are written to `truth_events` as
+  `step.pushed`.
+- `shouldCommit` and `shouldPush` read `config.git` (`autoCommit`,
+  `autoPush`, `branchPrefix`, `protectedBranches`, `requireFullSuite`,
+  `secretScan`); this repository runs `autoCommit: onStep` and `autoPush: off`.
+
+Not wired yet: verification does not call `commitStep` itself, because the
+runner still does not record a step's changed paths. The policy is the gate
+the runner will call; the commit that carries this step was produced by the
+same rules (declared paths, trailers, evidence hash).

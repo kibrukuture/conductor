@@ -11,6 +11,23 @@ export {
   validateHistory,
 } from "./application/commit-graph";
 export { captureEvidence, readEvidenceManifest } from "./application/evidence";
+export type {
+  CommitOutcome,
+  CommitRequest,
+  GitChange,
+  GitPolicy,
+  PushOutcome,
+  PushRequest,
+  SecretFinding,
+} from "./application/git-policy";
+export {
+  commitStep,
+  pushPlanBranch,
+  readGitChanges,
+  scanSecrets,
+  shouldCommit,
+  shouldPush,
+} from "./application/git-policy";
 export { reconcileTruth } from "./application/reconcile";
 export type { TruthChainIssue, TruthEventInput } from "./application/truth-log";
 export { appendTruthEvent, canonicalJson, truthHead, verifyTruthChain } from "./application/truth-log";

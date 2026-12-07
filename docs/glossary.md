@@ -446,6 +446,25 @@ thread, or runtime health. A refusal always carries a gate and a detail.
 - Witness: `DispatchGate`, `explainDispatch`, `dispatch_blocked_json`.
 - Not: a failed run. A gate stopped the run before it existed.
 
+## Secret scan
+
+A check of the exact files a step would commit for credential shapes: private
+keys, AWS/GitHub/Slack/OpenAI/Google tokens, and configured secrets. A finding
+refuses the commit and names the rule and path, never the value.
+
+- Witness: `scanSecrets`, `SecretFinding`, `commitStep`.
+- Not: redaction. Redaction hides a value in a log; the scan stops it from
+  entering history.
+
+## Plan branch push
+
+Publishing a commit to `conductor/...` on a remote, only when the suite passed,
+the scan is clean, protected paths are approved and the update is a
+fast-forward. Force and delete never run.
+
+- Witness: `pushPlanBranch`, `PushOutcome`, `step.pushed`.
+- Not: done. CI still has to pass on the pushed commit.
+
 ## Budget change
 
 Raising or lowering a budget's caps, with the before and after recorded. It

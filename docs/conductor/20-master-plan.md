@@ -312,3 +312,9 @@ service split because every later gate is easier on a navigable tree.
   destructive token and audits before/after, activation preflights local gates
   and writes the plan document header, stale threads are audited and released,
   and the T3 CLI JSON contract is checked and recorded.
+- Step 26, `commit-push-policy` (this commit): `commitStep` commits only a
+  step's declared paths with the machine message and refuses unrelated or
+  pre-staged work; the secret scan blocks credential shapes; `pushPlanBranch`
+  refuses force, delete, failed suite, dirty scan, unapproved protected paths,
+  protected branches, wrong prefix and non-fast-forward, and logs the push to
+  the truth chain.

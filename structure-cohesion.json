@@ -64,6 +64,16 @@
       "lines": 431,
       "sha256": "5e37478ddcb118af440d9a5b29f76fe3ad1509b642fc3ec70596af11a4d36c75",
       "proof": "The dispatch diagnosis: every gate, the refusal record and stale-thread reaping describe one question, why a step cannot run."
+    },
+    "src/capabilities/truth/application/git-policy.ts": {
+      "lines": 339,
+      "sha256": "7467b97bfcd214a44c1b4d7256eb6d320c3300d84dcd38032071c1527aaf307c",
+      "proof": "The commit and push policy: what may be committed, what may be published and every refusal share one decision surface."
+    },
+    "src/shared/config.ts": {
+      "lines": 316,
+      "sha256": "a0b9551ec14e18801f95b15b8c08f3a962c280c191d7f35df9ec29d59a6653d5",
+      "proof": "The configuration schema and its defaults: every key and its default must be read and changed in one place."
     }
   }
 }

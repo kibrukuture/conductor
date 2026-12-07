@@ -118,6 +118,15 @@ export interface ConductorConfig {
   retention: { eventsDays: number; auditDays: number; outboxDays: number };
   /** FULL fsyncs every commit, surviving power loss; NORMAL survives crashes only. */
   durability: { synchronous: "NORMAL" | "FULL" };
+  /** Commit and push gates: what Conductor may publish, and where. */
+  git: {
+    autoCommit: "off" | "onStep";
+    autoPush: "off" | "onStep" | "onPlan";
+    branchPrefix: string;
+    protectedBranches: string[];
+    requireFullSuite: boolean;
+    secretScan: boolean;
+  };
   /** Context compaction: projection, canary and trigger. */
   compaction: {
     enabled: boolean;
@@ -219,6 +228,14 @@ export const DEFAULT_CONFIG: ConductorConfig = {
   auth: { autoReauth: true, reauthTimeoutMs: 600_000, healthIntervalMs: 60_000, maxBackoffMs: 300_000 },
   retention: { eventsDays: 0, auditDays: 0, outboxDays: 0 },
   durability: { synchronous: "NORMAL" },
+  git: {
+    autoCommit: "onStep",
+    autoPush: "off",
+    branchPrefix: "conductor/",
+    protectedBranches: ["master", "main"],
+    requireFullSuite: true,
+    secretScan: true,
+  },
   compaction: {
     enabled: false,
     strategy: "runtime",

@@ -80,5 +80,16 @@
     "leaseTtlMs": 60000,
     "heartbeatMs": 20000,
     "maxConcurrent": 2
+  },
+  "git": {
+    "autoCommit": "onStep",
+    "autoPush": "off",
+    "branchPrefix": "conductor/",
+    "protectedBranches": [
+      "master",
+      "main"
+    ],
+    "requireFullSuite": true,
+    "secretScan": true
   }
 }
