@@ -27,6 +27,22 @@ the remaining ledger items; keep visual proof deterministic.
 | D2 | Schema library | Zod v4 for boundary decoders. ArkType if inference quality matters more than ecosystem; typia only if a build transformer is acceptable (it is not, today). |
 | D3 | Browser | Keep Playwright as binary provider + direct Chromium capture. Browser Use/Stagehand/Browserbase only for future exploratory dogfood, never acceptance. |
 | D4 | Landing | Only complete plans land. Rebase, full gate on the combined tree, protected `master`, required CI, merge queue, merge/rebase merge (never squash). |
+| D5 | Terminal evidence | asciinema `.cast` is the primary record of a real command session; agg + ffmpeg make the MP4. VHS makes the deterministic final demo. The cast is never replaced by the video. |
+| D6 | Computer use | Cua sandbox plus the existing Conductor model. No second agent framework. Sandbox only, action log + video required, deterministic final assertion, bounded repair loop. Archived projects (UI-TARS Desktop, Bytebot) are not adopted. |
+
+## Dispatch shape
+
+This is a roadmap, not one monolithic plan. Dispatch it as three Conductor plans so a
+blocked step does not stall everything and the budget stays sane:
+
+| Plan | Steps | Outcome |
+|---|---|---|
+| 1. Landing and imports | A1–A5, B1–B4 (9) | `master` protected, this branch landed, `~/` enforced everywhere |
+| 2. No `as` and truth binding | C1–C8, D1–D3 (11) | assertion gate at zero, decoders at every boundary, runs bound to commits |
+| 3. Visual, computer use, remaining | E1–E4, F1–F12, G1 (17) | terminal and screen evidence, Cua loop, skills, campaign lock, final proof |
+
+Plan 1 must land before Plan 2 starts. Plan 2 and 3 can overlap only if they touch
+different capabilities; the merge queue decides the landing.
 
 ## Phase A: landing (must be first)
 
@@ -259,6 +275,30 @@ Acceptance: `bun test test/visual-wiring.test.ts`.
 
 Depends: E1, D1.
 
+### E3 `terminal-evidence`
+
+Add a `recordTerminal` capability: run a command under `asciinema rec` with a fixed
+environment, keep the `.cast`, hash it, convert it to MP4 with `agg` and ffmpeg, and store
+both as artifacts. A cast with zero events or a video outside 1 second to 45 minutes is a
+capture error, not success. The cast format is v3; do not upload it anywhere.
+
+Acceptance: `bun test test/terminal-evidence.test.ts` (a real command runs, the cast
+replays, the MP4 has a probed duration, hashes match the files).
+
+Depends: E1.
+
+### E4 `terminal-wiring`
+
+Every command criterion that declares `record: true` gets a cast in its evidence bundle,
+and a plan completion can use a committed VHS `.tape` for the deterministic final demo.
+The evidence manifest records the cast hash and the video hash. A plan cannot claim a
+terminal demo without the cast.
+
+Acceptance: `bun test test/terminal-wiring.test.ts` (a failing command still produces a
+cast; a passed step's bundle lists both artifacts).
+
+Depends: E3, D1.
+
 ## Phase F: remaining ledger
 
 ### F1 `skills-missing`
@@ -336,6 +376,60 @@ Acceptance: `bun test test/skills.test.ts`.
 
 Depends: C7, F1.
 
+### F9 `computer-sandbox`
+
+Install and pin the Cua sandbox for Linux locally. A `ComputerSession` starts a sandbox,
+runs a command, takes a screenshot, moves the mouse, types, and stops the sandbox. It
+exposes the TypeScript SDK, not a second planner. No host display, no host credentials,
+no shared clipboard, no host filesystem.
+
+Acceptance: `bun test test/computer-sandbox.test.ts` (starts a sandbox, verifies a known
+window with a screenshot region assertion, stops it; skips with a named reason if the
+host cannot virtualize, never silently passes).
+
+Depends: E1.
+
+### F10 `computer-feedback-loop`
+
+A bounded dogfood loop for plans that build a UI or desktop surface:
+
+1. launch the built thing in the sandbox;
+2. observe with screenshots and the action log;
+3. assert the declared deterministic criteria;
+4. if it fails, write the failure frames, the action log and a repair prompt;
+5. hand it to a repair step, rerun, up to `maxIterations`;
+6. exhaustion blocks the step with the last evidence, never a pass.
+
+The agent may decide what to fix. The engine decides whether the final check passed.
+
+Acceptance: `bun test test/computer-feedback-loop.test.ts` (a deliberately broken page is
+detected, repaired once, then passes; an unfixable page blocks after the budget).
+
+Depends: F9, E2.
+
+### F11 `browser-dogfood`
+
+For web-only plans, use the sandboxed browser. Deterministic navigation and screenshots
+use Playwright/CDP. Exploratory steps may use Stagehand v4 or Browser Use, but only inside
+the sandbox, with an action log and a bounded task, and never as the only pass condition.
+Chrome DevTools MCP or the OpenCode browser can be offered to the coding agent, not to the
+daemon.
+
+Acceptance: `bun test test/browser-dogfood.test.ts` (a deterministic page passes without a
+model; an exploratory task is recorded and cannot satisfy acceptance alone).
+
+Depends: F9.
+
+### F12 `recording-policy`
+
+Every computer-use or browser-dogfood session must produce: a video, a hashed action log,
+screenshots, and a deterministic final result. A session missing any of these is a capture
+error. The policy is checked before the step can be `done`, not described in a doc.
+
+Acceptance: `bun test test/recording-policy.test.ts`.
+
+Depends: F10, F11, E4.
+
 ## Phase G: final
 
 ### G1 `final-proof-v2`
@@ -347,11 +441,17 @@ log and in `git ls-remote`, not just claimed.
 Acceptance: `bun run scripts/final-proof.ts --check` (runs the gate, asserts the artifacts,
 asserts `master` contains the plan commits and remote equality).
 
-Depends: A4, C7, D2, D3, E2, F1–F8.
+Depends: A4, C7, D2, D3, E2, E4, F1–F12.
 
 ## What is deliberately not in this plan
 
 - Browser Use/Browserbase as an acceptance dependency. It solves a different problem.
+- A second agent framework for computer use. Cua supplies the computer; Conductor already
+  has the planner.
+- Bytebot and UI-TARS Desktop as dependencies: both repositories are archived in 2026.
+- A screen recording without the cast or action log. The video is the owner's view, not
+  the machine record.
+- Full desktop control outside a sandbox, or with host credentials. That is not a feature.
 - A runtime TypeScript checker. It does not exist; decoders are the enforceable version.
 - Auto-merging every branch. Only complete plans land.
 - Allowing `as` at boundaries. Decoders replace it.
@@ -366,3 +466,9 @@ Depends: A4, C7, D2, D3, E2, F1–F8.
    the merge queue land it? Recommendation: open a PR; the merge queue is the gate.
 3. Should `requireStrongAcceptance` reject plans that lack a negative case, or warn first?
 4. Should plan branches be deleted automatically after landing, or kept for a week?
+5. Computer use: local Cua sandbox now, or defer until Conductor builds a UI? My
+   recommendation is to build the sandbox and loop now, because the loop is the part that
+   is hard to retrofit, but to enable it only for UI/desktop plans.
+6. Terminal recording: asciinema cast plus MP4 for every command, or only for a declared
+   subset? Recording everything costs disk and time; the plan defaults to opt-in per
+   criterion.

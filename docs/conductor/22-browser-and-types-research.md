@@ -212,3 +212,101 @@ and a measurable reduction.
   runtime is Bun; `#` is the standard if portability wins.
 - New naming rules that cannot fail a fixture: reject.
 - Browser cloud vendors as a dependency for local proof: no benefit at this scale.
+
+## 7. Terminal recording: asciinema and VHS
+
+Terminal work is currently invisible. A command gate records stdout/stderr hashes, not the
+session a person can watch. Two maintained tools solve that, and they solve different
+problems.
+
+| Tool | Output | Strength | Limit |
+|---|---|---|---|
+| asciinema CLI | `.cast` (asciicast v3, newline-delimited JSON) | Records the real terminal session an agent ran, lightweight, replayable, exact timing | Needs `agg` plus ffmpeg for a video a non-terminal viewer will watch |
+| agg | GIF from `.cast` | Converts the real cast, no re-run | GIF only; ffmpeg is still needed for MP4 |
+| VHS | `.tape` script to GIF/MP4/WebM/PNG/text | Deterministic, scripted, headless replay, golden text output | It is a scripted demo, not proof that an agent actually ran the commands |
+
+Sources:
+
+- asciinema getting started and asciicast v3 format:
+  https://docs.asciinema.org/getting-started and https://docs.asciinema.org/manual/asciicast/v3/
+- asciinema CLI (terminal-native, lightweight, not a screen recorder):
+  https://docs.asciinema.org/manual/cli
+- agg: https://docs.asciinema.org/manual/agg/
+- VHS: https://github.com/charmbracelet/vhs
+
+### Decision
+
+Use both, for different evidence:
+
+1. Every command criterion that matters gets an asciinema `.cast` artifact recorded by the
+   engine (or the runner wrapper), hashed and stored in the evidence bundle. The cast is
+   the primary truth: it is what actually ran.
+2. The completion video encodes a cast to MP4 with agg plus ffmpeg, or a VHS tape for the
+   final demo. The cast is never discarded in favour of the video.
+3. VHS is for the deterministic final demo, with a `.tape` file committed and replayable.
+   It never replaces the cast of the actual acceptance run.
+
+## 8. Computer use: the maintained landscape
+
+The important 2026 correction: two popular projects are archived, so "popular" is not the
+same as maintained.
+
+| Project | State | What it gives Conductor | Fit |
+|---|---|---|---|
+| Cua (`trycua/cua`) | Active, 34.9k stars, MIT core | Cross-OS sandboxes, Cua Driver for keyboard/mouse/screenshots, TypeScript SDK/MCP, Lume VMs, recording/streaming | **Best fit.** A computer for our existing agent, not a second agent framework |
+| Agent-S (`simular-ai/Agent-S`) | Active, 13.1k stars, Apache-2.0 | Python computer-use agent, OSWorld work, local sandbox | Research/evaluation; useful as a benchmark competitor, not as Conductor's loop |
+| E2B open-computer-use / desktop | Active | Hosted or self-hosted Linux desktop sandbox with screenshots and input | Viable infrastructure; cloud dependency for the hosted path |
+| Open Interpreter | Active | Local code/computer agent | A second agent runtime; would duplicate Conductor |
+| UI-TARS Desktop | **Archived 2026-11-09** | GUI agent app and model stack | Do not adopt the archived app; the model may be used separately |
+| Bytebot | **Archived 2026-03-07** | Containerized Linux desktop agent | Do not adopt |
+| Browser Use | Active, Python agent | Goal-driven browser agent | Browser-only; nondeterministic, Python sidecar |
+| Stagehand | Active, TS SDK | Scripted browser with AI steps | Good for exploratory browser dogfood, not full desktop |
+| OpenAI CUA, Claude computer use, Gemini computer use | Proprietary models | Frontier vision-action | API dependency and cost; not self-hosted |
+
+Primary sources:
+
+- Cua README, license and TypeScript SDK/MCP:
+  https://github.com/trycua/cua
+- Agent-S README and papers: https://github.com/simular-ai/Agent-S
+- E2B desktop and open computer use:
+  https://github.com/e2b-dev/desktop and https://github.com/e2b-dev/open-computer-use
+- Open Interpreter: https://github.com/openinterpreter/openinterpreter
+- UI-TARS Desktop archive notice: https://github.com/bytedance/UI-TARS-desktop
+- Bytebot archive notice: https://github.com/bytebot-ai/bytebot
+- OpenAI CUA: https://openai.com/index/computer-using-agent/
+- OSWorld benchmark: https://osworld.cua.ai/ or the OSWorld repository
+
+Benchmark numbers in vendor blogs disagree because OSWorld 1 and OSWorld 2 are different
+benchmarks with different scoring. They are not a reason to choose a stack for Conductor.
+The architecture is: our model plans, a sandbox executes, a deterministic check decides.
+
+### Decision
+
+Conductor does not need a second agent framework. It needs a computer it can drive with
+its existing agent loop:
+
+1. Cua sandbox (Linux, local first) gives screenshots, mouse, keyboard, files and a live
+   stream. The Conductor model is the planner; there is no second planner.
+2. The sandbox is mandatory. The host desktop is never exposed. No credentials from the
+   host, no shared clipboard, no host filesystem.
+3. Every computer-use session records an action log (time, action, target, coordinates,
+   result), screenshots at each step, and an MP4 of the session. The log is hashed.
+4. A dogfood session ends with a deterministic check (the acceptance command, a screenshot
+   region assertion, or a final state probe). Agentic output is never the only pass
+   condition.
+5. The loop is bounded: observe, assert, collect failure evidence, repair, rerun, with a
+   maximum iteration count. Exhaustion blocks the step; it does not fake a pass.
+6. Browser-only dogfood can use Stagehand or the OpenCode/Chrome DevTools MCP in the
+   sandbox. Full desktop dogfood uses Cua. Archived projects are not adopted.
+
+### Why this matters
+
+Conductor's own verification is text and exit codes. A UI or desktop product has facts
+that only a renderer can produce: layout, overflow, contrast, a button that does nothing,
+a crash after a click. The deterministic layer catches what it can. The computer-use
+layer explores what it cannot script in advance, records what it saw, and turns the
+failure into a repair step. The loop is the product: see, assert, fix, re-see.
+
+The boundary is the whole design. If the agent also decides whether it passed, the
+evidence is worthless. The agent may decide what to fix; the engine decides whether the
+gate passed.

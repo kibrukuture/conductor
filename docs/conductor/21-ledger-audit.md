@@ -26,6 +26,11 @@ and the final proof. The ledger is broader than that plan. Its remaining gaps ar
 8. `requireStrongAcceptance` is off; negative cases are still practice.
 9. The T3 transport decision (`mcpUrl` versus CLI) is still open.
 10. The blind tree reader designed in `17-structure.md` is not built.
+11. Terminal sessions are not recorded; there is no asciinema `.cast` in the evidence
+    bundle and no terminal video at plan completion.
+12. There is no computer-use or agentic browser dogfood loop. Conductor cannot launch a
+    desktop or browser sandbox, watch what it built, and feed the failure back into a
+    repair step.
 
 ## Corrected ledger
 
@@ -90,6 +95,9 @@ and the final proof. The ledger is broader than that plan. Its remaining gaps ar
 - Browser capture works; the Playwright failure was the library's process handshake
   under parallel test files, bypassed by driving Chromium directly. See
   `22-browser-and-types-research.md`.
+- No terminal recording: command evidence is stdout/stderr hashes, not a replayable
+  `.cast` and not a video.
+- No computer-use loop: no sandbox, no action log, no screen/video feedback into repair.
 
 **Remaining ledger items**
 
