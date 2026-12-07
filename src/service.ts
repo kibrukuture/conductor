@@ -10,6 +10,17 @@ import {
   listApprovals,
 } from "./capabilities/approvals";
 import { recordArtifact } from "./capabilities/artifacts";
+import {
+  buildCanary,
+  buildCheckpoint,
+  checkCanary,
+  decideCompaction,
+  designReviewSections,
+  expectedCanary,
+  type PressureSignals,
+  projectSession,
+  renderCheckpoint,
+} from "./capabilities/compaction";
 import { type EventRow, getEvent, ingestEvent, markEventProcessed } from "./capabilities/events";
 import { acquireLease, expireLeases, getActiveLease, heartbeatLease, releaseLease } from "./capabilities/leases";
 import {
@@ -23,17 +34,6 @@ import {
   markRunRunning,
 } from "./capabilities/runs";
 import { type Classification, classify } from "./classifier";
-import {
-  buildCanary,
-  buildCheckpoint,
-  checkCanary,
-  decideCompaction,
-  designReviewSections,
-  expectedCanary,
-  type PressureSignals,
-  projectSession,
-  renderCheckpoint,
-} from "./compaction";
 import {
   type ApprovalRow,
   activatePlan,

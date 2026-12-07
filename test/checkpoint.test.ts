@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildCheckpoint, renderCheckpoint } from "../src/compaction";
+import { buildCheckpoint, renderCheckpoint } from "../src/capabilities/compaction";
 import { estimateTokens } from "../src/prompt";
 import { makeCtx, type TestCtx } from "./helpers";
 

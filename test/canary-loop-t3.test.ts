@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { expectedCanary } from "../src/compaction";
+import { expectedCanary } from "../src/capabilities/compaction";
 import type { RunRow } from "../src/domain";
 import { Conductor } from "../src/service";
 import { DEFAULT_CONFIG } from "../src/shared/config";

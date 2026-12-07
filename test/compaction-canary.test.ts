@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildCanary, checkCanary, expectedCanary } from "../src/compaction";
+import { buildCanary, checkCanary, expectedCanary } from "../src/capabilities/compaction";
 import { makeCtx, type TestCtx } from "./helpers";
 
 function plan(ctx: TestCtx, acceptance: unknown[] = [{ kind: "command", command: "bun test" }]) {

@@ -1,9 +1,9 @@
 import type { Database } from "bun:sqlite";
-import { readTape, type TapeItem } from "./capabilities/events";
-import { getPlan, getPlanSteps, getSession } from "./domain";
-import { estimateTokens } from "./prompt";
-import { parseJson, redact } from "./shared/core";
-import { type AcceptanceCriterion, acceptanceToCommand } from "./verify";
+import { getPlan, getPlanSteps, getSession } from "../../../domain";
+import { estimateTokens } from "../../../prompt";
+import { parseJson, redact } from "../../../shared/core";
+import { type AcceptanceCriterion, acceptanceToCommand } from "../../../verify";
+import { readTape, type TapeItem } from "../../events";
 
 export interface CompactionPolicy {
   keepRecentItems: number;

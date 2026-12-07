@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { type CanaryExpected, type CompactionPolicy, checkCanary, projectItems } from "../src/capabilities/compaction";
 /**
  * Compaction benchmark: fidelity, reduction and recoverability across a matrix.
  *
@@ -8,7 +9,6 @@
  * numbers. Exits non-zero when a required threshold fails.
  */
 import type { TapeItem } from "../src/capabilities/events";
-import { type CanaryExpected, type CompactionPolicy, checkCanary, projectItems } from "../src/compaction";
 
 export interface CaseSpec {
   id: number;
