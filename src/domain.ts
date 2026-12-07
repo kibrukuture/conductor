@@ -1,4 +1,11 @@
 import type { Database } from "bun:sqlite";
+import {
+  createCampaign,
+  getCampaign,
+  listCampaigns,
+  updateCampaign,
+} from "./capabilities/campaigns/adapters/campaign-repository";
+import type { CampaignRow, CampaignStatus } from "./capabilities/campaigns/domain/campaign";
 import { validatePlanSteps } from "./capabilities/plans/application/validate-plan";
 import type { PlanRow, PlanStatus, StepInput, StepRow, StepStatus } from "./capabilities/plans/domain/plan";
 import type { RunRow, RunStatus } from "./capabilities/runs/domain/run";
@@ -12,8 +19,19 @@ import {
 } from "./capabilities/sessions/adapters/session-repository";
 import type { SessionMode, SessionRow } from "./capabilities/sessions/domain/session";
 
-export type { RunRow, RunStatus, SessionMode, SessionRow };
-export { getSession, listSessions, markSessionAttached, markSessionDetached, setSessionMode, upsertSession };
+export type { CampaignRow, CampaignStatus, RunRow, RunStatus, SessionMode, SessionRow };
+export {
+  createCampaign,
+  getCampaign,
+  getSession,
+  listCampaigns,
+  listSessions,
+  markSessionAttached,
+  markSessionDetached,
+  setSessionMode,
+  updateCampaign,
+  upsertSession,
+};
 
 import { ConductorError, parseJson, redact, toJson, ulid } from "./shared/core";
 import { tx } from "./shared/db";
@@ -127,91 +145,6 @@ export interface BudgetRow {
   used_attempts: number;
   created_at: number;
   updated_at: number;
-}
-
-export type CampaignStatus = "active" | "paused" | "done" | "cancelled" | "exhausted";
-
-export interface CampaignRow {
-  id: string;
-  workspace_id: string;
-  session_id: string;
-  goal: string;
-  status: CampaignStatus;
-  max_plans: number;
-  plan_count: number;
-  started_at: number;
-  deadline_at: number | null;
-  last_plan_id: string | null;
-  stop_reason: string | null;
-  created_at: number;
-  updated_at: number;
-}
-
-export function createCampaign(
-  db: Database,
-  input: {
-    workspaceId: string;
-    sessionId: string;
-    goal: string;
-    maxPlans: number;
-    deadlineAt?: number | null;
-    now: number;
-  },
-): CampaignRow {
-  const id = ulid();
-  db.query(
-    `INSERT INTO campaigns (id, workspace_id, session_id, goal, status, max_plans, plan_count, started_at, deadline_at, created_at, updated_at)
-     VALUES (?, ?, ?, ?, 'active', ?, 0, ?, ?, ?, ?)`,
-  ).run(
-    id,
-    input.workspaceId,
-    input.sessionId,
-    input.goal,
-    input.maxPlans,
-    input.now,
-    input.deadlineAt ?? null,
-    input.now,
-    input.now,
-  );
-  return getCampaign(db, id)!;
-}
-
-export function getCampaign(db: Database, id: string): CampaignRow | null {
-  return (db.query("SELECT * FROM campaigns WHERE id = ?").get(id) as CampaignRow | null) ?? null;
-}
-
-export function listCampaigns(db: Database, status?: CampaignStatus): CampaignRow[] {
-  if (status)
-    return db.query("SELECT * FROM campaigns WHERE status = ? ORDER BY created_at").all(status) as CampaignRow[];
-  return db.query("SELECT * FROM campaigns ORDER BY created_at").all() as CampaignRow[];
-}
-
-export function updateCampaign(
-  db: Database,
-  id: string,
-  fields: { status?: CampaignStatus; planCount?: number; lastPlanId?: string | null; stopReason?: string | null },
-  now: number,
-): CampaignRow {
-  const sets: string[] = ["updated_at = ?"];
-  const values: (string | number | null)[] = [now];
-  if (fields.status !== undefined) {
-    sets.push("status = ?");
-    values.push(fields.status);
-  }
-  if (fields.planCount !== undefined) {
-    sets.push("plan_count = ?");
-    values.push(fields.planCount);
-  }
-  if (fields.lastPlanId !== undefined) {
-    sets.push("last_plan_id = ?");
-    values.push(fields.lastPlanId);
-  }
-  if (fields.stopReason !== undefined) {
-    sets.push("stop_reason = ?");
-    values.push(fields.stopReason);
-  }
-  db.query(`UPDATE campaigns SET ${sets.join(", ")} WHERE id = ?`).run(...values, id);
-  return getCampaign(db, id)!;
 }
 
 export type PlanningStatus = "pending" | "draft_created" | "failed" | "cancelled";
