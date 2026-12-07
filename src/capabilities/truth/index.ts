@@ -1,3 +1,16 @@
+export type { GitHubMergePortOptions } from "./adapters/github-merge-port";
+export { GitHubMergePort } from "./adapters/github-merge-port";
+export type {
+  AutoMergeFailure,
+  AutoMergeOutcome,
+  AutoMergeRequest,
+  CheckFacts,
+  MergePort,
+  MergeProtection,
+  PullRequestFacts,
+  ReviewFacts,
+} from "./application/auto-merge";
+export { autoMerge } from "./application/auto-merge";
 export {
   autosquashArgs,
   changeId,

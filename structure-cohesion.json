@@ -109,6 +109,16 @@
       "lines": 300,
       "sha256": "58b94c6617d4fcd5dc2473bd3c3582161a56f9c8921e102b80b1622a81c67c49",
       "proof": "Merge calibration: cases, referee runs, false-approval accounting, freshness guard and history extraction are one proof that the referee can be trusted."
+    },
+    "src/capabilities/truth/application/auto-merge.ts": {
+      "lines": 235,
+      "sha256": "42c4e3e766e3c850d4c8bf3945f093ee5b0e168e37f0189135a8512c2f815291",
+      "proof": "Auto merge: calibration, protection, pull request, checks, review and queue or landing are one guarded merge decision."
+    },
+    "src/capabilities/truth/adapters/github-merge-port.ts": {
+      "lines": 215,
+      "sha256": "a94a824052e700f6b675724fcb2cb194aebd2a2b37d3ef1781a1ee6bdab9390c",
+      "proof": "The GitHub adapter reads protection, manages the pull request, reads checks and the review artifact, and enqueues."
     }
   }
 }
