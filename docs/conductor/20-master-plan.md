@@ -324,3 +324,7 @@ service split because every later gate is easier on a navigable tree.
   criterion; `saveResearch` rejects uncited claims and stores URL, excerpt and
   hash; the prompt carries the research instruction and the `research-first`
   skill is loaded for matching steps.
+- Step 28, `takeover` (this commit): `decideTakeover` implements the ladder,
+  urgency minus interruption cost with act/preempt thresholds and a cooldown,
+  the untrusted-text cap, the irreversible-action ask and the policy version
+  echo. The negative test proves a user turn is never steered or preempted.

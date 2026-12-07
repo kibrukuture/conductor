@@ -84,6 +84,11 @@
       "lines": 230,
       "sha256": "c657e83d5cba2e639b84d06f56dc546942a227f206b19abed7b7548472b48a05",
       "proof": "Research first: trigger detection, the citation record and the saved artifact are one rule about facts the repository cannot answer."
+    },
+    "src/engine/takeover.ts": {
+      "lines": 178,
+      "sha256": "9ae3e3ccba1b06bf30d29c3225447588890285894b597c1cf71995eb52d48981",
+      "proof": "The takeover controller: the ladder, the score, the thresholds and the cooldown are one decision about when to act."
     }
   }
 }

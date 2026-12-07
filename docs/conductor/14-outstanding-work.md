@@ -399,9 +399,9 @@ supports the claim, and the prompt names the file to write.
 | Feature | Status | Evidence |
 |---|---|---|
 | Design document | REAL | `docs/conductor/12-takeover-policy.md` |
-| Priority ladder | NOT BUILT | No `takeover` symbol in `src/` |
-| Score with hysteresis | NOT BUILT | None |
-| Negative test: a user turn is never steered | NOT BUILT | None |
+| Priority ladder | REAL | `src/engine/takeover.ts`, `decideTakeover` |
+| Score with hysteresis | REAL | `scoreTakeover`, `PREEMPT_COOLDOWN_MS` |
+| Negative test: a user turn is never steered | REAL | `test/takeover.test.ts` |
 
 This is the largest item that is fully designed and completely unbuilt.
 

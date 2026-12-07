@@ -446,6 +446,25 @@ thread, or runtime health. A refusal always carries a gate and a detail.
 - Witness: `DispatchGate`, `explainDispatch`, `dispatch_blocked_json`.
 - Not: a failed run. A gate stopped the run before it existed.
 
+## Takeover
+
+The controller that decides whether Conductor waits, dispatches, steers,
+preempts, asks or hands over. The person's turn is the top of the ladder and
+cannot be overridden by any score.
+
+- Witness: `decideTakeover`, `TakeoverInput`, `scoreTakeover`.
+- Not: a model call. The decision is deterministic and cheap.
+
+## Interruption cost
+
+The reason not to act: the user just spoke, owes an answer, the step is nearly
+done, the prompt cache is warm, the queue is deep or budget pressure is high.
+It is subtracted from urgency, so a busy thread is left alone unless the work
+is worth the interruption.
+
+- Witness: `scoreTakeover`, `interruptionCost`, `PREEMPT_THRESHOLD`.
+- Not: urgency. Cost argues to wait; urgency argues to act.
+
 ## Research record
 
 The cited answer to a fact the repository cannot provide: the question, the
