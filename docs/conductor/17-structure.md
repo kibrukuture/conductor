@@ -149,6 +149,39 @@ found its name yet.
 `capabilities/plans/test/` or `test/plans/`, `capabilities/compaction/docs/`. A test that
 lives far from its subject drifts. The same for fixtures.
 
+## The size rule: a trigger, not a guillotine
+
+The research does not support a magic number.
+
+- **Google** says 100 lines is usually reasonable for a CL and 1000 is usually too large, but there are no hard and fast rules. The unit is one self-contained change, not a line count.
+- **Linux** says a function should fit one or two 80x24 screens, and the maximum length is inversely proportional to complexity.
+- **SmartBear's Cisco study** says review 200 to 400 lines at a time, at under 500 lines per hour, for no more than 60 minutes. Beyond 400, defect discovery drops.
+- **The Optimal Class Size for Object-Oriented Software** (IEEE TSE 2002) found no threshold effect. Class size and faults have a continuous relationship: smaller is better on average, but there is no cliff.
+- **El Emam et al. 2001** found class size confounds object-oriented metrics. Size matters, but it is not the whole story.
+- **Ousterhout** defines a deep module as a small interface hiding a lot of functionality, and a shallow module as a broad interface hiding little. Splitting a deep module into shallow ones adds interface cost without hiding anything.
+
+So a line count is a review-capacity signal, not a design verdict. The rule is two-tier:
+
+| Tier | File | Test | Public methods | Files per folder | Depth |
+|---|---|---|---|---|---|
+| Soft | 300 | 500 | 20 | 15 | 4 |
+| Hard | 600 | 800 | 30 | 25 | 5 |
+
+- A **soft** breach requires a cohesion proof. The file stays if the proof passes.
+- A **hard** breach fails unless an exemption is recorded and approved.
+- Never split a file merely to get under a number.
+
+The cohesion proof is four checks, recorded in the structure ledger:
+
+1. **One concept.** Every export's head noun is the same glossary concept, or a set the glossary defines as one. The naming gate already computes the head nouns.
+2. **One reason to change.** Git co-change entropy is low: the file's commits are dominated by one capability, at least 0.8 by share.
+3. **Deep interface.** The public exports are few relative to the implementation, and a caller needs to know little. A broad interface means the file is doing too much.
+4. **No shallow split.** A proposed split would produce modules with at least two public exports and at least 80 lines each. If not, splitting adds interface cost without hiding anything.
+
+A file that passes all four may stay at 450 lines. A 250-line file that fails check 1 splits, even though it is under the soft budget. That is the difference between a size rule and a design rule.
+
+Exemptions: migrations, generated code, data tables, protocol codecs, and a cohesive monolith with a recorded proof. The exemption file is protected, each entry has a reason and an expiry, and any change to the file reopens the decision.
+
 ## The enforceable rules
 
 | # | Rule | Checked by |
@@ -163,7 +196,7 @@ lives far from its subject drifts. The same for fixtures.
 | S8 | No imports from an ancestor folder | dependency-cruiser |
 | S9 | No orphan modules | dependency-cruiser |
 | S10 | `shared` has at least two dependents | custom script |
-| S11 | File at most 400 lines, class at most 20 public methods, folder at most 15 files, depth at most 4 | custom script, ratchet |
+| S11 | Size is a trigger: 300 lines soft, 600 hard; class 20/30 public methods; folder 15/25 files; depth 4/5. A soft breach needs a cohesion proof. A hard breach fails unless exempt. | custom script |
 | S12 | Tests may import production; production may not import tests | dependency-cruiser |
 | S13 | Files that co-change in git belong to the same capability | custom script, advisory at first |
 | S14 | A new capability is added to the capability list, not hidden in a generic folder | custom script |
@@ -275,11 +308,18 @@ measures "delightful to a human eye".
   "structureGate": {
     "command": "bun run lint:structure",
     "mode": "ratchet",
-    "maxFileLines": 400,
+    "maxFileLines": 300,
+    "hardMaxFileLines": 600,
+    "maxTestLines": 500,
+    "hardMaxTestLines": 800,
     "maxPublicMethods": 20,
+    "hardMaxPublicMethods": 30,
     "maxFilesPerFolder": 15,
+    "hardMaxFilesPerFolder": 25,
     "maxDepth": 4,
+    "hardMaxDepth": 5,
     "coChangeThreshold": 0.6,
+    "sizeExemptions": ".conductor/size-exemptions.json",
     "protectedPaths": [
       ".dependency-cruiser.*",
       "eslint.config.*",
@@ -820,6 +860,36 @@ A new project gets the same shape by seeding it, not by hoping the agent invents
 6. Switch the gate to error mode once the baseline is stable.
 
 After that, a task lands in the right place because every other place fails.
+
+## Bootstrapping on an existing codebase
+
+A flat 3,775-line `service.ts` cannot be moved in one step. The sequence that does not lose
+work:
+
+0. **Freeze.** The tree must be clean and committed. Record the SHA and tag it
+   `pre-structure`. A refactor that starts on a dirty tree attributes someone else's change
+   to its first step.
+1. **Report mode.** Add dependency-cruiser, boundaries and the structure script with
+   warning severity and a baseline. No code moves. The first artifact is the violation map.
+2. **Leaf first.** Extract `shared/`, then a small leaf capability (`artifacts`, `leases`,
+   `approvals`) to prove the pattern, then the core (`plans`, `runs`, `sessions`), then
+   `compaction` and `models`.
+3. **One capability per step.** Move its domain, application and adapters, update imports,
+   keep the public entry, run the suite. The step is done when `service.ts` is smaller by a
+   recorded amount and the suite is green.
+4. **Commit per step.** Even before the truth-sync gate exists, use the trailer format and
+   the `conductor/<plan-id>` branch. A convention can be adopted before it is enforced.
+5. **No shims.** This is a private package. Move the file and its importers in the same
+   commit; TypeScript finds the rest. A temporary re-export is allowed only in
+   `src/index.ts`, and it is deleted in the last step.
+6. **Error mode last.** Switch the gate from warn to error only when the baseline is stable
+   and the suite is green. Zero mode after that.
+7. **Restart the daemon at the end.** The running process keeps the old modules in memory;
+   wiring changes need a restart.
+
+The line budget is part of the step acceptance: 300 lines for `src/**/*.ts`, 500 for tests,
+20 public methods per class. Migrations and generated files are exempt. A file that is
+still over budget after a move is not done, even if the tests pass.
 
 ## Migration, one capability at a time
 

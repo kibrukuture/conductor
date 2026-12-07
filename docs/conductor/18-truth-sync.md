@@ -15,6 +15,7 @@ Observed in one session:
 | `compaction-gate` is `done` | The code was uncommitted when it was marked done. |
 | The tree is clean after a step | 29 files are dirty across `src/`, `deploy/` and `conductor.json`. |
 | A step result is a fact | `steps` and `runs` have no commit, tree, evidence or worktree column. |
+| The work was committed and pushed | It was, but only because the human asked. The engine neither required the commit nor performed the push. |
 
 The database is not lying on purpose. It simply has nothing to compare against. `done`
 means an acceptance command exited 0 once, in a workspace that may have been dirty
@@ -160,6 +161,10 @@ Today Conductor does not commit. It reads `git status --porcelain` to detect dir
 (`src/service.ts:2330`) and tells the agent in the prompt "Do not push to the default
 branch. Use the conductor/ branch prefix" and "Never force push" (`src/service.ts:1553`).
 That is a prompt, not a gate. The agent can ignore it.
+
+Observed 2026-12-07: the other session committed and pushed only after the human asked.
+The work reached GitHub, but not because Conductor required it. That is exactly the
+difference this mechanism removes.
 
 Commit and push are different decisions and need different gates.
 

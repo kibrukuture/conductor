@@ -184,9 +184,11 @@ Design: `docs/conductor/17-structure.md`. The tree is a hypothesis; the dependen
 and the git history are the proof. Top level is capabilities, inside each capability the
 layers are `domain`, `application` and `adapters` with inward-only edges, every capability
 has one explicit public entry, `shared` needs two dependents, and the gate checks cycles,
-ancestor imports, cross-capability internals, orphans, file and folder size, and co-change.
-A blind tree reader answers "what does this system do and where would you add a step type"
-from the tree alone. The doc also contains a full worked tree for sixteen capabilities, a
+ancestor imports, cross-capability internals, orphans, a two-tier size budget (300/600
+source lines, 500/800 test, 20/30 public methods, 15/25 files per folder, depth 4/5) where
+a soft breach needs a cohesion proof and a hard breach fails, plus folder breadth and
+co-change. A blind tree reader answers "what does this system do and where would you add a
+step type" from the tree alone. The doc also contains a full worked tree for sixteen capabilities, a
 request trace through six modules, and the repository-root layout.
 
 Not built: no structure gate, no dependency-cruiser config, no boundary rules, no baseline,
@@ -215,6 +217,25 @@ truth log.
 
 Not built: no commit columns, no evidence bundle, no truth log, no reconciler, no `stale`
 status, no worktree isolation.
+
+## 6e. Dispatch diagnostics
+
+Observed 2026-12-07: the plan was active, the step `ready`, the session attached and the
+daemon running, and nothing dispatched for four minutes. The day budget was
+`max_attempts 40, used_attempts 40`. Every tick failed `checkBudget`, wrote
+`budget.exhausted` to the outbox, and returned false silently. `conductor status` showed
+`ready_steps: 1` and nothing about the budget. The budget was topped up to 200 with an
+audit row, which unblocked dispatch.
+
+Design: `docs/conductor/19-dispatch.md`. Every dispatch gate returns a reason instead of a
+bare false. `conductor status` shows budget, thread status, runtime health and lease.
+`conductor why <step>` names the exact gate. `conductor budget set` changes the budget with
+an approval token and an audit row. Plan activation runs a preflight and records
+`plan.dispatch_blocked`. A thread stuck in `running` becomes `stale` and is reaped. The T3
+CLI JSON contract is checked in selfcheck.
+
+Not built: no dispatch reasons, no budget visibility, no `why` command, no preflight, no
+stale-thread recovery, no CLI contract check.
 
 ## 7. Observability for agents
 
@@ -405,16 +426,19 @@ This is the largest item that is fully designed and completely unbuilt.
 5. Truth sync: commit-bound done, evidence bundle, hash-chained truth log, reconciler
    with `stale`, worktree isolation, commit graph with a stable `Change-Id`, engine-owned
    responses. Backfill old `done` rows to `unverified` first.
-6. Type-safety refactor across the codebase: remove `as` outside parsers, remove `!`,
+6. Dispatch diagnostics: every gate returns a reason, `status` shows budget and thread
+   state, `conductor why`, budget top-up with approval, activation preflight, stale-thread
+   recovery, T3 CLI contract check.
+7. Type-safety refactor across the codebase: remove `as` outside parsers, remove `!`,
    add branded ids, add `assertNever` where switches exist.
-7. Visual capture: Playwright or the app's own renderer, non-blank assertion, baselines,
+8. Visual capture: Playwright or the app's own renderer, non-blank assertion, baselines,
    failure frames, video at plan completion.
-8. Model MCP that persists: catalog-backed validation, atomic write, `models.changed`
+9. Model MCP that persists: catalog-backed validation, atomic write, `models.changed`
    audit, no hard-coded list.
-9. Research-first instruction with sources as artifacts.
-10. Takeover policy per `12-takeover-policy.md`, with the negative test.
-11. Transport decision, then re-verify the daemon round trip end to end.
-12. Delete the SubQ literals from `bench/`, `demo/` and the MCP example string.
+10. Research-first instruction with sources as artifacts.
+11. Takeover policy per `12-takeover-policy.md`, with the negative test.
+12. Transport decision, then re-verify the daemon round trip end to end.
+13. Delete the SubQ literals from `bench/`, `demo/` and the MCP example string.
 
 ## 23. Verification commands
 
@@ -449,3 +473,5 @@ Result at snapshot: 17 pass, 0 fail.
 - 2026-12-07: added the truth-sync section and handover step; linked to `18-truth-sync.md`.
 - 2026-12-07: truth sync gained the commit graph, required trailers and a stable
   `Change-Id`, with its own plan step.
+- 2026-12-07: dispatch diagnostics added after the day budget silently blocked the first
+  plan; linked to `19-dispatch.md`.
