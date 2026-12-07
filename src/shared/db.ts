@@ -344,6 +344,8 @@ CREATE INDEX ix_planning_requests_status ON planning_requests(status);
 CREATE INDEX ix_planning_requests_session ON planning_requests(session_id);
 `;
 
+import { V19_RUN_TRUTH, V20_STEP_TRUTH_STATUS, V21_TRUTH_EVENTS } from "./truth-migrations";
+
 export const MIGRATIONS: Migration[] = [
   { version: 1, name: "initial", sql: V1_SCHEMA },
   { version: 2, name: "session_continuation", sql: V2_CONTINUATION },
@@ -493,6 +495,9 @@ WHERE session_id IS NULL
   AND (SELECT COUNT(*) FROM sessions s WHERE s.runtime = events.source) = 1;
 `,
   },
+  { version: 19, name: "run_truth_columns", sql: V19_RUN_TRUTH },
+  { version: 20, name: "step_truth_status", sql: V20_STEP_TRUTH_STATUS },
+  { version: 21, name: "truth_events", sql: V21_TRUTH_EVENTS },
 ];
 
 export function openDatabase(
@@ -511,6 +516,21 @@ export function openDatabase(
 }
 
 export function migrate(db: Database, migrations: Migration[] = MIGRATIONS): void {
+  // A table rebuild (SQLite cannot alter a CHECK) needs foreign keys off while
+  // the old table is dropped. Verify the graph before turning them back on.
+  db.exec("PRAGMA foreign_keys = OFF;");
+  try {
+    migrateWithForeignKeysOff(db, migrations);
+    const broken = db.query("PRAGMA foreign_key_check").all();
+    if (broken.length > 0) {
+      throw new Error(`migrations left ${broken.length} broken foreign keys`);
+    }
+  } finally {
+    db.exec("PRAGMA foreign_keys = ON;");
+  }
+}
+
+function migrateWithForeignKeysOff(db: Database, migrations: Migration[]): void {
   const hasTable = db
     .query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'")
     .get() as { name: string } | null;

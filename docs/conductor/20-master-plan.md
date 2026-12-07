@@ -281,3 +281,8 @@ service split because every later gate is easier on a navigable tree.
   strings or each other, `ulid()` and the brand constructor return the right
   brand, `mustExist` removes null, acceptance criteria narrow by `kind`, and
   `assertNever` accepts only never.
+- Step 20, `truth-schema` (this commit): runs carry base/result commit,
+  tree, changed paths, evidence hash and path, worktree and no-code-change;
+  steps accept `stale` and `unverified`; `truth_events` is the hash-chained
+  log. The steps table rebuild runs with foreign keys off around migrations
+  and verifies `foreign_key_check` before restoring them.

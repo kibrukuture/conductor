@@ -427,3 +427,20 @@ proof.
    hash chain already makes local tampering visible.
 5. Whether `no_code_change` is allowed for documentation steps, or docs are code changes
    too. Recommendation: docs are changes and get a commit.
+
+## Schema built (2026-12-07)
+
+Migrations 19 to 21 implement the storage half of this design:
+
+- `runs` gained `base_commit`, `result_commit`, `result_tree`,
+  `changed_paths_json`, `evidence_hash`, `evidence_path`, `worktree_path` and
+  `no_code_change`.
+- `steps` accepts `stale` and `unverified`. SQLite cannot alter a CHECK, so the
+  table is rebuilt; `migrate` now disables foreign keys for the rebuild and
+  runs `PRAGMA foreign_key_check` before turning them back on.
+- `truth_events` stores `step_id`, `run_id`, `event`, commit and tree, evidence
+  hash, payload, `prev_hash` and `hash`, with a unique hash and indexes per step
+  and run.
+
+The reconciler, evidence bundle and commit graph are not built yet; only the
+storage they will write is.

@@ -1,5 +1,15 @@
 export type PlanStatus = "draft" | "awaiting_approval" | "active" | "paused" | "blocked" | "done" | "cancelled";
-export type StepStatus = "pending" | "ready" | "running" | "verifying" | "done" | "repairing" | "blocked" | "cancelled";
+export type StepStatus =
+  | "pending"
+  | "ready"
+  | "running"
+  | "verifying"
+  | "done"
+  | "repairing"
+  | "blocked"
+  | "cancelled"
+  | "stale"
+  | "unverified";
 
 export interface PlanRow {
   id: string;
