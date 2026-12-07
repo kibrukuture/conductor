@@ -1082,6 +1082,23 @@ export class Conductor {
     if (!session.attached_at || session.detached_at) {
       throw new ConductorError("policy_denied", "session is not attached; accept the plan approval first");
     }
+    if (this.config.policy.requireVisualEvidence) {
+      for (const step of input.steps) {
+        const uiText = `${step.title} ${step.description} ${JSON.stringify(step.acceptance ?? [])}`;
+        const touchesUi =
+          /(^|[\s/])(ui|desktop|web)\//i.test(uiText) || /\.(tsx|jsx|vela|html|css|scss)\b/i.test(uiText);
+        const hasArtifact = (step.acceptance ?? []).some(
+          (criterion) => (criterion as { kind?: string } | null)?.kind === "artifact",
+        );
+        if (touchesUi && !hasArtifact) {
+          throw new ConductorError(
+            "invalid_input",
+            `step ${step.key} touches a UI surface but has no artifact acceptance (screenshot or recording)`,
+            { stepKey: step.key },
+          );
+        }
+      }
+    }
     if (this.config.policy.requireStrongAcceptance) {
       for (const step of input.steps) {
         const lint = lintAcceptance(step.acceptance as AcceptanceCriterion[] | undefined);

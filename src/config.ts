@@ -80,6 +80,8 @@ export interface ConductorConfig {
     requireStrongAcceptance: boolean;
     /** Prepend a written-approach step that every other step depends on. */
     requireApproach: boolean;
+    /** Reject a UI-touching step unless it has an artifact acceptance. */
+    requireVisualEvidence: boolean;
     /** Turn new integration tasks into planning requests automatically. */
     autoPlanFromTasks: boolean;
     /** Reopen a blocked step once on a stronger model instead of giving up. */
@@ -190,6 +192,7 @@ export const DEFAULT_CONFIG: ConductorConfig = {
     rematerializeSession: false,
     requireStrongAcceptance: false,
     requireApproach: false,
+    requireVisualEvidence: false,
     autoPlanFromTasks: false,
     escalation: { enabled: false, extraAttempts: 1, role: "plan" },
     preferCheapExecution: false,
