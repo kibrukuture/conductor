@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
 type Mode = "report" | "error";
@@ -172,8 +172,23 @@ function summarize(report: StructureReport): string {
     .join("\n");
 }
 
+/** Every capability must expose exactly one public entry. */
+function missingCapabilityEntries(): string[] {
+  const dir = join(ROOT, "src", "capabilities");
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .filter((name) => !existsSync(join(dir, name, "index.ts")));
+}
+
 function main(): number {
   const mode = parseMode(Bun.argv);
+  const missingEntries = missingCapabilityEntries();
+  if (missingEntries.length > 0) {
+    console.error(`capabilities without a public entry: ${missingEntries.join(", ")}`);
+    return 1;
+  }
   const report = buildReport(mode);
   const keys = violationKeys(report);
 
