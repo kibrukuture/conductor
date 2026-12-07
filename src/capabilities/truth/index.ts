@@ -33,6 +33,24 @@ export {
 export type { LandFailure, LandOutcome, LandRequest } from "./application/land-plan";
 export { landPlan } from "./application/land-plan";
 export type {
+  CalibrationCase,
+  CalibrationCaseReport,
+  CalibrationCheck,
+  CalibrationCheckOptions,
+  CalibrationOptions,
+  CalibrationReport,
+} from "./application/merge-calibration";
+export {
+  calibrateReferee,
+  calibrationPath,
+  checkCalibration,
+  planCommitCases,
+  readCalibration,
+  requireCalibration,
+  seededCases,
+  writeCalibration,
+} from "./application/merge-calibration";
+export type {
   CritiqueReply,
   MergeCheck,
   MergeFacts,
