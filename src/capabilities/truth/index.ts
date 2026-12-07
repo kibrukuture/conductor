@@ -30,6 +30,25 @@ export {
 } from "./application/git-policy";
 export type { LandFailure, LandOutcome, LandRequest } from "./application/land-plan";
 export { landPlan } from "./application/land-plan";
+export type {
+  CritiqueReply,
+  MergeCheck,
+  MergeFacts,
+  MergeFinding,
+  MergeModel,
+  MergeReviewOptions,
+  MergeSecret,
+  MergeVerdict,
+  ReviewFinding,
+  ReviewReply,
+} from "./application/merge-referee";
+export {
+  buildCritiquePrompt,
+  buildReviewPrompt,
+  GATE_PATHS,
+  hardFindings,
+  reviewMerge,
+} from "./application/merge-referee";
 export { reconcileTruth } from "./application/reconcile";
 export type { TruthChainIssue, TruthEventInput } from "./application/truth-log";
 export { appendTruthEvent, canonicalJson, truthHead, verifyTruthChain } from "./application/truth-log";

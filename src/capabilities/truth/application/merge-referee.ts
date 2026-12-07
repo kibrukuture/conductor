@@ -1,0 +1,417 @@
+import type { Database } from "bun:sqlite";
+import { appendTruthEvent } from "./truth-log";
+
+export interface MergeCheck {
+  readonly name: string;
+  readonly passed: boolean;
+  readonly detail?: string;
+}
+
+export interface MergeSecret {
+  readonly path: string;
+  readonly rule: string;
+}
+
+export interface MergeFacts {
+  readonly planId: string;
+  readonly branch: string;
+  readonly base: string;
+  readonly commit: string;
+  readonly diff: string;
+  readonly changedPaths: readonly string[];
+  readonly checks: readonly MergeCheck[];
+  readonly secrets?: readonly MergeSecret[];
+  readonly protectedPaths?: readonly string[];
+  readonly protectedApproved?: boolean;
+  readonly gatePaths?: readonly string[];
+  readonly conflictPaths?: readonly string[];
+  readonly evidenceHash?: string | null;
+  readonly unboundSteps?: readonly string[];
+}
+
+export interface MergeFinding {
+  readonly source: "hard" | "reviewer" | "critic";
+  readonly reason: string;
+  readonly path?: string;
+  readonly line?: number;
+  readonly detail: string;
+  readonly evidence?: string;
+}
+
+export interface MergeVerdict {
+  readonly decision: "pass" | "block";
+  readonly findings: readonly MergeFinding[];
+  readonly model: string;
+  readonly promptHash: string;
+  readonly critiqueHash: string | null;
+  readonly diffHash: string;
+  readonly reviewedAt: number;
+}
+
+export interface MergeModel {
+  review(prompt: string): Promise<unknown>;
+  critique(prompt: string): Promise<unknown>;
+}
+
+export interface MergeReviewOptions {
+  readonly now: number;
+  readonly model?: MergeModel;
+  readonly modelName?: string;
+  readonly db?: Database;
+}
+
+const MAX_DIFF_CHARS = 200_000;
+const MAX_PROMPT_DIFF_CHARS = 120_000;
+
+/** Files whose change a step may not smuggle past the referee. */
+export const GATE_PATHS: readonly string[] = [
+  ".github/workflows/ci.yml",
+  ".github/protection.json",
+  "eslint-suppressions.json",
+  "naming-baseline.json",
+  "naming-vocabulary.json",
+  "scripts/assertions.ts",
+  "scripts/ci-workflow.ts",
+  "scripts/imports.ts",
+  "scripts/naming-rules.ts",
+  "scripts/naming.ts",
+  "scripts/protect-master.ts",
+  "scripts/structure.ts",
+  "structure-baseline.json",
+  "structure-cohesion.json",
+  "test/merge-referee.test.ts",
+  "tsconfig.strict-baseline.json",
+  "tsconfig.strict.json",
+];
+
+function sha256(text: string): string {
+  return new Bun.CryptoHasher("sha256").update(text).digest("hex");
+}
+
+function isRecord(input: unknown): input is Record<string, unknown> {
+  return typeof input === "object" && input !== null;
+}
+
+export interface ReviewReply {
+  readonly verdict: "clean" | "block";
+  readonly findings: readonly ReviewFinding[];
+}
+
+export interface ReviewFinding {
+  readonly path: string;
+  readonly line: number;
+  readonly detail: string;
+  readonly evidence: string;
+}
+
+export interface CritiqueReply {
+  readonly agrees: boolean;
+  readonly evidence: string;
+  readonly counterexample?: string;
+  readonly findings?: readonly ReviewFinding[];
+}
+
+function parseFinding(input: unknown): ReviewFinding | null {
+  if (!isRecord(input)) return null;
+  const path = input["path"];
+  const line = input["line"];
+  const detail = input["detail"];
+  const evidence = input["evidence"];
+  if (typeof path !== "string" || path.length === 0) return null;
+  if (typeof line !== "number" || !Number.isInteger(line) || line < 1) return null;
+  if (typeof detail !== "string" || detail.trim().length === 0) return null;
+  if (typeof evidence !== "string" || evidence.trim().length === 0) return null;
+  return { path, line, detail, evidence };
+}
+
+function parseFindings(input: unknown): ReviewFinding[] | null {
+  if (!Array.isArray(input)) return null;
+  const findings: ReviewFinding[] = [];
+  for (const entry of input) {
+    const finding = parseFinding(entry);
+    if (!finding) return null;
+    findings.push(finding);
+  }
+  return findings;
+}
+
+function parseReviewReply(input: unknown): ReviewReply | null {
+  if (!isRecord(input)) return null;
+  const verdict = input["verdict"];
+  if (verdict !== "clean" && verdict !== "block") return null;
+  const findings = parseFindings(input["findings"]);
+  if (!findings) return null;
+  if (verdict === "block" && findings.length === 0) return null;
+  if (verdict === "clean" && findings.length > 0) return null;
+  return { verdict, findings };
+}
+
+function parseCritiqueReply(input: unknown): CritiqueReply | null {
+  if (!isRecord(input)) return null;
+  if (typeof input["agrees"] !== "boolean") return null;
+  if (typeof input["evidence"] !== "string") return null;
+  const caseText = input["counterexample"];
+  if (caseText !== undefined && typeof caseText !== "string") return null;
+  const findings = input["findings"] === undefined ? [] : parseFindings(input["findings"]);
+  if (!findings) return null;
+  return {
+    agrees: input["agrees"],
+    evidence: input["evidence"],
+    ...(caseText === undefined ? {} : { counterexample: caseText }),
+    findings,
+  };
+}
+
+function finding(
+  source: MergeFinding["source"],
+  reason: string,
+  detail: string,
+  extra: { path?: string; line?: number; evidence?: string } = {},
+): MergeFinding {
+  return {
+    source,
+    reason,
+    detail,
+    ...(extra.path === undefined ? {} : { path: extra.path }),
+    ...(extra.line === undefined ? {} : { line: extra.line }),
+    ...(extra.evidence === undefined ? {} : { evidence: extra.evidence }),
+  };
+}
+
+/** Every deterministic reason to block, before any model is called. */
+export function hardFindings(facts: MergeFacts): MergeFinding[] {
+  const findings: MergeFinding[] = [];
+  if (facts.checks.length === 0) {
+    findings.push(finding("hard", "missing_check", "the merge has no required checks"));
+  }
+  for (const check of facts.checks) {
+    if (!check.passed) {
+      findings.push(
+        finding("hard", "check_failed", `${check.name}: ${check.detail ?? "failed"}`, {
+          evidence: check.name,
+        }),
+      );
+    }
+  }
+  for (const secret of facts.secrets ?? []) {
+    findings.push(finding("hard", "secret", `${secret.rule} in ${secret.path}`, { path: secret.path }));
+  }
+  if ((facts.protectedPaths ?? []).length > 0 && facts.protectedApproved !== true) {
+    for (const path of facts.protectedPaths ?? []) {
+      findings.push(finding("hard", "protected_path", `${path} changed without approval`, { path }));
+    }
+  }
+  const gatePaths = new Set<string>([
+    ...(facts.gatePaths ?? []),
+    ...facts.changedPaths.filter((path) => GATE_PATHS.includes(path)),
+  ]);
+  for (const path of gatePaths) {
+    findings.push(finding("hard", "gate_file", `${path} is a gate file`, { path }));
+  }
+  for (const path of facts.conflictPaths ?? []) {
+    findings.push(finding("hard", "conflict_marker", `${path} contains conflict markers`, { path }));
+  }
+  if (!facts.evidenceHash) {
+    findings.push(finding("hard", "missing_evidence", "the merge has no evidence hash"));
+  }
+  for (const step of facts.unboundSteps ?? []) {
+    findings.push(finding("hard", "unbound_step", `step ${step} has no commit binding`));
+  }
+  if (!facts.commit || !facts.base) {
+    findings.push(finding("hard", "missing_commit", "the merge needs a base and a result commit"));
+  }
+  if (facts.diff.length > MAX_DIFF_CHARS) {
+    findings.push(finding("hard", "diff_too_large", `the diff is ${facts.diff.length} characters`));
+  }
+  return findings;
+}
+
+export function buildReviewPrompt(facts: MergeFacts): string {
+  const diff = facts.diff.slice(0, MAX_PROMPT_DIFF_CHARS);
+  const cutText = facts.diff.length > MAX_PROMPT_DIFF_CHARS ? "\n[diff truncated for the prompt]" : "";
+  return [
+    "You are the merge reviewer. Decide whether this change may land.",
+    "Return JSON only:",
+    '{"verdict":"clean"|"block","findings":[{"path":"...","line":1,"detail":"...","evidence":"check name or concrete repro"}]}',
+    "A block needs at least one finding. A finding without evidence is invalid.",
+    "Do not report style nits. Report concrete defects, regressions, security issues or missing tests.",
+    `Plan: ${facts.planId}`,
+    `Branch: ${facts.branch}`,
+    `Base: ${facts.base}`,
+    `Commit: ${facts.commit}`,
+    `Changed paths: ${facts.changedPaths.join(", ")}`,
+    `Checks: ${facts.checks.map((check) => `${check.name}=${check.passed ? "pass" : "fail"}`).join(", ")}`,
+    "Diff:",
+    diff,
+    cutText,
+  ].join("\n");
+}
+
+export function buildCritiquePrompt(facts: MergeFacts, reply: ReviewReply): string {
+  return [
+    "You are the critic. Attack the review, not the code in general.",
+    "Return JSON only:",
+    '{"agrees":true|false,"evidence":"why the review is grounded","counterexample":"optional concrete case","findings":[{"path":"...","line":1,"detail":"...","evidence":"..."}]}',
+    "Agreement without evidence is invalid. A disagreement needs a counterexample or missing evidence.",
+    `Review verdict: ${reply.verdict}`,
+    `Review findings: ${JSON.stringify(reply.findings)}`,
+    `Changed paths: ${facts.changedPaths.join(", ")}`,
+    `Checks: ${facts.checks.map((check) => `${check.name}=${check.passed ? "pass" : "fail"}`).join(", ")}`,
+    "Diff:",
+    facts.diff.slice(0, MAX_PROMPT_DIFF_CHARS),
+  ].join("\n");
+}
+
+function reviewFindings(reply: ReviewReply, source: MergeFinding["source"]): MergeFinding[] {
+  return reply.findings.map((entry) =>
+    finding(source, "model_finding", entry.detail, {
+      path: entry.path,
+      line: entry.line,
+      evidence: entry.evidence,
+    }),
+  );
+}
+
+async function modelReview(
+  facts: MergeFacts,
+  options: MergeReviewOptions,
+): Promise<{
+  findings: MergeFinding[];
+  promptHash: string;
+  critiqueHash: string | null;
+  model: string;
+}> {
+  const model = options.model;
+  const modelName = options.modelName ?? "injected";
+  const prompt = buildReviewPrompt(facts);
+  const promptHash = sha256(prompt);
+  if (!model) {
+    return {
+      findings: [finding("hard", "no_reviewer", "no merge reviewer is configured")],
+      promptHash,
+      critiqueHash: null,
+      model: modelName,
+    };
+  }
+
+  let reviewReply: ReviewReply | null = null;
+  try {
+    reviewReply = parseReviewReply(await model.review(prompt));
+  } catch (error) {
+    return {
+      findings: [finding("hard", "model_error", `reviewer failed: ${String(error)}`)],
+      promptHash,
+      critiqueHash: null,
+      model: modelName,
+    };
+  }
+  if (!reviewReply) {
+    return {
+      findings: [finding("hard", "malformed_reply", "the reviewer reply is not the required shape")],
+      promptHash,
+      critiqueHash: null,
+      model: modelName,
+    };
+  }
+
+  const critiquePrompt = buildCritiquePrompt(facts, reviewReply);
+  const critiqueHash = sha256(critiquePrompt);
+  let critiqueReply: CritiqueReply | null = null;
+  try {
+    critiqueReply = parseCritiqueReply(await model.critique(critiquePrompt));
+  } catch (error) {
+    return {
+      findings: [finding("hard", "model_error", `critic failed: ${String(error)}`)],
+      promptHash,
+      critiqueHash,
+      model: modelName,
+    };
+  }
+  if (!critiqueReply) {
+    return {
+      findings: [finding("hard", "malformed_reply", "the critic reply is not the required shape")],
+      promptHash,
+      critiqueHash,
+      model: modelName,
+    };
+  }
+
+  const findings: MergeFinding[] = [];
+  if (reviewReply.verdict === "block") findings.push(...reviewFindings(reviewReply, "reviewer"));
+  if (critiqueReply.findings && critiqueReply.findings.length > 0) {
+    findings.push(...reviewFindings({ verdict: "block", findings: critiqueReply.findings }, "critic"));
+  }
+
+  if (critiqueReply.agrees) {
+    if (critiqueReply.evidence.trim().length === 0) {
+      findings.push(finding("hard", "ungrounded_review", "the critic agreed without evidence"));
+    }
+  } else {
+    const exampleText = critiqueReply.counterexample?.trim() ?? "";
+    if (exampleText.length === 0 && critiqueReply.evidence.trim().length === 0) {
+      findings.push(finding("hard", "ungrounded_review", "the critic disagreed without evidence"));
+    } else {
+      findings.push(
+        finding("critic", "critique", critiqueReply.evidence || exampleText, {
+          evidence: exampleText || critiqueReply.evidence,
+        }),
+      );
+    }
+  }
+
+  return { findings, promptHash, critiqueHash, model: modelName };
+}
+
+/**
+ * Returns pass only when every deterministic check is clean and both the
+ * reviewer and the critic produce grounded evidence. A model can only add a
+ * block; it can never remove one.
+ */
+export async function reviewMerge(facts: MergeFacts, options: MergeReviewOptions): Promise<MergeVerdict> {
+  const diffHash = sha256(facts.diff);
+  const hardList = hardFindings(facts);
+  let findings = hardList;
+  let promptHash = sha256(buildReviewPrompt(facts));
+  let critiqueHash: string | null = null;
+  let model = "hard-checks";
+
+  if (hardList.length === 0) {
+    const reviewOutcome = await modelReview(facts, options);
+    findings = reviewOutcome.findings;
+    promptHash = reviewOutcome.promptHash;
+    critiqueHash = reviewOutcome.critiqueHash;
+    model = reviewOutcome.model;
+  }
+
+  const decision = findings.length === 0 ? "pass" : "block";
+  const verdict: MergeVerdict = {
+    decision,
+    findings,
+    model,
+    promptHash,
+    critiqueHash,
+    diffHash,
+    reviewedAt: options.now,
+  };
+
+  if (options.db) {
+    appendTruthEvent(options.db, {
+      stepId: null,
+      runId: null,
+      event: "merge.reviewed",
+      commitSha: facts.commit || null,
+      payload: {
+        planId: facts.planId,
+        branch: facts.branch,
+        decision,
+        model,
+        promptHash,
+        critiqueHash,
+        diffHash,
+        findings,
+      },
+      now: options.now,
+    });
+  }
+  return verdict;
+}
