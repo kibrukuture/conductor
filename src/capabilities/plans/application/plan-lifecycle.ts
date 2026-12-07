@@ -25,6 +25,7 @@ import type { Logger } from "../../../shared/logging";
 import type { createApproval } from "../../approvals";
 import { decideApproval, getApproval, listApprovals } from "../../approvals";
 import { preflightDispatch, recordDispatchBlocked } from "../../runs";
+import { ensureResearchEvidence } from "./research-evidence";
 import { ensureVisualEvidence } from "./visual-evidence";
 
 export const APPROACH_STEP_KEY = "__approach";
@@ -59,7 +60,10 @@ export function updatePlan(
     if (plan.status !== "draft" && plan.status !== "awaiting_approval") {
       throw new ConductorError("conflict", "only a draft or awaiting plan can be updated");
     }
-    const withEvidence = ensureVisualEvidence(input.steps, host.config.policy.requireVisualEvidence);
+    const withEvidence = ensureResearchEvidence(
+      ensureVisualEvidence(input.steps, host.config.policy.requireVisualEvidence),
+      host.config.policy.requireResearchEvidence,
+    );
     validatePlanSteps(withEvidence);
     const version = plan.version + 1;
     host.db
@@ -184,7 +188,10 @@ export function createPlan(
   if (!session.attached_at || session.detached_at) {
     throw new ConductorError("policy_denied", "session is not attached; accept the plan approval first");
   }
-  const withEvidence = ensureVisualEvidence(input.steps, host.config.policy.requireVisualEvidence);
+  const withEvidence = ensureResearchEvidence(
+    ensureVisualEvidence(input.steps, host.config.policy.requireVisualEvidence),
+    host.config.policy.requireResearchEvidence,
+  );
   if (host.config.policy.requireStrongAcceptance) {
     for (const step of withEvidence) {
       const lint = lintAcceptance(step.acceptance as AcceptanceCriterion[] | undefined);

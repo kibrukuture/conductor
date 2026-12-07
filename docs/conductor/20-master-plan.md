@@ -318,3 +318,9 @@ service split because every later gate is easier on a navigable tree.
   refuses force, delete, failed suite, dirty scan, unapproved protected paths,
   protected branches, wrong prefix and non-fast-forward, and logs the push to
   the truth chain.
+- Step 27, `research-first` (this commit): `detectResearchTriggers` names the
+  unknown facts (API, error, version, compatibility, outage, upgrade,
+  dependency behaviour); a triggered plan step gains a research artifact
+  criterion; `saveResearch` rejects uncited claims and stores URL, excerpt and
+  hash; the prompt carries the research instruction and the `research-first`
+  skill is loaded for matching steps.

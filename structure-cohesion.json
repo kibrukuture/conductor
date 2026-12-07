@@ -71,9 +71,19 @@
       "proof": "The commit and push policy: what may be committed, what may be published and every refusal share one decision surface."
     },
     "src/shared/config.ts": {
-      "lines": 316,
-      "sha256": "a0b9551ec14e18801f95b15b8c08f3a962c280c191d7f35df9ec29d59a6653d5",
+      "lines": 319,
+      "sha256": "f445dc7ad194f40e6d9117152299b65c9a5c472462678fbc023319b3d09fe2f4",
       "proof": "The configuration schema and its defaults: every key and its default must be read and changed in one place."
+    },
+    "src/capabilities/plans/application/plan-lifecycle.ts": {
+      "lines": 301,
+      "sha256": "9c5a15e6b2eb3b1a8b59ffef535e61b07ad825832a20c0ebddc82d9cfacf62d0",
+      "proof": "The plan lifecycle: create, update, submit, approve and cancel share one set of transition and approval rules."
+    },
+    "src/agent/research.ts": {
+      "lines": 230,
+      "sha256": "c657e83d5cba2e639b84d06f56dc546942a227f206b19abed7b7548472b48a05",
+      "proof": "Research first: trigger detection, the citation record and the saved artifact are one rule about facts the repository cannot answer."
     }
   }
 }

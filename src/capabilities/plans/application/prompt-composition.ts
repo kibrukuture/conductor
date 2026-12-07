@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type ComposedPrompt, composePrompt, estimateTokens } from "../../../agent/prompt";
+import { detectResearchTriggers, researchInstruction, researchText } from "../../../agent/research";
 import { renderSkills, type Skill, selectSkills } from "../../../agent/skills";
 import { type AcceptanceCriterion, acceptanceToCommand } from "../../../agent/verify";
 import { getWorkspace, recall } from "../../../engine/domain";
@@ -162,6 +163,9 @@ export function composeForStep(
       )
     : [];
   const hasApproach = getPlanSteps(host.db, plan.id).some((s) => s.key === APPROACH_STEP_KEY);
+  const researchTriggers = detectResearchTriggers(
+    researchText({ title: step.title, description: step.description, acceptance }),
+  );
   // Every prompt is a delta: the step, its acceptance, the last failure and
   // the verification command. The plan lives in the plan document, not here.
   return composePrompt(
@@ -176,6 +180,7 @@ export function composeForStep(
         approachFile: hasApproach ? APPROACH_FILE : undefined,
         contextPressure: options.contextPressure,
         memory: memoryFor(host, step, plan),
+        researchInstruction: researchTriggers.length > 0 ? researchInstruction(step.key, researchTriggers) : undefined,
         projectRules: rulesSession ? projectRules(host, rulesSession) : undefined,
         checkpoint: rulesSession
           ? renderCheckpoint(buildCheckpoint(host.db, plan.id), host.config.compaction.checkpointTokens)

@@ -20,6 +20,8 @@ export interface PromptContext {
   checkpoint?: string;
   /** Recalled memories for this step, already capped by the memory budget. */
   memory?: string;
+  /** The step depends on an external fact; research first and cite it. */
+  researchInstruction?: string;
 }
 
 export interface PreviousAttempt {
@@ -172,6 +174,7 @@ function renderContext(context: PromptContext | undefined): string {
   if (context.projectRules) parts.push(`Project rules (AGENTS.md):\n${context.projectRules}`);
   if (context.checkpoint) parts.push(`## Checkpoint\n${context.checkpoint}`);
   if (context.memory) parts.push(`Relevant memory:\n${context.memory}`);
+  if (context.researchInstruction) parts.push(context.researchInstruction);
   if (context.neighborSteps?.length) {
     parts.push(
       `Plan neighbors:\n${context.neighborSteps.map((s) => `- ${s.key}: ${s.title} (${s.status})`).join("\n")}`,

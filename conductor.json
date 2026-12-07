@@ -34,7 +34,8 @@
     "permissionMode": "safe",
     "requireVisualEvidence": true,
     "requireDesignReview": true,
-    "rematerializeSession": true
+    "rematerializeSession": true,
+    "requireResearchEvidence": true
   },
   "approvals": {
     "channels": [

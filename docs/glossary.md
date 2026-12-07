@@ -446,6 +446,16 @@ thread, or runtime health. A refusal always carries a gate and a detail.
 - Witness: `DispatchGate`, `explainDispatch`, `dispatch_blocked_json`.
 - Not: a failed run. A gate stopped the run before it existed.
 
+## Research record
+
+The cited answer to a fact the repository cannot provide: the question, the
+triggers that forced the lookup, each source with its URL, title, excerpt and
+hash, and the findings. A triggered step must save it as an artifact.
+
+- Witness: `saveResearch`, `ResearchRecord`, `.conductor/research/<step>.json`.
+- Not: a memory or a remembered version. A citation without an excerpt is
+  refused.
+
 ## Secret scan
 
 A check of the exact files a step would commit for credential shapes: private

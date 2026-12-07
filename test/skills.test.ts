@@ -28,10 +28,11 @@ describe("skills", () => {
       "campaign-operations",
       "compaction",
       "visual-proof",
+      "research-first",
     ]) {
       expect(names).toContain(name);
     }
-    expect(loaded.length).toBe(7);
+    expect(loaded.length).toBe(8);
   });
 
   test("AGENTS.md stays short enough to be read every turn", () => {

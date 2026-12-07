@@ -385,12 +385,14 @@ stale-thread recovery, no CLI contract check.
 
 | Feature | Status | Evidence |
 |---|---|---|
-| Detect an unknown API, error, version or compatibility question | NOT BUILT | No symbol in `src/` |
-| Order the agent to research with its own tools | NOT BUILT | Not in the prompt |
-| Require citations and a saved source artifact | NOT BUILT | No artifact rule |
+| Detect an unknown API, error, version or compatibility question | REAL | `agent/research.ts`, `detectResearchTriggers` |
+| Order the agent to research with its own tools | REAL | `researchInstruction`, prompt context, `skills/research-first` |
+| Require citations and a saved source artifact | REAL | `saveResearch`, artifact criterion `.conductor/research/<step>.json` |
 
-Triggers to encode: unknown API, unknown error, version or compatibility question,
-external outage, a library upgrade, a behaviour claim about a dependency.
+Triggers encoded: unknown API, unknown error, version or compatibility question,
+external outage, a library upgrade, a behaviour claim about a dependency. A triggered
+step gains an artifact criterion; the record requires a URL and the excerpt that
+supports the claim, and the prompt names the file to write.
 
 ## 19. Takeover policy
 
