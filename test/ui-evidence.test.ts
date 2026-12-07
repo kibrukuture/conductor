@@ -24,14 +24,14 @@ function setup(requireVisualEvidence: boolean): { ctx: TestCtx; conductor: Condu
 const artifact = { kind: "artifact" as const, path: "shots/desktop.png", mediaType: "image/png", minBytes: 1024 };
 const uiStep = {
   key: "ui1",
-  title: "Polish the web dock",
-  description: "edit web/src/Dock.tsx",
+  title: "Polish the desktop dock",
+  description: "edit desktop/lib/dock.tsx",
   acceptance: [] as never[],
 };
 const velaStep = {
   key: "vela1",
-  title: "Adjust the toy language's UI",
-  description: "edit desktop/lib/dock.vela",
+  title: "Adjust the parser",
+  description: "edit src/parser.vela",
   acceptance: [] as never[],
 };
 const plainStep = {
