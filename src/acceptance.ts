@@ -46,6 +46,14 @@ export function lintAcceptance(criteria: AcceptanceCriterion[] | undefined | nul
           message: "grep-only check: prefer running the real command (tests, build, container)",
         });
       }
+    } else if (criterion.kind === "artifact") {
+      if (!criterion.mediaType || criterion.minBytes === undefined) {
+        findings.push({
+          code: "weak_artifact",
+          index,
+          message: "artifact check needs a mediaType and a minBytes so it cannot pass on an empty file",
+        });
+      }
     } else if (criterion.kind === "file") {
       if (criterion.exists === undefined && criterion.contains === undefined && criterion.sha256 === undefined) {
         findings.push({ code: "weak_file", index, message: "file check has no exists, contains or sha256 assertion" });

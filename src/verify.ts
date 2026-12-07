@@ -1,3 +1,4 @@
+import type { Database } from "bun:sqlite";
 import { existsSync, realpathSync } from "node:fs";
 import { resolve, sep } from "node:path";
 import { ConductorError, hashString } from "./core";
@@ -12,6 +13,7 @@ export type AcceptanceCriterion =
       expectedStdout?: string;
     }
   | { kind: "file"; path: string; exists?: boolean; contains?: string; sha256?: string }
+  | { kind: "artifact"; path: string; mediaType?: string; minBytes?: number; mustChange?: boolean }
   | { kind: "model"; rubric: string; maxTokens?: number };
 
 export interface CriterionResult {
@@ -44,6 +46,8 @@ export interface VerifyContext {
   diff?: string;
   maxOutputBytes?: number;
   defaultTimeoutMs?: number;
+  /** Needed by mustChange, which compares against stored artifacts. */
+  db?: Database;
 }
 
 export function resolveInside(root: string, relative: string): string {
@@ -163,6 +167,44 @@ async function runFile(
   return { kind: "file", passed: true, detail: `${criterion.path} accepted` };
 }
 
+async function runArtifact(
+  criterion: Extract<AcceptanceCriterion, { kind: "artifact" }>,
+  ctx: VerifyContext,
+): Promise<CriterionResult> {
+  const path = resolveInside(ctx.workspaceRoot, criterion.path);
+  if (!existsSync(path)) {
+    return { kind: "artifact", passed: false, detail: `${criterion.path} does not exist` };
+  }
+  const content = await Bun.file(path).arrayBuffer();
+  const minBytes = criterion.minBytes ?? 1;
+  if (content.byteLength < minBytes) {
+    return {
+      kind: "artifact",
+      passed: false,
+      detail: `${criterion.path} is ${content.byteLength} bytes, below the ${minBytes} byte minimum`,
+    };
+  }
+  const digest = new Bun.CryptoHasher("sha256").update(content).digest("hex");
+  if (criterion.mustChange && ctx.db) {
+    const previous = ctx.db
+      .query("SELECT sha256 FROM artifacts WHERE path IN (?, ?) ORDER BY created_at DESC LIMIT 1")
+      .get(path, criterion.path) as { sha256: string } | null;
+    if (previous?.sha256 === digest) {
+      return {
+        kind: "artifact",
+        passed: false,
+        detail: `${criterion.path} did not change since the last run (sha256 ${digest.slice(0, 12)})`,
+      };
+    }
+  }
+  return {
+    kind: "artifact",
+    passed: true,
+    detail: `${criterion.path} ${content.byteLength} bytes, sha256 ${digest.slice(0, 12)}`,
+    output: digest,
+  };
+}
+
 async function runModel(
   criterion: Extract<AcceptanceCriterion, { kind: "model" }>,
   ctx: VerifyContext,
@@ -223,6 +265,7 @@ export async function runAcceptance(criteria: AcceptanceCriterion[], ctx: Verify
   for (const criterion of criteria) {
     if (criterion.kind === "command") results.push(await runCommand(criterion, ctx));
     else if (criterion.kind === "file") results.push(await runFile(criterion, ctx));
+    else if (criterion.kind === "artifact") results.push(await runArtifact(criterion, ctx));
     else results.push(await runModel(criterion, ctx));
   }
   const failures = results.filter((r) => !r.passed);
@@ -238,6 +281,18 @@ export function acceptanceToCommand(criteria: AcceptanceCriterion[]): { command:
   if (commands.length > 0) {
     const command = commands.map((c) => c.command).join(" && ");
     return { command, expected: `exit ${commands[0]!.expectedExit ?? 0}` };
+  }
+  const artifacts = criteria.filter(
+    (c): c is Extract<AcceptanceCriterion, { kind: "artifact" }> => c.kind === "artifact",
+  );
+  if (artifacts.length > 0) {
+    const command = artifacts
+      .map(
+        (artifact) =>
+          `test -s ${JSON.stringify(artifact.path)} && [ "$(wc -c < ${JSON.stringify(artifact.path)})" -ge ${artifact.minBytes ?? 1} ]`,
+      )
+      .join(" && ");
+    return { command, expected: "every artifact exists and is large enough" };
   }
   const files = criteria.filter((c): c is Extract<AcceptanceCriterion, { kind: "file" }> => c.kind === "file");
   if (files.length > 0) {

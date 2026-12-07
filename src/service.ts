@@ -1424,6 +1424,7 @@ export class Conductor {
       stepTitle: step.title,
       maxOutputBytes: this.config.tuning.verifyOutputBytes,
       defaultTimeoutMs: this.config.acceptance.defaultTimeoutMs,
+      db: this.db,
     });
     span?.end(result.passed ? "ok" : "error", {
       criteria: criteria.length,

@@ -143,6 +143,13 @@ function renderAcceptance(criteria: AcceptanceCriterion[]): string {
         if (criterion.sha256) bits.push(`sha256 ${criterion.sha256}`);
         return `- file: ${bits.join(", ")}`;
       }
+      if (criterion.kind === "artifact") {
+        const bits = [`path ${criterion.path}`];
+        if (criterion.mediaType) bits.push(criterion.mediaType);
+        bits.push(`at least ${criterion.minBytes ?? 1} bytes`);
+        if (criterion.mustChange) bits.push("must differ from the previous run");
+        return `- artifact: ${bits.join(", ")}`;
+      }
       return `- model judged: ${criterion.rubric}`;
     })
     .join("\n");
