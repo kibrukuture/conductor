@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -58,7 +58,7 @@ jobs:
       checks: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -74,7 +74,7 @@ jobs:
         run: mkdir -p .conductor/review-cache
 
       - name: Restore review cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: .conductor/review-cache
           key: merge-review-${{ runner.os }}-${{ hashFiles('bun.lock') }}-${{ github.run_id }}
@@ -94,14 +94,14 @@ jobs:
 
       - name: Save review cache
         if: always()
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: .conductor/review-cache
           key: merge-review-${{ runner.os }}-${{ hashFiles('bun.lock') }}-${{ github.run_id }}
 
       - name: Upload merge verdict
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ai-merge-review
           path: .conductor/merge-review.json
