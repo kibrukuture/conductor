@@ -56,8 +56,6 @@ interface PendingTurn {
   baselineRunId?: string;
 }
 
-const _TERMINAL_RUN = new Set(["completed", "failed", "cancelled", "interrupted", "rolled_back"]);
-
 interface T3ThreadShow extends T3ThreadPayload {
   latestRunId?: string;
   activeRunId?: string | null;

@@ -91,14 +91,14 @@ describe("memory consolidation", () => {
     const ctx = setup();
     ctx.conductor.remember({ workspaceId: ctx.workspace.id, kind: "note", text: "same" });
     ctx.conductor.remember({ workspaceId: ctx.workspace.id, kind: "note", text: "same" });
-    ctx.conductor.tick();
+    void ctx.conductor.tick();
     expect((ctx.db.query("SELECT COUNT(*) AS n FROM memories").get() as { n: number }).n).toBe(1);
     ctx.conductor.remember({ workspaceId: ctx.workspace.id, kind: "note", text: "same" });
     ctx.clock.advance(1000);
-    ctx.conductor.tick();
+    void ctx.conductor.tick();
     expect((ctx.db.query("SELECT COUNT(*) AS n FROM memories").get() as { n: number }).n).toBe(2);
     ctx.clock.advance(DAY);
-    ctx.conductor.tick();
+    void ctx.conductor.tick();
     expect((ctx.db.query("SELECT COUNT(*) AS n FROM memories").get() as { n: number }).n).toBe(1);
   });
 });

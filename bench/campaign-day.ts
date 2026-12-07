@@ -123,7 +123,6 @@ if (session.runtime_session_id !== threadId) {
   );
   session = getSession(db, session.id)!;
 }
-const _sessionId = session.id;
 // A previous campaign process may have died holding its lease. Wait for expiry.
 for (let attempt = 0; ; attempt++) {
   try {

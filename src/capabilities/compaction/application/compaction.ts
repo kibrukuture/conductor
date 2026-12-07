@@ -115,10 +115,6 @@ function clearedToolEntry(entry: TapeEntry): string {
   return `[${entry.toolName ?? "tool"}${status}] output cleared (${entry.text.length} chars)${artifact}`;
 }
 
-function _isFactsEntry(entry: TapeEntry): boolean {
-  return entry.id === "facts" || entry.text.startsWith(FACTS_HEADER);
-}
-
 /**
  * Recoverable, mechanical projection. The input is never modified and the
  * caller keeps the original: only what goes into the window changes.

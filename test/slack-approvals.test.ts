@@ -64,7 +64,7 @@ describe("slack interactive endpoint", () => {
   });
 
   afterAll(() => {
-    server.stop(true);
+    void server.stop(true);
   });
 
   const timestamp = () => String(Math.floor(ctx.clock.now() / 1000));

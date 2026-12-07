@@ -5,26 +5,14 @@
     },
     "@typescript-eslint/no-non-null-assertion": {
       "count": 3
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "bench/compaction-paired.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/no-non-null-assertion": {
       "count": 5
-    },
-    "@typescript-eslint/no-require-imports": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 2
     }
   },
   "bench/compaction.ts": {
@@ -37,9 +25,6 @@
   },
   "bench/integration.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    },
-    "@typescript-eslint/no-floating-promises": {
       "count": 1
     },
     "@typescript-eslint/no-non-null-assertion": {
@@ -129,18 +114,6 @@
     },
     "@typescript-eslint/no-non-null-assertion": {
       "count": 3
-    },
-    "@typescript-eslint/no-require-imports": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 4
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 7
     }
   },
   "demo/demo.ts": {
@@ -191,9 +164,6 @@
     },
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "src/agent/classifier.ts": {
@@ -228,11 +198,6 @@
       "count": 2
     }
   },
-  "src/agent/templates.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    }
-  },
   "src/agent/verify.ts": {
     "@typescript-eslint/no-non-null-assertion": {
       "count": 3
@@ -241,9 +206,6 @@
   "src/app/cli/run.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 19
-    },
-    "@typescript-eslint/no-floating-promises": {
-      "count": 1
     },
     "@typescript-eslint/no-non-null-assertion": {
       "count": 1
@@ -377,9 +339,6 @@
     },
     "@typescript-eslint/no-non-null-assertion": {
       "count": 4
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
     }
   },
   "src/capabilities/compaction/application/maintenance.ts": {
@@ -581,9 +540,6 @@
   "src/capabilities/sessions/application/auth.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 3
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "src/capabilities/sessions/application/health-probe.ts": {
@@ -714,9 +670,6 @@
     "@typescript-eslint/no-explicit-any": {
       "count": 1
     },
-    "@typescript-eslint/no-floating-promises": {
-      "count": 1
-    },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 10
     },
@@ -727,9 +680,6 @@
   "src/runtime/runtime/fake.ts": {
     "@typescript-eslint/no-non-null-assertion": {
       "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
     },
     "@typescript-eslint/require-await": {
       "count": 12
@@ -798,9 +748,6 @@
     "@typescript-eslint/no-unsafe-member-access": {
       "count": 3
     },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 5
-    },
     "@typescript-eslint/require-await": {
       "count": 2
     }
@@ -862,15 +809,6 @@
   "src/telemetry/selfcheck.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 10
-    },
-    "@typescript-eslint/no-require-imports": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 1
     }
   },
   "test/acceptance.test.ts": {
@@ -950,16 +888,13 @@
   },
   "test/bench-c-surfaces.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 4
+      "count": 3
     },
     "@typescript-eslint/no-explicit-any": {
       "count": 1
     },
     "@typescript-eslint/no-non-null-assertion": {
       "count": 7
-    },
-    "@typescript-eslint/no-require-imports": {
-      "count": 1
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
@@ -1074,23 +1009,14 @@
     "@typescript-eslint/no-non-null-assertion": {
       "count": 1
     },
-    "@typescript-eslint/no-require-imports": {
-      "count": 1
-    },
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-argument": {
       "count": 1
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 4
     },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 1
-    },
     "@typescript-eslint/no-unsafe-member-access": {
-      "count": 4
+      "count": 3
     },
     "@typescript-eslint/require-await": {
       "count": 1
@@ -1171,9 +1097,6 @@
     },
     "@typescript-eslint/no-unsafe-member-access": {
       "count": 2
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "test/design-review.test.ts": {
@@ -1214,15 +1137,6 @@
   "test/eval.test.ts": {
     "@typescript-eslint/no-non-null-assertion": {
       "count": 6
-    },
-    "@typescript-eslint/no-require-imports": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 1
     }
   },
   "test/event-cursor.test.ts": {
@@ -1281,9 +1195,6 @@
     "@typescript-eslint/no-non-null-assertion": {
       "count": 2
     },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "@typescript-eslint/require-await": {
       "count": 1
     }
@@ -1296,9 +1207,6 @@
   "test/http.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 8
-    },
-    "@typescript-eslint/no-floating-promises": {
-      "count": 1
     }
   },
   "test/integrations.test.ts": {
@@ -1317,9 +1225,6 @@
   },
   "test/limits.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    },
-    "@typescript-eslint/no-floating-promises": {
       "count": 1
     },
     "@typescript-eslint/no-non-null-assertion": {
@@ -1375,9 +1280,6 @@
     "@typescript-eslint/consistent-type-assertions": {
       "count": 8
     },
-    "@typescript-eslint/no-floating-promises": {
-      "count": 3
-    },
     "@typescript-eslint/no-non-null-assertion": {
       "count": 2
     }
@@ -1404,9 +1306,6 @@
   "test/metrics.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 5
-    },
-    "@typescript-eslint/no-floating-promises": {
-      "count": 1
     },
     "@typescript-eslint/no-non-null-assertion": {
       "count": 9
@@ -1446,9 +1345,6 @@
     },
     "@typescript-eslint/no-unsafe-member-access": {
       "count": 8
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "test/multi-runtime.test.ts": {
@@ -1494,9 +1390,6 @@
       "count": 2
     },
     "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "@typescript-eslint/no-floating-promises": {
       "count": 1
     },
     "@typescript-eslint/no-non-null-assertion": {
@@ -1630,9 +1523,6 @@
     "@typescript-eslint/consistent-type-assertions": {
       "count": 5
     },
-    "@typescript-eslint/no-floating-promises": {
-      "count": 1
-    },
     "@typescript-eslint/no-non-null-assertion": {
       "count": 1
     }
@@ -1651,15 +1541,6 @@
     },
     "@typescript-eslint/no-non-null-assertion": {
       "count": 2
-    },
-    "@typescript-eslint/no-require-imports": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 1
     }
   },
   "test/rematerialize.test.ts": {
@@ -1684,9 +1565,6 @@
   "test/retention.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 4
-    },
-    "@typescript-eslint/no-floating-promises": {
-      "count": 1
     }
   },
   "test/routing.test.ts": {
@@ -1778,9 +1656,6 @@
     },
     "@typescript-eslint/no-explicit-any": {
       "count": 3
-    },
-    "@typescript-eslint/no-floating-promises": {
-      "count": 1
     },
     "@typescript-eslint/no-non-null-assertion": {
       "count": 9
@@ -1879,9 +1754,6 @@
     "@typescript-eslint/no-explicit-any": {
       "count": 1
     },
-    "@typescript-eslint/no-floating-promises": {
-      "count": 1
-    },
     "@typescript-eslint/no-non-null-assertion": {
       "count": 5
     },
@@ -1957,9 +1829,6 @@
   "test/webhooks.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 3
-    },
-    "@typescript-eslint/no-floating-promises": {
-      "count": 1
     },
     "@typescript-eslint/no-non-null-assertion": {
       "count": 10

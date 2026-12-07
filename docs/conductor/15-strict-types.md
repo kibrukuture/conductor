@@ -364,3 +364,21 @@ different questions.
   provisions it on a fresh clone.
 - The `type-ratchet` step fixes errors and removes suppressions; neither
   baseline is expected to survive it.
+
+### Ratchet result (2026-12-07)
+
+`tsconfig.strict-baseline.json` is empty. The strict config now enforces
+`noImplicitReturns`, `noUnusedLocals`, `noUnusedParameters`,
+`allowUnreachableCode`, `allowUnusedLabels` and `strictBuiltinIteratorReturn`
+with zero errors. Two flags are **staged**, not abandoned:
+
+- `noPropertyAccessFromIndexSignature`: 527 accesses across boundary code. A
+  compiler-driven codemod correctly identifies them, but applying it safely
+  needs a separate reviewed sweep, so the flag waits.
+- `exactOptionalPropertyTypes`: 74 object literals pass explicit `undefined`
+  to optional properties. Fixing that means changing the domain contracts to
+  `prop?: T | undefined`, which is its own change.
+
+ESLint suppressions shrank from 1,897 to 1,831 sites. `no-unused-vars` uses
+`^_` ignore patterns, `require()` imports are static, and the floating
+promises are explicitly `void`ed.

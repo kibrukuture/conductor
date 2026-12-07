@@ -36,7 +36,7 @@ describe("metrics exporter", () => {
   });
 
   afterAll(() => {
-    server.stop(true);
+    void server.stop(true);
   });
 
   test("posts a batch of events with the api key and resets counters", async () => {

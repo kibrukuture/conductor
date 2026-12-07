@@ -264,3 +264,9 @@ service split because every later gate is easier on a navigable tree.
   of 392 keys. `lint:strict` runs ESLint with type information and the four
   required rule families; 208 files are bulk-suppressed. The next step shrinks
   both baselines.
+- Step 17, `type-ratchet` (this commit): the strict type baseline is empty.
+  Two flags are staged for the next sweep: `noPropertyAccessFromIndexSignature`
+  (527 boundary reads) and `exactOptionalPropertyTypes` (74 optional-property
+  contracts). Everything still enabled passes with zero errors. ESLint
+  suppressions dropped from 1,897 to 1,831 sites: unused names, require
+  imports and floating promises are fixed or covered by `^_` conventions.

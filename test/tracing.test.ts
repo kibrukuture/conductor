@@ -28,7 +28,7 @@ describe("tracer and OTLP exporter", () => {
   });
 
   afterAll(() => {
-    server.stop(true);
+    void server.stop(true);
   });
 
   test("spans export as a valid OTLP JSON document with hex ids", async () => {

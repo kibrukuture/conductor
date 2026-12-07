@@ -416,7 +416,7 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
       await new Promise<void>((resolve) => {
         const shutdown = async () => {
           await daemon.stop();
-          server.stop();
+          void server.stop();
           lock.release();
           resolve();
         };

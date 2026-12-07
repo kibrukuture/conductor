@@ -161,7 +161,7 @@ describe("webhook HTTP route", () => {
   });
 
   afterAll(() => {
-    server.stop(true);
+    void server.stop(true);
   });
 
   const sign = (body: string) => `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`;

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { upsertSession } from "../src/capabilities/sessions";
@@ -76,7 +76,7 @@ describe("named database registry", () => {
   test("the CLI selects a named database with --database", () => {
     const dir = mkdtempSync(join(tmpdir(), "conductor-registry-"));
     const path = join(dir, "conductor.json");
-    require("node:fs").writeFileSync(path, JSON.stringify(config(dir)));
+    writeFileSync(path, JSON.stringify(config(dir)));
     const cli = join(process.cwd(), "bin", "conductor.ts");
     const good = Bun.spawnSync(["bun", "run", cli, "models", "--database", "alpha", "--config", path]);
     expect(good.exitCode).toBe(0);

@@ -16,7 +16,7 @@ describe("http api", () => {
   });
 
   afterAll(() => {
-    server.stop(true);
+    void server.stop(true);
   });
 
   const call = (path: string, init: RequestInit = {}, token = TOKEN) =>

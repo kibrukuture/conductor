@@ -9,7 +9,7 @@
  * and compare. The fake runtime only does a step's work when a planted detail
  * is visible in the current tape, so lost context shows as a damaged run.
  */
-import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type CompactionPolicy, projectSession } from "../src/capabilities/compaction";
@@ -82,7 +82,7 @@ export async function runScenario(scenario: Scenario, policy: CompactionPolicy):
       if (!key || key === "s1") return;
       // The agent only knows the detail if it is still in its visible history.
       if (tapeText(activeDb).includes(scenario.detail)) {
-        require("node:fs").writeFileSync(join(dir, `out-${key}.txt`), "ok");
+        writeFileSync(join(dir, `out-${key}.txt`), "ok");
       }
     },
   });
@@ -168,7 +168,7 @@ export async function runScenario(scenario: Scenario, policy: CompactionPolicy):
   // Resolve the run that was in flight at the snapshot now, not after the age window.
   await conductor.reconcileUncertain(0);
   // The baseline's side effects must not leak into the compacted leg.
-  for (const entry of require("node:fs").readdirSync(dir) as string[]) {
+  for (const entry of readdirSync(dir)) {
     if (/^out-.*\.txt$/.test(entry)) rmSync(join(dir, entry), { force: true });
   }
   const projection = projectSession(db, session.id, policy);

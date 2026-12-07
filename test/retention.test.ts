@@ -72,7 +72,7 @@ describe("retention", () => {
   test("a tick prunes when configured", () => {
     const { db, clock, conductor } = setup({ eventsDays: 1, auditDays: 0, outboxDays: 0 });
     insertEvent(db, "old", "processed", clock.now() - 2 * DAY);
-    conductor.tick();
+    void conductor.tick();
     expect((db.query("SELECT COUNT(*) AS n FROM events WHERE id = 'old'").get() as { n: number }).n).toBe(0);
   });
 });

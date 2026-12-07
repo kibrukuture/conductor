@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type CliContext, runCli } from "../src/app/cli";
 import { DEFAULT_CONFIG } from "../src/shared/config";
@@ -68,10 +68,7 @@ describe("eval harness", () => {
     expect(await runCli(["eval", "--file", fixturePath], cli)).toBe(0);
     expect(output.join("\n")).toContain("score:");
     const bad = join(ctx.root, "bad.json");
-    require("node:fs").writeFileSync(
-      bad,
-      JSON.stringify([{ name: "bad", request: "hi", expect: { decision: "propose" } }]),
-    );
+    writeFileSync(bad, JSON.stringify([{ name: "bad", request: "hi", expect: { decision: "propose" } }]));
     output.length = 0;
     expect(await runCli(["eval", "--file", bad], cli)).toBe(1);
     expect(output.join("\n")).toContain("FAIL bad");

@@ -277,7 +277,7 @@ export class OAuthClient {
       });
       return token;
     } finally {
-      callback.stop(true);
+      void callback.stop(true);
     }
   }
 

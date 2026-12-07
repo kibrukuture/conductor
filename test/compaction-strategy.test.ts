@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { Conductor } from "../src/engine/service";
 import { type ConductorConfig, DEFAULT_CONFIG } from "../src/shared/config";
 import { makeCtx, type TestCtx } from "./helpers";
@@ -49,7 +50,7 @@ async function run(strategy: "runtime" | "local", native = false) {
     after_json: string;
   };
   const artifact = ctx.db.query("SELECT path FROM artifacts WHERE kind = 'compaction'").get() as { path: string };
-  const projected = JSON.parse(require("node:fs").readFileSync(artifact.path, "utf8")) as {
+  const projected = JSON.parse(readFileSync(artifact.path, "utf8")) as {
     entries: { id: string }[];
   };
   return { ctx, audit: JSON.parse(audit.after_json), projected, plan };

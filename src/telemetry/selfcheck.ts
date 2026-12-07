@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { dirname, join } from "node:path";
 import { expireApprovals } from "../capabilities/approvals/index";
 import { expireLeases } from "../capabilities/leases/index";
+import { recoverOutbox } from "../engine/domain";
 import type { Conductor } from "../engine/service";
 import { ConductorError } from "../shared/core";
 
@@ -163,7 +164,7 @@ export function selfCheck(conductor: Conductor, options: { fix?: boolean } = {})
     }
   ).n;
   report("outbox locks", lockedOutbox > 0, `${lockedOutbox} stale`, () => {
-    require("../engine/domain").recoverOutbox(db, now);
+    recoverOutbox(db, now);
     return "recovered";
   });
 

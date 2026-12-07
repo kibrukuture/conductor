@@ -73,7 +73,7 @@ async function httpSection(): Promise<void> {
     check(plans === createRequests, `lost a request: ${plans} plans for ${createRequests} creates`);
     note(`http: ${responses.length} concurrent requests, ${plans} plans persisted`);
   } finally {
-    server.stop(true);
+    void server.stop(true);
   }
 }
 

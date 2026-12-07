@@ -115,11 +115,9 @@ export class SessionAuth {
     onSuccess?: () => void;
   }): Promise<{ url: string; code: string; expiresAt: string; alreadyRunning: boolean }> {
     if (this.pendingLogin) return { ...this.pendingLogin, alreadyRunning: true };
-    let _capturedUrl: string | null = null;
     let capture: (url: string) => void = () => {};
     const urlPromise = new Promise<string>((resolve) => {
       capture = (url) => {
-        _capturedUrl = url;
         resolve(url);
       };
     });

@@ -5,7 +5,7 @@ import { parsePlanProposal, validateProposal } from "../src/agent/planner";
 import { composePrompt } from "../src/agent/prompt";
 import { attributeFailure } from "../src/agent/verify";
 import { estimatedCost, modelCost, parseModelSpec, readUsage, resolveModel } from "../src/capabilities/models";
-import { recall, remember, sanitizeFtsQuery } from "../src/engine/domain";
+import { indexFor, recall, remember, sanitizeFtsQuery, searchIndex } from "../src/engine/domain";
 import { constantTimeEquals, extractChallenge, normalizeWebhook, verifySignature } from "../src/runtime/webhooks";
 import { openDatabase } from "../src/shared/db";
 import { InMemoryMetrics, metricKey } from "../src/telemetry/metrics";
@@ -52,7 +52,7 @@ describe("bench: search and memory", () => {
   });
   test("39 searching the same entity twice replaces its text", () => {
     const db = openDatabase(":memory:");
-    const { indexFor, searchIndex } = require("../src/engine/domain") as typeof import("../src/engine/domain");
+
     indexFor(db, "step", "s1", "alpha beta", now);
     indexFor(db, "step", "s1", "gamma delta", now);
     expect(searchIndex(db, "alpha")).toEqual([]);

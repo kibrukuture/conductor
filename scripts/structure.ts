@@ -46,11 +46,6 @@ function lineCount(path: string): number {
   return readFileSync(path, "utf8").split("\n").length;
 }
 
-function depthOf(path: string): number {
-  const rel = relative(join(ROOT, "src"), path);
-  return rel.split("/").length - 1;
-}
-
 function collectFiles(): StructureReport["files"] {
   return walk(join(ROOT, "src"))
     .filter((path) => /\.(ts|tsx)$/.test(path))

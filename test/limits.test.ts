@@ -23,7 +23,7 @@ function conductorWith(overrides: Partial<ConductorConfig> = {}) {
 
 const servers: ReturnType<typeof startHttpServer>[] = [];
 afterEach(() => {
-  for (const server of servers.splice(0)) server.stop(true);
+  for (const server of servers.splice(0)) void server.stop(true);
 });
 
 function server(conductor: Conductor, options: Record<string, unknown>) {

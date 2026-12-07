@@ -168,7 +168,7 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  server.stop(true);
+  void server.stop(true);
 });
 
 function freshStorage(): string {

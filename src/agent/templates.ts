@@ -16,7 +16,6 @@ export interface InstantiatedTemplate {
 }
 
 const cmd = (command: string): StepInput["acceptance"] => [{ kind: "command", command }];
-const _file = (path: string): StepInput["acceptance"] => [{ kind: "file", path, exists: true }];
 
 export const PLAN_TEMPLATES: Record<string, PlanTemplate> = {
   "web-app": {

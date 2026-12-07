@@ -44,7 +44,7 @@ describe("registry HTTP routing", () => {
   });
 
   afterAll(() => {
-    server.stop(true);
+    void server.stop(true);
     registry.closeAll();
   });
 
