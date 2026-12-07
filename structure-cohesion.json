@@ -89,6 +89,11 @@
       "lines": 178,
       "sha256": "9ae3e3ccba1b06bf30d29c3225447588890285894b597c1cf71995eb52d48981",
       "proof": "The takeover controller: the ladder, the score, the thresholds and the cooldown are one decision about when to act."
+    },
+    "src/capabilities/truth/application/land-plan.ts": {
+      "lines": 344,
+      "sha256": "0741f2c60c11b5b5e3c45011c86c417c7ee834dce79308b1de28ed2a18e56d13",
+      "proof": "The landing operation: completeness, ancestry, rebase, gate, compare-and-swap push and the truth event are one transaction."
     }
   }
 }

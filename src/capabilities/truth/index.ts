@@ -28,6 +28,8 @@ export {
   shouldCommit,
   shouldPush,
 } from "./application/git-policy";
+export type { LandFailure, LandOutcome, LandRequest } from "./application/land-plan";
+export { landPlan } from "./application/land-plan";
 export { reconcileTruth } from "./application/reconcile";
 export type { TruthChainIssue, TruthEventInput } from "./application/truth-log";
 export { appendTruthEvent, canonicalJson, truthHead, verifyTruthChain } from "./application/truth-log";
