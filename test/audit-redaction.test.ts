@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { audit } from "../src/domain";
+import { audit } from "../src/engine/domain";
 import { redact } from "../src/shared/core";
 import { openDatabase } from "../src/shared/db";
 

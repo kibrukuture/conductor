@@ -6,18 +6,18 @@
  *   bun test test/bench.test.ts
  */
 import { describe, expect, test } from "bun:test";
+import { classify } from "../src/agent/classifier";
+import { requestFromPayload, resolvePermission } from "../src/agent/policy";
+import { composePrompt } from "../src/agent/prompt";
+import { runAcceptance } from "../src/agent/verify";
 import { getActiveLease } from "../src/capabilities/leases";
 import { getPlan, getPlanSteps } from "../src/capabilities/plans";
 import { listRuns } from "../src/capabilities/runs";
-import { classify } from "../src/classifier";
-import { claimOutbox, listTasks, recoverOutbox } from "../src/domain";
-import { requestFromPayload, resolvePermission } from "../src/policy";
-import { composePrompt } from "../src/prompt";
-import { FakeRuntime } from "../src/runtime";
-import { Conductor } from "../src/service";
+import { claimOutbox, listTasks, recoverOutbox } from "../src/engine/domain";
+import { Conductor } from "../src/engine/service";
+import { FakeRuntime } from "../src/runtime/runtime";
 import { FixedClock } from "../src/shared/core";
 import { openDatabase } from "../src/shared/db";
-import { runAcceptance } from "../src/verify";
 import { makeCtx, THREE_STEPS } from "./helpers";
 
 const bench = (name: string, fn: () => Promise<void> | void) => test(`bench: ${name}`, fn);

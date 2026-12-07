@@ -1,9 +1,9 @@
 import type { Database } from "bun:sqlite";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { audit } from "../../../domain";
-import type { SessionRow } from "../../../rows";
-import type { RuntimeAdapter } from "../../../runtime";
+import { audit } from "../../../engine/domain";
+import type { SessionRow } from "../../../engine/rows";
+import type { RuntimeAdapter } from "../../../runtime/runtime";
 import type { ConductorConfig } from "../../../shared/config";
 import { parseJson } from "../../../shared/core";
 import type { Logger } from "../../../shared/logging";

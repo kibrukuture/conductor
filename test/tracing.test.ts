@@ -2,12 +2,12 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FakeRuntime } from "../src/runtime";
-import { Conductor } from "../src/service";
+import { Conductor } from "../src/engine/service";
+import { FakeRuntime } from "../src/runtime/runtime";
 import { DEFAULT_CONFIG } from "../src/shared/config";
 import { FixedClock } from "../src/shared/core";
 import { openDatabase } from "../src/shared/db";
-import { HttpSpanExporter, RecordingTracer } from "../src/tracing";
+import { HttpSpanExporter, RecordingTracer } from "../src/telemetry/tracing";
 
 const HEX_TRACE = /^[0-9a-f]{32}$/;
 const HEX_SPAN = /^[0-9a-f]{16}$/;

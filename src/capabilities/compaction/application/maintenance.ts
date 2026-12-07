@@ -1,9 +1,9 @@
 import type { Database } from "bun:sqlite";
-import { audit, remember } from "../../../domain";
-import type { MemoryRow, PlanRow } from "../../../rows";
+import { audit, remember } from "../../../engine/domain";
+import type { MemoryRow, PlanRow } from "../../../engine/rows";
+import { getPlan, getPlanSteps, getSession } from "../../../engine/store";
 import type { ConductorConfig } from "../../../shared/config";
 import { parseJson } from "../../../shared/core";
-import { getPlan, getPlanSteps, getSession } from "../../../store.ts";
 
 /** The state periodic maintenance reads. */
 export interface MaintenanceHost {

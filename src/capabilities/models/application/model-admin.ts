@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { readFileSync } from "node:fs";
-import { audit } from "../../../domain";
+import { audit } from "../../../engine/domain";
 import type { ConductorConfig } from "../../../shared/config";
 import { ConductorError } from "../../../shared/core";
 import { closestModels, type ModelCatalogEntry, type ModelCatalogSource, writeJsonAtomic } from "../model-catalog";

@@ -1,8 +1,8 @@
 import type { Database } from "bun:sqlite";
-import { audit } from "../../../domain";
-import type { RunRow } from "../../../rows";
+import { audit } from "../../../engine/domain";
+import type { RunRow } from "../../../engine/rows";
+import { getSession } from "../../../engine/store";
 import { parseJson } from "../../../shared/core";
-import { getSession } from "../../../store.ts";
 import { checkCanary } from "./compaction";
 
 /** The state a canary outcome reads. */

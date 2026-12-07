@@ -11,8 +11,8 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startHttpServer } from "../src/app/http";
-import { FakeRuntime } from "../src/runtime";
-import { Conductor } from "../src/service";
+import { Conductor } from "../src/engine/service";
+import { FakeRuntime } from "../src/runtime/runtime";
 import { FixedClock } from "../src/shared/core";
 import { openDatabase } from "../src/shared/db";
 

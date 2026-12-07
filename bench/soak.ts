@@ -9,8 +9,8 @@
 
 import { getPlan } from "../src/capabilities/plans";
 import { listRuns } from "../src/capabilities/runs";
-import { FakeRuntime } from "../src/runtime";
-import { Conductor } from "../src/service";
+import { Conductor } from "../src/engine/service";
+import { FakeRuntime } from "../src/runtime/runtime";
 import { DEFAULT_CONFIG } from "../src/shared/config";
 import { sleep } from "../src/shared/core";
 import { openDatabase } from "../src/shared/db";

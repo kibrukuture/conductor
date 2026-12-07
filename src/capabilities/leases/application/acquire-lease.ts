@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { tx } from "../../../shared/db";
-import { insertLease, markLeaseReleased, selectActiveLease } from "../adapters/lease-repository";
 import type { AcquireLeaseInput, LeaseRow } from "../domain/workspace-lease";
+import { insertLease, markLeaseReleased, selectActiveLease } from "./lease-store";
 
 /** Acquires a lease unless one is still live; an expired lease is released first. */
 export function acquireLease(db: Database, input: AcquireLeaseInput): LeaseRow | null {

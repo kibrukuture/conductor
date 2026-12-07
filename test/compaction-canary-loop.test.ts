@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { expectedCanary } from "../src/capabilities/compaction";
-import { Conductor } from "../src/service";
+import { Conductor } from "../src/engine/service";
 import { DEFAULT_CONFIG } from "../src/shared/config";
 import { makeCtx, type TestCtx } from "./helpers";
 

@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
-import { lintAcceptance } from "../../../acceptance";
-import type { Classification } from "../../../classifier";
+import { lintAcceptance } from "../../../agent/acceptance";
+import type { Classification } from "../../../agent/classifier";
+import type { AcceptanceCriterion } from "../../../agent/verify";
 import {
   activatePlan,
   audit,
@@ -13,15 +14,14 @@ import {
   resumePlan as resumePlanRow,
   submitPlan as submitPlanRow,
   unblockStep as unblockStepRow,
-} from "../../../domain";
-import type { ApprovalRow, PlanRow, StepInput, StepRow } from "../../../rows";
-import type { RuntimeAdapter } from "../../../runtime";
+} from "../../../engine/domain";
+import type { ApprovalRow, PlanRow, StepInput, StepRow } from "../../../engine/rows";
+import { getPlan, getPlanSteps, getSession, validatePlanSteps } from "../../../engine/store";
+import type { RuntimeAdapter } from "../../../runtime/runtime";
 import type { ConductorConfig } from "../../../shared/config";
 import { ConductorError, hashString, parseJson, toJson, ulid } from "../../../shared/core";
 import { tx } from "../../../shared/db";
 import type { Logger } from "../../../shared/logging";
-import { getPlan, getPlanSteps, getSession, validatePlanSteps } from "../../../store.ts";
-import type { AcceptanceCriterion } from "../../../verify";
 import type { createApproval } from "../../approvals";
 import { decideApproval, getApproval, listApprovals } from "../../approvals";
 

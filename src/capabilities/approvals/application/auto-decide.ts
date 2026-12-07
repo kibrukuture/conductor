@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { requestFromPayload, resolvePermission } from "../../../policy";
-import type { ApprovalRow } from "../../../rows";
+import { requestFromPayload, resolvePermission } from "../../../agent/policy";
+import type { ApprovalRow } from "../../../engine/rows";
 import type { ConductorConfig } from "../../../shared/config";
 import { parseJson } from "../../../shared/core";
 import type { Logger } from "../../../shared/logging";

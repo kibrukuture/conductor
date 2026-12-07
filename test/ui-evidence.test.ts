@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { handleMcpMessage } from "../src/app/mcp";
-import { Conductor } from "../src/service";
+import { Conductor } from "../src/engine/service";
 import { type ConductorConfig, DEFAULT_CONFIG } from "../src/shared/config";
 import { ConductorError } from "../src/shared/core";
 import { makeCtx, type TestCtx } from "./helpers";

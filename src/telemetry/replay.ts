@@ -1,0 +1,182 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import type {
+  PermissionDecision,
+  PromptOptions,
+  RunHandle,
+  RuntimeAdapter,
+  RuntimeCapabilities,
+  RuntimeEvent,
+  RuntimeSession,
+  WorkspaceRef,
+} from "../runtime/runtime";
+import { ConductorError, hashString } from "../shared/core";
+
+export interface TapeEntry {
+  seq: number;
+  promptHash: string;
+  prompt: string;
+  eventType: string;
+  payload: Record<string, unknown>;
+}
+
+/**
+ * Strip generated identifiers so the same plan hashes the same across runs and
+ * databases. Everything a replay depends on (step, acceptance, verification)
+ * stays in the prompt.
+ */
+export function normalizePrompt(prompt: string): string {
+  return prompt
+    .replace(/[0-9A-HJKMNP-TV-Z]{26}/g, "<ULID>")
+    .replace(/run-[0-9a-zA-Z:-]+/g, "<RUN>")
+    .replace(/fake-run-\d+/g, "<RUN>");
+}
+
+export function promptFingerprint(prompt: string): string {
+  return hashString(normalizePrompt(prompt));
+}
+
+/** Delegates to a runtime and records what each prompt produced. */
+export class TapeRecorder implements RuntimeAdapter {
+  readonly id: string;
+  readonly entries: TapeEntry[] = [];
+  createSession?: RuntimeAdapter["createSession"];
+  switchModel?: RuntimeAdapter["switchModel"];
+  private inner: RuntimeAdapter;
+  private current: { promptHash: string; prompt: string } | null = null;
+
+  constructor(inner: RuntimeAdapter) {
+    this.inner = inner;
+    this.id = inner.id;
+    if (inner.createSession) this.createSession = inner.createSession.bind(inner);
+    if (inner.switchModel) this.switchModel = inner.switchModel.bind(inner);
+  }
+
+  listSessions(workspace: WorkspaceRef): Promise<RuntimeSession[]> {
+    return this.inner.listSessions(workspace);
+  }
+
+  getSession(id: string): Promise<RuntimeSession> {
+    return this.inner.getSession(id);
+  }
+
+  async sendPrompt(sessionId: string, prompt: string, options: PromptOptions): Promise<RunHandle> {
+    const handle = await this.inner.sendPrompt(sessionId, prompt, options);
+    this.current = { promptHash: promptFingerprint(prompt), prompt };
+    return handle;
+  }
+
+  interrupt(sessionId: string): Promise<void> {
+    return this.inner.interrupt(sessionId);
+  }
+
+  replyPermission(sessionId: string, requestId: string, decision: PermissionDecision): Promise<void> {
+    return this.inner.replyPermission(sessionId, requestId, decision);
+  }
+
+  subscribeEvents(cursor?: string): AsyncIterable<RuntimeEvent> {
+    return this.inner.subscribeEvents(cursor);
+  }
+
+  capabilities(): RuntimeCapabilities {
+    return this.inner.capabilities();
+  }
+
+  async poll(): Promise<RuntimeEvent[]> {
+    const events = this.inner.poll ? await this.inner.poll() : [];
+    if (this.current) {
+      for (const event of events) {
+        this.entries.push({
+          seq: this.entries.length + 1,
+          promptHash: this.current.promptHash,
+          prompt: this.current.prompt,
+          eventType: event.type,
+          payload: event.payload,
+        });
+      }
+    }
+    return events;
+  }
+}
+
+/** Serves a recorded tape back as a runtime, checking every prompt. */
+export class TapeReplayer implements RuntimeAdapter {
+  readonly id: string;
+  private index = 0;
+  private pending: TapeEntry[] = [];
+  private tape: TapeEntry[];
+
+  constructor(tape: TapeEntry[], options: { id?: string } = {}) {
+    this.tape = tape;
+    this.id = options.id ?? "replay";
+  }
+
+  async listSessions(): Promise<RuntimeSession[]> {
+    return [];
+  }
+
+  async getSession(id: string): Promise<RuntimeSession> {
+    return { id, runtime: this.id, workspaceId: "", status: "idle" };
+  }
+
+  async sendPrompt(sessionId: string, prompt: string, options: PromptOptions): Promise<RunHandle> {
+    const hash = promptFingerprint(prompt);
+    const first = this.tape[this.index];
+    if (!first) throw new ConductorError("conflict", "tape exhausted: the run sent more prompts than were recorded");
+    if (first.promptHash !== hash) {
+      throw new ConductorError("conflict", "prompt does not match the tape", {
+        expected: first.promptHash,
+        actual: hash,
+        index: this.index,
+      });
+    }
+    const group: TapeEntry[] = [];
+    while (this.index < this.tape.length && this.tape[this.index]!.promptHash === hash) {
+      group.push(this.tape[this.index++]!);
+    }
+    this.pending = group;
+    return {
+      runtimeRunId: `replay-${first.seq}`,
+      sessionId,
+      idempotencyKey: options.idempotencyKey,
+      startedAt: Date.now(),
+    };
+  }
+
+  async interrupt(): Promise<void> {}
+
+  async replyPermission(): Promise<void> {}
+
+  async *subscribeEvents(): AsyncIterable<RuntimeEvent> {
+    // Poll-based, like the recorded runtime.
+  }
+
+  async poll(): Promise<RuntimeEvent[]> {
+    const group = this.pending;
+    this.pending = [];
+    return group.map((entry) => ({
+      source: this.id,
+      sourceEventId: `replay-${entry.seq}`,
+      type: entry.eventType,
+      payload: entry.payload,
+      receivedAt: Date.now(),
+    }));
+  }
+
+  capabilities(): RuntimeCapabilities {
+    return { approvals: true, questions: true, mcp: true, worktrees: false, streaming: false };
+  }
+
+  get remaining(): number {
+    return this.tape.length - this.index;
+  }
+}
+
+export function saveTape(entries: TapeEntry[], path: string): void {
+  writeFileSync(path, JSON.stringify(entries, null, 2));
+}
+
+export function loadTape(path: string): TapeEntry[] {
+  const parsed = JSON.parse(readFileSync(path, "utf8")) as TapeEntry[];
+  if (!Array.isArray(parsed)) throw new ConductorError("invalid_input", "tape must be an array");
+  return parsed;
+}

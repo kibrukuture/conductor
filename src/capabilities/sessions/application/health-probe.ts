@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
-import { audit } from "../../../domain";
-import type { ConnectionHealth } from "../../../health";
-import type { RuntimeAdapter } from "../../../runtime";
+import { audit } from "../../../engine/domain";
+import type { ConnectionHealth } from "../../../runtime/health";
+import type { RuntimeAdapter } from "../../../runtime/runtime";
 import type { ConductorConfig } from "../../../shared/config";
 
 /** The runtime registry a health probe walks. */

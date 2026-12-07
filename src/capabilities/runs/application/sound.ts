@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import type { SoundPlayer } from "../../../sound";
+import type { SoundPlayer } from "../../../telemetry/sound";
 
 /** What the completion chimes read. */
 export interface SoundHost {

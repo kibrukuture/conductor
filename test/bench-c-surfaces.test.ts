@@ -1,15 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import { createHmac } from "node:crypto";
-import { lintAcceptance } from "../src/acceptance";
+import { lintAcceptance } from "../src/agent/acceptance";
+import { parsePlanProposal, validateProposal } from "../src/agent/planner";
+import { composePrompt } from "../src/agent/prompt";
+import { attributeFailure } from "../src/agent/verify";
 import { estimatedCost, modelCost, parseModelSpec, readUsage, resolveModel } from "../src/capabilities/models";
-import { recall, remember, sanitizeFtsQuery } from "../src/domain";
-import { InMemoryMetrics, metricKey } from "../src/metrics";
-import { parsePlanProposal, validateProposal } from "../src/planner";
-import { composePrompt } from "../src/prompt";
+import { recall, remember, sanitizeFtsQuery } from "../src/engine/domain";
+import { constantTimeEquals, extractChallenge, normalizeWebhook, verifySignature } from "../src/runtime/webhooks";
 import { openDatabase } from "../src/shared/db";
-import { HttpSpanExporter, RecordingTracer } from "../src/tracing";
-import { attributeFailure } from "../src/verify";
-import { constantTimeEquals, extractChallenge, normalizeWebhook, verifySignature } from "../src/webhooks";
+import { InMemoryMetrics, metricKey } from "../src/telemetry/metrics";
+import { HttpSpanExporter, RecordingTracer } from "../src/telemetry/tracing";
 
 const now = 1_700_000_000_000;
 
@@ -52,7 +52,7 @@ describe("bench: search and memory", () => {
   });
   test("39 searching the same entity twice replaces its text", () => {
     const db = openDatabase(":memory:");
-    const { indexFor, searchIndex } = require("../src/domain") as typeof import("../src/domain");
+    const { indexFor, searchIndex } = require("../src/engine/domain") as typeof import("../src/engine/domain");
     indexFor(db, "step", "s1", "alpha beta", now);
     indexFor(db, "step", "s1", "gamma delta", now);
     expect(searchIndex(db, "alpha")).toEqual([]);

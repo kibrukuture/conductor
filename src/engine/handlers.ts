@@ -1,0 +1,127 @@
+import type { Database } from "bun:sqlite";
+import { requestFromPayload } from "../agent/policy";
+import type { createApproval } from "../capabilities/approvals/index";
+import { checkCanaryOutcome } from "../capabilities/compaction/index";
+import type { EventRow } from "../capabilities/events/domain/event";
+import * as planLifecycle from "../capabilities/plans/index";
+import type { RunPort } from "../capabilities/runs/application/port";
+import { resolveRun } from "../capabilities/runs/application/resolve-run";
+import { finishRunFailed, finishRunSucceeded, listRuns, settleRunUsage } from "../capabilities/runs/index";
+import type { ApprovalRow } from "../engine/domain";
+import type { RuntimeAdapter } from "../runtime/runtime";
+import type { ConductorConfig } from "../shared/config";
+import { parseJson } from "../shared/core";
+import type { Logger } from "../shared/logging";
+import type { Metrics } from "../telemetry/metrics";
+import { cancelPlan, getPlanningRequest, pausePlan, upsertTask } from "./domain";
+
+type Handler = (event: EventRow, now: number) => void;
+
+/** The engine surface the runtime event handlers drive. */
+export interface HandlerHost {
+  readonly db: Database;
+  readonly config: ConductorConfig;
+  readonly now: number;
+  readonly runtime: RuntimeAdapter;
+  readonly logger: Logger;
+  readonly metrics?: Metrics;
+  readonly runs: RunPort;
+  requestApproval(input: Parameters<typeof createApproval>[1]): ApprovalRow;
+  attachSession(sessionId: string, actor: string): void;
+  ensureDayBudget(workspaceId: string, now: number): { id: string };
+}
+
+/** The runtime and integration event handlers, keyed by event type. */
+export function buildHandlers(host: HandlerHost): Record<string, Handler> {
+  return {
+    turn_completed: (event, now) => {
+      const payload = parseJson<Record<string, unknown>>(event.payload_json, {});
+      // A planning turn has no run row: its idempotency key is the request id.
+      const requestId = typeof payload.idempotencyKey === "string" ? payload.idempotencyKey : null;
+      const planning = requestId ? getPlanningRequest(host.db, requestId) : null;
+      if (planning) {
+        if (planning.status === "pending") planLifecycle.settlePlanningRequest(host, planning, payload, now);
+        return;
+      }
+      const run = resolveRun(host.runs, payload);
+      if (!run) return;
+      finishRunSucceeded(host.db, run.id, payload, now);
+      settleRunUsage(host, run.id, now);
+      checkCanaryOutcome(host, run, payload, now);
+      host.metrics?.increment("runs_succeeded");
+    },
+    run_failed: (event, now) => {
+      const payload = parseJson<Record<string, unknown>>(event.payload_json, {});
+      const run = resolveRun(host.runs, payload);
+      if (!run) return;
+      const retryable = payload.retryable !== false;
+      finishRunFailed(host.db, run.id, retryable, payload, now);
+      settleRunUsage(host, run.id, now);
+      host.metrics?.increment("runs_failed");
+    },
+    permission_requested: (event, now) => {
+      const payload = parseJson<Record<string, unknown>>(event.payload_json, {});
+      const sessionId = typeof payload.sessionId === "string" ? payload.sessionId : null;
+      if (!sessionId) return;
+      host.requestApproval({
+        sessionId,
+        kind: "permission_reply",
+        payload: {
+          requestId: payload.requestId ?? payload.id ?? null,
+          runtimeSessionId: payload.runtimeSessionId ?? null,
+          request: requestFromPayload(payload),
+        },
+        channel: host.config.approvals.channels[0] ?? "cli",
+        expiresAt: now + host.config.approvals.permissionExpiryMinutes * 60_000,
+        now,
+      });
+    },
+    question_asked: (event, now) => {
+      const payload = parseJson<Record<string, unknown>>(event.payload_json, {});
+      const sessionId = typeof payload.sessionId === "string" ? payload.sessionId : null;
+      if (!sessionId) return;
+      host.requestApproval({
+        sessionId,
+        kind: "step_approval",
+        payload: { question: payload.question ?? payload.form ?? null },
+        channel: host.config.approvals.channels[0] ?? "cli",
+        expiresAt: now + host.config.approvals.planExpiryMinutes * 60_000,
+        now,
+      });
+    },
+    integration_task_created: (event, now) => {
+      const payload = parseJson<{ task?: Record<string, unknown> }>(event.payload_json, {});
+      const task = payload.task;
+      if (!task) return;
+      upsertTask(host.db, {
+        source: String(task.source),
+        sourceId: String(task.sourceId),
+        title: String(task.title),
+        body: (task.body as string | null) ?? null,
+        url: (task.url as string | null) ?? null,
+        priority: Number(task.priority ?? 0),
+        dedupeKey: String(task.dedupeKey),
+        now,
+      });
+    },
+    lease_lost: (_event, now) => {
+      for (const run of listRuns(host.db, "running")) {
+        host.db
+          .query("UPDATE runs SET status = 'uncertain', ended_at = NULL, updated_at = ? WHERE id = ?")
+          .run(now, run.id);
+      }
+    },
+    budget_exhausted: (event, now) => {
+      const payload = parseJson<{ planId?: string }>(event.payload_json, {});
+      if (payload.planId) pausePlan(host.db, payload.planId, now, "budget exhausted");
+    },
+    kill_switch: (event, now) => {
+      const payload = parseJson<{ planId?: string }>(event.payload_json, {});
+      if (payload.planId) cancelPlan(host.db, payload.planId, now, "kill switch");
+    },
+    session_started: () => {},
+    session_idle: () => {},
+    approval_decided: () => {},
+    "runtime.unknown": () => {},
+  };
+}

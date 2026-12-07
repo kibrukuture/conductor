@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { lintAcceptance } from "../src/acceptance";
+import { lintAcceptance } from "../src/agent/acceptance";
 import { type CliContext, runCli } from "../src/app/cli";
 import { handleMcpMessage } from "../src/app/mcp";
-import { Conductor } from "../src/service";
+import { Conductor } from "../src/engine/service";
 import { DEFAULT_CONFIG } from "../src/shared/config";
 import { makeCtx, type TestCtx } from "./helpers";
 

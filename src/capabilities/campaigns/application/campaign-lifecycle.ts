@@ -1,5 +1,5 @@
-import { audit } from "../../../domain";
-import type { PlanRow } from "../../../rows";
+import { audit } from "../../../engine/domain";
+import type { PlanRow } from "../../../engine/rows";
 import {
   createCampaign,
   getPlan,
@@ -7,7 +7,7 @@ import {
   getSession,
   listCampaigns as listCampaignsRow,
   updateCampaign,
-} from "../../../store.ts";
+} from "../../../engine/store";
 import { decide, type PlanLifecycleHost, proposePlan, submitPlan } from "../../plans";
 import type { CampaignRow, CampaignStatus } from "../domain/campaign";
 

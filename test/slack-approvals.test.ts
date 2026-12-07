@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createHmac } from "node:crypto";
 import { startHttpServer } from "../src/app/http";
 import { getApproval } from "../src/capabilities/approvals";
-import { SlackApprovalNotifier } from "../src/notify";
+import { SlackApprovalNotifier } from "../src/runtime/notify";
 import { makeCtx, type TestCtx } from "./helpers";
 
 describe("slack approval notifier", () => {

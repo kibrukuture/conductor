@@ -202,5 +202,11 @@ service split because every later gate is easier on a navigable tree.
   `src/store.ts`, the shared data-access seam, because importing each other's
   entry would cycle. Three baseline dependency keys disappeared: the planner
   cycle earlier, and now both session-domain cycles.
-- The dependency gate was vacuous until `5211c08`. It now scans imports itself
-  and records 11 pre-existing violations in `structure-baseline.json`.
+- Step 5, `structure-zero` (this commit): the baseline is empty. Root modules
+  moved into `engine`, `agent`, `runtime` and `telemetry`; the five files over
+  the 600 hard limit split behind barrels; the four storage-only capabilities
+  moved their repository into `application`. The 11 files between 300 and 600
+  carry a content-hashed cohesion proof in `structure-cohesion.json`, so any
+  edit to them reopens the decision.
+- The dependency gate was vacuous until `5211c08`. It now scans imports itself,
+  reports zero violations and zero cycles, and the baseline holds no keys.

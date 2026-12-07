@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
-import { type ApprovalRow, type ApprovalStatus, audit } from "../../../domain";
+import { type ApprovalRow, type ApprovalStatus, audit } from "../../../engine/domain";
 import { ConductorError } from "../../../shared/core";
-import { selectApproval, selectApprovals, updateDecision, updateExpired } from "../adapters/approval-repository";
+import { selectApproval, selectApprovals, updateDecision, updateExpired } from "./approval-store";
 
 export function getApproval(db: Database, id: string): ApprovalRow | null {
   return selectApproval(db, id);

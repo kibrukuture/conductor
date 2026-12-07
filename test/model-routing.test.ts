@@ -3,8 +3,8 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getPlanSteps } from "../src/capabilities/plans";
-import { FakeRuntime, type RuntimeAdapter, type WorkspaceRef } from "../src/runtime";
-import { Conductor } from "../src/service";
+import { Conductor } from "../src/engine/service";
+import { FakeRuntime, type RuntimeAdapter, type WorkspaceRef } from "../src/runtime/runtime";
 import { FixedClock } from "../src/shared/core";
 import { openDatabase } from "../src/shared/db";
 

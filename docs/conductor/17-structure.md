@@ -953,3 +953,13 @@ Could not verify: a first-party naming or folder standard from OpenAI or Anthrop
 public guidance delegates code style and structure to `AGENTS.md`, which is a prompt, not a
 gate. That is the same failure mode the naming doc records. The structure gate above is the
 enforcement they do not provide.
+
+## Implemented gate (2026-12-07)
+
+`scripts/structure.ts` enforces the tiers directly:
+
+- over 600 lines fails as a hard breach;
+- 300 to 600 needs an entry in `structure-cohesion.json` with the line count,
+  the file hash and the proof, so an edit reopens the decision;
+- folders over 15 files, depth over 4, dependency violations and cycles fail;
+- `structure-baseline.json` holds no keys and is committed.

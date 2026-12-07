@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
-import type { ApprovalRow } from "../../../domain";
+import type { ApprovalRow } from "../../../engine/domain";
 import { ConductorError, hashString } from "../../../shared/core";
-import { clearTokenHash, selectByTokenHash } from "../adapters/approval-repository";
+import { clearTokenHash, selectByTokenHash } from "./approval-store";
 
 /** Consumes a one-time approval token, or throws policy_denied. */
 export function consumeApprovalToken(db: Database, token: string, kinds: string[], now: number): ApprovalRow {

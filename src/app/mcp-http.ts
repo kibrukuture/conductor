@@ -1,5 +1,5 @@
-import type { OAuthClient } from "../oauth";
-import type { McpToolClient } from "../runtime";
+import type { OAuthClient } from "../runtime/oauth";
+import type { McpToolClient } from "../runtime/runtime";
 import { ConductorError } from "../shared/core";
 
 interface JsonRpcResult {

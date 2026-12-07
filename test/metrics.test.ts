@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { HttpMetricsExporter, InMemoryMetrics, metricKey } from "../src/metrics";
-import { FakeRuntime } from "../src/runtime";
-import { Conductor } from "../src/service";
+import { Conductor } from "../src/engine/service";
+import { FakeRuntime } from "../src/runtime/runtime";
 import { FixedClock } from "../src/shared/core";
 import { openDatabase } from "../src/shared/db";
+import { HttpMetricsExporter, InMemoryMetrics, metricKey } from "../src/telemetry/metrics";
 
 describe("in-memory metrics", () => {
   test("counters and gauges with sorted tags", () => {

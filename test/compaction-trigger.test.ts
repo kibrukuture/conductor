@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { Conductor } from "../src/service";
+import { Conductor } from "../src/engine/service";
 import { type ConductorConfig, DEFAULT_CONFIG } from "../src/shared/config";
 import { makeCtx, type TestCtx } from "./helpers";
 

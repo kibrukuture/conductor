@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { FakeRuntime, GenericHttpAdapter, type McpToolClient, OpenCodeAdapter, T3CodeAdapter } from "../src/runtime";
+import {
+  FakeRuntime,
+  GenericHttpAdapter,
+  type McpToolClient,
+  OpenCodeAdapter,
+  T3CodeAdapter,
+} from "../src/runtime/runtime";
 import { ConductorError } from "../src/shared/core";
 
 function sseResponse(events: string[]): Response {

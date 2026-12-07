@@ -8,8 +8,8 @@
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { McpHttpClient } from "../src/app/mcp-http";
-import { OAuthClient } from "../src/oauth";
-import { T3CodeAdapter } from "../src/runtime";
+import { OAuthClient } from "../src/runtime/oauth";
+import { T3CodeAdapter } from "../src/runtime/runtime";
 import { sleep } from "../src/shared/core";
 
 const MCP_URL = process.env.T3_MCP_URL ?? "http://127.0.0.1:3773/mcp";

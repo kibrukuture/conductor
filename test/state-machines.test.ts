@@ -3,9 +3,9 @@ import fc from "fast-check";
 import { acquireLease, expireLeases, getActiveLease, releaseLease } from "../src/capabilities/leases";
 import { getPlan, getPlanSteps, validatePlanSteps } from "../src/capabilities/plans";
 import { getSession, upsertSession } from "../src/capabilities/sessions";
-import { createPlan } from "../src/domain";
-import { FakeRuntime } from "../src/runtime";
-import { Conductor } from "../src/service";
+import { createPlan } from "../src/engine/domain";
+import { Conductor } from "../src/engine/service";
+import { FakeRuntime } from "../src/runtime/runtime";
 import { FixedClock } from "../src/shared/core";
 import { openDatabase } from "../src/shared/db";
 

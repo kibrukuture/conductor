@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import type { ComposedPrompt } from "../../../agent/prompt";
 import {
   appendAttempt,
   audit,
@@ -8,18 +9,17 @@ import {
   enqueueOutbox,
   evaluatePlan,
   getWorkspace,
-} from "../../../domain";
-import type { ConnectionHealth } from "../../../health";
-import type { Metrics } from "../../../metrics";
-import type { SessionPool } from "../../../pool";
-import type { ComposedPrompt } from "../../../prompt";
-import type { PlanRow, SessionRow, StepRow } from "../../../rows";
-import type { RuntimeAdapter } from "../../../runtime";
+} from "../../../engine/domain";
+import type { PlanRow, SessionRow, StepRow } from "../../../engine/rows";
+import { getPlan, getSession } from "../../../engine/store";
+import type { ConnectionHealth } from "../../../runtime/health";
+import type { SessionPool } from "../../../runtime/pool";
+import type { RuntimeAdapter } from "../../../runtime/runtime";
 import type { ConductorConfig } from "../../../shared/config";
 import { ConductorError, hashString, parseJson } from "../../../shared/core";
 import type { Logger } from "../../../shared/logging";
-import { getPlan, getSession } from "../../../store.ts";
-import type { Tracer } from "../../../tracing";
+import type { Metrics } from "../../../telemetry/metrics";
+import type { Tracer } from "../../../telemetry/tracing";
 import { buildCanary } from "../../compaction";
 import { acquireLease, getActiveLease, releaseLease } from "../../leases";
 import { nextEffort } from "../../models";

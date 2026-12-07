@@ -1,0 +1,283 @@
+import { resolve } from "node:path";
+import { lintAcceptance } from "../../agent/acceptance";
+import { createDraftPlan, type PlanProposal, parsePlanProposal } from "../../agent/planner";
+import { instantiateTemplate, listTemplates } from "../../agent/templates";
+import { listApprovals } from "../../capabilities/approvals";
+import { getPlan, getPlanSteps, getStep, listPlans } from "../../capabilities/plans";
+import { getSession, listSessions } from "../../capabilities/sessions";
+import {
+  type ApprovalStatus,
+  blockStep,
+  completeStepManually,
+  getWorkspace,
+  listBudgets,
+  listTasks,
+  type TaskStatus,
+  upsertTask,
+} from "../../engine/domain";
+import type { Conductor } from "../../engine/service";
+import { materializeManifest } from "../../runtime/runtime";
+import { ConductorError, parseJson } from "../../shared/core";
+
+export function resolveWorkspaceId(conductor: Conductor, args: Record<string, unknown>): string {
+  if (args.workspaceId) return String(args.workspaceId);
+  if (args.sessionId) {
+    const session = getSession(conductor.db, String(args.sessionId));
+    if (session) return session.workspace_id;
+  }
+  const first = conductor.db.query("SELECT id FROM workspaces ORDER BY created_at LIMIT 1").get() as {
+    id: string;
+  } | null;
+  if (!first) throw new ConductorError("invalid_input", "no workspace exists");
+  return first.id;
+}
+
+export async function callTool(conductor: Conductor, name: string, args: Record<string, unknown>): Promise<unknown> {
+  switch (name) {
+    case "conductor_status":
+      return conductor.status();
+    case "conductor_memory_add": {
+      const workspaceId = resolveWorkspaceId(conductor, args);
+      return conductor.remember({
+        workspaceId,
+        planId: args.planId ? String(args.planId) : undefined,
+        kind: String(args.kind ?? "note"),
+        text: String(args.text),
+        tags: Array.isArray(args.tags) ? args.tags.map(String) : undefined,
+      });
+    }
+    case "conductor_memory_search": {
+      const workspaceId = resolveWorkspaceId(conductor, args);
+      return conductor.recall(String(args.query), {
+        workspaceId,
+        limit: args.limit ? Number(args.limit) : undefined,
+      });
+    }
+    case "conductor_runs_list":
+      return conductor.recentRuns(args.limit ? Number(args.limit) : undefined);
+    case "conductor_events_recent":
+      return conductor.recentEvents(args.limit ? Number(args.limit) : undefined);
+    case "conductor_metrics_get":
+      return conductor.metricsSnapshot();
+    case "conductor_t3_login": {
+      const mcpUrl = String(args.mcpUrl ?? conductor.config.runtime.t3code?.mcpUrl ?? "");
+      if (!mcpUrl) throw new ConductorError("invalid_input", "no T3 MCP URL is configured");
+      return conductor.startT3Login({ mcpUrl, timeoutMs: 15_000 });
+    }
+    case "conductor_manifest_materialize": {
+      const workspaceId = resolveWorkspaceId(conductor, args);
+      const workspace = getWorkspace(conductor.db, workspaceId);
+      if (!workspace) throw new ConductorError("not_found", `workspace ${workspaceId}`);
+      const baseDir = args.baseDir ? resolve(workspace.root_path, String(args.baseDir)) : workspace.root_path;
+      return materializeManifest(
+        {
+          rootPath: String(args.rootPath),
+          files: Array.isArray(args.files) ? args.files.map(String) : undefined,
+          env: (args.env as Record<string, string> | undefined) ?? undefined,
+          mounts: Array.isArray(args.mounts) ? (args.mounts as { source: string; target: string }[]) : undefined,
+        },
+        baseDir,
+      );
+    }
+    case "conductor_search":
+      return conductor.search(String(args.query), {
+        kind: args.kind ? String(args.kind) : undefined,
+        limit: args.limit ? Number(args.limit) : undefined,
+      });
+    case "conductor_sessions_list":
+      return listSessions(conductor.db, args.workspaceId as string | undefined).map((s) => ({
+        ...s,
+        classification_reasons: parseJson(s.classification_reasons_json, []),
+      }));
+    case "conductor_session_get": {
+      const session = getSession(conductor.db, String(args.sessionId));
+      if (!session) throw new ConductorError("not_found", `session ${args.sessionId}`);
+      const plans = conductor.listPlans().filter((p) => p.session_id === session.id);
+      return { session, reasons: parseJson(session.classification_reasons_json, []), plans };
+    }
+    case "conductor_classify":
+      return conductor.classifyRequest(String(args.request), { mode: args.mode as "off" | "auto" | "on" | undefined });
+    case "conductor_plan_create":
+      return conductor.createPlan({
+        sessionId: String(args.sessionId),
+        title: String(args.title),
+        goal: String(args.goal),
+        steps: args.steps as never,
+        finalCheck: args.finalCheck as never,
+        requireApproach: args.requireApproach === true,
+        author: args.author ? String(args.author) : "mcp",
+      });
+    case "conductor_plan_propose_turn":
+      return conductor.proposePlan({ sessionId: String(args.sessionId), goal: String(args.goal) });
+    case "conductor_model_switch": {
+      await conductor.switchSessionModel(String(args.sessionId), {
+        model: String(args.model),
+        provider: args.provider ? String(args.provider) : undefined,
+        instanceId: args.instanceId ? String(args.instanceId) : undefined,
+        variant: args.variant ? String(args.variant) : undefined,
+      });
+      return { switched: true, sessionId: args.sessionId, model: args.model, variant: args.variant ?? null };
+    }
+    case "conductor_models_get":
+      return conductor.modelCatalogWithLive();
+    case "conductor_models_catalog":
+      return conductor.modelCatalogWithLive();
+    case "conductor_models_validate":
+      return conductor.validateModel(String(args.model), args.variant === undefined ? undefined : String(args.variant));
+    case "conductor_models_set": {
+      const role = args.role === undefined ? undefined : String(args.role);
+      if (role && !["plan", "execute", "review"].includes(role)) {
+        throw new ConductorError("invalid_input", `unknown role: ${role}`);
+      }
+      if (args.models !== undefined && !Array.isArray(args.models)) {
+        throw new ConductorError("invalid_input", "models must be an array");
+      }
+      const models = Array.isArray(args.models) ? args.models.map(String) : undefined;
+      if (role && (!models || models.length === 0)) {
+        throw new ConductorError("invalid_input", "models must be a non-empty array");
+      }
+      return conductor.setModels({
+        role: role as "plan" | "execute" | "review" | undefined,
+        models,
+        runtimeModel: args.runtimeModel === undefined ? undefined : String(args.runtimeModel),
+        allowSubq: args.allowSubq === true,
+        actor: args.actor === undefined ? undefined : String(args.actor),
+        approvalToken: args.approvalToken === undefined ? undefined : String(args.approvalToken),
+      });
+    }
+    case "conductor_template_list":
+      return listTemplates();
+    case "conductor_plan_from_template": {
+      const vars = (args.vars ?? {}) as Record<string, string>;
+      const template = instantiateTemplate(String(args.template), vars);
+      return conductor.createPlan({
+        sessionId: String(args.sessionId),
+        title: template.title,
+        goal: template.goal,
+        steps: template.steps,
+        author: "template",
+      });
+    }
+    case "conductor_plan_lint": {
+      const steps = (args.steps ?? []) as { key?: string; acceptance?: unknown[] }[];
+      return steps.map((step) => ({
+        key: step.key ?? null,
+        ...lintAcceptance(step.acceptance as never),
+      }));
+    }
+    case "conductor_plan_propose": {
+      const sessionId = String(args.sessionId ?? "");
+      const proposal =
+        args.proposal && typeof args.proposal === "object"
+          ? (args.proposal as PlanProposal)
+          : parsePlanProposal(String(args.text ?? ""));
+      return createDraftPlan(conductor.db, (input) => conductor.createPlan(input), sessionId, proposal);
+    }
+    case "conductor_plan_get": {
+      const plan = getPlan(conductor.db, String(args.planId));
+      if (!plan) throw new ConductorError("not_found", `plan ${args.planId}`);
+      const children = listPlans(conductor.db).filter((candidate) => candidate.parent_plan_id === plan.id);
+      return { plan, steps: getPlanSteps(conductor.db, plan.id), children };
+    }
+    case "conductor_plan_update": {
+      conductor.requireDestructiveToken(args.approvalToken as string | undefined, ["destructive_action"], {
+        planId: String(args.planId),
+        payload: { action: "plan_update", planId: args.planId },
+      });
+      return conductor.updatePlan(
+        String(args.planId),
+        {
+          title: args.title as string | undefined,
+          goal: args.goal as string | undefined,
+          steps: args.steps as never,
+        },
+        args.actor ? String(args.actor) : "mcp",
+      );
+    }
+    case "conductor_plan_cancel":
+      return conductor.cancelPlan(String(args.planId), args.reason ? String(args.reason) : "cancelled via mcp");
+    case "conductor_plan_approve":
+      return conductor.approvePlan(
+        String(args.planId),
+        String(args.decidedBy ?? "mcp"),
+        args.reason as string | undefined,
+      );
+    case "conductor_next_step": {
+      const plans = args.planId ? [getPlan(conductor.db, String(args.planId))] : conductor.listPlans();
+      for (const plan of plans) {
+        if (!plan) continue;
+        const step = getPlanSteps(conductor.db, plan.id).find((s) => s.status === "ready" || s.status === "repairing");
+        if (step) return step;
+      }
+      return null;
+    }
+    case "conductor_step_start":
+      return { started: await conductor.startStep(String(args.stepId)) };
+    case "conductor_step_done": {
+      const step = getStep(conductor.db, String(args.stepId));
+      if (!step) throw new ConductorError("not_found", `step ${args.stepId}`);
+      conductor.requireDestructiveToken(args.approvalToken as string | undefined, ["destructive_action"], {
+        planId: step.plan_id,
+        stepId: step.id,
+        payload: { action: "step_done", stepId: step.id },
+      });
+      return completeStepManually(conductor.db, step.id, conductor.clock.now());
+    }
+    case "conductor_step_block": {
+      const step = getStep(conductor.db, String(args.stepId));
+      if (!step) throw new ConductorError("not_found", `step ${args.stepId}`);
+      conductor.requireDestructiveToken(args.approvalToken as string | undefined, ["destructive_action"], {
+        planId: step.plan_id,
+        stepId: step.id,
+        payload: { action: "step_block", stepId: step.id, reason: args.reason },
+      });
+      return blockStep(conductor.db, step.id, conductor.clock.now(), args.reason as string | undefined);
+    }
+    case "conductor_task_create":
+      return upsertTask(conductor.db, {
+        source: "manual",
+        sourceId: String(args.sourceId ?? crypto.randomUUID()),
+        title: String(args.title),
+        body: args.body as string | undefined,
+        url: args.url as string | undefined,
+        priority: Number(args.priority ?? 0),
+        dedupeKey: String(args.dedupeKey ?? `manual:${crypto.randomUUID()}`),
+        now: conductor.clock.now(),
+      }).task;
+    case "conductor_task_list":
+      return listTasks(conductor.db, args.status as TaskStatus | undefined);
+    case "conductor_approval_list":
+      return listApprovals(conductor.db, args.status as ApprovalStatus | undefined);
+    case "conductor_approve": {
+      const approvalId = String(args.approvalId);
+      const approval = listApprovals(conductor.db).find((a) => a.id === approvalId);
+      if (!approval) throw new ConductorError("not_found", `approval ${approvalId}`);
+      if ((approval.kind === "merge_approval" || approval.kind === "destructive_action") && !args.approvalToken) {
+        throw new ConductorError("approval_required", "this approval requires an approval token");
+      }
+      return conductor.decide(
+        approvalId,
+        "approved",
+        String(args.decidedBy ?? "mcp"),
+        args.reason as string | undefined,
+      );
+    }
+    case "conductor_deny":
+      return conductor.decide(
+        String(args.approvalId),
+        "denied",
+        String(args.decidedBy ?? "mcp"),
+        args.reason as string | undefined,
+      );
+    case "conductor_budget_get":
+      return listBudgets(conductor.db);
+    case "conductor_stop":
+      conductor.requireDestructiveToken(args.approvalToken as string | undefined, ["destructive_action"], {
+        payload: { action: "stop", reason: args.reason },
+      });
+      conductor.stop(String(args.reason ?? "stopped via mcp"), "mcp");
+      return { stopped: true };
+    default:
+      throw new ConductorError("not_found", `unknown tool ${name}`);
+  }
+}

@@ -10,9 +10,9 @@
 import { McpHttpClient } from "../src/app/mcp-http";
 import { getPlan, getPlanSteps } from "../src/capabilities/plans";
 import { listRuns } from "../src/capabilities/runs";
-import { OAuthClient } from "../src/oauth";
-import { T3CodeAdapter } from "../src/runtime";
-import { Conductor } from "../src/service";
+import { Conductor } from "../src/engine/service";
+import { OAuthClient } from "../src/runtime/oauth";
+import { T3CodeAdapter } from "../src/runtime/runtime";
 import { DEFAULT_CONFIG } from "../src/shared/config";
 import { sleep } from "../src/shared/core";
 import { openDatabase } from "../src/shared/db";

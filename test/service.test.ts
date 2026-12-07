@@ -6,10 +6,10 @@ import { listApprovals } from "../src/capabilities/approvals";
 import { getPlan, getPlanSteps } from "../src/capabilities/plans";
 import { listRuns } from "../src/capabilities/runs";
 import { getSession } from "../src/capabilities/sessions";
-import { listTasks } from "../src/domain";
-import type { NormalizedEvent } from "../src/integrations";
-import { FakeRuntime } from "../src/runtime";
-import { Conductor } from "../src/service";
+import { listTasks } from "../src/engine/domain";
+import { Conductor } from "../src/engine/service";
+import type { NormalizedEvent } from "../src/runtime/integrations";
+import { FakeRuntime } from "../src/runtime/runtime";
 import { FixedClock } from "../src/shared/core";
 import { type Database, openDatabase } from "../src/shared/db";
 

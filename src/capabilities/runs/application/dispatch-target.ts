@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-import type { SessionRow, StepRow } from "../../../rows";
-import type { RuntimeAdapter } from "../../../runtime";
+import type { SessionRow, StepRow } from "../../../engine/rows";
+import type { RuntimeAdapter } from "../../../runtime/runtime";
 
 /** The runtime registry the target resolution reads. */
 export interface RunTargetHost {

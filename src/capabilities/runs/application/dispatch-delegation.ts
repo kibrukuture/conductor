@@ -6,12 +6,12 @@ import {
   createPlan as createPlanRow,
   getWorkspace,
   submitPlan as submitPlanRow,
-} from "../../../domain";
-import type { SessionPool } from "../../../pool";
-import type { PlanRow, SessionRow, StepInput, StepRow } from "../../../rows";
-import type { RuntimeAdapter } from "../../../runtime";
+} from "../../../engine/domain";
+import type { PlanRow, SessionRow, StepInput, StepRow } from "../../../engine/rows";
+import { markSessionAttached, upsertSession } from "../../../engine/store";
+import type { SessionPool } from "../../../runtime/pool";
+import type { RuntimeAdapter } from "../../../runtime/runtime";
 import type { ConductorConfig } from "../../../shared/config";
-import { markSessionAttached, upsertSession } from "../../../store.ts";
 import { kindRole, parseModelSpec, resolveModel, SqliteModelHealth } from "../../models";
 
 /** The subset of the engine a delegate expansion reads. */

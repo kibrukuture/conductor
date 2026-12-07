@@ -4,8 +4,8 @@ import { listApprovals } from "../src/capabilities/approvals";
 import { acquireLease, getActiveLease, releaseLease } from "../src/capabilities/leases";
 import { getPlan, getPlanSteps } from "../src/capabilities/plans";
 import { listRuns } from "../src/capabilities/runs";
-import { FakeRuntime } from "../src/runtime";
-import { Conductor } from "../src/service";
+import { Conductor } from "../src/engine/service";
+import { FakeRuntime } from "../src/runtime/runtime";
 import { FixedClock } from "../src/shared/core";
 import { openDatabase } from "../src/shared/db";
 

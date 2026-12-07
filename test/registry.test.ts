@@ -3,8 +3,8 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { upsertSession } from "../src/capabilities/sessions";
-import { listWorkspaces } from "../src/domain";
-import { openRegistry } from "../src/registry";
+import { listWorkspaces } from "../src/engine/domain";
+import { openRegistry } from "../src/engine/registry";
 import { type ConductorConfig, DEFAULT_CONFIG } from "../src/shared/config";
 import { ConductorError } from "../src/shared/core";
 

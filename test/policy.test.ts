@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { classifyPermission, type RiskTier, requestFromPayload, resolvePermission } from "../src/policy";
+import { classifyPermission, type RiskTier, requestFromPayload, resolvePermission } from "../src/agent/policy";
 
 describe("permission risk policy", () => {
   const cases: { req: Parameters<typeof classifyPermission>[0]; tier: RiskTier; rule?: string }[] = [

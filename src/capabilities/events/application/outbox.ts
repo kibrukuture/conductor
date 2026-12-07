@@ -1,8 +1,8 @@
 import type { Database } from "bun:sqlite";
-import { claimOutbox, completeOutbox, retryOutbox } from "../../../domain";
-import type { Integration, NormalizedEvent } from "../../../integrations";
-import type { SessionRow } from "../../../rows";
-import type { RuntimeEvent } from "../../../runtime";
+import { claimOutbox, completeOutbox, retryOutbox } from "../../../engine/domain";
+import type { SessionRow } from "../../../engine/rows";
+import type { Integration, NormalizedEvent } from "../../../runtime/integrations";
+import type { RuntimeEvent } from "../../../runtime/runtime";
 import type { ConductorConfig } from "../../../shared/config";
 import { isNetworkError, parseJson } from "../../../shared/core";
 import { tx } from "../../../shared/db";

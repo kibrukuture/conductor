@@ -1,10 +1,7 @@
 import type { Database } from "bun:sqlite";
-import { type Classification, classify } from "../../../classifier";
-import { audit, getWorkspace, pausePlan, recordClassification } from "../../../domain";
-import type { ApprovalRow, SessionMode, SessionRow } from "../../../rows";
-import type { RuntimeAdapter } from "../../../runtime";
-import type { ConductorConfig } from "../../../shared/config";
-import { ConductorError, toJson, ulid } from "../../../shared/core";
+import { type Classification, classify } from "../../../agent/classifier";
+import { audit, getWorkspace, pausePlan, recordClassification } from "../../../engine/domain";
+import type { ApprovalRow, SessionMode, SessionRow } from "../../../engine/rows";
 import {
   getSession,
   listPlans,
@@ -12,7 +9,10 @@ import {
   markSessionDetached,
   setSessionMode,
   upsertSession,
-} from "../../../store.ts";
+} from "../../../engine/store";
+import type { RuntimeAdapter } from "../../../runtime/runtime";
+import type { ConductorConfig } from "../../../shared/config";
+import { ConductorError, toJson, ulid } from "../../../shared/core";
 import type { createApproval } from "../../approvals";
 import { acquireLease, getActiveLease, releaseLease } from "../../leases";
 

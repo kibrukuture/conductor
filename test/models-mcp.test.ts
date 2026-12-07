@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { handleMcpMessage, type JsonRpcResponse } from "../src/app/mcp";
 import { StaticModelCatalog } from "../src/capabilities/models";
-import { Conductor } from "../src/service";
+import { Conductor } from "../src/engine/service";
 import { DEFAULT_CONFIG } from "../src/shared/config";
 import { makeCtx } from "./helpers";
 

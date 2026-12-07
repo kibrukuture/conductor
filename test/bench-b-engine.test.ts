@@ -5,9 +5,9 @@ import { join } from "node:path";
 import { acquireLease, getActiveLease, heartbeatLease, releaseLease } from "../src/capabilities/leases";
 import { getPlan, getPlanSteps } from "../src/capabilities/plans";
 import { countRunningRunsForWorkspace, listRuns } from "../src/capabilities/runs";
-import { claimOutbox, listTasks, recoverOutbox } from "../src/domain";
-import { FakeRuntime } from "../src/runtime";
-import { Conductor } from "../src/service";
+import { claimOutbox, listTasks, recoverOutbox } from "../src/engine/domain";
+import { Conductor } from "../src/engine/service";
+import { FakeRuntime } from "../src/runtime/runtime";
 import { DEFAULT_CONFIG } from "../src/shared/config";
 import { FixedClock } from "../src/shared/core";
 import { openDatabase } from "../src/shared/db";
@@ -214,7 +214,7 @@ describe("bench: dedupe and outbox", () => {
     const ctx = makeCtx();
     ctx.conductor.ingestIntegrationEvent(event);
     const row = claimOutbox(ctx.db, { now: ctx.clock.now(), lockMs: 1000 })!;
-    const { retryOutbox } = await import("../src/domain");
+    const { retryOutbox } = await import("../src/engine/domain");
     expect(
       retryOutbox(ctx.db, {
         id: row.id,

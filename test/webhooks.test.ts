@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createHmac } from "node:crypto";
 import { startHttpServer } from "../src/app/http";
-import { listTasks } from "../src/domain";
-import { constantTimeEquals, extractChallenge, normalizeWebhook, verifySignature } from "../src/webhooks";
+import { listTasks } from "../src/engine/domain";
+import { constantTimeEquals, extractChallenge, normalizeWebhook, verifySignature } from "../src/runtime/webhooks";
 import { makeCtx, type TestCtx } from "./helpers";
 
 const headers = (init: Record<string, string> = {}) => new Headers(init);

@@ -9,7 +9,7 @@ import {
   materializeManifest,
   T3CodeAdapter,
   type WorkspaceManifest,
-} from "../src/runtime";
+} from "../src/runtime/runtime";
 import { ConductorError } from "../src/shared/core";
 import { makeCtx } from "./helpers";
 

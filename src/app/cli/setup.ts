@@ -1,0 +1,226 @@
+import { existsSync, mkdirSync, readFileSync, statfsSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { createModelCatalog } from "../../capabilities/models";
+import { getSession } from "../../capabilities/sessions";
+import { openRegistry, type Registry } from "../../engine/registry";
+import { type Conductor, jsonLogger } from "../../engine/service";
+import { createIntegration, type Integration } from "../../runtime/integrations";
+import { createNotifiers } from "../../runtime/notify";
+import { GenericHttpAdapter, OpenCodeAdapter, type RuntimeAdapter, T3CodeAdapter } from "../../runtime/runtime";
+import { T3CliAdapter } from "../../runtime/t3-cli";
+import { type ConductorConfig, loadConfig } from "../../shared/config";
+import { ConductorError } from "../../shared/core";
+import type { Database } from "../../shared/db";
+import { createRotatingLogger } from "../../shared/logging";
+import { InMemoryMetrics } from "../../telemetry/metrics";
+import { createSoundPlayer } from "../../telemetry/sound";
+import { McpHttpClient } from "../mcp-http";
+
+export interface CliContext {
+  conductor: Conductor;
+  config: ConductorConfig;
+  db: Database;
+  registry?: Registry;
+  metrics?: InMemoryMetrics;
+  out: (text: string) => void;
+  err: (text: string) => void;
+}
+
+interface Parsed {
+  positional: string[];
+  flags: Record<string, string | boolean>;
+  /** Repeated flags, in order (for example --var a=1 --var b=2). */
+  repeated: Record<string, string[]>;
+}
+
+export function parseArgs(argv: string[]): Parsed {
+  const positional: string[] = [];
+  const flags: Record<string, string | boolean> = {};
+  const repeated: Record<string, string[]> = {};
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]!;
+    if (arg.startsWith("--")) {
+      const key = arg.slice(2);
+      const next = argv[i + 1];
+      if (next !== undefined && !next.startsWith("--")) {
+        // A repeated flag (for example --var) accumulates instead of overwriting.
+        repeated[key] = [...(repeated[key] ?? []), next];
+        flags[key] = next;
+        i++;
+      } else {
+        flags[key] = true;
+      }
+    } else {
+      positional.push(arg);
+    }
+  }
+  return { positional, flags, repeated };
+}
+
+export function createRuntime(config: ConductorConfig): RuntimeAdapter {
+  switch (config.runtime.id) {
+    case "opencode":
+      return new OpenCodeAdapter({
+        baseUrl: config.runtime.baseUrl ?? "http://127.0.0.1:49374",
+        token: config.runtime.token ?? "",
+      });
+    case "generic-http":
+      return new GenericHttpAdapter({
+        baseUrl: config.runtime.baseUrl ?? "http://127.0.0.1:8080",
+        token: config.runtime.token,
+      });
+    case "t3code": {
+      if (config.runtime.t3code?.mcpUrl) {
+        return new T3CodeAdapter(new McpHttpClient({ url: config.runtime.t3code.mcpUrl }), {
+          projectId: config.runtime.t3code.projectId,
+          runtimeMode: config.runtime.t3code.runtimeMode,
+          modelSelection:
+            config.runtime.t3code.provider && config.runtime.t3code.model
+              ? { provider: config.runtime.t3code.provider, model: config.runtime.t3code.model }
+              : undefined,
+        });
+      }
+      return new T3CliAdapter({
+        projectPath: config.runtime.t3code?.projectPath ?? config.workspaceRoot ?? process.cwd(),
+        bin: config.runtime.t3code?.bin,
+        baseDir: config.runtime.t3code?.baseDir,
+        provider: config.runtime.t3code?.provider,
+        model: config.runtime.t3code?.model,
+      });
+    }
+    default:
+      throw new ConductorError("invalid_input", `unknown runtime ${config.runtime.id}`);
+  }
+}
+
+export function createIntegrations(config: ConductorConfig): Integration[] {
+  const integrations: Integration[] = [];
+  for (const [id, entry] of Object.entries(config.integrations)) {
+    if (!entry.enabled) continue;
+    try {
+      integrations.push(createIntegration(id, entry.options ?? {}));
+    } catch (error) {
+      console.error(JSON.stringify({ level: "warn", msg: `integration ${id} disabled`, error: String(error) }));
+    }
+  }
+  return integrations;
+}
+
+export function resolveHttpToken(workspaceRoot: string, config: ConductorConfig): string {
+  if (config.http.token) return config.http.token;
+  const path = join(workspaceRoot, ".conductor", "token");
+  if (existsSync(path)) return readFileSync(path, "utf8").trim();
+  mkdirSync(dirname(path), { recursive: true });
+  const token = crypto.randomUUID().replace(/-/g, "");
+  writeFileSync(path, token, { mode: 0o600 });
+  return token;
+}
+
+/** Use ./conductor.json when present, so the CLI picks up workspace settings by default. */
+export function defaultConfigPath(explicit?: string): string | undefined {
+  if (explicit) return explicit;
+  const local = join(process.cwd(), "conductor.json");
+  return existsSync(local) ? local : undefined;
+}
+
+export function buildConductor(
+  options: { configPath?: string; dbPath?: string; ownerId?: string; database?: string } = {},
+): CliContext {
+  const configPath = defaultConfigPath(options.configPath);
+  const config = loadConfig(configPath, process.env);
+  const workspaceRoot = config.workspaceRoot ?? process.cwd();
+  const runtime = createRuntime(config);
+  const metrics = config.metrics.enabled ? new InMemoryMetrics() : undefined;
+  const registry = openRegistry(options.dbPath ? { ...config, databasePath: options.dbPath } : config, {
+    runtime,
+    workspaceRoot,
+    ownerId: options.ownerId,
+    metrics,
+    configPath,
+    modelCatalog: createModelCatalog(config),
+    logger: config.logging.file
+      ? createRotatingLogger(config.logging.file, { maxBytes: config.logging.maxBytes, keep: config.logging.keep })
+      : jsonLogger(config.logging.level),
+    sound: createSoundPlayer(config.notifications.sound),
+    integrations: createIntegrations(config),
+    notifiers: createNotifiers(
+      {
+        channels: config.approvals.channels,
+        httpUrl: config.approvals.httpUrl,
+        httpToken: config.approvals.httpToken,
+        t3ThreadId: config.approvals.t3ThreadId,
+      },
+      {
+        mcpClient:
+          config.runtime.id === "t3code" && config.runtime.t3code?.mcpUrl
+            ? new McpHttpClient({ url: config.runtime.t3code.mcpUrl })
+            : undefined,
+      },
+    ),
+  });
+  const conductor = registry.get(options.database);
+  const db = conductor.db;
+  const existing = db.query("SELECT id FROM workspaces WHERE root_path = ?").get(workspaceRoot) as {
+    id: string;
+  } | null;
+  if (!existing) {
+    conductor.registerWorkspace({ name: workspaceRoot.split("/").pop() ?? "workspace", rootPath: workspaceRoot });
+  }
+  return {
+    conductor,
+    config,
+    db,
+    registry,
+    metrics,
+    out: (text) => process.stdout.write(`${text}\n`),
+    err: (text) => process.stderr.write(`${text}\n`),
+  };
+}
+
+export function findSessionId(conductor: Conductor, value: string): string {
+  const byId = getSession(conductor.db, value);
+  if (byId) return byId.id;
+  const byRuntime = conductor.db.query("SELECT id FROM sessions WHERE runtime_session_id = ?").get(value) as {
+    id: string;
+  } | null;
+  if (byRuntime) return byRuntime.id;
+  throw new ConductorError("not_found", `session ${value}`);
+}
+
+export async function doctor(ctx: CliContext): Promise<Record<string, unknown>> {
+  const checks: Record<string, unknown>[] = [];
+  const integrity = ctx.db.query("PRAGMA integrity_check").get() as { integrity_check: string };
+  checks.push({
+    check: "database_integrity",
+    ok: integrity.integrity_check === "ok",
+    detail: integrity.integrity_check,
+  });
+  const migrations = ctx.db.query("SELECT version, name FROM schema_migrations ORDER BY version").all();
+  checks.push({ check: "migrations", ok: true, detail: migrations });
+  const leases = ctx.db
+    .query("SELECT COUNT(*) AS n FROM leases WHERE released_at IS NULL AND expires_at <= ?")
+    .get(ctx.conductor.clock.now()) as { n: number };
+  checks.push({ check: "expired_leases", ok: leases.n === 0, detail: `${leases.n} expired but unreleased` });
+  checks.push({ check: "runtime", ok: true, detail: ctx.conductor.runtime.capabilities() });
+  for (const integration of ctx.conductor.integrations) {
+    const health = await integration.healthCheck();
+    checks.push({ check: `integration:${integration.id}`, ok: health.ok, detail: health.detail ?? "ok" });
+  }
+  try {
+    const stats = statfsSync(ctx.conductor.workspaceRoot);
+    const freeBytes = stats.bavail * stats.bsize;
+    checks.push({
+      check: "disk",
+      ok: freeBytes > 100 * 1024 * 1024,
+      detail: `${Math.round(freeBytes / 1024 / 1024)} MiB free`,
+    });
+  } catch (error) {
+    checks.push({ check: "disk", ok: false, detail: String(error) });
+  }
+  checks.push({ check: "kill_switch", ok: true, detail: ctx.conductor.isKilled() ? "engaged" : "clear" });
+  return { ok: checks.every((c) => c.ok !== false), checks };
+}
+
+export function print(value: unknown, out: (text: string) => void): void {
+  out(JSON.stringify(value, null, 2));
+}

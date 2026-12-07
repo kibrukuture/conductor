@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { selectEvent, selectEvents } from "../adapters/event-repository";
 import type { EventRow } from "../domain/event";
+import { selectEvent, selectEvents } from "./event-store";
 
 export function getEvent(db: Database, id: string): EventRow | null {
   return selectEvent(db, id);

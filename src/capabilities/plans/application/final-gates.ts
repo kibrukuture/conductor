@@ -1,11 +1,11 @@
 import type { Database } from "bun:sqlite";
-import { audit, evaluatePlan, getWorkspace, setFinalCheckStatus } from "../../../domain";
+import { type AcceptanceCriterion, runAcceptance } from "../../../agent/verify";
+import { audit, evaluatePlan, getWorkspace, setFinalCheckStatus } from "../../../engine/domain";
+import { getPlanSteps, getSession } from "../../../engine/store";
 import type { ConductorConfig } from "../../../shared/config";
 import { parseJson } from "../../../shared/core";
 import { tx } from "../../../shared/db";
 import type { Logger } from "../../../shared/logging";
-import { getPlanSteps, getSession } from "../../../store.ts";
-import { type AcceptanceCriterion, runAcceptance } from "../../../verify";
 import type { PlanRow } from "../domain/plan";
 
 /** The state a plan-level final check reads. */

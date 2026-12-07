@@ -1,9 +1,9 @@
 import type { Database } from "bun:sqlite";
-import { enqueueOutbox, indexFor } from "../../../domain";
+import { enqueueOutbox, indexFor } from "../../../engine/domain";
 import { toJson, ulid } from "../../../shared/core";
 import { tx } from "../../../shared/db";
-import { insertEventIfAbsent, selectEvent, selectEventByDedupeKey } from "../adapters/event-repository";
 import type { EventRow } from "../domain/event";
+import { insertEventIfAbsent, selectEvent, selectEventByDedupeKey } from "./event-store";
 
 /** Inserts an event once by source id, indexes it, and queues its outbox topic. */
 export function ingestEvent(

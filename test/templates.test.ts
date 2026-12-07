@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { instantiateTemplate, listTemplates, PLAN_TEMPLATES } from "../src/agent/templates";
 import { type CliContext, runCli } from "../src/app/cli";
 import { handleMcpMessage } from "../src/app/mcp";
 import { validatePlanSteps } from "../src/capabilities/plans";
 import { DEFAULT_CONFIG } from "../src/shared/config";
-import { instantiateTemplate, listTemplates, PLAN_TEMPLATES } from "../src/templates";
 import { makeCtx } from "./helpers";
 
 const VARS: Record<string, Record<string, string>> = {

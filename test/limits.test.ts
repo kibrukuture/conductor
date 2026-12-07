@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createHmac } from "node:crypto";
 import { startHttpServer } from "../src/app/http";
-import { FakeRuntime } from "../src/runtime";
-import { Conductor } from "../src/service";
+import { Conductor } from "../src/engine/service";
+import { FakeRuntime } from "../src/runtime/runtime";
 import { type ConductorConfig, DEFAULT_CONFIG } from "../src/shared/config";
 import { FixedClock } from "../src/shared/core";
 import { openDatabase } from "../src/shared/db";

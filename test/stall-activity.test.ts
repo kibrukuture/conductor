@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { Conductor } from "../src/service";
+import { Conductor } from "../src/engine/service";
+import { T3CliAdapter } from "../src/runtime/t3-cli";
 import { DEFAULT_CONFIG } from "../src/shared/config";
-import { T3CliAdapter } from "../src/t3-cli";
 import { makeCtx, type TestCtx } from "./helpers";
 
 const STALL_MS = 60_000;

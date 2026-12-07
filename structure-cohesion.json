@@ -1,0 +1,59 @@
+{
+  "files": {
+    "src/app/http.ts": {
+      "lines": 349,
+      "sha256": "a4d2913674f5548e8da060c99b5ca5a7636c284bb480b1eff9da2ef2b1f69778",
+      "proof": "The HTTP route table. Routes share the auth check and JSON helpers, and change when the API changes."
+    },
+    "src/runtime/oauth.ts": {
+      "lines": 322,
+      "sha256": "29b8e590832e044d213cfdff9d4012d960d420b98c8ce256a4852143474b1292",
+      "proof": "The OAuth consent flow: PKCE, callback capture and token exchange are one sequence."
+    },
+    "src/runtime/integrations.ts": {
+      "lines": 584,
+      "sha256": "0f9a10f97b39734ee890f3235ae4128588f050edfcc47bed0fc768bae6818a1f",
+      "proof": "One adapter per external task source behind a single Integration contract. The shared normalization is what keeps vendors comparable; splitting by vendor would duplicate the contract."
+    },
+    "src/runtime/t3-cli.ts": {
+      "lines": 327,
+      "sha256": "0cc7d1965a30474224a8627b966f95665f7759f3290c4a79b4832ddf327ede26",
+      "proof": "The t3 CLI process adapter. The command surface and its parsers change together."
+    },
+    "src/agent/classifier.ts": {
+      "lines": 310,
+      "sha256": "2718ee4d1a4829f0398e03395722f186d5a92aaba140a885d112ae369f6e559b",
+      "proof": "The request classifier: thresholds, feature extraction and mode policy make one decision."
+    },
+    "src/shared/db.ts": {
+      "lines": 572,
+      "sha256": "2d1a074725de6be71c022346f5c867d0292d3ffb0243b1c250d2b2b16b75f17e",
+      "proof": "Owns the schema, its ordered migrations, and the only open and transaction entry points. The migration array is order-dependent, so splitting it would turn migration order into a cross-file contract."
+    },
+    "src/engine/service.ts": {
+      "lines": 562,
+      "sha256": "f69d18d8c982b99e7f19a97e572e7c88cf4dc008ddd19f123241d2d19b44ee55",
+      "proof": "The composition root: fields, constructor wiring, daemon control and the ports the extracted capabilities call back through. Every earlier service split moved responsibility out; what remains is the object those collaborators are built from."
+    },
+    "src/runtime/runtime/t3.ts": {
+      "lines": 417,
+      "sha256": "0a0b66350c75dc85b4353d0512cb279acf3d4e7e2a6cb095eef67e0b03196266",
+      "proof": "The T3 transport adapter: one protocol, one session model, one retry and permission path."
+    },
+    "src/app/mcp/tools.ts": {
+      "lines": 396,
+      "sha256": "e3dbf5ac0adb8dbff09a50f20c2ea13d7174b13880edbe9b3e1ac4bb09cf45cb",
+      "proof": "The MCP tool catalog: one table of tool names, schemas and handlers. It is data, not logic."
+    },
+    "src/app/cli/run.ts": {
+      "lines": 439,
+      "sha256": "d96afa6097f39dab63d5697528fb23754de406d71f202ed3249a214c0d23187f",
+      "proof": "The CLI command dispatcher: one switch over the command tree, with each branch delegating immediately."
+    },
+    "src/capabilities/compaction/application/compaction.ts": {
+      "lines": 459,
+      "sha256": "ff3f8a6e95d8e6edb5506b238a8f27a0c98149445fa7e1d3e45b114fbcb6800b",
+      "proof": "Projection and checkpoint policy for one tape. The pieces share the same token accounting and canary contract."
+    }
+  }
+}

@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { McpHttpClient } from "../src/app/mcp-http";
-import { Conductor } from "../src/service";
+import { Conductor } from "../src/engine/service";
+import { T3CliAdapter } from "../src/runtime/t3-cli";
 import { DEFAULT_CONFIG } from "../src/shared/config";
 import { ConductorError } from "../src/shared/core";
-import { T3CliAdapter } from "../src/t3-cli";
 import { makeCtx } from "./helpers";
 
 describe("reconnect taxonomy", () => {

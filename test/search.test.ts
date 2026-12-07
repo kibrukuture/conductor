@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { indexFor, sanitizeFtsQuery, searchIndex } from "../src/domain";
+import { indexFor, sanitizeFtsQuery, searchIndex } from "../src/engine/domain";
 import { openDatabase } from "../src/shared/db";
 import { makeCtx } from "./helpers";
 

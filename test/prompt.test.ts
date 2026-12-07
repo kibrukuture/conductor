@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { composePrompt, estimateTokens, redactSecrets } from "../src/prompt";
+import { composePrompt, estimateTokens, redactSecrets } from "../src/agent/prompt";
 
 const INPUT = {
   goal: "Ship the lease fix",

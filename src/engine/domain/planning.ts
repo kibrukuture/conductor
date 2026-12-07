@@ -1,0 +1,65 @@
+import type { Database } from "bun:sqlite";
+import type { PlanningRequestRow, PlanningStatus } from "./types";
+
+export function createPlanningRequest(
+  db: Database,
+  input: {
+    id: string;
+    sessionId: string;
+    taskId?: string | null;
+    campaignId?: string | null;
+    goal: string;
+    now: number;
+  },
+): PlanningRequestRow {
+  db.query(
+    `INSERT INTO planning_requests (id, session_id, task_id, campaign_id, goal, status, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)`,
+  ).run(input.id, input.sessionId, input.taskId ?? null, input.campaignId ?? null, input.goal, input.now, input.now);
+  return getPlanningRequest(db, input.id)!;
+}
+
+export function getPlanningRequest(db: Database, id: string): PlanningRequestRow | null {
+  return (db.query("SELECT * FROM planning_requests WHERE id = ?").get(id) as PlanningRequestRow | null) ?? null;
+}
+
+export function listPlanningRequests(db: Database, status?: PlanningStatus): PlanningRequestRow[] {
+  if (status) {
+    return db
+      .query("SELECT * FROM planning_requests WHERE status = ? ORDER BY created_at")
+      .all(status) as PlanningRequestRow[];
+  }
+  return db.query("SELECT * FROM planning_requests ORDER BY created_at").all() as PlanningRequestRow[];
+}
+
+export function updatePlanningRequest(
+  db: Database,
+  id: string,
+  fields: { status?: PlanningStatus; planId?: string | null; runId?: string | null; error?: string | null },
+  now: number,
+): PlanningRequestRow {
+  const sets: string[] = ["updated_at = ?"];
+  const values: (string | number | null)[] = [now];
+  if (fields.status !== undefined) {
+    sets.push("status = ?");
+    values.push(fields.status);
+  }
+  if (fields.planId !== undefined) {
+    sets.push("plan_id = ?");
+    values.push(fields.planId);
+  }
+  if (fields.runId !== undefined) {
+    sets.push("run_id = ?");
+    values.push(fields.runId);
+  }
+  if (fields.error !== undefined) {
+    sets.push("error = ?");
+    values.push(fields.error);
+  }
+  db.query(`UPDATE planning_requests SET ${sets.join(", ")} WHERE id = ?`).run(...values, id);
+  return getPlanningRequest(db, id)!;
+}
+
+// ------------------------------------------------------------------- search
+
+/** Upserts one searchable entity. The FTS table follows through triggers. */

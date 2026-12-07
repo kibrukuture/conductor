@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { getIntegrationCursor } from "../src/domain";
-import { FakeRuntime, type RuntimeEvent } from "../src/runtime";
-import { Conductor } from "../src/service";
+import { getIntegrationCursor } from "../src/engine/domain";
+import { Conductor } from "../src/engine/service";
+import { FakeRuntime, type RuntimeEvent } from "../src/runtime/runtime";
 import { FixedClock } from "../src/shared/core";
 import { openDatabase } from "../src/shared/db";
 

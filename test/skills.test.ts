@@ -2,11 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FakeRuntime } from "../src/runtime";
-import { Conductor } from "../src/service";
+import { loadSkills, parseSkill, renderSkills, type Skill, scoreSkill, selectSkills } from "../src/agent/skills";
+import { Conductor } from "../src/engine/service";
+import { FakeRuntime } from "../src/runtime/runtime";
 import { FixedClock } from "../src/shared/core";
 import { openDatabase } from "../src/shared/db";
-import { loadSkills, parseSkill, renderSkills, type Skill, scoreSkill, selectSkills } from "../src/skills";
 
 const skillText = (name: string, description: string, body: string) =>
   `---\nname: ${name}\ndescription: ${description}\n---\n\n${body}\n`;

@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
-import type { RuntimeEvent } from "../../../runtime";
+import type { RuntimeEvent } from "../../../runtime/runtime";
 import type { ConductorConfig } from "../../../shared/config";
-import type { SoundPlayer } from "../../../sound";
+import type { SoundPlayer } from "../../../telemetry/sound";
 import { expireApprovals } from "../../approvals";
 import { playSounds } from "./sound";
 

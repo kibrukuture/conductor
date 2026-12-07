@@ -7,7 +7,7 @@ import {
   SentryIntegration,
   SlackIntegration,
   withRetry,
-} from "../src/integrations";
+} from "../src/runtime/integrations";
 
 type Route = (url: string, init?: RequestInit) => Response | Promise<Response>;
 

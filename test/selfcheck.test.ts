@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { selfCheck } from "../src/selfcheck";
+import { selfCheck } from "../src/telemetry/selfcheck";
 import { makeCtx } from "./helpers";
 
 describe("self check", () => {

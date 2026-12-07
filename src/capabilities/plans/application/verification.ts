@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { readFileSync } from "node:fs";
+import { type AcceptanceCriterion, attributeFailure, type JudgeContext, runAcceptance } from "../../../agent/verify";
 import {
   activatePlan,
   audit,
@@ -7,18 +8,17 @@ import {
   createPlan as createPlanRow,
   getWorkspace,
   submitPlan as submitPlanRow,
-} from "../../../domain";
-import type { Metrics } from "../../../metrics";
-import type { PlanRow, SessionRow, StepRow } from "../../../rows";
-import type { RuntimeAdapter } from "../../../runtime";
+} from "../../../engine/domain";
+import type { PlanRow, SessionRow, StepRow } from "../../../engine/rows";
+import { getPlan, getSession, getStep, markSessionAttached, upsertSession } from "../../../engine/store";
+import type { RuntimeAdapter } from "../../../runtime/runtime";
 import type { ConductorConfig } from "../../../shared/config";
 import { parseJson, toJson } from "../../../shared/core";
 import { tx } from "../../../shared/db";
 import { resolveInside } from "../../../shared/fs";
 import type { Logger } from "../../../shared/logging";
-import { getPlan, getSession, getStep, markSessionAttached, upsertSession } from "../../../store.ts";
-import type { Tracer } from "../../../tracing";
-import { type AcceptanceCriterion, attributeFailure, type JudgeContext, runAcceptance } from "../../../verify";
+import type { Metrics } from "../../../telemetry/metrics";
+import type { Tracer } from "../../../telemetry/tracing";
 import { designReviewSections } from "../../compaction";
 import { getLatestRunForStep } from "../../runs";
 

@@ -1,11 +1,11 @@
 import type { Database } from "bun:sqlite";
-import { enqueueOutbox } from "../../../domain";
-import type { Metrics } from "../../../metrics";
-import type { Notifier } from "../../../notify";
-import type { ApprovalRow } from "../../../rows";
+import { enqueueOutbox } from "../../../engine/domain";
+import type { ApprovalRow } from "../../../engine/rows";
+import type { Notifier } from "../../../runtime/notify";
 import type { ConductorConfig } from "../../../shared/config";
 import { ConductorError, hashString, parseJson } from "../../../shared/core";
 import type { Logger } from "../../../shared/logging";
+import type { Metrics } from "../../../telemetry/metrics";
 import { consumeApprovalToken as consumeApprovalTokenRow } from "./consume-approval-token";
 import { createApproval } from "./create-approval";
 import { getApproval } from "./decide-approval";

@@ -3,8 +3,8 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startHttpServer } from "../src/app/http";
-import { openRegistry, type Registry } from "../src/registry";
-import { FakeRuntime } from "../src/runtime";
+import { openRegistry, type Registry } from "../src/engine/registry";
+import { FakeRuntime } from "../src/runtime/runtime";
 import { type ConductorConfig, DEFAULT_CONFIG } from "../src/shared/config";
 
 const TOKEN = "registry-token";

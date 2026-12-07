@@ -11,8 +11,8 @@ import {
   resolveModel,
   SqliteModelHealth,
 } from "../src/capabilities/models";
-import { FakeRuntime, type ModelTarget } from "../src/runtime";
-import { Conductor } from "../src/service";
+import { Conductor } from "../src/engine/service";
+import { FakeRuntime, type ModelTarget } from "../src/runtime/runtime";
 import { DEFAULT_CONFIG } from "../src/shared/config";
 import { FixedClock } from "../src/shared/core";
 import { openDatabase } from "../src/shared/db";

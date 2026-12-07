@@ -3,7 +3,7 @@ import { mkdtempSync, readdirSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { McpHttpClient } from "../src/app/mcp-http";
-import { OAuthClient } from "../src/oauth";
+import { OAuthClient } from "../src/runtime/oauth";
 import { ConductorError } from "../src/shared/core";
 
 interface MockState {

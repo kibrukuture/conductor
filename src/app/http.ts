@@ -2,11 +2,11 @@ import { listApprovals } from "../capabilities/approvals";
 import { listEvents } from "../capabilities/events";
 import { getPlan, getPlanSteps, getStep, listPlans, type PlanStatus } from "../capabilities/plans";
 import { getSession, listSessions } from "../capabilities/sessions";
-import { type ApprovalStatus, blockStep, completeStepManually, listBudgets, listTasks } from "../domain";
-import { DEFAULT_DATABASE, type Registry } from "../registry";
-import type { Conductor } from "../service";
+import { type ApprovalStatus, blockStep, completeStepManually, listBudgets, listTasks } from "../engine/domain";
+import { DEFAULT_DATABASE, type Registry } from "../engine/registry";
+import type { Conductor } from "../engine/service";
+import { constantTimeEquals, extractChallenge, normalizeWebhook, verifySignature } from "../runtime/webhooks";
 import { ConductorError, parseJson } from "../shared/core";
-import { constantTimeEquals, extractChallenge, normalizeWebhook, verifySignature } from "../webhooks";
 
 export interface HttpOptions {
   token: string;

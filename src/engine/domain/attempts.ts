@@ -1,0 +1,53 @@
+import type { Database } from "bun:sqlite";
+import { getStep } from "../../capabilities/plans/adapters/plan-repository";
+import type { StepRow, StepStatus } from "../../capabilities/plans/domain/plan";
+import { ConductorError, ulid } from "../../shared/core";
+import { tx } from "../../shared/db";
+import { audit, transition } from "./audit";
+import { evaluatePlan, refreshReadySteps } from "./plans";
+import type { AttemptRow } from "./types";
+
+export function appendAttempt(
+  db: Database,
+  input: { runId: string; number: number; promptHash: string; now: number },
+): AttemptRow {
+  const id = ulid();
+  db.query(
+    `INSERT INTO attempts (id, run_id, number, prompt_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
+  ).run(id, input.runId, input.number, input.promptHash, input.now, input.now);
+  return db.query("SELECT * FROM attempts WHERE id = ?").get(id) as AttemptRow;
+}
+
+export function completeVerification(
+  db: Database,
+  input: { stepId: string; passed: boolean; retryable?: boolean; now: number; failure?: unknown },
+): StepRow {
+  return tx(db, () => {
+    const step = getStep(db, input.stepId);
+    if (!step) throw new ConductorError("not_found", `step ${input.stepId}`);
+    if (step.status !== "verifying") throw new ConductorError("conflict", `step is ${step.status}`);
+    let next: StepStatus;
+    if (input.passed) {
+      next = "done";
+    } else if ((input.retryable ?? true) && step.attempt_count < step.max_attempts) {
+      next = "repairing";
+    } else {
+      next = "blocked";
+    }
+    transition(db, "steps", step.id, ["verifying"], next, {}, input.now);
+    audit(db, input.now, "system", "step.verified", "step", step.id, undefined, {
+      passed: input.passed,
+      next,
+      failure: input.failure,
+    });
+    if (next === "done") {
+      refreshReadySteps(db, step.plan_id, input.now);
+      evaluatePlan(db, step.plan_id, input.now);
+    } else if (next === "blocked") {
+      evaluatePlan(db, step.plan_id, input.now);
+    }
+    return getStep(db, step.id)!;
+  });
+}
+
+// --------------------------------------------------------------------- tasks

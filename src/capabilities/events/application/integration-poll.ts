@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { getIntegrationCursor, setIntegrationCursor } from "../../../domain";
-import type { Integration, NormalizedEvent } from "../../../integrations";
+import { getIntegrationCursor, setIntegrationCursor } from "../../../engine/domain";
+import type { Integration, NormalizedEvent } from "../../../runtime/integrations";
 
 /** The state one integration poll reads. */
 export interface IntegrationPollHost {

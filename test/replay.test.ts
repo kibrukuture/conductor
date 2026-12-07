@@ -4,11 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getPlan, getPlanSteps } from "../src/capabilities/plans";
 import { getSession } from "../src/capabilities/sessions";
-import { loadTape, saveTape, TapeRecorder, TapeReplayer } from "../src/replay";
-import { FakeRuntime, type RuntimeAdapter } from "../src/runtime";
-import { Conductor } from "../src/service";
+import { Conductor } from "../src/engine/service";
+import { FakeRuntime, type RuntimeAdapter } from "../src/runtime/runtime";
 import { FixedClock } from "../src/shared/core";
 import { openDatabase } from "../src/shared/db";
+import { loadTape, saveTape, TapeRecorder, TapeReplayer } from "../src/telemetry/replay";
 import { THREE_STEPS } from "./helpers";
 
 const PLAIN_STEPS = THREE_STEPS.map((step) => ({ ...step, acceptance: [] }));

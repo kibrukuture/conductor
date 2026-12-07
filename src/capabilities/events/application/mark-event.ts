@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { markFailed, markProcessed } from "../adapters/event-repository";
+import { markFailed, markProcessed } from "./event-store";
 
 export function markEventProcessed(db: Database, eventId: string, now: number): void {
   markProcessed(db, eventId, now);

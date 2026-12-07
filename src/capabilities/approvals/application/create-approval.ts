@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
-import { type ApprovalRow, audit } from "../../../domain";
+import { type ApprovalRow, audit } from "../../../engine/domain";
 import { toJson, ulid } from "../../../shared/core";
-import { insertApproval, selectApproval } from "../adapters/approval-repository";
+import { insertApproval, selectApproval } from "./approval-store";
 
 export function createApproval(
   db: Database,

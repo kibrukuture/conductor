@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { type CliResult, type CliRunner, T3CliAdapter } from "../src/runtime/t3-cli";
 import { ConductorError } from "../src/shared/core";
-import { type CliResult, type CliRunner, T3CliAdapter } from "../src/t3-cli";
 
 function runner(handler: (args: string[]) => CliResult): { run: CliRunner; calls: string[][] } {
   const calls: string[][] = [];

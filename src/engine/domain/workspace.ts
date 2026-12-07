@@ -1,0 +1,66 @@
+import type { Database } from "bun:sqlite";
+import type { ClassificationDecision, SessionRow } from "../../capabilities/sessions/domain/session";
+import { toJson, ulid } from "../../shared/core";
+import type { WorkspaceRow } from "./types";
+
+export function createWorkspace(
+  db: Database,
+  input: { name: string; rootPath: string; policy?: unknown; now: number },
+): WorkspaceRow {
+  const id = ulid();
+  db.query(
+    "INSERT INTO workspaces (id, name, root_path, policy_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+  ).run(id, input.name, input.rootPath, toJson(input.policy ?? {}), input.now, input.now);
+  return getWorkspace(db, id)!;
+}
+
+export function getWorkspace(db: Database, id: string): WorkspaceRow | null {
+  return (db.query("SELECT * FROM workspaces WHERE id = ?").get(id) as WorkspaceRow | null) ?? null;
+}
+
+export function getWorkspaceByRoot(db: Database, rootPath: string): WorkspaceRow | null {
+  return (db.query("SELECT * FROM workspaces WHERE root_path = ?").get(rootPath) as WorkspaceRow | null) ?? null;
+}
+
+export function listWorkspaces(db: Database): WorkspaceRow[] {
+  return db.query("SELECT * FROM workspaces ORDER BY created_at").all() as WorkspaceRow[];
+}
+
+// ------------------------------------------------------------------ sessions
+
+export function recordClassification(
+  db: Database,
+  sessionId: string,
+  input: {
+    score: number;
+    reasons: unknown;
+    decision: ClassificationDecision;
+    requestHash: string;
+    classifierVersion: string;
+    now: number;
+  },
+): SessionRow {
+  db.query(
+    `UPDATE sessions SET classification_score = ?, classification_reasons_json = ?, classification_decision = ?,
+       classification_request_hash = ?, classifier_version = ?, classified_at = ?, updated_at = ?
+     WHERE id = ?`,
+  ).run(
+    input.score,
+    toJson(input.reasons),
+    input.decision,
+    input.requestHash,
+    input.classifierVersion,
+    input.now,
+    input.now,
+    sessionId,
+  );
+  return (db.query("SELECT * FROM sessions WHERE id = ?").get(sessionId) as SessionRow | null)!;
+}
+
+export function recordContinuation(db: Database, sessionId: string, now: number): void {
+  db.query(
+    "UPDATE sessions SET continuation_count = continuation_count + 1, last_continuation_at = ?, updated_at = ? WHERE id = ?",
+  ).run(now, now, sessionId);
+}
+
+// --------------------------------------------------------------------- plans

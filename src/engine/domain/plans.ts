@@ -1,0 +1,267 @@
+import type { Database } from "bun:sqlite";
+import { getPlan, getPlanSteps, getStep } from "../../capabilities/plans/adapters/plan-repository";
+import { validatePlanSteps } from "../../capabilities/plans/application/validate-plan";
+import type { PlanRow, PlanStatus, StepInput, StepRow } from "../../capabilities/plans/domain/plan";
+import { ConductorError, parseJson, toJson, ulid } from "../../shared/core";
+import { tx } from "../../shared/db";
+import { audit, transition } from "./audit";
+import { indexFor } from "./search";
+
+export function createPlan(
+  db: Database,
+  input: {
+    sessionId: string;
+    title: string;
+    goal: string;
+    steps: StepInput[];
+    budgetId?: string | null;
+    finalCheck?: unknown[] | null;
+    parentPlanId?: string | null;
+    parentStepId?: string | null;
+    author?: string;
+    reason?: string;
+    now: number;
+  },
+): PlanRow {
+  return tx(db, () => {
+    validatePlanSteps(input.steps);
+    const id = ulid();
+    const finalCheck = input.finalCheck && input.finalCheck.length > 0 ? toJson(input.finalCheck) : null;
+    db.query(
+      `INSERT INTO plans (id, session_id, version, title, goal, status, budget_id, parent_plan_id, parent_step_id, final_check_json, final_check_status, created_at, updated_at)
+       VALUES (?, ?, 1, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      id,
+      input.sessionId,
+      input.title,
+      input.goal,
+      input.budgetId ?? null,
+      input.parentPlanId ?? null,
+      input.parentStepId ?? null,
+      finalCheck,
+      finalCheck ? "pending" : "none",
+      input.now,
+      input.now,
+    );
+    db.query(
+      `INSERT INTO plan_versions (id, plan_id, version, diff_json, author, reason, created_at, updated_at)
+       VALUES (?, ?, 1, ?, ?, ?, ?, ?)`,
+    ).run(
+      ulid(),
+      id,
+      toJson({ steps: input.steps }),
+      input.author ?? "system",
+      input.reason ?? "initial plan",
+      input.now,
+      input.now,
+    );
+    for (const step of input.steps) {
+      const stepId = ulid();
+      db.query(
+        `INSERT INTO steps (id, plan_id, plan_version, key, title, description, acceptance_json, depends_on_json,
+           status, priority, max_attempts, attempt_count, model, runtime, delegate_json, verifier_json, created_at, updated_at)
+         VALUES (?, ?, 1, ?, ?, ?, ?, ?, 'pending', ?, ?, 0, ?, ?, ?, ?, ?, ?)`,
+      ).run(
+        stepId,
+        id,
+        step.key,
+        step.title,
+        step.description,
+        toJson(step.acceptance ?? []),
+        toJson(step.dependsOn ?? []),
+        step.priority ?? 0,
+        step.maxAttempts ?? 3,
+        step.model ?? null,
+        step.runtime ?? null,
+        step.delegate ? toJson(step.delegate) : null,
+        step.verifyWith ? toJson(step.verifyWith) : null,
+        input.now,
+        input.now,
+      );
+      indexFor(db, "step", stepId, `${step.title} ${step.description}`, input.now);
+    }
+    indexFor(db, "plan", id, `${input.title} ${input.goal}`, input.now);
+    refreshReadySteps(db, id, input.now);
+    audit(db, input.now, input.author ?? "system", "plan.created", "plan", id, undefined, { title: input.title });
+    return getPlan(db, id)!;
+  });
+}
+
+export function submitPlan(db: Database, planId: string, now: number): PlanRow {
+  const ok = transition(db, "plans", planId, ["draft"], "awaiting_approval", {}, now);
+  if (!ok) throw new ConductorError("conflict", "plan is not a draft");
+  audit(db, now, "system", "plan.submitted", "plan", planId);
+  return getPlan(db, planId)!;
+}
+
+export function activatePlan(db: Database, planId: string, now: number): PlanRow {
+  const ok = transition(db, "plans", planId, ["awaiting_approval", "paused"], "active", {}, now);
+  if (!ok) throw new ConductorError("conflict", "plan cannot be activated from its current state");
+  refreshReadySteps(db, planId, now);
+  audit(db, now, "system", "plan.activated", "plan", planId);
+  return getPlan(db, planId)!;
+}
+
+export function pausePlan(db: Database, planId: string, now: number, reason?: string): PlanRow {
+  transition(db, "plans", planId, ["active"], "paused", {}, now);
+  audit(db, now, "system", "plan.paused", "plan", planId, undefined, { reason });
+  return getPlan(db, planId)!;
+}
+
+export function resumePlan(db: Database, planId: string, now: number): PlanRow {
+  const ok = transition(db, "plans", planId, ["paused"], "active", {}, now);
+  if (!ok) throw new ConductorError("conflict", "plan is not paused");
+  refreshReadySteps(db, planId, now);
+  audit(db, now, "system", "plan.resumed", "plan", planId);
+  return getPlan(db, planId)!;
+}
+
+export function cancelPlan(db: Database, planId: string, now: number, reason?: string): PlanRow {
+  return tx(db, () => {
+    transition(
+      db,
+      "plans",
+      planId,
+      ["draft", "awaiting_approval", "active", "paused", "blocked"],
+      "cancelled",
+      {},
+      now,
+    );
+    for (const step of getPlanSteps(db, planId)) {
+      if (["pending", "ready", "running", "verifying", "repairing"].includes(step.status)) {
+        transition(db, "steps", step.id, [step.status], "cancelled", {}, now);
+      }
+    }
+    db.query(
+      "UPDATE runs SET status = 'cancelled', ended_at = ?, updated_at = ? WHERE step_id IN (SELECT id FROM steps WHERE plan_id = ?) AND status IN ('queued','running','uncertain')",
+    ).run(now, now, planId);
+    // A pending approval for a cancelled plan can never be acted on.
+    db.query("UPDATE approvals SET status = 'cancelled', updated_at = ? WHERE plan_id = ? AND status = 'pending'").run(
+      now,
+      planId,
+    );
+    audit(db, now, "system", "plan.cancelled", "plan", planId, undefined, { reason });
+    return getPlan(db, planId)!;
+  });
+}
+
+export function refreshReadySteps(db: Database, planId: string, now: number): string[] {
+  return tx(db, () => {
+    const steps = getPlanSteps(db, planId);
+    const byKey = new Map(steps.map((s) => [s.key, s]));
+    const ready: string[] = [];
+    for (const step of steps) {
+      if (step.status !== "pending") continue;
+      const deps = parseJson<string[]>(step.depends_on_json, []);
+      const depsDone = deps.every((dep) => byKey.get(dep)?.status === "done");
+      if (depsDone && transition(db, "steps", step.id, ["pending"], "ready", {}, now)) ready.push(step.id);
+    }
+    return ready;
+  });
+}
+
+export function evaluatePlan(
+  db: Database,
+  planId: string,
+  now: number,
+  options: { blockOnBlocked?: boolean } = {},
+): PlanStatus {
+  return tx(db, () => {
+    const plan = getPlan(db, planId);
+    if (!plan) throw new ConductorError("not_found", `plan ${planId}`);
+    const steps = getPlanSteps(db, planId);
+    const blocked = steps.filter((s) => s.status === "blocked");
+    const unfinished = steps.filter((s) =>
+      ["pending", "ready", "running", "verifying", "repairing"].includes(s.status),
+    );
+    if (blocked.length > 0 && options.blockOnBlocked !== false) {
+      transition(db, "plans", planId, ["active"], "blocked", {}, now);
+      return getPlan(db, planId)!.status;
+    }
+    // A plan with an unrun final gate is not done, even when every step is.
+    const gatePending = plan.final_check_status === "pending";
+    if (
+      !gatePending &&
+      unfinished.length === 0 &&
+      blocked.length === 0 &&
+      steps.every((s) => s.status === "done" || s.status === "cancelled")
+    ) {
+      transition(db, "plans", planId, ["active", "blocked", "paused"], "done", { completed_at: now }, now);
+      return getPlan(db, planId)!.status;
+    }
+    return plan.status;
+  });
+}
+
+export function setFinalCheckStatus(
+  db: Database,
+  planId: string,
+  status: "pending" | "passed" | "failed",
+  now: number,
+): void {
+  db.query("UPDATE plans SET final_check_status = ?, updated_at = ? WHERE id = ?").run(status, now, planId);
+}
+
+// --------------------------------------------------------------------- steps
+
+export function blockStep(db: Database, stepId: string, now: number, reason?: string): StepRow {
+  const step = getStep(db, stepId);
+  if (!step) throw new ConductorError("not_found", `step ${stepId}`);
+  const ok = transition(
+    db,
+    "steps",
+    stepId,
+    ["pending", "ready", "running", "verifying", "repairing"],
+    "blocked",
+    {},
+    now,
+  );
+  if (!ok) throw new ConductorError("conflict", `step is ${step.status}`);
+  audit(db, now, "system", "step.blocked", "step", stepId, undefined, { reason });
+  return getStep(db, stepId)!;
+}
+
+export function unblockStep(db: Database, stepId: string, now: number): StepRow {
+  const ok = transition(db, "steps", stepId, ["blocked"], "ready", {}, now);
+  if (!ok) throw new ConductorError("conflict", "step is not blocked");
+  const step = getStep(db, stepId)!;
+  // Unblocking after an external outage must give the step a chance to run:
+  // without one more attempt, "ready" would still be undispatchable.
+  db.query(
+    "UPDATE steps SET max_attempts = CASE WHEN attempt_count >= max_attempts THEN attempt_count + 1 ELSE max_attempts END WHERE id = ?",
+  ).run(stepId);
+  // A plan blocked only by this step must come back to life, or the ready step
+  // can never dispatch.
+  const stillBlocked = db
+    .query("SELECT COUNT(*) AS n FROM steps WHERE plan_id = ? AND plan_version = ? AND status = 'blocked'")
+    .get(step.plan_id, step.plan_version) as { n: number };
+  if (stillBlocked.n === 0) {
+    transition(db, "plans", step.plan_id, ["blocked"], "active", {}, now);
+  }
+  audit(db, now, "system", "step.unblocked", "step", stepId);
+  return step;
+}
+
+export function completeStepManually(db: Database, stepId: string, now: number): StepRow {
+  const step = getStep(db, stepId);
+  if (!step) throw new ConductorError("not_found", `step ${stepId}`);
+  const ok = transition(
+    db,
+    "steps",
+    stepId,
+    ["pending", "ready", "running", "verifying", "repairing", "blocked"],
+    "done",
+    {},
+    now,
+  );
+  if (!ok) throw new ConductorError("conflict", `step is ${step.status}`);
+  db.query(
+    "UPDATE runs SET status = 'cancelled', ended_at = ?, updated_at = ? WHERE step_id = ? AND status IN ('queued','running','uncertain')",
+  ).run(now, now, stepId);
+  refreshReadySteps(db, step.plan_id, now);
+  evaluatePlan(db, step.plan_id, now);
+  audit(db, now, "system", "step.done_manually", "step", stepId);
+  return getStep(db, stepId)!;
+}
+
+// ---------------------------------------------------------------------- runs

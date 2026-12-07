@@ -1,8 +1,8 @@
 import type { Database } from "bun:sqlite";
-import { estimateTokens } from "../../../prompt";
+import { estimateTokens } from "../../../agent/prompt";
+import { type AcceptanceCriterion, acceptanceToCommand } from "../../../agent/verify";
+import { getPlan, getPlanSteps, getSession } from "../../../engine/store";
 import { parseJson, redact } from "../../../shared/core";
-import { getPlan, getPlanSteps, getSession } from "../../../store.ts";
-import { type AcceptanceCriterion, acceptanceToCommand } from "../../../verify";
 import { readTape, type TapeItem } from "../../events";
 
 export interface CompactionPolicy {

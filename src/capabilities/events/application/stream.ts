@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { getIntegrationCursor, setIntegrationCursor } from "../../../domain";
-import type { RuntimeAdapter, RuntimeEvent } from "../../../runtime";
+import { getIntegrationCursor, setIntegrationCursor } from "../../../engine/domain";
+import type { RuntimeAdapter, RuntimeEvent } from "../../../runtime/runtime";
 import type { ConductorConfig } from "../../../shared/config";
 import type { Logger } from "../../../shared/logging";
 

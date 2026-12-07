@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { audit } from "../../../domain";
-import { OAuthClient } from "../../../oauth";
+import { audit } from "../../../engine/domain";
+import { OAuthClient } from "../../../runtime/oauth";
 import type { ConductorConfig } from "../../../shared/config";
 import { ConductorError } from "../../../shared/core";
 import type { Logger } from "../../../shared/logging";

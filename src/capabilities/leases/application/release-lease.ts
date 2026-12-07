@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { markLeaseReleased, selectActiveLease } from "../adapters/lease-repository";
 import type { LeaseRow } from "../domain/workspace-lease";
+import { markLeaseReleased, selectActiveLease } from "./lease-store";
 
 /** The live lease for a session, if any. */
 export function getActiveLease(db: Database, sessionId: string): LeaseRow | null {

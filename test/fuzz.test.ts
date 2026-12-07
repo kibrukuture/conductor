@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
+import { parsePlanProposal } from "../src/agent/planner";
 import { handleMcpMessage, type JsonRpcResponse } from "../src/app/mcp";
-import { parsePlanProposal } from "../src/planner";
+import { normalizeWebhook } from "../src/runtime/webhooks";
 import { ConductorError } from "../src/shared/core";
-import { normalizeWebhook } from "../src/webhooks";
 import { makeCtx } from "./helpers";
 
 const INTEGRATIONS = ["linear", "sentry", "slack", "github", "notion", "unknown"];

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { estimateTokens } from "../src/agent/prompt";
 import { buildCheckpoint, renderCheckpoint } from "../src/capabilities/compaction";
-import { estimateTokens } from "../src/prompt";
 import { makeCtx, type TestCtx } from "./helpers";
 
 function populated(ctx: TestCtx) {

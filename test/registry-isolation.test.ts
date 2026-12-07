@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { listCampaigns } from "../src/capabilities/campaigns";
 import { getActiveLease } from "../src/capabilities/leases";
 import { listSessions } from "../src/capabilities/sessions";
-import { openRegistry } from "../src/registry";
-import { FakeRuntime } from "../src/runtime";
+import { openRegistry } from "../src/engine/registry";
+import { FakeRuntime } from "../src/runtime/runtime";
 import { type ConductorConfig, DEFAULT_CONFIG } from "../src/shared/config";
 import { ConductorError } from "../src/shared/core";
 
