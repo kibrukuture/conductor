@@ -13,8 +13,8 @@ import type {
 const SECRET_KEY = /(token|secret|password|passwd|api[_-]?key|authorization|credential)/i;
 const DEFAULT_ENV = ["CI", "NODE_ENV", "CONDUCTOR_KILL"];
 
-function safeName(value: string): string {
-  const name = value
+function safeName(text: string): string {
+  const name = text
     .trim()
     .replace(/[^a-zA-Z0-9._-]+/g, "-")
     .replace(/^[.-]+|[.-]+$/g, "");
@@ -49,9 +49,9 @@ function toolVersions(cwd: string): Promise<Record<string, string | null>> {
   return Promise.all(
     tools.map(async ([name, command, args]) => {
       try {
-        const result = await runCapture(command, args, cwd);
-        const text = new TextDecoder().decode(result.stdout).trim();
-        return [name, result.exitCode === 0 && text ? text : null] as const;
+        const output = await runCapture(command, args, cwd);
+        const text = new TextDecoder().decode(output.stdout).trim();
+        return [name, output.exitCode === 0 && text ? text : null] as const;
       } catch {
         return [name, null] as const;
       }
@@ -62,9 +62,9 @@ function toolVersions(cwd: string): Promise<Record<string, string | null>> {
 function envSnapshot(keys: readonly string[]): Record<string, string> {
   const out: Record<string, string> = {};
   for (const key of keys) {
-    const value = process.env[key];
-    if (value === undefined) continue;
-    out[key] = SECRET_KEY.test(key) ? "[REDACTED]" : String(redact(value));
+    const text = process.env[key];
+    if (text === undefined) continue;
+    out[key] = SECRET_KEY.test(key) ? "[REDACTED]" : String(redact(text));
   }
   return out;
 }
@@ -76,12 +76,12 @@ function artifactOf(path: string): EvidenceArtifact {
 }
 
 function streamOf(path: string, bytes: Uint8Array, maxBytes: number): EvidenceStream {
-  const captured = bytes.byteLength > maxBytes ? bytes.slice(0, maxBytes) : bytes;
-  writeFileSync(path, captured);
+  const stored = bytes.byteLength > maxBytes ? bytes.slice(0, maxBytes) : bytes;
+  writeFileSync(path, stored);
   return {
     path,
-    bytes: captured.byteLength,
-    sha256: sha256(captured),
+    bytes: stored.byteLength,
+    sha256: sha256(stored),
     truncated: bytes.byteLength > maxBytes,
   };
 }
@@ -89,7 +89,7 @@ function streamOf(path: string, bytes: Uint8Array, maxBytes: number): EvidenceSt
 async function runCommand(
   spec: EvidenceOptions["commands"][number],
   index: number,
-  directory: string,
+  dir: string,
   defaultCwd: string,
   maxOutputBytes: number,
 ): Promise<EvidenceCommandResult> {
@@ -114,9 +114,9 @@ async function runCommand(
   ]).finally(() => clearTimeout(timer));
   const durationMs = Math.round(performance.now() - started);
   const stem = `acceptance-${String(index + 1).padStart(2, "0")}`;
-  const stdoutStream = streamOf(join(directory, `${stem}.stdout`), new Uint8Array(stdout), maxOutputBytes);
-  const stderrStream = streamOf(join(directory, `${stem}.stderr`), new Uint8Array(stderr), maxOutputBytes);
-  const metaPath = join(directory, `${stem}.meta.json`);
+  const stdoutStream = streamOf(join(dir, `${stem}.stdout`), new Uint8Array(stdout), maxOutputBytes);
+  const stderrStream = streamOf(join(dir, `${stem}.stderr`), new Uint8Array(stderr), maxOutputBytes);
+  const metaPath = join(dir, `${stem}.meta.json`);
   writeFileSync(
     metaPath,
     `${JSON.stringify(
@@ -152,20 +152,20 @@ async function runCommand(
  */
 export async function captureEvidence(options: EvidenceOptions): Promise<EvidenceBundle> {
   const cwd = options.cwd ?? process.cwd();
-  const directory = join(options.outputRoot, safeName(options.stepId ?? "step"), safeName(options.runId ?? "run"));
-  mkdirSync(directory, { recursive: true });
-  mkdirSync(dirname(directory), { recursive: true });
+  const dir = join(options.outputRoot, safeName(options.stepId ?? "step"), safeName(options.runId ?? "run"));
+  mkdirSync(dir, { recursive: true });
+  mkdirSync(dirname(dir), { recursive: true });
 
   const commands: EvidenceCommandResult[] = [];
   for (const [index, spec] of options.commands.entries()) {
-    commands.push(await runCommand(spec, index, directory, cwd, options.maxOutputBytes ?? 1_000_000));
+    commands.push(await runCommand(spec, index, dir, cwd, options.maxOutputBytes ?? 1_000_000));
   }
   const artifacts = (options.artifacts ?? []).map(artifactOf);
   const commit = await (async () => {
     try {
-      const result = await runCapture("git", ["-C", cwd, "rev-parse", "HEAD"], cwd);
-      const text = new TextDecoder().decode(result.stdout).trim();
-      return result.exitCode === 0 ? text : null;
+      const output = await runCapture("git", ["-C", cwd, "rev-parse", "HEAD"], cwd);
+      const text = new TextDecoder().decode(output.stdout).trim();
+      return output.exitCode === 0 ? text : null;
     } catch {
       return null;
     }
@@ -181,26 +181,26 @@ export async function captureEvidence(options: EvidenceOptions): Promise<Evidenc
     commands,
     artifacts,
   };
-  const manifestPath = join(directory, "manifest.json");
-  const serialized = `${JSON.stringify(manifest, null, 2)}\n`;
-  writeFileSync(manifestPath, serialized);
-  const manifestHash = sha256(new TextEncoder().encode(serialized));
-  return { directory, manifestPath, manifestHash, manifest };
+  const manifestPath = join(dir, "manifest.json");
+  const json = `${JSON.stringify(manifest, null, 2)}\n`;
+  writeFileSync(manifestPath, json);
+  const manifestHash = sha256(new TextEncoder().encode(json));
+  return { directory: dir, manifestPath, manifestHash, manifest };
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
+function isRecord(input: unknown): input is Record<string, unknown> {
+  return typeof input === "object" && input !== null;
 }
 
-function isEvidenceManifest(value: unknown): value is EvidenceManifest {
-  if (!isRecord(value)) return false;
+function isEvidenceManifest(input: unknown): input is EvidenceManifest {
+  if (!isRecord(input)) return false;
   return (
-    value["version"] === 1 &&
-    typeof value["generatedAt"] === "string" &&
-    Array.isArray(value["commands"]) &&
-    Array.isArray(value["artifacts"]) &&
-    isRecord(value["tools"]) &&
-    isRecord(value["environment"])
+    input["version"] === 1 &&
+    typeof input["generatedAt"] === "string" &&
+    Array.isArray(input["commands"]) &&
+    Array.isArray(input["artifacts"]) &&
+    isRecord(input["tools"]) &&
+    isRecord(input["environment"])
   );
 }
 

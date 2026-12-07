@@ -383,3 +383,15 @@ way the gate was corrected where it contradicted the facts rule:
 - aggregators (`index.ts`, `store.ts`, `read-model.ts`, `*-repository.ts`) re-export concepts on
   purpose and skip file cohesion;
 - `payload` and `response` are protocol concepts, not filler.
+
+### Gate state (2026-12-07)
+
+The vocabulary gained `commit`, `trailer` and `truth` when those concepts entered
+the tree, and `symbol` joined the technical heads for the branded-id marker. The
+sweep from the same day removed the vague locals (`value`, `problem`, `subject`,
+`captured`, `serialized`, `directory`) instead of allowlisting them.
+
+One co-change entry is baselined: `src/app/cli/run.ts` is 438 lines and only 75%
+of its four commits landed with another file in `src/app/cli`. The file is a
+single `runCli` function; splitting it is the fix, not a naming change, so it is
+recorded as known debt rather than hidden.

@@ -115,6 +115,7 @@ const TECHNICAL_HEADS = new Set([
   "minutes",
   "json",
   "text",
+  "symbol",
   "line",
   "lines",
   "list",

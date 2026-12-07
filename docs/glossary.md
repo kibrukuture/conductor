@@ -418,6 +418,44 @@ credential.
 - Witness: `autoReauthorize`, `clearReauthBlocks`, `reauth` approval payload.
 - Not: a retry. The work never failed; the credential did.
 
+## Truth
+
+The record of what actually happened to a step, checked against git: the base and
+result commit, the tree, the changed paths, the evidence hash, and whether the step
+was allowed to change no code. Status alone is a claim; truth is the claim plus its
+witness.
+
+- Witness: `truth_events`, `runs.result_commit`, `runs.evidence_hash`, `steps.stale`.
+- Not: an event. An event is emitted by the engine; a truth record is a claim about
+  the repository that can be re-checked.
+
+## Evidence bundle
+
+The captured proof of one acceptance run: each command's stdout, stderr and meta file,
+their sha256 hashes, exit code, timeout, duration, tool versions, the redacted
+environment, artifact hashes, and the manifest hash.
+
+- Witness: `captureEvidence`, `EvidenceManifest`, `manifestHash`.
+- Not: an artifact. An artifact is a produced file; a bundle is the record of the run
+  that produced it.
+
+## Step commit
+
+One commit that closes one verified plan step, on the plan's branch, carrying the plan,
+step, attempt, evidence hash and Change-Id trailers. History is the plan DAG.
+
+- Witness: `commitMessage`, `planBranch`, `validateCommit`, `truth_events.commit_sha`.
+- Not: a fixup. A fixup is folded into a step commit before history is read.
+
+## Trailer
+
+The trailing `Key: Value` block git parses from a commit message. Conductor requires
+`Conductor-Plan`, `Conductor-Step`, `Conductor-Attempt`, `Conductor-Evidence` and
+`Change-Id`, and rejects a commit missing any of them.
+
+- Witness: `REQUIRED_TRAILERS`, `parseTrailers`, `validateCommit`.
+- Not: a Change-Id. A Change-Id is one trailer among the required set.
+
 ## Audit entry
 
 An append-only record of an action: actor, action name, entity type and id, optional before and
@@ -468,4 +506,4 @@ never edited; the next change appends a new one.
 | `model_health` | per-model cooldown |
 | `audit_log` | who changed what |
 | `schema_migrations` | applied schema order |
-| `schema_migrations` | applied migration order |
+| `truth_events` | commit, tree, evidence and hash-chained truth per step |

@@ -462,3 +462,22 @@ storage they will write is.
 
 The database columns for `evidence_hash` and `evidence_path` were added in the
 previous step; the verify loop that writes them is still to come.
+
+## Commit graph built (2026-12-07)
+
+`truth/application/commit-graph.ts` turns history into the plan DAG:
+
+- one branch per plan, `conductor/<plan-id>`, sanitized and deterministic;
+- one commit per step, with `Conductor-Plan`, `Conductor-Step`,
+  `Conductor-Attempt`, `Conductor-Evidence: sha256:...` and `Change-Id`;
+- `Change-Id` is `sha256(planId \0 stepId)` truncated to 40 hex, so retries and
+  evidence updates keep the same identity;
+- `validateCommit` rejects a missing or malformed trailer, a non-numeric
+  attempt, an evidence value that is not `sha256:`, and a foreign plan;
+- `validateHistory` rejects duplicate non-fixup commits for one step;
+- `fixupMessage`, `fixupArgs` and `autosquashArgs` are the git primitives, and a
+  real temporary repository proves `commit --fixup` plus `rebase --autosquash`
+  folds the fixup into one commit.
+
+The commit that carries this step uses that format; its evidence trailer is the
+manifest hash captured by `captureEvidence`.

@@ -291,3 +291,8 @@ service split because every later gate is easier on a navigable tree.
   tool versions, redacted environment and artifact hashes, then writes the
   manifest and returns its sha256. A non-zero exit is recorded; a missing
   artifact is an input error.
+- Step 22, `commit-graph` (this commit): the truth capability builds the
+  step commit message with the required Conductor-Plan, -Step, -Attempt and
+  -Evidence trailers plus a deterministic Change-Id, and validates history for
+  one commit per step. Real git proves the branch, trailer parse, fixup and
+  autosquash path.

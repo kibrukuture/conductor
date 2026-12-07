@@ -139,9 +139,9 @@ export function assertNever(impossible: never): never {
 }
 
 /** A row just written must read back; if it did not, the write is broken. */
-export function mustExist<T>(value: T | null | undefined, what: string): T {
-  if (value === null || value === undefined) {
+export function mustExist<T>(input: T | null | undefined, what: string): T {
+  if (input === null || input === undefined) {
     throw new ConductorError("internal", `${what} disappeared after write`);
   }
-  return value;
+  return input;
 }
