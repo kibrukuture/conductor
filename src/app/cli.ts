@@ -4,20 +4,9 @@ import { lintAcceptance } from "../acceptance";
 import { listApprovals } from "../capabilities/approvals";
 import { listEvents } from "../capabilities/events";
 import { createModelCatalog, writeRoleModels } from "../capabilities/models";
-import {
-  type ApprovalStatus,
-  blockStep,
-  completeStepManually,
-  getPlan,
-  getPlanSteps,
-  getSession,
-  listBudgets,
-  listPlans,
-  listSessions,
-  listTasks,
-  type PlanStatus,
-  upsertSession,
-} from "../domain";
+import { getPlan, getPlanSteps, listPlans, type PlanStatus } from "../capabilities/plans";
+import { getSession, listSessions, upsertSession } from "../capabilities/sessions";
+import { type ApprovalStatus, blockStep, completeStepManually, listBudgets, listTasks } from "../domain";
 import { parseEvalCases, runClassifierEval, runProposalEval, scoreResults } from "../eval";
 import { createIntegration, type Integration } from "../integrations";
 import { HttpMetricsExporter, InMemoryMetrics } from "../metrics";

@@ -5,13 +5,8 @@ import {
   audit,
   completeVerification,
   createPlan as createPlanRow,
-  getPlan,
-  getSession,
-  getStep,
   getWorkspace,
-  markSessionAttached,
   submitPlan as submitPlanRow,
-  upsertSession,
 } from "../../../domain";
 import type { Metrics } from "../../../metrics";
 import type { PlanRow, SessionRow, StepRow } from "../../../rows";
@@ -21,6 +16,7 @@ import { parseJson, toJson } from "../../../shared/core";
 import { tx } from "../../../shared/db";
 import { resolveInside } from "../../../shared/fs";
 import type { Logger } from "../../../shared/logging";
+import { getPlan, getSession, getStep, markSessionAttached, upsertSession } from "../../../store.ts";
 import type { Tracer } from "../../../tracing";
 import { type AcceptanceCriterion, attributeFailure, type JudgeContext, runAcceptance } from "../../../verify";
 import { designReviewSections } from "../../compaction";

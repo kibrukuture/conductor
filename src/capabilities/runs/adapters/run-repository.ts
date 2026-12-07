@@ -1,8 +1,9 @@
 import type { Database } from "bun:sqlite";
-import { audit, evaluatePlan, getStep, transition } from "../../../domain";
+import { audit, evaluatePlan, transition } from "../../../domain";
 import type { StepRow } from "../../../rows";
 import { ConductorError, toJson, ulid } from "../../../shared/core";
 import { tx } from "../../../shared/db";
+import { getStep } from "../../../store.ts";
 import type { RunRow, RunStatus } from "../domain/run";
 
 export function getRun(db: Database, id: string): RunRow | null {

@@ -1,8 +1,9 @@
 import type { Database } from "bun:sqlite";
-import { evaluatePlan, getPlan, getStep, refreshReadySteps } from "../../../domain";
+import { evaluatePlan, refreshReadySteps } from "../../../domain";
 import type { SessionPool } from "../../../pool";
 import type { ConductorConfig } from "../../../shared/config";
 import { parseJson } from "../../../shared/core";
+import { getPlan, getStep } from "../../../store.ts";
 import { kindRole } from "../../models";
 import type { StepRow } from "../domain/plan";
 import { readVerdictReasons } from "./verification";

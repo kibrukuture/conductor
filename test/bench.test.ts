@@ -7,9 +7,10 @@
  */
 import { describe, expect, test } from "bun:test";
 import { getActiveLease } from "../src/capabilities/leases";
+import { getPlan, getPlanSteps } from "../src/capabilities/plans";
 import { listRuns } from "../src/capabilities/runs";
 import { classify } from "../src/classifier";
-import { claimOutbox, getPlan, getPlanSteps, listTasks, recoverOutbox } from "../src/domain";
+import { claimOutbox, listTasks, recoverOutbox } from "../src/domain";
 import { requestFromPayload, resolvePermission } from "../src/policy";
 import { composePrompt } from "../src/prompt";
 import { FakeRuntime } from "../src/runtime";

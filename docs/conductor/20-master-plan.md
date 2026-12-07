@@ -196,5 +196,11 @@ service split because every later gate is easier on a navigable tree.
   reauth-block clearing, the runtime health probe, the event stream, the outbox
   drain, automatic permission decisions, periodic maintenance, the daemon tick
   and the read model moved out. `service.ts` 1,421 to 781.
+- Step 4, `remove-domain-reexports` (this commit): `src/domain.ts` no longer
+  re-exports plan, run, session or campaign storage. External callers import
+  the capability entries; capabilities that depend on each other meet in
+  `src/store.ts`, the shared data-access seam, because importing each other's
+  entry would cycle. Three baseline dependency keys disappeared: the planner
+  cycle earlier, and now both session-domain cycles.
 - The dependency gate was vacuous until `5211c08`. It now scans imports itself
-  and records 14 pre-existing violations in `structure-baseline.json`.
+  and records 11 pre-existing violations in `structure-baseline.json`.

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { type CliContext, runCli } from "../src/app/cli";
-import { getPlan } from "../src/domain";
+import { getPlan } from "../src/capabilities/plans";
 import { DEFAULT_CONFIG } from "../src/shared/config";
 import { makeCtx, type TestCtx, THREE_STEPS } from "./helpers";
 

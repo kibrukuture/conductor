@@ -5,14 +5,13 @@ import {
   cancelPlan,
   createPlan as createPlanRow,
   getWorkspace,
-  markSessionAttached,
   submitPlan as submitPlanRow,
-  upsertSession,
 } from "../../../domain";
 import type { SessionPool } from "../../../pool";
 import type { PlanRow, SessionRow, StepInput, StepRow } from "../../../rows";
 import type { RuntimeAdapter } from "../../../runtime";
 import type { ConductorConfig } from "../../../shared/config";
+import { markSessionAttached, upsertSession } from "../../../store.ts";
 import { kindRole, parseModelSpec, resolveModel, SqliteModelHealth } from "../../models";
 
 /** The subset of the engine a delegate expansion reads. */

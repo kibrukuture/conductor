@@ -3,7 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { estimatedCost, modelCost, readUsage } from "../src/capabilities/models";
-import { getPlanSteps } from "../src/domain";
+import { getPlanSteps } from "../src/capabilities/plans";
 import { FakeRuntime } from "../src/runtime";
 import { Conductor } from "../src/service";
 import { DEFAULT_CONFIG } from "../src/shared/config";

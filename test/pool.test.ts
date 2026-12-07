@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { getPlan, getPlanSteps, listPlans } from "../src/domain";
+import { getPlan, getPlanSteps, listPlans } from "../src/capabilities/plans";
 import { SessionPool } from "../src/pool";
 import { FakeRuntime, type RuntimeSession, type WorkspaceRef } from "../src/runtime";
 import { Conductor } from "../src/service";

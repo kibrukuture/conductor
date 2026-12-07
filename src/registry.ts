@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { getSession, type SessionRow } from "./domain";
+import { getSession, type SessionRow } from "./capabilities/sessions";
 import type { RuntimeAdapter } from "./runtime";
 import { Conductor } from "./service";
 import type { ConductorConfig } from "./shared/config";

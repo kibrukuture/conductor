@@ -1,18 +1,14 @@
 import { resolve } from "node:path";
 import { lintAcceptance } from "../acceptance";
 import { listApprovals } from "../capabilities/approvals";
+import { getPlan, getPlanSteps, getStep, listPlans } from "../capabilities/plans";
+import { getSession, listSessions } from "../capabilities/sessions";
 import {
   type ApprovalStatus,
   blockStep,
   completeStepManually,
-  getPlan,
-  getPlanSteps,
-  getSession,
-  getStep,
   getWorkspace,
   listBudgets,
-  listPlans,
-  listSessions,
   listTasks,
   type TaskStatus,
   upsertTask,

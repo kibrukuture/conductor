@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import * as approvalFlow from "./capabilities/approvals";
+import type { CampaignRow, CampaignStatus } from "./capabilities/campaigns";
 import * as campaignLifecycle from "./capabilities/campaigns";
 import * as compactionLifecycle from "./capabilities/compaction";
 import {
@@ -33,8 +34,11 @@ import * as planLifecycle from "./capabilities/plans";
 import * as promptComposition from "./capabilities/plans";
 import {
   advanceDelegations,
+  type PlanRow,
   reconcileOrphanedSteps,
   runFinalGates,
+  type StepInput,
+  type StepRow,
   verifyPendingSteps,
   verifyStep,
 } from "./capabilities/plans";
@@ -53,6 +57,7 @@ import {
   markRunRunning,
   pollRuntime,
   type RecoveryReport,
+  type RunRow,
   reapStalledRuns,
   reapTimedOutRuns,
   reconcileStaleRuns,
@@ -66,25 +71,17 @@ import {
 import type { RunPort } from "./capabilities/runs/application/port";
 import { resolveRun } from "./capabilities/runs/application/resolve-run";
 import * as sessionAttachment from "./capabilities/sessions";
-import { rematerializeLostSessions, SessionAuth } from "./capabilities/sessions";
+import { rematerializeLostSessions, SessionAuth, type SessionMode, type SessionRow } from "./capabilities/sessions";
 import type { Classification } from "./classifier";
 import {
   type ApprovalRow,
   audit,
-  type CampaignRow,
-  type CampaignStatus,
   cancelPlan,
   type ensureBudget,
   getPlanningRequest,
   type getWorkspace,
-  type PlanRow,
   pausePlan,
-  type RunRow,
   type SearchHit,
-  type SessionMode,
-  type SessionRow,
-  type StepInput,
-  type StepRow,
   type setTaskStatus,
   type TaskRow,
   upsertTask,

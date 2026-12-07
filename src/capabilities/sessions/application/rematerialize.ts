@@ -1,8 +1,9 @@
 import type { Database } from "bun:sqlite";
-import { audit, getSession, getWorkspace, listPlans, pausePlan } from "../../../domain";
+import { audit, getWorkspace, pausePlan } from "../../../domain";
 import type { RuntimeAdapter } from "../../../runtime";
 import type { ConductorConfig } from "../../../shared/config";
 import { ConductorError } from "../../../shared/core";
+import { getSession, listPlans } from "../../../store.ts";
 import { acquireLease, getActiveLease } from "../../leases";
 
 /** The state a lost-session repair reads. */

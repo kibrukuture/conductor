@@ -1,21 +1,18 @@
 import type { Database } from "bun:sqlite";
 import { type Classification, classify } from "../../../classifier";
-import {
-  audit,
-  getSession,
-  getWorkspace,
-  listPlans,
-  markSessionAttached,
-  markSessionDetached,
-  pausePlan,
-  recordClassification,
-  setSessionMode,
-  upsertSession,
-} from "../../../domain";
+import { audit, getWorkspace, pausePlan, recordClassification } from "../../../domain";
 import type { ApprovalRow, SessionMode, SessionRow } from "../../../rows";
 import type { RuntimeAdapter } from "../../../runtime";
 import type { ConductorConfig } from "../../../shared/config";
 import { ConductorError, toJson, ulid } from "../../../shared/core";
+import {
+  getSession,
+  listPlans,
+  markSessionAttached,
+  markSessionDetached,
+  setSessionMode,
+  upsertSession,
+} from "../../../store.ts";
 import type { createApproval } from "../../approvals";
 import { acquireLease, getActiveLease, releaseLease } from "../../leases";
 

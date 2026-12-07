@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { type PlanRow, type StepInput, validatePlanSteps } from "./domain";
 import { ConductorError } from "./shared/core";
+import { type PlanRow, type StepInput, validatePlanSteps } from "./store";
 
 export interface ProposedStep extends StepInput {
   acceptance: unknown[];

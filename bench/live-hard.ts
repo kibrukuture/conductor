@@ -11,8 +11,8 @@
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { McpHttpClient } from "../src/app/mcp-http";
+import { getPlan, getPlanSteps } from "../src/capabilities/plans";
 import { listRuns } from "../src/capabilities/runs";
-import { getPlan, getPlanSteps } from "../src/domain";
 import { OAuthClient } from "../src/oauth";
 import { T3CodeAdapter } from "../src/runtime";
 import { Conductor } from "../src/service";
@@ -137,7 +137,7 @@ const plan = conductor.createPlan({
         {
           kind: "command",
           command:
-            "bun test ./hardurl && grep -q curl hardurl/README.md && grep -q Dockerfile hardurl/README.md && test -f hardurl/src/index.ts",
+            "bun test ./hardurl && grep -q curl hardurl/README.md && grep -q Dockerfile hardurl/README.md && test -f hardurl/src",
         },
       ],
       maxAttempts: 3,
@@ -183,7 +183,7 @@ timed(
 const files = [
   "src/store.ts",
   "src/server.ts",
-  "src/index.ts",
+  "src",
   "Dockerfile",
   "README.md",
   "docs/research.md",

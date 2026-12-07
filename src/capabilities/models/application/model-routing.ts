@@ -1,9 +1,10 @@
 import type { Database } from "bun:sqlite";
-import { audit, getSession } from "../../../domain";
+import { audit } from "../../../domain";
 import type { SessionRow, StepRow } from "../../../rows";
 import type { ModelTarget, RuntimeAdapter } from "../../../runtime";
 import type { ConductorConfig } from "../../../shared/config";
 import { ConductorError } from "../../../shared/core";
+import { getSession } from "../../../store.ts";
 import { estimatedCost, inferRole, resolveModel, SqliteModelHealth } from "../routing";
 
 /** The engine state model selection reads and the runtime it switches. */

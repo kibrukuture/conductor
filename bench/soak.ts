@@ -7,8 +7,8 @@
  * drains or a run stays running at the end.
  */
 
+import { getPlan } from "../src/capabilities/plans";
 import { listRuns } from "../src/capabilities/runs";
-import { getPlan } from "../src/domain";
 import { FakeRuntime } from "../src/runtime";
 import { Conductor } from "../src/service";
 import { DEFAULT_CONFIG } from "../src/shared/config";

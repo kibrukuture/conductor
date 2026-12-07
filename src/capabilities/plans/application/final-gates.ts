@@ -1,9 +1,10 @@
 import type { Database } from "bun:sqlite";
-import { audit, evaluatePlan, getPlanSteps, getSession, getWorkspace, setFinalCheckStatus } from "../../../domain";
+import { audit, evaluatePlan, getWorkspace, setFinalCheckStatus } from "../../../domain";
 import type { ConductorConfig } from "../../../shared/config";
 import { parseJson } from "../../../shared/core";
 import { tx } from "../../../shared/db";
 import type { Logger } from "../../../shared/logging";
+import { getPlanSteps, getSession } from "../../../store.ts";
 import { type AcceptanceCriterion, runAcceptance } from "../../../verify";
 import type { PlanRow } from "../domain/plan";
 

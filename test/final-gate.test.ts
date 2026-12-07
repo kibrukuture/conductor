@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { getPlan } from "../src/domain";
+import { getPlan } from "../src/capabilities/plans";
 import { makeCtx, type TestCtx, THREE_STEPS } from "./helpers";
 
 async function runPlan(ctx: TestCtx, planId: string, ticks = 20): Promise<void> {

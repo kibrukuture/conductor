@@ -6,9 +6,6 @@ import {
   audit,
   cancelPlan as cancelPlanRow,
   createPlan as createPlanRow,
-  getPlan,
-  getPlanSteps,
-  getSession,
   indexFor,
   pausePlan as pausePlanRow,
   recordClassification,
@@ -16,7 +13,6 @@ import {
   resumePlan as resumePlanRow,
   submitPlan as submitPlanRow,
   unblockStep as unblockStepRow,
-  validatePlanSteps,
 } from "../../../domain";
 import type { ApprovalRow, PlanRow, StepInput, StepRow } from "../../../rows";
 import type { RuntimeAdapter } from "../../../runtime";
@@ -24,6 +20,7 @@ import type { ConductorConfig } from "../../../shared/config";
 import { ConductorError, hashString, parseJson, toJson, ulid } from "../../../shared/core";
 import { tx } from "../../../shared/db";
 import type { Logger } from "../../../shared/logging";
+import { getPlan, getPlanSteps, getSession, validatePlanSteps } from "../../../store.ts";
 import type { AcceptanceCriterion } from "../../../verify";
 import type { createApproval } from "../../approvals";
 import { decideApproval, getApproval, listApprovals } from "../../approvals";

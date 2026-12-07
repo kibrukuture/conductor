@@ -10,7 +10,9 @@
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { McpHttpClient } from "../src/app/mcp-http";
-import { getCampaign, getPlanSteps, getSession, listPlans } from "../src/domain";
+import { getCampaign } from "../src/capabilities/campaigns";
+import { getPlanSteps, listPlans } from "../src/capabilities/plans";
+import { getSession } from "../src/capabilities/sessions";
 import { OAuthClient } from "../src/oauth";
 import { T3CodeAdapter } from "../src/runtime";
 import { Conductor, jsonLogger } from "../src/service";

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { getCampaign, getPlan } from "../src/domain";
+import { getCampaign } from "../src/capabilities/campaigns";
+import { getPlan } from "../src/capabilities/plans";
 import { Conductor, parseCompletion } from "../src/service";
 import { DEFAULT_CONFIG } from "../src/shared/config";
 import { makeCtx, type TestCtx } from "./helpers";

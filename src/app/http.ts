@@ -1,19 +1,8 @@
 import { listApprovals } from "../capabilities/approvals";
 import { listEvents } from "../capabilities/events";
-import {
-  type ApprovalStatus,
-  blockStep,
-  completeStepManually,
-  getPlan,
-  getPlanSteps,
-  getSession,
-  getStep,
-  listBudgets,
-  listPlans,
-  listSessions,
-  listTasks,
-  type PlanStatus,
-} from "../domain";
+import { getPlan, getPlanSteps, getStep, listPlans, type PlanStatus } from "../capabilities/plans";
+import { getSession, listSessions } from "../capabilities/sessions";
+import { type ApprovalStatus, blockStep, completeStepManually, listBudgets, listTasks } from "../domain";
 import { DEFAULT_DATABASE, type Registry } from "../registry";
 import type { Conductor } from "../service";
 import { ConductorError, parseJson } from "../shared/core";

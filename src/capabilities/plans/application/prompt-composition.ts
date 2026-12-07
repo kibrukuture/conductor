@@ -1,13 +1,14 @@
 import type { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { getPlanSteps, getSession, getWorkspace, recall } from "../../../domain";
+import { getWorkspace, recall } from "../../../domain";
 import { type ComposedPrompt, composePrompt, estimateTokens } from "../../../prompt";
 import type { PlanRow, SessionRow, StepRow } from "../../../rows";
 import type { ConductorConfig } from "../../../shared/config";
 import { parseJson } from "../../../shared/core";
 import { resolveInside } from "../../../shared/fs";
 import { renderSkills, type Skill, selectSkills } from "../../../skills";
+import { getPlanSteps, getSession } from "../../../store.ts";
 import { type AcceptanceCriterion, acceptanceToCommand } from "../../../verify";
 import { buildCheckpoint, renderCheckpoint } from "../../compaction";
 import { getLatestRunForStep } from "../../runs";

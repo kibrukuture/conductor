@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { handleMcpMessage } from "../src/app/mcp";
-import { getPlan } from "../src/domain";
+import { getPlan } from "../src/capabilities/plans";
 import { makeCtx, type TestCtx } from "./helpers";
 
 async function runPlanToDone(ctx: TestCtx): Promise<string> {

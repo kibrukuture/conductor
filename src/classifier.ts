@@ -1,5 +1,5 @@
-import type { ClassificationDecision, SessionMode } from "./domain";
 import { clamp, hashString } from "./shared/core";
+import type { ClassificationDecision, SessionMode } from "./store";
 
 export const CLASSIFIER_VERSION = "rules-1";
 

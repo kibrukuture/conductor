@@ -1,66 +1,13 @@
 import type { Database } from "bun:sqlite";
-import {
-  createCampaign,
-  getCampaign,
-  listCampaigns,
-  updateCampaign,
-} from "./capabilities/campaigns/adapters/campaign-repository";
-import type { CampaignRow, CampaignStatus } from "./capabilities/campaigns/domain/campaign";
+import { getPlan, getPlanSteps, getStep } from "./capabilities/plans/adapters/plan-repository";
 import { validatePlanSteps } from "./capabilities/plans/application/validate-plan";
 import type { PlanRow, PlanStatus, StepInput, StepRow, StepStatus } from "./capabilities/plans/domain/plan";
-import type { RunRow, RunStatus } from "./capabilities/runs/domain/run";
-import {
-  getSession,
-  listSessions,
-  markSessionAttached,
-  markSessionDetached,
-  setSessionMode,
-  upsertSession,
-} from "./capabilities/sessions/adapters/session-repository";
-import type { SessionMode, SessionRow } from "./capabilities/sessions/domain/session";
-
-export type { CampaignRow, CampaignStatus, RunRow, RunStatus, SessionMode, SessionRow };
-export {
-  createCampaign,
-  getCampaign,
-  getSession,
-  listCampaigns,
-  listSessions,
-  markSessionAttached,
-  markSessionDetached,
-  setSessionMode,
-  updateCampaign,
-  upsertSession,
-};
-
+import type { ClassificationDecision, SessionRow } from "./capabilities/sessions/domain/session";
 import { ConductorError, parseJson, redact, toJson, ulid } from "./shared/core";
 import { tx } from "./shared/db";
 
-export type { PlanRow, PlanStatus, StepInput, StepRow, StepStatus };
-export { validatePlanSteps };
-
-import {
-  countStepsByStatus,
-  getPlan,
-  getPlanSteps,
-  getStep,
-  getStepByKey,
-  listPlans,
-} from "./capabilities/plans/adapters/plan-repository";
-
-export { countStepsByStatus, getPlan, getPlanSteps, getStep, getStepByKey, listPlans };
-
 export type ApprovalStatus = "pending" | "approved" | "denied" | "expired" | "cancelled";
 export type TaskStatus = "new" | "planned" | "in_progress" | "done" | "dropped";
-export type ClassificationDecision =
-  | "ephemeral"
-  | "ask"
-  | "propose"
-  | "attached"
-  | "declined"
-  | "promoted"
-  | "detached"
-  | "disabled";
 
 export interface WorkspaceRow {
   id: string;
@@ -502,7 +449,7 @@ export function recordClassification(
     input.now,
     sessionId,
   );
-  return getSession(db, sessionId)!;
+  return (db.query("SELECT * FROM sessions WHERE id = ?").get(sessionId) as SessionRow | null)!;
 }
 
 export function recordContinuation(db: Database, sessionId: string, now: number): void {

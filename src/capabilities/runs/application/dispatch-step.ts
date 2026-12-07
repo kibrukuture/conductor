@@ -7,8 +7,6 @@ import {
   checkBudget,
   enqueueOutbox,
   evaluatePlan,
-  getPlan,
-  getSession,
   getWorkspace,
 } from "../../../domain";
 import type { ConnectionHealth } from "../../../health";
@@ -20,6 +18,7 @@ import type { RuntimeAdapter } from "../../../runtime";
 import type { ConductorConfig } from "../../../shared/config";
 import { ConductorError, hashString, parseJson } from "../../../shared/core";
 import type { Logger } from "../../../shared/logging";
+import { getPlan, getSession } from "../../../store.ts";
 import type { Tracer } from "../../../tracing";
 import { buildCanary } from "../../compaction";
 import { acquireLease, getActiveLease, releaseLease } from "../../leases";

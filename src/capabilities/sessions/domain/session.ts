@@ -1,4 +1,12 @@
-import type { ClassificationDecision } from "../../../domain";
+export type ClassificationDecision =
+  | "ephemeral"
+  | "ask"
+  | "propose"
+  | "attached"
+  | "declined"
+  | "promoted"
+  | "detached"
+  | "disabled";
 
 export type SessionMode = "off" | "auto" | "on";
 

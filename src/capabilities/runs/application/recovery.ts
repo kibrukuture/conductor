@@ -1,9 +1,10 @@
 import type { Database } from "bun:sqlite";
-import { audit, getSession, listPlans, recoverOutbox, refreshReadySteps } from "../../../domain";
+import { audit, recoverOutbox, refreshReadySteps } from "../../../domain";
 import type { Metrics } from "../../../metrics";
 import type { RuntimeAdapter } from "../../../runtime";
 import type { ConductorConfig } from "../../../shared/config";
 import type { Logger } from "../../../shared/logging";
+import { getSession, listPlans } from "../../../store.ts";
 import { expireApprovals } from "../../approvals";
 import { expireLeases } from "../../leases";
 import type { RunRow } from "../domain/run";

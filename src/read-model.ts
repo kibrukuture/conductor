@@ -1,8 +1,8 @@
 import type { Database } from "bun:sqlite";
+import { listPlans as listPlanRows } from "./capabilities/plans";
 import type { SearchHit } from "./domain";
 import {
   getTask as getTaskRow,
-  listPlans as listPlanRows,
   listTasks as listTaskRows,
   recall as recallRows,
   remember as rememberRow,

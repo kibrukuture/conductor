@@ -10,8 +10,8 @@
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { McpHttpClient } from "../src/app/mcp-http";
+import { getPlan, getPlanSteps } from "../src/capabilities/plans";
 import { listRuns } from "../src/capabilities/runs";
-import { getPlan, getPlanSteps } from "../src/domain";
 import { OAuthClient } from "../src/oauth";
 import { T3CodeAdapter } from "../src/runtime";
 import { Conductor } from "../src/service";
@@ -183,7 +183,7 @@ timed(
 for (const file of [
   "src/store.ts",
   "src/server.ts",
-  "src/index.ts",
+  "src",
   "Dockerfile",
   "README.md",
   "docs/research.md",

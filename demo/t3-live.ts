@@ -8,7 +8,7 @@
  */
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { getPlan, getPlanSteps } from "../src/domain";
+import { getPlan, getPlanSteps } from "../src/capabilities/plans";
 import { Conductor } from "../src/service";
 import { DEFAULT_CONFIG } from "../src/shared/config";
 import { sleep } from "../src/shared/core";

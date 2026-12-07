@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { handleMcpMessage } from "../src/app/mcp";
-import { getPlanSteps } from "../src/domain";
+import { getPlanSteps } from "../src/capabilities/plans";
 import { FakeRuntime } from "../src/runtime";
 import { Conductor } from "../src/service";
 import { DEFAULT_CONFIG } from "../src/shared/config";
