@@ -32,7 +32,7 @@
     },
     "src/engine/service.ts": {
       "lines": 581,
-      "sha256": "e1200018e4892a9120fb0ecc182cc10731d458b4592328b1669d03af6d5ca298",
+      "sha256": "e06731302206c53940f5fcd2825efc8cc3577ef51c2b4883b3bb57b79f426ba2",
       "proof": "The composition root: fields, constructor wiring, daemon control and the ports the extracted capabilities call back through. Every earlier service split moved responsibility out; what remains is the object those collaborators are built from."
     },
     "src/runtime/runtime/t3.ts": {

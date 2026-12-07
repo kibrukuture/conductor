@@ -96,6 +96,7 @@ export { kindRole, nextEffort } from "../capabilities/models/index";
 export type { AttachmentResult } from "../capabilities/sessions/index";
 export type { ConductorOptions };
 
+// biome-ignore lint/suspicious/noUnsafeDeclarationMerging: every interface member is installed by Object.assign(Conductor.prototype, engineApi) at the bottom of this file.
 export class Conductor {
   readonly db: Database;
   readonly clock: Clock;
@@ -572,7 +573,6 @@ export class Conductor {
   /** Full-text search over events, plans and steps. */
 }
 
-// biome-ignore lint/suspicious/noUnsafeDeclarationMerging: engineApi is assigned to the prototype on the next line.
 export interface Conductor extends EngineApi {}
 
 Object.assign(Conductor.prototype, engineApi);

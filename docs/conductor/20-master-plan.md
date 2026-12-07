@@ -328,3 +328,9 @@ service split because every later gate is easier on a navigable tree.
   urgency minus interruption cost with act/preempt thresholds and a cooldown,
   the untrusted-text cap, the irreversible-action ask and the policy version
   echo. The negative test proves a user turn is never steered or preempted.
+- Step 29, `final-live-proof` (this commit): the full gate ran as the
+  acceptance command, and the live proof is captured from the real plan and
+  database: `.conductor/proof/final-proof.png` (asserted non-blank and against
+  the accent region), `.conductor/proof/final-proof.mp4` (16 seconds, 16
+  frames), one evidence bundle with the gate and both artifacts hashed, and
+  this commit pushed to `conductor/bootstrap-structure`.
