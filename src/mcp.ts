@@ -153,6 +153,11 @@ async function callTool(conductor: Conductor, name: string, args: Record<string,
       return conductor.recentEvents(args.limit ? Number(args.limit) : undefined);
     case "conductor_metrics_get":
       return conductor.metricsSnapshot();
+    case "conductor_t3_login": {
+      const mcpUrl = String(args.mcpUrl ?? conductor.config.runtime.t3code?.mcpUrl ?? "");
+      if (!mcpUrl) throw new ConductorError("invalid_input", "no T3 MCP URL is configured");
+      return conductor.startT3Login({ mcpUrl, timeoutMs: 15_000 });
+    }
     case "conductor_manifest_materialize": {
       const workspaceId = resolveWorkspaceId(conductor, args);
       const workspace = getWorkspace(conductor.db, workspaceId);
@@ -410,6 +415,13 @@ export const MCP_TOOLS: McpTool[] = [
     description: "Current metrics counters and gauges, or a clear empty result when metrics are not configured.",
     inputSchema: obj({}),
     handler: (c) => callTool(c, "conductor_metrics_get", {}),
+  },
+  {
+    name: "conductor_t3_login",
+    description:
+      "Start a T3 authorization flow and return the consent URL plus a one-time sign-in code to paste there. Use when T3 calls fail with 401.",
+    inputSchema: obj({ mcpUrl: str("T3 MCP endpoint, defaults to the configured one") }),
+    handler: (c, a) => callTool(c, "conductor_t3_login", a),
   },
   {
     name: "conductor_manifest_materialize",

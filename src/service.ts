@@ -109,6 +109,7 @@ import {
 import type { Integration, NormalizedEvent } from "./integrations";
 import type { Metrics } from "./metrics";
 import type { Notifier } from "./notify";
+import { OAuthClient } from "./oauth";
 import { createDraftPlan, extractFencedJson, parsePlanProposal, validateProposal } from "./planner";
 import { requestFromPayload, resolvePermission } from "./policy";
 import { SessionPool } from "./pool";
@@ -3235,6 +3236,63 @@ export class Conductor {
     };
   }
 
+  private pendingLogin: { url: string; code: string; expiresAt: string; done: Promise<void> } | null = null;
+
+  /**
+   * Starts a T3 consent flow and returns the link plus a sign-in code, so a
+   * human can connect by hand from the chat. Only one login runs at a time.
+   */
+  async startT3Login(input: {
+    mcpUrl: string;
+    /** Test seam: builds the client with the URL capture callback. */
+    oauth?: (capture: (url: string) => void) => OAuthClient;
+    mintCode?: () => { code: string; expiresAt: string };
+    timeoutMs?: number;
+  }): Promise<{ url: string; code: string; expiresAt: string; alreadyRunning: boolean }> {
+    if (this.pendingLogin) return { ...this.pendingLogin, alreadyRunning: true };
+    let capture: (url: string) => void = () => {};
+    const urlPromise = new Promise<string>((resolve) => {
+      capture = resolve;
+    });
+    const oauth = input.oauth
+      ? input.oauth(capture)
+      : new OAuthClient(input.mcpUrl, {
+          openUrl: (url) => {
+            capture(url);
+            Bun.spawn(["open", url], { stdout: "ignore", stderr: "ignore" });
+          },
+        });
+    const done = oauth
+      .login()
+      .then(() => {
+        audit(this.db, this.now, "system", "session.reauthorized", "session", this.ownerId);
+      })
+      .catch((error) => {
+        audit(this.db, this.now, "system", "session.reauthorization_failed", "session", this.ownerId, undefined, {
+          error: String(error).slice(0, 300),
+        });
+      })
+      .finally(() => {
+        this.pendingLogin = null;
+      });
+    const url = await Promise.race([
+      urlPromise,
+      // If the login ends (or fails) before it ever surfaced a URL, fail fast.
+      done.then(() => {
+        throw new ConductorError("internal", "the login ended before it produced a URL");
+      }),
+      new Promise<string>((_, reject) =>
+        setTimeout(
+          () => reject(new ConductorError("internal", "the login did not produce a URL")),
+          input.timeoutMs ?? 10_000,
+        ),
+      ),
+    ]);
+    const minted = input.mintCode ? input.mintCode() : mintPairingCode();
+    this.pendingLogin = { url, code: minted.code, expiresAt: minted.expiresAt, done };
+    return { url, code: minted.code, expiresAt: minted.expiresAt, alreadyRunning: false };
+  }
+
   /** Read-only views for the agent: recent runs, recent events, current metrics. */
   recentRuns(limit = 20): Record<string, unknown>[] {
     const capped = Math.min(Math.max(1, Math.floor(limit)), 100);
@@ -3330,4 +3388,31 @@ function finishRunUncertain(db: Database, runId: string, now: number): void {
 
 function finishRunCancelled(db: Database, runId: string, now: number): void {
   finishRun(db, runId, "cancelled", { now });
+}
+
+/** A one-time T3 sign-in code, minted by the local CLI when it exists. */
+export function mintPairingCode(): { code: string; expiresAt: string } {
+  try {
+    const result = Bun.spawnSync(
+      [
+        "t3",
+        "auth",
+        "pairing",
+        "create",
+        "--ttl",
+        "30m",
+        "--label",
+        "conductor-login",
+        "--json",
+        "--log-level",
+        "none",
+      ],
+      { stdout: "pipe", stderr: "ignore", stdin: "ignore" },
+    );
+    if (result.exitCode !== 0) return { code: "", expiresAt: "" };
+    const parsed = JSON.parse(result.stdout.toString()) as { credential?: string; expiresAt?: string };
+    return { code: parsed.credential ?? "", expiresAt: parsed.expiresAt ?? "" };
+  } catch {
+    return { code: "", expiresAt: "" };
+  }
 }
