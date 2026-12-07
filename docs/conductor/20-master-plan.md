@@ -215,3 +215,9 @@ service split because every later gate is easier on a navigable tree.
   clock and PRNG, waits for fonts and two frames, and writes a PNG with its
   sha256. Two captures of the same fixture are byte-identical. Running the
   suite needs `bun run visual:install` once per machine.
+- Step 7, `visual-assert` (this commit): non-blank stats, named region color
+  checks and pixelmatch baseline diffs with a written diff image and a
+  dimension-change rejection. The diff tests prove a changed render fails and
+  an identical one is zero. Capture now drives Chromium directly; Playwright
+  still supplies the binary, but its spawn handshake lost pipes under parallel
+  test files and that flake is gone.

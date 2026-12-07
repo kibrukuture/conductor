@@ -1,4 +1,16 @@
 export {
+  assertAgainstBaseline,
+  assertNonBlank,
+  assertRegions,
+  compareToBaseline,
+  type DiffOptions,
+  type DiffResult,
+  type ImageStats,
+  imageStats,
+  type RegionExpectation,
+  VisualAssertionError,
+} from "./application/assert";
+export {
   type CaptureOptions,
   type CaptureResult,
   captureScreenshot,
