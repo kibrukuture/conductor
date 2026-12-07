@@ -1086,8 +1086,9 @@ export class Conductor {
     if (this.config.policy.requireVisualEvidence) {
       for (const step of input.steps) {
         const uiText = `${step.title} ${step.description} ${JSON.stringify(step.acceptance ?? [])}`;
-        const touchesUi =
-          /(^|[\s/])(ui|desktop|web)\//i.test(uiText) || /\.(tsx|jsx|vela|html|css|scss)\b/i.test(uiText);
+        // Generic UI signals only. `.vela` and `desktop/` belonged to a test
+        // workload and must never be part of Conductor's policy.
+        const touchesUi = /(^|[\s/])(ui|web)\//i.test(uiText) || /\.(tsx|jsx|html|css|scss)\b/i.test(uiText);
         const hasArtifact = (step.acceptance ?? []).some(
           (criterion) => (criterion as { kind?: string } | null)?.kind === "artifact",
         );

@@ -24,7 +24,13 @@ function setup(requireVisualEvidence: boolean): { ctx: TestCtx; conductor: Condu
 const artifact = { kind: "artifact" as const, path: "shots/desktop.png", mediaType: "image/png", minBytes: 1024 };
 const uiStep = {
   key: "ui1",
-  title: "Polish the desktop dock",
+  title: "Polish the web dock",
+  description: "edit web/src/Dock.tsx",
+  acceptance: [] as never[],
+};
+const velaStep = {
+  key: "vela1",
+  title: "Adjust the toy language's UI",
   description: "edit desktop/lib/dock.vela",
   acceptance: [] as never[],
 };
@@ -58,6 +64,14 @@ describe("UI evidence policy", () => {
     const { ctx, conductor } = setup(true);
     expect(
       conductor.createPlan({ sessionId: ctx.sessionId, title: "p", goal: "g", steps: [plainStep] }).id,
+    ).toBeTruthy();
+  });
+
+  test("a Vela-only step is not a UI surface for Conductor", () => {
+    const { ctx, conductor } = setup(true);
+    // The toy language is a test workload, never part of this policy.
+    expect(
+      conductor.createPlan({ sessionId: ctx.sessionId, title: "p", goal: "g", steps: [velaStep] }).id,
     ).toBeTruthy();
   });
 
