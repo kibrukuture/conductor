@@ -10,7 +10,7 @@ import { getSession, listSessions, upsertSession } from "../../capabilities/sess
 import { type ApprovalStatus, blockStep, completeStepManually, listBudgets, listTasks } from "../../engine/domain";
 import { OAuthClient } from "../../runtime/oauth";
 import { loadConfig } from "../../shared/config";
-import { ConductorError, parseJson } from "../../shared/core";
+import { ConductorError, mustExist, parseJson } from "../../shared/core";
 import { parseEvalCases, runClassifierEval, runProposalEval, scoreOutcomes } from "../../telemetry/eval";
 import { HttpMetricsExporter } from "../../telemetry/metrics";
 import { Daemon } from "../daemon";
@@ -320,7 +320,7 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
     case "campaign": {
       if (sub === "start") {
         const sessionId = findSessionId(conductor, String(parsed.flags.session));
-        const target = getSession(conductor.db, sessionId)!;
+        const target = mustExist(getSession(conductor.db, sessionId), "row");
         const campaign = conductor.startCampaign({
           workspaceId: target.workspace_id,
           sessionId,

@@ -25,7 +25,7 @@ export function parsePlanProposal(text: string): PlanProposal {
   if (!match) throw new ConductorError("invalid_input", "no fenced json block found");
   let parsed: unknown;
   try {
-    parsed = JSON.parse(match[1]!);
+    parsed = JSON.parse(match[1] ?? "");
   } catch (error) {
     throw new ConductorError(
       "invalid_input",

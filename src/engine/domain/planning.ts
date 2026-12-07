@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { mustExist } from "../../shared/core";
 import type { PlanningRequestRow, PlanningStatus } from "./types";
 
 export function createPlanningRequest(
@@ -16,7 +17,7 @@ export function createPlanningRequest(
     `INSERT INTO planning_requests (id, session_id, task_id, campaign_id, goal, status, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)`,
   ).run(input.id, input.sessionId, input.taskId ?? null, input.campaignId ?? null, input.goal, input.now, input.now);
-  return getPlanningRequest(db, input.id)!;
+  return mustExist(getPlanningRequest(db, input.id), "row");
 }
 
 export function getPlanningRequest(db: Database, id: string): PlanningRequestRow | null {
@@ -57,7 +58,7 @@ export function updatePlanningRequest(
     bindings.push(fields.error);
   }
   db.query(`UPDATE planning_requests SET ${sets.join(", ")} WHERE id = ?`).run(...bindings, id);
-  return getPlanningRequest(db, id)!;
+  return mustExist(getPlanningRequest(db, id), "row");
 }
 
 // ------------------------------------------------------------------- search

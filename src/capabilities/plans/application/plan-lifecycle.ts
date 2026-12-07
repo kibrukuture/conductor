@@ -19,7 +19,7 @@ import type { ApprovalRow, PlanRow, StepInput, StepRow } from "../../../engine/r
 import { getPlan, getPlanSteps, getSession, validatePlanSteps } from "../../../engine/store";
 import type { RuntimeAdapter } from "../../../runtime/runtime";
 import type { ConductorConfig } from "../../../shared/config";
-import { ConductorError, hashString, parseJson, toJson, ulid } from "../../../shared/core";
+import { ConductorError, hashString, mustExist, parseJson, toJson, ulid } from "../../../shared/core";
 import { tx } from "../../../shared/db";
 import type { Logger } from "../../../shared/logging";
 import type { createApproval } from "../../approvals";
@@ -95,7 +95,7 @@ export function updatePlan(
       .run(ulid(), planId, version, toJson({ ...input, steps: withEvidence }), actor, "plan update", now, now);
     refreshReadySteps(host.db, planId, now);
     audit(host.db, now, actor, "plan.updated", "plan", planId, undefined, { version });
-    return getPlan(host.db, planId)!;
+    return mustExist(getPlan(host.db, planId), "row");
   });
 }
 
@@ -156,9 +156,9 @@ export async function decide(
     host.db
       .query("UPDATE approvals SET token_hash = ?, updated_at = ? WHERE id = ?")
       .run(hashString(token), now, approvalId);
-    return { ...getApproval(host.db, approvalId)!, token };
+    return { ...mustExist(getApproval(host.db, approvalId), "row"), token };
   }
-  return getApproval(host.db, approvalId)!;
+  return mustExist(getApproval(host.db, approvalId), "row");
 }
 
 export function createPlan(

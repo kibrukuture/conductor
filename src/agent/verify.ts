@@ -56,7 +56,8 @@ function tail(text: string, maxBytes: number): string {
   const out: string[] = [];
   let bytes = 0;
   for (let i = lines.length - 1; i >= 0; i--) {
-    const line = lines[i]!;
+    const line = lines[i];
+    if (line === undefined) break;
     bytes += line.length + 1;
     if (bytes > maxBytes) break;
     out.unshift(line);
@@ -192,7 +193,7 @@ const FILE_MENTION =
  * always pre-existing breakage, not this step's fault.
  */
 export function attributeFailure(output: string, changedFiles: string[]): Attribution {
-  const mentioned = [...new Set([...output.matchAll(FILE_MENTION)].map((match) => match[1]!))];
+  const mentioned = [...new Set([...output.matchAll(FILE_MENTION)].map((match) => match[1] ?? ""))];
   const changed = changedFiles.map((file) => file.replace(/^\.\//, ""));
   const matchesChanged = (file: string) =>
     changed.some((change) => change === file || change.endsWith(`/${file}`) || file.endsWith(`/${change}`));
@@ -233,7 +234,7 @@ export function acceptanceToCommand(criteria: AcceptanceCriterion[]): { command:
   const commands = criteria.filter((c): c is Extract<AcceptanceCriterion, { kind: "command" }> => c.kind === "command");
   if (commands.length > 0) {
     const command = commands.map((c) => c.command).join(" && ");
-    return { command, expected: `exit ${commands[0]!.expectedExit ?? 0}` };
+    return { command, expected: `exit ${commands[0]?.expectedExit ?? 0}` };
   }
   const artifacts = criteria.filter(
     (c): c is Extract<AcceptanceCriterion, { kind: "artifact" }> => c.kind === "artifact",

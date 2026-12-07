@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { enqueueOutbox, indexFor } from "../../../engine/domain";
-import { toJson, ulid } from "../../../shared/core";
+import { mustExist, toJson, ulid } from "../../../shared/core";
 import { tx } from "../../../shared/db";
 import type { EventRow } from "../domain/event";
 import { insertEventIfAbsent, selectEvent, selectEventByDedupeKey } from "./event-store";
@@ -40,6 +40,6 @@ export function ingestEvent(
       dedupeKey: `outbox:event:${dedupeKey}`,
       now: input.now,
     });
-    return { inserted: true, event: selectEvent(db, id)! };
+    return { inserted: true, event: mustExist(selectEvent(db, id), "row") };
   });
 }

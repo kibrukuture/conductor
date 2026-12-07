@@ -270,3 +270,8 @@ service split because every later gate is easier on a navigable tree.
   contracts). Everything still enabled passes with zero errors. ESLint
   suppressions dropped from 1,897 to 1,831 sites: unused names, require
   imports and floating promises are fixed or covered by `^_` conventions.
+- Step 18, `type-sweep` (this commit): all 83 non-null assertions in `src`
+  are gone. The 287 remaining `as` casts are boundary reads (SQLite rows,
+  JSON-RPC arguments); the step is **partial** and the remainder is recorded
+  in `15-strict-types.md` rather than removed blindly. Branded ids now exist
+  in `shared/ids.ts` and `ulid()` returns a branded `Ulid`.

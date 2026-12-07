@@ -382,3 +382,22 @@ with zero errors. Two flags are **staged**, not abandoned:
 ESLint suppressions shrank from 1,897 to 1,831 sites. `no-unused-vars` uses
 `^_` ignore patterns, `require()` imports are static, and the floating
 promises are explicitly `void`ed.
+
+### Sweep status (2026-12-07)
+
+- **Non-null assertions in `src`: 0.** The 83 sites were replaced with
+  `mustExist` at row read-back points, explicit guards, `??` fallbacks, or
+  restructured loops. A precedence bug in `skills.ts` (`match[1] ?? "".split()`)
+  was caught by the suite and fixed.
+- **`as` in `src`: 287 remain.** They are boundary casts, not logic: SQLite
+  rows (`as PlanRow`, `as RunRow`), JSON-RPC arguments (`as string | undefined`,
+  `as Record<string, unknown>`), and parsed payloads. Removing them means
+  runtime validators for each boundary type, which is a separate change. The
+  ESLint suppressions record them precisely (605 sites across tests and
+  production).
+- **Branded ids:** `shared/ids.ts` defines `Ulid`, `WorkspaceId`, `SessionId`,
+  `PlanId`, `StepId`, `RunId`, `ApprovalId`, and `ulid()` now returns `Ulid`.
+  Row fields still store strings and will adopt the brands in a schema pass.
+- **`assertNever`:** exported since the first strict pass. No `switch` in the
+  tree is over a closed discriminated union today (all five switch on open
+  strings), so there is nothing to add a default to without inventing one.

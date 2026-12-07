@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { type ApprovalRow, type ApprovalStatus, audit } from "../../../engine/domain";
-import { ConductorError } from "../../../shared/core";
+import { ConductorError, mustExist } from "../../../shared/core";
 import { selectApproval, selectApprovals, updateDecision, updateExpired } from "./approval-store";
 
 export function getApproval(db: Database, id: string): ApprovalRow | null {
@@ -21,7 +21,7 @@ export function decideApproval(
   audit(db, input.now, input.decidedBy, `approval.${input.decision}`, "approval", input.id, undefined, {
     reason: input.reason,
   });
-  return selectApproval(db, input.id)!;
+  return mustExist(selectApproval(db, input.id), "row");
 }
 
 export function expireApprovals(db: Database, now: number): number {

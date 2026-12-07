@@ -79,7 +79,7 @@ export async function imageStats(path: string): Promise<ImageStats> {
   const counts = new Map<number, number>();
   let total = 0;
   for (let i = 0; i < image.data.length; i += image.channels) {
-    const key = (image.data[i]! << 16) | (image.data[i + 1]! << 8) | image.data[i + 2]!;
+    const key = ((image.data[i] ?? 0) << 16) | ((image.data[i + 1] ?? 0) << 8) | (image.data[i + 2] ?? 0);
     counts.set(key, (counts.get(key) ?? 0) + 1);
     total++;
   }
@@ -145,9 +145,9 @@ export async function assertRegions(path: string, regions: readonly RegionExpect
     for (let y = region.y; y < region.y + region.height; y++) {
       for (let x = region.x; x < region.x + region.width; x++) {
         const offset = (y * image.width + x) * image.channels;
-        const dr = image.data[offset]! - expected.r;
-        const dg = image.data[offset + 1]! - expected.g;
-        const db = image.data[offset + 2]! - expected.b;
+        const dr = (image.data[offset] ?? 0) - expected.r;
+        const dg = (image.data[offset + 1] ?? 0) - expected.g;
+        const db = (image.data[offset + 2] ?? 0) - expected.b;
         const distance = Math.sqrt(dr * dr + dg * dg + db * db);
         if (distance <= tolerance) matching++;
       }

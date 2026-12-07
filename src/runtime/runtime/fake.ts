@@ -163,7 +163,11 @@ export class FakeRuntime implements RuntimeAdapter {
   async replyPermission(_sessionId: string, _requestId: string, _decision: PermissionDecision): Promise<void> {}
 
   async *subscribeEvents(): AsyncIterable<RuntimeEvent> {
-    while (this.events.length > 0) yield this.events.shift()!;
+    for (;;) {
+      const event = this.events.shift();
+      if (!event) break;
+      yield event;
+    }
   }
 
   async poll(_tracked?: TrackedRun[]): Promise<RuntimeEvent[]> {

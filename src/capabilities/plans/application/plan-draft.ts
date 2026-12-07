@@ -136,8 +136,8 @@ export function settlePlanningRequest(
   const campaign = request.campaign_id ? getCampaign(host.db, request.campaign_id) : null;
 
   // A campaign ends when the agent says the goal is complete.
-  if (campaign && parseCompletion(summary)) {
-    const completion = parseCompletion(summary)!;
+  const completion = campaign ? parseCompletion(summary) : null;
+  if (campaign && completion) {
     updatePlanningRequest(host.db, request.id, { status: "cancelled", error: completion.reason }, now);
     updateCampaign(host.db, campaign.id, { status: "done", stopReason: completion.reason }, now);
     audit(host.db, now, "system", "campaign.completed", "campaign", campaign.id, undefined, completion);

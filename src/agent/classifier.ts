@@ -1,5 +1,5 @@
 import type { ClassificationDecision, SessionMode } from "../engine/store";
-import { clamp, hashString } from "../shared/core";
+import { clamp, hashString, mustExist } from "../shared/core";
 
 export const CLASSIFIER_VERSION = "rules-1";
 
@@ -215,7 +215,7 @@ const RULES: Rule[] = [
       const paths = text.match(/(?:[\w.-]+\/)+[\w.-]+\.\w+/g) ?? [];
       if (paths.length !== 1) return null;
       if (/\b(across|all files|repo|codebase|module|layer)\b/i.test(text)) return null;
-      return { delta: -15, matched: paths[0]!, explanation: "single file mentioned" };
+      return { delta: -15, matched: paths[0] ?? "", explanation: "single file mentioned" };
     },
   },
   {
@@ -247,10 +247,10 @@ export function classify(request: string, options: ClassifierOptions = {}): Clas
   const text = request ?? "";
   const requestHash = hashString(text.trim().replace(/\s+/g, " ").toLowerCase());
 
-  const explicit = RULES[0]!.evaluate(text);
+  const explicit = mustExist(RULES[0], "rule").evaluate(text);
   const matches: { rule: string; match: RuleMatch }[] = [];
   if (explicit) {
-    matches.push({ rule: RULES[0]!.id, match: explicit });
+    matches.push({ rule: mustExist(RULES[0], "rule").id, match: explicit });
   } else {
     for (const rule of RULES.slice(1)) {
       const match = rule.evaluate(text);

@@ -38,7 +38,7 @@ export function parseArgs(argv: string[]): Parsed {
   const flags: Record<string, string | boolean> = {};
   const repeated: Record<string, string[]> = {};
   for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i]!;
+    const arg = argv[i] ?? "";
     if (arg.startsWith("--")) {
       const key = arg.slice(2);
       const next = argv[i + 1];

@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { ulid } from "../../shared/core";
+import { mustExist, ulid } from "../../shared/core";
 import { tx } from "../../shared/db";
 import type { TaskRow, TaskStatus } from "./types";
 
@@ -63,7 +63,7 @@ export function setTaskStatus(
     now,
     id,
   );
-  return getTask(db, id)!;
+  return mustExist(getTask(db, id), "row");
 }
 
 // -------------------------------------------------------------------- budgets

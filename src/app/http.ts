@@ -116,7 +116,7 @@ export function createHttpHandler(
 
     // Webhooks authenticate with their provider signature, not the bearer token.
     if (parts[0] === "webhooks" && parts.length === 2 && method === "POST") {
-      const integration = parts[1]!;
+      const integration = parts[1] ?? "";
       let raw: string;
       try {
         raw = await readLimited(req, options.maxBodyBytes);
@@ -167,17 +167,17 @@ export function createHttpHandler(
       if (parts[0] === "sessions") {
         if (parts.length === 1 && method === "GET") return json(listSessions(conductor.db));
         if (parts.length === 2 && method === "GET") {
-          const session = getSession(conductor.db, parts[1]!);
+          const session = getSession(conductor.db, parts[1] ?? "");
           if (!session) throw new ConductorError("not_found", `session ${parts[1]}`);
           return json({ ...session, reasons: parseJson(session.classification_reasons_json, []) });
         }
         if (parts.length === 3 && method === "POST") {
           const payload = await body(req, options.maxBodyBytes);
           const request = String(payload.request ?? "");
-          if (parts[2] === "classify") return json(conductor.requestAttachment(parts[1]!, request));
-          if (parts[2] === "promote") return json(conductor.promote(parts[1]!, request, "http"));
+          if (parts[2] === "classify") return json(conductor.requestAttachment(parts[1] ?? "", request));
+          if (parts[2] === "promote") return json(conductor.promote(parts[1] ?? "", request, "http"));
           if (parts[2] === "detach") {
-            conductor.detachSession(parts[1]!, "http");
+            conductor.detachSession(parts[1] ?? "", "http");
             return json({ detached: true });
           }
         }
@@ -199,17 +199,17 @@ export function createHttpHandler(
           );
         }
         if (parts.length === 2 && method === "GET") {
-          const plan = getPlan(conductor.db, parts[1]!);
+          const plan = getPlan(conductor.db, parts[1] ?? "");
           if (!plan) throw new ConductorError("not_found", `plan ${parts[1]}`);
           return json({ plan, steps: getPlanSteps(conductor.db, plan.id) });
         }
         if (parts.length === 3 && method === "POST") {
           const payload = await body(req, options.maxBodyBytes);
           if (parts[2] === "approve")
-            return json(await conductor.approvePlan(parts[1]!, String(payload.decidedBy ?? "http")));
-          if (parts[2] === "pause") return json(conductor.pausePlan(parts[1]!));
-          if (parts[2] === "resume") return json(conductor.resumePlan(parts[1]!));
-          if (parts[2] === "submit") return json(conductor.submitPlan(parts[1]!));
+            return json(await conductor.approvePlan(parts[1] ?? "", String(payload.decidedBy ?? "http")));
+          if (parts[2] === "pause") return json(conductor.pausePlan(parts[1] ?? ""));
+          if (parts[2] === "resume") return json(conductor.resumePlan(parts[1] ?? ""));
+          if (parts[2] === "submit") return json(conductor.submitPlan(parts[1] ?? ""));
         }
       }
       if (parts[0] === "steps") {
@@ -222,7 +222,7 @@ export function createHttpHandler(
         }
         if (parts.length === 3 && method === "POST") {
           const payload = await body(req, options.maxBodyBytes);
-          const step = getStep(conductor.db, parts[1]!);
+          const step = getStep(conductor.db, parts[1] ?? "");
           if (!step) throw new ConductorError("not_found", `step ${parts[1]}`);
           if (parts[2] === "done") return json(completeStepManually(conductor.db, step.id, conductor.clock.now()));
           if (parts[2] === "block") {
@@ -242,7 +242,7 @@ export function createHttpHandler(
           if (!decision) throw new ConductorError("invalid_input", `unknown approval action ${parts[2]}`);
           return json(
             await conductor.decide(
-              parts[1]!,
+              parts[1] ?? "",
               decision,
               String(payload.decidedBy ?? "http"),
               payload.reason as string | undefined,

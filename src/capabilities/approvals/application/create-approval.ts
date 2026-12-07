@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { type ApprovalRow, audit } from "../../../engine/domain";
-import { toJson, ulid } from "../../../shared/core";
+import { mustExist, toJson, ulid } from "../../../shared/core";
 import { insertApproval, selectApproval } from "./approval-store";
 
 export function createApproval(
@@ -33,5 +33,5 @@ export function createApproval(
     expiresAt: input.expiresAt,
   });
   audit(db, input.now, "system", "approval.requested", "approval", id, undefined, { kind: input.kind });
-  return selectApproval(db, id)!;
+  return mustExist(selectApproval(db, id), "row");
 }

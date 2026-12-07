@@ -52,13 +52,14 @@ export async function expandDelegation(
       audit(host.db, host.now, "system", "session.reused", "session", pooled.id, undefined, { role });
     } else {
       const workspaceForChild = getWorkspace(host.db, session.workspace_id);
+      if (!workspaceForChild) throw new Error("workspace disappeared");
       try {
         const created = await adapter.createSession(
-          { id: workspaceForChild!.id, rootPath: workspaceForChild!.root_path },
+          { id: workspaceForChild.id, rootPath: workspaceForChild.root_path },
           { title: `Subagent: ${delegation.title}`, message: "Reply with exactly: ready" },
         );
         const childSession = upsertSession(host.db, {
-          workspaceId: workspaceForChild!.id,
+          workspaceId: workspaceForChild.id,
           runtime: adapter.id,
           runtimeSessionId: created.id,
           now: host.now,

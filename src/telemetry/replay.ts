@@ -130,8 +130,11 @@ export class TapeReplayer implements RuntimeAdapter {
       });
     }
     const group: TapeEntry[] = [];
-    while (this.index < this.tape.length && this.tape[this.index]!.promptHash === hash) {
-      group.push(this.tape[this.index++]!);
+    while (this.index < this.tape.length) {
+      const entry = this.tape[this.index];
+      if (!entry || entry.promptHash !== hash) break;
+      group.push(entry);
+      this.index++;
     }
     this.pending = group;
     return {

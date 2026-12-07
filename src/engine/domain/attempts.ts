@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { getStep } from "../../capabilities/plans/adapters/plan-repository";
 import type { StepRow, StepStatus } from "../../capabilities/plans/domain/plan";
-import { ConductorError, ulid } from "../../shared/core";
+import { ConductorError, mustExist, ulid } from "../../shared/core";
 import { tx } from "../../shared/db";
 import { audit, transition } from "./audit";
 import { evaluatePlan, refreshReadySteps } from "./plans";
@@ -46,7 +46,7 @@ export function completeVerification(
     } else if (nextStatus === "blocked") {
       evaluatePlan(db, step.plan_id, input.now);
     }
-    return getStep(db, step.id)!;
+    return mustExist(getStep(db, step.id), "row");
   });
 }
 

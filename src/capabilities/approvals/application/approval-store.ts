@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { ApprovalRow, ApprovalStatus } from "../../../engine/domain";
+import { mustExist } from "../../../shared/core";
 
 export function insertApproval(
   db: Database,
@@ -36,7 +37,7 @@ export function insertApproval(
     input.now,
     input.now,
   );
-  return selectApproval(db, input.id)!;
+  return mustExist(selectApproval(db, input.id), "row");
 }
 
 export function selectApproval(db: Database, id: string): ApprovalRow | null {

@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { audit, evaluatePlan, transition } from "../../../engine/domain";
 import type { StepRow } from "../../../engine/rows";
 import { getStep } from "../../../engine/store";
-import { ConductorError, toJson, ulid } from "../../../shared/core";
+import { ConductorError, mustExist, toJson, ulid } from "../../../shared/core";
 import { tx } from "../../../shared/db";
 import type { RunRow, RunStatus } from "../domain/run";
 
@@ -50,14 +50,14 @@ export function beginStepAttempt(db: Database, input: { stepId: string; sessionI
       `INSERT INTO runs (id, step_id, session_id, attempt, status, created_at, updated_at)
        VALUES (?, ?, ?, ?, 'queued', ?, ?)`,
     ).run(runId, step.id, input.sessionId, attempt, input.now, input.now);
-    return getRun(db, runId)!;
+    return mustExist(getRun(db, runId), "row");
   });
 }
 
 export function markRunRunning(db: Database, runId: string, now: number): RunRow {
   const ok = transition(db, "runs", runId, ["queued"], "running", { started_at: now }, now);
   if (!ok) throw new ConductorError("conflict", "run is not queued");
-  return getRun(db, runId)!;
+  return mustExist(getRun(db, runId), "row");
 }
 
 export function finishRun(
@@ -76,7 +76,7 @@ export function finishRun(
   return tx(db, () => {
     const run = getRun(db, runId);
     if (!run) throw new ConductorError("not_found", `run ${runId}`);
-    if (run.status === status) return { run, step: getStep(db, run.step_id)! };
+    if (run.status === status) return { run, step: mustExist(getStep(db, run.step_id), "row") };
     const from = status === "uncertain" ? ["queued", "running"] : ["queued", "running", "uncertain"];
     const ok = transition(
       db,
@@ -93,7 +93,7 @@ export function finishRun(
       options.now,
     );
     if (!ok) throw new ConductorError("conflict", `run is ${run.status}`);
-    const step = getStep(db, run.step_id)!;
+    const step = mustExist(getStep(db, run.step_id), "row");
     if (status === "succeeded") {
       transition(db, "steps", step.id, ["running"], "verifying", {}, options.now);
     } else if (status === "failed") {
@@ -123,7 +123,7 @@ export function finishRun(
       { status: run.status },
       { status, failure: options.failure },
     );
-    return { run: getRun(db, runId)!, step: getStep(db, run.step_id)! };
+    return { run: mustExist(getRun(db, runId), "row"), step: mustExist(getStep(db, run.step_id), "row") };
   });
 }
 

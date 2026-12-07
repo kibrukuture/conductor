@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { ClassificationDecision, SessionRow } from "../../capabilities/sessions/domain/session";
-import { toJson, ulid } from "../../shared/core";
+import { mustExist, toJson, ulid } from "../../shared/core";
 import type { WorkspaceRow } from "./types";
 
 export function createWorkspace(
@@ -11,7 +11,7 @@ export function createWorkspace(
   db.query(
     "INSERT INTO workspaces (id, name, root_path, policy_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
   ).run(id, input.name, input.rootPath, toJson(input.policy ?? {}), input.now, input.now);
-  return getWorkspace(db, id)!;
+  return mustExist(getWorkspace(db, id), "row");
 }
 
 export function getWorkspace(db: Database, id: string): WorkspaceRow | null {
@@ -54,7 +54,7 @@ export function recordClassification(
     input.now,
     sessionId,
   );
-  return (db.query("SELECT * FROM sessions WHERE id = ?").get(sessionId) as SessionRow | null)!;
+  return mustExist(db.query("SELECT * FROM sessions WHERE id = ?").get(sessionId) as SessionRow | null, "session");
 }
 
 export function recordContinuation(db: Database, sessionId: string, now: number): void {

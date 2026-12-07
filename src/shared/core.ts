@@ -1,6 +1,6 @@
 const ENCODING = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
-export function ulid(now: number = Date.now()): string {
+export function ulid(now: number = Date.now()): Ulid {
   let time = "";
   let t = Math.max(0, Math.floor(now));
   for (let i = 0; i < 10; i++) {
@@ -10,8 +10,13 @@ export function ulid(now: number = Date.now()): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   let rand = "";
   for (const b of bytes) rand += ENCODING[b % 32];
-  return time + rand;
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- ULID text is valid by construction.
+  return (time + rand) as Ulid;
 }
+
+export type { ApprovalId, PlanId, RunId, SessionId, StepId, Ulid, WorkspaceId } from "./ids";
+
+import type { Ulid } from "./ids";
 
 export interface Clock {
   now(): number;
@@ -131,4 +136,12 @@ export function sleep(ms: number): Promise<void> {
 
 export function assertNever(impossible: never): never {
   throw new ConductorError("internal", `unexpected value: ${String(impossible)}`);
+}
+
+/** A row just written must read back; if it did not, the write is broken. */
+export function mustExist<T>(value: T | null | undefined, what: string): T {
+  if (value === null || value === undefined) {
+    throw new ConductorError("internal", `${what} disappeared after write`);
+  }
+  return value;
 }

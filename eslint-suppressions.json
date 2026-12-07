@@ -166,20 +166,9 @@
       "count": 1
     }
   },
-  "src/agent/classifier.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 3
-    },
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    }
-  },
   "src/agent/planner.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 2
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
@@ -193,30 +182,14 @@
       "count": 1
     }
   },
-  "src/agent/skills.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
-    }
-  },
-  "src/agent/verify.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 3
-    }
-  },
   "src/app/cli/run.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 19
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
     }
   },
   "src/app/cli/setup.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 4
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 1
@@ -233,9 +206,6 @@
     },
     "@typescript-eslint/no-base-to-string": {
       "count": 4
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 12
     }
   },
   "src/app/mcp-http.ts": {
@@ -290,23 +260,10 @@
   "src/capabilities/approvals/application/approval-store.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 4
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
     }
   },
   "src/capabilities/approvals/application/auto-decide.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    }
-  },
-  "src/capabilities/approvals/application/create-approval.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    }
-  },
-  "src/capabilities/approvals/application/decide-approval.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
       "count": 1
     }
   },
@@ -318,9 +275,6 @@
   "src/capabilities/campaigns/adapters/campaign-repository.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 3
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
     }
   },
   "src/capabilities/campaigns/application/campaign-lifecycle.ts": {
@@ -336,9 +290,6 @@
   "src/capabilities/compaction/application/compaction.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 4
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 4
     }
   },
   "src/capabilities/compaction/application/maintenance.ts": {
@@ -349,22 +300,11 @@
   "src/capabilities/compaction/application/pressure.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 6
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 6
-    },
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
     }
   },
   "src/capabilities/events/application/event-store.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 3
-    }
-  },
-  "src/capabilities/events/application/ingest-event.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
     }
   },
   "src/capabilities/events/application/integration-poll.ts": {
@@ -448,17 +388,11 @@
   "src/capabilities/plans/application/plan-draft.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 2
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
     }
   },
   "src/capabilities/plans/application/plan-lifecycle.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 2
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 3
     }
   },
   "src/capabilities/plans/application/prompt-composition.ts": {
@@ -484,14 +418,6 @@
   "src/capabilities/runs/adapters/run-repository.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 8
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 6
-    }
-  },
-  "src/capabilities/runs/application/dispatch-delegation.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 3
     }
   },
   "src/capabilities/runs/application/dispatch-step.ts": {
@@ -527,9 +453,6 @@
   "src/capabilities/sessions/adapters/session-repository.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 4
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
     }
   },
   "src/capabilities/sessions/application/attachment.ts": {
@@ -547,21 +470,8 @@
       "count": 1
     }
   },
-  "src/capabilities/visual/application/assert.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 6
-    }
-  },
-  "src/capabilities/visual/application/video.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
-    }
-  },
   "src/engine/domain/attempts.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    },
-    "@typescript-eslint/no-non-null-assertion": {
       "count": 1
     }
   },
@@ -578,25 +488,16 @@
   "src/engine/domain/outbox.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 8
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
     }
   },
   "src/engine/domain/planning.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 3
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
     }
   },
   "src/engine/domain/plans.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 1
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 11
     }
   },
   "src/engine/domain/search.ts": {
@@ -607,17 +508,11 @@
   "src/engine/domain/tasks.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 4
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
     }
   },
   "src/engine/domain/workspace.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 4
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
     }
   },
   "src/engine/handlers.ts": {
@@ -678,9 +573,6 @@
     }
   },
   "src/runtime/runtime/fake.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
     "@typescript-eslint/require-await": {
       "count": 12
     }
@@ -798,9 +690,6 @@
   "src/telemetry/replay.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 1
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
     },
     "@typescript-eslint/require-await": {
       "count": 4

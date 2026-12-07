@@ -94,12 +94,12 @@ export function pressureSignals(
     .all(session.id) as RunSample[];
   const durations = runs
     .filter((run) => run.started_at !== null && run.ended_at !== null)
-    .map((run) => run.ended_at! - run.started_at!);
+    .map((run) => (run.ended_at ?? 0) - (run.started_at ?? 0));
   const median = (numbers: number[]): number => {
     if (numbers.length === 0) return 0;
     const sorted = [...numbers].sort((a, b) => a - b);
     const middle = Math.floor(sorted.length / 2);
-    return sorted.length % 2 === 1 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
+    return sorted.length % 2 === 1 ? (sorted[middle] ?? 0) : ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
   };
   const recent = median(durations.slice(0, 5));
   const baseline = median(durations.slice(5, 10));
@@ -111,7 +111,7 @@ export function pressureSignals(
     .filter((run) => run.token_usage_json)
     .slice(0, 5)
     .map((run) => {
-      const tokens = readUsage(parseJson<Record<string, unknown>>(run.token_usage_json!, {}));
+      const tokens = readUsage(parseJson<Record<string, unknown>>(run.token_usage_json ?? undefined, {}));
       return tokens.input + tokens.output;
     });
   const averageGrowth = growth.length > 0 ? growth.reduce((sum, value) => sum + value, 0) / growth.length : 0;

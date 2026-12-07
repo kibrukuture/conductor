@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { ulid } from "../../../shared/core";
+import { mustExist, ulid } from "../../../shared/core";
 import { tx } from "../../../shared/db";
 import type { SessionMode, SessionRow } from "../domain/session";
 
@@ -23,7 +23,7 @@ export function upsertSession(
       `INSERT INTO sessions (id, workspace_id, runtime, runtime_session_id, mode, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
     ).run(id, input.workspaceId, input.runtime, input.runtimeSessionId, input.mode ?? "auto", input.now, input.now);
-    return getSession(db, id)!;
+    return mustExist(getSession(db, id), "row");
   });
 }
 
@@ -42,7 +42,7 @@ export function listSessions(db: Database, workspaceId?: string): SessionRow[] {
 
 export function setSessionMode(db: Database, sessionId: string, mode: SessionMode, now: number): SessionRow {
   db.query("UPDATE sessions SET mode = ?, updated_at = ? WHERE id = ?").run(mode, now, sessionId);
-  return getSession(db, sessionId)!;
+  return mustExist(getSession(db, sessionId), "row");
 }
 
 export function markSessionAttached(db: Database, sessionId: string, now: number): void {

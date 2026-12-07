@@ -135,7 +135,8 @@ export function projectTape(entries: TapeEntry[], policy: CompactionPolicy, prev
   // The anchor is the task itself (the first user entry), not merely entry zero:
   // an early tool dump must still be clearable.
   const anchorIndex = safe.findIndex((entry) => entry.kind === "user");
-  const anchor = anchorIndex >= 0 ? [safe[anchorIndex]!] : [];
+  const anchorEntry = anchorIndex >= 0 ? safe[anchorIndex] : undefined;
+  const anchor = anchorEntry ? [anchorEntry] : [];
   const prefix = anchorIndex >= 0 ? safe.slice(0, anchorIndex) : [];
   const rest = anchorIndex >= 0 ? safe.slice(anchorIndex + 1) : safe;
   const recent = rest.slice(Math.max(0, rest.length - keepRecent));
@@ -154,7 +155,8 @@ export function projectTape(entries: TapeEntry[], policy: CompactionPolicy, prev
   // Prose budget, newest first: recent context matters more than old prose.
   let budget = policy.proseTokens * 4;
   for (let i = projected.length - 1; i >= 0; i--) {
-    const entry = projected[i]!;
+    const entry = projected[i];
+    if (!entry) continue;
     if (entry.kind === "tool_call") continue; // structural: never cleared or cut
     if (entry.kind === "tool_result" && entry.text.startsWith("[")) continue;
     if (budget <= 0) {
@@ -280,7 +282,7 @@ export function checkCanary(reply: string, expected: CanaryExpected): { ok: bool
   const wrong: string[] = [];
   for (const key of Object.keys(LABELS) as (keyof CanaryExpected)[]) {
     const match = LABELS[key].exec(reply ?? "");
-    const got = match ? normalizeText(match[1]!) : "";
+    const got = match ? normalizeText(match[1] ?? "") : "";
     if (!got || got !== normalizeText(expected[key])) wrong.push(key);
   }
   return { ok: wrong.length === 0, wrong };
@@ -358,7 +360,8 @@ export function decideCompaction(signals: PressureSignals, policy: CompactionPol
   if (tooSmall) reasons.push(`below the minimum fill ${(policy.minFillRatio * 100).toFixed(0)}%`);
   const cooling =
     signals.minutesSinceLastCompaction !== null && signals.minutesSinceLastCompaction * 60_000 < policy.cooldownMs;
-  if (cooling) reasons.push(`compacted ${signals.minutesSinceLastCompaction!.toFixed(0)} minutes ago`);
+  const minutesSince = signals.minutesSinceLastCompaction;
+  if (cooling && minutesSince !== null) reasons.push(`compacted ${minutesSince.toFixed(0)} minutes ago`);
 
   const compact = !tooSmall && !cooling && score >= policy.scoreThreshold;
   return { compact, score, reasons };

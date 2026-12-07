@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { getPlan, getPlanSteps, getStep } from "../../capabilities/plans/adapters/plan-repository";
 import { validatePlanSteps } from "../../capabilities/plans/application/validate-plan";
 import type { PlanRow, PlanStatus, StepInput, StepRow } from "../../capabilities/plans/domain/plan";
-import { ConductorError, parseJson, toJson, ulid } from "../../shared/core";
+import { ConductorError, mustExist, parseJson, toJson, ulid } from "../../shared/core";
 import { tx } from "../../shared/db";
 import { audit, transition } from "./audit";
 import { indexFor } from "./search";
@@ -83,7 +83,7 @@ export function createPlan(
     indexFor(db, "plan", id, `${input.title} ${input.goal}`, input.now);
     refreshReadySteps(db, id, input.now);
     audit(db, input.now, input.author ?? "system", "plan.created", "plan", id, undefined, { title: input.title });
-    return getPlan(db, id)!;
+    return mustExist(getPlan(db, id), "row");
   });
 }
 
@@ -91,7 +91,7 @@ export function submitPlan(db: Database, planId: string, now: number): PlanRow {
   const ok = transition(db, "plans", planId, ["draft"], "awaiting_approval", {}, now);
   if (!ok) throw new ConductorError("conflict", "plan is not a draft");
   audit(db, now, "system", "plan.submitted", "plan", planId);
-  return getPlan(db, planId)!;
+  return mustExist(getPlan(db, planId), "row");
 }
 
 export function activatePlan(db: Database, planId: string, now: number): PlanRow {
@@ -99,13 +99,13 @@ export function activatePlan(db: Database, planId: string, now: number): PlanRow
   if (!ok) throw new ConductorError("conflict", "plan cannot be activated from its current state");
   refreshReadySteps(db, planId, now);
   audit(db, now, "system", "plan.activated", "plan", planId);
-  return getPlan(db, planId)!;
+  return mustExist(getPlan(db, planId), "row");
 }
 
 export function pausePlan(db: Database, planId: string, now: number, reason?: string): PlanRow {
   transition(db, "plans", planId, ["active"], "paused", {}, now);
   audit(db, now, "system", "plan.paused", "plan", planId, undefined, { reason });
-  return getPlan(db, planId)!;
+  return mustExist(getPlan(db, planId), "row");
 }
 
 export function resumePlan(db: Database, planId: string, now: number): PlanRow {
@@ -113,7 +113,7 @@ export function resumePlan(db: Database, planId: string, now: number): PlanRow {
   if (!ok) throw new ConductorError("conflict", "plan is not paused");
   refreshReadySteps(db, planId, now);
   audit(db, now, "system", "plan.resumed", "plan", planId);
-  return getPlan(db, planId)!;
+  return mustExist(getPlan(db, planId), "row");
 }
 
 export function cancelPlan(db: Database, planId: string, now: number, reason?: string): PlanRow {
@@ -141,7 +141,7 @@ export function cancelPlan(db: Database, planId: string, now: number, reason?: s
       planId,
     );
     audit(db, now, "system", "plan.cancelled", "plan", planId, undefined, { reason });
-    return getPlan(db, planId)!;
+    return mustExist(getPlan(db, planId), "row");
   });
 }
 
@@ -176,7 +176,7 @@ export function evaluatePlan(
     );
     if (blocked.length > 0 && options.blockOnBlocked !== false) {
       transition(db, "plans", planId, ["active"], "blocked", {}, now);
-      return getPlan(db, planId)!.status;
+      return mustExist(getPlan(db, planId), "row").status;
     }
     // A plan with an unrun final gate is not done, even when every step is.
     const gatePending = plan.final_check_status === "pending";
@@ -187,7 +187,7 @@ export function evaluatePlan(
       steps.every((s) => s.status === "done" || s.status === "cancelled")
     ) {
       transition(db, "plans", planId, ["active", "blocked", "paused"], "done", { completed_at: now }, now);
-      return getPlan(db, planId)!.status;
+      return mustExist(getPlan(db, planId), "row").status;
     }
     return plan.status;
   });
@@ -218,13 +218,13 @@ export function blockStep(db: Database, stepId: string, now: number, reason?: st
   );
   if (!ok) throw new ConductorError("conflict", `step is ${step.status}`);
   audit(db, now, "system", "step.blocked", "step", stepId, undefined, { reason });
-  return getStep(db, stepId)!;
+  return mustExist(getStep(db, stepId), "row");
 }
 
 export function unblockStep(db: Database, stepId: string, now: number): StepRow {
   const ok = transition(db, "steps", stepId, ["blocked"], "ready", {}, now);
   if (!ok) throw new ConductorError("conflict", "step is not blocked");
-  const step = getStep(db, stepId)!;
+  const step = mustExist(getStep(db, stepId), "row");
   // Unblocking after an external outage must give the step a chance to run:
   // without one more attempt, "ready" would still be undispatchable.
   db.query(
@@ -261,7 +261,7 @@ export function completeStepManually(db: Database, stepId: string, now: number):
   refreshReadySteps(db, step.plan_id, now);
   evaluatePlan(db, step.plan_id, now);
   audit(db, now, "system", "step.done_manually", "step", stepId);
-  return getStep(db, stepId)!;
+  return mustExist(getStep(db, stepId), "row");
 }
 
 // ---------------------------------------------------------------------- runs

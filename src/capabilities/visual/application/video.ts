@@ -100,8 +100,10 @@ export async function recordCompletionVideo(options: VideoOptions): Promise<Vide
       return { width: metadata.width, height: metadata.height };
     }),
   );
-  const width = sizes[0]!.width;
-  const height = sizes[0]!.height;
+  const firstSize = sizes[0];
+  if (!firstSize) throw new ConductorError("invalid_input", "no frames to encode");
+  const width = firstSize.width;
+  const height = firstSize.height;
   if (width % 2 !== 0 || height % 2 !== 0) {
     throw new ConductorError("invalid_input", `frames must have even dimensions, got ${width}x${height}`);
   }

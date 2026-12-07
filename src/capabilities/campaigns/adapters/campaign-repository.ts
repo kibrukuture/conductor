@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { ulid } from "../../../shared/core";
+import { mustExist, ulid } from "../../../shared/core";
 import type { CampaignRow, CampaignStatus } from "../domain/campaign";
 
 export function createCampaign(
@@ -28,7 +28,7 @@ export function createCampaign(
     input.now,
     input.now,
   );
-  return getCampaign(db, id)!;
+  return mustExist(getCampaign(db, id), "row");
 }
 
 export function getCampaign(db: Database, id: string): CampaignRow | null {
@@ -66,5 +66,5 @@ export function updateCampaign(
     bindings.push(fields.stopReason);
   }
   db.query(`UPDATE campaigns SET ${sets.join(", ")} WHERE id = ?`).run(...bindings, id);
-  return getCampaign(db, id)!;
+  return mustExist(getCampaign(db, id), "row");
 }

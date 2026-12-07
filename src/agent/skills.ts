@@ -16,12 +16,13 @@ export function parseSkill(text: string, path = ""): Skill | null {
   const match = FRONTMATTER.exec(text);
   if (!match) return null;
   const meta: Record<string, string> = {};
-  for (const line of match[1]!.split(/\r?\n/)) {
+  const frontmatter = match[1] ?? "";
+  for (const line of frontmatter.split(/\r?\n/)) {
     const index = line.indexOf(":");
     if (index > 0) meta[line.slice(0, index).trim()] = line.slice(index + 1).trim();
   }
   if (!meta.name || !meta.description) return null;
-  return { name: meta.name, description: meta.description, body: match[2]!.trim(), path };
+  return { name: meta.name, description: meta.description, body: (match[2] ?? "").trim(), path };
 }
 
 /** Loads every skills/<name>/SKILL.md under a directory, sorted by name. */

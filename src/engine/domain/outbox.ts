@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { toJson, ulid } from "../../shared/core";
+import { mustExist, toJson, ulid } from "../../shared/core";
 import { tx } from "../../shared/db";
 import type { OutboxRow } from "./types";
 
@@ -40,7 +40,7 @@ export function claimOutbox(db: Database, input: { now: number; lockMs: number }
       )
       .run(input.now + input.lockMs, input.now, row.id);
     if (change.changes !== 1) return null;
-    return getOutbox(db, row.id)!;
+    return mustExist(getOutbox(db, row.id), "row");
   });
 }
 

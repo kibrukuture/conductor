@@ -2,7 +2,7 @@
   "files": {
     "src/app/http.ts": {
       "lines": 349,
-      "sha256": "0e3db52bde57ae247718db510e8a3cbca1694aa300f8d40f4a73b8d955df4168",
+      "sha256": "2aa5fd49b76dac030b92adc1e6f8e783f55a27e9fbf3ea6ea6009eb831f4271a",
       "proof": "The HTTP route table. Routes share the auth check and JSON helpers, and change when the API changes."
     },
     "src/runtime/oauth.ts": {
@@ -22,7 +22,7 @@
     },
     "src/agent/classifier.ts": {
       "lines": 310,
-      "sha256": "2718ee4d1a4829f0398e03395722f186d5a92aaba140a885d112ae369f6e559b",
+      "sha256": "88cb818a089422b2768bcf759148bb89fd7bdceec9285f9108a8569901221fdb",
       "proof": "The request classifier: thresholds, feature extraction and mode policy make one decision."
     },
     "src/shared/db.ts": {
@@ -47,12 +47,12 @@
     },
     "src/app/cli/run.ts": {
       "lines": 439,
-      "sha256": "d4a5f2c01c63a6ca88f052b1cec2d4b3f1bb793437fd6907a776defbf006ccfd",
+      "sha256": "ba79fe5ee3728becd8d5c43b966710f8e20e249913484b9c89b8975a985e7992",
       "proof": "The CLI command dispatcher: one switch over the command tree, with each branch delegating immediately."
     },
     "src/capabilities/compaction/application/compaction.ts": {
-      "lines": 459,
-      "sha256": "0fa728f4c53d9a1b815d807a37578e425d6026841ad6c709b82e805e020c461c",
+      "lines": 462,
+      "sha256": "c0e7326289c2bafc71816ede652c432d4845a17131ac441ef520329d16f84beb",
       "proof": "Projection and checkpoint policy for one tape. The pieces share the same token accounting and canary contract."
     }
   }
