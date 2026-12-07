@@ -80,9 +80,25 @@ function record(value: unknown): Record<string, unknown> | null {
 
 const IMPORT_RE = /(?:from\s+"([^"]+)"|import\s+"([^"]+)"|import\("([^"]+)"\))/g;
 
-function resolveImport(from: string, spec: string): string | null {
-  if (!spec.startsWith(".")) return null;
-  const base = resolve(join(ROOT, from), "..", spec);
+/** Package subpath roots. The import gate keeps specifiers inside these. */
+const ALIAS_ROOTS: Record<string, string> = {
+  "#src": "src",
+  "#test": "test",
+  "#bench": "bench",
+  "#scripts": "scripts",
+};
+
+export function resolveImport(from: string, spec: string): string | null {
+  let base: string | null = null;
+  if (spec.startsWith("#")) {
+    const slash = spec.indexOf("/");
+    const dir = slash === -1 ? null : ALIAS_ROOTS[spec.slice(0, slash)];
+    if (!dir) return null;
+    base = resolve(ROOT, dir, spec.slice(slash + 1));
+  } else if (spec.startsWith(".")) {
+    base = resolve(join(ROOT, from), "..", spec);
+  }
+  if (!base) return null;
   const candidates = [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts"), join(base, "index.tsx")];
   for (const candidate of candidates) {
     try {
@@ -99,7 +115,13 @@ function resolveImport(from: string, spec: string): string | null {
  * refuses to transpile TypeScript 7.0.x, cruised zero modules and reported no
  * violations, so the old check was vacuous.
  */
-function scanDependencies(files: { path: string }[]): { violations: DependencyViolation[]; error: string | null } {
+export interface DependencyReport {
+  readonly violations: DependencyViolation[];
+  readonly error: string | null;
+  readonly edgeCount: number;
+}
+
+export function scanDependencies(files: { path: string }[]): DependencyReport {
   const edges: { from: string; to: string }[] = [];
   for (const file of files) {
     const text = readFileSync(join(ROOT, file.path), "utf8");
@@ -110,7 +132,7 @@ function scanDependencies(files: { path: string }[]): { violations: DependencyVi
       if (to) edges.push({ from: file.path, to });
     }
   }
-  if (files.length === 0) return { violations: [], error: "dependency scan found no modules" };
+  if (files.length === 0) return { violations: [], error: "dependency scan found no modules", edgeCount: 0 };
 
   const violations: DependencyViolation[] = [];
   for (const { from, to } of edges) {
@@ -162,7 +184,7 @@ function scanDependencies(files: { path: string }[]): { violations: DependencyVi
   for (const node of adjacency.keys()) if ((state.get(node) ?? 0) === 0) dfs(node);
 
   violations.sort((a, b) => `${a.rule}:${a.from}->${a.to}`.localeCompare(`${b.rule}:${b.from}->${b.to}`));
-  return { violations, error: null };
+  return { violations, error: null, edgeCount: edges.length };
 }
 
 function buildReport(mode: Mode): StructureReport {
@@ -301,4 +323,4 @@ function main(): number {
   return 0;
 }
 
-process.exit(main());
+if (import.meta.main) process.exit(main());

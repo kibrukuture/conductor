@@ -275,6 +275,12 @@ Depends: B2.
 Rewrite `test`, `bench`, `scripts`, `bin`, `demo`; update any resolver in the structure
 and naming gates. Explicit `.ts` extensions everywhere.
 
+The rewrite ran with B2. B4's remaining defect was the structure gate: `resolveImport`
+only understood `.`-relative specifiers, so after the migration the dependency graph
+silently had zero edges and "0 violations" proved nothing. It now resolves `#src`,
+`#test`, `#bench` and `#scripts`, and `scanDependencies` returns `edgeCount` so a test can
+prove the graph is non-empty. The naming gate never resolved imports and needed no change.
+
 Acceptance: `bun run lint:imports && bun test`.
 
 Depends: B3.
