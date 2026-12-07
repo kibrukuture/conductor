@@ -14,6 +14,10 @@ interface MockState {
   toolCalls: { name: string; args: Record<string, unknown> }[];
   sessionId: string;
   tokenRequests: URLSearchParams[];
+  /** Rejects the next MCP request with a 401, once. */
+  rejectOnce: boolean;
+  /** Makes the token endpoint refuse refresh grants. */
+  revokeRefresh: boolean;
 }
 
 let server: ReturnType<typeof Bun.serve>;
@@ -26,6 +30,8 @@ const state: MockState = {
   toolCalls: [],
   sessionId: "session-123",
   tokenRequests: [],
+  rejectOnce: false,
+  revokeRefresh: false,
 };
 
 function json(value: unknown, status = 200, headers: Record<string, string> = {}): Response {
@@ -87,6 +93,7 @@ beforeAll(() => {
           return json({ access_token: token, token_type: "Bearer", refresh_token: refresh, expires_in: 3600 });
         }
         if (grant === "refresh_token") {
+          if (state.revokeRefresh) return json({ error: "invalid_grant" }, 400);
           if (!state.refreshTokens.has(params.get("refresh_token") ?? "")) return json({ error: "invalid_grant" }, 400);
           const token = `access-${state.tokens.size + 1}`;
           state.tokens.add(token);
@@ -96,6 +103,12 @@ beforeAll(() => {
       }
       if (url.pathname === "/mcp" && req.method === "POST") {
         const auth = req.headers.get("authorization");
+        if (state.rejectOnce) {
+          state.rejectOnce = false;
+          return json({ error: "invalid_token" }, 401, {
+            "www-authenticate": `Bearer error="invalid_token", resource_metadata="${origin}/.well-known/oauth-protected-resource"`,
+          });
+        }
         if (!auth || !state.tokens.has(auth.replace(/^Bearer /, ""))) {
           return json({ error: "invalid_mcp_credential" }, 401, {
             "www-authenticate": `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource"`,
@@ -222,6 +235,44 @@ describe("oauth mcp client", () => {
     oauth.save({ ...stored, token: { accessToken: "newer-token", tokenType: "Bearer" } });
     expect(await oauth.accessToken()).toBe("newer-token");
     expect(await oauth.accessToken()).not.toBe(first);
+  });
+
+  test("a 401 triggers one forced refresh and the call succeeds", async () => {
+    const storageDir = freshStorage();
+    const oauth = new OAuthClient(`${origin}/mcp`, {
+      storageDir,
+      openUrl: async (url) => {
+        await fetch(url);
+      },
+    });
+    await oauth.login();
+    const client = new McpHttpClient({ url: `${origin}/mcp`, oauth });
+    state.rejectOnce = true;
+    const tools = await client.listTools();
+    expect(tools[0]!.name).toBe("t3_thread_list");
+    expect(state.tokenRequests.some((p) => p.get("grant_type") === "refresh_token")).toBe(true);
+  });
+
+  test("a rejected refresh token surfaces reauth instead of looping", async () => {
+    const storageDir = freshStorage();
+    const oauth = new OAuthClient(`${origin}/mcp`, {
+      storageDir,
+      openUrl: async (url) => {
+        await fetch(url);
+      },
+    });
+    await oauth.login();
+    const client = new McpHttpClient({ url: `${origin}/mcp`, oauth });
+    state.rejectOnce = true;
+    state.revokeRefresh = true;
+    try {
+      await client.listTools();
+      throw new Error("should have thrown");
+    } catch (error) {
+      expect((error as { details?: { reauth?: boolean } }).details?.reauth).toBe(true);
+    } finally {
+      state.revokeRefresh = false;
+    }
   });
 
   test("a static bearer token works without oauth", async () => {

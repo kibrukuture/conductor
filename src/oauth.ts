@@ -300,4 +300,22 @@ export class OAuthClient {
     this.save({ ...stored, token: { ...refreshed, refreshToken: refreshed.refreshToken ?? token.refreshToken } });
     return refreshed.accessToken;
   }
+
+  /**
+   * Refreshes regardless of the expiry window, for the case where the server
+   * rejects a token it still considers unexpired. Returns null when there is
+   * nothing to refresh with; a rejected refresh token throws.
+   */
+  async forceRefresh(): Promise<string | null> {
+    const stored = this.load();
+    const refreshToken = stored?.token?.refreshToken;
+    if (!stored?.registration || !refreshToken) return null;
+    const { server } = await this.discover();
+    const refreshed = await this.exchange(server, stored.registration, {
+      grant_type: "refresh_token",
+      refresh_token: refreshToken,
+    });
+    this.save({ ...stored, token: { ...refreshed, refreshToken: refreshed.refreshToken ?? refreshToken } });
+    return refreshed.accessToken;
+  }
 }

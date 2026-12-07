@@ -127,14 +127,31 @@ export class McpHttpClient implements McpToolClient {
     );
     const session = response.headers.get("mcp-session-id");
     if (session) this.sessionId = session;
-    // A 401 on a request that carried a session id means that session is no
-    // longer valid: clear it, initialize again and retry once.
-    if (response.status === 401 && !retried && this.sessionId && method !== "initialize") {
-      await response.text().catch(() => "");
-      this.sessionId = null;
-      this.initialized = null;
-      await this.initialize();
-      return this.request(method, params, true);
+    // On a 401, first assume the token was rejected early: force one refresh
+    // and retry. Only when that fails do we call it a reauthorization problem.
+    if (response.status === 401 && !retried) {
+      const body = await response.text().catch(() => "");
+      if (this.oauth) {
+        try {
+          await this.oauth.forceRefresh();
+          return this.request(method, params, true);
+        } catch {
+          // The refresh token was rejected: a human has to sign in.
+        }
+      }
+      // A stale session is the other cause: start a new one and retry once.
+      if (this.sessionId && method !== "initialize") {
+        this.sessionId = null;
+        this.initialized = null;
+        await this.initialize();
+        return this.request(method, params, true);
+      }
+      throw new ConductorError(
+        "approval_required",
+        `MCP ${this.url} needs re-authorization`,
+        { status: 401, reauth: true, body: body.slice(0, 500) },
+        false,
+      );
     }
     const result = await this.readResult(response, id);
     if (result.error) {
