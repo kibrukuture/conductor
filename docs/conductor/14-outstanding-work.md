@@ -191,8 +191,17 @@ co-change. A blind tree reader answers "what does this system do and where would
 step type" from the tree alone. The doc also contains a full worked tree for sixteen capabilities, a
 request trace through six modules, and the repository-root layout.
 
-Not built: no structure gate, no dependency-cruiser config, no boundary rules, no baseline,
-no blind tree reader.
+Built 2026-12-07: `src/shared`; capabilities `artifacts`, `leases`, `approvals`, `events`,
+`plans`, `runs`, `sessions`, `compaction`, `models` and `campaigns`; delivery in
+`src/app`; dependency-cruiser and eslint-plugin-boundaries installed; `scripts/structure.ts`
+with report and error modes plus a public-entry check. The gate runs in error mode against
+`.conductor/structure-baseline.json`.
+
+Outstanding: the baseline is not empty. 12 files are over 300 lines, led by `service.ts`
+3,782, `domain.ts` 1,132, `runtime.ts` 1,016, `app/mcp.ts` 868 and `app/cli.ts` 650. One
+folder is over 15 files. `domain.ts` still re-exports plan, run, session and campaign
+types. Zero mode needs a dedicated service split and the removal of those re-exports. No
+blind tree reader yet.
 
 ## 6d. Truth sync
 
