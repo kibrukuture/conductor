@@ -48,6 +48,23 @@ Plan 1 must land before Plan 2 starts. Plan 2 and 3 can overlap only if they tou
 different capabilities; the merge queue decides the landing. Plan 4 starts only after
 Plans 2 and 3 have removed the debt it is meant to delete.
 
+## Dispatched plans (2026-12-07)
+
+All four plans exist in Conductor on session `01M96KQH04Q2GJVD2ZK2B4TBV3`.
+Plan 1 is active; Plans 2 to 4 are drafts and are not allowed to dispatch until their
+predecessor lands.
+
+| Plan | Conductor id | Status | Steps |
+|---|---|---|---|
+| 1. AI landing and #src imports | `01M994RWTC1BHP5GVGC8V1Q8PS` | active, `land-policy` ready | 14 |
+| 2. No `as`, boundaries and truth binding | `01M994TGC179H8ZP8YFS44H83V` | draft | 11 |
+| 3. Visual, terminal, computer use, remaining | `01M994TWGJNFX89RF2ZNMCPK2G` | draft | 17 |
+| 4. Zero exceptions and final proof | `01M994V56W86ATZG3FY7GRVB51` | draft | 10 |
+
+Creating all four as drafts is intentional: nothing is dropped, but they do not run in
+parallel on one branch. After Plan 1 lands, Plan 2 is submitted and activated with the
+same `submitPlan` path. Plans 3 and 4 follow the same rule.
+
 ## Phase A: landing (must be first)
 
 ### A1 `land-policy`
@@ -169,17 +186,6 @@ review does not merge, admin bypass is off, squash is refused).
 
 Depends: A3, A5, A6, A7.
 
-### A9 `land-current`
-
-Land `conductor/bootstrap-structure` through the AI merge gate (fast-forward today, no
-conflicts), push `master`, keep the plan branch until `plan.landed` exists.
-
-Acceptance: `bun run scripts/land-verify.ts` (full gate passed on the merge group; plan
-commits are ancestors of `origin/master`; local and remote `master` are equal;
-`plan.landed` and `merge.reviewed` exist).
-
-Depends: A1, A2, A3, A4, A5, A6, A7, A8.
-
 ### A10 `plan-branch-lifecycle`
 
 A plan creates `conductor/<plan-id>` from the current `master` at activation, records
@@ -208,7 +214,7 @@ through `#src`.
 Acceptance: `bun test test/import-alias.test.ts` (Bun resolves `#src`, `tsc` resolves it,
 the module executes, a bare `#src/foo` without extension fails by design).
 
-Depends: A9.
+Depends: A8.
 
 ### B2 `import-gate`
 
@@ -238,6 +244,17 @@ and naming gates. Explicit `.ts` extensions everywhere.
 Acceptance: `bun run lint:imports && bun test`.
 
 Depends: B3.
+
+### A9 `land-current`
+
+Land `conductor/bootstrap-structure` through the AI merge gate (fast-forward today, no
+conflicts), push `master`, keep the plan branch until `plan.landed` exists.
+
+Acceptance: `bun run scripts/land-verify.ts` (full gate passed on the merge group; plan
+commits are ancestors of `origin/master`; local and remote `master` are equal;
+`plan.landed` and `merge.reviewed` exist).
+
+Depends: A1, A2, A3, A4, A5, A6, A7, A8, B4.
 
 ## Phase C: no `as`, real boundaries
 
