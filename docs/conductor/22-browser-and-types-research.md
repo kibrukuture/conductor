@@ -331,6 +331,10 @@ must be a **required status check**, not a review approval.
 - A bot can enqueue or merge through the API/GraphQL once every required check is green.
   It cannot bypass a red check unless the repository grants it a bypass, which the policy
   must not do.
+- The merge queue rule is not available on every repository. This personal public repo
+  rejects it with HTTP 422 `Invalid rule 'merge_queue'`. The fallback is the serialized
+  compare-and-swap landing in `landPlan`, recorded in `.github/protection.json`; the check
+  fails if neither exists.
 
 Sources:
 

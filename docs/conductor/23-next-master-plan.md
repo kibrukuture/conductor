@@ -94,8 +94,15 @@ Depends: A1.
 ### A3 `land-protection`
 
 Configure and verify `master`: required status checks, up-to-date branches, merge queue,
-no force, no delete, administrators included. The script uses `gh api` and is idempotent;
-a token without admin fails with the exact missing permission, not a generic error.
+no force, no delete, administrators included, squash disabled. The script uses `gh api`
+and is idempotent; a token without admin fails with the exact missing permission.
+
+GitHub rejects the `merge_queue` ruleset rule for this personal public repository (HTTP
+422, `Invalid rule 'merge_queue'`). The step records the fallback in
+`.github/protection.json`: `mergeQueue: serialized-cas`. `landPlan` already serializes
+landings with a compare-and-swap ref update and a non-force push. The check fails if
+neither the GitHub rule nor the recorded fallback exists. A repository owned by an
+organization can remove the marker and apply the real queue.
 
 Acceptance: `bun run scripts/protect-master.ts --check`.
 
@@ -175,8 +182,11 @@ Depends: A4, A5.
 
 ### A8 `auto-merge`
 
-Open a PR from the plan branch to `master`, let the merge queue validate the combined
-tree, and let the bot enqueue or merge only when `gate` and `ai-merge-review` are green.
+Open a PR from the plan branch to `master`. If the GitHub merge queue is available, let it
+validate the combined tree and enqueue only when `gate` and `ai-merge-review` are green.
+If `.github/protection.json` records `mergeQueue: serialized-cas`, do not call a GitHub
+queue: call `landPlan` after both checks pass on the PR head, which serializes landings
+with the compare-and-swap ref update and non-force push.
 No human approval is required. A red check leaves the PR open and blocks the plan. The
 queue id, merge commit, review verdict and check hashes are written to `truth_events`.
 Force, delete, admin bypass and squash are disabled.
