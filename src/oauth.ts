@@ -111,9 +111,13 @@ export class OAuthClient {
   }
 
   load(): StoredOAuth | null {
-    if (this.stored) return this.stored;
+    // No in-memory cache: another process (a login) may rewrite the token while
+    // this one runs, and a long-lived daemon must see the new credential.
     const path = this.storagePath();
-    if (!existsSync(path)) return null;
+    if (!existsSync(path)) {
+      this.stored = null;
+      return null;
+    }
     this.stored = parseJson<StoredOAuth | null>(readFileSync(path, "utf8"), null);
     return this.stored;
   }

@@ -207,6 +207,23 @@ describe("oauth mcp client", () => {
     expect(state.tokenRequests.at(-1)!.get("grant_type")).toBe("refresh_token");
   });
 
+  test("a token rewritten on disk is seen without a restart", async () => {
+    const storageDir = freshStorage();
+    const oauth = new OAuthClient(`${origin}/mcp`, {
+      storageDir,
+      openUrl: async (url) => {
+        await fetch(url);
+      },
+    });
+    await oauth.login();
+    const first = await oauth.accessToken();
+    // Another process logs in again and overwrites the stored token.
+    const stored = oauth.load()!;
+    oauth.save({ ...stored, token: { accessToken: "newer-token", tokenType: "Bearer" } });
+    expect(await oauth.accessToken()).toBe("newer-token");
+    expect(await oauth.accessToken()).not.toBe(first);
+  });
+
   test("a static bearer token works without oauth", async () => {
     const client = new McpHttpClient({ url: `${origin}/mcp`, bearerToken: [...state.tokens][0]! });
     expect((await client.listTools())[0]!.name).toBe("t3_thread_list");
