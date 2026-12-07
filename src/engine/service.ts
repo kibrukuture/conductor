@@ -129,7 +129,9 @@ export class Conductor {
   constructor(options: ConductorOptions) {
     this.db = options.db;
     this.clock = options.clock ?? systemClock;
-    this.config = options.config ?? DEFAULT_CONFIG;
+    // Each instance owns its config: a model switch or an MCP update in one
+    // Conductor must not leak into another instance or the exported default.
+    this.config = structuredClone(options.config ?? DEFAULT_CONFIG);
     this.runtime = options.runtime ?? (missingRuntime() as RuntimeAdapter);
     this.runtimes = { [this.runtime.id]: this.runtime, ...(options.runtimes ?? {}) };
     this.integrations = options.integrations ?? [];

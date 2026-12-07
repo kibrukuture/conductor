@@ -89,6 +89,9 @@ function launchArgs(input: {
     "--no-default-browser-check",
     "--disable-extensions",
     "--disable-background-networking",
+    // GitHub's Ubuntu runners block the user namespace Chromium's sandbox
+    // needs, so CI runs without it. Local runs keep the sandbox.
+    ...(process.env["CI"] ? ["--no-sandbox"] : []),
     `--user-data-dir=${input.profile}`,
     ...(input.screenshot ? [`--screenshot=${input.screenshot}`] : []),
     ...(input.dumpDom ? ["--dump-dom"] : []),

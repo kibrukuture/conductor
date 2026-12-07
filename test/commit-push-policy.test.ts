@@ -265,6 +265,8 @@ describe("push policy", () => {
     // A divergent commit lands on the remote branch from another clone.
     const other = mkdtempSync(join(tmpdir(), "conductor-other-"));
     git(other, ["clone", "-q", remote.bare, "."]);
+    git(other, ["config", "user.email", "tester@local"]);
+    git(other, ["config", "user.name", "Tester"]);
     git(other, ["checkout", "-q", "conductor/pl1"]);
     write(other, "src/b.ts", "b");
     git(other, ["add", "."]);

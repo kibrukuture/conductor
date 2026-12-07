@@ -31,8 +31,8 @@
       "proof": "The database seam: connection pragmas, the ordered migration registry and the transactional migrate runner must stay in one file."
     },
     "src/engine/service.ts": {
-      "lines": 581,
-      "sha256": "4a50b6ee68d99ec9e896a4158eb6cae15b3a14c1f9b80fdeeb8d40feb9aa886c",
+      "lines": 583,
+      "sha256": "a8bea034313010e3d5de48087c8f68bd3014994b4dacb7c71f9b7e230e3aad7d",
       "proof": "The composition root: fields, constructor wiring, daemon control and the ports the extracted capabilities call back through. Every earlier service split moved responsibility out; what remains is the object those collaborators are built from."
     },
     "src/runtime/runtime/t3.ts": {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ConductorError, hashString } from "#src/shared/core.ts";
 
@@ -38,7 +38,9 @@ function compileProbe(path: string): CompileRun {
 }
 
 function probe(body: string): { readonly dir: string; readonly path: string } {
-  const dir = mkdtempSync(join(ROOT, ".conductor", "import-alias-"));
+  const parent = join(ROOT, ".conductor");
+  mkdirSync(parent, { recursive: true });
+  const dir = mkdtempSync(join(parent, "import-alias-"));
   const path = join(dir, "probe.ts");
   writeFileSync(path, body);
   return { dir, path };

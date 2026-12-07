@@ -6,7 +6,9 @@ import { checkImports } from "#scripts/imports.ts";
 const ROOT = join(import.meta.dir, "..");
 
 function fixture(files: Record<string, string>): string {
-  const dir = mkdtempSync(join(ROOT, ".conductor", "import-gate-"));
+  const parent = join(ROOT, ".conductor");
+  mkdirSync(parent, { recursive: true });
+  const dir = mkdtempSync(join(parent, "import-gate-"));
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(join(dir, path, ".."), { recursive: true });
     writeFileSync(join(dir, path), text);
