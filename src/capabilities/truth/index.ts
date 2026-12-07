@@ -68,6 +68,8 @@ export {
   seededCases,
   writeCalibration,
 } from "#src/capabilities/truth/application/merge-calibration.ts";
+export type { DiffChunk } from "#src/capabilities/truth/application/merge-diff.ts";
+export { splitMergeDiff } from "#src/capabilities/truth/application/merge-diff.ts";
 export type {
   CritiqueReply,
   MergeCheck,
@@ -87,7 +89,6 @@ export {
   hardFindings,
   reviewMerge,
   reviewMergeChunks,
-  splitMergeDiff,
 } from "#src/capabilities/truth/application/merge-referee.ts";
 export type {
   PlanBranchDeleteRequest,

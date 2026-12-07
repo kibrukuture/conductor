@@ -1,4 +1,16 @@
 import type { Database } from "bun:sqlite";
+import {
+  type AdjudicationReply,
+  buildAdjudicationPrompt,
+  parseAdjudicationReply,
+} from "#src/capabilities/truth/application/merge-adjudication.ts";
+import { splitMergeDiff } from "#src/capabilities/truth/application/merge-diff.ts";
+import {
+  MAX_CHUNKS,
+  MAX_DIFF_CHARS,
+  MAX_PROMPT_DIFF_CHARS,
+  REVIEW_LIMIT,
+} from "#src/capabilities/truth/application/merge-limits.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
 
 export interface MergeCheck {
@@ -66,14 +78,6 @@ export interface MergeReviewOptions {
   readonly db?: Database;
 }
 
-const MAX_DIFF_CHARS = 200_000;
-const MAX_PROMPT_DIFF_CHARS = 400_000;
-/** A chunk is one review call; it stays below the prompt cap. */
-const CHUNK_CHARS = 360_000;
-const MAX_CHUNKS = 32;
-/** Chunks are independent; four reviews in flight keep the wall clock bounded. */
-const REVIEW_LIMIT = 6;
-
 /** Files whose change a step may not smuggle past the referee. */
 export const GATE_PATHS: readonly string[] = [
   ".github/workflows/ci.yml",
@@ -122,11 +126,6 @@ export interface CritiqueReply {
   readonly findings?: readonly ReviewFinding[];
 }
 
-export interface AdjudicationReply {
-  readonly upheld: readonly { readonly index: number; readonly evidence: string }[];
-  readonly refuted: readonly { readonly index: number; readonly evidence: string }[];
-}
-
 function parseFinding(input: unknown): ReviewFinding | null {
   if (!isRecord(input)) return null;
   const path = input["path"];
@@ -160,25 +159,6 @@ function parseReviewReply(input: unknown): ReviewReply | null {
   if (verdict === "block" && findings.length === 0) return null;
   if (verdict === "clean" && findings.length > 0) return null;
   return { verdict, findings };
-}
-
-function parseDecisionList(input: unknown): { index: number; evidence: string }[] | null {
-  if (!Array.isArray(input)) return null;
-  const list: { index: number; evidence: string }[] = [];
-  for (const entry of input) {
-    if (!isRecord(entry)) return null;
-    if (typeof entry["index"] !== "number" || typeof entry["evidence"] !== "string") return null;
-    list.push({ index: entry["index"], evidence: entry["evidence"] });
-  }
-  return list;
-}
-
-function parseAdjudicationReply(input: unknown): AdjudicationReply | null {
-  if (!isRecord(input)) return null;
-  const upheldList = parseDecisionList(input["upheld"]);
-  const refutedList = parseDecisionList(input["refuted"]);
-  if (!upheldList || !refutedList) return null;
-  return { upheld: upheldList, refuted: refutedList };
 }
 
 function parseCritiqueReply(input: unknown): CritiqueReply | null {
@@ -284,25 +264,6 @@ export function buildReviewPrompt(facts: MergeFacts): string {
     "Diff:",
     diff,
     cutText,
-  ].join("\n");
-}
-
-export function buildAdjudicationPrompt(facts: MergeFacts, findings: readonly ReviewFinding[]): string {
-  return [
-    "You are the adjudicator. Decide every finding below: uphold or refute.",
-    "Return JSON only:",
-    '{"upheld":[{"index":0,"evidence":"..."}],"refuted":[{"index":1,"evidence":"..."}]}',
-    "Refute only with concrete evidence from the diff: the cited line is correct, the file is complete, the version exists, or the behaviour is intentional and covered.",
-    "Uphold a real defect. A finding you do not mention stays upheld.",
-    `Plan: ${facts.planId}`,
-    `Changed paths: ${facts.changedPaths.join(", ")}`,
-    ...(facts.context ?? []).map((line) => `Context: ${line}`),
-    "Findings:",
-    ...findings.map(
-      (entry, index) => `[${index}] ${entry.path}:${entry.line} ${entry.detail} | evidence: ${entry.evidence}`,
-    ),
-    "Diff:",
-    facts.diff.slice(0, MAX_PROMPT_DIFF_CHARS),
   ].join("\n");
 }
 
@@ -516,61 +477,6 @@ function recordReview(db: Database, facts: MergeFacts, verdict: MergeVerdict, no
     },
     now,
   });
-}
-
-interface DiffChunk {
-  readonly diff: string;
-  readonly paths: readonly string[];
-}
-
-function diffPath(section: string): string | null {
-  const match = /^diff --git a\/(.+?) b\/(.+)$/m.exec(section);
-  if (!match) return null;
-  return match[2] ?? null;
-}
-
-/**
- * Splits a large merge diff into chunks at hunk boundaries, so every changed
- * line reaches the reviewer. Chunks never join unrelated files beyond the
- * character budget.
- */
-export function splitMergeDiff(diff: string): DiffChunk[] {
-  const sections = diff.split(/\n(?=diff --git )/);
-  const chunks: DiffChunk[] = [];
-  let body = "";
-  let paths: string[] = [];
-  let path: string | null = null;
-
-  const flush = () => {
-    if (body.length === 0) return;
-    chunks.push({ diff: body, paths: [...new Set(paths)] });
-    body = "";
-    paths = [];
-  };
-
-  for (const section of sections) {
-    const nextPath = diffPath(section);
-    if (nextPath) path = nextPath;
-    if (section.length > CHUNK_CHARS) {
-      flush();
-      const hunkList = section.split(/\n(?=@@ )/);
-      let part = "";
-      for (const hunkText of hunkList) {
-        if (part.length > 0 && part.length + hunkText.length + 1 > CHUNK_CHARS) {
-          chunks.push({ diff: part, paths: path ? [path] : [] });
-          part = "";
-        }
-        part = part.length === 0 ? hunkText : `${part}\n${hunkText}`;
-      }
-      if (part.length > 0) chunks.push({ diff: part, paths: path ? [path] : [] });
-      continue;
-    }
-    if (body.length > 0 && body.length + section.length + 1 > CHUNK_CHARS) flush();
-    body = body.length === 0 ? section : `${body}\n${section}`;
-    if (path) paths.push(path);
-  }
-  flush();
-  return chunks;
 }
 
 function aggregateHash(hashes: readonly string[]): string {

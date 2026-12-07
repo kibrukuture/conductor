@@ -96,9 +96,9 @@
       "proof": "The landing operation: completeness, ancestry, rebase, gate, compare-and-swap push and the truth event are one transaction."
     },
     "src/capabilities/truth/application/merge-referee.ts": {
-      "lines": 659,
-      "sha256": "eccb5056ab1a8430fb5cc43a9d67d3b65ca874df5dfaa27b8c2d88ce1b47df1b",
-      "proof": "The merge referee: deterministic hard checks, bootstrap-aware gate-file additions, chunked model review with aggregate hashing, and one truth event are one decision about whether a merge may land."
+      "lines": 565,
+      "sha256": "385ce49a6ff36c01ff330af45b3b1ebb4a710e04c440c5a80bf6ac8a4c0e64db",
+      "proof": "The merge referee: deterministic hard checks, bootstrap-aware gate-file additions, chunk orchestration, adjudicated model findings and one truth event are one decision about whether a merge may land."
     },
     "src/capabilities/truth/application/conflict-resolver.ts": {
       "lines": 370,
@@ -129,6 +129,21 @@
       "lines": 125,
       "sha256": "865b4ae4e2510606c381be2f812d5ee6230d337248f7a2c64baf413a46164f02",
       "proof": "The import gate: collect every static import, re-export and dynamic import, classify it, resolve aliases and report forbidden or broken specifiers."
+    },
+    "src/capabilities/truth/application/merge-adjudication.ts": {
+      "lines": 65,
+      "sha256": "feaafc40e7c22c8b5879f51d2e4bddacc4c107acd6befce22ff8d7467b848623",
+      "proof": "Adjudication: parse upheld/refuted decisions and build the evidence prompt that can refute a reviewer finding."
+    },
+    "src/capabilities/truth/application/merge-diff.ts": {
+      "lines": 57,
+      "sha256": "a20fa9bed7f81d3d116a42899e51bdfad9d075565d250e1ab41e97362a125ce2",
+      "proof": "Diff chunking: split a large merge diff at hunk boundaries so every changed line reaches a review call."
+    },
+    "src/capabilities/truth/application/merge-limits.ts": {
+      "lines": 8,
+      "sha256": "0a699c0e86e87c8e7cbcf0133fb8693dc26c430f6fda362a390ddcedf2536e27",
+      "proof": "The numeric limits shared by the merge review, chunker and adjudicator."
     }
   }
 }
