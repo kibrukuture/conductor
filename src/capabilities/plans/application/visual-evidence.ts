@@ -1,5 +1,5 @@
-import { ConductorError } from "../../../shared/core";
-import type { StepInput } from "../domain/plan";
+import type { StepInput } from "#src/capabilities/plans/domain/plan.ts";
+import { ConductorError } from "#src/shared/core.ts";
 
 interface ArtifactCriterion {
   kind: "artifact";

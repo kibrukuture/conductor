@@ -2,13 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { getPlan, getPlanSteps } from "../src/capabilities/plans";
-import { listRuns } from "../src/capabilities/runs";
-import { Conductor } from "../src/engine/service";
-import { FakeRuntime } from "../src/runtime/runtime";
-import { DEFAULT_CONFIG } from "../src/shared/config";
-import { FixedClock } from "../src/shared/core";
-import { openDatabase } from "../src/shared/db";
+import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
+import { listRuns } from "#src/capabilities/runs/index.ts";
+import { Conductor } from "#src/engine/service.ts";
+import { FakeRuntime } from "#src/runtime/runtime.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { FixedClock } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
 
 describe("generalization: many sessions and workspaces in one Conductor", () => {
   test("two plans in two workspaces run concurrently and stay isolated", async () => {

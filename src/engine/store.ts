@@ -8,8 +8,8 @@ export {
   getCampaign,
   listCampaigns,
   updateCampaign,
-} from "../capabilities/campaigns/adapters/campaign-repository";
-export type { CampaignRow, CampaignStatus } from "../capabilities/campaigns/domain/campaign";
+} from "#src/capabilities/campaigns/adapters/campaign-repository.ts";
+export type { CampaignRow, CampaignStatus } from "#src/capabilities/campaigns/domain/campaign.ts";
 export {
   countStepsByStatus,
   getPlan,
@@ -17,10 +17,10 @@ export {
   getStep,
   getStepByKey,
   listPlans,
-} from "../capabilities/plans/adapters/plan-repository";
-export { validatePlanSteps } from "../capabilities/plans/application/validate-plan";
-export type { PlanRow, PlanStatus, StepInput, StepRow, StepStatus } from "../capabilities/plans/domain/plan";
-export type { RunRow, RunStatus } from "../capabilities/runs/domain/run";
+} from "#src/capabilities/plans/adapters/plan-repository.ts";
+export { validatePlanSteps } from "#src/capabilities/plans/application/validate-plan.ts";
+export type { PlanRow, PlanStatus, StepInput, StepRow, StepStatus } from "#src/capabilities/plans/domain/plan.ts";
+export type { RunRow, RunStatus } from "#src/capabilities/runs/domain/run.ts";
 export {
   getSession,
   listSessions,
@@ -28,9 +28,9 @@ export {
   markSessionDetached,
   setSessionMode,
   upsertSession,
-} from "../capabilities/sessions/adapters/session-repository";
+} from "#src/capabilities/sessions/adapters/session-repository.ts";
 export type {
   ClassificationDecision,
   SessionMode,
   SessionRow,
-} from "../capabilities/sessions/domain/session";
+} from "#src/capabilities/sessions/domain/session.ts";

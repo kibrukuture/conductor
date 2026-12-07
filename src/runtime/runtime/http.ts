@@ -1,4 +1,3 @@
-import { ConductorError } from "../../shared/core";
 import type {
   PermissionDecision,
   PromptOptions,
@@ -9,7 +8,8 @@ import type {
   RuntimeSession,
   WorkspaceManifest,
   WorkspaceRef,
-} from "./types";
+} from "#src/runtime/runtime/types.ts";
+import { ConductorError } from "#src/shared/core.ts";
 
 export interface GenericHttpOptions {
   baseUrl: string;

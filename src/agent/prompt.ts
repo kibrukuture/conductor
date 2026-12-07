@@ -1,5 +1,5 @@
-import { clamp } from "../shared/core";
-import type { AcceptanceCriterion } from "./verify";
+import type { AcceptanceCriterion } from "#src/agent/verify.ts";
+import { clamp } from "#src/shared/core.ts";
 
 export interface PromptContext {
   artifactPaths?: string[];

@@ -1,4 +1,3 @@
-import { ConductorError } from "../../shared/core";
 import type {
   ModelTarget,
   PermissionDecision,
@@ -9,7 +8,8 @@ import type {
   RuntimeEvent,
   RuntimeSession,
   WorkspaceRef,
-} from "./types";
+} from "#src/runtime/runtime/types.ts";
+import { ConductorError } from "#src/shared/core.ts";
 
 export interface OpenCodeOptions {
   baseUrl: string;

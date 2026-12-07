@@ -1,10 +1,10 @@
 import type { Database } from "bun:sqlite";
-import { requestFromPayload, resolvePermission } from "../../../agent/policy";
-import type { ApprovalRow } from "../../../engine/rows";
-import type { ConductorConfig } from "../../../shared/config";
-import { parseJson } from "../../../shared/core";
-import type { Logger } from "../../../shared/logging";
-import { listApprovals } from "./decide-approval";
+import { requestFromPayload, resolvePermission } from "#src/agent/policy.ts";
+import { listApprovals } from "#src/capabilities/approvals/application/decide-approval.ts";
+import type { ApprovalRow } from "#src/engine/rows.ts";
+import type { ConductorConfig } from "#src/shared/config.ts";
+import { parseJson } from "#src/shared/core.ts";
+import type { Logger } from "#src/shared/logging.ts";
 
 /** The state an automatic permission decision reads. */
 export interface AutoDecideHost {

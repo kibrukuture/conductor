@@ -1,12 +1,12 @@
 import type { Database } from "bun:sqlite";
-import { type AcceptanceCriterion, runAcceptance } from "../../../agent/verify";
-import { audit, evaluatePlan, getWorkspace, setFinalCheckStatus } from "../../../engine/domain";
-import { getPlanSteps, getSession } from "../../../engine/store";
-import type { ConductorConfig } from "../../../shared/config";
-import { parseJson } from "../../../shared/core";
-import { tx } from "../../../shared/db";
-import type { Logger } from "../../../shared/logging";
-import type { PlanRow } from "../domain/plan";
+import { type AcceptanceCriterion, runAcceptance } from "#src/agent/verify.ts";
+import type { PlanRow } from "#src/capabilities/plans/domain/plan.ts";
+import { audit, evaluatePlan, getWorkspace, setFinalCheckStatus } from "#src/engine/domain.ts";
+import { getPlanSteps, getSession } from "#src/engine/store.ts";
+import type { ConductorConfig } from "#src/shared/config.ts";
+import { parseJson } from "#src/shared/core.ts";
+import { tx } from "#src/shared/db.ts";
+import type { Logger } from "#src/shared/logging.ts";
 
 /** The state a plan-level final check reads. */
 export interface FinalGateHost {

@@ -1,9 +1,9 @@
 import type { Database } from "bun:sqlite";
-import { audit } from "../../../engine/domain";
-import { OAuthClient } from "../../../runtime/oauth";
-import type { ConductorConfig } from "../../../shared/config";
-import { ConductorError } from "../../../shared/core";
-import type { Logger } from "../../../shared/logging";
+import { audit } from "#src/engine/domain.ts";
+import { OAuthClient } from "#src/runtime/oauth.ts";
+import type { ConductorConfig } from "#src/shared/config.ts";
+import { ConductorError } from "#src/shared/core.ts";
+import type { Logger } from "#src/shared/logging.ts";
 
 interface PendingLogin {
   url: string;

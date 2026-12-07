@@ -12,7 +12,7 @@ import {
   readLedger,
   verifyDeclaration,
   writeLedger,
-} from "../scripts/naming-ledger";
+} from "#scripts/naming-ledger.ts";
 
 function declaration(actual: string, type: string): NamingDeclaration {
   return { file: "src/demo.ts", line: 1, actual, signature: { kind: "variable", types: [type] } };

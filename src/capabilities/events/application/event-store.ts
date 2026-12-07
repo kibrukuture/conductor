@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import type { EventRow } from "../domain/event";
+import type { EventRow } from "#src/capabilities/events/domain/event.ts";
 
 export function selectEvent(db: Database, id: string): EventRow | null {
   return (db.query("SELECT * FROM events WHERE id = ?").get(id) as EventRow | null) ?? null;

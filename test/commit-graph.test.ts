@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { CommitRecord, StepCommitInput } from "../src/capabilities/truth";
+import type { CommitRecord, StepCommitInput } from "#src/capabilities/truth/index.ts";
 import {
   autosquashArgs,
   changeId,
@@ -14,7 +14,7 @@ import {
   planBranch,
   validateCommit,
   validateHistory,
-} from "../src/capabilities/truth";
+} from "#src/capabilities/truth/index.ts";
 
 const PLAN = "01M98PLAN";
 const STEP = "01M98STEP";

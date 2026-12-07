@@ -2,12 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Conductor } from "../src/engine/service";
-import { ConnectionHealth } from "../src/runtime/health";
-import { FakeRuntime, type WorkspaceRef } from "../src/runtime/runtime";
-import { DEFAULT_CONFIG } from "../src/shared/config";
-import { FixedClock } from "../src/shared/core";
-import { openDatabase } from "../src/shared/db";
+import { Conductor } from "#src/engine/service.ts";
+import { ConnectionHealth } from "#src/runtime/health.ts";
+import { FakeRuntime, type WorkspaceRef } from "#src/runtime/runtime.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { FixedClock } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
 
 describe("ConnectionHealth", () => {
   test("backs off exponentially and caps at the maximum", () => {

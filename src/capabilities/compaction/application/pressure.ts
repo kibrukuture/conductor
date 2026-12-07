@@ -1,14 +1,14 @@
 import type { Database } from "bun:sqlite";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { audit } from "../../../engine/domain";
-import type { SessionRow } from "../../../engine/rows";
-import type { RuntimeAdapter } from "../../../runtime/runtime";
-import type { ConductorConfig } from "../../../shared/config";
-import { parseJson } from "../../../shared/core";
-import type { Logger } from "../../../shared/logging";
-import { recordArtifact } from "../../artifacts";
-import { readUsage } from "../../models";
+import { recordArtifact } from "#src/capabilities/artifacts/index.ts";
+import { readUsage } from "#src/capabilities/models/index.ts";
+import { audit } from "#src/engine/domain.ts";
+import type { SessionRow } from "#src/engine/rows.ts";
+import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
+import type { ConductorConfig } from "#src/shared/config.ts";
+import { parseJson } from "#src/shared/core.ts";
+import type { Logger } from "#src/shared/logging.ts";
 
 /** One recent run summarized for the pressure signals. */
 interface RunSample {
@@ -19,7 +19,12 @@ interface RunSample {
   summary: string | null;
 }
 
-import { decideCompaction, expectedCanary, type PressureSignals, projectSession } from "./compaction";
+import {
+  decideCompaction,
+  expectedCanary,
+  type PressureSignals,
+  projectSession,
+} from "#src/capabilities/compaction/application/compaction.ts";
 
 /** The state a context-pressure pass reads. */
 export interface PressureHost {

@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { toJson, ulid } from "../../shared/core";
-import { sanitizeFtsQuery } from "./search";
+import { sanitizeFtsQuery } from "#src/engine/domain/search.ts";
+import { toJson, ulid } from "#src/shared/core.ts";
 
 export interface MemoryRow {
   id: string;

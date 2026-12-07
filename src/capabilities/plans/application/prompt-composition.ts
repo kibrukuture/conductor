@@ -1,19 +1,19 @@
 import type { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type ComposedPrompt, composePrompt, estimateTokens } from "../../../agent/prompt";
-import { detectResearchTriggers, researchInstruction, researchText } from "../../../agent/research";
-import { renderSkills, type Skill, selectSkills } from "../../../agent/skills";
-import { type AcceptanceCriterion, acceptanceToCommand } from "../../../agent/verify";
-import { getWorkspace, recall } from "../../../engine/domain";
-import type { PlanRow, SessionRow, StepRow } from "../../../engine/rows";
-import { getPlanSteps, getSession } from "../../../engine/store";
-import type { ConductorConfig } from "../../../shared/config";
-import { parseJson } from "../../../shared/core";
-import { resolveInside } from "../../../shared/fs";
-import { buildCheckpoint, renderCheckpoint } from "../../compaction";
-import { getLatestRunForStep } from "../../runs";
-import { APPROACH_FILE, APPROACH_STEP_KEY } from "./plan-lifecycle";
+import { type ComposedPrompt, composePrompt, estimateTokens } from "#src/agent/prompt.ts";
+import { detectResearchTriggers, researchInstruction, researchText } from "#src/agent/research.ts";
+import { renderSkills, type Skill, selectSkills } from "#src/agent/skills.ts";
+import { type AcceptanceCriterion, acceptanceToCommand } from "#src/agent/verify.ts";
+import { buildCheckpoint, renderCheckpoint } from "#src/capabilities/compaction/index.ts";
+import { APPROACH_FILE, APPROACH_STEP_KEY } from "#src/capabilities/plans/application/plan-lifecycle.ts";
+import { getLatestRunForStep } from "#src/capabilities/runs/index.ts";
+import { getWorkspace, recall } from "#src/engine/domain.ts";
+import type { PlanRow, SessionRow, StepRow } from "#src/engine/rows.ts";
+import { getPlanSteps, getSession } from "#src/engine/store.ts";
+import type { ConductorConfig } from "#src/shared/config.ts";
+import { parseJson } from "#src/shared/core.ts";
+import { resolveInside } from "#src/shared/fs.ts";
 
 /** The state prompt composition reads. */
 export interface PromptCompositionHost {

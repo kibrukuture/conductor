@@ -3,9 +3,9 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { landPlan } from "../src/capabilities/truth";
-import { parseJson, rows } from "../src/shared/core";
-import { MIGRATIONS, openDatabase } from "../src/shared/db";
+import { landPlan } from "#src/capabilities/truth/index.ts";
+import { parseJson, rows } from "#src/shared/core.ts";
+import { MIGRATIONS, openDatabase } from "#src/shared/db.ts";
 
 const NOW = 1_700_000_000_000;
 

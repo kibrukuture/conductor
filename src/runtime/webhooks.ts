@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import type { NormalizedEvent } from "./integrations";
+import type { NormalizedEvent } from "#src/runtime/integrations.ts";
 
 export interface WebhookResult {
   events: NormalizedEvent[];

@@ -5,7 +5,7 @@ export {
   markSessionDetached,
   setSessionMode,
   upsertSession,
-} from "./adapters/session-repository";
+} from "#src/capabilities/sessions/adapters/session-repository.ts";
 export {
   type AttachmentResult,
   attachSession,
@@ -17,14 +17,17 @@ export {
   requestAttachment,
   type SessionAttachmentHost,
   setMode,
-} from "./application/attachment";
+} from "#src/capabilities/sessions/application/attachment.ts";
 export {
   mintPairingCode,
   SessionAuth,
   type SessionAuthHost,
   type T3LoginInput,
   type T3LoginResult,
-} from "./application/auth";
-export { type HealthProbeHost, probeRuntimeHealth } from "./application/health-probe";
-export { type RematerializeHost, rematerializeLostSessions } from "./application/rematerialize";
-export type { SessionMode, SessionRow } from "./domain/session";
+} from "#src/capabilities/sessions/application/auth.ts";
+export { type HealthProbeHost, probeRuntimeHealth } from "#src/capabilities/sessions/application/health-probe.ts";
+export {
+  type RematerializeHost,
+  rematerializeLostSessions,
+} from "#src/capabilities/sessions/application/rematerialize.ts";
+export type { SessionMode, SessionRow } from "#src/capabilities/sessions/domain/session.ts";

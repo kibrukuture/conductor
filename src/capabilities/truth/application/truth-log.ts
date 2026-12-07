@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { parseJson, row, rows, ulid } from "../../../shared/core";
-import type { TruthEventRow } from "../../runs";
+import type { TruthEventRow } from "#src/capabilities/runs/index.ts";
+import { parseJson, row, rows, ulid } from "#src/shared/core.ts";
 
 export interface TruthEventInput {
   readonly stepId: string | null;

@@ -1,9 +1,13 @@
 import type { Database } from "bun:sqlite";
-import { enqueueOutbox, indexFor } from "../../../engine/domain";
-import { mustExist, toJson, ulid } from "../../../shared/core";
-import { tx } from "../../../shared/db";
-import type { EventRow } from "../domain/event";
-import { insertEventIfAbsent, selectEvent, selectEventByDedupeKey } from "./event-store";
+import {
+  insertEventIfAbsent,
+  selectEvent,
+  selectEventByDedupeKey,
+} from "#src/capabilities/events/application/event-store.ts";
+import type { EventRow } from "#src/capabilities/events/domain/event.ts";
+import { enqueueOutbox, indexFor } from "#src/engine/domain.ts";
+import { mustExist, toJson, ulid } from "#src/shared/core.ts";
+import { tx } from "#src/shared/db.ts";
 
 /** Inserts an event once by source id, indexes it, and queues its outbox topic. */
 export function ingestEvent(

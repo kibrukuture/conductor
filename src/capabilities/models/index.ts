@@ -11,14 +11,14 @@ export {
   setModels,
   setRoleModels,
   validateModel,
-} from "./application/model-admin";
+} from "#src/capabilities/models/application/model-admin.ts";
 export {
   applyModelRouting,
   type ModelRoutingHost,
   recordModelFailure,
   recordModelSuccess,
   switchSessionModel,
-} from "./application/model-routing";
+} from "#src/capabilities/models/application/model-routing.ts";
 export {
   catalogFromCapabilities,
   closestModels,
@@ -31,7 +31,7 @@ export {
   splitModelId,
   T3CatalogSource,
   writeJsonAtomic,
-} from "./model-catalog";
+} from "#src/capabilities/models/model-catalog.ts";
 export {
   EFFORT_LEVELS,
   estimatedCost,
@@ -53,4 +53,4 @@ export {
   SqliteModelHealth,
   type TokenUsage,
   writeRoleModels,
-} from "./routing";
+} from "#src/capabilities/models/routing.ts";

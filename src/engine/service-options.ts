@@ -1,16 +1,16 @@
 import type { Database } from "bun:sqlite";
-import type { JudgeContext } from "../agent/verify";
-import type { ModelCatalogSource } from "../capabilities/models/index";
-import type { Integration } from "../runtime/integrations";
-import type { Notifier } from "../runtime/notify";
-import type { OAuthClient } from "../runtime/oauth";
-import type { RuntimeAdapter } from "../runtime/runtime";
-import type { ConductorConfig } from "../shared/config";
-import type { Clock } from "../shared/core";
-import type { Logger } from "../shared/logging";
-import type { Metrics } from "../telemetry/metrics";
-import type { SoundPlayer } from "../telemetry/sound";
-import type { Tracer } from "../telemetry/tracing";
+import type { JudgeContext } from "#src/agent/verify.ts";
+import type { ModelCatalogSource } from "#src/capabilities/models/index.ts";
+import type { Integration } from "#src/runtime/integrations.ts";
+import type { Notifier } from "#src/runtime/notify.ts";
+import type { OAuthClient } from "#src/runtime/oauth.ts";
+import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
+import type { ConductorConfig } from "#src/shared/config.ts";
+import type { Clock } from "#src/shared/core.ts";
+import type { Logger } from "#src/shared/logging.ts";
+import type { Metrics } from "#src/telemetry/metrics.ts";
+import type { SoundPlayer } from "#src/telemetry/sound.ts";
+import type { Tracer } from "#src/telemetry/tracing.ts";
 
 export interface ConductorOptions {
   db: Database;

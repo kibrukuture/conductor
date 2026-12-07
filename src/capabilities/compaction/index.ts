@@ -1,4 +1,4 @@
-export { type CanaryHost, checkCanaryOutcome } from "./application/canary";
+export { type CanaryHost, checkCanaryOutcome } from "#src/capabilities/compaction/application/canary.ts";
 export {
   buildCanary,
   buildCheckpoint,
@@ -20,11 +20,11 @@ export {
   projectTape,
   renderCheckpoint,
   sanitizeText,
-} from "./application/compaction";
-export { EngineMaintenance, type MaintenanceHost } from "./application/maintenance";
+} from "#src/capabilities/compaction/application/compaction.ts";
+export { EngineMaintenance, type MaintenanceHost } from "#src/capabilities/compaction/application/maintenance.ts";
 export {
   checkContextPressure,
   compactSession,
   type PressureHost,
   pressureSignals,
-} from "./application/pressure";
+} from "#src/capabilities/compaction/application/pressure.ts";

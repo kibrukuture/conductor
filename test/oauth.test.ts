@@ -2,9 +2,9 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { McpHttpClient } from "../src/app/mcp-http";
-import { OAuthClient } from "../src/runtime/oauth";
-import { ConductorError } from "../src/shared/core";
+import { McpHttpClient } from "#src/app/mcp-http.ts";
+import { OAuthClient } from "#src/runtime/oauth.ts";
+import { ConductorError } from "#src/shared/core.ts";
 
 interface MockState {
   clients: Set<string>;

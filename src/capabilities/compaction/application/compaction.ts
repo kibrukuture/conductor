@@ -1,9 +1,9 @@
 import type { Database } from "bun:sqlite";
-import { estimateTokens } from "../../../agent/prompt";
-import { type AcceptanceCriterion, acceptanceToCommand } from "../../../agent/verify";
-import { getPlan, getPlanSteps, getSession } from "../../../engine/store";
-import { parseJson, redact } from "../../../shared/core";
-import { readTape, type TapeEntry } from "../../events";
+import { estimateTokens } from "#src/agent/prompt.ts";
+import { type AcceptanceCriterion, acceptanceToCommand } from "#src/agent/verify.ts";
+import { readTape, type TapeEntry } from "#src/capabilities/events/index.ts";
+import { getPlan, getPlanSteps, getSession } from "#src/engine/store.ts";
+import { parseJson, redact } from "#src/shared/core.ts";
 
 export interface CompactionPolicy {
   keepRecentItems: number;

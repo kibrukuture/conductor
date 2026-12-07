@@ -2,11 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { lintAcceptance } from "../src/agent/acceptance";
-import { acceptanceToCommand, runAcceptance } from "../src/agent/verify";
-import { ConductorError } from "../src/shared/core";
-import { openDatabase } from "../src/shared/db";
-import { resolveInside } from "../src/shared/fs";
+import { lintAcceptance } from "#src/agent/acceptance.ts";
+import { acceptanceToCommand, runAcceptance } from "#src/agent/verify.ts";
+import { ConductorError } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
+import { resolveInside } from "#src/shared/fs.ts";
 
 function workspace(): string {
   return mkdtempSync(join(tmpdir(), "conductor-artifact-"));

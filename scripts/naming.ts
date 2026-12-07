@@ -9,7 +9,7 @@ import {
   type Commit,
   folderPrefixOf,
   lintSource,
-} from "./naming-rules";
+} from "#scripts/naming-rules.ts";
 
 const ROOT = process.cwd();
 const BASELINE = "naming-baseline.json";

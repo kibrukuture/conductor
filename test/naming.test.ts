@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { checkFileName, headNoun, lintSource, tokenize } from "../scripts/naming-rules";
+import { checkFileName, headNoun, lintSource, tokenize } from "#scripts/naming-rules.ts";
 
 function rules(source: string, file = "policy.ts"): string[] {
   return lintSource(source, { file }).map((violation) => violation.rule);

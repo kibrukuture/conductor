@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { type CalibrationReport, requireCalibration } from "./merge-calibration";
-import { appendTruthEvent } from "./truth-log";
+import { type CalibrationReport, requireCalibration } from "#src/capabilities/truth/application/merge-calibration.ts";
+import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
 
 export interface PullRequestFacts {
   readonly number: number;

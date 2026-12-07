@@ -1,7 +1,11 @@
 import type { Database } from "bun:sqlite";
-import { tx } from "../../../shared/db";
-import type { HeartbeatLeaseInput, LeaseRow } from "../domain/workspace-lease";
-import { markLeaseReleased, selectExpiredLeases, updateLeaseHeartbeat } from "./lease-store";
+import {
+  markLeaseReleased,
+  selectExpiredLeases,
+  updateLeaseHeartbeat,
+} from "#src/capabilities/leases/application/lease-store.ts";
+import type { HeartbeatLeaseInput, LeaseRow } from "#src/capabilities/leases/domain/workspace-lease.ts";
+import { tx } from "#src/shared/db.ts";
 
 /** Extends a live lease held by this owner. */
 export function heartbeatLease(db: Database, input: HeartbeatLeaseInput): boolean {

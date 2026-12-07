@@ -9,7 +9,7 @@ import {
   exportedNames,
   folderPrefixOf,
   shallowSplit,
-} from "../scripts/naming-rules";
+} from "#scripts/naming-rules.ts";
 
 const file = "src/capabilities/plans/application/plan-lifecycle.ts";
 

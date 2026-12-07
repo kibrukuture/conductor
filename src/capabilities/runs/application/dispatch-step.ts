@@ -1,5 +1,18 @@
 import type { Database } from "bun:sqlite";
-import type { ComposedPrompt } from "../../../agent/prompt";
+import type { ComposedPrompt } from "#src/agent/prompt.ts";
+import { buildCanary } from "#src/capabilities/compaction/index.ts";
+import { acquireLease, getActiveLease, releaseLease } from "#src/capabilities/leases/index.ts";
+import { nextEffort } from "#src/capabilities/models/index.ts";
+import { type Delegation, expandDelegation } from "#src/capabilities/runs/application/dispatch-delegation.ts";
+import {
+  clearDispatchBlocked,
+  type DispatchDecision,
+  explainDispatch,
+  recordDispatchBlocked,
+} from "#src/capabilities/runs/application/dispatch-diagnostics.ts";
+import { resolveTarget } from "#src/capabilities/runs/application/dispatch-target.ts";
+import type { RunPort } from "#src/capabilities/runs/application/port.ts";
+import type { RunRow } from "#src/capabilities/runs/domain/run.ts";
 import {
   appendAttempt,
   audit,
@@ -9,30 +22,17 @@ import {
   enqueueOutbox,
   evaluatePlan,
   getWorkspace,
-} from "../../../engine/domain";
-import type { PlanRow, SessionRow, StepRow } from "../../../engine/rows";
-import { getPlan, getSession } from "../../../engine/store";
-import type { ConnectionHealth } from "../../../runtime/health";
-import type { SessionPool } from "../../../runtime/pool";
-import type { RuntimeAdapter } from "../../../runtime/runtime";
-import type { ConductorConfig } from "../../../shared/config";
-import { ConductorError, hashString, mustExist, parseJson } from "../../../shared/core";
-import type { Logger } from "../../../shared/logging";
-import type { Metrics } from "../../../telemetry/metrics";
-import type { Tracer } from "../../../telemetry/tracing";
-import { buildCanary } from "../../compaction";
-import { acquireLease, getActiveLease, releaseLease } from "../../leases";
-import { nextEffort } from "../../models";
-import type { RunRow } from "../domain/run";
-import { type Delegation, expandDelegation } from "./dispatch-delegation";
-import {
-  clearDispatchBlocked,
-  type DispatchDecision,
-  explainDispatch,
-  recordDispatchBlocked,
-} from "./dispatch-diagnostics";
-import { resolveTarget } from "./dispatch-target";
-import type { RunPort } from "./port";
+} from "#src/engine/domain.ts";
+import type { PlanRow, SessionRow, StepRow } from "#src/engine/rows.ts";
+import { getPlan, getSession } from "#src/engine/store.ts";
+import type { ConnectionHealth } from "#src/runtime/health.ts";
+import type { SessionPool } from "#src/runtime/pool.ts";
+import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
+import type { ConductorConfig } from "#src/shared/config.ts";
+import { ConductorError, hashString, mustExist, parseJson } from "#src/shared/core.ts";
+import type { Logger } from "#src/shared/logging.ts";
+import type { Metrics } from "#src/telemetry/metrics.ts";
+import type { Tracer } from "#src/telemetry/tracing.ts";
 
 /** Everything a single step dispatch reads from the engine. */
 export interface RunStepHost {

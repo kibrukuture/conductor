@@ -1,5 +1,5 @@
-import { ConductorError } from "../../../shared/core";
-import type { CommitRecord, HistoryIssue, StepCommitInput } from "../domain/commit-graph";
+import type { CommitRecord, HistoryIssue, StepCommitInput } from "#src/capabilities/truth/domain/commit-graph.ts";
+import { ConductorError } from "#src/shared/core.ts";
 
 const REQUIRED_TRAILERS = [
   "Conductor-Plan",

@@ -1,8 +1,8 @@
 import type { Database } from "bun:sqlite";
-import { ConductorError, mustExist, ulid } from "../../shared/core";
-import { tx } from "../../shared/db";
-import { audit } from "./audit";
-import type { BudgetRow } from "./types";
+import { audit } from "#src/engine/domain/audit.ts";
+import type { BudgetRow } from "#src/engine/domain/types.ts";
+import { ConductorError, mustExist, ulid } from "#src/shared/core.ts";
+import { tx } from "#src/shared/db.ts";
 
 export function ensureBudget(
   db: Database,

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createSoundPlayer, type SoundEvent } from "../src/telemetry/sound";
+import { createSoundPlayer, type SoundEvent } from "#src/telemetry/sound.ts";
 
 function recorder(mode: "none" | "turn" | "plan", platform = "darwin") {
   const written: string[] = [];

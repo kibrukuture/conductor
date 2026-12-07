@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { Conductor } from "../src/engine/service";
-import type { OAuthClient } from "../src/runtime/oauth";
-import { FakeRuntime } from "../src/runtime/runtime";
-import { DEFAULT_CONFIG } from "../src/shared/config";
-import { FixedClock } from "../src/shared/core";
-import { openDatabase } from "../src/shared/db";
+import { Conductor } from "#src/engine/service.ts";
+import type { OAuthClient } from "#src/runtime/oauth.ts";
+import { FakeRuntime } from "#src/runtime/runtime.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { FixedClock } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
 
 function setup() {
   const db = openDatabase(":memory:");

@@ -2,12 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { getSession } from "../src/capabilities/sessions";
-import { Conductor } from "../src/engine/service";
-import { FakeRuntime, type RuntimeAdapter } from "../src/runtime/runtime";
-import { DEFAULT_CONFIG } from "../src/shared/config";
-import { FixedClock } from "../src/shared/core";
-import { openDatabase } from "../src/shared/db";
+import { getSession } from "#src/capabilities/sessions/index.ts";
+import { Conductor } from "#src/engine/service.ts";
+import { FakeRuntime, type RuntimeAdapter } from "#src/runtime/runtime.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { FixedClock } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
 
 function setup(options: { usage?: { tokens: number; limit?: number } | null; noContextUsage?: boolean } = {}) {
   const db = openDatabase(":memory:");

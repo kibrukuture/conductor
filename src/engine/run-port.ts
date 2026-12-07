@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import type { RunPort } from "../capabilities/runs/application/port";
+import type { RunPort } from "#src/capabilities/runs/application/port.ts";
 import {
   beginStepAttempt,
   countRunningRunsForWorkspace,
@@ -10,7 +10,7 @@ import {
   getRun,
   listRuns,
   markRunRunning,
-} from "../capabilities/runs/index";
+} from "#src/capabilities/runs/index.ts";
 
 /** Binds the run repository transitions the extracted lifecycle calls. */
 export function createRunPort(db: Database): RunPort {

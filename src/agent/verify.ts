@@ -1,8 +1,8 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
-import { verifyArtifact } from "../capabilities/artifacts/index";
-import { hashString } from "../shared/core";
-import { resolveInside } from "../shared/fs";
+import { verifyArtifact } from "#src/capabilities/artifacts/index.ts";
+import { hashString } from "#src/shared/core.ts";
+import { resolveInside } from "#src/shared/fs.ts";
 
 export type AcceptanceCriterion =
   | {

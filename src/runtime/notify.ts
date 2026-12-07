@@ -1,5 +1,5 @@
-import { ConductorError } from "../shared/core";
-import type { McpToolClient } from "./runtime";
+import type { McpToolClient } from "#src/runtime/runtime.ts";
+import { ConductorError } from "#src/shared/core.ts";
 
 export interface ApprovalMessage {
   title: string;

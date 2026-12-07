@@ -3,7 +3,12 @@ import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
-import { assertNonBlank, assertRegions, type FrameSource, runWithFailureFrames } from "../src/capabilities/visual";
+import {
+  assertNonBlank,
+  assertRegions,
+  type FrameSource,
+  runWithFailureFrames,
+} from "#src/capabilities/visual/index.ts";
 
 const HEALTHY = `<!doctype html><html><head><meta charset="utf-8" /><style>
   html, body { margin: 0; background: #101826; color: #e8eef7; font: 20px sans-serif; }

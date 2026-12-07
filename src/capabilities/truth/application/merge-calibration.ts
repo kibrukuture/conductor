@@ -1,8 +1,8 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ConductorError } from "../../../shared/core";
-import { parseTrailers } from "./commit-graph";
-import { type MergeFacts, type MergeModel, reviewMerge } from "./merge-referee";
+import { parseTrailers } from "#src/capabilities/truth/application/commit-graph.ts";
+import { type MergeFacts, type MergeModel, reviewMerge } from "#src/capabilities/truth/application/merge-referee.ts";
+import { ConductorError } from "#src/shared/core.ts";
 
 export interface CalibrationCase {
   readonly id: string;

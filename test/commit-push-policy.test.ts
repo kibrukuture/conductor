@@ -2,10 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { CommitRequest, PushRequest } from "../src/capabilities/truth";
-import { commitStep, pushPlanBranch, shouldCommit, shouldPush, validateCommit } from "../src/capabilities/truth";
-import { DEFAULT_CONFIG } from "../src/shared/config";
-import { openDatabase } from "../src/shared/db";
+import type { CommitRequest, PushRequest } from "#src/capabilities/truth/index.ts";
+import { commitStep, pushPlanBranch, shouldCommit, shouldPush, validateCommit } from "#src/capabilities/truth/index.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { openDatabase } from "#src/shared/db.ts";
 
 const NOW = 1_700_000_000_000;
 const HASH = "a".repeat(64);

@@ -1,17 +1,17 @@
-import { createDraftPlan, parseCompletion, parsePlanProposal, validateProposal } from "../../../agent/planner";
-import { composePrompt } from "../../../agent/prompt";
+import { createDraftPlan, parseCompletion, parsePlanProposal, validateProposal } from "#src/agent/planner.ts";
+import { composePrompt } from "#src/agent/prompt.ts";
+import type { PlanLifecycleHost } from "#src/capabilities/plans/application/plan-lifecycle.ts";
+import { createPlan, decide, submitPlan } from "#src/capabilities/plans/application/plan-lifecycle.ts";
 import {
   audit,
   createPlanningRequest,
   enqueueOutbox,
   setTaskStatus,
   updatePlanningRequest,
-} from "../../../engine/domain";
-import type { PlanningRequestRow, SessionRow, TaskRow } from "../../../engine/rows";
-import { getCampaign, getSession, updateCampaign } from "../../../engine/store";
-import { ConductorError, hashString, ulid } from "../../../shared/core";
-import type { PlanLifecycleHost } from "./plan-lifecycle";
-import { createPlan, decide, submitPlan } from "./plan-lifecycle";
+} from "#src/engine/domain.ts";
+import type { PlanningRequestRow, SessionRow, TaskRow } from "#src/engine/rows.ts";
+import { getCampaign, getSession, updateCampaign } from "#src/engine/store.ts";
+import { ConductorError, hashString, ulid } from "#src/shared/core.ts";
 
 export type PlanDraftHost = PlanLifecycleHost;
 

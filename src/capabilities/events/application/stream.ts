@@ -1,8 +1,8 @@
 import type { Database } from "bun:sqlite";
-import { getIntegrationCursor, setIntegrationCursor } from "../../../engine/domain";
-import type { RuntimeAdapter, RuntimeEvent } from "../../../runtime/runtime";
-import type { ConductorConfig } from "../../../shared/config";
-import type { Logger } from "../../../shared/logging";
+import { getIntegrationCursor, setIntegrationCursor } from "#src/engine/domain.ts";
+import type { RuntimeAdapter, RuntimeEvent } from "#src/runtime/runtime.ts";
+import type { ConductorConfig } from "#src/shared/config.ts";
+import type { Logger } from "#src/shared/logging.ts";
 
 /** The engine state an event stream reads. */
 export interface StreamHost {

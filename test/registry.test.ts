@@ -2,11 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { upsertSession } from "../src/capabilities/sessions";
-import { listWorkspaces } from "../src/engine/domain";
-import { openRegistry } from "../src/engine/registry";
-import { type ConductorConfig, DEFAULT_CONFIG } from "../src/shared/config";
-import { ConductorError } from "../src/shared/core";
+import { upsertSession } from "#src/capabilities/sessions/index.ts";
+import { listWorkspaces } from "#src/engine/domain.ts";
+import { openRegistry } from "#src/engine/registry.ts";
+import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { ConductorError } from "#src/shared/core.ts";
 
 function config(dir: string): ConductorConfig {
   return {

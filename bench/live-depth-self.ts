@@ -7,15 +7,15 @@
  * one passes `bunx tsc --noEmit && bun test`.
  */
 
-import { McpHttpClient } from "../src/app/mcp-http";
-import { getPlan, getPlanSteps } from "../src/capabilities/plans";
-import { listRuns } from "../src/capabilities/runs";
-import { Conductor } from "../src/engine/service";
-import { OAuthClient } from "../src/runtime/oauth";
-import { T3CodeAdapter } from "../src/runtime/runtime";
-import { DEFAULT_CONFIG } from "../src/shared/config";
-import { sleep } from "../src/shared/core";
-import { openDatabase } from "../src/shared/db";
+import { McpHttpClient } from "#src/app/mcp-http.ts";
+import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
+import { listRuns } from "#src/capabilities/runs/index.ts";
+import { Conductor } from "#src/engine/service.ts";
+import { OAuthClient } from "#src/runtime/oauth.ts";
+import { T3CodeAdapter } from "#src/runtime/runtime.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { sleep } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
 
 const MCP_URL = process.env.T3_MCP_URL ?? "http://127.0.0.1:3773/mcp";
 const PROJECT_ID = process.env.T3_PROJECT_ID ?? "48cf90b3-76b9-48b8-9f4c-fe1f6e7b1742";

@@ -1,15 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import { createHmac } from "node:crypto";
-import { lintAcceptance } from "../src/agent/acceptance";
-import { parsePlanProposal, validateProposal } from "../src/agent/planner";
-import { composePrompt } from "../src/agent/prompt";
-import { attributeFailure } from "../src/agent/verify";
-import { estimatedCost, modelCost, parseModelSpec, readUsage, resolveModel } from "../src/capabilities/models";
-import { indexFor, recall, remember, sanitizeFtsQuery, searchIndex } from "../src/engine/domain";
-import { constantTimeEquals, extractChallenge, normalizeWebhook, verifySignature } from "../src/runtime/webhooks";
-import { openDatabase } from "../src/shared/db";
-import { InMemoryMetrics, metricKey } from "../src/telemetry/metrics";
-import { HttpSpanExporter, RecordingTracer } from "../src/telemetry/tracing";
+import { lintAcceptance } from "#src/agent/acceptance.ts";
+import { parsePlanProposal, validateProposal } from "#src/agent/planner.ts";
+import { composePrompt } from "#src/agent/prompt.ts";
+import { attributeFailure } from "#src/agent/verify.ts";
+import { estimatedCost, modelCost, parseModelSpec, readUsage, resolveModel } from "#src/capabilities/models/index.ts";
+import { indexFor, recall, remember, sanitizeFtsQuery, searchIndex } from "#src/engine/domain.ts";
+import { constantTimeEquals, extractChallenge, normalizeWebhook, verifySignature } from "#src/runtime/webhooks.ts";
+import { openDatabase } from "#src/shared/db.ts";
+import { InMemoryMetrics, metricKey } from "#src/telemetry/metrics.ts";
+import { HttpSpanExporter, RecordingTracer } from "#src/telemetry/tracing.ts";
 
 const now = 1_700_000_000_000;
 

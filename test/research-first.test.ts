@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
-import type { ResearchRecord, ResearchTrigger } from "../src/agent/research";
+import type { ResearchRecord, ResearchTrigger } from "#src/agent/research.ts";
 import {
   detectResearchTriggers,
   needsResearch,
@@ -10,16 +10,16 @@ import {
   researchArtifactPath,
   researchInstruction,
   saveResearch,
-} from "../src/agent/research";
-import type { AcceptanceCriterion } from "../src/agent/verify";
-import { runAcceptance } from "../src/agent/verify";
-import { getPlanSteps } from "../src/capabilities/plans";
-import { ensureResearchEvidence } from "../src/capabilities/plans/application/research-evidence";
-import { Conductor } from "../src/engine/service";
-import { FakeRuntime } from "../src/runtime/runtime/fake";
-import { DEFAULT_CONFIG } from "../src/shared/config";
-import { parseJson } from "../src/shared/core";
-import { openDatabase } from "../src/shared/db";
+} from "#src/agent/research.ts";
+import type { AcceptanceCriterion } from "#src/agent/verify.ts";
+import { runAcceptance } from "#src/agent/verify.ts";
+import { ensureResearchEvidence } from "#src/capabilities/plans/application/research-evidence.ts";
+import { getPlanSteps } from "#src/capabilities/plans/index.ts";
+import { Conductor } from "#src/engine/service.ts";
+import { FakeRuntime } from "#src/runtime/runtime/fake.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { parseJson } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
 
 const NOW = 1_700_000_000_000;
 

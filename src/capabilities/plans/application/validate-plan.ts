@@ -1,5 +1,5 @@
-import { ConductorError } from "../../../shared/core";
-import type { StepInput } from "../domain/plan";
+import type { StepInput } from "#src/capabilities/plans/domain/plan.ts";
+import { ConductorError } from "#src/shared/core.ts";
 
 /** Validates key uniqueness, dependency references and the absence of cycles. */
 export function validatePlanSteps(steps: StepInput[]): void {

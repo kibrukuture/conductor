@@ -2,11 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { handleMcpMessage, type JsonRpcResponse } from "../src/app/mcp";
-import { StaticModelCatalog } from "../src/capabilities/models";
-import { Conductor } from "../src/engine/service";
-import { DEFAULT_CONFIG } from "../src/shared/config";
-import { makeCtx } from "./helpers";
+import { handleMcpMessage, type JsonRpcResponse } from "#src/app/mcp.ts";
+import { StaticModelCatalog } from "#src/capabilities/models/index.ts";
+import { Conductor } from "#src/engine/service.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { makeCtx } from "#test/helpers.ts";
 
 const MODEL = "opencode-go/deepseek-v4.1-flash#high";
 

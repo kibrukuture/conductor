@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { getPlan } from "../src/capabilities/plans";
-import { makeCtx, type TestCtx, THREE_STEPS } from "./helpers";
+import { getPlan } from "#src/capabilities/plans/index.ts";
+import { makeCtx, type TestCtx, THREE_STEPS } from "#test/helpers.ts";
 
 async function runPlan(ctx: TestCtx, planId: string, ticks = 20): Promise<void> {
   for (let i = 0; i < ticks; i++) {

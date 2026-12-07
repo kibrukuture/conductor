@@ -1,5 +1,5 @@
-import { callTool } from "./call-tool";
-import { type McpTool, num, objectSchema, str } from "./schema";
+import { callTool } from "#src/app/mcp/call-tool.ts";
+import { type McpTool, num, objectSchema, str } from "#src/app/mcp/schema.ts";
 
 export const MCP_TOOLS: McpTool[] = [
   {

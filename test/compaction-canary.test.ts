@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { buildCanary, checkCanary, expectedCanary } from "../src/capabilities/compaction";
-import { makeCtx, type TestCtx } from "./helpers";
+import { buildCanary, checkCanary, expectedCanary } from "#src/capabilities/compaction/index.ts";
+import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 function plan(ctx: TestCtx, acceptance: unknown[] = [{ kind: "command", command: "bun test" }]) {
   return ctx.conductor.createPlan({

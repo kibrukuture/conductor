@@ -1,5 +1,10 @@
 #!/usr/bin/env bun
-import { type CanaryExpected, type CompactionPolicy, checkCanary, projectTape } from "../src/capabilities/compaction";
+import {
+  type CanaryExpected,
+  type CompactionPolicy,
+  checkCanary,
+  projectTape,
+} from "#src/capabilities/compaction/index.ts";
 /**
  * Compaction benchmark: fidelity, reduction and recoverability across a matrix.
  *
@@ -8,7 +13,7 @@ import { type CanaryExpected, type CompactionPolicy, checkCanary, projectTape } 
  * Deterministic: the same case always produces the same tape and the same
  * numbers. Exits non-zero when a required threshold fails.
  */
-import type { TapeEntry } from "../src/capabilities/events";
+import type { TapeEntry } from "#src/capabilities/events/index.ts";
 
 export interface CaseSpec {
   id: number;

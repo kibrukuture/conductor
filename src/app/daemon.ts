@@ -1,5 +1,5 @@
-import type { Conductor } from "../engine/service";
-import type { HttpMetricsExporter } from "../telemetry/metrics";
+import type { Conductor } from "#src/engine/service.ts";
+import type { HttpMetricsExporter } from "#src/telemetry/metrics.ts";
 
 export class Daemon {
   private timer: ReturnType<typeof setTimeout> | null = null;

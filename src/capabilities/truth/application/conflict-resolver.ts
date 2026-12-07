@@ -1,8 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { ulid } from "../../../shared/core";
-import { scanSecrets } from "./git-policy";
-import { GATE_PATHS } from "./merge-referee";
+import { scanSecrets } from "#src/capabilities/truth/application/git-policy.ts";
+import { GATE_PATHS } from "#src/capabilities/truth/application/merge-referee.ts";
+import { ulid } from "#src/shared/core.ts";
 
 export interface ConflictRequest {
   readonly root: string;

@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createHmac } from "node:crypto";
-import { startHttpServer } from "../src/app/http";
-import { Conductor } from "../src/engine/service";
-import { FakeRuntime } from "../src/runtime/runtime";
-import { type ConductorConfig, DEFAULT_CONFIG } from "../src/shared/config";
-import { FixedClock } from "../src/shared/core";
-import { openDatabase } from "../src/shared/db";
+import { startHttpServer } from "#src/app/http.ts";
+import { Conductor } from "#src/engine/service.ts";
+import { FakeRuntime } from "#src/runtime/runtime.ts";
+import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { FixedClock } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
 
 function conductorWith(overrides: Partial<ConductorConfig> = {}) {
   const db = openDatabase(":memory:");

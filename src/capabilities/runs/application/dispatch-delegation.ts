@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { kindRole, parseModelSpec, resolveModel, SqliteModelHealth } from "#src/capabilities/models/index.ts";
 import {
   activatePlan,
   audit,
@@ -6,13 +7,12 @@ import {
   createPlan as createPlanRow,
   getWorkspace,
   submitPlan as submitPlanRow,
-} from "../../../engine/domain";
-import type { PlanRow, SessionRow, StepInput, StepRow } from "../../../engine/rows";
-import { markSessionAttached, upsertSession } from "../../../engine/store";
-import type { SessionPool } from "../../../runtime/pool";
-import type { RuntimeAdapter } from "../../../runtime/runtime";
-import type { ConductorConfig } from "../../../shared/config";
-import { kindRole, parseModelSpec, resolveModel, SqliteModelHealth } from "../../models";
+} from "#src/engine/domain.ts";
+import type { PlanRow, SessionRow, StepInput, StepRow } from "#src/engine/rows.ts";
+import { markSessionAttached, upsertSession } from "#src/engine/store.ts";
+import type { SessionPool } from "#src/runtime/pool.ts";
+import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
+import type { ConductorConfig } from "#src/shared/config.ts";
 
 /** The subset of the engine a delegation expansion reads. */
 export interface RunDelegationHost {

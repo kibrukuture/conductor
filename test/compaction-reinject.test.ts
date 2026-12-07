@@ -2,10 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Conductor } from "../src/engine/service";
-import { FakeRuntime } from "../src/runtime/runtime";
-import { type ConductorConfig, DEFAULT_CONFIG } from "../src/shared/config";
-import { makeCtx } from "./helpers";
+import { Conductor } from "#src/engine/service.ts";
+import { FakeRuntime } from "#src/runtime/runtime.ts";
+import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { makeCtx } from "#test/helpers.ts";
 
 function setup(options: { agents?: string | null; symlinkTo?: string; reinjectTokens?: number } = {}) {
   const ctx = makeCtx({ attach: true });

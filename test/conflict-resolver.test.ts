@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { type ConflictModel, resolveConflicts } from "../src/capabilities/truth";
+import { type ConflictModel, resolveConflicts } from "#src/capabilities/truth/index.ts";
 
 const NOW = 1_700_000_000_000;
 

@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { ulid } from "../../../shared/core";
-import type { ArtifactInput, ArtifactRow } from "../domain/artifact";
+import type { ArtifactInput, ArtifactRow } from "#src/capabilities/artifacts/domain/artifact.ts";
+import { ulid } from "#src/shared/core.ts";
 
 export function insertArtifact(db: Database, input: ArtifactInput): ArtifactRow {
   const id = ulid();

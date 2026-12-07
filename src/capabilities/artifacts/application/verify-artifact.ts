@@ -1,8 +1,8 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
-import { resolveInside } from "../../../shared/fs";
-import type { ArtifactCheck, ArtifactCheckResult } from "../domain/artifact";
-import { selectLatestArtifactDigest } from "./artifact-store";
+import { selectLatestArtifactDigest } from "#src/capabilities/artifacts/application/artifact-store.ts";
+import type { ArtifactCheck, ArtifactCheckResult } from "#src/capabilities/artifacts/domain/artifact.ts";
+import { resolveInside } from "#src/shared/fs.ts";
 
 /** Checks one artifact criterion: existence, minimum size, digest change. */
 export async function verifyArtifact(

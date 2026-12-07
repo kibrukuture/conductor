@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { lintAcceptance } from "../src/agent/acceptance";
-import { type CliContext, runCli } from "../src/app/cli";
-import { handleMcpMessage } from "../src/app/mcp";
-import { Conductor } from "../src/engine/service";
-import { DEFAULT_CONFIG } from "../src/shared/config";
-import { makeCtx, type TestCtx } from "./helpers";
+import { lintAcceptance } from "#src/agent/acceptance.ts";
+import { type CliContext, runCli } from "#src/app/cli.ts";
+import { handleMcpMessage } from "#src/app/mcp.ts";
+import { Conductor } from "#src/engine/service.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 describe("acceptance linter", () => {
   test("no criteria warns", () => {

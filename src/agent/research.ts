@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve, sep } from "node:path";
-import { ConductorError, toJson } from "../shared/core";
+import { ConductorError, toJson } from "#src/shared/core.ts";
 
 export type ResearchTrigger =
   | "unknown_api"

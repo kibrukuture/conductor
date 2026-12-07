@@ -2,16 +2,16 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { listApprovals } from "../src/capabilities/approvals";
-import { getPlan, getPlanSteps } from "../src/capabilities/plans";
-import { listRuns } from "../src/capabilities/runs";
-import { getSession } from "../src/capabilities/sessions";
-import { listTasks } from "../src/engine/domain";
-import { Conductor } from "../src/engine/service";
-import type { NormalizedEvent } from "../src/runtime/integrations";
-import { FakeRuntime } from "../src/runtime/runtime";
-import { FixedClock } from "../src/shared/core";
-import { type Database, openDatabase } from "../src/shared/db";
+import { listApprovals } from "#src/capabilities/approvals/index.ts";
+import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
+import { listRuns } from "#src/capabilities/runs/index.ts";
+import { getSession } from "#src/capabilities/sessions/index.ts";
+import { listTasks } from "#src/engine/domain.ts";
+import { Conductor } from "#src/engine/service.ts";
+import type { NormalizedEvent } from "#src/runtime/integrations.ts";
+import { FakeRuntime } from "#src/runtime/runtime.ts";
+import { FixedClock } from "#src/shared/core.ts";
+import { type Database, openDatabase } from "#src/shared/db.ts";
 
 interface Ctx {
   db: Database;

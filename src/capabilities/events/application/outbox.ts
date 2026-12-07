@@ -1,16 +1,16 @@
 import type { Database } from "bun:sqlite";
-import { claimOutbox, completeOutbox, retryOutbox } from "../../../engine/domain";
-import type { SessionRow } from "../../../engine/rows";
-import type { Integration, NormalizedEvent } from "../../../runtime/integrations";
-import type { RuntimeEvent } from "../../../runtime/runtime";
-import type { ConductorConfig } from "../../../shared/config";
-import { isNetworkError, parseJson } from "../../../shared/core";
-import { tx } from "../../../shared/db";
-import type { Logger } from "../../../shared/logging";
-import type { EventRow } from "../domain/event";
-import { ingestEvent } from "./ingest-event";
-import { markEventProcessed } from "./mark-event";
-import { getEvent } from "./read-events";
+import { ingestEvent } from "#src/capabilities/events/application/ingest-event.ts";
+import { markEventProcessed } from "#src/capabilities/events/application/mark-event.ts";
+import { getEvent } from "#src/capabilities/events/application/read-events.ts";
+import type { EventRow } from "#src/capabilities/events/domain/event.ts";
+import { claimOutbox, completeOutbox, retryOutbox } from "#src/engine/domain.ts";
+import type { SessionRow } from "#src/engine/rows.ts";
+import type { Integration, NormalizedEvent } from "#src/runtime/integrations.ts";
+import type { RuntimeEvent } from "#src/runtime/runtime.ts";
+import type { ConductorConfig } from "#src/shared/config.ts";
+import { isNetworkError, parseJson } from "#src/shared/core.ts";
+import { tx } from "#src/shared/db.ts";
+import type { Logger } from "#src/shared/logging.ts";
 
 /** The engine state an outbox drain reads. */
 export interface OutboxHost {

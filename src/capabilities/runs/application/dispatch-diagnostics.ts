@@ -1,14 +1,14 @@
 import type { Database } from "bun:sqlite";
 import { statfsSync } from "node:fs";
-import { audit, checkBudget } from "../../../engine/domain";
-import type { StepRow } from "../../../engine/rows";
-import { getPlan, getSession } from "../../../engine/store";
-import type { ConnectionHealth } from "../../../runtime/health";
-import type { RuntimeAdapter } from "../../../runtime/runtime";
-import type { ConductorConfig } from "../../../shared/config";
-import { mustExist, parseJson, row, rows, toJson } from "../../../shared/core";
-import { getActiveLease } from "../../leases";
-import { resolveTarget } from "./dispatch-target";
+import { getActiveLease } from "#src/capabilities/leases/index.ts";
+import { resolveTarget } from "#src/capabilities/runs/application/dispatch-target.ts";
+import { audit, checkBudget } from "#src/engine/domain.ts";
+import type { StepRow } from "#src/engine/rows.ts";
+import { getPlan, getSession } from "#src/engine/store.ts";
+import type { ConnectionHealth } from "#src/runtime/health.ts";
+import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
+import type { ConductorConfig } from "#src/shared/config.ts";
+import { mustExist, parseJson, row, rows, toJson } from "#src/shared/core.ts";
 
 /** Every gate that can stop a dispatch. A refusal names one of these. */
 export type DispatchGate =

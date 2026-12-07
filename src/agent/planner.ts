@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { type PlanRow, type StepInput, validatePlanSteps } from "../engine/store";
-import { ConductorError } from "../shared/core";
+import { type PlanRow, type StepInput, validatePlanSteps } from "#src/engine/store.ts";
+import { ConductorError } from "#src/shared/core.ts";
 
 export interface ProposedStep extends StepInput {
   acceptance: unknown[];

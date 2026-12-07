@@ -9,8 +9,8 @@ import {
   listWorktrees,
   mergeRunWorktree,
   removeRunWorktree,
-} from "../src/capabilities/runs";
-import { openDatabase } from "../src/shared/db";
+} from "#src/capabilities/runs/index.ts";
+import { openDatabase } from "#src/shared/db.ts";
 
 const NOW = 1_700_000_000_000;
 

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { startHttpServer } from "../src/app/http";
-import { makeCtx, type TestCtx, THREE_STEPS } from "./helpers";
+import { startHttpServer } from "#src/app/http.ts";
+import { makeCtx, type TestCtx, THREE_STEPS } from "#test/helpers.ts";
 
 const TOKEN = "test-token";
 

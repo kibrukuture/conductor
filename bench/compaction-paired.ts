@@ -12,12 +12,12 @@
 import { copyFileSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type CompactionPolicy, projectSession } from "../src/capabilities/compaction";
-import { getPlan, getPlanSteps } from "../src/capabilities/plans";
-import { Conductor } from "../src/engine/service";
-import { FakeRuntime } from "../src/runtime/runtime";
-import { FixedClock } from "../src/shared/core";
-import { type Database, openDatabase } from "../src/shared/db";
+import { type CompactionPolicy, projectSession } from "#src/capabilities/compaction/index.ts";
+import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
+import { Conductor } from "#src/engine/service.ts";
+import { FakeRuntime } from "#src/runtime/runtime.ts";
+import { FixedClock } from "#src/shared/core.ts";
+import { type Database, openDatabase } from "#src/shared/db.ts";
 
 export interface Scenario {
   name: string;

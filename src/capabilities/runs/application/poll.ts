@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import type { RuntimeAdapter, RuntimeEvent, TrackedRun } from "../../../runtime/runtime";
+import type { RuntimeAdapter, RuntimeEvent, TrackedRun } from "#src/runtime/runtime.ts";
 
 export async function pollRuntime(db: Database, runtime: RuntimeAdapter): Promise<RuntimeEvent[]> {
   if (!runtime.poll) return [];

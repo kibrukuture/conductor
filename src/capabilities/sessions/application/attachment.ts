@@ -1,7 +1,9 @@
 import type { Database } from "bun:sqlite";
-import { type Classification, classify } from "../../../agent/classifier";
-import { audit, getWorkspace, pausePlan, recordClassification } from "../../../engine/domain";
-import type { ApprovalRow, SessionMode, SessionRow } from "../../../engine/rows";
+import { type Classification, classify } from "#src/agent/classifier.ts";
+import type { createApproval } from "#src/capabilities/approvals/index.ts";
+import { acquireLease, getActiveLease, releaseLease } from "#src/capabilities/leases/index.ts";
+import { audit, getWorkspace, pausePlan, recordClassification } from "#src/engine/domain.ts";
+import type { ApprovalRow, SessionMode, SessionRow } from "#src/engine/rows.ts";
 import {
   getSession,
   listPlans,
@@ -9,12 +11,10 @@ import {
   markSessionDetached,
   setSessionMode,
   upsertSession,
-} from "../../../engine/store";
-import type { RuntimeAdapter } from "../../../runtime/runtime";
-import type { ConductorConfig } from "../../../shared/config";
-import { ConductorError, toJson, ulid } from "../../../shared/core";
-import type { createApproval } from "../../approvals";
-import { acquireLease, getActiveLease, releaseLease } from "../../leases";
+} from "#src/engine/store.ts";
+import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
+import type { ConductorConfig } from "#src/shared/config.ts";
+import { ConductorError, toJson, ulid } from "#src/shared/core.ts";
 
 type ApprovalInput = Parameters<typeof createApproval>[1];
 

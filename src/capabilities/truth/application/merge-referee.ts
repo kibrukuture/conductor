@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { appendTruthEvent } from "./truth-log";
+import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
 
 export interface MergeCheck {
   readonly name: string;

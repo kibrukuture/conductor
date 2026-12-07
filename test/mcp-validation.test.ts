@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { handleMcpMessage, validateAgainstSchema } from "../src/app/mcp";
-import { makeCtx } from "./helpers";
+import { handleMcpMessage, validateAgainstSchema } from "#src/app/mcp.ts";
+import { makeCtx } from "#test/helpers.ts";
 
 async function call(conductor: ReturnType<typeof makeCtx>["conductor"], name: string, args: Record<string, unknown>) {
   const response = await handleMcpMessage(conductor, {

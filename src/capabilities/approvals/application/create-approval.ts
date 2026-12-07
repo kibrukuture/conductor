@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
-import { type ApprovalRow, audit } from "../../../engine/domain";
-import { mustExist, toJson, ulid } from "../../../shared/core";
-import { insertApproval, selectApproval } from "./approval-store";
+import { insertApproval, selectApproval } from "#src/capabilities/approvals/application/approval-store.ts";
+import { type ApprovalRow, audit } from "#src/engine/domain.ts";
+import { mustExist, toJson, ulid } from "#src/shared/core.ts";
 
 export function createApproval(
   db: Database,

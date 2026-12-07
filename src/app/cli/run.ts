@@ -1,22 +1,7 @@
 import { readFileSync } from "node:fs";
-import { lintAcceptance } from "../../agent/acceptance";
-import { createDraftPlan, parsePlanProposal } from "../../agent/planner";
-import { instantiateTemplate } from "../../agent/templates";
-import { listApprovals } from "../../capabilities/approvals";
-import { listEvents } from "../../capabilities/events";
-import { writeRoleModels } from "../../capabilities/models";
-import { getPlan, getPlanSteps, listPlans, type PlanStatus } from "../../capabilities/plans";
-import { getSession, listSessions, upsertSession } from "../../capabilities/sessions";
-import { type ApprovalStatus, blockStep, completeStepManually, listBudgets, listTasks } from "../../engine/domain";
-import { OAuthClient } from "../../runtime/oauth";
-import { loadConfig } from "../../shared/config";
-import { ConductorError, mustExist, parseJson } from "../../shared/core";
-import { parseEvalCases, runClassifierEval, runProposalEval, scoreOutcomes } from "../../telemetry/eval";
-import { HttpMetricsExporter } from "../../telemetry/metrics";
-import { Daemon } from "../daemon";
-import { startHttpServer } from "../http";
-import { serveMcpStdio } from "../mcp";
-import { McpHttpClient } from "../mcp-http";
+import { lintAcceptance } from "#src/agent/acceptance.ts";
+import { createDraftPlan, parsePlanProposal } from "#src/agent/planner.ts";
+import { instantiateTemplate } from "#src/agent/templates.ts";
 import {
   buildConductor,
   type CliContext,
@@ -26,7 +11,22 @@ import {
   parseArgs,
   print,
   resolveHttpToken,
-} from "./setup";
+} from "#src/app/cli/setup.ts";
+import { Daemon } from "#src/app/daemon.ts";
+import { startHttpServer } from "#src/app/http.ts";
+import { serveMcpStdio } from "#src/app/mcp.ts";
+import { McpHttpClient } from "#src/app/mcp-http.ts";
+import { listApprovals } from "#src/capabilities/approvals/index.ts";
+import { listEvents } from "#src/capabilities/events/index.ts";
+import { writeRoleModels } from "#src/capabilities/models/index.ts";
+import { getPlan, getPlanSteps, listPlans, type PlanStatus } from "#src/capabilities/plans/index.ts";
+import { getSession, listSessions, upsertSession } from "#src/capabilities/sessions/index.ts";
+import { type ApprovalStatus, blockStep, completeStepManually, listBudgets, listTasks } from "#src/engine/domain.ts";
+import { OAuthClient } from "#src/runtime/oauth.ts";
+import { loadConfig } from "#src/shared/config.ts";
+import { ConductorError, mustExist, parseJson } from "#src/shared/core.ts";
+import { parseEvalCases, runClassifierEval, runProposalEval, scoreOutcomes } from "#src/telemetry/eval.ts";
+import { HttpMetricsExporter } from "#src/telemetry/metrics.ts";
 
 export async function runCli(argv: string[], context?: Partial<CliContext>): Promise<number> {
   const parsed = parseArgs(argv);
@@ -412,7 +412,7 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
       print({ resumed: true }, ctx.out);
       return 0;
     case "selfcheck": {
-      const { selfCheck } = await import("../../telemetry/selfcheck");
+      const { selfCheck } = await import("#src/telemetry/selfcheck.ts");
       const outcomes = selfCheck(conductor, { fix: parsed.flags["dry-run"] !== true });
       print(outcomes, ctx.out);
       return outcomes.some((r) => r.status === "blocked") ? 1 : 0;
@@ -424,7 +424,7 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
       await serveMcpStdio(conductor);
       return 0;
     case "daemon": {
-      const { acquireDaemonLock } = await import("../../telemetry/selfcheck");
+      const { acquireDaemonLock } = await import("#src/telemetry/selfcheck.ts");
       const lock = acquireDaemonLock(conductor.workspaceRoot);
       const token = resolveHttpToken(conductor.workspaceRoot, ctx.config);
       const server = startHttpServer(conductor, {

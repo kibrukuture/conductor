@@ -1,12 +1,12 @@
 import type { Database } from "bun:sqlite";
-import { evaluatePlan, refreshReadySteps } from "../../../engine/domain";
-import { getPlan, getStep } from "../../../engine/store";
-import type { SessionPool } from "../../../runtime/pool";
-import type { ConductorConfig } from "../../../shared/config";
-import { parseJson } from "../../../shared/core";
-import { kindRole } from "../../models";
-import type { StepRow } from "../domain/plan";
-import { readVerdictReasons } from "./verification";
+import { kindRole } from "#src/capabilities/models/index.ts";
+import { readVerdictReasons } from "#src/capabilities/plans/application/verification.ts";
+import type { StepRow } from "#src/capabilities/plans/domain/plan.ts";
+import { evaluatePlan, refreshReadySteps } from "#src/engine/domain.ts";
+import { getPlan, getStep } from "#src/engine/store.ts";
+import type { SessionPool } from "#src/runtime/pool.ts";
+import type { ConductorConfig } from "#src/shared/config.ts";
+import { parseJson } from "#src/shared/core.ts";
 
 /** The state child-plan tracking reads. */
 export interface DelegationHost {

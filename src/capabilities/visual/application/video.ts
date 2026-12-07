@@ -2,9 +2,13 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import sharp from "sharp";
-import { ConductorError } from "../../../shared/core";
-import { assertNonBlank } from "./assert";
-import { type CaptureOptions, type CaptureResult, captureScreenshot } from "./capture";
+import { assertNonBlank } from "#src/capabilities/visual/application/assert.ts";
+import {
+  type CaptureOptions,
+  type CaptureResult,
+  captureScreenshot,
+} from "#src/capabilities/visual/application/capture.ts";
+import { ConductorError } from "#src/shared/core.ts";
 
 export interface VideoOptions {
   /** Ordered PNG frames. The sequence is the slide deck of the completed plan. */

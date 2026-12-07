@@ -1,8 +1,8 @@
 import type { Database } from "bun:sqlite";
 import { existsSync, readFileSync, statSync } from "node:fs";
-import type { ConductorConfig } from "../../../shared/config";
-import { commitMessage } from "./commit-graph";
-import { appendTruthEvent } from "./truth-log";
+import { commitMessage } from "#src/capabilities/truth/application/commit-graph.ts";
+import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
+import type { ConductorConfig } from "#src/shared/config.ts";
 
 export type GitPolicy = ConductorConfig["git"];
 

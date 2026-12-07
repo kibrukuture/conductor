@@ -1,10 +1,7 @@
 import type { Database } from "bun:sqlite";
-import { listPlans as listPlanRows } from "../capabilities/plans/index";
-import { readDispatchBlocked } from "../capabilities/runs";
-import type { ConnectionHealth } from "../runtime/health";
-import { row } from "../shared/core";
-import type { Metrics } from "../telemetry/metrics";
-import type { SearchHit } from "./domain";
+import { listPlans as listPlanRows } from "#src/capabilities/plans/index.ts";
+import { readDispatchBlocked } from "#src/capabilities/runs/index.ts";
+import type { SearchHit } from "#src/engine/domain.ts";
 import {
   getBudgetByScope,
   getTask as getTaskRow,
@@ -13,8 +10,11 @@ import {
   remember as rememberRow,
   searchIndex,
   setTaskStatus,
-} from "./domain";
-import type { PlanRow, TaskRow } from "./rows";
+} from "#src/engine/domain.ts";
+import type { PlanRow, TaskRow } from "#src/engine/rows.ts";
+import type { ConnectionHealth } from "#src/runtime/health.ts";
+import { row } from "#src/shared/core.ts";
+import type { Metrics } from "#src/telemetry/metrics.ts";
 
 /** Read-only views for the agent and the status command. */
 export interface ReadModelHost {

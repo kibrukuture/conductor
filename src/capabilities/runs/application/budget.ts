@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { ensureBudget } from "../../../engine/domain";
-import type { ConductorConfig } from "../../../shared/config";
+import { ensureBudget } from "#src/engine/domain.ts";
+import type { ConductorConfig } from "#src/shared/config.ts";
 
 /** The per-day workspace budget, created on first use. */
 export function ensureDayBudget(

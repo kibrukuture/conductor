@@ -1,9 +1,15 @@
 import type { Database } from "bun:sqlite";
-import { type AcceptanceCriterion, runAcceptance } from "../../../agent/verify";
-import { parseJson, rows } from "../../../shared/core";
-import { tx } from "../../../shared/db";
-import type { FindingReason, TruthCandidate, TruthFinding, TruthOptions, TruthReport } from "../domain/reconcile";
-import { appendTruthEvent } from "./truth-log";
+import { type AcceptanceCriterion, runAcceptance } from "#src/agent/verify.ts";
+import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
+import type {
+  FindingReason,
+  TruthCandidate,
+  TruthFinding,
+  TruthOptions,
+  TruthReport,
+} from "#src/capabilities/truth/domain/reconcile.ts";
+import { parseJson, rows } from "#src/shared/core.ts";
+import { tx } from "#src/shared/db.ts";
 
 /** Files whose change after a step's commit invalidates that step's proof. */
 const DEFAULT_PROTECTED_PATHS = [

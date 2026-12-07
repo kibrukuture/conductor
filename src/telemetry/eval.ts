@@ -1,6 +1,6 @@
-import { classify } from "../agent/classifier";
-import { parsePlanProposal, validateProposal } from "../agent/planner";
-import { ConductorError } from "../shared/core";
+import { classify } from "#src/agent/classifier.ts";
+import { parsePlanProposal, validateProposal } from "#src/agent/planner.ts";
+import { ConductorError } from "#src/shared/core.ts";
 
 export interface EvalExpectation {
   decision?: string;

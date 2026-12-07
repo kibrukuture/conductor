@@ -5,9 +5,9 @@ import {
   projectSession,
   projectTape,
   sanitizeText,
-} from "../src/capabilities/compaction";
-import type { TapeEntry } from "../src/capabilities/events";
-import { openDatabase } from "../src/shared/db";
+} from "#src/capabilities/compaction/index.ts";
+import type { TapeEntry } from "#src/capabilities/events/index.ts";
+import { openDatabase } from "#src/shared/db.ts";
 
 const POLICY: CompactionPolicy = {
   keepRecentItems: 3,

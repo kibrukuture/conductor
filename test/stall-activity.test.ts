@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { Conductor } from "../src/engine/service";
-import { T3CliAdapter } from "../src/runtime/t3-cli";
-import { DEFAULT_CONFIG } from "../src/shared/config";
-import { makeCtx, type TestCtx } from "./helpers";
+import { Conductor } from "#src/engine/service.ts";
+import { T3CliAdapter } from "#src/runtime/t3-cli.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 const STALL_MS = 60_000;
 const MAX_RUN_MS = 60 * 60_000;

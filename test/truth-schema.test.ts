@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
-import { MIGRATIONS, migrate, openDatabase } from "../src/shared/db";
+import { MIGRATIONS, migrate, openDatabase } from "#src/shared/db.ts";
 
 const NOW = 1_700_000_000_000;
 

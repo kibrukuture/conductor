@@ -1,14 +1,14 @@
 import type { Database } from "bun:sqlite";
-import { audit, recoverOutbox, refreshReadySteps } from "../../../engine/domain";
-import { getSession, listPlans } from "../../../engine/store";
-import type { RuntimeAdapter } from "../../../runtime/runtime";
-import type { ConductorConfig } from "../../../shared/config";
-import type { Logger } from "../../../shared/logging";
-import type { Metrics } from "../../../telemetry/metrics";
-import { expireApprovals } from "../../approvals";
-import { expireLeases } from "../../leases";
-import type { RunRow } from "../domain/run";
-import type { RunPort } from "./port";
+import { expireApprovals } from "#src/capabilities/approvals/index.ts";
+import { expireLeases } from "#src/capabilities/leases/index.ts";
+import type { RunPort } from "#src/capabilities/runs/application/port.ts";
+import type { RunRow } from "#src/capabilities/runs/domain/run.ts";
+import { audit, recoverOutbox, refreshReadySteps } from "#src/engine/domain.ts";
+import { getSession, listPlans } from "#src/engine/store.ts";
+import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
+import type { ConductorConfig } from "#src/shared/config.ts";
+import type { Logger } from "#src/shared/logging.ts";
+import type { Metrics } from "#src/telemetry/metrics.ts";
 
 export interface RecoveryReport {
   expiredLeases: number;

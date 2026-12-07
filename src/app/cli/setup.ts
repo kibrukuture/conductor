@@ -1,20 +1,20 @@
 import { existsSync, mkdirSync, readFileSync, statfsSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { createModelCatalog } from "../../capabilities/models";
-import { getSession } from "../../capabilities/sessions";
-import { openRegistry, type Registry } from "../../engine/registry";
-import { type Conductor, jsonLogger } from "../../engine/service";
-import { createIntegration, type Integration } from "../../runtime/integrations";
-import { createNotifiers } from "../../runtime/notify";
-import { GenericHttpAdapter, OpenCodeAdapter, type RuntimeAdapter, T3CodeAdapter } from "../../runtime/runtime";
-import { T3CliAdapter } from "../../runtime/t3-cli";
-import { type ConductorConfig, loadConfig } from "../../shared/config";
-import { ConductorError } from "../../shared/core";
-import type { Database } from "../../shared/db";
-import { createRotatingLogger } from "../../shared/logging";
-import { InMemoryMetrics } from "../../telemetry/metrics";
-import { createSoundPlayer } from "../../telemetry/sound";
-import { McpHttpClient } from "../mcp-http";
+import { McpHttpClient } from "#src/app/mcp-http.ts";
+import { createModelCatalog } from "#src/capabilities/models/index.ts";
+import { getSession } from "#src/capabilities/sessions/index.ts";
+import { openRegistry, type Registry } from "#src/engine/registry.ts";
+import { type Conductor, jsonLogger } from "#src/engine/service.ts";
+import { createIntegration, type Integration } from "#src/runtime/integrations.ts";
+import { createNotifiers } from "#src/runtime/notify.ts";
+import { GenericHttpAdapter, OpenCodeAdapter, type RuntimeAdapter, T3CodeAdapter } from "#src/runtime/runtime.ts";
+import { T3CliAdapter } from "#src/runtime/t3-cli.ts";
+import { type ConductorConfig, loadConfig } from "#src/shared/config.ts";
+import { ConductorError } from "#src/shared/core.ts";
+import type { Database } from "#src/shared/db.ts";
+import { createRotatingLogger } from "#src/shared/logging.ts";
+import { InMemoryMetrics } from "#src/telemetry/metrics.ts";
+import { createSoundPlayer } from "#src/telemetry/sound.ts";
 
 export interface CliContext {
   conductor: Conductor;

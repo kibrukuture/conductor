@@ -1,4 +1,4 @@
-import type { Conductor } from "../../engine/service";
+import type { Conductor } from "#src/engine/service.ts";
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";

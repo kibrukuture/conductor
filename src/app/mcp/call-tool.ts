@@ -1,10 +1,10 @@
 import { resolve } from "node:path";
-import { lintAcceptance } from "../../agent/acceptance";
-import { createDraftPlan, type PlanProposal, parsePlanProposal } from "../../agent/planner";
-import { instantiateTemplate, listTemplates } from "../../agent/templates";
-import { listApprovals } from "../../capabilities/approvals";
-import { getPlan, getPlanSteps, getStep, listPlans } from "../../capabilities/plans";
-import { getSession, listSessions } from "../../capabilities/sessions";
+import { lintAcceptance } from "#src/agent/acceptance.ts";
+import { createDraftPlan, type PlanProposal, parsePlanProposal } from "#src/agent/planner.ts";
+import { instantiateTemplate, listTemplates } from "#src/agent/templates.ts";
+import { listApprovals } from "#src/capabilities/approvals/index.ts";
+import { getPlan, getPlanSteps, getStep, listPlans } from "#src/capabilities/plans/index.ts";
+import { getSession, listSessions } from "#src/capabilities/sessions/index.ts";
 import {
   type ApprovalStatus,
   blockStep,
@@ -14,10 +14,10 @@ import {
   listTasks,
   type TaskStatus,
   upsertTask,
-} from "../../engine/domain";
-import type { Conductor } from "../../engine/service";
-import { materializeManifest } from "../../runtime/runtime";
-import { ConductorError, parseJson } from "../../shared/core";
+} from "#src/engine/domain.ts";
+import type { Conductor } from "#src/engine/service.ts";
+import { materializeManifest } from "#src/runtime/runtime.ts";
+import { ConductorError, parseJson } from "#src/shared/core.ts";
 
 export function resolveWorkspaceId(conductor: Conductor, args: Record<string, unknown>): string {
   if (args.workspaceId) return String(args.workspaceId);

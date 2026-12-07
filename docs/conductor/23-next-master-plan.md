@@ -229,9 +229,10 @@ Adopt Node subpath imports in `package.json`:
 through `#src`.
 
 The mapping is `"#src/*": "./src/*"`, so the explicit `.ts` is the last segment of the
-specifier. Migration B3 and B4 rewrite the existing relative imports; B1 only adopts the
-alias and proves both resolvers accept it. A bare `#src/shared/core` without the extension
-fails in Bun and in `tsc` by design, and the test asserts both failures.
+specifier. `test`, `bench` and `scripts` also import their own files, so the same package
+`imports` map exposes `#test/*`, `#bench/*` and `#scripts/*`. There is still one alias
+system and no `tsconfig` paths. A bare `#src/shared/core` without the extension fails in
+Bun and in `tsc` by design, and the test asserts both failures.
 
 Acceptance: `bun test test/import-alias.test.ts` (Bun resolves `#src`, `tsc` resolves it,
 the module executes, a bare `#src/foo` without extension fails by design).
@@ -246,6 +247,12 @@ Add `scripts/imports.ts`: every repo-internal import in `src`, `test`, `bench`, 
 the mirroring ESLint restriction and fixtures that must fail.
 
 Acceptance: `bun test test/import-gate.test.ts && bun run lint:imports`.
+
+A zero-tolerance gate cannot pass while 1,443 relative imports remain, and a baseline
+would be a waiver. The mechanical migration therefore ran inside B2: every internal import
+in all six roots is now `#src/`, `#test/`, `#bench/` or `#scripts/` with an explicit
+extension, `tsc` is clean and the full suite passes. B3 and B4 confirm each root stays at
+zero after the other work lands.
 
 Depends: B1.
 

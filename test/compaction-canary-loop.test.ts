@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { expectedCanary } from "../src/capabilities/compaction";
-import { Conductor } from "../src/engine/service";
-import { DEFAULT_CONFIG } from "../src/shared/config";
-import { makeCtx, type TestCtx } from "./helpers";
+import { expectedCanary } from "#src/capabilities/compaction/index.ts";
+import { Conductor } from "#src/engine/service.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 function setup() {
   const ctx = makeCtx({ attach: true });

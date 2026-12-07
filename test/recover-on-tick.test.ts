@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { T3CliAdapter } from "../src/runtime/t3-cli";
+import { T3CliAdapter } from "#src/runtime/t3-cli.ts";
 
 interface FakeThread {
   status: string;

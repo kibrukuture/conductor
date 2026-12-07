@@ -11,7 +11,7 @@ import {
   compareToBaseline,
   imageStats,
   VisualAssertionError,
-} from "../src/capabilities/visual";
+} from "#src/capabilities/visual/index.ts";
 
 const BLOCKS = `<!doctype html>
 <html><head><meta charset="utf-8" /><style>

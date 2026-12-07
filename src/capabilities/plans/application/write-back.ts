@@ -1,8 +1,8 @@
 import type { Database } from "bun:sqlite";
-import { enqueueOutbox, getTask } from "../../../engine/domain";
-import { getPlan, getPlanSteps } from "../../../engine/store";
-import type { Integration } from "../../../runtime/integrations";
-import type { ConductorConfig } from "../../../shared/config";
+import { enqueueOutbox, getTask } from "#src/engine/domain.ts";
+import { getPlan, getPlanSteps } from "#src/engine/store.ts";
+import type { Integration } from "#src/runtime/integrations.ts";
+import type { ConductorConfig } from "#src/shared/config.ts";
 
 /** Where a finished plan reports back. */
 export interface WriteBackHost {

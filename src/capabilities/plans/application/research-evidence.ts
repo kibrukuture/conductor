@@ -1,5 +1,5 @@
-import { detectResearchTriggers, researchArtifactPath, researchText } from "../../../agent/research";
-import type { StepInput } from "../domain/plan";
+import { detectResearchTriggers, researchArtifactPath, researchText } from "#src/agent/research.ts";
+import type { StepInput } from "#src/capabilities/plans/domain/plan.ts";
 
 interface ArtifactCriterion {
   kind: "artifact";

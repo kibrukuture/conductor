@@ -1,6 +1,10 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { type CaptureOptions, type CaptureResult, captureScreenshot } from "./capture";
+import {
+  type CaptureOptions,
+  type CaptureResult,
+  captureScreenshot,
+} from "#src/capabilities/visual/application/capture.ts";
 
 /** One renderable state of the surface under test. */
 export interface FrameSource {

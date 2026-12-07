@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
-import type { ClassificationDecision, SessionRow } from "../../capabilities/sessions/domain/session";
-import { mustExist, toJson, ulid } from "../../shared/core";
-import type { WorkspaceRow } from "./types";
+import type { ClassificationDecision, SessionRow } from "#src/capabilities/sessions/domain/session.ts";
+import type { WorkspaceRow } from "#src/engine/domain/types.ts";
+import { mustExist, toJson, ulid } from "#src/shared/core.ts";
 
 export function createWorkspace(
   db: Database,

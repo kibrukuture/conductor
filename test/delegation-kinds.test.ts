@@ -2,12 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { getPlanSteps, listPlans, type StepInput } from "../src/capabilities/plans";
-import { Conductor, kindRole } from "../src/engine/service";
-import { FakeRuntime } from "../src/runtime/runtime";
-import { DEFAULT_CONFIG } from "../src/shared/config";
-import { FixedClock } from "../src/shared/core";
-import { openDatabase } from "../src/shared/db";
+import { getPlanSteps, listPlans, type StepInput } from "#src/capabilities/plans/index.ts";
+import { Conductor, kindRole } from "#src/engine/service.ts";
+import { FakeRuntime } from "#src/runtime/runtime.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { FixedClock } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
 
 function harness() {
   const db = openDatabase(":memory:");

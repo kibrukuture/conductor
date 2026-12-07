@@ -7,13 +7,13 @@
  * drains or a run stays running at the end.
  */
 
-import { getPlan } from "../src/capabilities/plans";
-import { listRuns } from "../src/capabilities/runs";
-import { Conductor } from "../src/engine/service";
-import { FakeRuntime } from "../src/runtime/runtime";
-import { DEFAULT_CONFIG } from "../src/shared/config";
-import { sleep } from "../src/shared/core";
-import { openDatabase } from "../src/shared/db";
+import { getPlan } from "#src/capabilities/plans/index.ts";
+import { listRuns } from "#src/capabilities/runs/index.ts";
+import { Conductor } from "#src/engine/service.ts";
+import { FakeRuntime } from "#src/runtime/runtime.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { sleep } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
 
 function arg(name: string, fallback: number): number {
   const index = process.argv.indexOf(`--${name}`);

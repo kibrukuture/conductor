@@ -3,11 +3,11 @@ export {
   getCampaign,
   listCampaigns,
   updateCampaign,
-} from "./adapters/campaign-repository";
+} from "#src/capabilities/campaigns/adapters/campaign-repository.ts";
 export {
   advanceCampaigns,
   listCampaigns as listCampaignLifecycle,
   startCampaign,
   stopCampaign,
-} from "./application/campaign-lifecycle";
-export type { CampaignRow, CampaignStatus } from "./domain/campaign";
+} from "#src/capabilities/campaigns/application/campaign-lifecycle.ts";
+export type { CampaignRow, CampaignStatus } from "#src/capabilities/campaigns/domain/campaign.ts";

@@ -3,9 +3,9 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { reconcileTruth, verifyTruthChain } from "../src/capabilities/truth";
-import { mustExist } from "../src/shared/core";
-import { openDatabase } from "../src/shared/db";
+import { reconcileTruth, verifyTruthChain } from "#src/capabilities/truth/index.ts";
+import { mustExist } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
 
 const NOW = 1_700_000_000_000;
 

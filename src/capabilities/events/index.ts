@@ -1,14 +1,14 @@
-export { ingestEvent } from "./application/ingest-event";
-export { type IntegrationPollHost, pollIntegration } from "./application/integration-poll";
-export { markEventFailed, markEventProcessed } from "./application/mark-event";
+export { ingestEvent } from "#src/capabilities/events/application/ingest-event.ts";
+export { type IntegrationPollHost, pollIntegration } from "#src/capabilities/events/application/integration-poll.ts";
+export { markEventFailed, markEventProcessed } from "#src/capabilities/events/application/mark-event.ts";
 export {
   ingestIntegrationEvent,
   ingestRuntimeEvent,
   normalizeRuntimeType,
   type OutboxHost,
   processOutbox,
-} from "./application/outbox";
-export { getEvent, listEvents } from "./application/read-events";
-export { readTape } from "./application/read-tape";
-export { EventStream, type StreamHost } from "./application/stream";
-export type { EventRow, TapeEntry } from "./domain/event";
+} from "#src/capabilities/events/application/outbox.ts";
+export { getEvent, listEvents } from "#src/capabilities/events/application/read-events.ts";
+export { readTape } from "#src/capabilities/events/application/read-tape.ts";
+export { EventStream, type StreamHost } from "#src/capabilities/events/application/stream.ts";
+export type { EventRow, TapeEntry } from "#src/capabilities/events/domain/event.ts";

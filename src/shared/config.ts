@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { ConductorError, parseJson } from "./core";
+import { ConductorError, parseJson } from "#src/shared/core.ts";
 
 export interface BudgetLimits {
   maxTokens?: number;

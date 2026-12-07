@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-import type { ApprovalRow, ApprovalStatus } from "../../../engine/domain";
-import { mustExist } from "../../../shared/core";
+import type { ApprovalRow, ApprovalStatus } from "#src/engine/domain.ts";
+import { mustExist } from "#src/shared/core.ts";
 
 export function insertApproval(
   db: Database,

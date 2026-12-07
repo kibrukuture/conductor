@@ -1,7 +1,12 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { CheckFacts, MergePort, MergeProtection, PullRequestFacts } from "../application/auto-merge";
+import type {
+  CheckFacts,
+  MergePort,
+  MergeProtection,
+  PullRequestFacts,
+} from "#src/capabilities/truth/application/auto-merge.ts";
 
 interface GhResult {
   readonly code: number;

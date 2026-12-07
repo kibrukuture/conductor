@@ -1,12 +1,12 @@
-import { listApprovals } from "../capabilities/approvals";
-import { listEvents } from "../capabilities/events";
-import { getPlan, getPlanSteps, getStep, listPlans, type PlanStatus } from "../capabilities/plans";
-import { getSession, listSessions } from "../capabilities/sessions";
-import { type ApprovalStatus, blockStep, completeStepManually, listBudgets, listTasks } from "../engine/domain";
-import { DEFAULT_DATABASE, type Registry } from "../engine/registry";
-import type { Conductor } from "../engine/service";
-import { constantTimeEquals, extractChallenge, normalizeWebhook, verifySignature } from "../runtime/webhooks";
-import { ConductorError, parseJson } from "../shared/core";
+import { listApprovals } from "#src/capabilities/approvals/index.ts";
+import { listEvents } from "#src/capabilities/events/index.ts";
+import { getPlan, getPlanSteps, getStep, listPlans, type PlanStatus } from "#src/capabilities/plans/index.ts";
+import { getSession, listSessions } from "#src/capabilities/sessions/index.ts";
+import { type ApprovalStatus, blockStep, completeStepManually, listBudgets, listTasks } from "#src/engine/domain.ts";
+import { DEFAULT_DATABASE, type Registry } from "#src/engine/registry.ts";
+import type { Conductor } from "#src/engine/service.ts";
+import { constantTimeEquals, extractChallenge, normalizeWebhook, verifySignature } from "#src/runtime/webhooks.ts";
+import { ConductorError, parseJson } from "#src/shared/core.ts";
 
 export interface HttpOptions {
   token: string;

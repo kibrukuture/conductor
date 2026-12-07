@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
-import { listApprovals } from "../src/capabilities/approvals";
-import { acquireLease, getActiveLease, releaseLease } from "../src/capabilities/leases";
-import { getPlan, getPlanSteps } from "../src/capabilities/plans";
-import { listRuns } from "../src/capabilities/runs";
-import { Conductor } from "../src/engine/service";
-import { FakeRuntime } from "../src/runtime/runtime";
-import { FixedClock } from "../src/shared/core";
-import { openDatabase } from "../src/shared/db";
+import { listApprovals } from "#src/capabilities/approvals/index.ts";
+import { acquireLease, getActiveLease, releaseLease } from "#src/capabilities/leases/index.ts";
+import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
+import { listRuns } from "#src/capabilities/runs/index.ts";
+import { Conductor } from "#src/engine/service.ts";
+import { FakeRuntime } from "#src/runtime/runtime.ts";
+import { FixedClock } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
 
 type Op = "create" | "submit" | "approve" | "dispatch" | "complete" | "crash" | "cancel" | "lease" | "release";
 

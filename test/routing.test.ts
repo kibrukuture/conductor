@@ -10,12 +10,12 @@ import {
   parseModelSpec,
   resolveModel,
   SqliteModelHealth,
-} from "../src/capabilities/models";
-import { Conductor } from "../src/engine/service";
-import { FakeRuntime, type ModelTarget } from "../src/runtime/runtime";
-import { DEFAULT_CONFIG } from "../src/shared/config";
-import { FixedClock } from "../src/shared/core";
-import { openDatabase } from "../src/shared/db";
+} from "#src/capabilities/models/index.ts";
+import { Conductor } from "#src/engine/service.ts";
+import { FakeRuntime, type ModelTarget } from "#src/runtime/runtime.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { FixedClock } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
 
 const CATALOG: ModelCatalog = {
   roles: { plan: ["frontier-1", "frontier-2"], execute: ["deepseek-1", "deepseek-2"], review: [] },

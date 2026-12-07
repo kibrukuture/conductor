@@ -1,9 +1,9 @@
 import type { Database } from "bun:sqlite";
-import type { RuntimeEvent } from "../../../runtime/runtime";
-import type { ConductorConfig } from "../../../shared/config";
-import type { SoundPlayer } from "../../../telemetry/sound";
-import { expireApprovals } from "../../approvals";
-import { playSounds } from "./sound";
+import { expireApprovals } from "#src/capabilities/approvals/index.ts";
+import { playSounds } from "#src/capabilities/runs/application/sound.ts";
+import type { RuntimeEvent } from "#src/runtime/runtime.ts";
+import type { ConductorConfig } from "#src/shared/config.ts";
+import type { SoundPlayer } from "#src/telemetry/sound.ts";
 
 export interface TickResult {
   events: number;

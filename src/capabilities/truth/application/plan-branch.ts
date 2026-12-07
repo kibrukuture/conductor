@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
-import { ConductorError, row } from "../../../shared/core";
-import { planBranch } from "./commit-graph";
-import { appendTruthEvent } from "./truth-log";
+import { planBranch } from "#src/capabilities/truth/application/commit-graph.ts";
+import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
+import { ConductorError, row } from "#src/shared/core.ts";
 
 interface PlanBranchRow {
   readonly id: string;

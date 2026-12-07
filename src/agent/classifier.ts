@@ -1,5 +1,5 @@
-import type { ClassificationDecision, SessionMode } from "../engine/store";
-import { clamp, hashString, mustExist } from "../shared/core";
+import type { ClassificationDecision, SessionMode } from "#src/engine/store.ts";
+import { clamp, hashString, mustExist } from "#src/shared/core.ts";
 
 export const CLASSIFIER_VERSION = "rules-1";
 

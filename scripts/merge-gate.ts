@@ -8,7 +8,7 @@ import {
   type MergeFacts,
   type MergeModel,
   type MergeVerdict,
-} from "../src/capabilities/truth";
+} from "#src/capabilities/truth/index.ts";
 
 const ROOT = process.cwd();
 const OUTPUT = join(ROOT, ".conductor", "merge-review.json");

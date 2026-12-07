@@ -1,10 +1,10 @@
 import type { Database } from "bun:sqlite";
-import { audit, enqueueOutbox } from "../../../engine/domain";
-import type { StepRow } from "../../../engine/rows";
-import { getPlan } from "../../../engine/store";
-import type { ConductorConfig } from "../../../shared/config";
-import { tx } from "../../../shared/db";
-import { resolveModel, SqliteModelHealth } from "../../models";
+import { resolveModel, SqliteModelHealth } from "#src/capabilities/models/index.ts";
+import { audit, enqueueOutbox } from "#src/engine/domain.ts";
+import type { StepRow } from "#src/engine/rows.ts";
+import { getPlan } from "#src/engine/store.ts";
+import type { ConductorConfig } from "#src/shared/config.ts";
+import { tx } from "#src/shared/db.ts";
 
 /** The state blocked-step escalation reads. */
 export interface EscalationHost {

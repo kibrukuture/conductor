@@ -1,6 +1,6 @@
-import type { OAuthClient } from "../runtime/oauth";
-import type { McpToolClient } from "../runtime/runtime";
-import { ConductorError } from "../shared/core";
+import type { OAuthClient } from "#src/runtime/oauth.ts";
+import type { McpToolClient } from "#src/runtime/runtime.ts";
+import { ConductorError } from "#src/shared/core.ts";
 
 interface JsonRpcResult {
   jsonrpc: "2.0";

@@ -1,7 +1,12 @@
 import type { Database } from "bun:sqlite";
-import { lintAcceptance } from "../../../agent/acceptance";
-import type { Classification } from "../../../agent/classifier";
-import type { AcceptanceCriterion } from "../../../agent/verify";
+import { lintAcceptance } from "#src/agent/acceptance.ts";
+import type { Classification } from "#src/agent/classifier.ts";
+import type { AcceptanceCriterion } from "#src/agent/verify.ts";
+import type { createApproval } from "#src/capabilities/approvals/index.ts";
+import { decideApproval, getApproval, listApprovals } from "#src/capabilities/approvals/index.ts";
+import { ensureResearchEvidence } from "#src/capabilities/plans/application/research-evidence.ts";
+import { ensureVisualEvidence } from "#src/capabilities/plans/application/visual-evidence.ts";
+import { preflightDispatch, recordDispatchBlocked } from "#src/capabilities/runs/index.ts";
 import {
   activatePlan,
   audit,
@@ -14,19 +19,14 @@ import {
   resumePlan as resumePlanRow,
   submitPlan as submitPlanRow,
   unblockStep as unblockStepRow,
-} from "../../../engine/domain";
-import type { ApprovalRow, PlanRow, StepInput, StepRow } from "../../../engine/rows";
-import { getPlan, getPlanSteps, getSession, validatePlanSteps } from "../../../engine/store";
-import type { RuntimeAdapter } from "../../../runtime/runtime";
-import type { ConductorConfig } from "../../../shared/config";
-import { ConductorError, hashString, mustExist, parseJson, toJson, ulid } from "../../../shared/core";
-import { tx } from "../../../shared/db";
-import type { Logger } from "../../../shared/logging";
-import type { createApproval } from "../../approvals";
-import { decideApproval, getApproval, listApprovals } from "../../approvals";
-import { preflightDispatch, recordDispatchBlocked } from "../../runs";
-import { ensureResearchEvidence } from "./research-evidence";
-import { ensureVisualEvidence } from "./visual-evidence";
+} from "#src/engine/domain.ts";
+import type { ApprovalRow, PlanRow, StepInput, StepRow } from "#src/engine/rows.ts";
+import { getPlan, getPlanSteps, getSession, validatePlanSteps } from "#src/engine/store.ts";
+import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
+import type { ConductorConfig } from "#src/shared/config.ts";
+import { ConductorError, hashString, mustExist, parseJson, toJson, ulid } from "#src/shared/core.ts";
+import { tx } from "#src/shared/db.ts";
+import type { Logger } from "#src/shared/logging.ts";
 
 export const APPROACH_STEP_KEY = "__approach";
 export const APPROACH_FILE = ".conductor/approach.md";

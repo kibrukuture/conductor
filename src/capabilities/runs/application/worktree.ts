@@ -1,10 +1,16 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { resolve, sep } from "node:path";
-import { type AcceptanceCriterion, runAcceptance } from "../../../agent/verify";
-import { ConductorError, parseJson, row, rows } from "../../../shared/core";
-import type { RunRow } from "../domain/run";
-import type { MergeFailure, MergeOutcome, MergeRequest, WorktreeRecord, WorktreeRequest } from "../domain/worktree";
+import { type AcceptanceCriterion, runAcceptance } from "#src/agent/verify.ts";
+import type { RunRow } from "#src/capabilities/runs/domain/run.ts";
+import type {
+  MergeFailure,
+  MergeOutcome,
+  MergeRequest,
+  WorktreeRecord,
+  WorktreeRequest,
+} from "#src/capabilities/runs/domain/worktree.ts";
+import { ConductorError, parseJson, row, rows } from "#src/shared/core.ts";
 
 const LIVE_RUN_STATES = ["queued", "running", "uncertain"] as const;
 

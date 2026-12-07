@@ -23,6 +23,7 @@
     "naming:ledger": "bun run scripts/naming-ledger.ts",
     "typecheck:strict": "bun run scripts/typecheck-strict.ts",
     "lint:strict": "node tools/typecheck/node_modules/eslint/bin/eslint.js -c tools/typecheck/eslint.config.mjs --max-warnings=0 src test bench scripts bin demo",
+    "lint:imports": "bun run scripts/imports.ts --mode=error",
     "tools:install": "bun install --cwd tools/typecheck"
   },
   "devDependencies": {
@@ -42,6 +43,9 @@
     "typescript": "^7.0.2"
   },
   "imports": {
-    "#src/*": "./src/*"
+    "#src/*": "./src/*",
+    "#test/*": "./test/*",
+    "#bench/*": "./bench/*",
+    "#scripts/*": "./scripts/*"
   }
 }

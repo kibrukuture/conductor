@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, realpathSync } from "node:fs";
 import { dirname, resolve, sep } from "node:path";
-import { ConductorError } from "../../shared/core";
-import type { WorkspaceManifest } from "./types";
+import type { WorkspaceManifest } from "#src/runtime/runtime/types.ts";
+import { ConductorError } from "#src/shared/core.ts";
 
 export function materializeManifest(manifest: WorkspaceManifest, baseDir: string): WorkspaceManifest {
   // Compare real paths even when the target does not exist yet: /var is a

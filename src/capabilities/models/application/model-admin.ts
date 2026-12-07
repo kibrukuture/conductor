@@ -1,10 +1,15 @@
 import type { Database } from "bun:sqlite";
 import { readFileSync } from "node:fs";
-import { audit } from "../../../engine/domain";
-import type { ConductorConfig } from "../../../shared/config";
-import { ConductorError } from "../../../shared/core";
-import { closestModels, type ModelCatalogEntry, type ModelCatalogSource, writeJsonAtomic } from "../model-catalog";
-import { type ModelRole, type ModelSpecInput, parseModelSpec } from "../routing";
+import {
+  closestModels,
+  type ModelCatalogEntry,
+  type ModelCatalogSource,
+  writeJsonAtomic,
+} from "#src/capabilities/models/model-catalog.ts";
+import { type ModelRole, type ModelSpecInput, parseModelSpec } from "#src/capabilities/models/routing.ts";
+import { audit } from "#src/engine/domain.ts";
+import type { ConductorConfig } from "#src/shared/config.ts";
+import { ConductorError } from "#src/shared/core.ts";
 
 export interface ModelRolesView {
   plan: ModelSpecInput[];

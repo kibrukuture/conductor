@@ -1,19 +1,19 @@
 import type { Database } from "bun:sqlite";
-import { requestFromPayload } from "../agent/policy";
-import type { createApproval } from "../capabilities/approvals/index";
-import { checkCanaryOutcome } from "../capabilities/compaction/index";
-import type { EventRow } from "../capabilities/events/domain/event";
-import * as planLifecycle from "../capabilities/plans/index";
-import type { RunPort } from "../capabilities/runs/application/port";
-import { resolveRun } from "../capabilities/runs/application/resolve-run";
-import { finishRunFailed, finishRunSucceeded, listRuns, settleRunUsage } from "../capabilities/runs/index";
-import type { ApprovalRow } from "../engine/domain";
-import type { RuntimeAdapter } from "../runtime/runtime";
-import type { ConductorConfig } from "../shared/config";
-import { parseJson } from "../shared/core";
-import type { Logger } from "../shared/logging";
-import type { Metrics } from "../telemetry/metrics";
-import { cancelPlan, getPlanningRequest, pausePlan, upsertTask } from "./domain";
+import { requestFromPayload } from "#src/agent/policy.ts";
+import type { createApproval } from "#src/capabilities/approvals/index.ts";
+import { checkCanaryOutcome } from "#src/capabilities/compaction/index.ts";
+import type { EventRow } from "#src/capabilities/events/domain/event.ts";
+import * as planLifecycle from "#src/capabilities/plans/index.ts";
+import type { RunPort } from "#src/capabilities/runs/application/port.ts";
+import { resolveRun } from "#src/capabilities/runs/application/resolve-run.ts";
+import { finishRunFailed, finishRunSucceeded, listRuns, settleRunUsage } from "#src/capabilities/runs/index.ts";
+import type { ApprovalRow } from "#src/engine/domain.ts";
+import { cancelPlan, getPlanningRequest, pausePlan, upsertTask } from "#src/engine/domain.ts";
+import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
+import type { ConductorConfig } from "#src/shared/config.ts";
+import { parseJson } from "#src/shared/core.ts";
+import type { Logger } from "#src/shared/logging.ts";
+import type { Metrics } from "#src/telemetry/metrics.ts";
 
 type Handler = (event: EventRow, now: number) => void;
 

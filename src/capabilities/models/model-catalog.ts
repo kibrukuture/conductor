@@ -1,8 +1,8 @@
 import { closeSync, existsSync, fsyncSync, openSync, renameSync, writeSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { McpHttpClient } from "../../app/mcp-http";
-import type { ConductorConfig } from "../../shared/config";
-import { ConductorError } from "../../shared/core";
+import { McpHttpClient } from "#src/app/mcp-http.ts";
+import type { ConductorConfig } from "#src/shared/config.ts";
+import { ConductorError } from "#src/shared/core.ts";
 
 /** One model as the live runtime advertises it. */
 export interface ModelCatalogEntry {

@@ -1,9 +1,9 @@
 import type { Database } from "bun:sqlite";
-import { audit } from "../../../engine/domain";
-import type { RunRow } from "../../../engine/rows";
-import { getSession } from "../../../engine/store";
-import { parseJson } from "../../../shared/core";
-import { checkCanary } from "./compaction";
+import { checkCanary } from "#src/capabilities/compaction/application/compaction.ts";
+import { audit } from "#src/engine/domain.ts";
+import type { RunRow } from "#src/engine/rows.ts";
+import { getSession } from "#src/engine/store.ts";
+import { parseJson } from "#src/shared/core.ts";
 
 /** The state a canary outcome reads. */
 export interface CanaryHost {

@@ -13,9 +13,9 @@ import {
   type PullRequestFacts,
   seededCases,
   writeCalibration,
-} from "../src/capabilities/truth";
-import { parseJson, rows } from "../src/shared/core";
-import { openDatabase } from "../src/shared/db";
+} from "#src/capabilities/truth/index.ts";
+import { parseJson, rows } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
 
 const NOW = 1_700_000_000_000;
 const CALIBRATION_NOW = NOW - 60_000;

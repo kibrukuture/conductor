@@ -1,10 +1,10 @@
 import type { Database } from "bun:sqlite";
-import { audit, getWorkspace, pausePlan } from "../../../engine/domain";
-import { getSession, listPlans } from "../../../engine/store";
-import type { RuntimeAdapter } from "../../../runtime/runtime";
-import type { ConductorConfig } from "../../../shared/config";
-import { ConductorError } from "../../../shared/core";
-import { acquireLease, getActiveLease } from "../../leases";
+import { acquireLease, getActiveLease } from "#src/capabilities/leases/index.ts";
+import { audit, getWorkspace, pausePlan } from "#src/engine/domain.ts";
+import { getSession, listPlans } from "#src/engine/store.ts";
+import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
+import type { ConductorConfig } from "#src/shared/config.ts";
+import { ConductorError } from "#src/shared/core.ts";
 
 /** The state a lost-session repair reads. */
 export interface RematerializeHost {

@@ -1,11 +1,11 @@
 import type { Database } from "bun:sqlite";
-import { audit } from "../../../engine/domain";
-import type { SessionRow, StepRow } from "../../../engine/rows";
-import { getSession } from "../../../engine/store";
-import type { ModelTarget, RuntimeAdapter } from "../../../runtime/runtime";
-import type { ConductorConfig } from "../../../shared/config";
-import { ConductorError } from "../../../shared/core";
-import { estimatedCost, inferRole, resolveModel, SqliteModelHealth } from "../routing";
+import { estimatedCost, inferRole, resolveModel, SqliteModelHealth } from "#src/capabilities/models/routing.ts";
+import { audit } from "#src/engine/domain.ts";
+import type { SessionRow, StepRow } from "#src/engine/rows.ts";
+import { getSession } from "#src/engine/store.ts";
+import type { ModelTarget, RuntimeAdapter } from "#src/runtime/runtime.ts";
+import type { ConductorConfig } from "#src/shared/config.ts";
+import { ConductorError } from "#src/shared/core.ts";
 
 /** The engine state model selection reads and the runtime it switches. */
 export interface ModelRoutingHost {

@@ -1,5 +1,5 @@
-import { ConductorError } from "../../shared/core";
-import type { RuntimeAdapter } from "./types";
+import type { RuntimeAdapter } from "#src/runtime/runtime/types.ts";
+import { ConductorError } from "#src/shared/core.ts";
 
 /** The adapter used when no runtime is configured: every send fails loudly. */
 export function missingRuntime(): RuntimeAdapter {

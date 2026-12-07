@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { type CompactionPolicyFull, decideCompaction, type PressureSignals } from "../src/capabilities/compaction";
+import {
+  type CompactionPolicyFull,
+  decideCompaction,
+  type PressureSignals,
+} from "#src/capabilities/compaction/index.ts";
 
 const POLICY: CompactionPolicyFull = {
   keepRecentItems: 12,

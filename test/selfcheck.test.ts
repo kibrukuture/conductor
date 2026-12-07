@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { selfCheck } from "../src/telemetry/selfcheck";
-import { makeCtx } from "./helpers";
+import { selfCheck } from "#src/telemetry/selfcheck.ts";
+import { makeCtx } from "#test/helpers.ts";
 
 describe("self check", () => {
   test("finds and repairs every seeded problem, then reports clean", async () => {

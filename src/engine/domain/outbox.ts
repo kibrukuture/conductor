@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
-import { mustExist, toJson, ulid } from "../../shared/core";
-import { tx } from "../../shared/db";
-import type { OutboxRow } from "./types";
+import type { OutboxRow } from "#src/engine/domain/types.ts";
+import { mustExist, toJson, ulid } from "#src/shared/core.ts";
+import { tx } from "#src/shared/db.ts";
 
 export function enqueueOutbox(
   db: Database,

@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { heartbeatLease } from "./expire-lease";
+import { heartbeatLease } from "#src/capabilities/leases/application/expire-lease.ts";
 
 /** Refreshes the leases this process owns so another process cannot take them. */
 export function heartbeatOwnedLeases(db: Database, ownerId: string, ttlMs: number, now: number): number {

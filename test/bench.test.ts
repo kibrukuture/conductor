@@ -6,19 +6,19 @@
  *   bun test test/bench.test.ts
  */
 import { describe, expect, test } from "bun:test";
-import { classify } from "../src/agent/classifier";
-import { requestFromPayload, resolvePermission } from "../src/agent/policy";
-import { composePrompt } from "../src/agent/prompt";
-import { runAcceptance } from "../src/agent/verify";
-import { getActiveLease } from "../src/capabilities/leases";
-import { getPlan, getPlanSteps } from "../src/capabilities/plans";
-import { listRuns } from "../src/capabilities/runs";
-import { claimOutbox, listTasks, recoverOutbox } from "../src/engine/domain";
-import { Conductor } from "../src/engine/service";
-import { FakeRuntime } from "../src/runtime/runtime";
-import { FixedClock } from "../src/shared/core";
-import { openDatabase } from "../src/shared/db";
-import { makeCtx, THREE_STEPS } from "./helpers";
+import { classify } from "#src/agent/classifier.ts";
+import { requestFromPayload, resolvePermission } from "#src/agent/policy.ts";
+import { composePrompt } from "#src/agent/prompt.ts";
+import { runAcceptance } from "#src/agent/verify.ts";
+import { getActiveLease } from "#src/capabilities/leases/index.ts";
+import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
+import { listRuns } from "#src/capabilities/runs/index.ts";
+import { claimOutbox, listTasks, recoverOutbox } from "#src/engine/domain.ts";
+import { Conductor } from "#src/engine/service.ts";
+import { FakeRuntime } from "#src/runtime/runtime.ts";
+import { FixedClock } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
+import { makeCtx, THREE_STEPS } from "#test/helpers.ts";
 
 const bench = (name: string, fn: () => Promise<void> | void) => test(`bench: ${name}`, fn);
 

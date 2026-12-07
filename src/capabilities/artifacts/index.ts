@@ -1,3 +1,8 @@
-export { listArtifacts, recordArtifact } from "./application/record-artifact";
-export { verifyArtifact } from "./application/verify-artifact";
-export type { ArtifactCheck, ArtifactCheckResult, ArtifactInput, ArtifactRow } from "./domain/artifact";
+export { listArtifacts, recordArtifact } from "#src/capabilities/artifacts/application/record-artifact.ts";
+export { verifyArtifact } from "#src/capabilities/artifacts/application/verify-artifact.ts";
+export type {
+  ArtifactCheck,
+  ArtifactCheckResult,
+  ArtifactInput,
+  ArtifactRow,
+} from "#src/capabilities/artifacts/domain/artifact.ts";

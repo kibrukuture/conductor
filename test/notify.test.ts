@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { listApprovals } from "../src/capabilities/approvals";
-import { CliNotifier, createNotifiers, HttpNotifier, type Notifier, T3Notifier } from "../src/runtime/notify";
-import type { McpToolClient } from "../src/runtime/runtime";
-import { makeCtx, type TestCtx } from "./helpers";
+import { listApprovals } from "#src/capabilities/approvals/index.ts";
+import { CliNotifier, createNotifiers, HttpNotifier, type Notifier, T3Notifier } from "#src/runtime/notify.ts";
+import type { McpToolClient } from "#src/runtime/runtime.ts";
+import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 const MESSAGE = { title: "plan_approval", body: '{"title":"p"}', approvalId: "ap_1", url: "https://x/1" };
 
@@ -69,7 +69,7 @@ describe("conductor approval routing", () => {
         delivered.push({ title: message.title, approvalId: message.approvalId });
       },
     };
-    const conductor = new (await import("../src/engine/service")).Conductor({
+    const conductor = new (await import("#src/engine/service.ts")).Conductor({
       db: ctx.db,
       clock: ctx.clock,
       runtime: ctx.runtime,
@@ -85,7 +85,7 @@ describe("conductor approval routing", () => {
   });
 
   test("a throwing notifier never prevents the approval row", async () => {
-    const conductor = new (await import("../src/engine/service")).Conductor({
+    const conductor = new (await import("#src/engine/service.ts")).Conductor({
       db: ctx.db,
       clock: ctx.clock,
       runtime: ctx.runtime,

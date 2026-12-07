@@ -1,4 +1,4 @@
-import type { AcceptanceCriterion } from "./verify";
+import type { AcceptanceCriterion } from "#src/agent/verify.ts";
 
 export interface AcceptanceFinding {
   code: string;

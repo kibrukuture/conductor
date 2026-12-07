@@ -14,9 +14,9 @@ export function ulid(now: number = Date.now()): Ulid {
   return (time + rand) as Ulid;
 }
 
-export type { ApprovalId, PlanId, RunId, SessionId, StepId, Ulid, WorkspaceId } from "./ids";
+export type { ApprovalId, PlanId, RunId, SessionId, StepId, Ulid, WorkspaceId } from "#src/shared/ids.ts";
 
-import type { Ulid } from "./ids";
+import type { Ulid } from "#src/shared/ids.ts";
 
 export interface Clock {
   now(): number;

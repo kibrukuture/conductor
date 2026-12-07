@@ -349,7 +349,7 @@ import {
   V22_LIVE_WORKTREE,
   V23_DISPATCH_GATES,
   V24_PLAN_REF,
-} from "./truth-migrations";
+} from "#src/shared/truth-migrations.ts";
 
 export const MIGRATIONS: Migration[] = [
   { version: 1, name: "initial", sql: V1_SCHEMA },

@@ -1,14 +1,14 @@
 import type { Database } from "bun:sqlite";
-import { enqueueOutbox } from "../../../engine/domain";
-import type { ApprovalRow } from "../../../engine/rows";
-import type { Notifier } from "../../../runtime/notify";
-import type { ConductorConfig } from "../../../shared/config";
-import { ConductorError, hashString, parseJson } from "../../../shared/core";
-import type { Logger } from "../../../shared/logging";
-import type { Metrics } from "../../../telemetry/metrics";
-import { consumeApprovalToken as consumeApprovalTokenRow } from "./consume-approval-token";
-import { createApproval } from "./create-approval";
-import { getApproval } from "./decide-approval";
+import { consumeApprovalToken as consumeApprovalTokenRow } from "#src/capabilities/approvals/application/consume-approval-token.ts";
+import { createApproval } from "#src/capabilities/approvals/application/create-approval.ts";
+import { getApproval } from "#src/capabilities/approvals/application/decide-approval.ts";
+import { enqueueOutbox } from "#src/engine/domain.ts";
+import type { ApprovalRow } from "#src/engine/rows.ts";
+import type { Notifier } from "#src/runtime/notify.ts";
+import type { ConductorConfig } from "#src/shared/config.ts";
+import { ConductorError, hashString, parseJson } from "#src/shared/core.ts";
+import type { Logger } from "#src/shared/logging.ts";
+import type { Metrics } from "#src/telemetry/metrics.ts";
 
 type ApprovalInput = Parameters<typeof createApproval>[1];
 

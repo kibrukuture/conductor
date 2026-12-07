@@ -1,23 +1,29 @@
 import type { Database } from "bun:sqlite";
-import type { PressureSignals } from "../capabilities/compaction/index";
-import { checkContextPressure, compactSession, pressureSignals } from "../capabilities/compaction/index";
-import * as eventLifecycle from "../capabilities/events/index";
-import * as leaseLifecycle from "../capabilities/leases/index";
-import type { PlanRow, StepRow } from "../capabilities/plans/index";
-import * as runLifecycle from "../capabilities/runs/index";
-import type { SessionRow } from "../capabilities/sessions/index";
-import type { ConnectionHealth } from "../runtime/health";
-import type { Integration, NormalizedEvent } from "../runtime/integrations";
-import type { RuntimeAdapter } from "../runtime/runtime";
-import type { ConductorConfig } from "../shared/config";
-import { ConductorError, row } from "../shared/core";
-import { changedFiles as gitChangedFiles } from "../shared/fs";
-import type { Logger } from "../shared/logging";
-import type { Metrics } from "../telemetry/metrics";
-import { type ensureBudget, type SearchHit, setBudgetLimits, type setTaskStatus, type TaskRow } from "./domain";
-import * as readModel from "./read-model";
-import type { ApprovalRow } from "./rows";
-import { getPlan } from "./store";
+import type { PressureSignals } from "#src/capabilities/compaction/index.ts";
+import { checkContextPressure, compactSession, pressureSignals } from "#src/capabilities/compaction/index.ts";
+import * as eventLifecycle from "#src/capabilities/events/index.ts";
+import * as leaseLifecycle from "#src/capabilities/leases/index.ts";
+import type { PlanRow, StepRow } from "#src/capabilities/plans/index.ts";
+import * as runLifecycle from "#src/capabilities/runs/index.ts";
+import type { SessionRow } from "#src/capabilities/sessions/index.ts";
+import {
+  type ensureBudget,
+  type SearchHit,
+  setBudgetLimits,
+  type setTaskStatus,
+  type TaskRow,
+} from "#src/engine/domain.ts";
+import * as readModel from "#src/engine/read-model.ts";
+import type { ApprovalRow } from "#src/engine/rows.ts";
+import { getPlan } from "#src/engine/store.ts";
+import type { ConnectionHealth } from "#src/runtime/health.ts";
+import type { Integration, NormalizedEvent } from "#src/runtime/integrations.ts";
+import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
+import type { ConductorConfig } from "#src/shared/config.ts";
+import { ConductorError, row } from "#src/shared/core.ts";
+import { changedFiles as gitChangedFiles } from "#src/shared/fs.ts";
+import type { Logger } from "#src/shared/logging.ts";
+import type { Metrics } from "#src/telemetry/metrics.ts";
 
 /** Engine state the detached API methods read through `this`. */
 export interface ConductorHost {

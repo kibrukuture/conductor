@@ -2,13 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { listCampaigns } from "../src/capabilities/campaigns";
-import { getActiveLease } from "../src/capabilities/leases";
-import { listSessions } from "../src/capabilities/sessions";
-import { openRegistry } from "../src/engine/registry";
-import { FakeRuntime } from "../src/runtime/runtime";
-import { type ConductorConfig, DEFAULT_CONFIG } from "../src/shared/config";
-import { ConductorError } from "../src/shared/core";
+import { listCampaigns } from "#src/capabilities/campaigns/index.ts";
+import { getActiveLease } from "#src/capabilities/leases/index.ts";
+import { listSessions } from "#src/capabilities/sessions/index.ts";
+import { openRegistry } from "#src/engine/registry.ts";
+import { FakeRuntime } from "#src/runtime/runtime.ts";
+import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { ConductorError } from "#src/shared/core.ts";
 
 function config(dir: string): ConductorConfig {
   return {

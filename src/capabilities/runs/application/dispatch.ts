@@ -1,17 +1,17 @@
 import type { Database } from "bun:sqlite";
 import { statfsSync } from "node:fs";
-import { audit } from "../../../engine/domain";
-import type { StepRow } from "../../../engine/rows";
-import { getStep } from "../../../engine/store";
-import type { ConnectionHealth } from "../../../runtime/health";
-import type { SessionPool } from "../../../runtime/pool";
-import type { RuntimeAdapter } from "../../../runtime/runtime";
-import type { ConductorConfig } from "../../../shared/config";
-import { ConductorError } from "../../../shared/core";
-import type { Logger } from "../../../shared/logging";
-import type { Metrics } from "../../../telemetry/metrics";
-import { dispatchStep, type RunStepHost } from "./dispatch-step";
-import type { RunPort } from "./port";
+import { dispatchStep, type RunStepHost } from "#src/capabilities/runs/application/dispatch-step.ts";
+import type { RunPort } from "#src/capabilities/runs/application/port.ts";
+import { audit } from "#src/engine/domain.ts";
+import type { StepRow } from "#src/engine/rows.ts";
+import { getStep } from "#src/engine/store.ts";
+import type { ConnectionHealth } from "#src/runtime/health.ts";
+import type { SessionPool } from "#src/runtime/pool.ts";
+import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
+import type { ConductorConfig } from "#src/shared/config.ts";
+import { ConductorError } from "#src/shared/core.ts";
+import type { Logger } from "#src/shared/logging.ts";
+import type { Metrics } from "#src/telemetry/metrics.ts";
 
 /** The run-start surface a dispatcher needs from the engine. */
 export interface RunDispatchHost {

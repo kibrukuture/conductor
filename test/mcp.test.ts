@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { handleMcpMessage, type JsonRpcRequest, MCP_TOOLS } from "../src/app/mcp";
-import { makeCtx, type TestCtx, THREE_STEPS } from "./helpers";
+import { handleMcpMessage, type JsonRpcRequest, MCP_TOOLS } from "#src/app/mcp.ts";
+import { makeCtx, type TestCtx, THREE_STEPS } from "#test/helpers.ts";
 
 describe("mcp server", () => {
   let ctx: TestCtx;

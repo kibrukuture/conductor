@@ -1,4 +1,4 @@
-import { ConductorError } from "../shared/core";
+import { ConductorError } from "#src/shared/core.ts";
 
 export interface Health {
   ok: boolean;

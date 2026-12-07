@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { audit } from "../engine/domain";
+import { audit } from "#src/engine/domain.ts";
 
 /** The observed shape of the T3 CLI contract at one moment. */
 export interface T3CliCheck {

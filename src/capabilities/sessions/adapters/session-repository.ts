@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
-import { mustExist, ulid } from "../../../shared/core";
-import { tx } from "../../../shared/db";
-import type { SessionMode, SessionRow } from "../domain/session";
+import type { SessionMode, SessionRow } from "#src/capabilities/sessions/domain/session.ts";
+import { mustExist, ulid } from "#src/shared/core.ts";
+import { tx } from "#src/shared/db.ts";
 
 export function upsertSession(
   db: Database,

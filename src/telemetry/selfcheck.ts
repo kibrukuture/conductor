@@ -1,11 +1,11 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { expireApprovals } from "../capabilities/approvals/index";
-import { expireLeases } from "../capabilities/leases/index";
-import { recoverOutbox } from "../engine/domain";
-import type { Conductor } from "../engine/service";
-import { checkT3Cli, recordT3CliCheck } from "../runtime/t3-cli-contract";
-import { ConductorError } from "../shared/core";
+import { expireApprovals } from "#src/capabilities/approvals/index.ts";
+import { expireLeases } from "#src/capabilities/leases/index.ts";
+import { recoverOutbox } from "#src/engine/domain.ts";
+import type { Conductor } from "#src/engine/service.ts";
+import { checkT3Cli, recordT3CliCheck } from "#src/runtime/t3-cli-contract.ts";
+import { ConductorError } from "#src/shared/core.ts";
 
 export interface CheckResult {
   name: string;

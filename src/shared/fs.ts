@@ -1,6 +1,6 @@
 import { existsSync, realpathSync } from "node:fs";
 import { resolve, sep } from "node:path";
-import { ConductorError } from "./core";
+import { ConductorError } from "#src/shared/core.ts";
 
 /** Resolves a workspace-relative path and refuses anything that escapes the root. */
 export function resolveInside(root: string, relative: string): string {

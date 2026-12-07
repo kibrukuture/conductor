@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { chromium } from "playwright";
-import { ConductorError } from "../../../shared/core";
+import { ConductorError } from "#src/shared/core.ts";
 
 export interface Viewport {
   readonly width: number;

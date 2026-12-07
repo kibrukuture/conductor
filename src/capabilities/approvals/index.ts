@@ -5,8 +5,13 @@ export {
   notifyApproval,
   requestApproval,
   requireDestructive,
-} from "./application/approval-flow";
-export { type AutoDecideHost, autoDecideApprovals } from "./application/auto-decide";
-export { consumeApprovalToken } from "./application/consume-approval-token";
-export { createApproval } from "./application/create-approval";
-export { decideApproval, expireApprovals, getApproval, listApprovals } from "./application/decide-approval";
+} from "#src/capabilities/approvals/application/approval-flow.ts";
+export { type AutoDecideHost, autoDecideApprovals } from "#src/capabilities/approvals/application/auto-decide.ts";
+export { consumeApprovalToken } from "#src/capabilities/approvals/application/consume-approval-token.ts";
+export { createApproval } from "#src/capabilities/approvals/application/create-approval.ts";
+export {
+  decideApproval,
+  expireApprovals,
+  getApproval,
+  listApprovals,
+} from "#src/capabilities/approvals/application/decide-approval.ts";

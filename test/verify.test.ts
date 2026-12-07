@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { attributeFailure, classifyRetryable, runAcceptance } from "../src/agent/verify";
-import { ConductorError } from "../src/shared/core";
+import { attributeFailure, classifyRetryable, runAcceptance } from "#src/agent/verify.ts";
+import { ConductorError } from "#src/shared/core.ts";
 
 function root(): string {
   return mkdtempSync(join(tmpdir(), "conductor-verify-"));

@@ -1,5 +1,5 @@
-export type { GitHubMergePortOptions } from "./adapters/github-merge-port";
-export { GitHubMergePort } from "./adapters/github-merge-port";
+export type { GitHubMergePortOptions } from "#src/capabilities/truth/adapters/github-merge-port.ts";
+export { GitHubMergePort } from "#src/capabilities/truth/adapters/github-merge-port.ts";
 export type {
   AutoMergeFailure,
   AutoMergeOutcome,
@@ -9,8 +9,8 @@ export type {
   MergeProtection,
   PullRequestFacts,
   ReviewFacts,
-} from "./application/auto-merge";
-export { autoMerge } from "./application/auto-merge";
+} from "#src/capabilities/truth/application/auto-merge.ts";
+export { autoMerge } from "#src/capabilities/truth/application/auto-merge.ts";
 export {
   autosquashArgs,
   changeId,
@@ -22,10 +22,15 @@ export {
   planBranch,
   validateCommit,
   validateHistory,
-} from "./application/commit-graph";
-export type { ConflictFailure, ConflictModel, ConflictOutcome, ConflictRequest } from "./application/conflict-resolver";
-export { resolveConflicts } from "./application/conflict-resolver";
-export { captureEvidence, readEvidenceManifest } from "./application/evidence";
+} from "#src/capabilities/truth/application/commit-graph.ts";
+export type {
+  ConflictFailure,
+  ConflictModel,
+  ConflictOutcome,
+  ConflictRequest,
+} from "#src/capabilities/truth/application/conflict-resolver.ts";
+export { resolveConflicts } from "#src/capabilities/truth/application/conflict-resolver.ts";
+export { captureEvidence, readEvidenceManifest } from "#src/capabilities/truth/application/evidence.ts";
 export type {
   CommitOutcome,
   CommitRequest,
@@ -34,7 +39,7 @@ export type {
   PushOutcome,
   PushRequest,
   SecretFinding,
-} from "./application/git-policy";
+} from "#src/capabilities/truth/application/git-policy.ts";
 export {
   commitStep,
   pushPlanBranch,
@@ -42,9 +47,9 @@ export {
   scanSecrets,
   shouldCommit,
   shouldPush,
-} from "./application/git-policy";
-export type { LandFailure, LandOutcome, LandRequest } from "./application/land-plan";
-export { landPlan } from "./application/land-plan";
+} from "#src/capabilities/truth/application/git-policy.ts";
+export type { LandFailure, LandOutcome, LandRequest } from "#src/capabilities/truth/application/land-plan.ts";
+export { landPlan } from "#src/capabilities/truth/application/land-plan.ts";
 export type {
   CalibrationCase,
   CalibrationCaseReport,
@@ -52,7 +57,7 @@ export type {
   CalibrationCheckOptions,
   CalibrationOptions,
   CalibrationReport,
-} from "./application/merge-calibration";
+} from "#src/capabilities/truth/application/merge-calibration.ts";
 export {
   calibrateReferee,
   calibrationPath,
@@ -62,7 +67,7 @@ export {
   requireCalibration,
   seededCases,
   writeCalibration,
-} from "./application/merge-calibration";
+} from "#src/capabilities/truth/application/merge-calibration.ts";
 export type {
   CritiqueReply,
   MergeCheck,
@@ -74,29 +79,34 @@ export type {
   MergeVerdict,
   ReviewFinding,
   ReviewReply,
-} from "./application/merge-referee";
+} from "#src/capabilities/truth/application/merge-referee.ts";
 export {
   buildCritiquePrompt,
   buildReviewPrompt,
   GATE_PATHS,
   hardFindings,
   reviewMerge,
-} from "./application/merge-referee";
+} from "#src/capabilities/truth/application/merge-referee.ts";
 export type {
   PlanBranchDeleteRequest,
   PlanBranchRecord,
   PlanBranchRequest,
-} from "./application/plan-branch";
+} from "#src/capabilities/truth/application/plan-branch.ts";
 export {
   checkPlanBranch,
   createPlanBranch,
   deletePlanBranch,
   readPlanBranch,
-} from "./application/plan-branch";
-export { reconcileTruth } from "./application/reconcile";
-export type { TruthChainIssue, TruthEventInput } from "./application/truth-log";
-export { appendTruthEvent, canonicalJson, truthHead, verifyTruthChain } from "./application/truth-log";
-export type { CommitRecord, HistoryIssue, StepCommitInput } from "./domain/commit-graph";
+} from "#src/capabilities/truth/application/plan-branch.ts";
+export { reconcileTruth } from "#src/capabilities/truth/application/reconcile.ts";
+export type { TruthChainIssue, TruthEventInput } from "#src/capabilities/truth/application/truth-log.ts";
+export {
+  appendTruthEvent,
+  canonicalJson,
+  truthHead,
+  verifyTruthChain,
+} from "#src/capabilities/truth/application/truth-log.ts";
+export type { CommitRecord, HistoryIssue, StepCommitInput } from "#src/capabilities/truth/domain/commit-graph.ts";
 export type {
   EvidenceArtifact,
   EvidenceBundle,
@@ -105,5 +115,11 @@ export type {
   EvidenceManifest,
   EvidenceOptions,
   EvidenceStream,
-} from "./domain/evidence";
-export type { FindingReason, TruthCandidate, TruthFinding, TruthOptions, TruthReport } from "./domain/reconcile";
+} from "#src/capabilities/truth/domain/evidence.ts";
+export type {
+  FindingReason,
+  TruthCandidate,
+  TruthFinding,
+  TruthOptions,
+  TruthReport,
+} from "#src/capabilities/truth/domain/reconcile.ts";

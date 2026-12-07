@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { TakeoverInput } from "../src/engine/takeover";
+import type { TakeoverInput } from "#src/engine/takeover.ts";
 import {
   ACT_THRESHOLD,
   decideTakeover,
@@ -8,7 +8,7 @@ import {
   scoreTakeover,
   TAKEOVER_POLICY_VERSION,
   USER_FLOOR_MS,
-} from "../src/engine/takeover";
+} from "#src/engine/takeover.ts";
 
 const NOW = 1_700_000_000_000;
 

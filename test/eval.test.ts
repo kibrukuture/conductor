@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type CliContext, runCli } from "../src/app/cli";
-import { DEFAULT_CONFIG } from "../src/shared/config";
-import { parseEvalCases, runClassifierEval, runProposalEval, scoreOutcomes } from "../src/telemetry/eval";
-import { makeCtx } from "./helpers";
+import { type CliContext, runCli } from "#src/app/cli.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { parseEvalCases, runClassifierEval, runProposalEval, scoreOutcomes } from "#src/telemetry/eval.ts";
+import { makeCtx } from "#test/helpers.ts";
 
 const fixturePath = join(process.cwd(), "bench/evals/classifier.json");
 const fixture = () => parseEvalCases(JSON.parse(readFileSync(fixturePath, "utf8")));

@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { redact, toJson, ulid } from "../../shared/core";
+import { redact, toJson, ulid } from "#src/shared/core.ts";
 
 export function transition(
   db: Database,

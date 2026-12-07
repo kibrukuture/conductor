@@ -1,11 +1,11 @@
 import type { Database } from "bun:sqlite";
-import { getStep } from "../../capabilities/plans/adapters/plan-repository";
-import type { StepRow, StepStatus } from "../../capabilities/plans/domain/plan";
-import { ConductorError, mustExist, ulid } from "../../shared/core";
-import { tx } from "../../shared/db";
-import { audit, transition } from "./audit";
-import { evaluatePlan, refreshReadySteps } from "./plans";
-import type { AttemptRow } from "./types";
+import { getStep } from "#src/capabilities/plans/adapters/plan-repository.ts";
+import type { StepRow, StepStatus } from "#src/capabilities/plans/domain/plan.ts";
+import { audit, transition } from "#src/engine/domain/audit.ts";
+import { evaluatePlan, refreshReadySteps } from "#src/engine/domain/plans.ts";
+import type { AttemptRow } from "#src/engine/domain/types.ts";
+import { ConductorError, mustExist, ulid } from "#src/shared/core.ts";
+import { tx } from "#src/shared/db.ts";
 
 export function appendAttempt(
   db: Database,

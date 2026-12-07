@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "@babel/parser";
 import * as t from "@babel/types";
-import { headNoun, significantTypeTokens, tokenize } from "./naming-rules";
+import { headNoun, significantTypeTokens, tokenize } from "#scripts/naming-rules.ts";
 
 export type DeclarationKind = "variable" | "parameter" | "property" | "function";
 

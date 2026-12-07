@@ -1,5 +1,9 @@
-export { acquireLease } from "./application/acquire-lease";
-export { expireLeases, heartbeatLease } from "./application/expire-lease";
-export { heartbeatOwnedLeases } from "./application/heartbeat";
-export { getActiveLease, ownsLease, releaseLease } from "./application/release-lease";
-export type { AcquireLeaseInput, HeartbeatLeaseInput, LeaseRow } from "./domain/workspace-lease";
+export { acquireLease } from "#src/capabilities/leases/application/acquire-lease.ts";
+export { expireLeases, heartbeatLease } from "#src/capabilities/leases/application/expire-lease.ts";
+export { heartbeatOwnedLeases } from "#src/capabilities/leases/application/heartbeat.ts";
+export { getActiveLease, ownsLease, releaseLease } from "#src/capabilities/leases/application/release-lease.ts";
+export type {
+  AcquireLeaseInput,
+  HeartbeatLeaseInput,
+  LeaseRow,
+} from "#src/capabilities/leases/domain/workspace-lease.ts";

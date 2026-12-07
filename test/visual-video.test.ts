@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
-import { captureProjectStart, recordCompletionVideo, VisualAssertionError } from "../src/capabilities/visual";
+import { captureProjectStart, recordCompletionVideo, VisualAssertionError } from "#src/capabilities/visual/index.ts";
 
 const WIDTH = 640;
 const HEIGHT = 360;

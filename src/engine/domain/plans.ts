@@ -1,11 +1,11 @@
 import type { Database } from "bun:sqlite";
-import { getPlan, getPlanSteps, getStep } from "../../capabilities/plans/adapters/plan-repository";
-import { validatePlanSteps } from "../../capabilities/plans/application/validate-plan";
-import type { PlanRow, PlanStatus, StepInput, StepRow } from "../../capabilities/plans/domain/plan";
-import { ConductorError, mustExist, parseJson, toJson, ulid } from "../../shared/core";
-import { tx } from "../../shared/db";
-import { audit, transition } from "./audit";
-import { indexFor } from "./search";
+import { getPlan, getPlanSteps, getStep } from "#src/capabilities/plans/adapters/plan-repository.ts";
+import { validatePlanSteps } from "#src/capabilities/plans/application/validate-plan.ts";
+import type { PlanRow, PlanStatus, StepInput, StepRow } from "#src/capabilities/plans/domain/plan.ts";
+import { audit, transition } from "#src/engine/domain/audit.ts";
+import { indexFor } from "#src/engine/domain/search.ts";
+import { ConductorError, mustExist, parseJson, toJson, ulid } from "#src/shared/core.ts";
+import { tx } from "#src/shared/db.ts";
 
 export function createPlan(
   db: Database,

@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
-import { acquireLease, expireLeases, getActiveLease, releaseLease } from "../src/capabilities/leases";
-import { getPlan, getPlanSteps, validatePlanSteps } from "../src/capabilities/plans";
-import { getSession, upsertSession } from "../src/capabilities/sessions";
-import { createPlan } from "../src/engine/domain";
-import { Conductor } from "../src/engine/service";
-import { FakeRuntime } from "../src/runtime/runtime";
-import { FixedClock } from "../src/shared/core";
-import { openDatabase } from "../src/shared/db";
+import { acquireLease, expireLeases, getActiveLease, releaseLease } from "#src/capabilities/leases/index.ts";
+import { getPlan, getPlanSteps, validatePlanSteps } from "#src/capabilities/plans/index.ts";
+import { getSession, upsertSession } from "#src/capabilities/sessions/index.ts";
+import { createPlan } from "#src/engine/domain.ts";
+import { Conductor } from "#src/engine/service.ts";
+import { FakeRuntime } from "#src/runtime/runtime.ts";
+import { FixedClock } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
 
 describe("state machines", () => {
   test("plan validation rejects duplicate keys, unknown deps and cycles", () => {

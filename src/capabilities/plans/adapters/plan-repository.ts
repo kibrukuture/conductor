@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import type { PlanRow, PlanStatus, StepRow } from "../domain/plan";
+import type { PlanRow, PlanStatus, StepRow } from "#src/capabilities/plans/domain/plan.ts";
 
 export function getPlan(db: Database, id: string): PlanRow | null {
   return (db.query("SELECT * FROM plans WHERE id = ?").get(id) as PlanRow | null) ?? null;

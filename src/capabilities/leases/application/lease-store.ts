@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { ulid } from "../../../shared/core";
-import type { LeaseRow } from "../domain/workspace-lease";
+import type { LeaseRow } from "#src/capabilities/leases/domain/workspace-lease.ts";
+import { ulid } from "#src/shared/core.ts";
 
 export function selectActiveLease(db: Database, sessionId: string): LeaseRow | null {
   return (

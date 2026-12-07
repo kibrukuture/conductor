@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
-import { mustExist, ulid } from "../../shared/core";
-import { tx } from "../../shared/db";
-import type { TaskRow, TaskStatus } from "./types";
+import type { TaskRow, TaskStatus } from "#src/engine/domain/types.ts";
+import { mustExist, ulid } from "#src/shared/core.ts";
+import { tx } from "#src/shared/db.ts";
 
 export function upsertTask(
   db: Database,

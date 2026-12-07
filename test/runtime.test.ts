@@ -5,8 +5,8 @@ import {
   type McpToolClient,
   OpenCodeAdapter,
   T3CodeAdapter,
-} from "../src/runtime/runtime";
-import { ConductorError } from "../src/shared/core";
+} from "#src/runtime/runtime.ts";
+import { ConductorError } from "#src/shared/core.ts";
 
 function sseResponse(events: string[]): Response {
   const encoder = new TextEncoder();

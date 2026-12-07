@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { estimateTokens } from "./prompt";
+import { estimateTokens } from "#src/agent/prompt.ts";
 
 export interface Skill {
   name: string;

@@ -1,4 +1,3 @@
-import { ConductorError } from "../../shared/core";
 import type {
   ModelTarget,
   PermissionDecision,
@@ -11,7 +10,8 @@ import type {
   TrackedRun,
   WorkspaceManifest,
   WorkspaceRef,
-} from "./types";
+} from "#src/runtime/runtime/types.ts";
+import { ConductorError } from "#src/shared/core.ts";
 
 export type FakeTurn =
   | { outcome: "ok"; payload?: Record<string, unknown> }

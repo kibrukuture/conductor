@@ -12,9 +12,9 @@ export {
   getRun,
   listRuns,
   markRunRunning,
-} from "./adapters/run-repository";
-export { ensureDayBudget } from "./application/budget";
-export { dispatchReadySteps, startStep } from "./application/dispatch";
+} from "#src/capabilities/runs/adapters/run-repository.ts";
+export { ensureDayBudget } from "#src/capabilities/runs/application/budget.ts";
+export { dispatchReadySteps, startStep } from "#src/capabilities/runs/application/dispatch.ts";
 export type {
   BlockedRecord,
   DispatchCheck,
@@ -23,7 +23,7 @@ export type {
   DispatchFacts,
   DispatchGate,
   PreflightFacts,
-} from "./application/dispatch-diagnostics";
+} from "#src/capabilities/runs/application/dispatch-diagnostics.ts";
 export {
   clearDispatchBlocked,
   dispatchTrace,
@@ -32,10 +32,10 @@ export {
   readDispatchBlocked,
   reapStaleThreads,
   recordDispatchBlocked,
-} from "./application/dispatch-diagnostics";
-export { dispatchStep } from "./application/dispatch-step";
-export { resolveTarget } from "./application/dispatch-target";
-export { pollRuntime } from "./application/poll";
+} from "#src/capabilities/runs/application/dispatch-diagnostics.ts";
+export { dispatchStep } from "#src/capabilities/runs/application/dispatch-step.ts";
+export { resolveTarget } from "#src/capabilities/runs/application/dispatch-target.ts";
+export { pollRuntime } from "#src/capabilities/runs/application/poll.ts";
 export {
   type RecoveryReport,
   reapStalledRuns,
@@ -43,11 +43,11 @@ export {
   reconcileStaleRuns,
   reconcileUncertain,
   recover,
-} from "./application/recovery";
-export { resolveRun } from "./application/resolve-run";
-export { settleRunUsage } from "./application/settlement";
-export { playSounds, type SoundHost } from "./application/sound";
-export { type TickHost, TickLoop, type TickResult } from "./application/tick";
+} from "#src/capabilities/runs/application/recovery.ts";
+export { resolveRun } from "#src/capabilities/runs/application/resolve-run.ts";
+export { settleRunUsage } from "#src/capabilities/runs/application/settlement.ts";
+export { playSounds, type SoundHost } from "#src/capabilities/runs/application/sound.ts";
+export { type TickHost, TickLoop, type TickResult } from "#src/capabilities/runs/application/tick.ts";
 export {
   claimedWorktrees,
   claimWorktree,
@@ -55,8 +55,8 @@ export {
   listWorktrees,
   mergeRunWorktree,
   removeRunWorktree,
-} from "./application/worktree";
-export type { RunRow, RunStatus, TruthEventRow } from "./domain/run";
+} from "#src/capabilities/runs/application/worktree.ts";
+export type { RunRow, RunStatus, TruthEventRow } from "#src/capabilities/runs/domain/run.ts";
 export type {
   MergeFailure,
   MergeKind,
@@ -64,4 +64,4 @@ export type {
   MergeRequest,
   WorktreeRecord,
   WorktreeRequest,
-} from "./domain/worktree";
+} from "#src/capabilities/runs/domain/worktree.ts";

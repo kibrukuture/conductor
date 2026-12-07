@@ -9,23 +9,23 @@ export {
   imageStats,
   type RegionExpectation,
   VisualAssertionError,
-} from "./application/assert";
+} from "#src/capabilities/visual/application/assert.ts";
 export {
   type CaptureOptions,
   type CaptureResult,
   captureScreenshot,
   type Viewport,
-} from "./application/capture";
+} from "#src/capabilities/visual/application/capture.ts";
 export {
   type FailureFrameOptions,
   type FailureFrameResult,
   type FrameSource,
   runWithFailureFrames,
-} from "./application/failure-frames";
+} from "#src/capabilities/visual/application/failure-frames.ts";
 export {
   captureProjectStart,
   type ProjectStartOptions,
   recordCompletionVideo,
   type VideoOptions,
   type VideoResult,
-} from "./application/video";
+} from "#src/capabilities/visual/application/video.ts";

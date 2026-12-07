@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { handleMcpMessage } from "../src/app/mcp";
-import { Conductor } from "../src/engine/service";
-import { FakeRuntime } from "../src/runtime/runtime";
-import { DEFAULT_CONFIG } from "../src/shared/config";
-import { FixedClock } from "../src/shared/core";
-import { openDatabase } from "../src/shared/db";
-import { InMemoryMetrics } from "../src/telemetry/metrics";
+import { handleMcpMessage } from "#src/app/mcp.ts";
+import { Conductor } from "#src/engine/service.ts";
+import { FakeRuntime } from "#src/runtime/runtime.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { FixedClock } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
+import { InMemoryMetrics } from "#src/telemetry/metrics.ts";
 
 const TABLES = ["events", "runs", "steps", "plans", "outbox", "approvals", "budgets", "budget_ledger", "memories"];
 

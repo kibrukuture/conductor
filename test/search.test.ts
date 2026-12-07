@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { indexFor, sanitizeFtsQuery, searchIndex } from "../src/engine/domain";
-import { openDatabase } from "../src/shared/db";
-import { makeCtx } from "./helpers";
+import { indexFor, sanitizeFtsQuery, searchIndex } from "#src/engine/domain.ts";
+import { openDatabase } from "#src/shared/db.ts";
+import { makeCtx } from "#test/helpers.ts";
 
 const now = 1_700_000_000_000;
 

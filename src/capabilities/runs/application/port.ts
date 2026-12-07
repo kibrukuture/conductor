@@ -1,4 +1,4 @@
-import type { RunRow, RunStatus } from "../domain/run";
+import type { RunRow, RunStatus } from "#src/capabilities/runs/domain/run.ts";
 
 /**
  * The run-repository transitions the extracted lifecycle needs. The engine

@@ -1,5 +1,7 @@
-import { audit } from "../../../engine/domain";
-import type { PlanRow } from "../../../engine/rows";
+import type { CampaignRow, CampaignStatus } from "#src/capabilities/campaigns/domain/campaign.ts";
+import { decide, type PlanLifecycleHost, proposePlan, submitPlan } from "#src/capabilities/plans/index.ts";
+import { audit } from "#src/engine/domain.ts";
+import type { PlanRow } from "#src/engine/rows.ts";
 import {
   createCampaign,
   getPlan,
@@ -7,9 +9,7 @@ import {
   getSession,
   listCampaigns as listCampaignsRow,
   updateCampaign,
-} from "../../../engine/store";
-import { decide, type PlanLifecycleHost, proposePlan, submitPlan } from "../../plans";
-import type { CampaignRow, CampaignStatus } from "../domain/campaign";
+} from "#src/engine/store.ts";
 
 export function startCampaign(
   host: PlanLifecycleHost,

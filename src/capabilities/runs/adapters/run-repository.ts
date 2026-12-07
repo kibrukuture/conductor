@@ -1,10 +1,10 @@
 import type { Database } from "bun:sqlite";
-import { audit, evaluatePlan, transition } from "../../../engine/domain";
-import type { StepRow } from "../../../engine/rows";
-import { getStep } from "../../../engine/store";
-import { ConductorError, mustExist, toJson, ulid } from "../../../shared/core";
-import { tx } from "../../../shared/db";
-import type { RunRow, RunStatus } from "../domain/run";
+import type { RunRow, RunStatus } from "#src/capabilities/runs/domain/run.ts";
+import { audit, evaluatePlan, transition } from "#src/engine/domain.ts";
+import type { StepRow } from "#src/engine/rows.ts";
+import { getStep } from "#src/engine/store.ts";
+import { ConductorError, mustExist, toJson, ulid } from "#src/shared/core.ts";
+import { tx } from "#src/shared/db.ts";
 
 export function getRun(db: Database, id: string): RunRow | null {
   return (db.query("SELECT * FROM runs WHERE id = ?").get(id) as RunRow | null) ?? null;

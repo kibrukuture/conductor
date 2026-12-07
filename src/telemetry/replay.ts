@@ -8,8 +8,8 @@ import type {
   RuntimeEvent,
   RuntimeSession,
   WorkspaceRef,
-} from "../runtime/runtime";
-import { ConductorError, hashString } from "../shared/core";
+} from "#src/runtime/runtime.ts";
+import { ConductorError, hashString } from "#src/shared/core.ts";
 
 export interface TapeEntry {
   seq: number;

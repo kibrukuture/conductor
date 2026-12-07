@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { Conductor } from "../src/engine/service";
-import { type ConductorConfig, DEFAULT_CONFIG } from "../src/shared/config";
-import { makeCtx, type TestCtx } from "./helpers";
+import { Conductor } from "#src/engine/service.ts";
+import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 function setup(compaction: Partial<ConductorConfig["compaction"]> = {}) {
   const ctx = makeCtx({ attach: true });

@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { listPlans } from "../src/capabilities/plans";
-import { getTask, upsertTask } from "../src/engine/domain";
-import { Conductor } from "../src/engine/service";
-import { DEFAULT_CONFIG } from "../src/shared/config";
-import { makeCtx, type TestCtx } from "./helpers";
+import { listPlans } from "#src/capabilities/plans/index.ts";
+import { getTask, upsertTask } from "#src/engine/domain.ts";
+import { Conductor } from "#src/engine/service.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 const PROPOSAL = {
   title: "fix the crash",

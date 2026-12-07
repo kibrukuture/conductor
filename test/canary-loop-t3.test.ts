@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { expectedCanary } from "../src/capabilities/compaction";
-import type { RunRow } from "../src/capabilities/runs";
-import { Conductor } from "../src/engine/service";
-import { DEFAULT_CONFIG } from "../src/shared/config";
-import { makeCtx, type TestCtx } from "./helpers";
+import { expectedCanary } from "#src/capabilities/compaction/index.ts";
+import type { RunRow } from "#src/capabilities/runs/index.ts";
+import { Conductor } from "#src/engine/service.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 function setup(): { ctx: TestCtx; conductor: Conductor; planId: string } {
   const ctx = makeCtx({ attach: true });

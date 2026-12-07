@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { parseJson } from "../../../shared/core";
-import type { TapeEntry } from "../domain/event";
+import type { TapeEntry } from "#src/capabilities/events/domain/event.ts";
+import { parseJson } from "#src/shared/core.ts";
 
 /** Maps the stored event tape of one session into projection items. */
 export function readTape(db: Database, sessionId: string): TapeEntry[] {

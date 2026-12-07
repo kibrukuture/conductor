@@ -1,7 +1,7 @@
-import type { Conductor } from "../../engine/service";
-import { ConductorError } from "../../shared/core";
-import { type JsonRpcRequest, type JsonRpcResponse, validateAgainstSchema } from "./schema";
-import { MCP_TOOLS, toolByName } from "./tools";
+import { type JsonRpcRequest, type JsonRpcResponse, validateAgainstSchema } from "#src/app/mcp/schema.ts";
+import { MCP_TOOLS, toolByName } from "#src/app/mcp/tools.ts";
+import type { Conductor } from "#src/engine/service.ts";
+import { ConductorError } from "#src/shared/core.ts";
 
 export async function handleMcpMessage(conductor: Conductor, message: JsonRpcRequest): Promise<JsonRpcResponse | null> {
   const id = message.id ?? null;

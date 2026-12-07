@@ -1,15 +1,15 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import type { Classification } from "../agent/classifier";
-import type { ComposedPrompt } from "../agent/prompt";
-import { loadSkills, type Skill } from "../agent/skills";
-import * as approvalFlow from "../capabilities/approvals/index";
-import type { CampaignRow, CampaignStatus } from "../capabilities/campaigns/index";
-import * as campaignLifecycle from "../capabilities/campaigns/index";
-import * as compactionLifecycle from "../capabilities/compaction/index";
-import { EngineMaintenance } from "../capabilities/compaction/index";
-import * as eventLifecycle from "../capabilities/events/index";
-import { type EventRow, EventStream } from "../capabilities/events/index";
+import type { Classification } from "#src/agent/classifier.ts";
+import type { ComposedPrompt } from "#src/agent/prompt.ts";
+import { loadSkills, type Skill } from "#src/agent/skills.ts";
+import * as approvalFlow from "#src/capabilities/approvals/index.ts";
+import type { CampaignRow, CampaignStatus } from "#src/capabilities/campaigns/index.ts";
+import * as campaignLifecycle from "#src/capabilities/campaigns/index.ts";
+import * as compactionLifecycle from "#src/capabilities/compaction/index.ts";
+import { EngineMaintenance } from "#src/capabilities/compaction/index.ts";
+import * as eventLifecycle from "#src/capabilities/events/index.ts";
+import { type EventRow, EventStream } from "#src/capabilities/events/index.ts";
 import {
   applyModelRouting,
   type ModelCatalogSource,
@@ -25,9 +25,9 @@ import {
   setRoleModels,
   switchSessionModel,
   validateModel,
-} from "../capabilities/models/index";
-import * as planLifecycle from "../capabilities/plans/index";
-import * as promptComposition from "../capabilities/plans/index";
+} from "#src/capabilities/models/index.ts";
+import * as planLifecycle from "#src/capabilities/plans/index.ts";
+import * as promptComposition from "#src/capabilities/plans/index.ts";
 import {
   advanceDelegations,
   type PlanRow,
@@ -37,8 +37,8 @@ import {
   type StepRow,
   verifyPendingSteps,
   verifyStep,
-} from "../capabilities/plans/index";
-import type { RunPort } from "../capabilities/runs/application/port";
+} from "#src/capabilities/plans/index.ts";
+import type { RunPort } from "#src/capabilities/runs/application/port.ts";
 import {
   dispatchReadySteps,
   getActiveRunForSession,
@@ -53,33 +53,33 @@ import {
   startStep,
   TickLoop,
   type TickResult,
-} from "../capabilities/runs/index";
-import * as sessionAttachment from "../capabilities/sessions/index";
+} from "#src/capabilities/runs/index.ts";
+import * as sessionAttachment from "#src/capabilities/sessions/index.ts";
 import {
   rematerializeLostSessions,
   SessionAuth,
   type SessionMode,
   type SessionRow,
-} from "../capabilities/sessions/index";
-import { reconcileTruth } from "../capabilities/truth/index";
-import { ConnectionHealth } from "../runtime/health";
-import type { Integration, NormalizedEvent } from "../runtime/integrations";
-import type { Notifier } from "../runtime/notify";
-import type { OAuthClient } from "../runtime/oauth";
-import { SessionPool } from "../runtime/pool";
-import type { ModelTarget, RuntimeAdapter, RuntimeEvent } from "../runtime/runtime";
-import { missingRuntime } from "../runtime/runtime";
-import { type ConductorConfig, DEFAULT_CONFIG } from "../shared/config";
-import { type Clock, systemClock } from "../shared/core";
-import type { Database } from "../shared/db";
-import { jsonLogger, type Logger, silentLogger } from "../shared/logging";
-import type { Metrics } from "../telemetry/metrics";
-import { type SoundPlayer, silentSound } from "../telemetry/sound";
-import type { Tracer } from "../telemetry/tracing";
-import { type EngineApi, engineApi } from "./api";
-import { type ApprovalRow, audit, type getWorkspace } from "./domain";
-import { buildHandlers } from "./handlers";
-import { createRunPort } from "./run-port";
+} from "#src/capabilities/sessions/index.ts";
+import { reconcileTruth } from "#src/capabilities/truth/index.ts";
+import { type EngineApi, engineApi } from "#src/engine/api.ts";
+import { type ApprovalRow, audit, type getWorkspace } from "#src/engine/domain.ts";
+import { buildHandlers } from "#src/engine/handlers.ts";
+import { createRunPort } from "#src/engine/run-port.ts";
+import { ConnectionHealth } from "#src/runtime/health.ts";
+import type { Integration, NormalizedEvent } from "#src/runtime/integrations.ts";
+import type { Notifier } from "#src/runtime/notify.ts";
+import type { OAuthClient } from "#src/runtime/oauth.ts";
+import { SessionPool } from "#src/runtime/pool.ts";
+import type { ModelTarget, RuntimeAdapter, RuntimeEvent } from "#src/runtime/runtime.ts";
+import { missingRuntime } from "#src/runtime/runtime.ts";
+import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { type Clock, systemClock } from "#src/shared/core.ts";
+import type { Database } from "#src/shared/db.ts";
+import { jsonLogger, type Logger, silentLogger } from "#src/shared/logging.ts";
+import type { Metrics } from "#src/telemetry/metrics.ts";
+import { type SoundPlayer, silentSound } from "#src/telemetry/sound.ts";
+import type { Tracer } from "#src/telemetry/tracing.ts";
 
 export type { Logger };
 export { jsonLogger, silentLogger };
@@ -88,12 +88,12 @@ export const VERDICT_DIR = ".conductor/verdicts";
 export const APPROACH_STEP_KEY = "__approach";
 export const APPROACH_FILE = ".conductor/approach.md";
 
-import type { ConductorOptions } from "./service-options";
+import type { ConductorOptions } from "#src/engine/service-options.ts";
 
-export { parseCompletion } from "../agent/planner";
-export { normalizeRuntimeType } from "../capabilities/events/index";
-export { kindRole, nextEffort } from "../capabilities/models/index";
-export type { AttachmentResult } from "../capabilities/sessions/index";
+export { parseCompletion } from "#src/agent/planner.ts";
+export { normalizeRuntimeType } from "#src/capabilities/events/index.ts";
+export { kindRole, nextEffort } from "#src/capabilities/models/index.ts";
+export type { AttachmentResult } from "#src/capabilities/sessions/index.ts";
 export type { ConductorOptions };
 
 // biome-ignore lint/suspicious/noUnsafeDeclarationMerging: every interface member is installed by Object.assign(Conductor.prototype, engineApi) at the bottom of this file.
@@ -577,4 +577,4 @@ export interface Conductor extends EngineApi {}
 
 Object.assign(Conductor.prototype, engineApi);
 
-export { mintPairingCode } from "../capabilities/sessions/index";
+export { mintPairingCode } from "#src/capabilities/sessions/index.ts";

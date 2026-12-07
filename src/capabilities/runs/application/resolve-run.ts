@@ -1,5 +1,5 @@
-import type { RunRow } from "../../../engine/rows";
-import type { RunPort } from "./port";
+import type { RunPort } from "#src/capabilities/runs/application/port.ts";
+import type { RunRow } from "#src/engine/rows.ts";
 
 type RunLookup = Pick<RunPort, "selectRun" | "activeRunForSession">;
 

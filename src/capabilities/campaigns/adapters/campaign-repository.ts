@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { mustExist, ulid } from "../../../shared/core";
-import type { CampaignRow, CampaignStatus } from "../domain/campaign";
+import type { CampaignRow, CampaignStatus } from "#src/capabilities/campaigns/domain/campaign.ts";
+import { mustExist, ulid } from "#src/shared/core.ts";
 
 export function createCampaign(
   db: Database,

@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
-import { parsePlanProposal } from "../src/agent/planner";
-import { handleMcpMessage, type JsonRpcResponse } from "../src/app/mcp";
-import { normalizeWebhook } from "../src/runtime/webhooks";
-import { ConductorError } from "../src/shared/core";
-import { makeCtx } from "./helpers";
+import { parsePlanProposal } from "#src/agent/planner.ts";
+import { handleMcpMessage, type JsonRpcResponse } from "#src/app/mcp.ts";
+import { normalizeWebhook } from "#src/runtime/webhooks.ts";
+import { ConductorError } from "#src/shared/core.ts";
+import { makeCtx } from "#test/helpers.ts";
 
 const INTEGRATIONS = ["linear", "sentry", "slack", "github", "notion", "unknown"];
 

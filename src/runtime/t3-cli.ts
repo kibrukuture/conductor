@@ -1,4 +1,3 @@
-import { ConductorError } from "../shared/core";
 import type {
   PermissionDecision,
   PromptOptions,
@@ -9,7 +8,8 @@ import type {
   RuntimeSession,
   TrackedRun,
   WorkspaceRef,
-} from "./runtime";
+} from "#src/runtime/runtime.ts";
+import { ConductorError } from "#src/shared/core.ts";
 
 export interface CliResult {
   stdout: string;

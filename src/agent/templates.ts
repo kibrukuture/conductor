@@ -1,5 +1,5 @@
-import { type StepInput, validatePlanSteps } from "../capabilities/plans/index";
-import { ConductorError } from "../shared/core";
+import { type StepInput, validatePlanSteps } from "#src/capabilities/plans/index.ts";
+import { ConductorError } from "#src/shared/core.ts";
 
 export interface PlanTemplate {
   name: string;

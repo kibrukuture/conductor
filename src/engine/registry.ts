@@ -1,11 +1,11 @@
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { getSession, type SessionRow } from "../capabilities/sessions/index";
-import type { RuntimeAdapter } from "../runtime/runtime";
-import type { ConductorConfig } from "../shared/config";
-import { ConductorError } from "../shared/core";
-import { openDatabase } from "../shared/db";
-import { Conductor } from "./service";
+import { getSession, type SessionRow } from "#src/capabilities/sessions/index.ts";
+import { Conductor } from "#src/engine/service.ts";
+import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
+import type { ConductorConfig } from "#src/shared/config.ts";
+import { ConductorError } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
 
 export const DEFAULT_DATABASE = "default";
 

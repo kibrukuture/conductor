@@ -1,8 +1,8 @@
 import type { Database } from "bun:sqlite";
-import { audit } from "../../../engine/domain";
-import type { ConnectionHealth } from "../../../runtime/health";
-import type { RuntimeAdapter } from "../../../runtime/runtime";
-import type { ConductorConfig } from "../../../shared/config";
+import { audit } from "#src/engine/domain.ts";
+import type { ConnectionHealth } from "#src/runtime/health.ts";
+import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
+import type { ConductorConfig } from "#src/shared/config.ts";
 
 /** The runtime registry a health probe walks. */
 export interface HealthProbeHost {

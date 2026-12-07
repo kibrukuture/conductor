@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { instantiateTemplate, listTemplates, PLAN_TEMPLATES } from "../src/agent/templates";
-import { type CliContext, runCli } from "../src/app/cli";
-import { handleMcpMessage } from "../src/app/mcp";
-import { validatePlanSteps } from "../src/capabilities/plans";
-import { DEFAULT_CONFIG } from "../src/shared/config";
-import { makeCtx } from "./helpers";
+import { instantiateTemplate, listTemplates, PLAN_TEMPLATES } from "#src/agent/templates.ts";
+import { type CliContext, runCli } from "#src/app/cli.ts";
+import { handleMcpMessage } from "#src/app/mcp.ts";
+import { validatePlanSteps } from "#src/capabilities/plans/index.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { makeCtx } from "#test/helpers.ts";
 
 const VARS: Record<string, Record<string, string>> = {
   "web-app": { appName: "acme" },

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { MergeModel } from "../src/capabilities/truth";
+import type { MergeModel } from "#src/capabilities/truth/index.ts";
 import {
   type CalibrationCase,
   calibrateReferee,
@@ -12,7 +12,7 @@ import {
   requireCalibration,
   seededCases,
   writeCalibration,
-} from "../src/capabilities/truth";
+} from "#src/capabilities/truth/index.ts";
 
 const NOW = 1_700_000_000_000;
 

@@ -1,6 +1,9 @@
 import type { Database } from "bun:sqlite";
 import { readFileSync } from "node:fs";
-import { type AcceptanceCriterion, attributeFailure, type JudgeContext, runAcceptance } from "../../../agent/verify";
+import { type AcceptanceCriterion, attributeFailure, type JudgeContext, runAcceptance } from "#src/agent/verify.ts";
+import { designReviewSections } from "#src/capabilities/compaction/index.ts";
+import { touchesUiSurface } from "#src/capabilities/plans/application/visual-evidence.ts";
+import { getLatestRunForStep } from "#src/capabilities/runs/index.ts";
 import {
   activatePlan,
   audit,
@@ -8,20 +11,17 @@ import {
   createPlan as createPlanRow,
   getWorkspace,
   submitPlan as submitPlanRow,
-} from "../../../engine/domain";
-import type { PlanRow, SessionRow, StepRow } from "../../../engine/rows";
-import { getPlan, getSession, getStep, markSessionAttached, upsertSession } from "../../../engine/store";
-import type { RuntimeAdapter } from "../../../runtime/runtime";
-import type { ConductorConfig } from "../../../shared/config";
-import { parseJson, toJson } from "../../../shared/core";
-import { tx } from "../../../shared/db";
-import { resolveInside } from "../../../shared/fs";
-import type { Logger } from "../../../shared/logging";
-import type { Metrics } from "../../../telemetry/metrics";
-import type { Tracer } from "../../../telemetry/tracing";
-import { designReviewSections } from "../../compaction";
-import { getLatestRunForStep } from "../../runs";
-import { touchesUiSurface } from "./visual-evidence";
+} from "#src/engine/domain.ts";
+import type { PlanRow, SessionRow, StepRow } from "#src/engine/rows.ts";
+import { getPlan, getSession, getStep, markSessionAttached, upsertSession } from "#src/engine/store.ts";
+import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
+import type { ConductorConfig } from "#src/shared/config.ts";
+import { parseJson, toJson } from "#src/shared/core.ts";
+import { tx } from "#src/shared/db.ts";
+import { resolveInside } from "#src/shared/fs.ts";
+import type { Logger } from "#src/shared/logging.ts";
+import type { Metrics } from "#src/telemetry/metrics.ts";
+import type { Tracer } from "#src/telemetry/tracing.ts";
 
 export const VERDICT_DIR = ".conductor/verdicts";
 

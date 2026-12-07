@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-import type { ArtifactInput, ArtifactRow } from "../domain/artifact";
-import { insertArtifact, selectArtifacts } from "./artifact-store";
+import { insertArtifact, selectArtifacts } from "#src/capabilities/artifacts/application/artifact-store.ts";
+import type { ArtifactInput, ArtifactRow } from "#src/capabilities/artifacts/domain/artifact.ts";
 
 /** Stores one artifact row. The file itself lives on disk. */
 export function recordArtifact(db: Database, input: ArtifactInput): ArtifactRow {

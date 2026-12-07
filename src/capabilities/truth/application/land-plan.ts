@@ -1,8 +1,8 @@
 import type { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, rmSync, symlinkSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { row, rows, ulid } from "../../../shared/core";
-import { appendTruthEvent } from "./truth-log";
+import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
+import { row, rows, ulid } from "#src/shared/core.ts";
 
 export interface LandRequest {
   readonly root: string;

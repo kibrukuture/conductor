@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { handleMcpMessage } from "../src/app/mcp";
-import { getPlanSteps, listPlans } from "../src/capabilities/plans";
-import { Conductor } from "../src/engine/service";
-import { type ConductorConfig, DEFAULT_CONFIG } from "../src/shared/config";
-import { ConductorError } from "../src/shared/core";
-import { makeCtx, type TestCtx } from "./helpers";
+import { handleMcpMessage } from "#src/app/mcp.ts";
+import { getPlanSteps, listPlans } from "#src/capabilities/plans/index.ts";
+import { Conductor } from "#src/engine/service.ts";
+import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { ConductorError } from "#src/shared/core.ts";
+import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 function setup(requireVisualEvidence: boolean): { ctx: TestCtx; conductor: Conductor } {
   const ctx = makeCtx({ attach: true });

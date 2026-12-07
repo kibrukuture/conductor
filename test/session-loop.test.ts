@@ -2,13 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { getPlan, getPlanSteps } from "../src/capabilities/plans";
-import { listRuns } from "../src/capabilities/runs";
-import { Conductor } from "../src/engine/service";
-import { FakeRuntime } from "../src/runtime/runtime";
-import { DEFAULT_CONFIG } from "../src/shared/config";
-import { FixedClock } from "../src/shared/core";
-import { MIGRATIONS, migrate, openDatabase } from "../src/shared/db";
+import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
+import { listRuns } from "#src/capabilities/runs/index.ts";
+import { Conductor } from "#src/engine/service.ts";
+import { FakeRuntime } from "#src/runtime/runtime.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { FixedClock } from "#src/shared/core.ts";
+import { MIGRATIONS, migrate, openDatabase } from "#src/shared/db.ts";
 
 function setup() {
   const db = openDatabase(":memory:");
@@ -288,8 +288,8 @@ describe("blocked plans", () => {
     const step = getPlanSteps(ctx.db, plan.id)[0]!;
     ctx.conductor.db.query("UPDATE steps SET status = 'blocked' WHERE id = ?").run(step.id);
     ctx.conductor.db.query("UPDATE plans SET status = 'blocked' WHERE id = ?").run(plan.id);
-    const { unblockStep } = await import("../src/engine/domain");
-    const { beginStepAttempt } = await import("../src/capabilities/runs");
+    const { unblockStep } = await import("#src/engine/domain.ts");
+    const { beginStepAttempt } = await import("#src/capabilities/runs/index.ts");
     ctx.db.query("UPDATE steps SET attempt_count = max_attempts WHERE id = ?").run(step.id);
     unblockStep(ctx.db, step.id, ctx.clock.now());
     expect(getPlan(ctx.db, plan.id)!.status).toBe("active");

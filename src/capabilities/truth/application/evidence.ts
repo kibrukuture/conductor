@@ -1,6 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { ConductorError, redact } from "../../../shared/core";
 import type {
   EvidenceArtifact,
   EvidenceBundle,
@@ -8,7 +7,8 @@ import type {
   EvidenceManifest,
   EvidenceOptions,
   EvidenceStream,
-} from "../domain/evidence";
+} from "#src/capabilities/truth/domain/evidence.ts";
+import { ConductorError, redact } from "#src/shared/core.ts";
 
 const SECRET_KEY = /(token|secret|password|passwd|api[_-]?key|authorization|credential)/i;
 const DEFAULT_ENV = ["CI", "NODE_ENV", "CONDUCTOR_KILL"];

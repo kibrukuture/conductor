@@ -3,8 +3,8 @@ import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
-import { captureScreenshot } from "../src/capabilities/visual";
-import { ConductorError } from "../src/shared/core";
+import { captureScreenshot } from "#src/capabilities/visual/index.ts";
+import { ConductorError } from "#src/shared/core.ts";
 
 const FIXTURE = `<!doctype html>
 <html>

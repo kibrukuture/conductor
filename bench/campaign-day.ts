@@ -9,16 +9,16 @@
  */
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { McpHttpClient } from "../src/app/mcp-http";
-import { getCampaign } from "../src/capabilities/campaigns";
-import { getPlanSteps, listPlans } from "../src/capabilities/plans";
-import { getSession } from "../src/capabilities/sessions";
-import { Conductor, jsonLogger } from "../src/engine/service";
-import { OAuthClient } from "../src/runtime/oauth";
-import { T3CodeAdapter } from "../src/runtime/runtime";
-import { DEFAULT_CONFIG } from "../src/shared/config";
-import { sleep } from "../src/shared/core";
-import { openDatabase } from "../src/shared/db";
+import { McpHttpClient } from "#src/app/mcp-http.ts";
+import { getCampaign } from "#src/capabilities/campaigns/index.ts";
+import { getPlanSteps, listPlans } from "#src/capabilities/plans/index.ts";
+import { getSession } from "#src/capabilities/sessions/index.ts";
+import { Conductor, jsonLogger } from "#src/engine/service.ts";
+import { OAuthClient } from "#src/runtime/oauth.ts";
+import { T3CodeAdapter } from "#src/runtime/runtime.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { sleep } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
 
 function arg(name: string, fallback: number): number {
   const index = process.argv.indexOf(`--${name}`);

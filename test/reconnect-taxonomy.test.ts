@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { McpHttpClient } from "../src/app/mcp-http";
-import { Conductor } from "../src/engine/service";
-import { T3CliAdapter } from "../src/runtime/t3-cli";
-import { DEFAULT_CONFIG } from "../src/shared/config";
-import { ConductorError } from "../src/shared/core";
-import { makeCtx } from "./helpers";
+import { McpHttpClient } from "#src/app/mcp-http.ts";
+import { Conductor } from "#src/engine/service.ts";
+import { T3CliAdapter } from "#src/runtime/t3-cli.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { ConductorError } from "#src/shared/core.ts";
+import { makeCtx } from "#test/helpers.ts";
 
 describe("reconnect taxonomy", () => {
   test("a dead CLI thread maps to not_found", async () => {
