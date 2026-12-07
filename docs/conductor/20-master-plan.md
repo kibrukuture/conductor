@@ -235,3 +235,7 @@ service split because every later gate is easier on a navigable tree.
   that names only a video is refused. The design checklist now applies to UI
   steps instead of every verifier, so turning the policy on does not demand
   design findings for a migration.
+- Step 11, `naming-glossary` (this commit): `docs/glossary.md` now defines one
+  concept per entry from the schema and domain types, lists the nearest
+  confusion for each, and records the synonym normalisation the naming gate
+  will use.
