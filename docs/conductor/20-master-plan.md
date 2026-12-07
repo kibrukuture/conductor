@@ -225,3 +225,7 @@ service split because every later gate is easier on a navigable tree.
   before and an after frame under deterministic names, and a passing step
   leaves only the before frame. The fixture proves the failure text is in the
   after frame and the two frames differ.
+- Step 9, `visual-video` (this commit): the completion slide deck is encoded
+  to H.264 MP4 at a constant rate, the duration is read back with ffprobe and
+  must sit in the 15 to 45 second window, frames must share one even size, and
+  the project-start snapshot is captured and checked non-blank.

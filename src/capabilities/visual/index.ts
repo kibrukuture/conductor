@@ -22,3 +22,10 @@ export {
   type FrameSource,
   runWithFailureFrames,
 } from "./application/failure-frames";
+export {
+  captureProjectStart,
+  type ProjectStartOptions,
+  recordCompletionVideo,
+  type VideoOptions,
+  type VideoResult,
+} from "./application/video";
