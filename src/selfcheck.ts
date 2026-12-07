@@ -1,0 +1,198 @@
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { ConductorError } from "./core";
+import type { Conductor } from "./service";
+
+export interface CheckResult {
+  name: string;
+  status: "ok" | "fixed" | "blocked";
+  detail: string;
+}
+
+export function daemonLockPath(workspaceRoot: string): string {
+  return join(workspaceRoot, ".conductor", "daemon.lock");
+}
+
+export function isPidAlive(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * One daemon per workspace. A second one would compete for the lease and could
+ * drive with stale in-memory state, which is exactly what happened before.
+ */
+export function acquireDaemonLock(workspaceRoot: string): { release(): void } {
+  const path = daemonLockPath(workspaceRoot);
+  mkdirSync(dirname(path), { recursive: true });
+  if (existsSync(path)) {
+    const pid = Number(readFileSync(path, "utf8").trim());
+    if (pid !== process.pid && isPidAlive(pid)) {
+      throw new ConductorError("conflict", `another conductor daemon is already running (pid ${pid})`);
+    }
+  }
+  writeFileSync(path, String(process.pid));
+  return {
+    release: () => {
+      try {
+        if (readFileSync(path, "utf8").trim() === String(process.pid)) rmSync(path, { force: true });
+      } catch {
+        // already gone
+      }
+    },
+  };
+}
+
+/**
+ * Checks everything the conductor owns and repairs what is safe to repair.
+ * Returns one row per area so a failure anywhere is visible, not just the first.
+ */
+export function selfCheck(conductor: Conductor, options: { fix?: boolean } = {}): CheckResult[] {
+  const fix = options.fix ?? true;
+  const db = conductor.db;
+  const now = conductor.clock.now();
+  const results: CheckResult[] = [];
+  const report = (name: string, broken: boolean, detail: string, repair?: () => string) => {
+    if (!broken) {
+      results.push({ name, status: "ok", detail });
+      return;
+    }
+    if (fix && repair) {
+      results.push({ name, status: "fixed", detail: `${detail}: ${repair()}` });
+      return;
+    }
+    results.push({ name, status: "blocked", detail });
+  };
+
+  const integrity = (db.query("PRAGMA integrity_check").get() as { integrity_check: string }).integrity_check;
+  report("database integrity", integrity !== "ok", integrity);
+
+  const lockPath = daemonLockPath(conductor.workspaceRoot);
+  if (existsSync(lockPath)) {
+    const pid = Number(readFileSync(lockPath, "utf8").trim());
+    report("daemon lock", !isPidAlive(pid), `pid ${pid}`, () => {
+      rmSync(lockPath, { force: true });
+      return "stale lock removed";
+    });
+  } else {
+    results.push({ name: "daemon lock", status: "ok", detail: "no lock held" });
+  }
+
+  const expiredLeases = (
+    db.query("SELECT COUNT(*) AS n FROM leases WHERE released_at IS NULL AND expires_at <= ?").get(now) as { n: number }
+  ).n;
+  report("leases", expiredLeases > 0, `${expiredLeases} expired`, () => {
+    require("./domain").expireLeases(db, now);
+    return "released";
+  });
+
+  const hungRuns = (
+    db
+      .query(
+        "SELECT COUNT(*) AS n FROM runs WHERE status IN ('running','queued') AND started_at IS NOT NULL AND started_at <= ?",
+      )
+      .get(now - conductor.config.daemon.stallMs) as { n: number }
+  ).n;
+  report("in-flight runs", hungRuns > 0, `${hungRuns} older than the stall window`, () => {
+    db.query(
+      "UPDATE runs SET status = 'uncertain', ended_at = NULL, updated_at = ? WHERE status IN ('running','queued') AND started_at <= ?",
+    ).run(now, now - conductor.config.daemon.stallMs);
+    return "marked uncertain (never succeeded)";
+  });
+
+  const orphaned = (
+    db
+      .query(
+        `SELECT COUNT(*) AS n FROM steps s WHERE s.status = 'running' AND s.child_plan_id IS NULL AND s.verifier_plan_id IS NULL
+         AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.step_id = s.id AND r.status IN ('queued','running','uncertain'))`,
+      )
+      .get() as { n: number }
+  ).n;
+  report("orphaned steps", orphaned > 0, `${orphaned} running with no live run`, () => {
+    conductor.reconcileOrphanedSteps();
+    return "repaired or blocked";
+  });
+
+  const blockedWithWork = (
+    db
+      .query(
+        `SELECT COUNT(DISTINCT p.id) AS n FROM plans p JOIN steps s ON s.plan_id = p.id
+         WHERE p.status = 'blocked' AND s.status IN ('ready','repairing')`,
+      )
+      .get() as { n: number }
+  ).n;
+  report("blocked plans with ready work", blockedWithWork > 0, `${blockedWithWork} plan(s)`, () => {
+    db.query(
+      "UPDATE plans SET status = 'active', updated_at = ? WHERE status = 'blocked' AND id IN (SELECT plan_id FROM steps WHERE status IN ('ready','repairing'))",
+    ).run(now);
+    return "reactivated";
+  });
+
+  const staleRequests = (
+    db
+      .query("SELECT COUNT(*) AS n FROM planning_requests WHERE status = 'pending' AND created_at < ?")
+      .get(now - 3_600_000) as { n: number }
+  ).n;
+  report("stale planning requests", staleRequests > 0, `${staleRequests} pending for over an hour`, () => {
+    db.query(
+      "UPDATE planning_requests SET status = 'cancelled', error = 'stale: no reply', updated_at = ? WHERE status = 'pending' AND created_at < ?",
+    ).run(now, now - 3_600_000);
+    return "cancelled";
+  });
+
+  const expiredApprovals = (
+    db.query("SELECT COUNT(*) AS n FROM approvals WHERE status = 'pending' AND expires_at <= ?").get(now) as {
+      n: number;
+    }
+  ).n;
+  report("approvals", expiredApprovals > 0, `${expiredApprovals} expired`, () => {
+    require("./domain").expireApprovals(db, now);
+    return "expired";
+  });
+
+  const lockedOutbox = (
+    db.query("SELECT COUNT(*) AS n FROM outbox WHERE status = 'processing' AND locked_until <= ?").get(now) as {
+      n: number;
+    }
+  ).n;
+  report("outbox locks", lockedOutbox > 0, `${lockedOutbox} stale`, () => {
+    require("./domain").recoverOutbox(db, now);
+    return "recovered";
+  });
+
+  const cooledModels = (
+    db
+      .query("SELECT COUNT(*) AS n FROM model_health WHERE cooldown_until IS NOT NULL AND cooldown_until <= ?")
+      .get(now) as { n: number }
+  ).n;
+  report("model cooldowns", cooledModels > 0, `${cooledModels} expired`, () => {
+    db.query(
+      "UPDATE model_health SET cooldown_until = NULL, failures = 0 WHERE cooldown_until IS NOT NULL AND cooldown_until <= ?",
+    ).run(now);
+    return "cleared";
+  });
+
+  const exhausted = (
+    db
+      .query("SELECT COUNT(*) AS n FROM steps WHERE status IN ('ready','repairing') AND attempt_count >= max_attempts")
+      .get() as { n: number }
+  ).n;
+  report("attempt budgets", exhausted > 0, `${exhausted} ready step(s) with no attempt left`, () => {
+    db.query(
+      "UPDATE steps SET max_attempts = attempt_count + 1 WHERE status IN ('ready','repairing') AND attempt_count >= max_attempts",
+    ).run();
+    return "one attempt restored";
+  });
+
+  results.push({
+    name: "kill switch",
+    status: conductor.isKilled() ? "blocked" : "ok",
+    detail: conductor.isKilled() ? "engaged" : "clear",
+  });
+  return results;
+}

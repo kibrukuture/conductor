@@ -258,7 +258,7 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
         "conductor step next|done|block|start",
         "conductor task list|create",
         "conductor approvals | approve <id> | deny <id>",
-        "conductor budget | models [set <role> <model...>] | search <query> | compaction-stats [--days N] | stop | resume | tick | doctor | mcp",
+        "conductor budget | models [set <role> <model...>] | search <query> | compaction-stats [--days N] | stop | resume | tick | selfcheck [--dry-run] | doctor | mcp",
         "conductor campaign start --session <id> --goal <text> [--max-plans N] [--hours H] | status | stop <id>",
         "conductor t3 login|tools|status --url <mcp url>",
       ].join("\n"),
@@ -590,6 +590,12 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
       conductor.resume("cli");
       print({ resumed: true }, ctx.out);
       return 0;
+    case "selfcheck": {
+      const { selfCheck } = await import("./selfcheck");
+      const results = selfCheck(conductor, { fix: parsed.flags["dry-run"] !== true });
+      print(results, ctx.out);
+      return results.some((r) => r.status === "blocked") ? 1 : 0;
+    }
     case "doctor":
       print(await doctor(ctx), ctx.out);
       return 0;
@@ -597,6 +603,8 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
       await serveMcpStdio(conductor);
       return 0;
     case "daemon": {
+      const { acquireDaemonLock } = await import("./selfcheck");
+      const lock = acquireDaemonLock(conductor.workspaceRoot);
       const token = resolveHttpToken(conductor.workspaceRoot, ctx.config);
       const server = startHttpServer(conductor, {
         token,
@@ -618,6 +626,7 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
         const shutdown = async () => {
           await daemon.stop();
           server.stop();
+          lock.release();
           resolve();
         };
         process.once("SIGINT", () => void shutdown());
