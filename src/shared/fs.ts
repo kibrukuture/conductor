@@ -1,4 +1,4 @@
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, realpathSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { ConductorError } from "#src/shared/core.ts";
 
@@ -8,13 +8,23 @@ export function resolveInside(root: string, relative: string): string {
   const target = resolve(realRoot, relative);
   const tail: string[] = [];
   let probePath = target;
-  while (!existsSync(probePath)) {
-    const parent = dirname(probePath);
-    if (parent === probePath) break;
-    tail.unshift(basename(probePath));
-    probePath = parent;
+  for (;;) {
+    try {
+      lstatSync(probePath);
+      break;
+    } catch {
+      const parent = dirname(probePath);
+      if (parent === probePath) break;
+      tail.unshift(basename(probePath));
+      probePath = parent;
+    }
   }
-  const realProbePath = existsSync(probePath) ? realpathSync(probePath) : probePath;
+  let realProbePath = probePath;
+  try {
+    realProbePath = realpathSync(probePath);
+  } catch {
+    throw new ConductorError("policy_denied", `path escapes workspace root: ${relative}`);
+  }
   const realTarget = tail.length > 0 ? join(realProbePath, ...tail) : realProbePath;
   if (realTarget !== realRoot && !realTarget.startsWith(realRoot + sep)) {
     throw new ConductorError("policy_denied", `path escapes workspace root: ${relative}`);
@@ -30,7 +40,11 @@ export function changedFiles(rootPath: string): string[] {
     return spawn.stdout
       .toString()
       .split("\n")
-      .map((line) => line.slice(3).trim())
+      .map((line) => {
+        const raw = line.slice(3).trim();
+        const arrowIndex = raw.indexOf(" -> ");
+        return arrowIndex === -1 ? raw : raw.slice(arrowIndex + 4);
+      })
       .filter(Boolean);
   } catch {
     return [];

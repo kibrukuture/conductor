@@ -172,11 +172,11 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
   const contextPressure = target.force_handoff_at !== null;
   // A repair gets one level more reasoning effort when the runtime allows it.
   if (step.status === "repairing") {
-    if (host.runtime.switchModel) {
+    if (adapter.switchModel) {
       const from = step.model_variant;
       const to = nextEffort(from);
       if (to && to !== from && step.model) {
-        await host.runtime.switchModel(target.runtime_session_id, { model: step.model, variant: to });
+        await adapter.switchModel(target.runtime_session_id, { model: step.model, variant: to });
         host.db.query("UPDATE steps SET model_variant = ? WHERE id = ?").run(to, step.id);
         audit(host.db, now, "system", "session.effort_escalated", "step", step.id, undefined, { from, to });
       }

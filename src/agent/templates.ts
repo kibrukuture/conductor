@@ -30,7 +30,7 @@ export const PLAN_TEMPLATES: Record<string, PlanTemplate> = {
         description: "Create package.json, src/index.ts with a Bun.serve entrypoint, and tsconfig.json.",
         acceptance: [
           { kind: "file", path: "package.json", exists: true },
-          { kind: "file", path: "src", exists: true },
+          { kind: "file", path: "src/index.ts", exists: true },
         ],
       },
       {
@@ -73,7 +73,7 @@ export const PLAN_TEMPLATES: Record<string, PlanTemplate> = {
         key: "parse",
         title: "Argument parsing",
         description: "Create src/index.ts for {{binName}} that parses commands and flags with clear errors.",
-        acceptance: [{ kind: "file", path: "src", exists: true }],
+        acceptance: [{ kind: "file", path: "src/index.ts", exists: true }],
       },
       {
         key: "commands",

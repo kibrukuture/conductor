@@ -68,7 +68,7 @@ const MAX_PROMPT_DIFF_CHARS = 400_000;
 const CHUNK_CHARS = 360_000;
 const MAX_CHUNKS = 32;
 /** Chunks are independent; four reviews in flight keep the wall clock bounded. */
-const REVIEW_LIMIT = 4;
+const REVIEW_LIMIT = 6;
 
 /** Files whose change a step may not smuggle past the referee. */
 export const GATE_PATHS: readonly string[] = [

@@ -13,6 +13,10 @@ import { openDatabase } from "#src/shared/db.ts";
 
 const ROOT = process.cwd();
 const OUTPUT = join(ROOT, ".conductor", "merge-review.json");
+const CACHE_DIR = join(ROOT, ".conductor", "review-cache");
+let cacheHits = 0;
+let cacheMisses = 0;
+const REVIEW_REASONING = process.env["CONDUCTOR_REVIEW_REASONING"]?.trim() || "none";
 
 function env(name: string): string {
   return process.env[name]?.trim() ?? "";
@@ -80,10 +84,21 @@ function modelFromEnv(): MergeModel {
   const model = env("CONDUCTOR_REVIEW_MODEL");
   const base = env("CONDUCTOR_REVIEW_BASE_URL") || "https://api.openai.com/v1";
   const session = env("CONDUCTOR_REVIEW_SESSION") || env("GITHUB_RUN_ID") || "conductor-merge";
+  // Thinking dominates latency (22k reasoning tokens for one 90k-char chunk).
+  // The review is a classification with evidence, so the default is non-thinking;
+  // a deployment that wants deeper review sets high explicitly.
+  const reasoning = REVIEW_REASONING;
   if (!key) throw new Error("CONDUCTOR_REVIEW_API_KEY is not set");
   if (!model) throw new Error("CONDUCTOR_REVIEW_MODEL is not set");
 
   const call = async (prompt: string): Promise<unknown> => {
+    const cacheKey = new Bun.CryptoHasher("sha256").update(`${model}\0${reasoning}\0${prompt}`).digest("hex");
+    const cachePath = join(CACHE_DIR, `${cacheKey}.json`);
+    if (existsSync(cachePath)) {
+      cacheHits += 1;
+      return JSON.parse(readFileSync(cachePath, "utf8"));
+    }
+    cacheMisses += 1;
     let lastError: unknown = null;
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       try {
@@ -94,7 +109,12 @@ function modelFromEnv(): MergeModel {
             authorization: `Bearer ${key}`,
             "x-opencode-session": session,
           },
-          body: JSON.stringify({ model, temperature: 0, messages: [{ role: "user", content: prompt }] }),
+          body: JSON.stringify({
+            model,
+            temperature: 0,
+            reasoning_effort: reasoning,
+            messages: [{ role: "user", content: prompt }],
+          }),
           signal: AbortSignal.timeout(240_000),
         });
         if (!response.ok) {
@@ -112,7 +132,10 @@ function modelFromEnv(): MergeModel {
         const message = first && isRecord(first["message"]) ? first["message"] : null;
         const content = message && typeof message["content"] === "string" ? message["content"] : "";
         if (!content) throw new Error("review model returned empty content");
-        return JSON.parse(stripFences(content));
+        const parsed: unknown = JSON.parse(stripFences(content));
+        mkdirSync(CACHE_DIR, { recursive: true });
+        writeFileSync(cachePath, `${JSON.stringify(parsed)}\n`);
+        return parsed;
       } catch (error) {
         lastError = error;
         await Bun.sleep(2_000 * attempt);
@@ -178,6 +201,7 @@ async function main(): Promise<void> {
 
   const dbPath = env("CONDUCTOR_DB");
   const db = dbPath ? openDatabase(dbPath) : undefined;
+  const started = performance.now();
   const verdict = await reviewMergeChunks(facts, {
     now: Date.now(),
     model: reviewModel,
@@ -185,6 +209,9 @@ async function main(): Promise<void> {
     ...(db ? { db } : {}),
   });
   if (db) db.close();
+  console.log(
+    `merge-gate: ${Math.round(performance.now() - started)}ms, cache ${cacheHits} hit / ${cacheMisses} miss, reasoning ${REVIEW_REASONING}`,
+  );
 
   mkdirSync(join(ROOT, ".conductor"), { recursive: true });
   writeFileSync(OUTPUT, `${JSON.stringify({ ...verdict, planId: facts.planId, head, base }, null, 2)}\n`);

@@ -252,8 +252,13 @@ export async function callTool(conductor: Conductor, name: string, args: Record<
       const approvalId = String(args.approvalId);
       const approval = listApprovals(conductor.db).find((a) => a.id === approvalId);
       if (!approval) throw new ConductorError("not_found", `approval ${approvalId}`);
-      if ((approval.kind === "merge_approval" || approval.kind === "destructive_action") && !args.approvalToken) {
-        throw new ConductorError("approval_required", "this approval requires an approval token");
+      if (approval.kind === "merge_approval" || approval.kind === "destructive_action") {
+        const token = typeof args.approvalToken === "string" ? args.approvalToken : "";
+        if (!token) throw new ConductorError("approval_required", "this approval requires an approval token");
+        const tokenRow = conductor.consumeApprovalToken(token, [approval.kind]);
+        if (tokenRow.id !== approvalId) {
+          throw new ConductorError("policy_denied", "the approval token belongs to a different approval");
+        }
       }
       return conductor.decide(
         approvalId,

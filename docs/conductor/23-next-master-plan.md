@@ -168,6 +168,14 @@ Depends: A1, A4.
 
 ### A7 `merge-calibration`
 
+Review latency: a 90k-character chunk costs 185s with thinking on (22,692 reasoning
+tokens) and 17s with `reasoning_effort: none`, both returning structured findings. The
+referee therefore reviews without thinking by default, admits chunks in concurrency six,
+and caches each verdict by model, reasoning mode and prompt hash under
+`.conductor/review-cache`. CI restores and saves that cache, so a push reviews only the
+chunks it changed. Every finding still blocks; the cache reuses an identical review, it
+never waives one.
+
 Before auto-merge is enabled, prove the referee on history. Run it over the existing plan
 commits and a seeded set of regressions (a deleted test, a weakened assertion, a broken
 route, a leaked secret, a gate-file edit). Require zero false approvals on the seeded

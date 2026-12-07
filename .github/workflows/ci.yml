@@ -70,6 +70,17 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      - name: Prepare review cache
+        run: mkdir -p .conductor/review-cache
+
+      - name: Restore review cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .conductor/review-cache
+          key: merge-review-${{ runner.os }}-${{ hashFiles('bun.lock') }}-${{ github.run_id }}
+          restore-keys: |
+            merge-review-${{ runner.os }}-${{ hashFiles('bun.lock') }}-
+
       - name: Run merge referee
         env:
           GH_TOKEN: ${{ github.token }}
@@ -80,6 +91,13 @@ jobs:
           CONDUCTOR_REVIEW_BASE_URL: ${{ vars.CONDUCTOR_REVIEW_BASE_URL }}
           CONDUCTOR_REVIEW_MODEL: ${{ vars.CONDUCTOR_REVIEW_MODEL }}
         run: bun run scripts/merge-gate.ts
+
+      - name: Save review cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .conductor/review-cache
+          key: merge-review-${{ runner.os }}-${{ hashFiles('bun.lock') }}-${{ github.run_id }}
 
       - name: Upload merge verdict
         if: always()

@@ -97,7 +97,7 @@
     },
     "src/capabilities/truth/application/merge-referee.ts": {
       "lines": 570,
-      "sha256": "a2651737d93595a78ec0145ea34aaf7f376040a20af7fb7f97f3adee8d2dca2e",
+      "sha256": "959ad8809db1a9ddf893a8c78fdaa828214e8855effc39934908146ec54d9aec",
       "proof": "The merge referee: deterministic hard checks, bootstrap-aware gate-file additions, chunked model review with aggregate hashing, and one truth event are one decision about whether a merge may land."
     },
     "src/capabilities/truth/application/conflict-resolver.ts": {

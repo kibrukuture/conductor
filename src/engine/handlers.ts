@@ -120,7 +120,16 @@ export function buildHandlers(host: HandlerHost): Record<string, Handler> {
             "UPDATE runs SET status = 'uncertain', ended_at = NULL, updated_at = ? WHERE session_id = ? AND status = 'running'",
           )
           .run(now, payload.sessionId);
+        return;
       }
+      // No identifier: only runs whose session has no live lease are uncertain.
+      host.db
+        .query(
+          `UPDATE runs SET status = 'uncertain', ended_at = NULL, updated_at = ?
+           WHERE status = 'running'
+             AND session_id NOT IN (SELECT session_id FROM leases WHERE released_at IS NULL AND expires_at > ?)`,
+        )
+        .run(now, now);
     },
     budget_exhausted: (event, now) => {
       const payload = parseJson<{ planId?: string }>(event.payload_json, {});

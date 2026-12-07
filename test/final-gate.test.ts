@@ -62,6 +62,9 @@ describe("plan-level final gate", () => {
     await runPlan(ctx, plan.id);
     expect(getPlan(ctx.db, plan.id)!.final_check_status).toBe("failed");
     expect(getPlan(ctx.db, plan.id)!.status).toBe("blocked");
+    // A failed final gate never counts as done, even when every step is.
+    await ctx.conductor.tick();
+    expect(getPlan(ctx.db, plan.id)?.status).not.toBe("done");
     const audit = ctx.db.query("SELECT after_json FROM audit_log WHERE action = 'plan.final_check_failed'").get() as {
       after_json: string;
     };
