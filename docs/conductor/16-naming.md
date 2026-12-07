@@ -356,3 +356,15 @@ The gate also enforces the four cohesion checks from `17-structure.md`:
 - `shallow`: a file under 80 lines with exactly one export is interface cost without hiding.
 - `shallowSplit(modules)` is the guard applied before a split: each proposed module needs two
   exports and 80 lines.
+
+### The naming ledger and the blind reader
+
+`scripts/naming-ledger.ts` reads each declaration's signature without its name and predicts the
+name from the significant type facts (`PlanRow` predicts `plan`, `SavingsAccount` predicts
+`savingsAccount`). A name matches only if it carries every fact and ends in the predicted head.
+`data: User` and `userData: User` fail; `number` carries no fact and is marked unpredictable.
+
+`buildLedger(step, declarations)` records actual, predicted, facts, verdict and reason, with a
+summary. `writeLedger` writes `.conductor/ledger/<step>.json`; `readLedger` validates the shape
+at the boundary; `assertLedgerClean` fails on any mismatch. The functions are also available as
+`bun run naming:ledger --step <name> [--out <dir>] [--assert]`.

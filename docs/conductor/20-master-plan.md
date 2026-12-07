@@ -248,3 +248,8 @@ service split because every later gate is easier on a navigable tree.
   share for files over the soft limit, and the shallow-split guard (two
   exports and 80 lines per proposed module). Existing debt joins the same
   baseline; the new rules account for 111 of its keys.
+- Step 14, `naming-ledger` (this commit): a blind reader predicts a
+  declaration's name from its signature facts only, records the verdict in a
+  per-step ledger artifact, and refuses a ledger whose names contradict their
+  signatures. The CLI writes `.conductor/ledger/<step>.json`; `--assert` makes
+  a mismatch fatal.

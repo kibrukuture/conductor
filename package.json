@@ -19,7 +19,8 @@
     "demo:t3": "bun run demo/t3-live.ts",
     "demo:t3mcp": "bun run demo/t3-mcp-live.ts",
     "visual:install": "playwright install chromium",
-    "lint:naming": "bun run scripts/naming.ts"
+    "lint:naming": "bun run scripts/naming.ts",
+    "naming:ledger": "bun run scripts/naming-ledger.ts"
   },
   "devDependencies": {
     "@babel/parser": "^8.1.5",
