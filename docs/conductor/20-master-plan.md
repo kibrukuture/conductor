@@ -192,5 +192,9 @@ service split because every later gate is easier on a navigable tree.
   campaign control, session attachment, approvals, prompt composition and the
   small per-tick helpers moved out. `service.ts` 2,439 to 1,421. The service and
   planner no longer import each other, so one baseline cycle is gone.
+- Step 3, `service-split-sessions-auth` (this commit): reauthorization,
+  reauth-block clearing, the runtime health probe, the event stream, the outbox
+  drain, automatic permission decisions, periodic maintenance, the daemon tick
+  and the read model moved out. `service.ts` 1,421 to 781.
 - The dependency gate was vacuous until `5211c08`. It now scans imports itself
   and records 14 pre-existing violations in `structure-baseline.json`.

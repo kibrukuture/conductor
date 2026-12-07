@@ -1,0 +1,49 @@
+import type { Database } from "bun:sqlite";
+import { audit } from "../../../domain";
+import type { ConnectionHealth } from "../../../health";
+import type { RuntimeAdapter } from "../../../runtime";
+import type { ConductorConfig } from "../../../shared/config";
+
+/** The runtime registry a health probe walks. */
+export interface HealthProbeHost {
+  readonly db: Database;
+  readonly config: ConductorConfig;
+  readonly now: number;
+  readonly runtimes: Record<string, RuntimeAdapter>;
+  readonly health: ConnectionHealth;
+  readonly workspaceRoot: string;
+  autoReauthorize(sessionId: string): Promise<boolean>;
+}
+
+/**
+ * Probes each runtime at most every healthIntervalMs. Audits only the
+ * transitions (lost, reconnected), backs off exponentially, and hands a
+ * persistently failing runtime to the reauth worker.
+ */
+export async function probeRuntimeHealth(host: HealthProbeHost, now = host.now): Promise<number> {
+  let probed = 0;
+  for (const [name, adapter] of Object.entries(host.runtimes)) {
+    if (!host.health.canProbe(name, now)) continue;
+    probed++;
+    try {
+      await adapter.listSessions({ id: "health", rootPath: host.workspaceRoot });
+      const { recovered } = host.health.recordSuccess(name);
+      if (recovered) audit(host.db, now, "system", "session.reconnected", "runtime", name);
+    } catch (error) {
+      const { lost, failures, backoffMs } = host.health.recordFailure(name, now);
+      if (lost) {
+        audit(host.db, now, "system", "session.connection_lost", "runtime", name, undefined, {
+          error: String(error).slice(0, 200),
+          backoffMs,
+        });
+      }
+      if (failures >= 3) {
+        const session = host.db
+          .query("SELECT id FROM sessions WHERE attached_at IS NOT NULL AND detached_at IS NULL LIMIT 1")
+          .get() as { id: string } | null;
+        if (session) void host.autoReauthorize(session.id);
+      }
+    }
+  }
+  return probed;
+}

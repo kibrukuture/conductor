@@ -21,6 +21,7 @@ export {
   renderCheckpoint,
   sanitizeText,
 } from "./application/compaction";
+export { EngineMaintenance, type MaintenanceHost } from "./application/maintenance";
 export {
   checkContextPressure,
   compactSession,

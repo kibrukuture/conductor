@@ -4,4 +4,4 @@
 export type { PlanRow, PlanStatus, StepInput, StepRow, StepStatus } from "./capabilities/plans/domain/plan";
 export type { RunRow, RunStatus } from "./capabilities/runs/domain/run";
 export type { SessionMode, SessionRow } from "./capabilities/sessions/domain/session";
-export type { ApprovalRow, PlanningRequestRow, TaskRow } from "./domain";
+export type { ApprovalRow, MemoryRow, PlanningRequestRow, TaskRow } from "./domain";

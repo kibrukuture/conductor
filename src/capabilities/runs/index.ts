@@ -29,4 +29,5 @@ export {
 export { resolveRun } from "./application/resolve-run";
 export { settleRunUsage } from "./application/settlement";
 export { playSounds, type SoundHost } from "./application/sound";
+export { type TickHost, TickLoop, type TickResult } from "./application/tick";
 export type { RunRow, RunStatus } from "./domain/run";

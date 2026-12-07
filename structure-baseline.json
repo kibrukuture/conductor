@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T17:39:21.743Z",
+  "generatedAt": "2026-12-07T17:45:29.337Z",
   "keys": [
     "dep:application-does-not-import-adapters:src/capabilities/approvals/application/consume-approval-token.ts->src/capabilities/approvals/adapters/approval-repository.ts",
     "dep:application-does-not-import-adapters:src/capabilities/approvals/application/create-approval.ts->src/capabilities/approvals/adapters/approval-repository.ts",
