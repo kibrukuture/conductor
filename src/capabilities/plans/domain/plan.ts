@@ -1,0 +1,72 @@
+export type PlanStatus = "draft" | "awaiting_approval" | "active" | "paused" | "blocked" | "done" | "cancelled";
+export type StepStatus = "pending" | "ready" | "running" | "verifying" | "done" | "repairing" | "blocked" | "cancelled";
+
+export interface PlanRow {
+  id: string;
+  session_id: string;
+  version: number;
+  title: string;
+  goal: string;
+  status: PlanStatus;
+  budget_id: string | null;
+  parent_plan_id: string | null;
+  parent_step_id: string | null;
+  final_check_json: string | null;
+  final_check_status: "none" | "pending" | "passed" | "failed";
+  created_at: number;
+  updated_at: number;
+  completed_at: number | null;
+}
+
+export interface StepRow {
+  id: string;
+  plan_id: string;
+  plan_version: number;
+  key: string;
+  title: string;
+  description: string;
+  acceptance_json: string;
+  depends_on_json: string;
+  status: StepStatus;
+  priority: number;
+  max_attempts: number;
+  attempt_count: number;
+  model: string | null;
+  runtime: string | null;
+  child_plan_id: string | null;
+  delegate_json: string | null;
+  verifier_json: string | null;
+  verifier_plan_id: string | null;
+  verifier_feedback: string | null;
+  model_variant: string | null;
+  effort_noted_at: number | null;
+  escalated_at: number | null;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface StepInput {
+  key: string;
+  title: string;
+  description: string;
+  acceptance?: unknown[];
+  dependsOn?: string[];
+  priority?: number;
+  maxAttempts?: number;
+  /** Preferred model for this step, when the runtime can switch. */
+  model?: string;
+  /** Runtime adapter id for this step, when a workspace has more than one. */
+  runtime?: string;
+  /** Expand this step into its own child plan before doing any work. */
+  delegate?: {
+    title: string;
+    goal: string;
+    steps: StepInput[];
+    /** What the child is for; it selects a model role. */
+    kind?: "explore" | "review" | "implement" | "test";
+    /** How much model the child needs. */
+    tier?: "small" | "standard" | "large";
+  };
+  /** After acceptance passes, require an independent verdict against this rubric. */
+  verifyWith?: { rubric: string; maxAttempts?: number };
+}

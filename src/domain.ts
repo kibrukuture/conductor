@@ -1,9 +1,12 @@
 import type { Database } from "bun:sqlite";
+import { validatePlanSteps } from "./capabilities/plans/application/validate-plan";
+import type { PlanRow, PlanStatus, StepInput, StepRow, StepStatus } from "./capabilities/plans/domain/plan";
 import { ConductorError, parseJson, redact, toJson, ulid } from "./shared/core";
 import { tx } from "./shared/db";
 
-export type PlanStatus = "draft" | "awaiting_approval" | "active" | "paused" | "blocked" | "done" | "cancelled";
-export type StepStatus = "pending" | "ready" | "running" | "verifying" | "done" | "repairing" | "blocked" | "cancelled";
+export type { PlanRow, PlanStatus, StepInput, StepRow, StepStatus };
+export { validatePlanSteps };
+
 export type RunStatus = "queued" | "running" | "succeeded" | "failed" | "uncertain" | "cancelled";
 export type ApprovalStatus = "pending" | "approved" | "denied" | "expired" | "cancelled";
 export type TaskStatus = "new" | "planned" | "in_progress" | "done" | "dropped";
@@ -46,50 +49,6 @@ export interface SessionRow {
   force_handoff_at: number | null;
   canary_pending_at: number | null;
   canary_expected_json: string | null;
-  created_at: number;
-  updated_at: number;
-}
-
-export interface PlanRow {
-  id: string;
-  session_id: string;
-  version: number;
-  title: string;
-  goal: string;
-  status: PlanStatus;
-  budget_id: string | null;
-  parent_plan_id: string | null;
-  parent_step_id: string | null;
-  final_check_json: string | null;
-  final_check_status: "none" | "pending" | "passed" | "failed";
-  created_at: number;
-  updated_at: number;
-  completed_at: number | null;
-}
-
-export interface StepRow {
-  id: string;
-  plan_id: string;
-  plan_version: number;
-  key: string;
-  title: string;
-  description: string;
-  acceptance_json: string;
-  depends_on_json: string;
-  status: StepStatus;
-  priority: number;
-  max_attempts: number;
-  attempt_count: number;
-  model: string | null;
-  runtime: string | null;
-  child_plan_id: string | null;
-  delegate_json: string | null;
-  verifier_json: string | null;
-  verifier_plan_id: string | null;
-  verifier_feedback: string | null;
-  model_variant: string | null;
-  effort_noted_at: number | null;
-  escalated_at: number | null;
   created_at: number;
   updated_at: number;
 }
@@ -689,59 +648,6 @@ export function markSessionDetached(db: Database, sessionId: string, now: number
 }
 
 // --------------------------------------------------------------------- plans
-
-export interface StepInput {
-  key: string;
-  title: string;
-  description: string;
-  acceptance?: unknown[];
-  dependsOn?: string[];
-  priority?: number;
-  maxAttempts?: number;
-  /** Preferred model for this step, when the runtime can switch. */
-  model?: string;
-  /** Runtime adapter id for this step, when a workspace has more than one. */
-  runtime?: string;
-  /** Expand this step into its own child plan before doing any work. */
-  delegate?: {
-    title: string;
-    goal: string;
-    steps: StepInput[];
-    /** What the child is for; it selects a model role. */
-    kind?: "explore" | "review" | "implement" | "test";
-    /** How much model the child needs. */
-    tier?: "small" | "standard" | "large";
-  };
-  /** After acceptance passes, require an independent verdict against this rubric. */
-  verifyWith?: { rubric: string; maxAttempts?: number };
-}
-
-export function validatePlanSteps(steps: StepInput[]): void {
-  if (steps.length === 0) throw new ConductorError("invalid_input", "a plan needs at least one step");
-  const keys = new Set<string>();
-  for (const step of steps) {
-    if (!step.key.trim()) throw new ConductorError("invalid_input", "step key is required");
-    if (keys.has(step.key)) throw new ConductorError("invalid_input", `duplicate step key: ${step.key}`);
-    keys.add(step.key);
-  }
-  for (const step of steps) {
-    for (const dep of step.dependsOn ?? []) {
-      if (!keys.has(dep)) throw new ConductorError("invalid_input", `unknown dependency ${dep} on step ${step.key}`);
-    }
-  }
-  const byKey = new Map(steps.map((s) => [s.key, s]));
-  const visiting = new Set<string>();
-  const visited = new Set<string>();
-  const visit = (key: string): void => {
-    if (visited.has(key)) return;
-    if (visiting.has(key)) throw new ConductorError("invalid_input", `dependency cycle at ${key}`);
-    visiting.add(key);
-    for (const dep of byKey.get(key)?.dependsOn ?? []) visit(dep);
-    visiting.delete(key);
-    visited.add(key);
-  };
-  for (const step of steps) visit(step.key);
-}
 
 export function createPlan(
   db: Database,
