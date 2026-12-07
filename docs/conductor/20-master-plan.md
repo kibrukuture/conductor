@@ -1,0 +1,185 @@
+# Master status and master plan
+
+Written 2026-12-07 after the bootstrap plan finished. This file exists because the
+bootstrap plan was structure-only and was presented as if it were the whole plan. It was
+not. This is the honest inventory and the plan that covers the rest.
+
+## What "done" means in the database
+
+`steps.status = 'done'` means one acceptance command exited 0 once. It does not mean the
+feature is active, enforced, or complete.
+
+Three examples from this session:
+
+- `ui-evidence-policy` is `done`. The policy defaults to false and `conductor.json` never
+  enables it, so no screenshot is required in practice.
+- `model-config-mcp` is `blocked` in a cancelled plan. The code is committed in `37cae76`
+  and the tests pass. The row is stale, not the feature.
+- `plans-domain-application` is `done`. It moved the plan types and the DAG validator. The
+  create, submit, approve, reject, start, verify, block, repair and complete use cases are
+  still in `service.ts`.
+
+So "done" is a claim about one command, not about the product.
+
+## What the bootstrap plan actually did
+
+Plan `01M98M8KMRX3MNQCD41WVYSB5K`, 16 steps, all `done`, commits from `6537eac` to
+`786607a`.
+
+Full moves:
+
+- structure gate in report mode, then error mode with a public-entry check
+- `src/shared`: config, db, core, logging, fs
+- capabilities: artifacts, leases, approvals, events, compaction, models, campaigns
+- `src/app`: cli, http, mcp, mcp-http, daemon
+- full suite: 693 tests, typecheck, Biome, structure gate
+
+Partial moves:
+
+- plans: types and the DAG validator only; lifecycle use cases remain
+- plans adapters: read repository only
+- runs: repository only; dispatch, poll, reconcile, stall reaping and settlement remain
+- sessions: repository only; attach, detach, reauthorize and the T3 gateway remain
+- structure enforcement: error mode with a non-empty baseline
+
+## Status by area
+
+| Area | State | Evidence |
+|---|---|---|
+| Engine core | DONE | plans, runs, approvals, leases, events, compaction, campaigns, selfcheck |
+| Auth and health | DONE | forced refresh, reauth timeout, health probe |
+| Model MCP | BUILT by the other session | commit `37cae76`; DB row stale |
+| Structure, capabilities | PARTIAL | 10 capabilities and `src/app`; `service.ts` still 3,782 lines |
+| Structure, zero baseline | NOT DONE | 12 files over 300 lines; 1 folder over 15 |
+| Visual, artifact criterion | DONE | `src/verify.ts`, `test/artifact.test.ts` |
+| Visual, UI evidence policy | DONE BUT OFF | code exists; `requireVisualEvidence` absent from config |
+| Visual, design review | DONE BUT OFF | checklist fires on rubric text only |
+| Visual, capture | NOT BUILT | no Playwright, no Chromium, no screenshot code |
+| Visual, image assertions | NOT BUILT | sharp and pixelmatch installed, unused |
+| Visual, failure frames | NOT BUILT | none |
+| Visual, completion video | NOT BUILT | ffmpeg installed, nothing drives it |
+| Visual, project start snapshot | NOT BUILT | none |
+| Naming | DESIGN ONLY | `16-naming.md`; no glossary, no gate |
+| Type safety | DESIGN ONLY | `15-strict-types.md`; no strict tsconfig, no lint gate |
+| Truth sync | DESIGN ONLY | `18-truth-sync.md`; no commit columns, evidence, Change-Id |
+| Dispatch diagnostics | DESIGN ONLY | `19-dispatch.md`; failures are still silent |
+| Research-first | NOT BUILT | no skill, no prompt rule |
+| Takeover | DESIGN ONLY | `12-takeover-policy.md` |
+| Skills | 7 exist, 5 missing | design-review, dogfood, naming, observability, type-safety |
+| Transport | OPEN | no `mcpUrl`; CLI is the de facto path |
+| Release | DONE | branch `conductor/bootstrap-structure` pushed to GitHub |
+
+## Why things were blocked or pending
+
+None of it was a hard technical blocker.
+
+- `skill-dogfood` is `blocked`: it was a failed attempt in the paused visual plan, not a
+  dependency. The plan was paused when the session was stopped.
+- `model-config-mcp` is `blocked`: it belongs to a cancelled plan. Its code is committed
+  by the other session. The status was never reconciled.
+- Four `permission_reply` approvals are `pending`: they are from an earlier session and
+  were never decided. They do not block a completed plan.
+- The visual plan is `paused`: the user stopped the daemon. That is a lifecycle state, not
+  a missing dependency.
+- The bootstrap plan omitted visual evidence because I scoped it to structure. That was
+  the mistake. The work was never blocked by a dependency; it was simply not in the plan.
+
+## The master plan
+
+One plan, 29 steps, ordered so each step is independently verifiable. The first step is the
+service split because every later gate is easier on a navigable tree.
+
+### Phase 1: finish the structure
+
+1. **service-split-dispatch**: move `dispatchStep`, `pollRuntime`, `reconcileStaleRuns`,
+   `reapStalledRuns` into `src/capabilities/runs/application`, leaving the service a
+   facade. Acceptance: `bun test && bunx tsc --noEmit` and `src/service.ts` under 2,500
+   lines.
+2. **service-split-plan-lifecycle**: move create, submit, approve, reject, start, verify,
+   block, repair, complete into `src/capabilities/plans/application`. Acceptance: tests,
+   typecheck, `service.ts` under 1,500 lines.
+3. **service-split-sessions-auth**: move attach, detach, reauthorize, health probe into
+   `src/capabilities/sessions/application`. Acceptance: tests, typecheck, `service.ts`
+   under 800 lines.
+4. **remove-domain-reexports**: update all imports to the capability entries, delete the
+   compatibility re-exports from `domain.ts`. Acceptance: tests, typecheck, no
+   `export ... from "./capabilities"` in `domain.ts`.
+5. **structure-zero**: empty the baseline, split the remaining files over 300 lines,
+   delete size exemptions. Acceptance: `bun run lint:structure` with an empty baseline.
+
+### Phase 2: visual evidence, images and video
+
+6. **visual-capture**: install Playwright and Chromium, add a capture adapter with fixed
+   viewport, data and clock, and produce a PNG. Acceptance: `bun test test/visual-capture.test.ts`
+   plus a generated screenshot artifact.
+7. **visual-assert**: non-blank pixel check, expected regions and colors, `pixelmatch`
+   baseline diff. Acceptance: `bun test test/visual-assert.test.ts`.
+8. **visual-failure-frames**: capture before and after on a failed step. Acceptance:
+   `bun test test/visual-failure.test.ts` with a failing fixture that yields two frames.
+9. **visual-video**: 15 to 45 second completion video with ffmpeg, plus a project-start
+   snapshot. Acceptance: `bun test test/visual-video.test.ts` and a non-zero MP4 artifact.
+10. **visual-policy-on**: set `policy.requireVisualEvidence` and `requireDesignReview`,
+    and make the engine append an artifact criterion to every UI step. Acceptance: a plan
+    with a UI step and no screenshot is rejected; `bun test test/ui-evidence.test.ts`.
+
+### Phase 3: naming
+
+11. **naming-glossary**: seed `docs/glossary.md` from the schema and domain types.
+12. **naming-gate**: head-noun membership, specificity against the type, sibling
+    differentiation, case and filename rules. Acceptance: `bun run lint:naming` and
+    negative tests.
+13. **naming-cohesion**: file and folder cohesion, co-change, the shallow-split guard.
+14. **naming-ledger-and-blind-reader**: artifact ledger and verifier. Acceptance: a
+    vacuous name fails.
+15. **naming-ratchet**: baseline existing violations, then zero.
+
+### Phase 4: types
+
+16. **type-gate-install**: `tsconfig.strict.json` with the strictest flags, ESLint with
+    `consistent-type-assertions: never`, `no-non-null-assertion`, `no-explicit-any`, the
+    `no-unsafe-*` family, and bulk suppressions.
+17. **type-ratchet**: stage the compiler flags and shrink the suppression file.
+18. **type-sweep**: remove `as` and `!`, add branded ids, add `assertNever` where switches
+    exist. Acceptance: `bun run typecheck:strict && bun run lint:strict`.
+19. **type-tests**: compile-time assertions with `expect-type`.
+
+### Phase 5: truth, commits, dispatch
+
+20. **truth-schema**: commit columns, `stale` and `unverified`, `truth_events`.
+21. **truth-evidence**: command output, tool versions, artifact hashes, manifest hash.
+22. **commit-graph**: one branch per plan, one commit per step, trailers, deterministic
+    `Change-Id`, fixup and autosquash.
+23. **truth-reconciler**: re-prove done steps; mark `stale` on revert; block dependents.
+24. **worktree-isolation**: one worktree per run, guarded merge.
+25. **dispatch-diagnostics**: every gate returns a reason, `conductor why`, budget
+    visibility, `budget set`, activation preflight, stale-thread recovery, T3 CLI contract.
+26. **commit-push-policy**: `autoCommit` per step, `autoPush` per plan to a `conductor/`
+    branch, never `master`, never force, secret scan, CI.
+
+### Phase 6: the rest
+
+27. **research-first**: trigger on unknown API, unknown error, version or compatibility
+    question, external outage; cite sources and save them as an artifact.
+28. **takeover**: priority ladder, score, hysteresis, negative test that a user turn is
+    never steered.
+29. **final-live-proof**: full gate, a real plan on the current model, one screenshot,
+    one completion video, one evidence bundle, one pushed branch. The last step re-runs
+    `bun run lint:structure && bun test && bunx tsc --noEmit && bunx biome check .`.
+
+## What this plan fixes
+
+- It covers every area discussed: structure, visual images and video, naming, types,
+  truth, commits, dispatch, research, takeover, skills, model MCP, transport.
+- It starts with the service split, which is the actual blocker for zero-baseline and for
+  every later gate.
+- It makes visual evidence a first-class step, not a skill note.
+- It labels the bootstrap plan as phase 1, not the whole thing.
+
+## Open decisions
+
+1. Whether capture runs Chrome headless or a desktop VM. Playwright headless is the
+   default.
+2. Whether the completion video is a frame sequence encoded by ffmpeg or a screen
+   recording. Frame sequence is deterministic and preferred.
+3. Whether `autoPush` is per plan or per step. Per plan is the default.
+4. Whether the day budget is per plan or per workspace. Per plan for long refactors.
