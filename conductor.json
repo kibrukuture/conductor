@@ -33,6 +33,7 @@
   "notifications": { "sound": "plan" },
   "durability": { "synchronous": "FULL" },
   "dispatch": { "busyMode": "queue" },
+  "auth": { "autoReauth": true },
   "http": { "port": 7717 },
   "daemon": { "tickMs": 1000, "leaseTtlMs": 60000, "heartbeatMs": 20000, "maxConcurrent": 2 }
 }

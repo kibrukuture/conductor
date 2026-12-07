@@ -53,7 +53,11 @@ export class McpHttpClient implements McpToolClient {
     return null;
   }
 
-  private async post(body: unknown, extraHeaders: Record<string, string> = {}): Promise<Response> {
+  private async post(
+    body: unknown,
+    extraHeaders: Record<string, string> = {},
+    sessionId: string | null = this.sessionId,
+  ): Promise<Response> {
     const auth = await this.authHeader();
     const headers: Record<string, string> = {
       "content-type": "application/json",
@@ -61,7 +65,7 @@ export class McpHttpClient implements McpToolClient {
       ...extraHeaders,
     };
     if (auth) headers.authorization = auth;
-    if (this.sessionId) headers["mcp-session-id"] = this.sessionId;
+    if (sessionId) headers["mcp-session-id"] = sessionId;
     return this.fetchImpl(this.url, { method: "POST", headers, body: JSON.stringify(body) });
   }
 
@@ -114,13 +118,18 @@ export class McpHttpClient implements McpToolClient {
 
   private async request(method: string, params: Record<string, unknown> = {}, retried = false): Promise<any> {
     const id = this.nextId++;
-    const response = await this.post({ jsonrpc: "2.0", id, method, params });
+    // The initialize handshake never carries a session id (MCP spec): a stale
+    // one is exactly what gets a long-lived client rejected with 401.
+    const response = await this.post(
+      { jsonrpc: "2.0", id, method, params },
+      {},
+      method === "initialize" ? null : this.sessionId,
+    );
     const session = response.headers.get("mcp-session-id");
     if (session) this.sessionId = session;
-    // A 401 with a session id means the server no longer knows that session
-    // (a restart, an update, an expired session). Start a new one and retry
-    // once instead of failing forever with a dead id.
-    if (response.status === 401 && !retried && this.sessionId) {
+    // A 401 on a request that carried a session id means that session is no
+    // longer valid: clear it, initialize again and retry once.
+    if (response.status === 401 && !retried && this.sessionId && method !== "initialize") {
       await response.text().catch(() => "");
       this.sessionId = null;
       this.initialized = null;
