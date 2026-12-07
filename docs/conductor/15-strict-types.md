@@ -401,3 +401,17 @@ promises are explicitly `void`ed.
 - **`assertNever`:** exported since the first strict pass. No `switch` in the
   tree is over a closed discriminated union today (all five switch on open
   strings), so there is nothing to add a default to without inventing one.
+
+### Compile-time tests (2026-12-07)
+
+`test/types.test.ts` uses `expect-type`; the assertions run under
+`typecheck:strict` and are no-ops at runtime. It locks:
+
+- `PlanId`, `StepId`, `SessionId`, `RunId` are assignable to `string`, but not
+  the reverse, and never to each other;
+- `ulid()` returns `Ulid`, and `brand("...")` returns the requested brand;
+- `mustExist` turns `T | null | undefined` into `T`;
+- `AcceptanceCriterion` narrows to `command`, `artifact` and `file` with the
+  right fields;
+- `assertNever` takes `never` and returns `never`;
+- `parseJson<T>` returns exactly `T`.

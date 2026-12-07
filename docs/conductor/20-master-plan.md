@@ -275,3 +275,9 @@ service split because every later gate is easier on a navigable tree.
   JSON-RPC arguments); the step is **partial** and the remainder is recorded
   in `15-strict-types.md` rather than removed blindly. Branded ids now exist
   in `shared/ids.ts` and `ulid()` returns a branded `Ulid`.
+- Step 19, `type-tests` (this commit): `test/types.test.ts` asserts the
+  type-level contracts with `expect-type`, checked by `tsc` under the strict
+  config and executed as no-ops by `bun test`. Branded ids do not accept
+  strings or each other, `ulid()` and the brand constructor return the right
+  brand, `mustExist` removes null, acceptance criteria narrow by `kind`, and
+  `assertNever` accepts only never.
