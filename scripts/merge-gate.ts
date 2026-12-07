@@ -9,6 +9,7 @@ import {
   type MergeModel,
   type MergeVerdict,
 } from "#src/capabilities/truth/index.ts";
+import { openDatabase } from "#src/shared/db.ts";
 
 const ROOT = process.cwd();
 const OUTPUT = join(ROOT, ".conductor", "merge-review.json");
@@ -72,13 +73,18 @@ function modelFromEnv(): MergeModel {
   const key = env("CONDUCTOR_REVIEW_API_KEY");
   const model = env("CONDUCTOR_REVIEW_MODEL");
   const base = env("CONDUCTOR_REVIEW_BASE_URL") || "https://api.openai.com/v1";
+  const session = env("CONDUCTOR_REVIEW_SESSION") || env("GITHUB_RUN_ID") || "conductor-merge";
   if (!key) throw new Error("CONDUCTOR_REVIEW_API_KEY is not set");
   if (!model) throw new Error("CONDUCTOR_REVIEW_MODEL is not set");
 
   const call = async (prompt: string): Promise<unknown> => {
     const response = await fetch(`${base.replace(/\/$/, "")}/chat/completions`, {
       method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${key}`,
+        "x-opencode-session": session,
+      },
       body: JSON.stringify({ model, temperature: 0, messages: [{ role: "user", content: prompt }] }),
     });
     if (!response.ok) throw new Error(`review model returned ${response.status}: ${(await response.text()).slice(0, 500)}`);
@@ -138,11 +144,15 @@ async function main(): Promise<void> {
     unboundSteps: [],
   };
 
+  const dbPath = env("CONDUCTOR_DB");
+  const db = dbPath ? openDatabase(dbPath) : undefined;
   const verdict = await reviewMerge(facts, {
     now: Date.now(),
     model: reviewModel,
     modelName: env("CONDUCTOR_REVIEW_MODEL"),
+    ...(db ? { db } : {}),
   });
+  if (db) db.close();
 
   mkdirSync(join(ROOT, ".conductor"), { recursive: true });
   writeFileSync(OUTPUT, `${JSON.stringify({ ...verdict, planId: facts.planId, head, base }, null, 2)}\n`);
