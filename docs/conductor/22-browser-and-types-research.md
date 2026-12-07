@@ -310,3 +310,95 @@ failure into a repair step. The loop is the product: see, assert, fix, re-see.
 The boundary is the whole design. If the agent also decides whether it passed, the
 evidence is worthless. The agent may decide what to fix; the engine decides whether the
 gate passed.
+
+## 9. AI merge: how a bot can merge without a human, safely
+
+### The GitHub mechanic
+
+GitHub does not treat a bot's review approval as a human approval. A required review and a
+required check are different gates. If the goal is "no human approves the merge", the AI
+must be a **required status check**, not a review approval.
+
+- A GitHub Actions job is itself a check. A job named `ai-merge-review` can be required by
+  branch protection. It runs the referee and fails the check on a blocker.
+- Check runs created through the Checks API require a GitHub App. A user token can create
+  commit statuses instead. Either way, branch protection can require the named check.
+- Branch protection/rulesets can require checks, require up-to-date branches, require a
+  merge queue, and disable force/delete. Bypass for administrators can be disabled.
+- Merge queues re-run the required checks on the combined tree (base plus queued PRs), so a
+  green PR that breaks with another change is caught. The workflow must also listen to
+  `merge_group` or the queue waits for a check that never reports.
+- A bot can enqueue or merge through the API/GraphQL once every required check is green.
+  It cannot bypass a red check unless the repository grants it a bypass, which the policy
+  must not do.
+
+Sources:
+
+- Merge queue: https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue
+- Protected branches: https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches
+- Check runs API: https://docs.github.com/en/rest/checks/runs
+
+### What AI review can and cannot do
+
+Vendors (CodeRabbit, Greptile, Bugbot, Graphite) all sell a reviewer. The honest use is a
+veto, not a waiver. Reviews can find defects; they also produce false positives, and a
+review that cannot safely block is decoration. The design therefore is:
+
+- Deterministic checks are the pass condition.
+- The AI referee can add a block; it can never remove one.
+- A block names a file, a line and the check or reproduction that supports it.
+- An uncertainty with no evidence is a block, not a pass.
+- The referee's own approval is measured on seeded regressions before auto-merge is
+  enabled.
+
+Source on why most AI reviewers cannot safely block and the false-positive cost:
+https://blog.codacy.com/ai-code-review-tools-compared-2026-why-most-cant-safely-block-a-merge-and-what-code-governance-fixes
+
+### Review protocol: adversarial, not consensus
+
+Adversarial Review (arXiv 2608.18167) is the best fit: a main agent, a reviewer and a
+critic. The reviewer evaluates the diff; the critic audits the review through structured
+disagreement. On SWE-PRBench, naive agreement without evidence produced false consensus;
+adding explicit disagreement improved F1. That is exactly the failure mode an auto-merge
+gate must avoid: two copies of the same model agreeing that a diff "looks fine".
+
+So the referee has two roles and a hard evidence rule:
+
+1. Reviewer: find a concrete defect, with file, line and the check or repro.
+2. Critic: attack the review, name a missing check, a false assumption or a counterexample.
+3. Verdict: `block` if either role has a grounded blocker; `pass` only if both are clean
+   and every deterministic check is green.
+
+A different model family for the critic is preferred. With one model, the prompts and the
+evidence rules must differ, and the calibration set measures whether it still false-approves.
+
+### Conflict resolution: never trust the model alone
+
+Merge-Bench (arXiv 2605.25890) reports that the best models correctly resolve less than
+60% of merge conflicts across 11 languages and 7,938 real conflict hunks. A 40% failure
+rate is not an auto-merge policy.
+
+Use a layered resolver:
+
+1. Mergiraf first. It is syntax-aware and errs toward keeping conflict markers when unsure.
+   https://mergiraf.org/
+2. A model with generate-validate-retry for the remaining hunks. Validation includes parse,
+   no conflict markers, and the full gate.
+3. Regenerate lockfiles and generated files instead of merging them.
+4. Block if a gate file, protected path or secret is involved.
+5. The combined tree must pass the full gate. A conflict-free merge that fails tests is a
+   block, not a merge.
+
+### The decision
+
+An AI may merge, but only inside a deterministic envelope:
+
+- `ai-merge-review` is a required check on `pull_request` and `merge_group`.
+- The referee can block; it cannot waive.
+- The merge queue validates the combined tree.
+- The bot enqueues or merges only when every required check is green.
+- The verdict, model, prompt hash, diff hash, check hashes and merge commit are in the
+  truth log.
+- Calibration seeds known regressions and requires zero false approvals before auto-merge
+  is switched on. After that, any false approval in production is a repair plan against
+  the referee, not a reason to add a human gate.

@@ -23,26 +23,30 @@ the remaining ledger items; keep visual proof deterministic.
 
 | # | Decision | Recommendation |
 |---|---|---|
-| D1 | Import prefix | `~/*` because Conductor is Bun-only; one map, one gate, runtime smoke. `#src/*` is the standard if Node portability matters more. Do not run both. |
+| D1 | Import prefix | `#src/*` from `package.json` `imports`, with explicit `.ts` extensions. Node-standard, runtime-enforced, one map, one gate. Do not use `~/`. |
 | D2 | Schema library | Zod v4 for boundary decoders. ArkType if inference quality matters more than ecosystem; typia only if a build transformer is acceptable (it is not, today). |
 | D3 | Browser | Keep Playwright as binary provider + direct Chromium capture. Browser Use/Stagehand/Browserbase only for future exploratory dogfood, never acceptance. |
+| D3b | Rule strictness | No warn mode, no temporary exception, no waived check. A plan passes only when every rule passes. Baselines and suppressions are debt with a deadline of zero; the final gate fails on any remaining one. |
 | D4 | Landing | Only complete plans land. Rebase, full gate on the combined tree, protected `master`, required CI, merge queue, merge/rebase merge (never squash). |
 | D5 | Terminal evidence | asciinema `.cast` is the primary record of a real command session; agg + ffmpeg make the MP4. VHS makes the deterministic final demo. The cast is never replaced by the video. |
 | D6 | Computer use | Cua sandbox plus the existing Conductor model. No second agent framework. Sandbox only, action log + video required, deterministic final assertion, bounded repair loop. Archived projects (UI-TARS Desktop, Bytebot) are not adopted. |
+| D7 | AI merge | The AI is a required check, not a reviewer approval. It may block or pass, never waive a deterministic gate. Conflicts use Mergiraf first, then a model with generate-validate-retry, then the full gate. Auto-merge runs only when every required check is green. |
 
 ## Dispatch shape
 
-This is a roadmap, not one monolithic plan. Dispatch it as three Conductor plans so a
+This is a roadmap, not one monolithic plan. Dispatch it as four Conductor plans so a
 blocked step does not stall everything and the budget stays sane:
 
 | Plan | Steps | Outcome |
 |---|---|---|
-| 1. Landing and imports | A1–A5, B1–B4 (9) | `master` protected, this branch landed, `~/` enforced everywhere |
+| 1. Landing and imports | A1–A10, B1–B4 (14) | `master` protected, AI merge gate calibrated, this branch landed by the bot, `#src` enforced everywhere |
 | 2. No `as` and truth binding | C1–C8, D1–D3 (11) | assertion gate at zero, decoders at every boundary, runs bound to commits |
-| 3. Visual, computer use, remaining | E1–E4, F1–F13, G1 (18) | terminal and screen evidence, Cua loop, skills, campaign lock, tamper guard, final proof |
+| 3. Visual, computer use, remaining | E1–E4, F1–F13 (17) | terminal and screen evidence, Cua loop, skills, campaign lock, tamper guard |
+| 4. Zero exceptions and final | H1–H9, G1 (10) | no suppressions, no baselines, no soft proofs, strict flags, final proof |
 
 Plan 1 must land before Plan 2 starts. Plan 2 and 3 can overlap only if they touch
-different capabilities; the merge queue decides the landing.
+different capabilities; the merge queue decides the landing. Plan 4 starts only after
+Plans 2 and 3 have removed the debt it is meant to delete.
 
 ## Phase A: landing (must be first)
 
@@ -80,21 +84,107 @@ Acceptance: `bun run scripts/protect-master.ts --check`.
 
 Depends: A2.
 
-### A4 `land-current`
+### A4 `merge-referee`
 
-Land `conductor/bootstrap-structure` with `landPlan` (fast-forward today, no conflicts),
-push `master`, keep the plan branch until the truth event exists.
+Build the referee that makes an AI merge decision explicit and auditable. Input: plan
+branch, base commit, diff, passing and failing checks, conflict resolution, evidence
+hashes. Output: a structured verdict with `decision: "pass" | "block"`, findings, file and
+line for each finding, and the exact check or reproduction that supports it.
 
-Acceptance: `bun run scripts/land-verify.ts` (full gate passed; plan commits are
-ancestors of `origin/master`; local and remote `master` are equal; `plan.landed` exists).
+Hard rules, before the model speaks: any red required check, secret finding, unapproved
+protected path, gate-file change, conflict marker, missing evidence or unbound step is a
+block. The model can only add a block; it can never waive one. Use Adversarial Review:
+a reviewer finds defects, a critic attacks the review and must name a concrete alternative
+or evidence gap. Agreement without evidence fails closed. A different model family is
+preferred for the critic; if only one model is available, the critic runs with a separate
+prompt and a structured disagreement requirement.
 
-Depends: A1, A2, A3.
+Acceptance: `bun test test/merge-referee.test.ts` (seeded bug blocked, red gate blocked,
+gate-file change blocked, false consensus blocked, clean diff passes, same fixture gives
+the same verdict).
 
-### A5 `plan-branch-lifecycle`
+Depends: A1.
+
+### A5 `merge-gate-ci`
+
+Add the `ai-merge-review` GitHub Actions job on `pull_request` and `merge_group`. The job
+runs the referee and reports the required check. There is no `continue-on-error`, no
+`allow-failure` input, no bypass label. A missing model key fails the check, it does not
+skip it. The review model's name, prompt hash, diff hash, verdict and findings are written
+to the job summary and the truth log.
+
+GitHub does not count a bot approval as a human review, so `master` must require the check,
+not a review approval. A GitHub App or a scoped token may enqueue or merge, but only after
+every required check is green.
+
+Acceptance: `bun run scripts/ci-workflow.ts --check --ai` (both events present, no
+continue-on-error, no waiver, local fake-model run produces pass and block outcomes).
+
+Depends: A2, A4.
+
+### A6 `conflict-resolver`
+
+Resolve plan-branch conflicts without a human, with a hard fail:
+
+1. rebase the plan branch on `master`;
+2. run Mergiraf first for syntax-aware merges;
+3. send remaining conflict hunks to the model with generate-validate-retry; reject any
+   output that leaves conflict markers or does not parse;
+4. regenerate lockfiles and generated files instead of merging them;
+5. block if a conflict touches a gate file or a protected path;
+6. run the full gate on the rebased tree; a failing gate blocks, never merges.
+
+Merge-Bench reports that the best models resolve less than 60% of merge conflicts, so the
+model is never trusted on its own. The tests are the authority.
+
+Acceptance: `bun test test/conflict-resolver.test.ts` (Mergiraf fixture, semantic fixture,
+gate-file conflict blocked, marker output blocked, gate failure blocked).
+
+Depends: A1, A4.
+
+### A7 `merge-calibration`
+
+Before auto-merge is enabled, prove the referee on history. Run it over the existing plan
+commits and a seeded set of regressions (a deleted test, a weakened assertion, a broken
+route, a leaked secret, a gate-file edit). Require zero false approvals on the seeded
+set and a recorded false-block rate on clean commits. Store the result and the exact
+fixtures in `merge-calibration.json`. Auto-merge refuses to start without a fresh
+calibration.
+
+Acceptance: `bun test test/merge-calibration.test.ts` (every seeded regression is caught,
+zero false approvals, the report hashes match, stale calibration blocks auto-merge).
+
+Depends: A4, A5.
+
+### A8 `auto-merge`
+
+Open a PR from the plan branch to `master`, let the merge queue validate the combined
+tree, and let the bot enqueue or merge only when `gate` and `ai-merge-review` are green.
+No human approval is required. A red check leaves the PR open and blocks the plan. The
+queue id, merge commit, review verdict and check hashes are written to `truth_events`.
+Force, delete, admin bypass and squash are disabled.
+
+Acceptance: `bun test test/auto-merge.test.ts` (green enqueues, red does not merge, missing
+review does not merge, admin bypass is off, squash is refused).
+
+Depends: A3, A5, A6, A7.
+
+### A9 `land-current`
+
+Land `conductor/bootstrap-structure` through the AI merge gate (fast-forward today, no
+conflicts), push `master`, keep the plan branch until `plan.landed` exists.
+
+Acceptance: `bun run scripts/land-verify.ts` (full gate passed on the merge group; plan
+commits are ancestors of `origin/master`; local and remote `master` are equal;
+`plan.landed` and `merge.reviewed` exist).
+
+Depends: A1, A2, A3, A4, A5, A6, A7, A8.
+
+### A10 `plan-branch-lifecycle`
 
 A plan creates `conductor/<plan-id>` from the current `master` at activation, records
-`base_commit`, and refuses a duplicate branch or a foreign base. On landing, the branch
-is kept until `plan.landed`, then deleted only by the landing operation.
+`base_commit`, and refuses a duplicate branch or a foreign base. On landing, the branch is
+kept until `plan.landed`, then deleted only by the landing operation.
 
 Acceptance: `bun test test/plan-branch.test.ts`.
 
@@ -104,20 +194,28 @@ Depends: A1.
 
 ### B1 `import-alias`
 
-Adopt `"paths": { "~/*": ["./src/*"] }` in `tsconfig.json`, keep one map, add a runtime
-smoke that imports a module through `~/`.
+Adopt Node subpath imports in `package.json`:
 
-Acceptance: `bun test test/import-alias.test.ts` (Bun resolves `~/`, `tsc` resolves it,
-the module executes).
+```json
+"imports": { "#src/*": "./src/*" }
+```
 
-Depends: A4.
+`tsconfig.json` keeps `moduleResolution` `bundler` or `nodenext`; imports use explicit
+`.ts` extensions (`#src/shared/core.ts`). This was verified today: Bun resolves it and
+`tsc` resolves it. Remove every `paths` alias. Add a runtime smoke that imports a module
+through `#src`.
+
+Acceptance: `bun test test/import-alias.test.ts` (Bun resolves `#src`, `tsc` resolves it,
+the module executes, a bare `#src/foo` without extension fails by design).
+
+Depends: A9.
 
 ### B2 `import-gate`
 
 Add `scripts/imports.ts`: every repo-internal import in `src`, `test`, `bench`, `scripts`,
-`bin`, `demo` must start `~/`; `./`, `../` and absolute paths fail; `node:`, `bun:` and
-bare packages pass; every `~/x` must resolve. Add the mirroring ESLint restriction and
-fixtures that must fail.
+`bin`, `demo` must start `#src/`; `./`, `../`, absolute paths and any other alias fail;
+`node:`, `bun:`, `bun:test` and bare packages pass; every `#src/x.ts` must resolve. Add
+the mirroring ESLint restriction and fixtures that must fail.
 
 Acceptance: `bun test test/import-gate.test.ts && bun run lint:imports`.
 
@@ -125,7 +223,8 @@ Depends: B1.
 
 ### B3 `import-migrate-src`
 
-Rewrite `src` imports to `~`, one mechanical pass, no behaviour change, gate zero.
+Rewrite `src` imports to `#src/...ts`, one mechanical pass, no behaviour change, gate
+zero.
 
 Acceptance: `bun run lint:imports && bun run typecheck:strict`.
 
@@ -134,7 +233,7 @@ Depends: B2.
 ### B4 `import-migrate-rest`
 
 Rewrite `test`, `bench`, `scripts`, `bin`, `demo`; update any resolver in the structure
-and naming gates.
+and naming gates. Explicit `.ts` extensions everywhere.
 
 Acceptance: `bun run lint:imports && bun test`.
 
@@ -231,7 +330,7 @@ The runner records `base_commit`, `result_commit`, `result_tree`, `changed_paths
 
 Acceptance: `bun test test/run-binding.test.ts`.
 
-Depends: A4.
+Depends: A9.
 
 ### D2 `truth-strict`
 
@@ -263,7 +362,7 @@ agentic browser in this path.
 
 Acceptance: `bun test test/browser-doctor.test.ts` plus a real capture in the test.
 
-Depends: A4.
+Depends: A9.
 
 ### E2 `visual-wiring`
 
@@ -308,7 +407,7 @@ Add `design-review`, `observability-for-agents`, `naming-and-structure`, `dogfoo
 
 Acceptance: `bun test test/skills.test.ts` (loads and content checks).
 
-Depends: A4.
+Depends: A9.
 
 ### F2 `dogfood-enforcement`
 
@@ -327,7 +426,7 @@ session. The second start is refused with the owner campaign id.
 
 Acceptance: `bun test test/campaign-thread-lock.test.ts`.
 
-Depends: A4.
+Depends: A9.
 
 ### F4 `subq-cleanup`
 
@@ -336,7 +435,7 @@ Remove the SubQ model defaults from `bench/live-*.ts`, `bench/campaign-day.ts`,
 
 Acceptance: `bun test test/no-subq.test.ts` (scans the tree and fails on the literal).
 
-Depends: A4.
+Depends: A9.
 
 ### F5 `acceptance-policy`
 
@@ -354,7 +453,7 @@ decision is recorded in `conductor.json` and docs, not left implicit.
 
 Acceptance: `bun test test/transport.test.ts`.
 
-Depends: A4.
+Depends: A9.
 
 ### F7 `naming-hardening`
 
@@ -364,7 +463,7 @@ ratchet starts at the current violations and shrinks.
 
 Acceptance: `bun test test/naming-hardening.test.ts && bun run lint:naming`.
 
-Depends: A4.
+Depends: A9.
 
 ### F8 `skill-type-safety`
 
@@ -444,6 +543,101 @@ the audit records both).
 
 Depends: A1, C1.
 
+## Phase H: zero exceptions
+
+The earlier phases shrink debt. This phase deletes the exceptions themselves. A baseline
+key, a suppression, an inline disable, a soft-size proof or a warn-only rule is an
+exception, and the rule says they must reach zero.
+
+### H1 `suppression-zero-src`
+
+Remove every ESLint suppression and inline `eslint-disable` affecting `src`; fix the
+underlying code with decoders, guards and typed tests. `eslint-suppressions.json` has no
+`src` entries.
+
+Acceptance: `bun run lint:strict && bun test test/suppression-gate.test.ts` (the gate fails
+on an inline disable and on a non-empty src suppression count).
+
+Depends: C7, D1.
+
+### H2 `suppression-zero-tests`
+
+Remove suppressions and inline disables from `test`, `bench`, `scripts`, `bin` and `demo`.
+Test fixtures use decoders and typed builders, not casts.
+
+Acceptance: `bun run lint:strict && bun test test/suppression-gate.test.ts`.
+
+Depends: H1.
+
+### H3 `baseline-zero`
+
+Delete `structure-baseline.json`, `naming-baseline.json` and the strict-type baseline
+keys. The gates fail on the first violation; no soft-size proof entry is accepted.
+
+Acceptance: `bun run lint:structure && bun run lint:naming && bun run typecheck:strict`
+with the baseline files empty.
+
+Depends: H2, C7.
+
+### H4 `split-engine-app`
+
+Split every `src/engine` and `src/app` file over 300 lines: `service.ts` (580),
+`cli/run.ts` (468), `mcp/tools.ts` (402), `http.ts` (348). One concept per file, behaviour
+unchanged, tests green.
+
+Acceptance: `bun test && bun run lint:structure` (no source file over 300 in those trees).
+
+Depends: H3.
+
+### H5 `split-runtime`
+
+Split `integrations.ts` (583), `runtime/t3.ts` (416), `t3-cli.ts` (324) and `oauth.ts`
+(321) below 300 lines.
+
+Acceptance: `bun test && bun run lint:structure`.
+
+Depends: H4.
+
+### H6 `split-capabilities-agent`
+
+Split `compaction.ts` (461), `dispatch-diagnostics.ts` (430), `git-policy.ts` (338),
+`reconcile.ts` (305) and `agent/classifier.ts` (309) below 300 lines.
+
+Acceptance: `bun test && bun run lint:structure`.
+
+Depends: H5.
+
+### H7 `split-shared`
+
+Split `shared/db.ts` (599) and `shared/config.ts` (318) below 300 lines without breaking
+migration order or config defaults.
+
+Acceptance: `bun test && bun run lint:structure && bun run lint:migrations`.
+
+Depends: H6.
+
+### H8 `strict-flags-zero`
+
+Enable `exactOptionalPropertyTypes`, `noPropertyAccessFromIndexSignature`,
+`noUnusedLocals`, `noUnusedParameters`, `noImplicitReturns` and
+`allowUnreachableCode: false` in the strict config. Zero errors, not a baseline.
+
+Acceptance: `bun run typecheck:strict`.
+
+Depends: H3, H7.
+
+### H9 `no-exceptions-gate`
+
+One meta-gate fails on any of: a baseline key, an ESLint suppression, an inline
+`eslint-disable`, `@ts-ignore` or `@ts-expect-error` without an approval record, a soft
+size proof, a `continue-on-error` gate job, or a warn-only rule. The only way through is
+to remove the exception or change the rule with a reviewed fixture.
+
+Acceptance: `bun test test/no-exceptions.test.ts` (fixtures for every exception kind,
+all fail; the real tree passes).
+
+Depends: H1, H2, H3, H8.
+
 ## Phase G: final
 
 ### G1 `final-proof-v2`
@@ -455,7 +649,7 @@ log and in `git ls-remote`, not just claimed.
 Acceptance: `bun run scripts/final-proof.ts --check` (runs the gate, asserts the artifacts,
 asserts `master` contains the plan commits and remote equality).
 
-Depends: A4, C7, D2, D3, E2, E4, F1–F13.
+Depends: A9, C7, D2, D3, E2, E4, F1–F13, H1–H9.
 
 ## What is deliberately not in this plan
 
@@ -475,14 +669,16 @@ Depends: A4, C7, D2, D3, E2, E4, F1–F13.
 
 ## Review questions
 
-1. D1: keep `~/` (Bun-only) or switch to `#src/*` (Node-standard)?
-2. D4: do you want the engine to merge to `master` itself after CI, or open a PR and let
-   the merge queue land it? Recommendation: open a PR; the merge queue is the gate.
-3. Should `requireStrongAcceptance` reject plans that lack a negative case, or warn first?
-4. Should plan branches be deleted automatically after landing, or kept for a week?
-5. Computer use: local Cua sandbox now, or defer until Conductor builds a UI? My
-   recommendation is to build the sandbox and loop now, because the loop is the part that
-   is hard to retrofit, but to enable it only for UI/desktop plans.
-6. Terminal recording: asciinema cast plus MP4 for every command, or only for a declared
-   subset? Recording everything costs disk and time; the plan defaults to opt-in per
-   criterion.
+Decided by the user: `#src/*`, PR plus merge queue, AI merge, and zero exceptions.
+
+Still open:
+
+1. Should plan branches be deleted automatically after landing, or kept for a week?
+2. Computer use: enable the Cua sandbox for UI/desktop plans only, or for every plan? The
+   plan recommends UI/desktop only.
+3. Terminal recording: record every command criterion, or only the ones marked
+   `record: true`? The plan recommends opt-in.
+4. The AI referee needs a model that is not the author. If only the same model is
+   configured, accept a separate critic prompt plus calibration, or require a second
+   provider for the merge gate? The plan recommends a second provider when available and
+   a calibrated single model otherwise.
