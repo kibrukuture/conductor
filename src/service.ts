@@ -3272,7 +3272,15 @@ export class Conductor {
       this.logger.warn("automatic reauthorization could not start", { error: String(error) });
       return false;
     }
-    return true;
+    // Wait for the callback, but no longer than the configured budget: on a
+    // timeout the approval stays pending and the login keeps running.
+    const login = this.pendingLogin as { done: Promise<void> } | null;
+    if (!login) return false;
+    const timeout = new Promise<"timeout">((resolve) =>
+      setTimeout(() => resolve("timeout"), this.config.auth.reauthTimeoutMs),
+    );
+    const outcome = await Promise.race([login.done.then(() => "done" as const), timeout]);
+    return outcome === "done";
   }
 
   /** After a successful reauth, blocked steps get a fresh attempt and their plans come back. */

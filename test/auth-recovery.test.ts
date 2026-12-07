@@ -75,7 +75,7 @@ describe("auth recovery", () => {
       workspaceRoot: root,
       config: {
         ...DEFAULT_CONFIG,
-        auth: { autoReauth: true },
+        auth: { autoReauth: true, reauthTimeoutMs: 1000, healthIntervalMs: 60_000 },
         runtime: { id: "t3code", t3code: { enabled: true, mcpUrl: "http://127.0.0.1:1/mcp" } },
       },
       reauthOAuth: (capture) =>
@@ -107,6 +107,46 @@ describe("auth recovery", () => {
     expect(captured).toContain("consent.example");
     expect(getPlanSteps(db, plan.id)[0]!.status).toBe("ready");
     expect(getPlan(db, plan.id)!.status).toBe("active");
+  });
+
+  test("a callback timeout returns without starting a second login", async () => {
+    const runtime = new FakeRuntime();
+    runtime.addSession("rt-1", "ws");
+    const db = openDatabase(":memory:");
+    const clock = new FixedClock(1_700_000_000_000);
+    const root = mkdtempSync(join(tmpdir(), "conductor-reauth-timeout-"));
+    let logins = 0;
+    const conductor = new Conductor({
+      db,
+      clock,
+      runtime,
+      ownerId: "daemon-a",
+      workspaceRoot: root,
+      config: {
+        ...DEFAULT_CONFIG,
+        auth: { autoReauth: true, reauthTimeoutMs: 30, healthIntervalMs: 60_000 },
+        runtime: { id: "t3code", t3code: { enabled: true, mcpUrl: "http://127.0.0.1:1/mcp" } },
+      },
+      reauthOAuth: (capture) => {
+        logins++;
+        return {
+          login: async () => {
+            capture("http://consent.example/authorize");
+            return new Promise(() => {});
+          },
+          load: () => null,
+          save: () => {},
+        } as never;
+      },
+      reauthMintCode: () => ({ code: "T", expiresAt: "t" }),
+    });
+    const workspace = conductor.registerWorkspace({ name: "r", rootPath: root })!;
+    const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
+    conductor.attachSession(session.id, "tester");
+    expect(await conductor.autoReauthorize(session.id)).toBe(false);
+    // A second request joins the running login instead of starting another.
+    expect(await conductor.autoReauthorize(session.id)).toBe(false);
+    expect(logins).toBe(1);
   });
 
   test("a transient dispatch error still repairs instead of blocking", async () => {

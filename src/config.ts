@@ -109,7 +109,7 @@ export interface ConductorConfig {
   /** Idle runtime sessions kept warm per role. 0 disables the pool. */
   pool: { maxIdle: number };
   /** Re-authorize with T3 by itself when a credential is rejected. */
-  auth: { autoReauth: boolean };
+  auth: { autoReauth: boolean; reauthTimeoutMs: number; healthIntervalMs: number };
   /** Days to keep processed events and audit rows. 0 keeps everything. */
   retention: { eventsDays: number; auditDays: number; outboxDays: number };
   /** FULL fsyncs every commit, surviving power loss; NORMAL survives crashes only. */
@@ -209,7 +209,7 @@ export const DEFAULT_CONFIG: ConductorConfig = {
   continuation: { contextPressureRatio: 0.8 },
   skills: { limit: 3, maxTokens: 800 },
   pool: { maxIdle: 2 },
-  auth: { autoReauth: false },
+  auth: { autoReauth: true, reauthTimeoutMs: 600_000, healthIntervalMs: 60_000 },
   retention: { eventsDays: 0, auditDays: 0, outboxDays: 0 },
   durability: { synchronous: "NORMAL" },
   compaction: {
