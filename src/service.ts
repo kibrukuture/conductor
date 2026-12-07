@@ -1953,7 +1953,23 @@ export class Conductor {
       span?.end("ok", { runId: run.id });
       return true;
     } catch (error) {
-      finishRunFailed(this.db, run.id, true, { error: String(error) }, now);
+      // A refused prompt is not automatically retryable: a 401 or a bad request
+      // will fail the same way three times and waste the attempts.
+      const retryable = error instanceof ConductorError ? error.retryable : true;
+      finishRunFailed(this.db, run.id, retryable, { error: String(error) }, now);
+      if (error instanceof ConductorError && (error.details as { reauth?: boolean } | undefined)?.reauth) {
+        audit(this.db, now, "system", "session.reauth_required", "session", target.id, undefined, {
+          error: String(error).slice(0, 300),
+        });
+        this.requestApproval({
+          sessionId: target.id,
+          kind: "permission_reply",
+          payload: { reauth: true, message: "T3 authorization expired: run `conductor t3 login --url <mcp url>`" },
+          channel: this.config.approvals.channels[0] ?? "cli",
+          expiresAt: now + 24 * 3_600_000,
+          now,
+        });
+      }
       this.logger.error("dispatch failed", { stepId: step.id, error: String(error) });
       span?.end("error", { runId: run.id, error: String(error).slice(0, 200) });
       return false;

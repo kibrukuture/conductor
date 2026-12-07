@@ -73,7 +73,7 @@ export class McpHttpClient implements McpToolClient {
       throw new ConductorError(
         response.status === 401 ? "approval_required" : "internal",
         `MCP ${this.url} failed: ${response.status}${authChallenge ? ` (${authChallenge})` : ""}`,
-        { status: response.status, body: text.slice(0, 2000) },
+        { status: response.status, body: text.slice(0, 2000), ...(response.status === 401 ? { reauth: true } : {}) },
         response.status >= 500 || response.status === 429,
       );
     }
