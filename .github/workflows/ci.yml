@@ -49,9 +49,9 @@ jobs:
   ai-merge-review:
     name: ai-merge-review
     needs: gate
-    if: always() && github.event_name != 'push' 
+    if: always() && github.event_name != 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     permissions:
       contents: read
       pull-requests: read

@@ -67,6 +67,8 @@ const MAX_PROMPT_DIFF_CHARS = 400_000;
 /** A chunk is one review call; it stays below the prompt cap. */
 const CHUNK_CHARS = 360_000;
 const MAX_CHUNKS = 32;
+/** Chunks are independent; four reviews in flight keep the wall clock bounded. */
+const REVIEW_LIMIT = 4;
 
 /** Files whose change a step may not smuggle past the referee. */
 export const GATE_PATHS: readonly string[] = [
@@ -522,15 +524,31 @@ export async function reviewMergeChunks(facts: MergeFacts, options: MergeReviewO
     return verdict;
   }
 
+  const outcomeMap = new Map<number, Awaited<ReturnType<typeof modelReview>>>();
+  let nextIndex = 0;
+  const worker = async (): Promise<void> => {
+    while (nextIndex < chunks.length) {
+      const index = nextIndex;
+      nextIndex += 1;
+      const chunk = chunks[index];
+      if (!chunk) continue;
+      outcomeMap.set(
+        index,
+        await modelReview(
+          { ...facts, diff: chunk.diff, changedPaths: chunk.paths, addedPaths: facts.addedPaths },
+          options,
+        ),
+      );
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(REVIEW_LIMIT, chunks.length) }, worker));
+
   const findings: MergeFinding[] = [];
   const promptList: string[] = [];
   const critiqueList: string[] = [];
   let model = options.modelName ?? "injected";
-  for (const chunk of chunks) {
-    const outcome = await modelReview(
-      { ...facts, diff: chunk.diff, changedPaths: chunk.paths, addedPaths: facts.addedPaths },
-      options,
-    );
+  const outcomeList = [...outcomeMap.entries()].sort((left, right) => left[0] - right[0]).map((entry) => entry[1]);
+  for (const outcome of outcomeList) {
     findings.push(...outcome.findings);
     promptList.push(outcome.promptHash);
     if (outcome.critiqueHash) critiqueList.push(outcome.critiqueHash);
