@@ -30,4 +30,20 @@ export { resolveRun } from "./application/resolve-run";
 export { settleRunUsage } from "./application/settlement";
 export { playSounds, type SoundHost } from "./application/sound";
 export { type TickHost, TickLoop, type TickResult } from "./application/tick";
+export {
+  claimedWorktrees,
+  claimWorktree,
+  createRunWorktree,
+  listWorktrees,
+  mergeRunWorktree,
+  removeRunWorktree,
+} from "./application/worktree";
 export type { RunRow, RunStatus, TruthEventRow } from "./domain/run";
+export type {
+  MergeFailure,
+  MergeKind,
+  MergeOutcome,
+  MergeRequest,
+  WorktreeRecord,
+  WorktreeRequest,
+} from "./domain/worktree";

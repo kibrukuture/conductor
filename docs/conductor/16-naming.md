@@ -395,3 +395,7 @@ One co-change entry is baselined: `src/app/cli/run.ts` is 438 lines and only 75%
 of its four commits landed with another file in `src/app/cli`. The file is a
 single `runCli` function; splitting it is the fix, not a naming change, so it is
 recorded as known debt rather than hidden.
+
+The gate also records `src/engine/service.ts` as co-change debt for the same
+reason as `run.ts`: it is the composition root, over the soft size, and its last
+three commits touched capabilities rather than `src/engine/` neighbours.

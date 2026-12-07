@@ -26,9 +26,9 @@
       "proof": "The request classifier: thresholds, feature extraction and mode policy make one decision."
     },
     "src/shared/db.ts": {
-      "lines": 592,
-      "sha256": "45d492d0354fdd6b2cb5b7bc265ec4cf1c3d3028bcddc2bef7df60c17d065f62",
-      "proof": "Owns the schema, its ordered migrations, and the only open and transaction entry points. The migration array is order-dependent, so splitting it would turn migration order into a cross-file contract."
+      "lines": 593,
+      "sha256": "4cc138bfac4d51c15dc639eb88fe5c2fa10a53b5678a5267aac00cbcd29ed855",
+      "proof": "The database seam: connection pragmas, the ordered migration registry and the transactional migrate runner must stay in one file."
     },
     "src/engine/service.ts": {
       "lines": 581,

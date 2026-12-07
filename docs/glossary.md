@@ -418,6 +418,25 @@ credential.
 - Witness: `autoReauthorize`, `clearReauthBlocks`, `reauth` approval payload.
 - Not: a retry. The work never failed; the credential did.
 
+## Worktree
+
+A second checkout of the repository at `.conductor/worktrees/<plan>/<run>`, on
+the run's own branch, so two runs never write the same files. The database
+records which live run owns it.
+
+- Witness: `runs.worktree_path`, `createRunWorktree`, `ux_runs_live_worktree`.
+- Not: the workspace root. The workspace holds many runs; a worktree holds one.
+
+## Guarded merge
+
+Moving a run's commit onto the plan branch only after the worktree is clean, the
+plan branch has not moved, and the merged tree passes the step's acceptance
+criteria. The branch ref moves in one compare-and-swap `update-ref`.
+
+- Witness: `mergeRunWorktree`, `MergeOutcome`, `update-ref`.
+- Not: `git merge`. A plain merge can leave a conflicted or unverified tree on
+  the branch.
+
 ## Truth
 
 The record of what actually happened to a step, checked against git: the base and
@@ -525,4 +544,5 @@ never edited; the next change appends a new one.
 | `audit_log` | who changed what |
 | `schema_migrations` | applied schema order |
 | `truth_events` | commit, tree, evidence and hash-chained truth per step |
+| `runs` (worktree columns) | the worktree a live run owns and its base commit |
 | `runs` (truth columns) | per-run base/result commit, tree, paths and evidence |

@@ -301,3 +301,8 @@ service split because every later gate is easier on a navigable tree.
   on a missing or unreachable commit, tree or path mismatch, revert, protected
   file change or failed acceptance replay, writes hash-chained truth events,
   and blocks every still-runnable dependent.
+- Step 24, `worktree-isolation` (this commit): one worktree per run at
+  `.conductor/worktrees/<plan>/<run>` on `conductor/<plan>-run-<run>`, a
+  database claim backed by a partial unique index, a guarded merge that rebases
+  or fast-forwards only after acceptance passes on the merged tree, and a
+  refusal to remove a live run's worktree.

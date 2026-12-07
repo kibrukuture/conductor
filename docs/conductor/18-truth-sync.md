@@ -506,3 +506,29 @@ default; a tick that ran every suite would cost more than the daemon.
 
 Still missing from mechanisms 4 and 6: reopening the plan with a repair step,
 and returning `stale_reason` in the status response.
+
+## Worktree primitive built (2026-12-07)
+
+`runs/application/worktree.ts` implements mechanism 5's storage and merge rules:
+
+- `createRunWorktree` places a run at `.conductor/worktrees/<plan>/<run>` on
+  `conductor/<plan>-run-<run>`. The run branch is flat because
+  `refs/heads/conductor/<plan>` and `refs/heads/conductor/<plan>/...` cannot
+  coexist in git.
+- The claim is a guarded `UPDATE runs ... WHERE worktree_path IS NULL` plus the
+  partial unique index `ux_runs_live_worktree` over live runs. A second live run
+  pointing at the same path is a database error, not a convention.
+- `mergeRunWorktree` refuses a missing or dirty worktree, refuses when the path
+  does not belong to that run, refuses when the plan branch is checked out
+  somewhere, fast-forwards when possible and rebases otherwise, runs the step's
+  acceptance criteria on the merged tree, then moves the plan branch with a
+  compare-and-swap `update-ref`. A conflict aborts the rebase and marks the step
+  blocked (stale if it was done); a failed acceptance does the same and leaves
+  the branch untouched.
+- `removeRunWorktree` refuses a live run unless forced, removes the checkout and
+  clears the claim.
+
+Not wired into dispatch yet: the runtime contract cannot yet point a session at
+a worktree, so an automatic claim would be a directory the agent never uses.
+The commit/push policy step consumes this primitive once runs are given a
+worktree session.

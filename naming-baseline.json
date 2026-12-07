@@ -1,5 +1,6 @@
 {
   "keys": [
-    "src/app/cli/run.ts|co-change|src/app/cli/run.ts"
+    "src/app/cli/run.ts|co-change|src/app/cli/run.ts",
+    "src/engine/service.ts|co-change|src/engine/service.ts"
   ]
 }

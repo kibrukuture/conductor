@@ -76,3 +76,10 @@ CREATE UNIQUE INDEX ux_truth_events_hash ON truth_events(hash);
 CREATE INDEX ix_truth_events_step ON truth_events(step_id, created_at);
 CREATE INDEX ix_truth_events_run ON truth_events(run_id);
 `;
+
+// One live run owns one worktree. The partial index makes the claim a database
+// fact, not a convention: a second live run cannot point at the same path.
+export const V22_LIVE_WORKTREE = `
+CREATE UNIQUE INDEX ux_runs_live_worktree ON runs(worktree_path)
+WHERE worktree_path IS NOT NULL AND status IN ('queued','running','uncertain');
+`;
