@@ -7,6 +7,17 @@ import { tx } from "./shared/db";
 export type { PlanRow, PlanStatus, StepInput, StepRow, StepStatus };
 export { validatePlanSteps };
 
+import {
+  countStepsByStatus,
+  getPlan,
+  getPlanSteps,
+  getStep,
+  getStepByKey,
+  listPlans,
+} from "./capabilities/plans/adapters/plan-repository";
+
+export { countStepsByStatus, getPlan, getPlanSteps, getStep, getStepByKey, listPlans };
+
 export type RunStatus = "queued" | "running" | "succeeded" | "failed" | "uncertain" | "cancelled";
 export type ApprovalStatus = "pending" | "approved" | "denied" | "expired" | "cancelled";
 export type TaskStatus = "new" | "planned" | "in_progress" | "done" | "dropped";
@@ -729,37 +740,6 @@ export function createPlan(
   });
 }
 
-export function getPlan(db: Database, id: string): PlanRow | null {
-  return (db.query("SELECT * FROM plans WHERE id = ?").get(id) as PlanRow | null) ?? null;
-}
-
-export function listPlans(db: Database, status?: PlanStatus): PlanRow[] {
-  if (status) return db.query("SELECT * FROM plans WHERE status = ? ORDER BY created_at").all(status) as PlanRow[];
-  return db.query("SELECT * FROM plans ORDER BY created_at").all() as PlanRow[];
-}
-
-export function getPlanSteps(db: Database, planId: string, version?: number): StepRow[] {
-  const plan = getPlan(db, planId);
-  if (!plan) return [];
-  return db
-    .query("SELECT * FROM steps WHERE plan_id = ? AND plan_version = ? ORDER BY priority DESC, created_at")
-    .all(planId, version ?? plan.version) as StepRow[];
-}
-
-export function getStep(db: Database, id: string): StepRow | null {
-  return (db.query("SELECT * FROM steps WHERE id = ?").get(id) as StepRow | null) ?? null;
-}
-
-export function getStepByKey(db: Database, planId: string, key: string): StepRow | null {
-  const plan = getPlan(db, planId);
-  if (!plan) return null;
-  return (
-    (db
-      .query("SELECT * FROM steps WHERE plan_id = ? AND plan_version = ? AND key = ?")
-      .get(planId, plan.version, key) as StepRow | null) ?? null
-  );
-}
-
 export function submitPlan(db: Database, planId: string, now: number): PlanRow {
   const ok = transition(db, "plans", planId, ["draft"], "awaiting_approval", {}, now);
   if (!ok) throw new ConductorError("conflict", "plan is not a draft");
@@ -1441,13 +1421,4 @@ export function countRunningRunsForWorkspace(db: Database, workspaceId: string):
     )
     .get(workspaceId) as { n: number };
   return row.n;
-}
-
-export function countStepsByStatus(db: Database, planId: string): Record<string, number> {
-  const rows = db
-    .query(
-      "SELECT status, COUNT(*) AS n FROM steps WHERE plan_id = ? AND plan_version = (SELECT version FROM plans WHERE id = ?) GROUP BY status",
-    )
-    .all(planId, planId) as { status: string; n: number }[];
-  return Object.fromEntries(rows.map((r) => [r.status, r.n]));
 }
