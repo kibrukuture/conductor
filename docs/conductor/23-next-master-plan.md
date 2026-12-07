@@ -39,7 +39,7 @@ blocked step does not stall everything and the budget stays sane:
 |---|---|---|
 | 1. Landing and imports | A1–A5, B1–B4 (9) | `master` protected, this branch landed, `~/` enforced everywhere |
 | 2. No `as` and truth binding | C1–C8, D1–D3 (11) | assertion gate at zero, decoders at every boundary, runs bound to commits |
-| 3. Visual, computer use, remaining | E1–E4, F1–F12, G1 (17) | terminal and screen evidence, Cua loop, skills, campaign lock, final proof |
+| 3. Visual, computer use, remaining | E1–E4, F1–F13, G1 (18) | terminal and screen evidence, Cua loop, skills, campaign lock, tamper guard, final proof |
 
 Plan 1 must land before Plan 2 starts. Plan 2 and 3 can overlap only if they touch
 different capabilities; the merge queue decides the landing.
@@ -430,6 +430,20 @@ Acceptance: `bun test test/recording-policy.test.ts`.
 
 Depends: F10, F11, E4.
 
+### F13 `gate-tamper-guard`
+
+A step may not rewrite its own referee. Protect the gate files (`scripts/structure.ts`,
+`scripts/naming.ts`, `scripts/imports.ts`, `scripts/assertions.ts`, gate baselines,
+`eslint-suppressions.json`, `tsconfig.strict*.json`) from a step commit without a
+destructive approval token. A valid change is possible, but it is an explicit approved
+act recorded in the truth log, not a side effect of making a test green. Active plan
+acceptance criteria are immutable; only draft or awaiting plans can change them.
+
+Acceptance: `bun test test/gate-tamper-guard.test.ts` (tampering refuses, approval allows,
+the audit records both).
+
+Depends: A1, C1.
+
 ## Phase G: final
 
 ### G1 `final-proof-v2`
@@ -441,7 +455,7 @@ log and in `git ls-remote`, not just claimed.
 Acceptance: `bun run scripts/final-proof.ts --check` (runs the gate, asserts the artifacts,
 asserts `master` contains the plan commits and remote equality).
 
-Depends: A4, C7, D2, D3, E2, E4, F1–F12.
+Depends: A4, C7, D2, D3, E2, E4, F1–F13.
 
 ## What is deliberately not in this plan
 
