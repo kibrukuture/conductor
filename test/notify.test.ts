@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { listApprovals } from "../src/domain";
+import { listApprovals } from "../src/capabilities/approvals";
 import { CliNotifier, createNotifiers, HttpNotifier, type Notifier, T3Notifier } from "../src/notify";
 import type { McpToolClient } from "../src/runtime";
 import { makeCtx, type TestCtx } from "./helpers";

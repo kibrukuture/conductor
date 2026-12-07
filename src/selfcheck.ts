@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { expireApprovals } from "./capabilities/approvals";
 import { expireLeases } from "./capabilities/leases";
 import type { Conductor } from "./service";
 import { ConductorError } from "./shared/core";
@@ -152,7 +153,7 @@ export function selfCheck(conductor: Conductor, options: { fix?: boolean } = {})
     }
   ).n;
   report("approvals", expiredApprovals > 0, `${expiredApprovals} expired`, () => {
-    require("./domain").expireApprovals(db, now);
+    expireApprovals(db, now);
     return "expired";
   });
 

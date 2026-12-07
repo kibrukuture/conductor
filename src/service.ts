@@ -1,6 +1,14 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, statfsSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { lintAcceptance } from "./acceptance";
+import {
+  consumeApprovalToken as consumeApprovalTokenRow,
+  createApproval,
+  decideApproval,
+  expireApprovals,
+  getApproval,
+  listApprovals,
+} from "./capabilities/approvals";
 import { recordArtifact } from "./capabilities/artifacts";
 import { acquireLease, expireLeases, getActiveLease, heartbeatLease, releaseLease } from "./capabilities/leases";
 import { type Classification, classify } from "./classifier";
@@ -31,19 +39,15 @@ import {
   completeOutbox,
   completeVerification,
   countRunningRunsForWorkspace,
-  createApproval,
   createCampaign,
   createPlanningRequest,
   createPlan as createPlanRow,
-  decideApproval,
   type EventRow,
   enqueueOutbox,
   ensureBudget,
   evaluatePlan,
-  expireApprovals,
   finishRun,
   getActiveRunForSession,
-  getApproval,
   getCampaign,
   getEvent,
   getIntegrationCursor,
@@ -58,7 +62,6 @@ import {
   getWorkspace,
   indexFor,
   ingestEvent,
-  listApprovals,
   listCampaigns,
   listPlans,
   listRuns,
@@ -942,14 +945,7 @@ export class Conductor {
   }
 
   consumeApprovalToken(token: string, kinds: string[]): ApprovalRow {
-    const row = this.db
-      .query("SELECT * FROM approvals WHERE token_hash = ? AND status IN ('pending','approved') AND expires_at > ?")
-      .get(hashString(token), this.now) as ApprovalRow | null;
-    if (!row || !kinds.includes(row.kind)) {
-      throw new ConductorError("approval_required", "a valid approval token is required for this action");
-    }
-    this.db.query("UPDATE approvals SET token_hash = NULL, updated_at = ? WHERE id = ?").run(this.now, row.id);
-    return row;
+    return consumeApprovalTokenRow(this.db, token, kinds, this.now);
   }
 
   requireDestructiveToken(

@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import { lintAcceptance } from "./acceptance";
+import { listApprovals } from "./capabilities/approvals";
 import {
   type ApprovalStatus,
   blockStep,
@@ -9,7 +10,6 @@ import {
   getSession,
   getStep,
   getWorkspace,
-  listApprovals,
   listBudgets,
   listPlans,
   listSessions,
