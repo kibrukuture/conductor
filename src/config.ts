@@ -82,6 +82,8 @@ export interface ConductorConfig {
     requireApproach: boolean;
     /** Reject a UI-touching step unless it has an artifact acceptance. */
     requireVisualEvidence: boolean;
+    /** Always add the design checklist to verifier children. */
+    requireDesignReview: boolean;
     /** Turn new integration tasks into planning requests automatically. */
     autoPlanFromTasks: boolean;
     /** Reopen a blocked step once on a stronger model instead of giving up. */
@@ -193,6 +195,7 @@ export const DEFAULT_CONFIG: ConductorConfig = {
     requireStrongAcceptance: false,
     requireApproach: false,
     requireVisualEvidence: false,
+    requireDesignReview: false,
     autoPlanFromTasks: false,
     escalation: { enabled: false, extraAttempts: 1, role: "plan" },
     preferCheapExecution: false,

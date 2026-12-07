@@ -34,6 +34,25 @@ export interface Projection {
 
 export const FACTS_HEADER = "## Facts (verbatim)";
 
+/** One finding per section is required when a design review runs. */
+export const DESIGN_SECTIONS = [
+  "hierarchy",
+  "spacing",
+  "typography",
+  "contrast",
+  "empty",
+  "loading",
+  "error",
+  "accessibility",
+  "motion",
+] as const;
+
+/** The sections a verifier must report on, based on the rubric and the policy. */
+export function designReviewSections(rubric: string, required: boolean): string[] {
+  const mentionsDesign = /design|ui|ux|layout|visual|screenshot|desktop|theme|style/i.test(rubric);
+  return mentionsDesign || required ? [...DESIGN_SECTIONS] : [];
+}
+
 /** Removes control characters and lone surrogates, then redacts secrets. */
 export function sanitizeText(text: string): string {
   const redacted = String(redact(text));

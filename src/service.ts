@@ -7,6 +7,7 @@ import {
   buildCheckpoint,
   checkCanary,
   decideCompaction,
+  designReviewSections,
   expectedCanary,
   type PressureSignals,
   projectSession,
@@ -2777,6 +2778,13 @@ export class Conductor {
       }
     }
     const verdictPath = `${VERDICT_DIR}/${step.id}.json`;
+    const designSections = designReviewSections(config.rubric, this.config.policy.requireDesignReview);
+    // A design review needs a finding for every section, enforced by the
+    // verdict command itself, not by hoping the reviewer is thorough.
+    const verdictCommand =
+      designSections.length > 0
+        ? `bun -e 'const v = require(process.cwd() + "/${verdictPath}"); const need = ${JSON.stringify(designSections)}; const miss = need.filter((k) => !v.findings || !v.findings[k]); process.exit(v.pass && miss.length === 0 ? 0 : 1)'`
+        : `bun -e 'const v = require(process.cwd() + "/${verdictPath}"); process.exit(v.pass ? 0 : 1)'`;
     const child = createPlanRow(this.db, {
       sessionId: verifierSession.id,
       title: `Verify: ${step.title}`,
@@ -2788,15 +2796,15 @@ export class Conductor {
           description: [
             `You are reviewing the work for step ${step.key} (${step.title}). You did not write it; judge it strictly.`,
             `Rubric: ${config.rubric}`,
-            `Write ${verdictPath} as {"pass": boolean, "reasons": string[]}.`,
+            `Write ${verdictPath} as {"pass": boolean, "reasons": string[]${
+              designSections.length > 0 ? ', "findings": { "<section>": string }' : ""
+            }}.`,
             "Pass only if the rubric is genuinely met. Give concrete reasons for a rejection.",
+            ...(designSections.length > 0
+              ? [`Design review sections, one finding each: ${designSections.join(", ")}.`]
+              : []),
           ].join("\n"),
-          acceptance: [
-            {
-              kind: "command",
-              command: `bun -e 'const v = require(process.cwd() + "/${verdictPath}"); process.exit(v.pass ? 0 : 1)'`,
-            },
-          ],
+          acceptance: [{ kind: "command", command: verdictCommand }],
           maxAttempts: config.maxAttempts ?? 1,
         },
       ],
