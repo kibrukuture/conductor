@@ -10,7 +10,7 @@ import {
   parseModelSpec,
   resolveModel,
   SqliteModelHealth,
-} from "../src/routing";
+} from "../src/capabilities/models";
 import { FakeRuntime, type ModelTarget } from "../src/runtime";
 import { Conductor } from "../src/service";
 import { DEFAULT_CONFIG } from "../src/shared/config";

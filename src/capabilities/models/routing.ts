@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { readFileSync, writeFileSync } from "node:fs";
-import { ConductorError } from "./shared/core";
+import { ConductorError } from "../../shared/core";
 
 export type ModelRole = "plan" | "execute" | "review";
 

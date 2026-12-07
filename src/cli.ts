@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { lintAcceptance } from "./acceptance";
 import { listApprovals } from "./capabilities/approvals";
 import { listEvents } from "./capabilities/events";
+import { createModelCatalog, writeRoleModels } from "./capabilities/models";
 import { Daemon } from "./daemon";
 import {
   type ApprovalStatus,
@@ -24,12 +25,10 @@ import { createIntegration, type Integration } from "./integrations";
 import { serveMcpStdio } from "./mcp";
 import { McpHttpClient } from "./mcp-http";
 import { HttpMetricsExporter, InMemoryMetrics } from "./metrics";
-import { createModelCatalog } from "./model-catalog";
 import { createNotifiers } from "./notify";
 import { OAuthClient } from "./oauth";
 import { createDraftPlan, parsePlanProposal } from "./planner";
 import { openRegistry, type Registry } from "./registry";
-import { writeRoleModels } from "./routing";
 import { GenericHttpAdapter, OpenCodeAdapter, type RuntimeAdapter, T3CodeAdapter } from "./runtime";
 import { type Conductor, jsonLogger } from "./service";
 import { type ConductorConfig, loadConfig } from "./shared/config";

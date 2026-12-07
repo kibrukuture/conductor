@@ -24,6 +24,21 @@ import {
 import { type EventRow, getEvent, ingestEvent, markEventProcessed } from "./capabilities/events";
 import { acquireLease, expireLeases, getActiveLease, heartbeatLease, releaseLease } from "./capabilities/leases";
 import {
+  closestModels,
+  estimatedCost,
+  inferRole,
+  type ModelCatalogEntry,
+  type ModelCatalogSource,
+  type ModelRole,
+  type ModelSpecInput,
+  modelCost,
+  parseModelSpec,
+  readUsage,
+  resolveModel,
+  SqliteModelHealth,
+  writeJsonAtomic,
+} from "./capabilities/models";
+import {
   beginStepAttempt,
   countRunningRunsForWorkspace,
   finishRun,
@@ -104,24 +119,12 @@ import {
 import { ConnectionHealth } from "./health";
 import type { Integration, NormalizedEvent } from "./integrations";
 import type { Metrics } from "./metrics";
-import { closestModels, type ModelCatalogEntry, type ModelCatalogSource, writeJsonAtomic } from "./model-catalog";
 import type { Notifier } from "./notify";
 import { OAuthClient } from "./oauth";
 import { createDraftPlan, extractFencedJson, parsePlanProposal, validateProposal } from "./planner";
 import { requestFromPayload, resolvePermission } from "./policy";
 import { SessionPool } from "./pool";
 import { type ComposedPrompt, composePrompt, estimateTokens } from "./prompt";
-import {
-  estimatedCost,
-  inferRole,
-  type ModelRole,
-  type ModelSpecInput,
-  modelCost,
-  parseModelSpec,
-  readUsage,
-  resolveModel,
-  SqliteModelHealth,
-} from "./routing";
 import type { ModelTarget, RuntimeAdapter, RuntimeEvent, TrackedRun } from "./runtime";
 import { type ConductorConfig, DEFAULT_CONFIG } from "./shared/config";
 import {
