@@ -31,8 +31,8 @@
       "proof": "Owns the schema, its ordered migrations, and the only open and transaction entry points. The migration array is order-dependent, so splitting it would turn migration order into a cross-file contract."
     },
     "src/engine/service.ts": {
-      "lines": 562,
-      "sha256": "79e795c8fd361a5a868033376c33324083c2481aab555da2c9af40de20a6001b",
+      "lines": 581,
+      "sha256": "e1200018e4892a9120fb0ecc182cc10731d458b4592328b1669d03af6d5ca298",
       "proof": "The composition root: fields, constructor wiring, daemon control and the ports the extracted capabilities call back through. Every earlier service split moved responsibility out; what remains is the object those collaborators are built from."
     },
     "src/runtime/runtime/t3.ts": {
@@ -54,6 +54,11 @@
       "lines": 462,
       "sha256": "c0e7326289c2bafc71816ede652c432d4845a17131ac441ef520329d16f84beb",
       "proof": "Projection and checkpoint policy for one tape. The pieces share the same token accounting and canary contract."
+    },
+    "src/capabilities/truth/application/reconcile.ts": {
+      "lines": 306,
+      "sha256": "b5d08932b3e6d53dcf0fe70570f09d4414fd302bd7be34fdf934ddc4954c5afb",
+      "proof": "The truth reconciler: git checks, the stale transition, truth events and dependent blocking are one audit pass over a step."
     }
   }
 }

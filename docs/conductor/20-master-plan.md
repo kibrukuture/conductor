@@ -296,3 +296,8 @@ service split because every later gate is easier on a navigable tree.
   -Evidence trailers plus a deterministic Change-Id, and validates history for
   one commit per step. Real git proves the branch, trailer parse, fixup and
   autosquash path.
+- Step 23, `truth-reconciler` (this commit): `reconcileTruth` re-proves every
+  bound done step against git on a ten-minute tick cadence, marks it `stale`
+  on a missing or unreachable commit, tree or path mismatch, revert, protected
+  file change or failed acceptance replay, writes hash-chained truth events,
+  and blocks every still-runnable dependent.

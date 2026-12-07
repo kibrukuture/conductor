@@ -429,6 +429,24 @@ witness.
 - Not: an event. An event is emitted by the engine; a truth record is a claim about
   the repository that can be re-checked.
 
+## Stale
+
+A step that was done and whose recorded truth no longer holds: the commit was reverted,
+left the branch, changed tree or paths, or a protected file moved after it. Stale is not
+blocked; blocked means the work never succeeded, stale means it succeeded and the world
+changed.
+
+- Witness: `stale` step status, `reconcileTruth`, `step.stale` truth event.
+- Not: a failed verification. The acceptance passed when it ran.
+
+## Truth finding
+
+One reason a done step failed re-proof: commit missing or unreachable, tree or path
+mismatch, a revert, a changed protected file, or a failed acceptance replay.
+
+- Witness: `TruthFinding`, `FindingReason`, `step.truth_drift_detected`.
+- Not: a verdict. A verdict is a model's judgment; a finding is a mechanical fact.
+
 ## Evidence bundle
 
 The captured proof of one acceptance run: each command's stdout, stderr and meta file,
@@ -507,3 +525,4 @@ never edited; the next change appends a new one.
 | `audit_log` | who changed what |
 | `schema_migrations` | applied schema order |
 | `truth_events` | commit, tree, evidence and hash-chained truth per step |
+| `runs` (truth columns) | per-run base/result commit, tree, paths and evidence |

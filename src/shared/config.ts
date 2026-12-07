@@ -163,6 +163,7 @@ export interface ConductorConfig {
     consolidateIntervalMs: number;
     optimizeIntervalMs: number;
     uncertainReconcileMs: number;
+    truthReconcileMs: number;
   };
   /** OTLP/HTTP JSON span export. */
   tracing: { enabled: boolean; endpoint?: string; apiKey?: string; serviceName: string };
@@ -249,6 +250,7 @@ export const DEFAULT_CONFIG: ConductorConfig = {
     consolidateIntervalMs: 86_400_000,
     optimizeIntervalMs: 86_400_000,
     uncertainReconcileMs: 5 * 60_000,
+    truthReconcileMs: 10 * 60_000,
   },
   tracing: { enabled: false, serviceName: "conductor" },
 };

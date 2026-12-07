@@ -12,6 +12,7 @@ export interface TickResult {
   reconciled: number;
   verified: number;
   dispatched: number;
+  truth: number;
 }
 
 interface MaintenanceLoop {
@@ -42,6 +43,7 @@ export interface TickHost {
   reapTimedOutRuns(): Promise<number>;
   reconcileUncertain(): Promise<number>;
   reconcileOrphanedSteps(): number;
+  reconcileTruth(): Promise<number>;
   rematerializeLostSessions(): Promise<{ replaced: number; paused: number }>;
   autoDecideApprovals(): Promise<number>;
   runFinalGates(): Promise<number>;
@@ -54,6 +56,7 @@ export interface TickHost {
 /** One daemon tick: maintain, ingest, reconcile, verify, dispatch. */
 export class TickLoop {
   private lastReconcileAt = 0;
+  private lastTruthAt = 0;
 
   constructor(private readonly host: TickHost) {}
 
@@ -85,6 +88,11 @@ export class TickLoop {
       this.lastReconcileAt = now;
       await this.host.rematerializeLostSessions();
     }
+    let truth = 0;
+    if (now - this.lastTruthAt >= this.host.config.tuning.truthReconcileMs) {
+      this.lastTruthAt = now;
+      truth = await this.host.reconcileTruth();
+    }
     const approvals = await this.host.autoDecideApprovals();
     await this.host.runFinalGates();
     await this.host.escalateBlockedSteps();
@@ -92,6 +100,6 @@ export class TickLoop {
     const dispatched = await this.host.dispatchReadySteps(this.host.config.tuning.dispatchBatch);
     this.host.enqueueWriteBacks(now);
     playSounds(this.host, now);
-    return { events: ingested, outboxProcessed, approvals, reconciled, verified, dispatched };
+    return { events: ingested, outboxProcessed, approvals, reconciled, verified, dispatched, truth };
   }
 }

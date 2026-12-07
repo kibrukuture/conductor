@@ -1,0 +1,331 @@
+import type { Database } from "bun:sqlite";
+import { describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { reconcileTruth, verifyTruthChain } from "../src/capabilities/truth";
+import { mustExist } from "../src/shared/core";
+import { openDatabase } from "../src/shared/db";
+
+const NOW = 1_700_000_000_000;
+
+function asRow<T>(input: unknown): T {
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- SQLite rows are untyped at this boundary.
+  return input as T;
+}
+
+function git(dir: string, args: string[]): string {
+  const outcome = Bun.spawnSync(["git", "-C", dir, ...args], { stdout: "pipe", stderr: "pipe" });
+  if (outcome.exitCode !== 0) {
+    throw new Error(`git ${args.join(" ")} failed: ${outcome.stderr.toString()}`);
+  }
+  return outcome.stdout.toString().trim();
+}
+
+interface Repo {
+  readonly dir: string;
+  readonly base: string;
+}
+
+function repo(): Repo {
+  const dir = mkdtempSync(join(tmpdir(), "conductor-truth-"));
+  git(dir, ["init", "-q"]);
+  git(dir, ["checkout", "-q", "-b", "main"]);
+  git(dir, ["config", "user.email", "conductor@local"]);
+  git(dir, ["config", "user.name", "Conductor"]);
+  writeFileSync(join(dir, "base.txt"), "base");
+  git(dir, ["add", "."]);
+  git(dir, ["commit", "-q", "-m", "base"]);
+  return { dir, base: git(dir, ["rev-parse", "HEAD"]) };
+}
+
+interface Commit {
+  readonly sha: string;
+  readonly tree: string;
+  readonly paths: string[];
+}
+
+function commitFile(target: Repo, path: string, content: string, message = `add ${path}`): Commit {
+  const full = join(target.dir, path);
+  mkdirSync(dirname(full), { recursive: true });
+  writeFileSync(full, content);
+  git(target.dir, ["add", path]);
+  git(target.dir, ["commit", "-q", "-m", message]);
+  const sha = git(target.dir, ["rev-parse", "HEAD"]);
+  return {
+    sha,
+    tree: git(target.dir, ["rev-parse", "HEAD^{tree}"]),
+    paths: [path],
+  };
+}
+
+function revert(target: Repo, sha: string): string {
+  git(target.dir, ["revert", "--no-edit", sha]);
+  return git(target.dir, ["rev-parse", "HEAD"]);
+}
+
+interface StepSeed {
+  readonly key: string;
+  readonly status: string;
+  readonly deps?: string[];
+  readonly acceptance?: unknown[];
+}
+
+interface Seed {
+  readonly db: Database;
+  readonly root: string;
+  readonly planId: string;
+  readonly sessionId: string;
+  readonly steps: Map<string, string>;
+}
+
+function seed(steps: StepSeed[], root = mkdtempSync(join(tmpdir(), "conductor-workspace-"))): Seed {
+  const db = openDatabase(":memory:");
+  db.query(
+    "INSERT INTO workspaces (id, name, root_path, policy_json, created_at, updated_at) VALUES (?, ?, ?, '{}', ?, ?)",
+  ).run("ws1", "ws", root, NOW, NOW);
+  db.query(
+    "INSERT INTO sessions (id, workspace_id, runtime, runtime_session_id, mode, created_at, updated_at) VALUES (?, ?, 'opencode', 'rt1', 'auto', ?, ?)",
+  ).run("se1", "ws1", NOW, NOW);
+  db.query(
+    "INSERT INTO plans (id, session_id, version, title, goal, status, created_at, updated_at) VALUES (?, ?, 1, 'truth', 'goal', 'active', ?, ?)",
+  ).run("pl1", "se1", NOW, NOW);
+  const ids = new Map<string, string>();
+  for (const step of steps) {
+    const id = `st-${step.key}`;
+    ids.set(step.key, id);
+    db.query(
+      `INSERT INTO steps (id, plan_id, plan_version, key, title, description, acceptance_json, depends_on_json, status, created_at, updated_at)
+       VALUES (?, 'pl1', 1, ?, ?, 'does the thing', ?, ?, ?, ?, ?)`,
+    ).run(
+      id,
+      step.key,
+      step.key,
+      JSON.stringify(step.acceptance ?? [{ kind: "command", command: "true" }]),
+      JSON.stringify(step.deps ?? []),
+      step.status,
+      NOW,
+      NOW,
+    );
+  }
+  return { db, root, planId: "pl1", sessionId: "se1", steps: ids };
+}
+
+interface RunSeed {
+  readonly step: string;
+  readonly commit: Commit | null;
+  readonly resultCommit?: string | null;
+  readonly resultTree?: string | null;
+  readonly paths?: string[] | null;
+  readonly noCodeChange?: number;
+}
+
+function bindRun(target: Seed, seedRun: RunSeed): void {
+  const stepId = target.steps.get(seedRun.step);
+  if (!stepId) throw new Error(`no step ${seedRun.step}`);
+  target.db
+    .query(
+      `INSERT INTO runs (id, step_id, session_id, attempt, status, result_commit, result_tree, changed_paths_json, no_code_change, created_at, updated_at)
+     VALUES (?, ?, ?, 1, 'succeeded', ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      `rn-${seedRun.step}`,
+      stepId,
+      target.sessionId,
+      seedRun.resultCommit !== undefined ? seedRun.resultCommit : (seedRun.commit?.sha ?? null),
+      seedRun.resultTree !== undefined ? seedRun.resultTree : (seedRun.commit?.tree ?? null),
+      seedRun.paths === null ? null : JSON.stringify(seedRun.paths ?? seedRun.commit?.paths ?? []),
+      seedRun.noCodeChange ?? 0,
+      NOW,
+      NOW,
+    );
+}
+
+function statusOf(target: Seed, key: string): string {
+  const id = mustExist(target.steps.get(key), "step");
+  return asRow<{ status: string }>(target.db.query("SELECT status FROM steps WHERE id = ?").get(id)).status;
+}
+
+describe("truth reconciler", () => {
+  test("a clean history leaves done steps done", async () => {
+    const target = repo();
+    const seedData = seed([{ key: "first", status: "done" }], target.dir);
+    const step = commitFile(target, "src/a.ts", "a");
+    bindRun(seedData, { step: "first", commit: step });
+
+    const report = await reconcileTruth(seedData.db, { now: NOW });
+    expect(report.checkedSteps).toBe(1);
+    expect(report.staleSteps).toBe(0);
+    expect(report.blockedSteps).toBe(0);
+    expect(report.findings).toEqual([]);
+    expect(statusOf(seedData, "first")).toBe("done");
+    expect(verifyTruthChain(seedData.db, seedData.steps.get("first") ?? null)).toEqual([]);
+  });
+
+  test("a revert marks the step stale, chains truth events and blocks dependents", async () => {
+    const target = repo();
+    const seedData = seed(
+      [
+        { key: "first", status: "done" },
+        { key: "second", status: "pending", deps: ["first"] },
+        { key: "third", status: "ready", deps: ["second"] },
+      ],
+      target.dir,
+    );
+    const step = commitFile(target, "src/a.ts", "a");
+    bindRun(seedData, { step: "first", commit: step });
+    const revertSha = revert(target, step.sha);
+
+    const report = await reconcileTruth(seedData.db, { now: NOW });
+    expect(report.checkedSteps).toBe(1);
+    expect(report.staleSteps).toBe(1);
+    expect(report.blockedSteps).toBe(2);
+    expect(report.findings.map((finding) => finding.reason)).toEqual(["reverted"]);
+    expect(report.findings[0]?.detail).toContain(revertSha);
+    expect(statusOf(seedData, "first")).toBe("stale");
+    expect(statusOf(seedData, "second")).toBe("blocked");
+    expect(statusOf(seedData, "third")).toBe("blocked");
+
+    const stepId = seedData.steps.get("first") ?? null;
+    const events = asRow<{ event: string; prev_hash: string | null; hash: string }[]>(
+      seedData.db
+        .query("SELECT event, prev_hash, hash FROM truth_events WHERE step_id = ? ORDER BY created_at, rowid")
+        .all(stepId),
+    );
+    expect(events.map((event) => event.event)).toEqual(["step.truth_drift_detected", "step.stale"]);
+    expect(events[0]?.prev_hash).toBeNull();
+    expect(events[1]?.prev_hash).toBe(events[0]?.hash);
+    expect(verifyTruthChain(seedData.db, stepId)).toEqual([]);
+
+    const second = await reconcileTruth(seedData.db, { now: NOW + 1 });
+    expect(second.staleSteps).toBe(0);
+    expect(second.blockedSteps).toBe(0);
+    expect(statusOf(seedData, "first")).toBe("stale");
+  });
+
+  test("a commit that disappeared is stale", async () => {
+    const target = repo();
+    const seedData = seed([{ key: "missing", status: "done" }], target.dir);
+    bindRun(seedData, { step: "missing", commit: null, resultCommit: "f".repeat(40), resultTree: null, paths: [] });
+
+    const report = await reconcileTruth(seedData.db, { now: NOW });
+    expect(report.findings.map((finding) => finding.reason)).toEqual(["commit_missing"]);
+    expect(statusOf(seedData, "missing")).toBe("stale");
+  });
+
+  test("a commit outside the ref is stale", async () => {
+    const target = repo();
+    const seedData = seed([{ key: "side", status: "done" }], target.dir);
+    git(target.dir, ["checkout", "-q", "-b", "side"]);
+    const side = commitFile(target, "side.txt", "side");
+    git(target.dir, ["checkout", "-q", "main"]);
+    bindRun(seedData, { step: "side", commit: side });
+
+    const report = await reconcileTruth(seedData.db, { now: NOW });
+    expect(report.findings.map((finding) => finding.reason)).toEqual(["commit_unreachable"]);
+    expect(statusOf(seedData, "side")).toBe("stale");
+  });
+
+  test("a wrong tree or a wrong path list is stale", async () => {
+    const target = repo();
+    const seedData = seed(
+      [
+        { key: "tree", status: "done" },
+        { key: "paths", status: "done" },
+      ],
+      target.dir,
+    );
+    const treeStep = commitFile(target, "src/tree.ts", "tree");
+    const pathStep = commitFile(target, "src/paths.ts", "paths");
+    bindRun(seedData, { step: "tree", commit: treeStep, resultTree: "0".repeat(40) });
+    bindRun(seedData, { step: "paths", commit: pathStep, paths: ["src/elsewhere.ts"] });
+
+    const report = await reconcileTruth(seedData.db, { now: NOW });
+    expect(report.findings.map((finding) => finding.reason).sort()).toEqual(["paths_mismatch", "tree_mismatch"]);
+    expect(statusOf(seedData, "tree")).toBe("stale");
+    expect(statusOf(seedData, "paths")).toBe("stale");
+  });
+
+  test("a protected file changed after the commit is stale", async () => {
+    const target = repo();
+    const seedData = seed([{ key: "gated", status: "done" }], target.dir);
+    const step = commitFile(target, "src/a.ts", "a");
+    bindRun(seedData, { step: "gated", commit: step });
+    commitFile(target, "src/shared/db.ts", "gate", "edit the gate");
+
+    const report = await reconcileTruth(seedData.db, { now: NOW });
+    expect(report.findings.map((finding) => finding.reason)).toEqual(["protected_path_changed"]);
+    expect(report.findings[0]?.detail).toContain("src/shared/db.ts");
+    expect(statusOf(seedData, "gated")).toBe("stale");
+  });
+
+  test("acceptance is only re-run when asked, and a failure is stale", async () => {
+    const target = repo();
+    const seedData = seed(
+      [{ key: "replay", status: "done", acceptance: [{ kind: "command", command: "false" }] }],
+      target.dir,
+    );
+    const step = commitFile(target, "src/a.ts", "a");
+    bindRun(seedData, { step: "replay", commit: step });
+
+    const quiet = await reconcileTruth(seedData.db, { now: NOW });
+    expect(quiet.staleSteps).toBe(0);
+    expect(statusOf(seedData, "replay")).toBe("done");
+
+    const loud = await reconcileTruth(seedData.db, { now: NOW, verifyAcceptance: true, timeoutMs: 5_000 });
+    expect(loud.findings.map((finding) => finding.reason)).toEqual(["acceptance_failed"]);
+    expect(statusOf(seedData, "replay")).toBe("stale");
+  });
+
+  test("a done step with no recorded commit is counted, not guessed at", async () => {
+    const target = repo();
+    const seedData = seed([{ key: "unbound", status: "done" }], target.dir);
+    bindRun(seedData, { step: "unbound", commit: null, resultCommit: null, resultTree: null, paths: null });
+
+    const report = await reconcileTruth(seedData.db, { now: NOW });
+    expect(report.checkedSteps).toBe(0);
+    expect(report.unboundSteps).toBe(1);
+    expect(report.findings).toEqual([]);
+    expect(statusOf(seedData, "unbound")).toBe("done");
+  });
+
+  test("done and cancelled dependents are untouched; the rest of the chain is blocked", async () => {
+    const target = repo();
+    const seedData = seed(
+      [
+        { key: "root", status: "done" },
+        { key: "done-child", status: "done", deps: ["root"] },
+        { key: "cancelled-child", status: "cancelled", deps: ["root"] },
+        { key: "leaf", status: "pending", deps: ["done-child"] },
+      ],
+      target.dir,
+    );
+    const root = commitFile(target, "src/root.ts", "root");
+    const child = commitFile(target, "src/child.ts", "child");
+    bindRun(seedData, { step: "root", commit: root });
+    bindRun(seedData, { step: "done-child", commit: child });
+    revert(target, root.sha);
+
+    const report = await reconcileTruth(seedData.db, { now: NOW });
+    expect(report.findings.map((finding) => finding.reason)).toEqual(["reverted"]);
+    expect(statusOf(seedData, "root")).toBe("stale");
+    expect(statusOf(seedData, "done-child")).toBe("done");
+    expect(statusOf(seedData, "cancelled-child")).toBe("cancelled");
+    expect(statusOf(seedData, "leaf")).toBe("blocked");
+  });
+
+  test("a tampered chain is detected", async () => {
+    const target = repo();
+    const seedData = seed([{ key: "first", status: "done" }], target.dir);
+    const step = commitFile(target, "src/a.ts", "a");
+    bindRun(seedData, { step: "first", commit: step });
+    revert(target, step.sha);
+    await reconcileTruth(seedData.db, { now: NOW });
+
+    const stepId = seedData.steps.get("first") ?? null;
+    seedData.db.query('UPDATE truth_events SET payload_json = \'{"reason":"edited"}\' WHERE step_id = ?').run(stepId);
+    const issues = verifyTruthChain(seedData.db, stepId);
+    expect(issues.length).toBeGreaterThan(0);
+    expect(issues[0]?.detail).toContain("expected");
+  });
+});

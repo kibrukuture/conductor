@@ -138,6 +138,17 @@ export function assertNever(impossible: never): never {
   throw new ConductorError("internal", `unexpected value: ${String(impossible)}`);
 }
 
+/** SQLite hands back untyped rows; repositories narrow at this single seam. */
+export function rows<T>(input: unknown): T[] {
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- SQLite rows are untyped at this boundary.
+  return input as T[];
+}
+
+export function row<T>(input: unknown): T | null {
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- SQLite rows are untyped at this boundary.
+  return input as T | null;
+}
+
 /** A row just written must read back; if it did not, the write is broken. */
 export function mustExist<T>(input: T | null | undefined, what: string): T {
   if (input === null || input === undefined) {

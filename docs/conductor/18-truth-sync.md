@@ -481,3 +481,28 @@ previous step; the verify loop that writes them is still to come.
 
 The commit that carries this step uses that format; its evidence trailer is the
 manifest hash captured by `captureEvidence`.
+
+## Reconciler built (2026-12-07)
+
+`truth/application/reconcile.ts` implements mechanism 4 for bound steps:
+
+- candidates are `done` steps with a succeeded run; a null `result_commit` is
+  counted as `unbound` and left alone until the runner records one;
+- checks, in order: commit exists, is an ancestor of the ref (HEAD by
+  default), `result_tree` matches the commit tree, the commit's changed paths
+  match `changed_paths_json` (skipped for `no_code_change`), no commit on the
+  ref says `This reverts commit <sha>`, no protected file changed between the
+  commit and the ref, and optionally acceptance still passes in the workspace;
+- a failure is a guarded `done -> stale` update, two chained events
+  (`step.truth_drift_detected`, `step.stale`), and an entry in the report;
+- every descendant of a stale step is blocked by key with a
+  `step.dependent_blocked` event; done and cancelled dependents are untouched;
+- the chain is `hash = sha256(prev_hash || sha256(canonical(event, payload)))`;
+  `verifyTruthChain` recomputes it and reports the first edited row.
+
+The tick runs it every `tuning.truthReconcileMs` (10 minutes), and returns the
+number of newly stale steps in `TickResult.truth`. Acceptance replay is off by
+default; a tick that ran every suite would cost more than the daemon.
+
+Still missing from mechanisms 4 and 6: reopening the plan with a repair step,
+and returning `stale_reason` in the status response.

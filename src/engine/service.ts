@@ -61,6 +61,7 @@ import {
   type SessionMode,
   type SessionRow,
 } from "../capabilities/sessions/index";
+import { reconcileTruth } from "../capabilities/truth/index";
 import { ConnectionHealth } from "../runtime/health";
 import type { Integration, NormalizedEvent } from "../runtime/integrations";
 import type { Notifier } from "../runtime/notify";
@@ -484,6 +485,24 @@ export class Conductor {
 
   async rematerializeLostSessions(): Promise<{ replaced: number; paused: number }> {
     return rematerializeLostSessions(this);
+  }
+
+  /** Re-proves every bound done step; a broken claim becomes stale. */
+  async reconcileTruth(): Promise<number> {
+    const report = await reconcileTruth(this.db, {
+      now: this.now,
+      timeoutMs: this.config.acceptance.defaultTimeoutMs,
+      maxOutputBytes: this.config.tuning.verifyOutputBytes,
+    });
+    for (const finding of report.findings) {
+      this.logger.warn("step truth drift", {
+        stepId: finding.stepId,
+        key: finding.key,
+        reason: finding.reason,
+        detail: finding.detail,
+      });
+    }
+    return report.staleSteps;
   }
 
   activeRunForSession(sessionId: string): RunRow | null {
