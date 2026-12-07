@@ -228,6 +228,11 @@ Adopt Node subpath imports in `package.json`:
 `tsc` resolves it. Remove every `paths` alias. Add a runtime smoke that imports a module
 through `#src`.
 
+The mapping is `"#src/*": "./src/*"`, so the explicit `.ts` is the last segment of the
+specifier. Migration B3 and B4 rewrite the existing relative imports; B1 only adopts the
+alias and proves both resolvers accept it. A bare `#src/shared/core` without the extension
+fails in Bun and in `tsc` by design, and the test asserts both failures.
+
 Acceptance: `bun test test/import-alias.test.ts` (Bun resolves `#src`, `tsc` resolves it,
 the module executes, a bare `#src/foo` without extension fails by design).
 
