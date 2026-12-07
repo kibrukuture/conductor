@@ -221,3 +221,7 @@ service split because every later gate is easier on a navigable tree.
   an identical one is zero. Capture now drives Chromium directly; Playwright
   still supplies the binary, but its spawn handshake lost pipes under parallel
   test files and that flake is gone.
+- Step 8, `visual-failure-frames` (this commit): a failed step now yields a
+  before and an after frame under deterministic names, and a passing step
+  leaves only the before frame. The fixture proves the failure text is in the
+  after frame and the two frames differ.

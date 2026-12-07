@@ -16,3 +16,9 @@ export {
   captureScreenshot,
   type Viewport,
 } from "./application/capture";
+export {
+  type FailureFrameOptions,
+  type FailureFrameResult,
+  type FrameSource,
+  runWithFailureFrames,
+} from "./application/failure-frames";
