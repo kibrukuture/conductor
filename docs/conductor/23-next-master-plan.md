@@ -261,6 +261,11 @@ Depends: B1.
 Rewrite `src` imports to `#src/...ts`, one mechanical pass, no behaviour change, gate
 zero.
 
+The rewrite ran with B2. Today `src` has 755 `#src/` imports, zero relative imports and
+zero imports of the sibling roots. The gate now enforces that direction: a file under
+`src/` may only import through `#src/`, so production code cannot reach `#test/`,
+`#bench/` or `#scripts/`. Typecheck and the full suite pass unchanged.
+
 Acceptance: `bun run lint:imports && bun run typecheck:strict`.
 
 Depends: B2.

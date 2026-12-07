@@ -58,6 +58,27 @@ describe("import gate", () => {
     }
   });
 
+  test("source files may not import test, bench or scripts roots", () => {
+    const dir = fixture({
+      "src/app/main.ts": [
+        'import a from "#test/helpers.ts";',
+        'import b from "#bench/run.ts";',
+        'import c from "#scripts/imports.ts";',
+        "export const main = [a, b, c];",
+      ].join("\n"),
+      "test/helpers.ts": "export const helpers = 1;\n",
+      "bench/run.ts": "export const run = 1;\n",
+      "scripts/imports.ts": "export const imports = 1;\n",
+    });
+    try {
+      const report = checkImports(dir);
+      expect(report).toHaveLength(3);
+      expect(report.every((entry) => entry.reason.includes("source files may only import through #src/"))).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test("an alias without an extension or a target fails", () => {
     const dir = fixture({
       "src/app/main.ts": [

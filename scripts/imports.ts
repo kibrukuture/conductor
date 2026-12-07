@@ -62,7 +62,7 @@ function classify(specifier: string): "external" | "internal" | "forbidden" {
   return "external";
 }
 
-function checkSpecifier(specifier: string, root: string): string | null {
+function checkSpecifier(specifier: string, root: string, from: string): string | null {
   const kind = classify(specifier);
   if (kind === "external") return null;
   if (kind === "forbidden") {
@@ -73,6 +73,9 @@ function checkSpecifier(specifier: string, root: string): string | null {
   const prefix = specifier.slice(0, slash);
   const baseDir = ALIASES[prefix];
   if (!baseDir) return `unknown alias ${prefix}; known aliases are #src, #test, #bench and #scripts`;
+  if (from.startsWith("src/") && prefix !== "#src") {
+    return `source files may only import through #src/, not ${specifier}`;
+  }
   const rest = specifier.slice(slash + 1);
   if (!rest.endsWith(".ts") && !rest.endsWith(".tsx")) {
     return `internal import ${specifier} must end in .ts`;
@@ -97,7 +100,7 @@ export function checkImports(root: string): ImportReport[] {
       t.traverseFast(source, (node) => {
         const sourceEntry = sourceOf(node);
         if (!sourceEntry) return;
-        const reason = checkSpecifier(sourceEntry.value, root);
+        const reason = checkSpecifier(sourceEntry.value, root, fileEntry);
         if (reason) {
           report.push({ path: fileEntry, line: sourceEntry.line, specifier: sourceEntry.value, reason });
         }

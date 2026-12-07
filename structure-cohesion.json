@@ -126,8 +126,8 @@
       "proof": "Plan branch lifecycle: create from master, record base, verify the branch descends from it, and delete only after plan.landed."
     },
     "scripts/imports.ts": {
-      "lines": 122,
-      "sha256": "c1e04aa9bf72a291bdaf65c1572b521b773393bc58fe8ab163c0fc14f2f7a280",
+      "lines": 125,
+      "sha256": "865b4ae4e2510606c381be2f812d5ee6230d337248f7a2c64baf413a46164f02",
       "proof": "The import gate: collect every static import, re-export and dynamic import, classify it, resolve aliases and report forbidden or broken specifiers."
     }
   }
