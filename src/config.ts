@@ -108,8 +108,6 @@ export interface ConductorConfig {
   skills: { dir?: string; limit: number; maxTokens: number };
   /** Idle runtime sessions kept warm per role. 0 disables the pool. */
   pool: { maxIdle: number };
-  /** How to reach a busy chat: wait for idle or queue the step behind the turn. */
-  dispatch: { busyMode: "wait" | "queue" };
   /** Re-authorize with T3 by itself when a credential is rejected. */
   auth: { autoReauth: boolean };
   /** Days to keep processed events and audit rows. 0 keeps everything. */
@@ -211,7 +209,6 @@ export const DEFAULT_CONFIG: ConductorConfig = {
   continuation: { contextPressureRatio: 0.8 },
   skills: { limit: 3, maxTokens: 800 },
   pool: { maxIdle: 2 },
-  dispatch: { busyMode: "wait" },
   auth: { autoReauth: false },
   retention: { eventsDays: 0, auditDays: 0, outboxDays: 0 },
   durability: { synchronous: "NORMAL" },

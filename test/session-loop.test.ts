@@ -255,6 +255,31 @@ describe("migrations", () => {
   });
 });
 
+describe("ownership", () => {
+  test("a failed step is never skipped: its dependents never run", async () => {
+    const ctx = setup();
+    const plan = await startPlan(ctx, [
+      {
+        key: "s1",
+        title: "broken",
+        description: "d",
+        acceptance: [{ kind: "file", path: "never.txt", contains: "x" }],
+        maxAttempts: 1,
+      },
+      { key: "s2", title: "dependent", description: "d", dependsOn: ["s1"], acceptance: [] },
+    ]);
+    for (let i = 0; i < 8; i++) await ctx.conductor.tick();
+    const steps = getPlanSteps(ctx.db, plan.id);
+    expect(steps.find((s) => s.key === "s1")!.status).toBe("blocked");
+    expect(steps.find((s) => s.key === "s2")!.status).toBe("pending");
+    const dependentRuns = ctx.db
+      .query("SELECT COUNT(*) AS n FROM runs r JOIN steps s ON s.id = r.step_id WHERE s.key = 's2'")
+      .get() as { n: number };
+    expect(dependentRuns.n).toBe(0);
+    expect(getPlan(ctx.db, plan.id)!.status).toBe("blocked");
+  });
+});
+
 describe("blocked plans", () => {
   test("unblocking the last blocked step reactivates the plan", async () => {
     const ctx = setup();

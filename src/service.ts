@@ -1858,9 +1858,9 @@ export class Conductor {
     } catch {
       // Unreadable runtime: let the send attempt surface the real error.
     }
-    // Waiting for idle is the safe default; queueing lets a step follow the
-    // running turn instead of idling for minutes.
-    if (busy && this.config.dispatch.busyMode !== "queue") return false;
+    // Never stack a step behind a running turn: the previous work must be
+    // finished and verified first, or its bugs get built upon.
+    if (busy) return false;
     const now = this.now;
     let lease = getActiveLease(this.db, session.id);
     if (lease && lease.expires_at <= now) {
@@ -1944,7 +1944,6 @@ export class Conductor {
     try {
       const handle = await adapter.sendPrompt(target.runtime_session_id, promptText, {
         idempotencyKey: run.id,
-        ...(busy ? { mode: "queue" as const } : {}),
         metadata: { runId: run.id, planId: plan.id, stepId: step.id, title: `${step.key}: ${step.title}` },
       });
       markRunRunning(this.db, run.id, now);
