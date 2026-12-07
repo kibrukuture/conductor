@@ -1,0 +1,215 @@
+import { describe, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DEFAULT_CONFIG } from "../src/config";
+import { handleMcpMessage, type JsonRpcResponse } from "../src/mcp";
+import { StaticModelCatalog } from "../src/model-catalog";
+import { Conductor } from "../src/service";
+import { makeCtx } from "./helpers";
+
+const MODEL = "opencode-go/deepseek-v4.1-flash#high";
+
+const catalog = new StaticModelCatalog([
+  {
+    provider: "opencode-go",
+    id: "opencode-go/deepseek-v4.1-flash",
+    model: "deepseek-v4.1-flash",
+    label: "DeepSeek V4.1 Flash 1017",
+    context: 1_000_000,
+    variants: ["low", "high", "max"],
+  },
+  {
+    provider: "openrouter",
+    id: "openrouter/deepseek/deepseek-v4.1-flash-1017",
+    model: "deepseek/deepseek-v4.1-flash-1017",
+    label: "DeepSeek V4.1 Flash 1017",
+    context: 1_048_576,
+    variants: ["none", "low", "high", "max"],
+  },
+]);
+
+function setup(): { conductor: Conductor; path: string; sessionId: string } {
+  const ctx = makeCtx({ attach: true });
+  const path = join(mkdtempSync(join(tmpdir(), "conductor-models-")), "conductor.json");
+  const config = {
+    ...DEFAULT_CONFIG,
+    runtime: {
+      id: "t3code" as const,
+      t3code: { enabled: true, model: MODEL },
+    },
+    models: {
+      ...DEFAULT_CONFIG.models,
+      roles: { plan: [MODEL], execute: [MODEL], review: [MODEL] },
+    },
+  };
+  writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`);
+  const conductor = new Conductor({
+    db: ctx.db,
+    clock: ctx.clock,
+    runtime: ctx.runtime,
+    workspaceRoot: ctx.root,
+    config,
+    configPath: path,
+    modelCatalog: catalog,
+  });
+  return { conductor, path, sessionId: ctx.sessionId };
+}
+
+function token(conductor: Conductor, sessionId: string): string {
+  return conductor.issueApprovalToken({
+    kind: "destructive_action",
+    sessionId,
+    payload: { tool: "conductor_models_set" },
+  }).token;
+}
+
+function body(response: JsonRpcResponse | null): Record<string, unknown> {
+  const result = response?.result as { content?: { text?: string }[]; isError?: boolean } | undefined;
+  const text = result?.content?.[0]?.text ?? "{}";
+  return JSON.parse(text) as Record<string, unknown>;
+}
+
+function call(conductor: Conductor, id: number, name: string, args: Record<string, unknown>) {
+  return handleMcpMessage(conductor, {
+    jsonrpc: "2.0",
+    id,
+    method: "tools/call",
+    params: { name, arguments: args },
+  });
+}
+
+describe("model config MCP", () => {
+  test("validates a model and its offered variants against the live catalog", async () => {
+    const { conductor } = setup();
+    const ok = await conductor.validateModel("opencode-go/deepseek-v4.1-flash", "high");
+    expect(ok.valid).toBe(true);
+    expect(ok.label).toBe("DeepSeek V4.1 Flash 1017");
+    expect(ok.context).toBe(1_000_000);
+    expect(ok.variants).toEqual(["low", "high", "max"]);
+
+    const badVariant = await conductor.validateModel("opencode-go/deepseek-v4.1-flash", "ultra");
+    expect(badVariant.valid).toBe(false);
+    expect(badVariant.reason).toContain("variant");
+
+    const unknown = await conductor.validateModel("opencode-go/not-a-model");
+    expect(unknown.valid).toBe(false);
+    expect(unknown.closest.length).toBeGreaterThan(0);
+  });
+
+  test("a valid set persists, preserves unrelated keys and audits the change", async () => {
+    const { conductor, path, sessionId } = setup();
+    await conductor.setModels({
+      role: "plan",
+      models: [MODEL],
+      approvalToken: token(conductor, sessionId),
+      actor: "tester",
+    });
+    const written = JSON.parse(readFileSync(path, "utf8")) as {
+      models: { roles: { plan: string[]; execute: string[] }; cooldownMs: number };
+      runtime: { t3code: { model: string } };
+      http: { port: number };
+    };
+    expect(written.models.roles.plan).toEqual([MODEL]);
+    expect(written.models.roles.execute).toEqual([MODEL]);
+    expect(written.models.cooldownMs).toBe(DEFAULT_CONFIG.models.cooldownMs);
+    expect(written.runtime.t3code.model).toBe(MODEL);
+    expect(written.http.port).toBe(DEFAULT_CONFIG.http.port);
+    const audit = conductor.db.query("SELECT action FROM audit_log WHERE action = 'models.changed'").all() as {
+      action: string;
+    }[];
+    expect(audit.length).toBe(1);
+  });
+
+  test("an invalid set leaves the file byte-identical", async () => {
+    const { conductor, path, sessionId } = setup();
+    const before = readFileSync(path, "utf8");
+    await expect(
+      conductor.setModels({
+        role: "execute",
+        models: ["opencode-go/not-a-model"],
+        approvalToken: token(conductor, sessionId),
+      }),
+    ).rejects.toThrow(/unknown model/);
+    expect(readFileSync(path, "utf8")).toBe(before);
+  });
+
+  test("an unoffered variant is refused", async () => {
+    const { conductor, path, sessionId } = setup();
+    const before = readFileSync(path, "utf8");
+    await expect(
+      conductor.setModels({
+        role: "review",
+        models: ["opencode-go/deepseek-v4.1-flash#ultra"],
+        approvalToken: token(conductor, sessionId),
+      }),
+    ).rejects.toThrow(/variant/);
+    expect(readFileSync(path, "utf8")).toBe(before);
+  });
+
+  test("an unknown role and a SubQ model are refused", async () => {
+    const { conductor, sessionId } = setup();
+    await expect(
+      conductor.setModels({
+        role: "nope" as never,
+        models: [MODEL],
+        approvalToken: token(conductor, sessionId),
+      }),
+    ).rejects.toThrow(/unknown role/);
+    await expect(
+      conductor.setModels({
+        role: "plan",
+        models: ["subq/subq-savant-1.4#high"],
+        approvalToken: token(conductor, sessionId),
+      }),
+    ).rejects.toThrow(/SubQ/);
+  });
+
+  test("a repeated set is idempotent", async () => {
+    const { conductor, path, sessionId } = setup();
+    await conductor.setModels({
+      role: "plan",
+      models: [MODEL],
+      approvalToken: token(conductor, sessionId),
+    });
+    const once = readFileSync(path, "utf8");
+    await conductor.setModels({
+      role: "plan",
+      models: [MODEL],
+      approvalToken: token(conductor, sessionId),
+    });
+    expect(readFileSync(path, "utf8")).toBe(once);
+  });
+
+  test("the MCP tools expose validate, catalog, get and set", async () => {
+    const { conductor, path, sessionId } = setup();
+
+    const validate = body(
+      await call(conductor, 1, "conductor_models_validate", {
+        model: "opencode-go/deepseek-v4.1-flash",
+        variant: "high",
+      }),
+    );
+    expect(validate.valid).toBe(true);
+    expect(validate.label).toBe("DeepSeek V4.1 Flash 1017");
+    expect(validate.variants).toEqual(["low", "high", "max"]);
+
+    const catalogBody = body(await call(conductor, 2, "conductor_models_catalog", {}));
+    const live = catalogBody.live as { available: boolean; models: { label: string }[] };
+    expect(live.available).toBe(true);
+    expect(live.models.some((model) => model.label === "DeepSeek V4.1 Flash 1017")).toBe(true);
+
+    const get = body(await call(conductor, 3, "conductor_models_get", {}));
+    expect(get.runtimeModel).toBe(MODEL);
+
+    const set = await call(conductor, 4, "conductor_models_set", {
+      role: "execute",
+      models: [MODEL],
+      approvalToken: token(conductor, sessionId),
+    });
+    const setResult = set?.result as { isError?: boolean } | undefined;
+    expect(setResult?.isError).toBe(false);
+    const written = JSON.parse(readFileSync(path, "utf8")) as { models: { roles: { execute: string[] } } };
+    expect(written.models.roles.execute).toEqual([MODEL]);
+  });
+});

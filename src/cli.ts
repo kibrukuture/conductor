@@ -28,6 +28,7 @@ import { createRotatingLogger } from "./logging";
 import { serveMcpStdio } from "./mcp";
 import { McpHttpClient } from "./mcp-http";
 import { HttpMetricsExporter, InMemoryMetrics } from "./metrics";
+import { createModelCatalog } from "./model-catalog";
 import { createNotifiers } from "./notify";
 import { OAuthClient } from "./oauth";
 import { createDraftPlan, parsePlanProposal } from "./planner";
@@ -149,7 +150,8 @@ export function defaultConfigPath(explicit?: string): string | undefined {
 export function buildConductor(
   options: { configPath?: string; dbPath?: string; ownerId?: string; database?: string } = {},
 ): CliContext {
-  const config = loadConfig(defaultConfigPath(options.configPath), process.env);
+  const configPath = defaultConfigPath(options.configPath);
+  const config = loadConfig(configPath, process.env);
   const workspaceRoot = config.workspaceRoot ?? process.cwd();
   const runtime = createRuntime(config);
   const metrics = config.metrics.enabled ? new InMemoryMetrics() : undefined;
@@ -158,6 +160,8 @@ export function buildConductor(
     workspaceRoot,
     ownerId: options.ownerId,
     metrics,
+    configPath,
+    modelCatalog: createModelCatalog(config),
     logger: config.logging.file
       ? createRotatingLogger(config.logging.file, { maxBytes: config.logging.maxBytes, keep: config.logging.keep })
       : jsonLogger(config.logging.level),

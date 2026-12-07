@@ -1645,6 +1645,8 @@ export function ingestEvent(
     type: string;
     payload: unknown;
     receivedAt?: number;
+    /** The Conductor session this event belongs to, when it is known. */
+    sessionId?: string | null;
     now: number;
   },
 ): { inserted: boolean; event: EventRow } {
@@ -1653,8 +1655,8 @@ export function ingestEvent(
     const id = ulid();
     const result = db
       .query(
-        `INSERT OR IGNORE INTO events (id, source, source_event_id, type, payload_json, received_at, dedupe_key, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+        `INSERT OR IGNORE INTO events (id, source, source_event_id, type, payload_json, received_at, dedupe_key, status, session_id, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
       )
       .run(
         id,
@@ -1664,6 +1666,7 @@ export function ingestEvent(
         toJson(input.payload),
         input.receivedAt ?? input.now,
         dedupeKey,
+        input.sessionId ?? null,
         input.now,
         input.now,
       );

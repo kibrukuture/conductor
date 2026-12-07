@@ -19,6 +19,8 @@ export interface RegistryOptions {
   tracer?: ConstructorParameters<typeof Conductor>[0]["tracer"];
   integrations?: ConstructorParameters<typeof Conductor>[0]["integrations"];
   notifiers?: ConstructorParameters<typeof Conductor>[0]["notifiers"];
+  configPath?: string;
+  modelCatalog?: ConstructorParameters<typeof Conductor>[0]["modelCatalog"];
 }
 
 /** Named Conductor instances served by one process. */
@@ -83,6 +85,8 @@ export function openRegistry(config: ConductorConfig, options: RegistryOptions =
         tracer: options.tracer,
         integrations: options.integrations,
         notifiers: options.notifiers,
+        configPath: options.configPath,
+        modelCatalog: options.modelCatalog,
       }),
     );
   };

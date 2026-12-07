@@ -213,16 +213,31 @@ async function callTool(conductor: Conductor, name: string, args: Record<string,
       return { switched: true, sessionId: args.sessionId, model: args.model, variant: args.variant ?? null };
     }
     case "conductor_models_get":
-      return conductor.modelCatalog();
+      return conductor.modelCatalogWithLive();
+    case "conductor_models_catalog":
+      return conductor.modelCatalogWithLive();
+    case "conductor_models_validate":
+      return conductor.validateModel(String(args.model), args.variant === undefined ? undefined : String(args.variant));
     case "conductor_models_set": {
-      const role = String(args.role);
-      if (!["plan", "execute", "review"].includes(role)) {
+      const role = args.role === undefined ? undefined : String(args.role);
+      if (role && !["plan", "execute", "review"].includes(role)) {
         throw new ConductorError("invalid_input", `unknown role: ${role}`);
       }
-      const models = Array.isArray(args.models) ? args.models.map(String) : [];
-      if (models.length === 0) throw new ConductorError("invalid_input", "models must be a non-empty array");
-      conductor.setRoleModels(role as "plan" | "execute" | "review", models);
-      return conductor.modelCatalog();
+      if (args.models !== undefined && !Array.isArray(args.models)) {
+        throw new ConductorError("invalid_input", "models must be an array");
+      }
+      const models = Array.isArray(args.models) ? args.models.map(String) : undefined;
+      if (role && (!models || models.length === 0)) {
+        throw new ConductorError("invalid_input", "models must be a non-empty array");
+      }
+      return conductor.setModels({
+        role: role as "plan" | "execute" | "review" | undefined,
+        models,
+        runtimeModel: args.runtimeModel === undefined ? undefined : String(args.runtimeModel),
+        allowSubq: args.allowSubq === true,
+        actor: args.actor === undefined ? undefined : String(args.actor),
+        approvalToken: args.approvalToken === undefined ? undefined : String(args.approvalToken),
+      });
     }
     case "conductor_template_list":
       return listTemplates();
@@ -532,19 +547,45 @@ export const MCP_TOOLS: McpTool[] = [
   },
   {
     name: "conductor_models_get",
-    description: "Read the model routing catalog (plan, execute, review) and each model's health.",
+    description:
+      "Read the configured role catalog, model health, the resolved runtime model, and the live T3 catalog when a source is available.",
     inputSchema: obj({}),
     handler: (c) => callTool(c, "conductor_models_get", {}),
   },
   {
+    name: "conductor_models_catalog",
+    description:
+      "List the live T3 catalog with provider, id, label, context and reasoning variants, plus the current role assignments.",
+    inputSchema: obj({}),
+    handler: (c) => callTool(c, "conductor_models_catalog", {}),
+  },
+  {
+    name: "conductor_models_validate",
+    description:
+      "Validate a model reference and optional variant against the live T3 catalog. Returns valid, label, context, offered variants, a reason, and the closest ids when unknown.",
+    inputSchema: obj(
+      {
+        model: str("Model reference, for example opencode-go/deepseek-v4.1-flash"),
+        variant: str("Optional reasoning variant, for example high"),
+      },
+      ["model"],
+    ),
+    handler: (c, a) => callTool(c, "conductor_models_validate", a),
+  },
+  {
     name: "conductor_models_set",
-    description: "Set the ordered model list for one routing role in the running daemon.",
+    description:
+      "Validate and persist a model change. Set role+models, runtimeModel, or both. Writes conductor.json atomically and audits models.changed. A destructive approval token is required when the process owns a config file. SubQ is refused unless allowSubq is true.",
     inputSchema: obj(
       {
         role: { type: "string", enum: ["plan", "execute", "review"] },
         models: { type: "array", items: { type: "string" }, description: "Ordered model ids, first is preferred" },
+        runtimeModel: str("Set runtime.t3code.model, for example opencode-go/deepseek-v4.1-flash#high"),
+        allowSubq: { type: "boolean", description: "Allow a SubQ model (default false)" },
+        actor: str("Who made the change, recorded in the audit row"),
+        approvalToken: str("One-time destructive approval token"),
       },
-      ["role", "models"],
+      [],
     ),
     handler: (c, a) => callTool(c, "conductor_models_set", a),
   },

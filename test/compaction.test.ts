@@ -153,8 +153,8 @@ describe("projection", () => {
     ).run();
     for (let n = 0; n < 5; n++) {
       db.query(
-        `INSERT INTO events (id,source,source_event_id,type,payload_json,received_at,dedupe_key,status,created_at,updated_at)
-         VALUES (?, 'opencode', ?, 'turn_completed', ?, ?, ?, 'processed', 0, 0)`,
+        `INSERT INTO events (id,source,source_event_id,type,payload_json,received_at,dedupe_key,status,session_id,created_at,updated_at)
+         VALUES (?, 'opencode', ?, 'turn_completed', ?, ?, ?, 'processed', 's', 0, 0)`,
       ).run(`e${n}`, `e${n}`, JSON.stringify({ summary: `turn ${n} touched src/file${n}.ts` }), n, `e${n}`);
     }
     const result = projectSession(db, "s", { ...POLICY, keepRecentItems: 2 });

@@ -204,7 +204,12 @@ export class McpHttpClient implements McpToolClient {
       const text = Array.isArray(result.content)
         ? result.content.map((part: { text?: string }) => part.text ?? "").join("\n")
         : JSON.stringify(result.content);
-      throw new ConductorError("internal", `MCP tool ${name} returned an error: ${text}`, result.content);
+      const missing = /not.?found|no longer available|unknown thread|does not exist/i.test(text);
+      throw new ConductorError(
+        missing ? "not_found" : "internal",
+        `MCP tool ${name} returned an error: ${text}`,
+        result.content,
+      );
     }
     const text = Array.isArray(result?.content)
       ? result.content

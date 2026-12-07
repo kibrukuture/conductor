@@ -7,6 +7,7 @@ import type {
   RuntimeCapabilities,
   RuntimeEvent,
   RuntimeSession,
+  TrackedRun,
   WorkspaceRef,
 } from "./runtime";
 
@@ -78,6 +79,7 @@ export class T3CliAdapter implements RuntimeAdapter {
   private runner: CliRunner;
   private now: () => number;
   private pending = new Map<string, PendingTurn>();
+  private activitySeen = new Map<string, { runId?: string; at: number }>();
   private counter = 0;
 
   constructor(options: T3CliOptions) {
@@ -95,11 +97,13 @@ export class T3CliAdapter implements RuntimeAdapter {
     if (this.baseDir) full.push("--base-dir", this.baseDir);
     const result = await this.runner(full);
     if (result.exitCode !== 0) {
+      const detail = `${result.stderr}\n${result.stdout}`;
+      const missing = /no longer available|not found|unknown thread|does not exist/i.test(detail);
       throw new ConductorError(
-        "internal",
+        missing ? "not_found" : "internal",
         `t3 ${args.join(" ")} failed with exit ${result.exitCode}`,
         { stderr: result.stderr.slice(-2000), stdout: result.stdout.slice(-2000) },
-        true,
+        !missing,
       );
     }
     const text = result.stdout.trim();
@@ -139,6 +143,46 @@ export class T3CliAdapter implements RuntimeAdapter {
   async getSession(id: string): Promise<RuntimeSession> {
     const body = await this.run(["thread", "show", id]);
     return this.toSession(this.threadOf(body), "");
+  }
+
+  /**
+   * Last real activity from the thread's `updatedAt`, with the observed run id
+   * as a fallback for payloads that omit it. Null means the thread is genuinely
+   * unreadable, so the caller must not treat silence as a stall.
+   */
+  async activity(sessionId: string): Promise<number | null> {
+    try {
+      const body = await this.run(["thread", "show", sessionId]);
+      const thread = this.threadOf(body) as T3ThreadShow;
+      const parsed = thread.updatedAt ? Date.parse(thread.updatedAt) : Number.NaN;
+      const runId = thread.latestRunId ?? thread.activeRunId ?? undefined;
+      if (Number.isFinite(parsed)) {
+        this.activitySeen.set(sessionId, { runId, at: parsed });
+        return parsed;
+      }
+      const seen = this.activitySeen.get(sessionId);
+      if (!seen || seen.runId !== runId) {
+        const at = this.now();
+        this.activitySeen.set(sessionId, { runId, at });
+        return at;
+      }
+      return seen.at;
+    } catch {
+      return null;
+    }
+  }
+
+  async createSession(workspace: WorkspaceRef, seed?: { title?: string; message?: string }): Promise<RuntimeSession> {
+    const message = seed?.message ?? "Reply with exactly: ready";
+    const args = ["thread", "start", this.projectPath, message];
+    if (this.provider) args.push("--provider", this.provider);
+    if (this.model) args.push("--model", this.model);
+    if (seed?.title) args.push("--title", seed.title);
+    const body = await this.run(args);
+    const thread = this.threadOf(body) as T3ThreadPayload;
+    const id = thread.threadId ?? thread.id;
+    if (!id) throw new ConductorError("internal", "T3 did not return a thread id", { body });
+    return { id, runtime: this.id, workspaceId: workspace.id, status: "busy", raw: thread };
   }
 
   async sendPrompt(sessionId: string, prompt: string, options: PromptOptions): Promise<RunHandle> {
@@ -182,14 +226,41 @@ export class T3CliAdapter implements RuntimeAdapter {
     // Polling transport: use poll().
   }
 
-  async poll(): Promise<RuntimeEvent[]> {
+  async poll(tracked: TrackedRun[] = []): Promise<RuntimeEvent[]> {
     const events: RuntimeEvent[] = [];
+    // A restarted process has no in-memory pending map. Rebuild it from the runs
+    // still active in the database so their threads keep being watched.
+    const trackedThreads = new Set<string>();
+    for (const run of tracked) {
+      if (!run.sessionId) continue;
+      trackedThreads.add(run.sessionId);
+      if (!this.pending.has(run.sessionId)) {
+        this.pending.set(run.sessionId, { idempotencyKey: `tracked:${run.runId}`, asked: false });
+      }
+    }
     for (const [threadId, pending] of [...this.pending]) {
       let thread: T3ThreadPayload;
       try {
         const body = await this.run(["thread", "show", threadId, "--messages", "1"]);
         thread = this.threadOf(body);
-      } catch {
+      } catch (error) {
+        // A tracked thread that cannot be read is not silent: fail the run so
+        // the plan can retry or block instead of waiting for maxRunMs.
+        if (trackedThreads.has(threadId)) {
+          events.push({
+            source: this.id,
+            sourceEventId: `${threadId}:unavailable:${++this.counter}`,
+            type: "run_failed",
+            payload: {
+              sessionId: threadId,
+              idempotencyKey: pending.idempotencyKey,
+              runtimeSessionId: threadId,
+              error: `thread unavailable: ${error instanceof Error ? error.message : String(error)}`,
+            },
+            receivedAt: this.now(),
+          });
+          this.pending.delete(threadId);
+        }
         continue;
       }
       const status = thread.status;
@@ -201,6 +272,19 @@ export class T3CliAdapter implements RuntimeAdapter {
       };
       // Ignore the state the thread was already in before our prompt.
       if (runId !== undefined && runId === pending.baselineRunId) continue;
+      // A tracked run whose thread is idle has no terminal event to read: the
+      // turn ended while this process was not watching. Fail it so it retries.
+      if (status === "idle" && trackedThreads.has(threadId)) {
+        events.push({
+          source: this.id,
+          sourceEventId: `${threadId}:idle:${thread.updatedAt ?? ++this.counter}`,
+          type: "run_failed",
+          payload: { ...base, error: "thread idle without a terminal run" },
+          receivedAt: this.now(),
+        });
+        this.pending.delete(threadId);
+        continue;
+      }
       if (status === "completed") {
         const body = await this.run(["thread", "show", threadId, "--messages", "1"]).catch(() => null);
         const messages = (body?.messages ?? []) as { role?: string; text?: string }[];

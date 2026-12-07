@@ -1,39 +1,34 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!--
-  Run Conductord 24/7 on macOS.
-  Replace CONDUCTOR_DIR and then:
-    cp deploy/com.conductor.daemon.plist ~/Library/LaunchAgents/
-    launchctl load ~/Library/LaunchAgents/com.conductor.daemon.plist
-  Logs are rotated by launchd's file descriptors only up to size; rotate them
-  with newsyslog or a cron job if you keep the service running for weeks.
--->
 <plist version="1.0">
 <dict>
   <key>Label</key>
   <string>com.conductor.daemon</string>
   <key>ProgramArguments</key>
   <array>
-    <string>/Users/kibrukuture/.bun/bin/bun</string>
+    <string>/opt/homebrew/bin/bun</string>
     <string>run</string>
-    <string>CONDUCTOR_DIR/bin/conductor.ts</string>
+    <string>/Users/kibrukuture/.t3/scratch/2026-12-05-the-core-of-the-generalized-77f4f51d/bin/conductor.ts</string>
     <string>daemon</string>
   </array>
   <key>WorkingDirectory</key>
-  <string>CONDUCTOR_DIR</string>
+  <string>/Users/kibrukuture/.t3/scratch/2026-12-05-the-core-of-the-generalized-77f4f51d</string>
   <key>RunAtLoad</key>
   <true/>
   <key>KeepAlive</key>
-  <dict>
-    <key>SuccessfulExit</key>
-    <false/>
-  </dict>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
   <key>StandardOutPath</key>
-  <string>CONDUCTOR_DIR/.conductor/logs/conductord.log</string>
+  <string>/Users/kibrukuture/.t3/scratch/2026-12-05-the-core-of-the-generalized-77f4f51d/.conductor/logs/daemon.out</string>
   <key>StandardErrorPath</key>
-  <string>CONDUCTOR_DIR/.conductor/logs/conductord.err.log</string>
+  <string>/Users/kibrukuture/.t3/scratch/2026-12-05-the-core-of-the-generalized-77f4f51d/.conductor/logs/daemon.err</string>
   <key>EnvironmentVariables</key>
   <dict>
+    <key>HOME</key>
+    <string>/Users/kibrukuture</string>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/Users/kibrukuture/.local/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
     <key>CONDUCTOR_LOG_LEVEL</key>
     <string>info</string>
   </dict>

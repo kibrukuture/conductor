@@ -110,6 +110,7 @@ import {
 import { ConnectionHealth } from "./health";
 import type { Integration, NormalizedEvent } from "./integrations";
 import type { Metrics } from "./metrics";
+import { closestModels, type ModelCatalogEntry, type ModelCatalogSource, writeJsonAtomic } from "./model-catalog";
 import type { Notifier } from "./notify";
 import { OAuthClient } from "./oauth";
 import { createDraftPlan, extractFencedJson, parsePlanProposal, validateProposal } from "./planner";
@@ -119,6 +120,7 @@ import { type ComposedPrompt, composePrompt, estimateTokens } from "./prompt";
 import {
   estimatedCost,
   inferRole,
+  type ModelRole,
   type ModelSpecInput,
   modelCost,
   parseModelSpec,
@@ -184,6 +186,10 @@ export interface ConductorOptions {
   /** Test seams for the automatic reauthorization. */
   reauthOAuth?: (capture: (url: string) => void) => OAuthClient;
   reauthMintCode?: () => { code: string; expiresAt: string };
+  /** The conductor.json this process owns, so model changes can be persisted. */
+  configPath?: string;
+  /** The live model catalog, used to validate changes before they are written. */
+  modelCatalog?: ModelCatalogSource;
 }
 
 export interface TickResult {
@@ -270,6 +276,8 @@ export class Conductor {
   readonly db: Database;
   readonly clock: Clock;
   readonly config: ConductorConfig;
+  private readonly configPath?: string;
+  private readonly modelCatalogSource?: ModelCatalogSource;
   readonly runtime: RuntimeAdapter;
   readonly runtimes: Record<string, RuntimeAdapter>;
   readonly integrations: Integration[];
@@ -311,6 +319,8 @@ export class Conductor {
     this.tracer = options.tracer;
     this.reauthOAuth = options.reauthOAuth;
     this.reauthMintCode = options.reauthMintCode;
+    this.configPath = options.configPath;
+    this.modelCatalogSource = options.modelCatalog;
     this.handlers = this.buildHandlers();
   }
 
@@ -1191,6 +1201,7 @@ export class Conductor {
       type,
       payload: { ...event.payload, sessionId: session.id, runtimeSessionId },
       receivedAt: event.receivedAt,
+      sessionId: session.id,
       now,
     });
     return true;
@@ -1295,7 +1306,7 @@ export class Conductor {
         `SELECT r.id AS runId, s.runtime_session_id AS sessionId,
            (SELECT a.result FROM attempts a WHERE a.run_id = r.id ORDER BY a.number DESC LIMIT 1) AS runtimeRunId
          FROM runs r JOIN sessions s ON s.id = r.session_id
-         WHERE r.status IN ('running','queued')`,
+         WHERE r.status IN ('running','queued','uncertain')`,
       )
       .all() as TrackedRun[];
     return this.runtime.poll(tracked);
@@ -2091,6 +2102,196 @@ export class Conductor {
   }
 
   /**
+   * The configured catalog plus the live runtime catalog when a source exists.
+   * `live` is additive: existing callers still read `roles` and `health`.
+   */
+  async modelCatalogWithLive(): Promise<{
+    roles: { plan: ModelSpecInput[]; execute: ModelSpecInput[]; review: ModelSpecInput[] };
+    health: { model: string; failures: number; cooldown_until: number | null }[];
+    runtimeModel: string | null;
+    live: { available: boolean; source: string; models: ModelCatalogEntry[]; error?: string };
+  }> {
+    const base = this.modelCatalog();
+    const runtimeModel = this.config.runtime.t3code?.model ?? null;
+    if (!this.modelCatalogSource) {
+      return {
+        ...base,
+        runtimeModel,
+        live: { available: false, source: "none", models: [], error: "no model catalog source configured" },
+      };
+    }
+    try {
+      const models = await this.modelCatalogSource.list();
+      return {
+        ...base,
+        runtimeModel,
+        live: { available: models.length > 0, source: this.modelCatalogSource.name, models },
+      };
+    } catch (error) {
+      return {
+        ...base,
+        runtimeModel,
+        live: {
+          available: false,
+          source: this.modelCatalogSource.name,
+          models: [],
+          error: error instanceof Error ? error.message : String(error),
+        },
+      };
+    }
+  }
+
+  private async liveModels(): Promise<ModelCatalogEntry[] | null> {
+    if (!this.modelCatalogSource) return null;
+    try {
+      return await this.modelCatalogSource.list();
+    } catch {
+      return null;
+    }
+  }
+
+  /** Checks one reference against the live catalog, including its variant. */
+  async validateModel(
+    model: string,
+    variant?: string,
+  ): Promise<{
+    valid: boolean;
+    id: string;
+    label: string;
+    context?: number;
+    variants: string[];
+    reason: string | null;
+    closest: string[];
+  }> {
+    const spec = parseModelSpec(variant ? { model, variant } : model);
+    const models = await this.liveModels();
+    if (!models) {
+      return {
+        valid: false,
+        id: spec.model,
+        label: spec.model,
+        variants: [],
+        reason: "model catalog unavailable",
+        closest: [],
+      };
+    }
+    const entry = models.find((candidate) => candidate.id === spec.model || candidate.model === spec.model);
+    if (!entry) {
+      return {
+        valid: false,
+        id: spec.model,
+        label: spec.model,
+        variants: [],
+        reason: `unknown model: ${spec.model}`,
+        closest: closestModels(spec.model, models),
+      };
+    }
+    if (spec.variant && !entry.variants.includes(spec.variant)) {
+      return {
+        valid: false,
+        id: entry.id,
+        label: entry.label,
+        context: entry.context,
+        variants: entry.variants,
+        reason: `variant ${spec.variant} is not offered by ${entry.label}`,
+        closest: [],
+      };
+    }
+    return {
+      valid: true,
+      id: entry.id,
+      label: entry.label,
+      context: entry.context,
+      variants: entry.variants,
+      reason: null,
+      closest: [],
+    };
+  }
+
+  /**
+   * Validates and persists a model change. With no configPath it only mutates
+   * this process, which keeps the original in-memory tool behaviour.
+   */
+  async setModels(input: {
+    role?: ModelRole;
+    models?: ModelSpecInput[];
+    runtimeModel?: string;
+    allowSubq?: boolean;
+    actor?: string;
+    approvalToken?: string;
+  }): Promise<Awaited<ReturnType<Conductor["modelCatalogWithLive"]>>> {
+    const role = input.role;
+    const models = input.models;
+    if (role && !["plan", "execute", "review"].includes(role)) {
+      throw new ConductorError("invalid_input", `unknown role: ${role}`);
+    }
+    if (role && (!models || models.length === 0)) {
+      throw new ConductorError("invalid_input", "models must be a non-empty array");
+    }
+    if (!role && !input.runtimeModel) {
+      throw new ConductorError(
+        "invalid_input",
+        models ? "role is required when models is set" : "pass role/models or runtimeModel",
+      );
+    }
+    const requested = [...(models ?? []), ...(input.runtimeModel ? [input.runtimeModel] : [])];
+    for (const candidate of requested) {
+      const spec = parseModelSpec(candidate);
+      if (!input.allowSubq && /subq|savant/i.test(spec.model)) {
+        throw new ConductorError("policy_denied", `SubQ is not allowed without allowSubq: ${spec.model}`);
+      }
+    }
+
+    if (this.configPath) {
+      for (const candidate of requested) {
+        const spec = parseModelSpec(candidate);
+        const check = await this.validateModel(spec.model, spec.variant);
+        if (!check.valid) {
+          throw new ConductorError("invalid_input", check.reason ?? `invalid model: ${spec.model}`, check);
+        }
+      }
+      this.requireDestructiveToken(input.approvalToken, ["destructive_action"], {
+        payload: {
+          tool: "conductor_models_set",
+          role: role ?? null,
+          models: models ?? null,
+          runtimeModel: input.runtimeModel ?? null,
+        },
+      });
+
+      type ConfigShape = {
+        models?: { roles?: Record<string, ModelSpecInput[]> };
+        runtime?: { t3code?: { model?: string } };
+      } & Record<string, unknown>;
+      const before = JSON.parse(readFileSync(this.configPath, "utf8")) as ConfigShape;
+      const next = structuredClone(before);
+      if (role && models) {
+        next.models = next.models ?? {};
+        next.models.roles = next.models.roles ?? {};
+        next.models.roles[role] = models;
+      }
+      if (input.runtimeModel) {
+        next.runtime = next.runtime ?? {};
+        next.runtime.t3code = next.runtime.t3code ?? {};
+        next.runtime.t3code.model = input.runtimeModel;
+      }
+      writeJsonAtomic(this.configPath, next);
+      if (role && models) this.config.models.roles[role] = models;
+      if (input.runtimeModel && this.config.runtime.t3code) {
+        this.config.runtime.t3code.model = input.runtimeModel;
+      }
+      audit(this.db, this.now, input.actor ?? "mcp", "models.changed", "config", this.configPath, before, next);
+      return this.modelCatalogWithLive();
+    }
+
+    if (role && models) this.setRoleModels(role, models);
+    if (input.runtimeModel && this.config.runtime.t3code) {
+      this.config.runtime.t3code.model = input.runtimeModel;
+    }
+    return this.modelCatalogWithLive();
+  }
+
+  /**
    * Prices a finished run's token usage: the ledger gets the dollars, the day
    * budget gets the tokens. Unknown models and missing usage are no-ops.
    */
@@ -2283,7 +2484,6 @@ export class Conductor {
    * compacted away.
    */
   async checkContextPressure(): Promise<number> {
-    if (!this.runtime.contextUsage) return 0;
     const sessions = this.db
       .query(
         `SELECT s.* FROM sessions s
@@ -2295,18 +2495,26 @@ export class Conductor {
     const now = this.now;
     let flagged = 0;
     for (const session of sessions) {
-      let usage: { tokens: number; limit?: number } | null;
-      try {
-        usage = await this.runtime.contextUsage(session.runtime_session_id);
-      } catch {
-        continue;
+      // A runtime may expose no usage source (the T3 CLI does not). Compaction
+      // still runs on degradation signals; only the fill-based handoff below
+      // needs a measured limit.
+      let usage: { tokens: number; limit?: number } | null = null;
+      if (this.runtime.contextUsage) {
+        try {
+          usage = await this.runtime.contextUsage(session.runtime_session_id);
+        } catch {
+          continue;
+        }
+      }
+      if (this.config.compaction.enabled) {
+        const decision = decideCompaction(
+          this.pressureSignals(session, usage ?? { tokens: 0, limit: 0 }, now),
+          this.config.compaction,
+        );
+        if (decision.compact && (await this.compactSession(session, now, decision.reasons))) flagged++;
       }
       if (!usage?.limit || usage.limit <= 0) continue;
       const measured = usage.tokens / usage.limit;
-      if (this.config.compaction.enabled) {
-        const decision = decideCompaction(this.pressureSignals(session, usage, now), this.config.compaction);
-        if (decision.compact && (await this.compactSession(session, now, decision.reasons))) flagged++;
-      }
       if (session.force_handoff_at !== null) continue;
       if (measured < ratio) continue;
       this.db.query("UPDATE sessions SET force_handoff_at = ?, updated_at = ? WHERE id = ?").run(now, now, session.id);
@@ -2459,6 +2667,7 @@ export class Conductor {
     return {
       fillRatio,
       projectedRatio: limit > 0 ? (usage.tokens + averageGrowth) / limit : 0,
+      fillUnknown: limit <= 0,
       latencyFactor,
       failuresLastHour,
       resets,
@@ -2583,6 +2792,12 @@ export class Conductor {
       (await this.reapTimedOutRuns()) +
       (await this.reconcileUncertain()) +
       this.reconcileOrphanedSteps();
+    // Session rematerialization used to run only at startup. Tick it too, at a
+    // bounded cadence, so a thread that dies mid-run is repaired while running.
+    if (now - this.lastReconcileAt >= Math.min(60_000, this.config.tuning.uncertainReconcileMs)) {
+      this.lastReconcileAt = now;
+      await this.rematerializeLostSessions();
+    }
     const approvals = await this.autoDecideApprovals();
     await this.runFinalGates();
     await this.escalateBlockedSteps();
@@ -2715,7 +2930,7 @@ export class Conductor {
    * stallMs means the turn is dead, so interrupt it and let the step repair.
    */
   async reapStalledRuns(stallMs = this.config.daemon.stallMs): Promise<number> {
-    if (!stallMs || !this.runtime.activity) return 0;
+    if (!stallMs) return 0;
     const now = this.now;
     const rows = this.db
       .query("SELECT * FROM runs WHERE status = 'running' AND started_at IS NOT NULL AND started_at <= ?")
@@ -2724,15 +2939,17 @@ export class Conductor {
     for (const run of rows) {
       const session = getSession(this.db, run.session_id);
       if (!session) continue;
+      const adapter = this.runtimes[session.runtime] ?? this.runtime;
+      if (!adapter.activity) continue;
       let last: number | null;
       try {
-        last = await this.runtime.activity(session.runtime_session_id);
+        last = await adapter.activity(session.runtime_session_id);
       } catch {
         continue;
       }
       if (last === null || now - last < stallMs) continue;
       try {
-        await this.runtime.interrupt(session.runtime_session_id);
+        await adapter.interrupt(session.runtime_session_id);
       } catch (error) {
         this.logger.warn("could not interrupt a stalled run", { runId: run.id, error: String(error) });
       }
@@ -3131,6 +3348,7 @@ export class Conductor {
 
   private lastPruneAt = 0;
   private lastConsolidateAt = 0;
+  private lastReconcileAt = 0;
   private lastOptimizeAt = 0;
 
   /** `PRAGMA optimize` once a day keeps the planner statistics fresh. */
@@ -3398,6 +3616,7 @@ export class Conductor {
     const oauth = input.oauth
       ? input.oauth(capture)
       : new OAuthClient(input.mcpUrl, {
+          callbackTimeoutMs: this.config.auth.reauthTimeoutMs,
           openUrl: (url) => {
             capture(url);
             Bun.spawn(["open", url], { stdout: "ignore", stderr: "ignore" });

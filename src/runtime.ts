@@ -623,6 +623,17 @@ export class T3CodeAdapter implements RuntimeAdapter {
     return this.toSession({ ...thread, threadId: id }, "");
   }
 
+  /** Last real activity from the MCP thread payload. Null when unreadable. */
+  async activity(sessionId: string): Promise<number | null> {
+    try {
+      const thread = (await this.getSession(sessionId)).raw as T3Thread | undefined;
+      const parsed = thread?.updatedAt ? Date.parse(thread.updatedAt) : Number.NaN;
+      return Number.isFinite(parsed) ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
   async sendPrompt(sessionId: string, prompt: string, options: PromptOptions): Promise<RunHandle> {
     const existing = sessionId.trim().length > 0;
     // Record the pre-send run id. Completion is only accepted for a different run.

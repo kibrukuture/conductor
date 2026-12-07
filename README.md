@@ -143,6 +143,31 @@ interface cannot approve permission requests.
 - **OpenCode:** `OpenCodeAdapter` uses the documented HTTP routes and is tested
   against a mocked server, not a live OpenCode instance.
 
+## Model configuration over MCP
+
+Models, roles and reasoning variants are changed through MCP, not by editing
+`conductor.json`:
+
+- `conductor_models_catalog` lists the live T3 catalog with labels, context and
+  variants.
+- `conductor_models_validate` checks a reference and variant against that
+  catalog.
+- `conductor_models_set` validates, writes the config atomically and audits
+  `models.changed`.
+- `conductor_models_get` adds health and the resolved runtime model.
+
+Example:
+
+```json
+{
+  "name": "conductor_models_validate",
+  "arguments": { "model": "opencode-go/deepseek-v4.1-flash", "variant": "high" }
+}
+```
+
+See [docs/conductor/15-model-config.md](docs/conductor/15-model-config.md) for
+the tool arguments and the approval flow.
+
 ## What is not wired to a live service here
 
 The OpenCode adapter is tested against a mocked HTTP server, not a running

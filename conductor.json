@@ -7,7 +7,7 @@
       "projectPath": "/Users/kibrukuture/.t3/scratch/2026-12-05-the-core-of-the-generalized-77f4f51d",
       "runtimeMode": "full-access",
       "provider": "opencode",
-      "model": "subq/subq-savant-latest"
+      "model": "opencode-go/deepseek-v4.1-flash#high"
     }
   },
   "classifier": {
@@ -17,13 +17,13 @@
   "models": {
     "roles": {
       "plan": [
-        "subq/subq-savant-1.4#high"
+        "opencode-go/deepseek-v4.1-flash#high"
       ],
       "execute": [
-        "subq/subq-savant-1.4#high"
+        "opencode-go/deepseek-v4.1-flash#high"
       ],
       "review": [
-        "subq/subq-savant-1.4#high"
+        "opencode-go/deepseek-v4.1-flash#high"
       ]
     },
     "cooldownMs": 300000
@@ -31,7 +31,8 @@
   "policy": {
     "autoAcceptPlans": true,
     "blockPlanOnBlockedStep": true,
-    "permissionMode": "safe"
+    "permissionMode": "safe",
+    "rematerializeSession": true
   },
   "approvals": {
     "channels": [

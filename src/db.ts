@@ -476,6 +476,23 @@ ALTER TABLE sessions ADD COLUMN canary_pending_at INTEGER;
 ALTER TABLE sessions ADD COLUMN canary_expected_json TEXT CHECK (canary_expected_json IS NULL OR json_valid(canary_expected_json));
 `,
   },
+  {
+    version: 18,
+    name: "event_session_scope",
+    sql: `
+ALTER TABLE events ADD COLUMN session_id TEXT;
+CREATE INDEX ix_events_session ON events(session_id, received_at);
+UPDATE events SET session_id = json_extract(payload_json, '$.sessionId')
+  WHERE session_id IS NULL
+    AND json_valid(payload_json)
+    AND json_extract(payload_json, '$.sessionId') IS NOT NULL;
+UPDATE events SET session_id = (
+  SELECT s.id FROM sessions s WHERE s.runtime = events.source LIMIT 1
+)
+WHERE session_id IS NULL
+  AND (SELECT COUNT(*) FROM sessions s WHERE s.runtime = events.source) = 1;
+`,
+  },
 ];
 
 export function openDatabase(

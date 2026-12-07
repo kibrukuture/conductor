@@ -209,9 +209,7 @@ export function projectItems(items: TapeItem[], policy: CompactionPolicy, previo
 /** Maps the stored event tape of one session into projection items. */
 export function readTape(db: Database, sessionId: string): TapeItem[] {
   const rows = db
-    .query(
-      "SELECT id, type, payload_json, received_at FROM events WHERE source IN (SELECT runtime FROM sessions WHERE id = ?) ORDER BY received_at, rowid",
-    )
+    .query("SELECT id, type, payload_json, received_at FROM events WHERE session_id = ? ORDER BY received_at, rowid")
     .all(sessionId) as { id: string; type: string; payload_json: string; received_at: number }[];
   return rows.map((row) => {
     const payload = parseJson<Record<string, unknown>>(row.payload_json, {});
@@ -335,6 +333,8 @@ export interface PressureSignals {
   repairs: number;
   canaryFailed: boolean;
   minutesSinceLastCompaction: number | null;
+  /** True when the runtime reports no usage at all: fill is unknown, not zero. */
+  fillUnknown?: boolean;
 }
 
 export interface CompactionDecision {
@@ -386,8 +386,11 @@ export function decideCompaction(signals: PressureSignals, policy: CompactionPol
   if (signals.canaryFailed)
     add(true, policy.weights.canary, "the canary failed: the context no longer carries the task");
 
-  // Stay long: never compact a small context, never twice in a row.
-  const tooSmall = signals.fillRatio < policy.minFillRatio && !signals.canaryFailed;
+  // An unknown fill is not a small fill: a runtime with no usage source must be
+  // able to compact on degradation. A known small context stays alone unless
+  // its canary proved the context is already bad.
+  const tooSmall =
+    signals.fillUnknown === true ? false : signals.fillRatio < policy.minFillRatio && !signals.canaryFailed;
   if (tooSmall) reasons.push(`below the minimum fill ${(policy.minFillRatio * 100).toFixed(0)}%`);
   const cooling =
     signals.minutesSinceLastCompaction !== null && signals.minutesSinceLastCompaction * 60_000 < policy.cooldownMs;
