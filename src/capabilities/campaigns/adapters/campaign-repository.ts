@@ -48,23 +48,23 @@ export function updateCampaign(
   now: number,
 ): CampaignRow {
   const sets: string[] = ["updated_at = ?"];
-  const values: (string | number | null)[] = [now];
+  const bindings: (string | number | null)[] = [now];
   if (fields.status !== undefined) {
     sets.push("status = ?");
-    values.push(fields.status);
+    bindings.push(fields.status);
   }
   if (fields.planCount !== undefined) {
     sets.push("plan_count = ?");
-    values.push(fields.planCount);
+    bindings.push(fields.planCount);
   }
   if (fields.lastPlanId !== undefined) {
     sets.push("last_plan_id = ?");
-    values.push(fields.lastPlanId);
+    bindings.push(fields.lastPlanId);
   }
   if (fields.stopReason !== undefined) {
     sets.push("stop_reason = ?");
-    values.push(fields.stopReason);
+    bindings.push(fields.stopReason);
   }
-  db.query(`UPDATE campaigns SET ${sets.join(", ")} WHERE id = ?`).run(...values, id);
+  db.query(`UPDATE campaigns SET ${sets.join(", ")} WHERE id = ?`).run(...bindings, id);
   return getCampaign(db, id)!;
 }

@@ -14,7 +14,7 @@ import type { RuntimeAdapter } from "../../../runtime/runtime";
 import type { ConductorConfig } from "../../../shared/config";
 import { kindRole, parseModelSpec, resolveModel, SqliteModelHealth } from "../../models";
 
-/** The subset of the engine a delegate expansion reads. */
+/** The subset of the engine a delegation expansion reads. */
 export interface RunDelegationHost {
   readonly db: Database;
   readonly config: ConductorConfig;
@@ -31,7 +31,7 @@ export interface Delegation {
 }
 
 /**
- * A delegate step expands into a child plan instead of sending a prompt.
+ * A delegation step expands into a child plan instead of sending a prompt.
  * The child is activated here; the parent step waits for it to finish.
  */
 export async function expandDelegation(
@@ -40,10 +40,10 @@ export async function expandDelegation(
   plan: PlanRow,
   session: SessionRow,
   adapter: RuntimeAdapter,
-  delegate: Delegation,
+  delegation: Delegation,
 ): Promise<void> {
   // A warm subagent session is reused when the pool has one for this role.
-  const role = delegate.kind ? kindRole(delegate.kind) : "execute";
+  const role = delegation.kind ? kindRole(delegation.kind) : "execute";
   let childSessionId = session.id;
   if (host.config.pool.maxIdle > 0 && adapter.createSession) {
     const pooled = host.pool.acquire(role);
@@ -55,7 +55,7 @@ export async function expandDelegation(
       try {
         const created = await adapter.createSession(
           { id: workspaceForChild!.id, rootPath: workspaceForChild!.root_path },
-          { title: `Subagent: ${delegate.title}`, message: "Reply with exactly: ready" },
+          { title: `Subagent: ${delegation.title}`, message: "Reply with exactly: ready" },
         );
         const childSession = upsertSession(host.db, {
           workspaceId: workspaceForChild!.id,
@@ -73,9 +73,9 @@ export async function expandDelegation(
   }
   const child = createPlanRow(host.db, {
     sessionId: childSessionId,
-    title: delegate.title,
-    goal: delegate.goal,
-    steps: delegate.steps,
+    title: delegation.title,
+    goal: delegation.goal,
+    steps: delegation.steps,
     parentPlanId: plan.id,
     parentStepId: step.id,
     author: "delegation",
@@ -89,13 +89,13 @@ export async function expandDelegation(
   if (changed === 1) {
     // Kind selects the model role, tier the position in that role's catalog.
     let model: string | null = null;
-    if (delegate.kind) {
-      const role = kindRole(delegate.kind);
+    if (delegation.kind) {
+      const role = kindRole(delegation.kind);
       const catalog = host.config.models.roles[role] ?? [];
       const position = (spec: { model: string }) =>
         catalog.findIndex((candidate) => parseModelSpec(candidate).model === spec.model);
       const rank =
-        delegate.tier === "small"
+        delegation.tier === "small"
           ? (a: { model: string }, b: { model: string }) => position(b) - position(a)
           : undefined;
       const resolved = resolveModel(
@@ -118,8 +118,8 @@ export async function expandDelegation(
     activatePlan(host.db, child.id, host.now);
     audit(host.db, host.now, "system", "step.delegated", "step", step.id, undefined, {
       childPlanId: child.id,
-      kind: delegate.kind ?? null,
-      tier: delegate.tier ?? null,
+      kind: delegation.kind ?? null,
+      tier: delegation.tier ?? null,
       model,
     });
     return;

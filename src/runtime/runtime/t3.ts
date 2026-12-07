@@ -113,18 +113,18 @@ export class T3CodeAdapter implements RuntimeAdapter {
   }
 
   async listSessions(workspace: WorkspaceRef): Promise<RuntimeSession[]> {
-    const result = (await this.client.callTool("t3_thread_list", {
+    const reply = (await this.client.callTool("t3_thread_list", {
       ...(this.projectId ? { projectId: this.projectId } : { allProjects: true }),
     })) as { threads?: T3Thread[] } | T3Thread[];
-    const threads = Array.isArray(result) ? result : (result?.threads ?? []);
+    const threads = Array.isArray(reply) ? reply : (reply?.threads ?? []);
     return threads.map((thread) => this.toSession(thread, workspace.id));
   }
 
   async getSession(id: string): Promise<RuntimeSession> {
-    const result = (await this.client.callTool("t3_thread_read", { threadId: id, limit: 1, runLimit: 1 })) as
+    const reply = (await this.client.callTool("t3_thread_read", { threadId: id, limit: 1, runLimit: 1 })) as
       | { thread?: T3Thread }
       | T3Thread;
-    const thread = "thread" in result && result.thread ? result.thread : (result as T3Thread);
+    const thread = "thread" in reply && reply.thread ? reply.thread : (reply as T3Thread);
     return this.toSession({ ...thread, threadId: id }, "");
   }
 
@@ -184,7 +184,7 @@ export class T3CodeAdapter implements RuntimeAdapter {
         };
       }
     }
-    const result = existing
+    const reply = existing
       ? ((await this.client.callTool("t3_thread_send", {
           threadId: sessionId,
           message: prompt,
@@ -200,11 +200,11 @@ export class T3CodeAdapter implements RuntimeAdapter {
           ...(this.launchOptions.workspaceStrategy ? { workspaceStrategy: this.launchOptions.workspaceStrategy } : {}),
           ...(this.launchOptions.modelSelection ? { modelSelection: this.launchOptions.modelSelection } : {}),
         })) as { threadId?: string; runId?: string });
-    const resolvedThread = result?.threadId ?? sessionId;
+    const resolvedThread = reply?.threadId ?? sessionId;
     if (!resolvedThread) throw new ConductorError("internal", "T3 returned no thread id");
     this.pending.set(resolvedThread, { idempotencyKey: options.idempotencyKey, asked: false, baselineRunId });
     return {
-      runtimeRunId: result?.runId ?? resolvedThread,
+      runtimeRunId: reply?.runId ?? resolvedThread,
       sessionId: resolvedThread,
       idempotencyKey: options.idempotencyKey,
       startedAt: this.now(),
@@ -253,8 +253,8 @@ export class T3CodeAdapter implements RuntimeAdapter {
         // The default per-item cap truncates long replies, losing the closing fence.
         maxCharsPerItem: 20_000,
       })) as { items?: { type?: string; text?: string; runId?: string; status?: string }[] };
-      const items = body?.items ?? [];
-      const assistant = [...items].reverse().find(
+      const entries = body?.items ?? [];
+      const assistant = [...entries].reverse().find(
         (item) =>
           item.type === "assistant_message" &&
           typeof item.text === "string" &&
@@ -359,8 +359,8 @@ export class T3CodeAdapter implements RuntimeAdapter {
   }
 
   async dispatch(manifest: WorkspaceManifest, sessionId: string): Promise<{ rootPath: string; sessionId?: string }> {
-    const info = await this.getSession(sessionId);
-    const worktree = (info.raw as { worktreePath?: string | null } | undefined)?.worktreePath;
+    const session = await this.getSession(sessionId);
+    const worktree = (session.raw as { worktreePath?: string | null } | undefined)?.worktreePath;
     if (!worktree) throw new ConductorError("policy_denied", "the thread has no workspace");
     const base = resolve(worktree);
     const root = resolve(manifest.rootPath);
@@ -389,7 +389,7 @@ export class T3CodeAdapter implements RuntimeAdapter {
   }
 
   async createSession(workspace: WorkspaceRef, seed?: { title?: string; message?: string }): Promise<RuntimeSession> {
-    const result = (await this.client.callTool("t3_thread_launch", {
+    const reply = (await this.client.callTool("t3_thread_launch", {
       ...(this.projectId ? { projectId: this.projectId } : { scratch: true }),
       title: seed?.title ?? "Conductor reattach",
       message: seed?.message ?? "Continue the plan.",
@@ -397,8 +397,8 @@ export class T3CodeAdapter implements RuntimeAdapter {
       ...(this.launchOptions.runtimeMode ? { runtimeMode: this.launchOptions.runtimeMode } : {}),
       ...(this.launchOptions.modelSelection ? { modelSelection: this.launchOptions.modelSelection } : {}),
     })) as { threadId?: string };
-    if (!result?.threadId) throw new ConductorError("internal", "T3 did not return a thread id");
-    return { id: result.threadId, runtime: this.id, workspaceId: workspace.id, status: "busy", raw: result };
+    if (!reply?.threadId) throw new ConductorError("internal", "T3 did not return a thread id");
+    return { id: reply.threadId, runtime: this.id, workspaceId: workspace.id, status: "busy", raw: reply };
   }
 
   capabilities(): RuntimeCapabilities {

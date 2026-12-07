@@ -95,9 +95,9 @@ export function pressureSignals(
   const durations = runs
     .filter((run) => run.started_at !== null && run.ended_at !== null)
     .map((run) => run.ended_at! - run.started_at!);
-  const median = (values: number[]): number => {
-    if (values.length === 0) return 0;
-    const sorted = [...values].sort((a, b) => a - b);
+  const median = (numbers: number[]): number => {
+    if (numbers.length === 0) return 0;
+    const sorted = [...numbers].sort((a, b) => a - b);
     const middle = Math.floor(sorted.length / 2);
     return sorted.length % 2 === 1 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
   };
@@ -156,7 +156,7 @@ export async function compactSession(
     maxSummaryPasses: host.config.compaction.maxSummaryPasses,
   });
   // Nothing gained is a no-op, not a fake compaction.
-  if (projection.toolResultsCleared === 0 && projection.tokensAfter >= projection.tokensBefore) return false;
+  if (projection.toolEntriesCleared === 0 && projection.tokensAfter >= projection.tokensBefore) return false;
   const dir = join(host.workspaceRoot, ".conductor", "artifacts");
   mkdirSync(dir, { recursive: true });
   const path = join(dir, `${session.id}-${now}.json`);
@@ -186,7 +186,7 @@ export async function compactSession(
   audit(host.db, now, "system", "session.compacted", "session", session.id, undefined, {
     tokensBefore: projection.tokensBefore,
     tokensAfter: projection.tokensAfter,
-    toolResultsCleared: projection.toolResultsCleared,
+    toolEntriesCleared: projection.toolEntriesCleared,
     pass: projection.pass,
     reasons,
     path: compactPath,

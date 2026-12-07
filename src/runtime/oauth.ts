@@ -77,9 +77,9 @@ async function fetchJson(fetchImpl: typeof fetch, url: string, init: RequestInit
   }
 }
 
-function formBody(values: Record<string, string | undefined>): string {
+function formBody(fields: Record<string, string | undefined>): string {
   const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(values)) if (value !== undefined) params.set(key, value);
+  for (const [key, storedOAuth] of Object.entries(fields)) if (storedOAuth !== undefined) params.set(key, storedOAuth);
   return params.toString();
 }
 
@@ -122,24 +122,24 @@ export class OAuthClient {
     return this.stored;
   }
 
-  save(value: StoredOAuth): void {
+  save(storedOAuth: StoredOAuth): void {
     mkdirSync(dirname(this.storagePath()), { recursive: true });
     const path = this.storagePath();
-    writeFileSync(path, JSON.stringify(value, null, 2));
+    writeFileSync(path, JSON.stringify(storedOAuth, null, 2));
     chmodSync(path, 0o600);
-    this.stored = value;
+    this.stored = storedOAuth;
   }
 
   async discover(): Promise<{ resource: ProtectedResourceMetadata; server: AuthorizationServerMetadata }> {
     const origin = new URL(this.resource).origin;
-    let resourceMeta: ProtectedResourceMetadata | null = null;
+    let resourceMetadata: ProtectedResourceMetadata | null = null;
     const resourceUrl = `${origin}/.well-known/oauth-protected-resource`;
     try {
-      resourceMeta = await fetchJson(this.fetchImpl, resourceUrl);
+      resourceMetadata = await fetchJson(this.fetchImpl, resourceUrl);
     } catch {
-      resourceMeta = null;
+      resourceMetadata = null;
     }
-    const authorizationServer = resourceMeta?.authorization_servers?.[0] ?? origin;
+    const authorizationServer = resourceMetadata?.authorization_servers?.[0] ?? origin;
     const asUrl = normalizeBase(authorizationServer);
     let server: AuthorizationServerMetadata | null = null;
     for (const candidate of [
@@ -160,7 +160,7 @@ export class OAuthClient {
       throw new ConductorError("internal", "OAuth server metadata is missing endpoints");
     }
     return {
-      resource: resourceMeta ?? { resource: this.resource },
+      resource: resourceMetadata ?? { resource: this.resource },
       server,
     };
   }

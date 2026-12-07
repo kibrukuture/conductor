@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { type CanaryExpected, type CompactionPolicy, checkCanary, projectItems } from "../src/capabilities/compaction";
+import { type CanaryExpected, type CompactionPolicy, checkCanary, projectTape } from "../src/capabilities/compaction";
 /**
  * Compaction benchmark: fidelity, reduction and recoverability across a matrix.
  *
@@ -8,7 +8,7 @@ import { type CanaryExpected, type CompactionPolicy, checkCanary, projectItems }
  * Deterministic: the same case always produces the same tape and the same
  * numbers. Exits non-zero when a required threshold fails.
  */
-import type { TapeItem } from "../src/capabilities/events";
+import type { TapeEntry } from "../src/capabilities/events";
 
 export interface CaseSpec {
   id: number;
@@ -94,12 +94,12 @@ function prose(rand: () => number, words = 30): string {
 
 // Deliberately fact-free filler: no paths, ids, commands, errors or versions,
 // so needles are the only structured content competing for the facts block.
-function kindAt(mix: CaseSpec["mix"], index: number): TapeItem["kind"] {
+function kindAt(mix: CaseSpec["mix"], index: number): TapeEntry["kind"] {
   if (mix === "prose") return index % 2 === 0 ? "user" : "assistant";
   if (mix === "tool-heavy") return index % 3 === 0 ? "tool_call" : index % 3 === 1 ? "tool_result" : "assistant";
   if (mix === "code") return "assistant";
   if (mix === "error-logs") return index % 4 === 0 ? "user" : index % 2 === 0 ? "tool_result" : "assistant";
-  return ["user", "assistant", "tool_call", "tool_result"][index % 4]! as TapeItem["kind"];
+  return ["user", "assistant", "tool_call", "tool_result"][index % 4]! as TapeEntry["kind"];
 }
 
 function textAt(mix: CaseSpec["mix"], index: number, rand: () => number): string {
@@ -118,9 +118,9 @@ const NEEDLE_SHAPES = [
   (k: number) => `01M9${String(k).padStart(22, "0")}`,
 ];
 
-export function makeTape(spec: CaseSpec): { items: TapeItem[]; needles: string[]; expected: CanaryExpected } {
+export function makeTape(spec: CaseSpec): { items: TapeEntry[]; needles: string[]; expected: CanaryExpected } {
   const rand = rng(spec.id);
-  const items: TapeItem[] = Array.from({ length: spec.size }, (_, index) => {
+  const items: TapeEntry[] = Array.from({ length: spec.size }, (_, index) => {
     const kind = kindAt(spec.mix, index);
     return {
       id: `i${index}`,
@@ -182,15 +182,17 @@ function canaryFromProjection(text: string, expected: CanaryExpected): boolean {
 export function runCase(spec: CaseSpec): CaseResult {
   const { items, needles, expected } = makeTape(spec);
   const policy = policyFor(spec);
-  let projection = projectItems(items, policy);
-  for (let pass = 1; pass < spec.passes; pass++) projection = projectItems(projection.items, policy, projection.pass);
-  const projectedText = projection.items.map((item) => item.text).join("\n");
+  let projection = projectTape(items, policy);
+  for (let pass = 1; pass < spec.passes; pass++) projection = projectTape(projection.entries, policy, projection.pass);
+  const projectedText = projection.entries.map((item) => item.text).join("\n");
 
   const retained = needles.filter((needle) => projectedText.includes(needle)).length;
   const retention = needles.length === 0 ? 1 : retained / needles.length;
 
   const toolBefore = items.filter((i) => i.kind === "tool_result").reduce((sum, i) => sum + i.text.length, 0);
-  const toolAfter = projection.items.filter((i) => i.kind === "tool_result").reduce((sum, i) => sum + i.text.length, 0);
+  const toolAfter = projection.entries
+    .filter((i) => i.kind === "tool_result")
+    .reduce((sum, i) => sum + i.text.length, 0);
   const toolReduction = toolBefore === 0 ? 1 : 1 - toolAfter / toolBefore;
 
   const tokenReduction = projection.tokensBefore === 0 ? 0 : 1 - projection.tokensAfter / projection.tokensBefore;

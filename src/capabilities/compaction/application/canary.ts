@@ -25,7 +25,7 @@ export function checkCanaryOutcome(host: CanaryHost, run: RunRow, payload: Recor
     nextAction: string;
   } | null>(session.canary_expected_json, null);
   const summary = typeof payload.summary === "string" ? payload.summary : "";
-  const result = expected ? checkCanary(summary, expected) : { ok: true, wrong: [] as string[] };
+  const canary = expected ? checkCanary(summary, expected) : { ok: true, wrong: [] as string[] };
   const duration = run.started_at !== null ? now - run.started_at : null;
   const baseline = host.db
     .query(
@@ -36,16 +36,16 @@ export function checkCanaryOutcome(host: CanaryHost, run: RunRow, payload: Recor
   host.db
     .query("UPDATE sessions SET canary_pending_at = NULL, canary_expected_json = NULL, updated_at = ? WHERE id = ?")
     .run(now, session.id);
-  if (result.ok) {
+  if (canary.ok) {
     audit(host.db, now, "system", "session.canary_passed", "session", session.id);
   } else {
     host.db.query("UPDATE sessions SET force_handoff_at = ? WHERE id = ?").run(now, session.id);
     audit(host.db, now, "system", "session.canary_failed", "session", session.id, undefined, {
-      wrong: result.wrong,
+      wrong: canary.wrong,
     });
   }
   audit(host.db, now, "system", "session.compaction_outcome", "session", session.id, undefined, {
-    canaryPassed: result.ok,
+    canaryPassed: canary.ok,
     runDurationMs: duration,
     baselineAvgMs: baseline.avg,
     improved: duration !== null && baseline.avg !== null ? duration <= baseline.avg : null,

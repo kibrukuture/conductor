@@ -23,9 +23,9 @@ export interface EvalResult {
 }
 
 /** Validates an untrusted case file before it is used. */
-export function parseEvalCases(value: unknown): EvalCase[] {
-  if (!Array.isArray(value)) throw new ConductorError("invalid_input", "eval cases must be an array");
-  return value.map((raw, index) => {
+export function parseEvalCases(cases: unknown): EvalCase[] {
+  if (!Array.isArray(cases)) throw new ConductorError("invalid_input", "eval cases must be an array");
+  return cases.map((raw, index) => {
     if (!raw || typeof raw !== "object") {
       throw new ConductorError("invalid_input", `case ${index} must be an object`);
     }
@@ -87,7 +87,7 @@ export function runProposalEval(cases: EvalCase[]): EvalResult[] {
   });
 }
 
-export function scoreResults(results: EvalResult[]): string {
-  const passed = results.filter((result) => result.passed).length;
-  return `${passed}/${results.length}`;
+export function scoreOutcomes(outcomes: EvalResult[]): string {
+  const passed = outcomes.filter((outcome) => outcome.passed).length;
+  return `${passed}/${outcomes.length}`;
 }

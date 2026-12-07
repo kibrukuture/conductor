@@ -11,7 +11,7 @@ import { type ApprovalStatus, blockStep, completeStepManually, listBudgets, list
 import { OAuthClient } from "../../runtime/oauth";
 import { loadConfig } from "../../shared/config";
 import { ConductorError, parseJson } from "../../shared/core";
-import { parseEvalCases, runClassifierEval, runProposalEval, scoreResults } from "../../telemetry/eval";
+import { parseEvalCases, runClassifierEval, runProposalEval, scoreOutcomes } from "../../telemetry/eval";
 import { HttpMetricsExporter } from "../../telemetry/metrics";
 import { Daemon } from "../daemon";
 import { startHttpServer } from "../http";
@@ -53,14 +53,14 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
     const file = parsed.flags.file;
     if (!file) throw new ConductorError("invalid_input", "pass --file <cases.json>");
     const cases = parseEvalCases(JSON.parse(readFileSync(String(file), "utf8")));
-    const results = parsed.flags.kind === "proposal" ? runProposalEval(cases) : runClassifierEval(cases);
+    const outcomes = parsed.flags.kind === "proposal" ? runProposalEval(cases) : runClassifierEval(cases);
     const out = context?.out ?? ((text: string) => process.stdout.write(`${text}\n`));
-    for (const result of results) {
-      const detail = result.reasons.length ? ` (${result.reasons.join("; ")})` : "";
-      out(`${result.passed ? "PASS" : "FAIL"} ${result.name} ${JSON.stringify(result.actual)}${detail}`);
+    for (const outcome of outcomes) {
+      const detail = outcome.reasons.length ? ` (${outcome.reasons.join("; ")})` : "";
+      out(`${outcome.passed ? "PASS" : "FAIL"} ${outcome.name} ${JSON.stringify(outcome.actual)}${detail}`);
     }
-    out(`score: ${scoreResults(results)}`);
-    return results.every((result) => result.passed) ? 0 : 1;
+    out(`score: ${scoreOutcomes(outcomes)}`);
+    return outcomes.every((outcome) => outcome.passed) ? 0 : 1;
   }
 
   // T3 auth commands talk to the MCP endpoint only. They deliberately skip the
@@ -161,11 +161,11 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
         return 0;
       }
       if (sub === "turn") {
-        const result = await conductor.proposePlan({
+        const outcome = await conductor.proposePlan({
           sessionId: findSessionId(conductor, String(parsed.flags.session)),
           goal: String(parsed.flags.goal ?? ""),
         });
-        print(result, ctx.out);
+        print(outcome, ctx.out);
         return 0;
       }
       if (sub === "new") {
@@ -383,9 +383,9 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
       return 0;
     case "selfcheck": {
       const { selfCheck } = await import("../../telemetry/selfcheck");
-      const results = selfCheck(conductor, { fix: parsed.flags["dry-run"] !== true });
-      print(results, ctx.out);
-      return results.some((r) => r.status === "blocked") ? 1 : 0;
+      const outcomes = selfCheck(conductor, { fix: parsed.flags["dry-run"] !== true });
+      print(outcomes, ctx.out);
+      return outcomes.some((r) => r.status === "blocked") ? 1 : 0;
     }
     case "doctor":
       print(await doctor(ctx), ctx.out);

@@ -253,3 +253,8 @@ service split because every later gate is easier on a navigable tree.
   per-step ledger artifact, and refuses a ledger whose names contradict their
   signatures. The CLI writes `.conductor/ledger/<step>.json`; `--assert` makes
   a mismatch fatal.
+- Step 15, `naming-ratchet` (this commit): the naming baseline is empty.
+  The gate was calibrated to the facts rule first (roles, primitives, unions,
+  boolean results, aggregator files, protocol nouns), the project lexicon is
+  now explicit in `naming-vocabulary.json`, and the genuinely vague locals
+  were renamed (`result`, `value`, `item`, `data`, `results`). 747 tests pass.

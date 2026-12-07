@@ -11,15 +11,15 @@ export function transition(
   now: number,
 ): boolean {
   const sets = ["status = ?", "updated_at = ?"];
-  const values: (string | number | null)[] = [to, now];
+  const bindings: (string | number | null)[] = [to, now];
   for (const [key, value] of Object.entries(fields)) {
     sets.push(`${key} = ?`);
-    values.push(value);
+    bindings.push(value);
   }
   const placeholders = from.map(() => "?").join(", ");
   const sql = `UPDATE ${table} SET ${sets.join(", ")} WHERE id = ? AND status IN (${placeholders})`;
-  const result = db.query(sql).run(...values, id, ...from);
-  return result.changes === 1;
+  const change = db.query(sql).run(...bindings, id, ...from);
+  return change.changes === 1;
 }
 
 export function audit(

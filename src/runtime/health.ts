@@ -24,9 +24,9 @@ export class ConnectionHealth {
   state(id: string): HealthState {
     const existing = this.states.get(id);
     if (existing) return existing;
-    const fresh: HealthState = { failures: 0, nextProbeAt: 0, unhealthy: false };
-    this.states.set(id, fresh);
-    return fresh;
+    const healthState: HealthState = { failures: 0, nextProbeAt: 0, unhealthy: false };
+    this.states.set(id, healthState);
+    return healthState;
   }
 
   canProbe(id: string, now: number): boolean {

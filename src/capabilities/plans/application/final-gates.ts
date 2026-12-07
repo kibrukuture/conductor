@@ -30,13 +30,13 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
     const workspace = session ? getWorkspace(host.db, session.workspace_id) : null;
     if (!workspace) continue;
     const criteria = parseJson<AcceptanceCriterion[]>(plan.final_check_json, []);
-    const result = await runAcceptance(criteria, {
+    const acceptance = await runAcceptance(criteria, {
       workspaceRoot: workspace.root_path,
       maxOutputBytes: host.config.tuning.verifyOutputBytes,
     });
     ran++;
     tx(host.db, () => {
-      if (result.passed) {
+      if (acceptance.passed) {
         setFinalCheckStatus(host.db, plan.id, "passed", now);
         evaluatePlan(host.db, plan.id, now);
         audit(host.db, now, "system", "plan.final_check_passed", "plan", plan.id);
@@ -46,12 +46,12 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
           .query("UPDATE plans SET status = 'blocked', updated_at = ? WHERE id = ? AND status = 'active'")
           .run(now, plan.id);
         audit(host.db, now, "system", "plan.final_check_failed", "plan", plan.id, undefined, {
-          summary: result.failureSummary,
-          output: result.outputTail,
+          summary: acceptance.failureSummary,
+          output: acceptance.outputTail,
         });
       }
     });
-    host.logger.info("final gate ran", { planId: plan.id, passed: result.passed });
+    host.logger.info("final gate ran", { planId: plan.id, passed: acceptance.passed });
   }
   return ran;
 }

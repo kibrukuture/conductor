@@ -54,7 +54,7 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
     stepKey: step.key,
     ...(run ? { runId: run.id } : {}),
   });
-  const result = await runAcceptance(criteria, {
+  const acceptance = await runAcceptance(criteria, {
     workspaceRoot: workspace.root_path,
     judge: host.judge,
     stepTitle: step.title,
@@ -62,29 +62,29 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
     defaultTimeoutMs: host.config.acceptance.defaultTimeoutMs,
     db: host.db,
   });
-  span?.end(result.passed ? "ok" : "error", {
+  span?.end(acceptance.passed ? "ok" : "error", {
     criteria: criteria.length,
-    failures: result.results.filter((r) => !r.passed).length,
+    failures: acceptance.results.filter((r) => !r.passed).length,
   });
   // Acceptance passed but the step asks for an independent verdict first.
-  if (result.passed && step.verifier_json && !step.verifier_plan_id) {
+  if (acceptance.passed && step.verifier_json && !step.verifier_plan_id) {
     await spawnVerifier(host, step, plan, session, workspace, host.now);
     return false;
   }
   // If the failure only names files this step never touched, it is not ours
   // to retry: block once instead of burning every attempt.
-  let retryable = result.retryable;
-  let failureSummary = result.failureSummary;
-  if (!result.passed && retryable) {
+  let retryable = acceptance.retryable;
+  let failureSummary = acceptance.failureSummary;
+  if (!acceptance.passed && retryable) {
     const changed = host.changedFiles(workspace.root_path);
     // Attribution needs a known change set; without git there is nothing to compare.
     const attribution =
-      changed.length > 0 ? attributeFailure(`${result.failureSummary}\n${result.outputTail}`, changed) : null;
+      changed.length > 0 ? attributeFailure(`${acceptance.failureSummary}\n${acceptance.outputTail}`, changed) : null;
     if (attribution && !attribution.related) {
       retryable = false;
       failureSummary = `unrelated failure (no changed file in the output; saw ${attribution.foreignFiles
         .slice(0, 3)
-        .join(", ")}): ${result.failureSummary}`;
+        .join(", ")}): ${acceptance.failureSummary}`;
       audit(host.db, host.now, "system", "step.failure_unrelated", "step", step.id, undefined, {
         mentioned: attribution.mentioned.slice(0, 10),
         changed: changed.slice(0, 10),
@@ -93,30 +93,30 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
   }
   const now = host.now;
   tx(host.db, () => {
-    if (!result.passed && run) {
+    if (!acceptance.passed && run) {
       const failure = {
         summary: failureSummary,
-        output: result.outputTail,
+        output: acceptance.outputTail,
         retryable,
       };
       host.db
         .query("UPDATE runs SET summary = ?, updated_at = ? WHERE id = ?")
-        .run(`${result.failureSummary}\n${result.outputTail}`.slice(0, 4000), now, run.id);
+        .run(`${acceptance.failureSummary}\n${acceptance.outputTail}`.slice(0, 4000), now, run.id);
       host.db
         .query("UPDATE attempts SET failure_json = ?, updated_at = ? WHERE run_id = ?")
         .run(toJson(failure), now, run.id);
     }
     completeVerification(host.db, {
       stepId: step.id,
-      passed: result.passed,
+      passed: acceptance.passed,
       retryable,
       now,
       failure: failureSummary,
     });
   });
-  if (!result.passed) host.metrics?.increment("verifications_failed");
-  host.logger.info("step verified", { stepId: step.id, passed: result.passed, retryable });
-  return result.passed;
+  if (!acceptance.passed) host.metrics?.increment("verifications_failed");
+  host.logger.info("step verified", { stepId: step.id, passed: acceptance.passed, retryable });
+  return acceptance.passed;
 }
 
 export async function verifyPendingSteps(

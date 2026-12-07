@@ -50,7 +50,7 @@ async function run(strategy: "runtime" | "local", native = false) {
   };
   const artifact = ctx.db.query("SELECT path FROM artifacts WHERE kind = 'compaction'").get() as { path: string };
   const projected = JSON.parse(require("node:fs").readFileSync(artifact.path, "utf8")) as {
-    items: { id: string }[];
+    entries: { id: string }[];
   };
   return { ctx, audit: JSON.parse(audit.after_json), projected, plan };
 }
@@ -87,7 +87,7 @@ describe("compaction strategy", () => {
         id: string;
       }[];
       const tapeIds = new Set(tape.map((row) => row.id));
-      const projectedIds = projected.items.map((item) => item.id);
+      const projectedIds = projected.entries.map((item) => item.id);
       return [...tapeIds].every((id) => projectedIds.includes(id));
     });
     expect(tails).toEqual([true, true, true]);

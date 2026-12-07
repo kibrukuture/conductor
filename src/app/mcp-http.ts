@@ -69,8 +69,8 @@ export class McpHttpClient implements McpToolClient {
     return this.fetchImpl(this.url, { method: "POST", headers, body: JSON.stringify(body) });
   }
 
-  /** Reads either a JSON body or an SSE stream and returns the JSON-RPC result with the matching id. */
-  private async readResult(response: Response, id: number): Promise<JsonRpcResult> {
+  /** Reads either a JSON body or an SSE stream and returns the JSON-RPC reply with the matching id. */
+  private async readReply(response: Response, id: number): Promise<JsonRpcResult> {
     if (!response.ok) {
       const text = await response.text().catch(() => "");
       const authChallenge = response.headers.get("www-authenticate");
@@ -95,13 +95,13 @@ export class McpHttpClient implements McpToolClient {
           while (boundary >= 0) {
             const chunk = buffer.slice(0, boundary);
             buffer = buffer.slice(boundary + 2);
-            const data = chunk
+            const eventChunk = chunk
               .split("\n")
               .filter((line) => line.startsWith("data:"))
               .map((line) => line.slice(5).trim())
               .join("\n");
-            if (data) {
-              const parsed = JSON.parse(data) as JsonRpcResult;
+            if (eventChunk) {
+              const parsed = JSON.parse(eventChunk) as JsonRpcResult;
               if (parsed.id === id) return parsed;
             }
             boundary = buffer.indexOf("\n\n");
@@ -110,7 +110,7 @@ export class McpHttpClient implements McpToolClient {
       } finally {
         reader.releaseLock();
       }
-      throw new ConductorError("internal", "MCP stream ended without a result");
+      throw new ConductorError("internal", "MCP stream ended without a reply");
     }
     const parsed = (await response.json()) as JsonRpcResult;
     return parsed;
@@ -153,11 +153,11 @@ export class McpHttpClient implements McpToolClient {
         false,
       );
     }
-    const result = await this.readResult(response, id);
-    if (result.error) {
-      throw new ConductorError("internal", `MCP ${method} error: ${result.error.message}`, result.error.data, false);
+    const reply = await this.readReply(response, id);
+    if (reply.error) {
+      throw new ConductorError("internal", `MCP ${method} error: ${reply.error.message}`, reply.error.data, false);
     }
-    return result.result;
+    return reply.result;
   }
 
   async initialize(): Promise<void> {
@@ -199,25 +199,25 @@ export class McpHttpClient implements McpToolClient {
 
   async callTool(name: string, args: Record<string, unknown>): Promise<unknown> {
     await this.initialize();
-    const result = await this.request("tools/call", { name, arguments: args });
-    if (result?.isError) {
-      const text = Array.isArray(result.content)
-        ? result.content.map((part: { text?: string }) => part.text ?? "").join("\n")
-        : JSON.stringify(result.content);
+    const reply = await this.request("tools/call", { name, arguments: args });
+    if (reply?.isError) {
+      const text = Array.isArray(reply.content)
+        ? reply.content.map((part: { text?: string }) => part.text ?? "").join("\n")
+        : JSON.stringify(reply.content);
       const missing = /not.?found|no longer available|unknown thread|does not exist/i.test(text);
       throw new ConductorError(
         missing ? "not_found" : "internal",
         `MCP tool ${name} returned an error: ${text}`,
-        result.content,
+        reply.content,
       );
     }
-    const text = Array.isArray(result?.content)
-      ? result.content
+    const text = Array.isArray(reply?.content)
+      ? reply.content
           .filter((part: { type?: string }) => part.type === "text")
           .map((part: { text?: string }) => part.text ?? "")
           .join("\n")
       : "";
-    if (!text) return result;
+    if (!text) return reply;
     try {
       return JSON.parse(text);
     } catch {

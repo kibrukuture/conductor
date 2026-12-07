@@ -66,22 +66,22 @@ const SECRET_SHAPES = [
  * Removes secrets from a value before it is stored or logged. A sensitive key
  * is masked whole; a secret-looking string is masked in place.
  */
-export function redact(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map((entry) => redact(entry));
-  if (value && typeof value === "object") {
+export function redact(source: unknown): unknown {
+  if (Array.isArray(source)) return source.map((entry) => redact(entry));
+  if (source && typeof source === "object") {
     const output: Record<string, unknown> = {};
-    for (const [key, inner] of Object.entries(value as Record<string, unknown>)) {
+    for (const [key, inner] of Object.entries(source as Record<string, unknown>)) {
       // A count under a sensitive-looking key (tokensBefore) is not a secret.
       output[key] = SENSITIVE_KEY.test(key) && typeof inner !== "number" ? "[REDACTED]" : redact(inner);
     }
     return output;
   }
-  if (typeof value === "string") {
-    let text = value;
+  if (typeof source === "string") {
+    let text = source;
     for (const pattern of SECRET_SHAPES) text = text.replace(pattern, "[REDACTED]");
     return text;
   }
-  return value;
+  return source;
 }
 
 const NETWORK_ERROR =
@@ -95,28 +95,28 @@ export function isNetworkError(error: unknown): boolean {
   return cause !== undefined && cause !== error && isNetworkError(cause);
 }
 
-export function parseJson<T>(value: string | null | undefined, fallback: T): T {
-  if (value === null || value === undefined) return fallback;
+export function parseJson<T>(text: string | null | undefined, fallback: T): T {
+  if (text === null || text === undefined) return fallback;
   try {
-    return JSON.parse(value) as T;
+    return JSON.parse(text) as T;
   } catch {
     return fallback;
   }
 }
 
-export function toJson(value: unknown): string {
-  return JSON.stringify(value ?? null);
+export function toJson(document: unknown): string {
+  return JSON.stringify(document ?? null);
 }
 
-export function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
+export function clamp(candidate: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, candidate));
 }
 
-export function hashString(value: string): string {
+export function hashString(text: string): string {
   let h1 = 0xdeadbeef;
   let h2 = 0x41c6ce57;
-  for (let i = 0; i < value.length; i++) {
-    const ch = value.charCodeAt(i);
+  for (let i = 0; i < text.length; i++) {
+    const ch = text.charCodeAt(i);
     h1 = Math.imul(h1 ^ ch, 2654435761);
     h2 = Math.imul(h2 ^ ch, 1597334677);
   }
@@ -129,6 +129,6 @@ export function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-export function assertNever(value: never): never {
-  throw new ConductorError("internal", `unexpected value: ${String(value)}`);
+export function assertNever(impossible: never): never {
+  throw new ConductorError("internal", `unexpected value: ${String(impossible)}`);
 }

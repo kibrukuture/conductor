@@ -177,14 +177,14 @@ export function buildConductor(
   };
 }
 
-export function findSessionId(conductor: Conductor, value: string): string {
-  const byId = getSession(conductor.db, value);
+export function findSessionId(conductor: Conductor, sessionRef: string): string {
+  const byId = getSession(conductor.db, sessionRef);
   if (byId) return byId.id;
-  const byRuntime = conductor.db.query("SELECT id FROM sessions WHERE runtime_session_id = ?").get(value) as {
+  const byRuntime = conductor.db.query("SELECT id FROM sessions WHERE runtime_session_id = ?").get(sessionRef) as {
     id: string;
   } | null;
   if (byRuntime) return byRuntime.id;
-  throw new ConductorError("not_found", `session ${value}`);
+  throw new ConductorError("not_found", `session ${sessionRef}`);
 }
 
 export async function doctor(ctx: CliContext): Promise<Record<string, unknown>> {
@@ -221,6 +221,6 @@ export async function doctor(ctx: CliContext): Promise<Record<string, unknown>> 
   return { ok: checks.every((c) => c.ok !== false), checks };
 }
 
-export function print(value: unknown, out: (text: string) => void): void {
-  out(JSON.stringify(value, null, 2));
+export function print(document: unknown, out: (text: string) => void): void {
+  out(JSON.stringify(document, null, 2));
 }

@@ -28,7 +28,10 @@ export interface McpTool {
   handler: (conductor: Conductor, args: Record<string, unknown>) => Promise<unknown> | unknown;
 }
 
-export const obj = (properties: Record<string, unknown>, required: string[] = []): Record<string, unknown> => ({
+export const objectSchema = (
+  properties: Record<string, unknown>,
+  required: string[] = [],
+): Record<string, unknown> => ({
   type: "object",
   properties,
   required,
@@ -49,15 +52,15 @@ export interface ValidationIssue {
  */
 export function validateAgainstSchema(
   schema: Record<string, unknown>,
-  value: unknown,
+  candidate: unknown,
   path = "$",
 ): ValidationIssue | null {
   const type = schema.type as string | undefined;
   if (type === "object") {
-    if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    if (candidate === null || typeof candidate !== "object" || Array.isArray(candidate)) {
       return { path, message: "expected object" };
     }
-    const object = value as Record<string, unknown>;
+    const object = candidate as Record<string, unknown>;
     for (const key of (schema.required as string[] | undefined) ?? []) {
       if (object[key] === undefined) return { path: `${path}.${key}`, message: "is required" };
     }
@@ -70,21 +73,21 @@ export function validateAgainstSchema(
     return null;
   }
   if (type === "array") {
-    if (!Array.isArray(value)) return { path, message: "expected array" };
-    const items = schema.items as Record<string, unknown> | undefined;
-    if (items) {
-      for (let i = 0; i < value.length; i++) {
-        const issue = validateAgainstSchema(items, value[i], `${path}[${i}]`);
+    if (!Array.isArray(candidate)) return { path, message: "expected array" };
+    const schemaEntry = schema.items as Record<string, unknown> | undefined;
+    if (schemaEntry) {
+      for (let i = 0; i < candidate.length; i++) {
+        const issue = validateAgainstSchema(schemaEntry, candidate[i], `${path}[${i}]`);
         if (issue) return issue;
       }
     }
     return null;
   }
-  if (type === "string" && typeof value !== "string") return { path, message: "expected string" };
-  if (type === "number" && (typeof value !== "number" || Number.isNaN(value)))
+  if (type === "string" && typeof candidate !== "string") return { path, message: "expected string" };
+  if (type === "number" && (typeof candidate !== "number" || Number.isNaN(candidate)))
     return { path, message: "expected number" };
-  if (type === "boolean" && typeof value !== "boolean") return { path, message: "expected boolean" };
-  if (Array.isArray(schema.enum) && !schema.enum.includes(value)) {
+  if (type === "boolean" && typeof candidate !== "boolean") return { path, message: "expected boolean" };
+  if (Array.isArray(schema.enum) && !schema.enum.includes(candidate)) {
     return { path, message: `must be one of ${schema.enum.join(", ")}` };
   }
   return null;

@@ -46,8 +46,8 @@ export function extractChallenge(rawBody: string): string | null {
 
 function parse(rawBody: string): Record<string, any> | null {
   try {
-    const value = JSON.parse(rawBody);
-    return value && typeof value === "object" ? value : null;
+    const parsed = JSON.parse(rawBody);
+    return parsed && typeof parsed === "object" ? parsed : null;
   } catch {
     return null;
   }
@@ -85,20 +85,20 @@ function taskEvent(input: {
 }
 
 function linear(body: Record<string, any>, now: number): NormalizedEvent[] {
-  const data = body.data;
-  if (!data?.id) return [];
-  const id = String(data.id);
-  const updatedAt = String(data.updatedAt ?? "");
+  const issueBody = body.data;
+  if (!issueBody?.id) return [];
+  const id = String(issueBody.id);
+  const updatedAt = String(issueBody.updatedAt ?? "");
   return [
     taskEvent({
       source: "linear",
       sourceId: id,
-      title: `${data.identifier ?? id}: ${data.title ?? "(untitled)"}`,
-      body: data.description ?? null,
-      url: data.url ?? null,
-      priority: Number(data.priority ?? 0),
+      title: `${issueBody.identifier ?? id}: ${issueBody.title ?? "(untitled)"}`,
+      body: issueBody.description ?? null,
+      url: issueBody.url ?? null,
+      priority: Number(issueBody.priority ?? 0),
       dedupeKey: `linear:issue:${id}:${updatedAt}`,
-      raw: data,
+      raw: issueBody,
       now,
     }),
   ];
@@ -114,7 +114,7 @@ function sentry(body: Record<string, any>, now: number): NormalizedEvent[] {
       source: "sentry",
       sourceId: id,
       title: String(issue.title ?? `Sentry issue ${id}`),
-      body: [issue.culprit, issue.metadata?.value].filter(Boolean).join("\n"),
+      body: [issue.culprit, issue.metadata?.parsed].filter(Boolean).join("\n"),
       url: issue.permalink ?? null,
       dedupeKey: `sentry:issue:${id}:${firstSeen}`,
       raw: issue,
@@ -143,21 +143,21 @@ function slack(body: Record<string, any>, now: number): NormalizedEvent[] {
 }
 
 function github(body: Record<string, any>, headers: Headers, now: number): NormalizedEvent[] {
-  const item = body.issue ?? body.pull_request;
-  if (!item?.number) return [];
+  const eventRecord = body.issue ?? body.pull_request;
+  if (!eventRecord?.number) return [];
   const kind = body.pull_request ? "pr" : "issue";
-  const number = Number(item.number);
-  const updatedAt = String(item.updated_at ?? "");
+  const number = Number(eventRecord.number);
+  const updatedAt = String(eventRecord.updated_at ?? "");
   const repo = body.repository?.full_name ? String(body.repository.full_name) : "repo";
   return [
     taskEvent({
       source: "github",
       sourceId: `${repo}#${number}`,
-      title: `${kind === "pr" ? "PR" : "Issue"} #${number}: ${item.title ?? ""}`,
-      body: item.body ?? null,
-      url: item.html_url ?? null,
+      title: `${kind === "pr" ? "PR" : "Issue"} #${number}: ${eventRecord.title ?? ""}`,
+      body: eventRecord.body ?? null,
+      url: eventRecord.html_url ?? null,
       dedupeKey: `github:${repo}:${kind}:${number}:${updatedAt}`,
-      raw: { event: headers.get("x-github-event"), item },
+      raw: { event: headers.get("x-github-event"), item: eventRecord },
       now,
     }),
   ];

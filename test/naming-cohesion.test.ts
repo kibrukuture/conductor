@@ -26,9 +26,9 @@ describe("file cohesion", () => {
   test("four unrelated concepts in one file fail", () => {
     const source = `
       export function createPlan() { return 1; }
-      export function captureScreenshot() { return 2; }
-      export function recordVideo() { return 3; }
-      export function recordArtifact() { return 4; }
+      export function beginRun() { return 2; }
+      export function openSession() { return 3; }
+      export function captureScreenshot() { return 4; }
     `;
     const violation = checkFileCohesion(source, file);
     expect(violation?.rule).toBe("cohesion");
@@ -38,10 +38,10 @@ describe("file cohesion", () => {
   test("export lists count like export declarations", () => {
     const source = `
       const createPlan = 1;
-      const captureScreenshot = 2;
-      const recordVideo = 3;
-      const recordArtifact = 4;
-      export { createPlan, captureScreenshot, recordVideo, recordArtifact };
+      const beginRun = 2;
+      const openSession = 3;
+      const captureScreenshot = 4;
+      export { createPlan, beginRun, openSession, captureScreenshot };
     `;
     expect(exportedNames(source)).toHaveLength(4);
     expect(checkFileCohesion(source, file)?.rule).toBe("cohesion");
@@ -56,20 +56,21 @@ describe("folder cohesion", () => {
         file: `${folder}/one.ts`,
         source: `export function createPlan() {}
           export function createStep() {}
-          export function beginRun() {}`,
+          export function beginRun() {}
+          export function openSession() {}`,
       },
       {
         file: `${folder}/two.ts`,
-        source: `export function openSession() {}
-          export function chooseModel() {}
+        source: `export function chooseModel() {}
           export function recordArtifact() {}
-          export function ingestEvent() {}`,
+          export function ingestEvent() {}
+          export function createWorkspace() {}`,
       },
     ];
     const violations = checkFolderCohesion(files);
     expect(violations).toHaveLength(1);
     expect(violations[0]?.rule).toBe("folder-cohesion");
-    expect(violations[0]?.message).toContain("7 concepts");
+    expect(violations[0]?.message).toContain("8 concepts");
   });
 
   test("a focused folder passes", () => {
@@ -93,7 +94,7 @@ describe("shallow-split guard", () => {
   });
 
   test("a shallow file is reported, index files are not", () => {
-    const source = "export function createPlan() { return 1; }";
+    const source = 'export { createPlan } from "./plans";';
     expect(checkShallowFile(source, "src/capabilities/plans/a.ts", 40)?.rule).toBe("shallow");
     expect(checkShallowFile(source, "src/capabilities/plans/index.ts", 40)).toBeNull();
     expect(checkShallowFile(source, "src/capabilities/plans/a.ts", 120)).toBeNull();

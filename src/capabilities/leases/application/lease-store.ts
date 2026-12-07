@@ -34,13 +34,13 @@ export function updateLeaseHeartbeat(
   db: Database,
   input: { leaseId: string; ownerId: string; now: number; expiresAt: number },
 ): boolean {
-  const result = db
+  const change = db
     .query(
       `UPDATE leases SET heartbeat_at = ?, expires_at = ?, updated_at = ?
        WHERE id = ? AND owner_id = ? AND released_at IS NULL AND expires_at > ?`,
     )
     .run(input.now, input.expiresAt, input.now, input.leaseId, input.ownerId, input.now);
-  return result.changes === 1;
+  return change.changes === 1;
 }
 
 export function selectExpiredLeases(db: Database, now: number): LeaseRow[] {

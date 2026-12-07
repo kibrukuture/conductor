@@ -555,9 +555,9 @@ export function tx<T>(db: Database, fn: () => T): T {
   db.exec("BEGIN IMMEDIATE");
   txDepth.set(db, 1);
   try {
-    const result = fn();
+    const outcome = fn();
     db.exec("COMMIT");
-    return result;
+    return outcome;
   } catch (error) {
     try {
       db.exec("ROLLBACK");

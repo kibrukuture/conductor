@@ -3,7 +3,7 @@ import { estimateTokens } from "../../../agent/prompt";
 import { type AcceptanceCriterion, acceptanceToCommand } from "../../../agent/verify";
 import { getPlan, getPlanSteps, getSession } from "../../../engine/store";
 import { parseJson, redact } from "../../../shared/core";
-import { readTape, type TapeItem } from "../../events";
+import { readTape, type TapeEntry } from "../../events";
 
 export interface CompactionPolicy {
   keepRecentItems: number;
@@ -14,10 +14,10 @@ export interface CompactionPolicy {
 }
 
 export interface Projection {
-  items: TapeItem[];
-  dropped: TapeItem[];
+  entries: TapeEntry[];
+  dropped: TapeEntry[];
   retained: number;
-  toolResultsCleared: number;
+  toolEntriesCleared: number;
   tokensBefore: number;
   tokensAfter: number;
   pass: number;
@@ -104,75 +104,79 @@ function head(text: string, max: number): string {
   return `${text.slice(0, Math.max(0, max - 14))}\u2026[truncated]`;
 }
 
-function clearedToolResult(item: TapeItem): string {
+function clearedToolEntry(entry: TapeEntry): string {
   const status =
-    item.exitCode === undefined || item.exitCode === null ? "" : item.exitCode === 0 ? " ok" : ` exit ${item.exitCode}`;
-  const artifact = item.artifactPath ? ` artifact: ${item.artifactPath}` : "";
-  return `[${item.toolName ?? "tool"}${status}] output cleared (${item.text.length} chars)${artifact}`;
+    entry.exitCode === undefined || entry.exitCode === null
+      ? ""
+      : entry.exitCode === 0
+        ? " ok"
+        : ` exit ${entry.exitCode}`;
+  const artifact = entry.artifactPath ? ` artifact: ${entry.artifactPath}` : "";
+  return `[${entry.toolName ?? "tool"}${status}] output cleared (${entry.text.length} chars)${artifact}`;
 }
 
-function _isFactsItem(item: TapeItem): boolean {
-  return item.id === "facts" || item.text.startsWith(FACTS_HEADER);
+function _isFactsEntry(entry: TapeEntry): boolean {
+  return entry.id === "facts" || entry.text.startsWith(FACTS_HEADER);
 }
 
 /**
  * Recoverable, mechanical projection. The input is never modified and the
  * caller keeps the original: only what goes into the window changes.
  */
-export function projectItems(items: TapeItem[], policy: CompactionPolicy, previousPass = 0): Projection {
-  const safe = items.map((item) => ({ ...item, text: sanitizeText(item.text) }));
-  const tokensBefore = safe.reduce((sum, item) => sum + estimateTokens(item.text), 0);
+export function projectTape(entries: TapeEntry[], policy: CompactionPolicy, previousPass = 0): Projection {
+  const safe = entries.map((entry) => ({ ...entry, text: sanitizeText(entry.text) }));
+  const tokensBefore = safe.reduce((sum, entry) => sum + estimateTokens(entry.text), 0);
   // pass counts projections this tape has been through, including this one.
   const pass = previousPass + 1;
 
-  // Facts items are read too, so facts carry forward across passes instead of
+  // Facts entries are read too, so facts carry forward across passes instead of
   // disappearing the second time a tape is projected.
   const facts = extractFacts(
-    safe.map((item) => item.text),
+    safe.map((entry) => entry.text),
     policy.maxFacts ?? 100,
   );
   const keepRecent = Math.max(0, policy.keepRecentItems);
-  // The anchor is the task itself (the first user item), not merely item zero:
+  // The anchor is the task itself (the first user entry), not merely entry zero:
   // an early tool dump must still be clearable.
-  const anchorIndex = safe.findIndex((item) => item.kind === "user");
+  const anchorIndex = safe.findIndex((entry) => entry.kind === "user");
   const anchor = anchorIndex >= 0 ? [safe[anchorIndex]!] : [];
   const prefix = anchorIndex >= 0 ? safe.slice(0, anchorIndex) : [];
   const rest = anchorIndex >= 0 ? safe.slice(anchorIndex + 1) : safe;
   const recent = rest.slice(Math.max(0, rest.length - keepRecent));
   const middle = [...prefix, ...rest.slice(0, Math.max(0, rest.length - keepRecent))];
 
-  let toolResultsCleared = 0;
-  const projected: TapeItem[] = middle.map((item) => {
-    if (item.kind === "tool_result" && item.text.length > policy.toolResultMaxChars) {
-      toolResultsCleared++;
-      return { ...item, text: clearedToolResult(item) };
+  let toolEntriesCleared = 0;
+  const projected: TapeEntry[] = middle.map((entry) => {
+    if (entry.kind === "tool_result" && entry.text.length > policy.toolResultMaxChars) {
+      toolEntriesCleared++;
+      return { ...entry, text: clearedToolEntry(entry) };
     }
     // A tool call is never cleared, with or without a result.
-    return item;
+    return entry;
   });
 
   // Prose budget, newest first: recent context matters more than old prose.
   let budget = policy.proseTokens * 4;
   for (let i = projected.length - 1; i >= 0; i--) {
-    const item = projected[i]!;
-    if (item.kind === "tool_call") continue; // structural: never cleared or cut
-    if (item.kind === "tool_result" && item.text.startsWith("[")) continue;
+    const entry = projected[i]!;
+    if (entry.kind === "tool_call") continue; // structural: never cleared or cut
+    if (entry.kind === "tool_result" && entry.text.startsWith("[")) continue;
     if (budget <= 0) {
-      projected[i] = { ...item, text: head(item.text, 120) };
+      projected[i] = { ...entry, text: head(entry.text, 120) };
       continue;
     }
-    if (item.text.length > budget) {
-      projected[i] = { ...item, text: head(item.text, Math.max(120, budget)) };
+    if (entry.text.length > budget) {
+      projected[i] = { ...entry, text: head(entry.text, Math.max(120, budget)) };
       budget = 0;
     } else {
-      budget -= item.text.length;
+      budget -= entry.text.length;
     }
   }
 
   // Anti-drift: a projection of a projection eventually keeps only facts and
   // the recent window, never prose summarized again and again.
   const keptMiddle = pass > policy.maxSummaryPasses ? [] : projected;
-  const factsItem: TapeItem | null =
+  const factsEntry: TapeEntry | null =
     facts.length > 0
       ? {
           id: "facts",
@@ -183,14 +187,14 @@ export function projectItems(items: TapeItem[], policy: CompactionPolicy, previo
           createdAt: Date.now(),
         }
       : null;
-  const output = [...anchor, ...(factsItem ? [factsItem] : []), ...keptMiddle, ...recent];
-  const keptIds = new Set(output.map((item) => item.id));
-  const tokensAfter = output.reduce((sum, item) => sum + estimateTokens(item.text), 0);
+  const output = [...anchor, ...(factsEntry ? [factsEntry] : []), ...keptMiddle, ...recent];
+  const keptIds = new Set(output.map((entry) => entry.id));
+  const tokensAfter = output.reduce((sum, entry) => sum + estimateTokens(entry.text), 0);
   return {
-    items: output,
-    dropped: safe.filter((item) => !keptIds.has(item.id)),
+    entries: output,
+    dropped: safe.filter((entry) => !keptIds.has(entry.id)),
     retained: output.length,
-    toolResultsCleared,
+    toolEntriesCleared,
     tokensBefore,
     tokensAfter,
     pass,
@@ -203,7 +207,7 @@ export function projectSession(
   policy: CompactionPolicy,
   previousPass = 0,
 ): Projection {
-  return projectItems(readTape(db, sessionId), policy, previousPass);
+  return projectTape(readTape(db, sessionId), policy, previousPass);
 }
 
 // ------------------------------------------------------------------ canary
@@ -256,8 +260,8 @@ export function buildCanary(_expected: CanaryExpected): string {
   ].join("\n");
 }
 
-function normalize(value: string): string {
-  return value
+function normalizeText(text: string): string {
+  return text
     .trim()
     .replace(/[.,;:]+$/, "")
     .replace(/^[`*_"'[\s]+|[`*_"'\]\s]+$/g, "")
@@ -280,8 +284,8 @@ export function checkCanary(reply: string, expected: CanaryExpected): { ok: bool
   const wrong: string[] = [];
   for (const key of Object.keys(LABELS) as (keyof CanaryExpected)[]) {
     const match = LABELS[key].exec(reply ?? "");
-    const got = match ? normalize(match[1]!) : "";
-    if (!got || got !== normalize(expected[key])) wrong.push(key);
+    const got = match ? normalizeText(match[1]!) : "";
+    if (!got || got !== normalizeText(expected[key])) wrong.push(key);
   }
   return { ok: wrong.length === 0, wrong };
 }

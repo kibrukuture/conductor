@@ -16,9 +16,9 @@ export function resolveInside(root: string, relative: string): string {
 /** Workspace files with uncommitted changes, used to attribute failures. */
 export function changedFiles(rootPath: string): string[] {
   try {
-    const result = Bun.spawnSync(["git", "-C", rootPath, "status", "--porcelain"]);
-    if (result.exitCode !== 0) return [];
-    return result.stdout
+    const spawn = Bun.spawnSync(["git", "-C", rootPath, "status", "--porcelain"]);
+    if (spawn.exitCode !== 0) return [];
+    return spawn.stdout
       .toString()
       .split("\n")
       .map((line) => line.slice(3).trim())

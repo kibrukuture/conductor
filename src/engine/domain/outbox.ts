@@ -7,7 +7,7 @@ export function enqueueOutbox(
   db: Database,
   input: { topic: string; payload: unknown; dedupeKey?: string; availableAt?: number; now: number },
 ): boolean {
-  const result = db
+  const change = db
     .query(
       `INSERT OR IGNORE INTO outbox (id, topic, payload_json, status, attempts, available_at, dedupe_key, created_at, updated_at)
      VALUES (?, ?, ?, 'pending', 0, ?, ?, ?, ?)`,
@@ -21,7 +21,7 @@ export function enqueueOutbox(
       input.now,
       input.now,
     );
-  return result.changes === 1;
+  return change.changes === 1;
 }
 
 export function getOutbox(db: Database, id: string): OutboxRow | null {
@@ -34,12 +34,12 @@ export function claimOutbox(db: Database, input: { now: number; lockMs: number }
       .query("SELECT * FROM outbox WHERE status = 'pending' AND available_at <= ? ORDER BY created_at LIMIT 1")
       .get(input.now) as OutboxRow | null;
     if (!row) return null;
-    const result = db
+    const change = db
       .query(
         "UPDATE outbox SET status = 'processing', locked_until = ?, attempts = attempts + 1, updated_at = ? WHERE id = ? AND status = 'pending'",
       )
       .run(input.now + input.lockMs, input.now, row.id);
-    if (result.changes !== 1) return null;
+    if (change.changes !== 1) return null;
     return getOutbox(db, row.id)!;
   });
 }

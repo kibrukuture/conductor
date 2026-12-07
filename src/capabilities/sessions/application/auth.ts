@@ -177,7 +177,7 @@ export class SessionAuth {
 /** A one-time T3 sign-in code, minted by the local CLI when it exists. */
 export function mintPairingCode(): { code: string; expiresAt: string } {
   try {
-    const result = Bun.spawnSync(
+    const spawn = Bun.spawnSync(
       [
         "t3",
         "auth",
@@ -193,8 +193,8 @@ export function mintPairingCode(): { code: string; expiresAt: string } {
       ],
       { stdout: "pipe", stderr: "ignore", stdin: "ignore" },
     );
-    if (result.exitCode !== 0) return { code: "", expiresAt: "" };
-    const parsed = JSON.parse(result.stdout.toString()) as { credential?: string; expiresAt?: string };
+    if (spawn.exitCode !== 0) return { code: "", expiresAt: "" };
+    const parsed = JSON.parse(spawn.stdout.toString()) as { credential?: string; expiresAt?: string };
     return { code: parsed.credential ?? "", expiresAt: parsed.expiresAt ?? "" };
   } catch {
     return { code: "", expiresAt: "" };

@@ -45,11 +45,11 @@ export type ModelPrices = Record<string, { inputPerMTok: number; outputPerMTok: 
 
 /** Accepts both {input, output} and {inputTokens, outputTokens}, and defaults to 0. */
 export function readUsage(usage: TokenUsage | null | undefined): { input: number; output: number } {
-  const value = (candidate: unknown): number =>
+  const toNumber = (candidate: unknown): number =>
     typeof candidate === "number" && Number.isFinite(candidate) ? candidate : 0;
   return {
-    input: value(usage?.input ?? usage?.inputTokens),
-    output: value(usage?.output ?? usage?.outputTokens),
+    input: toNumber(usage?.input ?? usage?.inputTokens),
+    output: toNumber(usage?.output ?? usage?.outputTokens),
   };
 }
 
@@ -91,15 +91,15 @@ export function resolveModel(
   role: ModelRole,
   health: ModelHealth,
   now: number,
-  requested?: ModelSpecInput,
+  requestedSpec?: ModelSpecInput,
   options: { rank?: (a: ModelSpec, b: ModelSpec) => number } = {},
 ): ModelResolution {
   const skipped: string[] = [];
   const noteSkipped = (model: string) => {
     if (!skipped.includes(model)) skipped.push(model);
   };
-  if (requested) {
-    const spec = parseModelSpec(requested);
+  if (requestedSpec) {
+    const spec = parseModelSpec(requestedSpec);
     if (!health.isDown(spec.model, now)) return { model: spec.model, spec, role, skipped };
     noteSkipped(spec.model);
   }

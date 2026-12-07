@@ -354,8 +354,8 @@ export class Conductor {
     return verifyPendingSteps(this, limit);
   }
 
-  writePlanDocument(plan: PlanRow, current: StepRow, rootPath: string): string {
-    return promptComposition.writePlanDocument(this, plan, current, rootPath);
+  writePlanDocument(plan: PlanRow, currentStep: StepRow, rootPath: string): string {
+    return promptComposition.writePlanDocument(this, plan, currentStep, rootPath);
   }
 
   /** Recalled memories for a step, rendered and capped by memory.maxTokens. */
@@ -548,7 +548,7 @@ export class Conductor {
     return this.sessionAuth.startT3Login(input);
   }
 
-  /** Read-only views for the agent: recent runs, recent events, current metrics. */
+  /** Read-only views for the agent: recent runs, recent events, currentStep metrics. */
 
   /** Full-text search over events, plans and steps. */
 }

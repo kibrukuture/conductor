@@ -15,7 +15,7 @@ export interface EventRow {
 }
 
 /** One projection item read from the session event tape. */
-export interface TapeItem {
+export interface TapeEntry {
   id: string;
   kind: "user" | "assistant" | "tool_call" | "tool_result" | "other";
   text: string;

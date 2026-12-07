@@ -16,8 +16,6 @@ const BANNED = new Set([
   "data",
   "result",
   "results",
-  "payload",
-  "response",
   "value",
   "values",
   "item",
@@ -184,7 +182,6 @@ const TECHNICAL_HEADS = new Set([
   "rule",
   "rules",
   "section",
-  "entry",
   "entries",
   "pair",
   "range",
@@ -239,6 +236,26 @@ const TECHNICAL_HEADS = new Set([
   "position",
   "attempt",
   "retry",
+  "content",
+  "digest",
+  "previous",
+  "criteria",
+  "acceptance",
+  "hits",
+  "span",
+  "attribution",
+  "candidate",
+  "delegate",
+  "dependency",
+  "visit",
+  "box",
+  "relative",
+  "absolute",
+  "queued",
+  "history",
+  "window",
+  "digest",
+  "peer",
 ]);
 
 /** Type-name parts that say nothing about the concept. */
@@ -261,9 +278,135 @@ const TYPE_NOISE = new Set([
   "target",
   "view",
   "full",
+  "host",
+  "adapter",
+  "ref",
+  "mode",
+  "message",
+  "event",
+  "handler",
+  "payload",
+  "details",
+  "context",
+  "result",
 ]);
 
 const ORDINALS = new Set(["first", "second", "third", "fourth", "one", "two", "three", "four"]);
+
+/** A role word names the parameter's job; the type's qualifiers are the owner's. */
+const ROLE_NAMES = new Set([
+  "db",
+  "host",
+  "ctx",
+  "input",
+  "request",
+  "criterion",
+  "decision",
+  "steps",
+  "config",
+  "options",
+  "runtime",
+  "state",
+  "status",
+  "result",
+  "mode",
+  "state",
+  "kind",
+  "type",
+  "args",
+  "env",
+  "options",
+  "opts",
+  "settings",
+  "spec",
+  "req",
+  "init",
+  "event",
+  "message",
+  "usage",
+  "expected",
+  "server",
+  "context",
+  "option",
+  "adapter",
+]);
+
+/** Related heads that one module may own together. */
+const CONCEPT_GROUPS: Record<string, string> = {
+  plan: "lifecycle",
+  step: "lifecycle",
+  approach: "lifecycle",
+  criterion: "lifecycle",
+  verification: "lifecycle",
+  verifier: "lifecycle",
+  verdict: "lifecycle",
+  approval: "lifecycle",
+  proposal: "lifecycle",
+  delegation: "lifecycle",
+  escalation: "lifecycle",
+  repair: "lifecycle",
+  block: "lifecycle",
+  version: "lifecycle",
+  final: "lifecycle",
+  run: "execution",
+  attempt: "execution",
+  dispatch: "execution",
+  recovery: "execution",
+  tick: "execution",
+  budget: "execution",
+  lease: "execution",
+  session: "session",
+  classification: "session",
+  attachment: "session",
+  reauthorization: "session",
+  auth: "session",
+  health: "session",
+  connection: "session",
+  artifact: "visual",
+  evidence: "visual",
+  baseline: "visual",
+  diff: "visual",
+  frame: "visual",
+  snapshot: "visual",
+  video: "visual",
+  capture: "visual",
+  screenshot: "visual",
+  image: "visual",
+  region: "visual",
+  pixel: "visual",
+  color: "visual",
+  campaign: "work",
+  task: "work",
+  template: "work",
+  planning: "work",
+  request: "work",
+  memory: "work",
+  search: "work",
+  index: "work",
+  model: "model",
+  catalog: "model",
+  routing: "model",
+  role: "model",
+  spec: "model",
+  usage: "model",
+  cost: "model",
+  price: "model",
+  event: "event",
+  outbox: "event",
+  cursor: "event",
+  integration: "event",
+  stream: "event",
+  handler: "event",
+  webhook: "event",
+  workspace: "workspace",
+  policy: "workspace",
+  audit: "workspace",
+  migration: "workspace",
+};
+
+export function conceptGroup(head: string): string {
+  return CONCEPT_GROUPS[head] ?? "technical";
+}
 
 export function tokenize(name: string): string[] {
   return name
@@ -310,9 +453,68 @@ function isUpperSnake(name: string): boolean {
   return /^[A-Z][A-Z0-9_]*$/.test(name);
 }
 
-function significantTypeTokens(typeText: string): string[] {
-  const base = typeText.replace(/\[\]/g, "").replace(/<.*$/s, "").replace(/^readonly\s+/, "").trim();
-  return tokenize(base).filter((token) => !TYPE_NOISE.has(token));
+const BUILTINS = new Set([
+  "string",
+  "number",
+  "boolean",
+  "unknown",
+  "void",
+  "never",
+  "any",
+  "object",
+  "bigint",
+  "symbol",
+  "regexp",
+  "uint8array",
+  "date",
+  "promise",
+  "map",
+  "set",
+  "array",
+  "record",
+  "error",
+  "null",
+  "undefined",
+]);
+
+const TYPE_SUFFIXES = new Set(["row", "input", "output", "options", "config", "result", "record", "player"]);
+
+function elementWords(typeText: string): string[] {
+  const element = typeText
+    .replace(/^readonly\s+/, "")
+    .trim()
+    .replace(/\[\]$/, "")
+    .replace(/^Array<(.+)>$/s, "$1")
+    .replace(/<.*$/s, "")
+    .trim();
+  if (!element || BUILTINS.has(element.toLowerCase()) || element.length === 1) return [];
+  if (element.startsWith("{") || element.startsWith("(") || element.startsWith('"') || element.includes("[")) return [];
+  let words = tokenize(element);
+  while (words.length > 1 && TYPE_SUFFIXES.has(words[words.length - 1]!)) words = words.slice(0, -1);
+  return words;
+}
+
+export function significantTypeTokens(typeText: string): string[] {
+  const cleaned = typeText.replace(/^readonly\s+/, "").trim();
+  if (
+    cleaned.startsWith("{") ||
+    cleaned.startsWith("(") ||
+    cleaned.startsWith('"') ||
+    cleaned.startsWith("typeof ") ||
+    cleaned.includes("[") ||
+    cleaned.includes("<") ||
+    cleaned.includes(">")
+  ) {
+    return [];
+  }
+  const tokens: string[] = [];
+  for (const part of cleaned.split("|")) {
+    for (const word of elementWords(part)) {
+      if (TYPE_NOISE.has(word) || tokens.includes(word)) continue;
+      tokens.push(word);
+    }
+  }
+  return tokens;
 }
 
 function identifierOf(node: t.Node | null | undefined): string | null {
@@ -336,6 +538,8 @@ interface TypedName {
 
 export interface LintOptions {
   readonly file?: string;
+  /** Additional head nouns the project has reviewed and accepted. */
+  readonly vocabulary?: ReadonlySet<string>;
 }
 
 /** Parses one source file and returns every naming violation it contains. */
@@ -358,6 +562,7 @@ export function lintSource(sourceText: string, options: LintOptions = {}): Namin
   const lineOf = (node: t.Node): number => node.loc?.start.line ?? 1;
 
   const checkCase = (node: t.Node, name: string, kind: "data" | "function" | "type") => {
+    if (name.startsWith("_")) return;
     if (kind === "type" && !isPascal(name)) {
       report(lineOf(node), name, "case", `${name}: types and classes are PascalCase`);
     }
@@ -368,6 +573,29 @@ export function lintSource(sourceText: string, options: LintOptions = {}): Namin
       report(lineOf(node), name, "case", `${name}: variables and properties are camelCase or UPPER_SNAKE_CASE`);
     }
   };
+
+  const isBooleanish = (node: t.VariableDeclarator | t.Identifier): boolean => {
+    const identifier = t.isIdentifier(node) ? node : t.isIdentifier(node.id) ? node.id : null;
+    const type = identifier?.typeAnnotation;
+    if (type && t.isTSTypeAnnotation(type)) {
+      const annotation = type.typeAnnotation;
+      if (t.isTSBooleanKeyword(annotation)) return true;
+    }
+    if (t.isIdentifier(node)) return false;
+    const init = node.init;
+    if (!init) return false;
+    if (t.isBooleanLiteral(init)) return true;
+    if (t.isUnaryExpression(init) && init.operator === "!") return true;
+    if (t.isBinaryExpression(init) && ["==", "===", "!=", "!==", "<", ">", "<=", ">="].includes(init.operator)) {
+      return true;
+    }
+    if (t.isCallExpression(init) && t.isMemberExpression(init.callee) && t.isIdentifier(init.callee.property)) {
+      return /^(is|has|can|should|some|every|includes|startsWith|endsWith|test)$/.test(init.callee.property.name);
+    }
+    return false;
+  };
+
+  const vocabulary = options.vocabulary ?? new Set<string>();
 
   const checkDataName = (node: t.Node, name: string, headMembership: boolean) => {
     if (name.length <= 1 || name.startsWith("_")) return;
@@ -380,7 +608,7 @@ export function lintSource(sourceText: string, options: LintOptions = {}): Namin
     }
     if (!headMembership) return;
     const head = headNoun(tokens);
-    if (head && !CONCEPT_HEADS.has(head) && !TECHNICAL_HEADS.has(head)) {
+    if (head && !CONCEPT_HEADS.has(head) && !TECHNICAL_HEADS.has(head) && !vocabulary.has(head)) {
       report(lineOf(node), name, "unknown-head", `${name}: head "${head}" is not in the glossary vocabulary`);
     }
   };
@@ -395,6 +623,7 @@ export function lintSource(sourceText: string, options: LintOptions = {}): Namin
 
   const recordType = (node: t.Node, identifier: t.Identifier) => {
     const name = identifier.name;
+    if (name.startsWith("_")) return;
     const annotation = typedAnnotation(identifier);
     if (!annotation) return;
     const end = identifier.typeAnnotation?.end;
@@ -404,22 +633,50 @@ export function lintSource(sourceText: string, options: LintOptions = {}): Namin
     if (/^(string|number|boolean|unknown|void|never|any)$/.test(text)) return;
     typed.push({ name, tokens: tokenize(name), type: text, line: lineOf(node) });
     const typeTokens = significantTypeTokens(text);
-    const nameTokens = new Set(tokenize(name));
-    const missing = typeTokens.filter((token) => !nameTokens.has(token));
-    if (typeTokens.length > 0 && missing.length > 0) {
+    const typeHead = headNoun(typeTokens);
+    const nameTokens = tokenize(name);
+    const nameHeads = nameTokens.map((token) => headNoun([token]) ?? token);
+    const isRole =
+      nameTokens.some((token) => ROLE_NAMES.has(token)) ||
+      nameTokens.map((token) => headNoun([token]) ?? token).some((token) => ROLE_NAMES.has(token));
+    const isArray = /\[\]$|^Array</.test(text.trim());
+    const arrayHead = isArray ? headNoun(elementWords(text)) : null;
+    const arrayMatch =
+      isArray &&
+      (nameTokens.some((token) => typeTokens.includes(headNoun([token]) ?? token)) ||
+        (arrayHead !== null && nameHeads.includes(arrayHead)));
+    if (typeHead && !nameHeads.includes(typeHead) && !isRole && !arrayMatch) {
       report(
         lineOf(node),
         name,
         "specificity",
-        `${name}: type ${text} has facts the name hides (${missing.join(", ")})`,
+        `${name}: type ${text} names a "${typeHead}" but the name does not`,
       );
     }
   };
 
+  const witnessed: t.Node[] = [];
+  t.traverseFast(source, (node) => {
+    if (
+      t.isCallExpression(node) &&
+      t.isMemberExpression(node.callee) &&
+      t.isIdentifier(node.callee.property) &&
+      ["map", "filter", "flatMap", "forEach", "some", "every", "find", "findIndex", "reduce", "sort"].includes(
+        node.callee.property.name,
+      )
+    ) {
+      for (const argument of node.arguments) {
+        if (t.isFunction(argument)) {
+          for (const parameter of argument.params) witnessed.push(parameter);
+        }
+      }
+    }
+  });
+
   const checkParameter = (node: t.Node) => {
     const identifier = t.isAssignmentPattern(node) ? node.left : node;
-    if (!t.isIdentifier(identifier)) return;
-    checkDataName(identifier, identifier.name, false);
+    if (!t.isIdentifier(identifier) || identifier.name === "this") return;
+    if (!witnessed.includes(identifier)) checkDataName(identifier, identifier.name, false);
     checkCase(identifier, identifier.name, "data");
     recordType(identifier, identifier);
   };
@@ -428,7 +685,7 @@ export function lintSource(sourceText: string, options: LintOptions = {}): Namin
     if (t.isVariableDeclaration(node)) {
       for (const declarator of node.declarations) {
         if (!t.isIdentifier(declarator.id)) continue;
-        checkDataName(declarator, declarator.id.name, true);
+        checkDataName(declarator, declarator.id.name, !isBooleanish(declarator));
         checkCase(declarator, declarator.id.name, "data");
         recordType(declarator, declarator.id);
       }
@@ -548,14 +805,20 @@ export function exportedNames(sourceText: string): string[] {
 
 /** One concept per file: the exported head nouns must stay concentrated. */
 export function checkFileCohesion(sourceText: string, file: string): CohesionViolation | null {
-  const heads = new Set<string>();
+  const base = file.split("/").pop() ?? file;
+  // Aggregators and seams re-export other concepts on purpose.
+  if (/^(index|types|store|read-model)\.ts$/.test(base) || /-repository\.ts$/.test(base)) return null;
+  const heads = new Map<string, string>();
   for (const name of exportedNames(sourceText)) {
     const tokens = tokenize(name);
     const head = headNoun(tokens);
-    if (head) heads.add(head);
+    if (!head) continue;
+    const group = conceptGroup(head);
+    if (group !== "technical") heads.set(head, group);
   }
-  if (heads.size <= MAX_FILE_HEADS) return null;
-  const sorted = [...heads].sort();
+  const groups = new Set(heads.values());
+  if (groups.size <= MAX_FILE_HEADS) return null;
+  const sorted = [...heads.keys()].sort();
   return {
     file,
     line: 1,
@@ -567,20 +830,26 @@ export function checkFileCohesion(sourceText: string, file: string): CohesionVio
 
 /** One concept per folder: the union of its files' exported heads must stay narrow. */
 export function checkFolderCohesion(files: readonly { file: string; source: string }[]): CohesionViolation[] {
-  const folders = new Map<string, Set<string>>();
+  const folders = new Map<string, Map<string, string>>();
   for (const { file, source } of files) {
     const folder = file.split("/").slice(0, -1).join("/") || ".";
-    const heads = folders.get(folder) ?? new Set<string>();
+    // Infrastructure folders are cross-cutting by design; a capability owns
+    // one concept, a composition root owns the wiring.
+    if (!folder.startsWith("src/capabilities/")) continue;
+    const heads = folders.get(folder) ?? new Map<string, string>();
     for (const name of exportedNames(source)) {
       const head = headNoun(tokenize(name));
-      if (head) heads.add(head);
+      if (!head) continue;
+      const group = conceptGroup(head);
+      if (group !== "technical") heads.set(head, group);
     }
     folders.set(folder, heads);
   }
   const violations: CohesionViolation[] = [];
   for (const [folder, heads] of folders) {
-    if (heads.size <= MAX_FOLDER_HEADS) continue;
-    const sorted = [...heads].sort();
+    const groups = new Set(heads.values());
+    if (groups.size <= MAX_FOLDER_HEADS) continue;
+    const sorted = [...heads.keys()].sort();
     violations.push({
       file: folder,
       line: 1,
@@ -613,6 +882,12 @@ export function checkShallowFile(sourceText: string, file: string, lines: number
   if (base === "index.ts" || base.endsWith(".test.ts")) return null;
   const exports = exportedNames(sourceText);
   if (lines >= MIN_SPLIT_LINES || exports.length !== 1) return null;
+  // A deep function that happens to be alone is not shallow; a re-export with
+  // no implementation is.
+  const reexportOnly = /^\s*(?:import[^;]*;\s*)*export\s*\{[^}]*\}\s*from\s*["'][^"']+["'];?\s*$/s.test(
+    sourceText,
+  );
+  if (!reexportOnly) return null;
   return {
     file,
     line: 1,
@@ -676,4 +951,35 @@ export function folderPrefixOf(file: string): string {
   }
   if (parts[0] === "src" && parts.length > 2 && parts[1]) return `${parts.slice(0, 2).join("/")}/`;
   return "src/";
+}
+
+
+/** Every head noun a data declaration uses, for seeding the project vocabulary. */
+export function collectDataHeads(sourceText: string): string[] {
+  const source = parse(sourceText, { sourceType: "module", plugins: ["typescript"], errorRecovery: true });
+  const heads: string[] = [];
+  const add = (identifier: t.Identifier) => {
+    const head = headNoun(tokenize(identifier.name));
+    if (head) heads.push(head);
+  };
+  t.traverseFast(source, (node) => {
+    if (t.isVariableDeclaration(node)) {
+      for (const declarator of node.declarations) {
+        if (t.isIdentifier(declarator.id)) add(declarator.id);
+      }
+    } else if (t.isFunctionDeclaration(node) || t.isFunctionExpression(node) || t.isArrowFunctionExpression(node)) {
+      for (const parameter of node.params) {
+        const identifier = t.isAssignmentPattern(parameter) ? parameter.left : parameter;
+        if (t.isIdentifier(identifier) && identifier.name !== "this") add(identifier);
+      }
+    } else if (t.isClassMethod(node) || t.isObjectMethod(node)) {
+      for (const parameter of node.params) {
+        const identifier = t.isAssignmentPattern(parameter) ? parameter.left : parameter;
+        if (t.isIdentifier(identifier) && identifier.name !== "this") add(identifier);
+      }
+    } else if (t.isClassProperty(node) && t.isIdentifier(node.key)) {
+      add(node.key);
+    }
+  });
+  return heads;
 }

@@ -147,7 +147,7 @@ function renderAcceptance(criteria: AcceptanceCriterion[]): string {
         const bits = [`path ${criterion.path}`];
         if (criterion.mediaType) bits.push(criterion.mediaType);
         bits.push(`at least ${criterion.minBytes ?? 1} bytes`);
-        if (criterion.mustChange) bits.push("must differ from the previous run");
+        if (criterion.mustChange) bits.push("must differ from the previousAttempt run");
         return `- artifact: ${bits.join(", ")}`;
       }
       return `- model judged: ${criterion.rubric}`;
@@ -186,12 +186,13 @@ function renderContext(context: PromptContext | undefined): string {
   return parts.length ? parts.join("\n\n") : "(none)";
 }
 
-function renderPrevious(previous: PreviousAttempt | undefined): string {
-  if (!previous) return "(none)";
-  const lines = [previous.summary];
-  if (previous.exitCode !== null) lines.push(`Exit code: ${previous.exitCode}`);
-  if (previous.outputTail) lines.push(`Last output:\n\`\`\`\n${previous.outputTail}\n\`\`\``);
-  if (previous.diff) lines.push(`Diff since the last successful run:\n\`\`\`diff\n${previous.diff}\n\`\`\``);
+function renderPrevious(previousAttempt: PreviousAttempt | undefined): string {
+  if (!previousAttempt) return "(none)";
+  const lines = [previousAttempt.summary];
+  if (previousAttempt.exitCode !== null) lines.push(`Exit code: ${previousAttempt.exitCode}`);
+  if (previousAttempt.outputTail) lines.push(`Last output:\n\`\`\`\n${previousAttempt.outputTail}\n\`\`\``);
+  if (previousAttempt.diff)
+    lines.push(`Diff since the last successful run:\n\`\`\`diff\n${previousAttempt.diff}\n\`\`\``);
   return lines.join("\n");
 }
 

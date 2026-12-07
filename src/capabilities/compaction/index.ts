@@ -16,8 +16,8 @@ export {
   FACTS_HEADER,
   type PressureSignals,
   type Projection,
-  projectItems,
   projectSession,
+  projectTape,
   renderCheckpoint,
   sanitizeText,
 } from "./application/compaction";

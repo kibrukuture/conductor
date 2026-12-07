@@ -141,7 +141,7 @@ export async function captureScreenshot(options: CaptureOptions): Promise<Captur
     }
     await runChrome(launchArgs({ viewport, profile, source, screenshot: options.outputPath }));
     const buffer = readFileSync(options.outputPath);
-    const result: CaptureResult = {
+    const capture: CaptureResult = {
       path: options.outputPath,
       bytes: buffer.byteLength,
       sha256: new Bun.CryptoHasher("sha256").update(buffer).digest("hex"),
@@ -150,9 +150,9 @@ export async function captureScreenshot(options: CaptureOptions): Promise<Captur
     };
     if (options.includeDom) {
       const dom = await runChrome(launchArgs({ viewport, profile, source, dumpDom: true }));
-      return { ...result, dom };
+      return { ...capture, dom };
     }
-    return result;
+    return capture;
   } finally {
     rmSync(profile, { recursive: true, force: true });
   }

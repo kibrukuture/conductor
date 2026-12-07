@@ -368,3 +368,18 @@ name from the significant type facts (`PlanRow` predicts `plan`, `SavingsAccount
 summary. `writeLedger` writes `.conductor/ledger/<step>.json`; `readLedger` validates the shape
 at the boundary; `assertLedgerClean` fails on any mismatch. The functions are also available as
 `bun run naming:ledger --step <name> [--out <dir>] [--assert]`.
+
+## Ratchet complete (2026-12-07)
+
+`naming-baseline.json` holds no keys. The vocabulary is explicit in
+`naming-vocabulary.json`: a new head noun is a reviewable addition, not a silent pass. Along the
+way the gate was corrected where it contradicted the facts rule:
+
+- a role (`db`, `host`, `input`, `options`, `request`) is a fact, even when the type carries an
+  owner qualifier;
+- primitives, unions with `null`/`undefined`, object literals and generic containers carry no
+  concept;
+- boolean results (`matched`, `queued`) are not nouns and skip head membership;
+- aggregators (`index.ts`, `store.ts`, `read-model.ts`, `*-repository.ts`) re-export concepts on
+  purpose and skip file cohesion;
+- `payload` and `response` are protocol concepts, not filler.

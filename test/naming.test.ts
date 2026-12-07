@@ -14,7 +14,7 @@ describe("naming gate", () => {
     for (const source of [
       "const data = 1;",
       "const result = compute();",
-      "const payload = read();",
+      "const temp = read();",
       "const userData = { id: 1 };",
     ]) {
       expect(rules(source)).toContain("banned-name");
@@ -35,11 +35,11 @@ describe("naming gate", () => {
 
   test("a name must carry the distinguishing fact of its type", () => {
     const source = `
-      interface SavingsAccount { balance: number }
-      const account: SavingsAccount = { balance: 0 };
+      interface StepRow { key: string }
+      const row: StepRow = { key: "s1" };
     `;
     expect(rules(source)).toContain("specificity");
-    expect(messages(source).join("\n")).toContain("savings");
+    expect(messages(source).join("\n")).toContain("step");
     expect(
       rules(`
         interface PlanRow { status: string }

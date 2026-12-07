@@ -75,4 +75,4 @@ export function jsonLogger(level: string = "info"): Logger {
   };
 }
 
-export const silentLogger: Logger = { info() {}, warn() {}, error() {} };
+export const silentLogger: Logger = { info: () => undefined, warn: () => undefined, error: () => undefined };

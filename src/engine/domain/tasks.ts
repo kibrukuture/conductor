@@ -18,7 +18,7 @@ export function upsertTask(
 ): { task: TaskRow; inserted: boolean } {
   return tx(db, () => {
     const id = ulid();
-    const result = db
+    const change = db
       .query(
         `INSERT OR IGNORE INTO tasks (id, source, source_id, title, body, url, status, priority, dedupe_key, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?)`,
@@ -36,7 +36,7 @@ export function upsertTask(
         input.now,
       );
     const task = db.query("SELECT * FROM tasks WHERE dedupe_key = ?").get(input.dedupeKey) as TaskRow;
-    return { task, inserted: result.changes === 1 };
+    return { task, inserted: change.changes === 1 };
   });
 }
 

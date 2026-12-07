@@ -221,13 +221,13 @@ export async function assertAgainstBaseline(
   baselinePath: string,
   options: DiffOptions = {},
 ): Promise<DiffResult> {
-  const result = await compareToBaseline(actualPath, baselinePath, options);
-  if (!result.passed) {
-    throw new VisualAssertionError(`visual regression: ${result.reason}`, {
+  const comparison = await compareToBaseline(actualPath, baselinePath, options);
+  if (!comparison.passed) {
+    throw new VisualAssertionError(`visual regression: ${comparison.reason}`, {
       actualPath,
       baselinePath,
-      ...result,
+      ...comparison,
     });
   }
-  return result;
+  return comparison;
 }

@@ -26,11 +26,16 @@ interface OpenCodeSessionPayload {
   directory?: string;
 }
 
-function normalizeOpenCodeSession(raw: OpenCodeSessionPayload, workspaceId: string): RuntimeSession {
-  const id = raw.id ?? raw.sessionID;
+function normalizeOpenCodeSession(sessionPayload: OpenCodeSessionPayload, workspaceId: string): RuntimeSession {
+  const id = sessionPayload.id ?? sessionPayload.sessionID;
   if (!id) throw new ConductorError("internal", "OpenCode session payload has no id");
-  const status = raw.status === "active" || raw.status === "busy" ? "busy" : raw.status === "idle" ? "idle" : "unknown";
-  return { id, runtime: "opencode", workspaceId, title: raw.title, status, raw };
+  const status =
+    sessionPayload.status === "active" || sessionPayload.status === "busy"
+      ? "busy"
+      : sessionPayload.status === "idle"
+        ? "idle"
+        : "unknown";
+  return { id, runtime: "opencode", workspaceId, title: sessionPayload.title, status, raw: sessionPayload };
 }
 
 export class OpenCodeAdapter implements RuntimeAdapter {
@@ -71,9 +76,9 @@ export class OpenCodeAdapter implements RuntimeAdapter {
 
   async listSessions(workspace: WorkspaceRef): Promise<RuntimeSession[]> {
     const response = await this.call("/api/session");
-    const body = (await response.json()) as OpenCodeSessionPayload[] | { data?: OpenCodeSessionPayload[] };
-    const list = Array.isArray(body) ? body : (body.data ?? []);
-    return list.map((raw) => normalizeOpenCodeSession(raw, workspace.id));
+    const body = (await response.json()) as OpenCodeSessionPayload[] | { eventChunk?: OpenCodeSessionPayload[] };
+    const list = Array.isArray(body) ? body : (body.eventChunk ?? []);
+    return list.map((sessionPayload) => normalizeOpenCodeSession(sessionPayload, workspace.id));
   }
 
   async getSession(id: string): Promise<RuntimeSession> {
@@ -123,9 +128,9 @@ export class OpenCodeAdapter implements RuntimeAdapter {
           buffer = buffer.slice(boundary + 2);
           for (const line of chunk.split("\n")) {
             if (!line.startsWith("data:")) continue;
-            const data = line.slice(5).trim();
-            if (!data) continue;
-            const parsed = JSON.parse(data) as Record<string, unknown>;
+            const eventBody = line.slice(5).trim();
+            if (!eventBody) continue;
+            const parsed = JSON.parse(eventBody) as Record<string, unknown>;
             yield {
               source: "opencode",
               sourceEventId: String(parsed.id ?? parsed.eventID ?? `${this.now()}-${Math.random()}`),

@@ -1,15 +1,15 @@
 import type { Database } from "bun:sqlite";
 import { parseJson } from "../../../shared/core";
-import type { TapeItem } from "../domain/event";
+import type { TapeEntry } from "../domain/event";
 
 /** Maps the stored event tape of one session into projection items. */
-export function readTape(db: Database, sessionId: string): TapeItem[] {
+export function readTape(db: Database, sessionId: string): TapeEntry[] {
   const rows = db
     .query("SELECT id, type, payload_json, received_at FROM events WHERE session_id = ? ORDER BY received_at, rowid")
     .all(sessionId) as { id: string; type: string; payload_json: string; received_at: number }[];
   return rows.map((row) => {
     const payload = parseJson<Record<string, unknown>>(row.payload_json, {});
-    const kind: TapeItem["kind"] =
+    const kind: TapeEntry["kind"] =
       row.type === "permission_requested" || row.type === "question_asked"
         ? "tool_call"
         : row.type === "turn_completed"

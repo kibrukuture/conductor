@@ -95,18 +95,18 @@ export class T3CliAdapter implements RuntimeAdapter {
   private async run(args: string[]): Promise<any> {
     const full = [this.bin, ...args, "--json", "--log-level", "none"];
     if (this.baseDir) full.push("--base-dir", this.baseDir);
-    const result = await this.runner(full);
-    if (result.exitCode !== 0) {
-      const detail = `${result.stderr}\n${result.stdout}`;
+    const spawn = await this.runner(full);
+    if (spawn.exitCode !== 0) {
+      const detail = `${spawn.stderr}\n${spawn.stdout}`;
       const missing = /no longer available|not found|unknown thread|does not exist/i.test(detail);
       throw new ConductorError(
         missing ? "not_found" : "internal",
-        `t3 ${args.join(" ")} failed with exit ${result.exitCode}`,
-        { stderr: result.stderr.slice(-2000), stdout: result.stdout.slice(-2000) },
+        `t3 ${args.join(" ")} failed with exit ${spawn.exitCode}`,
+        { stderr: spawn.stderr.slice(-2000), stdout: spawn.stdout.slice(-2000) },
         !missing,
       );
     }
-    const text = result.stdout.trim();
+    const text = spawn.stdout.trim();
     if (!text) return null;
     try {
       return JSON.parse(text);

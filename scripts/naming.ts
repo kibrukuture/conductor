@@ -5,6 +5,7 @@ import {
   checkFileCohesion,
   checkFolderCohesion,
   checkShallowFile,
+  collectDataHeads,
   type Commit,
   folderPrefixOf,
   lintSource,
@@ -70,23 +71,42 @@ function readBaseline(): string[] | null {
   }
 }
 
+function readVocabulary(): Set<string> {
+  try {
+    const parsed = JSON.parse(readFileSync(resolve(ROOT, "naming-vocabulary.json"), "utf8")) as { heads?: unknown };
+    if (Array.isArray(parsed.heads) && parsed.heads.every((head) => typeof head === "string")) {
+      return new Set(parsed.heads);
+    }
+  } catch {
+    // no vocabulary yet
+  }
+  return new Set();
+}
+
 function main(): number {
   const write = Bun.argv.includes("--write-baseline");
+  const writeVocabulary = Bun.argv.includes("--write-vocabulary");
   const files = walk(resolve(ROOT, "src"));
   const violations: Violation[] = [];
   const sources: { file: string; source: string; lines: number }[] = [];
+  const vocabulary = readVocabulary();
   for (const file of files) {
     const rel = relative(ROOT, file);
     const source = readFileSync(file, "utf8");
     const lines = source.split("\n").length;
     sources.push({ file: rel, source, lines });
-    violations.push(...lintSource(source, { file: rel }));
+    violations.push(...lintSource(source, { file: rel, vocabulary }));
     const fileCohesion = checkFileCohesion(source, rel);
     if (fileCohesion) violations.push(fileCohesion);
     const shallow = checkShallowFile(source, rel, lines);
     if (shallow) violations.push(shallow);
   }
   violations.push(...checkFolderCohesion(sources));
+  if (writeVocabulary) {
+    const heads = [...new Set(sources.flatMap(({ source }) => collectDataHeads(source)))].sort();
+    writeFileSync(resolve(ROOT, "naming-vocabulary.json"), `${JSON.stringify({ heads }, null, 2)}\n`);
+    console.log(`naming vocabulary written with ${heads.length} heads`);
+  }
   const commits = readCommits();
   for (const { file, lines } of sources) {
     const violation = checkCoChange(file, lines, commits, folderPrefixOf(file));

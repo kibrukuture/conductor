@@ -26,24 +26,24 @@ export function completeVerification(
     const step = getStep(db, input.stepId);
     if (!step) throw new ConductorError("not_found", `step ${input.stepId}`);
     if (step.status !== "verifying") throw new ConductorError("conflict", `step is ${step.status}`);
-    let next: StepStatus;
+    let nextStatus: StepStatus;
     if (input.passed) {
-      next = "done";
+      nextStatus = "done";
     } else if ((input.retryable ?? true) && step.attempt_count < step.max_attempts) {
-      next = "repairing";
+      nextStatus = "repairing";
     } else {
-      next = "blocked";
+      nextStatus = "blocked";
     }
-    transition(db, "steps", step.id, ["verifying"], next, {}, input.now);
+    transition(db, "steps", step.id, ["verifying"], nextStatus, {}, input.now);
     audit(db, input.now, "system", "step.verified", "step", step.id, undefined, {
       passed: input.passed,
-      next,
+      nextStatus,
       failure: input.failure,
     });
-    if (next === "done") {
+    if (nextStatus === "done") {
       refreshReadySteps(db, step.plan_id, input.now);
       evaluatePlan(db, step.plan_id, input.now);
-    } else if (next === "blocked") {
+    } else if (nextStatus === "blocked") {
       evaluatePlan(db, step.plan_id, input.now);
     }
     return getStep(db, step.id)!;

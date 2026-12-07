@@ -1,6 +1,6 @@
 export interface Metrics {
   increment(name: string, tags?: Record<string, string>): void;
-  gauge(name: string, value: number, tags?: Record<string, string>): void;
+  gauge(name: string, gaugeReading: number, tags?: Record<string, string>): void;
   snapshot(): { counters: Record<string, number>; gauges: Record<string, number> };
 }
 
@@ -20,8 +20,8 @@ export class InMemoryMetrics implements Metrics {
     this.counters.set(key, (this.counters.get(key) ?? 0) + 1);
   }
 
-  gauge(name: string, value: number, tags?: Record<string, string>): void {
-    this.gauges.set(metricKey(name, tags), value);
+  gauge(name: string, gaugeReading: number, tags?: Record<string, string>): void {
+    this.gauges.set(metricKey(name, tags), gaugeReading);
   }
 
   snapshot(): { counters: Record<string, number>; gauges: Record<string, number> } {
@@ -67,9 +67,9 @@ export class HttpMetricsExporter {
         properties: { count, kind: "counter" },
         timestamp,
       })),
-      ...Object.entries(gauges).map(([event, value]) => ({
+      ...Object.entries(gauges).map(([event, gaugeReading]) => ({
         event,
-        properties: { value, kind: "gauge" },
+        properties: { value: gaugeReading, kind: "gauge" },
         timestamp,
       })),
     ];

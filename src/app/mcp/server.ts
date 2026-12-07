@@ -55,11 +55,11 @@ export async function handleMcpMessage(conductor: Conductor, message: JsonRpcReq
       };
     }
     try {
-      const value = await tool.handler(conductor, args);
+      const toolReply = await tool.handler(conductor, args);
       return {
         jsonrpc: "2.0",
         id,
-        result: { content: [{ type: "text", text: JSON.stringify(value ?? null) }], isError: false },
+        result: { content: [{ type: "text", text: JSON.stringify(toolReply ?? null) }], isError: false },
       };
     } catch (error) {
       const structured =

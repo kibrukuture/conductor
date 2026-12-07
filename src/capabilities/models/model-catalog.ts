@@ -119,7 +119,7 @@ export class T3CatalogSource implements ModelCatalogSource {
   }
 
   private mintToken(): string | null {
-    const result = Bun.spawnSync(
+    const spawn = Bun.spawnSync(
       [
         this.options.bin,
         "auth",
@@ -135,8 +135,8 @@ export class T3CatalogSource implements ModelCatalogSource {
       ],
       { stdout: "pipe", stderr: "ignore", stdin: "ignore" },
     );
-    if (result.exitCode !== 0) return null;
-    const token = result.stdout.toString().trim();
+    if (spawn.exitCode !== 0) return null;
+    const token = spawn.stdout.toString().trim();
     return token.length > 0 ? token : null;
   }
 }
@@ -161,9 +161,9 @@ export class OpencodeCatalogSource implements ModelCatalogSource {
   async list(): Promise<ModelCatalogEntry[]> {
     const ttl = this.options.ttlMs ?? 60_000;
     if (this.cached && Date.now() - this.cached.at < ttl) return this.cached.entries;
-    const result = Bun.spawnSync([this.bin(), "models"], { stdout: "pipe", stderr: "ignore", stdin: "ignore" });
-    if (result.exitCode !== 0) throw new ConductorError("internal", "opencode models failed");
-    const ids = result.stdout
+    const spawn = Bun.spawnSync([this.bin(), "models"], { stdout: "pipe", stderr: "ignore", stdin: "ignore" });
+    if (spawn.exitCode !== 0) throw new ConductorError("internal", "opencode models failed");
+    const ids = spawn.stdout
       .toString()
       .split("\n")
       .map((line) => line.trim())
@@ -246,16 +246,16 @@ export function createModelCatalog(config: ConductorConfig): ModelCatalogSource 
 }
 
 /** Writes JSON to `path` atomically: temp file in the same directory, fsync, rename. */
-export function writeJsonAtomic(path: string, value: unknown): string {
-  const content = `${JSON.stringify(value, null, 2)}\n`;
-  const temp = join(dirname(path), `.${process.pid}.${Date.now()}.models.tmp`);
-  const descriptor = openSync(temp, "w", 0o600);
+export function writeJsonAtomic(path: string, document: unknown): string {
+  const content = `${JSON.stringify(document, null, 2)}\n`;
+  const temporaryPath = join(dirname(path), `.${process.pid}.${Date.now()}.models.tmp`);
+  const descriptor = openSync(temporaryPath, "w", 0o600);
   try {
     writeSync(descriptor, content);
     fsyncSync(descriptor);
   } finally {
     closeSync(descriptor);
   }
-  renameSync(temp, path);
+  renameSync(temporaryPath, path);
   return content;
 }

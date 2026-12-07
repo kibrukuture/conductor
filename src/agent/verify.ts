@@ -200,12 +200,12 @@ export function attributeFailure(output: string, changedFiles: string[]): Attrib
   return { related: mentioned.length === 0 || foreignFiles.length < mentioned.length, mentioned, foreignFiles };
 }
 
-export function classifyRetryable(results: CriterionResult[]): boolean {
-  for (const result of results) {
-    if (result.passed) continue;
-    if (result.kind === "command" && result.exitCode === 127) return false;
-    if (result.kind === "model" && result.detail.startsWith("no model judge")) return false;
-    if (NON_RETRYABLE.test(result.output ?? "") || NON_RETRYABLE.test(result.detail)) return false;
+export function classifyRetryable(outcomes: CriterionResult[]): boolean {
+  for (const check of outcomes) {
+    if (check.passed) continue;
+    if (check.kind === "command" && check.exitCode === 127) return false;
+    if (check.kind === "model" && check.detail.startsWith("no model judge")) return false;
+    if (NON_RETRYABLE.test(check.output ?? "") || NON_RETRYABLE.test(check.detail)) return false;
   }
   return true;
 }
@@ -214,19 +214,19 @@ export async function runAcceptance(criteria: AcceptanceCriterion[], ctx: Verify
   if (criteria.length === 0) {
     return { passed: true, retryable: true, results: [], failureSummary: "", outputTail: "" };
   }
-  const results: CriterionResult[] = [];
+  const outcomes: CriterionResult[] = [];
   for (const criterion of criteria) {
-    if (criterion.kind === "command") results.push(await runCommand(criterion, ctx));
-    else if (criterion.kind === "file") results.push(await runFile(criterion, ctx));
-    else if (criterion.kind === "artifact") results.push(await verifyArtifact(criterion, ctx));
-    else results.push(await runModel(criterion, ctx));
+    if (criterion.kind === "command") outcomes.push(await runCommand(criterion, ctx));
+    else if (criterion.kind === "file") outcomes.push(await runFile(criterion, ctx));
+    else if (criterion.kind === "artifact") outcomes.push(await verifyArtifact(criterion, ctx));
+    else outcomes.push(await runModel(criterion, ctx));
   }
-  const failures = results.filter((r) => !r.passed);
+  const failures = outcomes.filter((r) => !r.passed);
   const passed = failures.length === 0;
-  const retryable = passed ? true : classifyRetryable(results);
+  const retryable = passed ? true : classifyRetryable(outcomes);
   const failureSummary = passed ? "" : failures.map((f) => `${f.kind}: ${f.detail}`).join("; ");
   const outputTail = tail(failures.map((f) => f.output ?? "").join("\n"), ctx.maxOutputBytes ?? 8000);
-  return { passed, retryable, results, failureSummary, outputTail };
+  return { passed, retryable, results: outcomes, failureSummary, outputTail };
 }
 
 export function acceptanceToCommand(criteria: AcceptanceCriterion[]): { command: string; expected: string } {

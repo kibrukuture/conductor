@@ -172,13 +172,13 @@ export async function captureProjectStart(options: ProjectStartOptions): Promise
   const source = options.html ? { html: options.html } : options.url ? { url: options.url } : null;
   if (!source) throw new ConductorError("invalid_input", "project start needs html or url");
   mkdirSync(options.directory, { recursive: true });
-  const result = await captureScreenshot({
+  const snapshot = await captureScreenshot({
     ...source,
     outputPath: join(options.directory, "project-start.png"),
     ...(options.viewport ? { viewport: options.viewport } : {}),
     ...(options.fixedNow ? { fixedNow: options.fixedNow } : {}),
     ...(options.includeDom ? { includeDom: true } : {}),
   });
-  await assertNonBlank(result.path);
-  return result;
+  await assertNonBlank(snapshot.path);
+  return snapshot;
 }

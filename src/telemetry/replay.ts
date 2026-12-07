@@ -41,48 +41,48 @@ export class TapeRecorder implements RuntimeAdapter {
   readonly entries: TapeEntry[] = [];
   createSession?: RuntimeAdapter["createSession"];
   switchModel?: RuntimeAdapter["switchModel"];
-  private inner: RuntimeAdapter;
+  private innerRuntime: RuntimeAdapter;
   private current: { promptHash: string; prompt: string } | null = null;
 
-  constructor(inner: RuntimeAdapter) {
-    this.inner = inner;
-    this.id = inner.id;
-    if (inner.createSession) this.createSession = inner.createSession.bind(inner);
-    if (inner.switchModel) this.switchModel = inner.switchModel.bind(inner);
+  constructor(innerRuntime: RuntimeAdapter) {
+    this.innerRuntime = innerRuntime;
+    this.id = innerRuntime.id;
+    if (innerRuntime.createSession) this.createSession = innerRuntime.createSession.bind(innerRuntime);
+    if (innerRuntime.switchModel) this.switchModel = innerRuntime.switchModel.bind(innerRuntime);
   }
 
   listSessions(workspace: WorkspaceRef): Promise<RuntimeSession[]> {
-    return this.inner.listSessions(workspace);
+    return this.innerRuntime.listSessions(workspace);
   }
 
   getSession(id: string): Promise<RuntimeSession> {
-    return this.inner.getSession(id);
+    return this.innerRuntime.getSession(id);
   }
 
   async sendPrompt(sessionId: string, prompt: string, options: PromptOptions): Promise<RunHandle> {
-    const handle = await this.inner.sendPrompt(sessionId, prompt, options);
+    const handle = await this.innerRuntime.sendPrompt(sessionId, prompt, options);
     this.current = { promptHash: promptFingerprint(prompt), prompt };
     return handle;
   }
 
   interrupt(sessionId: string): Promise<void> {
-    return this.inner.interrupt(sessionId);
+    return this.innerRuntime.interrupt(sessionId);
   }
 
   replyPermission(sessionId: string, requestId: string, decision: PermissionDecision): Promise<void> {
-    return this.inner.replyPermission(sessionId, requestId, decision);
+    return this.innerRuntime.replyPermission(sessionId, requestId, decision);
   }
 
   subscribeEvents(cursor?: string): AsyncIterable<RuntimeEvent> {
-    return this.inner.subscribeEvents(cursor);
+    return this.innerRuntime.subscribeEvents(cursor);
   }
 
   capabilities(): RuntimeCapabilities {
-    return this.inner.capabilities();
+    return this.innerRuntime.capabilities();
   }
 
   async poll(): Promise<RuntimeEvent[]> {
-    const events = this.inner.poll ? await this.inner.poll() : [];
+    const events = this.innerRuntime.poll ? await this.innerRuntime.poll() : [];
     if (this.current) {
       for (const event of events) {
         this.entries.push({

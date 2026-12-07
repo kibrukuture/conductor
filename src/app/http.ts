@@ -22,8 +22,8 @@ export interface HttpOptions {
   webhookFreshnessSeconds?: number;
 }
 
-function json(value: unknown, status = 200): Response {
-  return new Response(JSON.stringify(value), {
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
     status,
     headers: { "content-type": "application/json" },
   });

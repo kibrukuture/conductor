@@ -174,7 +174,7 @@ export async function runScenario(scenario: Scenario, policy: CompactionPolicy):
   const projection = projectSession(db, session.id, policy);
   db.query("DELETE FROM events WHERE source = 'opencode'").run();
   let at = clock.now();
-  for (const item of projection.items) {
+  for (const item of projection.entries) {
     db.query(
       `INSERT INTO events (id, source, source_event_id, type, payload_json, received_at, dedupe_key, status, created_at, updated_at)
        VALUES (?, 'opencode', ?, 'turn_completed', ?, ?, ?, 'processed', ?, ?)`,
@@ -189,7 +189,7 @@ export async function runScenario(scenario: Scenario, policy: CompactionPolicy):
     );
   }
   const compacted = await drive(conductor);
-  const detailRetained = projection.items.some((item) => item.text.includes(scenario.detail));
+  const detailRetained = projection.entries.some((item) => item.text.includes(scenario.detail));
 
   const classification: Outcome["classification"] =
     baseline === "done" && compacted === "done"

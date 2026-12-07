@@ -253,11 +253,11 @@ export const DEFAULT_CONFIG: ConductorConfig = {
   tracing: { enabled: false, serviceName: "conductor" },
 };
 
-function merge<T>(base: T, override: unknown): T {
-  if (override === undefined || override === null) return base;
-  if (Array.isArray(base) || Array.isArray(override)) return override as T;
-  if (typeof base === "object" && typeof override === "object") {
-    const out: Record<string, unknown> = { ...(base as Record<string, unknown>) };
+function merge<T>(conductorConfig: T, override: unknown): T {
+  if (override === undefined || override === null) return conductorConfig;
+  if (Array.isArray(conductorConfig) || Array.isArray(override)) return override as T;
+  if (typeof conductorConfig === "object" && typeof override === "object") {
+    const out: Record<string, unknown> = { ...(conductorConfig as Record<string, unknown>) };
     for (const [key, value] of Object.entries(override as Record<string, unknown>)) {
       out[key] = key in out ? merge(out[key], value) : value;
     }
@@ -266,8 +266,8 @@ function merge<T>(base: T, override: unknown): T {
   return override as T;
 }
 
-export function mergeConfig(base: ConductorConfig, override: unknown): ConductorConfig {
-  return merge(base, override);
+export function mergeConfig(conductorConfig: ConductorConfig, override: unknown): ConductorConfig {
+  return merge(conductorConfig, override);
 }
 
 export function loadConfig(path?: string, env: Record<string, string | undefined> = process.env): ConductorConfig {

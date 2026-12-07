@@ -39,24 +39,24 @@ export function updatePlanningRequest(
   now: number,
 ): PlanningRequestRow {
   const sets: string[] = ["updated_at = ?"];
-  const values: (string | number | null)[] = [now];
+  const bindings: (string | number | null)[] = [now];
   if (fields.status !== undefined) {
     sets.push("status = ?");
-    values.push(fields.status);
+    bindings.push(fields.status);
   }
   if (fields.planId !== undefined) {
     sets.push("plan_id = ?");
-    values.push(fields.planId);
+    bindings.push(fields.planId);
   }
   if (fields.runId !== undefined) {
     sets.push("run_id = ?");
-    values.push(fields.runId);
+    bindings.push(fields.runId);
   }
   if (fields.error !== undefined) {
     sets.push("error = ?");
-    values.push(fields.error);
+    bindings.push(fields.error);
   }
-  db.query(`UPDATE planning_requests SET ${sets.join(", ")} WHERE id = ?`).run(...values, id);
+  db.query(`UPDATE planning_requests SET ${sets.join(", ")} WHERE id = ?`).run(...bindings, id);
   return getPlanningRequest(db, id)!;
 }
 

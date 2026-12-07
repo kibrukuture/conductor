@@ -29,7 +29,7 @@ export interface PromptCompositionHost {
 export function writePlanDocument(
   host: PromptCompositionHost,
   plan: PlanRow,
-  current: StepRow,
+  currentStep: StepRow,
   rootPath: string,
 ): string {
   const relative = `.conductor/plans/${plan.id}.md`;
@@ -41,7 +41,7 @@ export function writePlanDocument(
     "",
     `Goal: ${plan.goal}`,
     `Status: ${plan.status} (version ${plan.version})`,
-    `Current step: ${current.key}`,
+    `Current step: ${currentStep.key}`,
     "",
     "## Steps (authoritative)",
     ...steps.map(
@@ -63,7 +63,7 @@ export function writePlanDocument(
       s.depends_on_json !== "[]" ? `Depends on: ${s.depends_on_json}` : "",
       "",
     ]),
-    "Continue from the current step. Do not restart completed steps.",
+    "Continue from the currentStep step. Do not restart completed steps.",
   ].filter((line) => line !== "");
   mkdirSync(join(absolute, ".."), { recursive: true });
   writeFileSync(absolute, `${lines.join("\n")}\n`);

@@ -51,7 +51,7 @@ export async function notifyApproval(host: ApprovalHost, approvalId: string): Pr
     url: typeof payload.url === "string" ? payload.url : undefined,
   };
   const causes: string[] = [];
-  const results = await Promise.allSettled(
+  const deliveries = await Promise.allSettled(
     host.notifiers.map(async (notifier) => {
       try {
         await notifier.send(message);
@@ -62,7 +62,7 @@ export async function notifyApproval(host: ApprovalHost, approvalId: string): Pr
       }
     }),
   );
-  if (results.every((result) => result.status === "rejected")) {
+  if (deliveries.every((result) => result.status === "rejected")) {
     // Keep the causes: the outbox needs to tell an outage from a bad payload.
     throw new ConductorError("internal", `every approval channel failed: ${causes.join("; ")}`, { approvalId }, true);
   }

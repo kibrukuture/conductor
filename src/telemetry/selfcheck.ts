@@ -58,17 +58,17 @@ export function selfCheck(conductor: Conductor, options: { fix?: boolean } = {})
   const fix = options.fix ?? true;
   const db = conductor.db;
   const now = conductor.clock.now();
-  const results: CheckResult[] = [];
+  const checks: CheckResult[] = [];
   const report = (name: string, broken: boolean, detail: string, repair?: () => string) => {
     if (!broken) {
-      results.push({ name, status: "ok", detail });
+      checks.push({ name, status: "ok", detail });
       return;
     }
     if (fix && repair) {
-      results.push({ name, status: "fixed", detail: `${detail}: ${repair()}` });
+      checks.push({ name, status: "fixed", detail: `${detail}: ${repair()}` });
       return;
     }
-    results.push({ name, status: "blocked", detail });
+    checks.push({ name, status: "blocked", detail });
   };
 
   const integrity = (db.query("PRAGMA integrity_check").get() as { integrity_check: string }).integrity_check;
@@ -82,7 +82,7 @@ export function selfCheck(conductor: Conductor, options: { fix?: boolean } = {})
       return "stale lock removed";
     });
   } else {
-    results.push({ name: "daemon lock", status: "ok", detail: "no lock held" });
+    checks.push({ name: "daemon lock", status: "ok", detail: "no lock held" });
   }
 
   const expiredLeases = (
@@ -191,10 +191,10 @@ export function selfCheck(conductor: Conductor, options: { fix?: boolean } = {})
     return "one attempt restored";
   });
 
-  results.push({
+  checks.push({
     name: "kill switch",
     status: conductor.isKilled() ? "blocked" : "ok",
     detail: conductor.isKilled() ? "engaged" : "clear",
   });
-  return results;
+  return checks;
 }

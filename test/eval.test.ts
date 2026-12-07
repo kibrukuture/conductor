@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type CliContext, runCli } from "../src/app/cli";
 import { DEFAULT_CONFIG } from "../src/shared/config";
-import { parseEvalCases, runClassifierEval, runProposalEval, scoreResults } from "../src/telemetry/eval";
+import { parseEvalCases, runClassifierEval, runProposalEval, scoreOutcomes } from "../src/telemetry/eval";
 import { makeCtx } from "./helpers";
 
 const fixturePath = join(process.cwd(), "bench/evals/classifier.json");
@@ -13,7 +13,7 @@ describe("eval harness", () => {
   test("the classifier fixture passes", () => {
     const results = runClassifierEval(fixture());
     expect(results.every((result) => result.passed)).toBe(true);
-    expect(scoreResults(results)).toBe(`${results.length}/${results.length}`);
+    expect(scoreOutcomes(results)).toBe(`${results.length}/${results.length}`);
   });
 
   test("a wrong expectation fails and names the case", () => {

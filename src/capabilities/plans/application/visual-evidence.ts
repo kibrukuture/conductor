@@ -9,8 +9,8 @@ interface ArtifactCriterion {
   mustChange?: boolean;
 }
 
-function isArtifact(value: unknown): value is ArtifactCriterion {
-  return typeof value === "object" && value !== null && (value as { kind?: unknown }).kind === "artifact";
+function isArtifact(candidate: unknown): candidate is ArtifactCriterion {
+  return typeof candidate === "object" && candidate !== null && (candidate as { kind?: unknown }).kind === "artifact";
 }
 
 function isScreenshot(criterion: ArtifactCriterion): boolean {

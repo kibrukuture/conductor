@@ -60,11 +60,13 @@ export interface SpanExporterOptions {
   fetch?: typeof fetch;
 }
 
-function attributeValue(value: string | number): Record<string, unknown> {
-  if (typeof value === "number") {
-    return Number.isInteger(value) ? { intValue: String(value) } : { doubleValue: value };
+function toAttribute(attributeReading: string | number): Record<string, unknown> {
+  if (typeof attributeReading === "number") {
+    return Number.isInteger(attributeReading)
+      ? { intValue: String(attributeReading) }
+      : { doubleValue: attributeReading };
   }
-  return { stringValue: value };
+  return { stringValue: attributeReading };
 }
 
 /** OTLP/HTTP JSON exporter. A failure is reported, never thrown. */
@@ -94,9 +96,9 @@ export class HttpSpanExporter {
                 kind: 1,
                 startTimeUnixNano: span.startTimeUnixNano,
                 endTimeUnixNano: span.endTimeUnixNano,
-                attributes: Object.entries(span.attributes).map(([key, value]) => ({
+                attributes: Object.entries(span.attributes).map(([key, attribute]) => ({
                   key,
-                  value: attributeValue(value),
+                  value: toAttribute(attribute),
                 })),
                 status: { code: span.status === "error" ? 2 : 1 },
               })),

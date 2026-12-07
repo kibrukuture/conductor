@@ -173,11 +173,11 @@ export const PLAN_TEMPLATES: Record<string, PlanTemplate> = {
 
 function fill(text: string, vars: Record<string, string>): string {
   return text.replace(/\{\{(\w+)\}\}/g, (_match, key: string) => {
-    const value = vars[key];
-    if (value === undefined || value.trim() === "") {
+    const variable = vars[key];
+    if (variable === undefined || variable.trim() === "") {
       throw new ConductorError("invalid_input", `missing template variable: ${key}`);
     }
-    return value;
+    return variable;
   });
 }
 
