@@ -345,3 +345,22 @@ different questions.
   https://oxc.rs/docs/guide/usage/linter/rules/import/no-default-export.html
 - Oxc `switch-exhaustiveness-check`:
   https://oxc.rs/docs/guide/usage/linter/rules/typescript/switch-exhaustiveness-check.html
+
+## Installed gate (2026-12-07)
+
+- `bun run typecheck:strict` uses `tsconfig.strict.json`, which adds
+  `exactOptionalPropertyTypes`, `noPropertyAccessFromIndexSignature`,
+  `noImplicitReturns`, `noUnusedLocals`, `noUnusedParameters`,
+  `allowUnreachableCode: false` and `strictBuiltinIteratorReturn` on top of the
+  existing strict flags. It currently reports 628 errors (392 distinct) and
+  compares them with `tsconfig.strict-baseline.json`; a new error fails.
+- `bun run lint:strict` runs ESLint with type information and
+  `consistent-type-assertions: never`, `no-non-null-assertion`,
+  `no-explicit-any` and the `no-unsafe-*` family. Existing violations are
+  bulk-suppressed in `eslint-suppressions.json` (208 files).
+- ESLint runs from `tools/typecheck`, which pins TypeScript 5.9 because the
+  root TypeScript 7 package ships the native compiler without the JavaScript
+  compiler API that typescript-eslint requires. `bun run tools:install`
+  provisions it on a fresh clone.
+- The `type-ratchet` step fixes errors and removes suppressions; neither
+  baseline is expected to survive it.

@@ -258,3 +258,9 @@ service split because every later gate is easier on a navigable tree.
   boolean results, aggregator files, protocol nouns), the project lexicon is
   now explicit in `naming-vocabulary.json`, and the genuinely vague locals
   were renamed (`result`, `value`, `item`, `data`, `results`). 747 tests pass.
+- Step 16, `type-gate-install` (this commit): `typecheck:strict` runs
+  `tsconfig.strict.json` (exact optional properties, indexed access, unused
+  locals and parameters, no implicit returns) with a committed error baseline
+  of 392 keys. `lint:strict` runs ESLint with type information and the four
+  required rule families; 208 files are bulk-suppressed. The next step shrinks
+  both baselines.

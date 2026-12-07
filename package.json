@@ -20,7 +20,10 @@
     "demo:t3mcp": "bun run demo/t3-mcp-live.ts",
     "visual:install": "playwright install chromium",
     "lint:naming": "bun run scripts/naming.ts",
-    "naming:ledger": "bun run scripts/naming-ledger.ts"
+    "naming:ledger": "bun run scripts/naming-ledger.ts",
+    "typecheck:strict": "bun run scripts/typecheck-strict.ts",
+    "lint:strict": "node tools/typecheck/node_modules/eslint/bin/eslint.js -c tools/typecheck/eslint.config.mjs --max-warnings=0 src test bench scripts bin demo",
+    "tools:install": "bun install --cwd tools/typecheck"
   },
   "devDependencies": {
     "@babel/parser": "^8.1.5",
