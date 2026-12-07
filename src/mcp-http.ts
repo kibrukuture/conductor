@@ -112,11 +112,21 @@ export class McpHttpClient implements McpToolClient {
     return parsed;
   }
 
-  private async request(method: string, params: Record<string, unknown> = {}): Promise<any> {
+  private async request(method: string, params: Record<string, unknown> = {}, retried = false): Promise<any> {
     const id = this.nextId++;
     const response = await this.post({ jsonrpc: "2.0", id, method, params });
     const session = response.headers.get("mcp-session-id");
     if (session) this.sessionId = session;
+    // A 401 with a session id means the server no longer knows that session
+    // (a restart, an update, an expired session). Start a new one and retry
+    // once instead of failing forever with a dead id.
+    if (response.status === 401 && !retried && this.sessionId) {
+      await response.text().catch(() => "");
+      this.sessionId = null;
+      this.initialized = null;
+      await this.initialize();
+      return this.request(method, params, true);
+    }
     const result = await this.readResult(response, id);
     if (result.error) {
       throw new ConductorError("internal", `MCP ${method} error: ${result.error.message}`, result.error.data, false);

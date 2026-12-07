@@ -2,9 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DEFAULT_CONFIG } from "../src/config";
 import { ConductorError, FixedClock } from "../src/core";
 import { openDatabase } from "../src/db";
-import { getPlanSteps, listApprovals } from "../src/domain";
+import { getPlan, getPlanSteps, listApprovals } from "../src/domain";
 import { FakeRuntime } from "../src/runtime";
 import { Conductor } from "../src/service";
 
@@ -57,6 +58,55 @@ describe("auth recovery", () => {
     const pending = listApprovals(ctx.db, "pending");
     expect(pending.length).toBe(1);
     expect(JSON.parse(pending[0]!.payload_json).reauth).toBe(true);
+  });
+
+  test("a rejected credential reauthorizes itself and recovers the plan", async () => {
+    const runtime = new ReauthFails();
+    runtime.addSession("rt-1", "ws");
+    const db = openDatabase(":memory:");
+    const clock = new FixedClock(1_700_000_000_000);
+    const root = mkdtempSync(join(tmpdir(), "conductor-reauth-"));
+    let captured = "";
+    const conductor = new Conductor({
+      db,
+      clock,
+      runtime,
+      ownerId: "daemon-a",
+      workspaceRoot: root,
+      config: {
+        ...DEFAULT_CONFIG,
+        auth: { autoReauth: true },
+        runtime: { id: "t3code", t3code: { enabled: true, mcpUrl: "http://127.0.0.1:1/mcp" } },
+      },
+      reauthOAuth: (capture) =>
+        ({
+          login: async () => {
+            captured = "http://consent.example/authorize";
+            capture(captured);
+            return { accessToken: "x", tokenType: "Bearer" };
+          },
+          load: () => null,
+          save: () => {},
+        }) as never,
+      reauthMintCode: () => ({ code: "TEST", expiresAt: "t" }),
+    });
+    const workspace = conductor.registerWorkspace({ name: "r", rootPath: root })!;
+    const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
+    conductor.attachSession(session.id, "tester");
+    const plan = conductor.createPlan({
+      sessionId: session.id,
+      title: "p",
+      goal: "g",
+      steps: [{ key: "s1", title: "one", description: "d", acceptance: [], maxAttempts: 1 }],
+    });
+    const submitted = conductor.submitPlan(plan.id);
+    await conductor.decide(submitted.approval!.id, "approved", "tester");
+    await conductor.tick();
+    for (let i = 0; i < 100 && getPlanSteps(db, plan.id)[0]!.status !== "ready"; i++)
+      await new Promise((r) => setTimeout(r, 10));
+    expect(captured).toContain("consent.example");
+    expect(getPlanSteps(db, plan.id)[0]!.status).toBe("ready");
+    expect(getPlan(db, plan.id)!.status).toBe("active");
   });
 
   test("a transient dispatch error still repairs instead of blocking", async () => {

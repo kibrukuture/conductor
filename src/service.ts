@@ -179,6 +179,9 @@ export interface ConductorOptions {
   metrics?: Metrics;
   sound?: SoundPlayer;
   tracer?: Tracer;
+  /** Test seams for the automatic reauthorization. */
+  reauthOAuth?: (capture: (url: string) => void) => OAuthClient;
+  reauthMintCode?: () => { code: string; expiresAt: string };
 }
 
 export interface TickResult {
@@ -278,6 +281,8 @@ export class Conductor {
   private metrics?: Metrics;
   private sound: SoundPlayer;
   private tracer?: Tracer;
+  private reauthOAuth?: (capture: (url: string) => void) => OAuthClient;
+  private reauthMintCode?: () => { code: string; expiresAt: string };
   private handlers: Record<string, (event: EventRow, now: number) => void> = {};
 
   constructor(options: ConductorOptions) {
@@ -297,6 +302,8 @@ export class Conductor {
     this.metrics = options.metrics;
     this.sound = options.sound ?? silentSound;
     this.tracer = options.tracer;
+    this.reauthOAuth = options.reauthOAuth;
+    this.reauthMintCode = options.reauthMintCode;
     this.handlers = this.buildHandlers();
   }
 
@@ -1975,6 +1982,7 @@ export class Conductor {
           expiresAt: now + 24 * 3_600_000,
           now,
         });
+        if (this.config.auth.autoReauth) void this.autoReauthorize(target.id);
       }
       this.logger.error("dispatch failed", { stepId: step.id, error: String(error) });
       span?.end("error", { runId: run.id, error: String(error).slice(0, 200) });
@@ -3244,6 +3252,53 @@ export class Conductor {
   private pendingLogin: { url: string; code: string; expiresAt: string; done: Promise<void> } | null = null;
 
   /**
+   * Reconnects without a human command: starts the consent flow, waits for it,
+   * then releases the steps that were blocked only because of the credential.
+   */
+  async autoReauthorize(sessionId: string): Promise<boolean> {
+    const mcpUrl = this.config.runtime.t3code?.mcpUrl;
+    if (!mcpUrl || this.pendingLogin) return false;
+    try {
+      await this.startT3Login({
+        mcpUrl,
+        oauth: this.reauthOAuth,
+        mintCode: this.reauthMintCode,
+        timeoutMs: 15_000,
+        onSuccess: () => {
+          const released = this.clearReauthBlocks(sessionId, this.now);
+          this.logger.info("reauthorized", { sessionId, releasedPlans: released });
+        },
+      });
+    } catch (error) {
+      this.logger.warn("automatic reauthorization could not start", { error: String(error) });
+      return false;
+    }
+    return true;
+  }
+
+  /** After a successful reauth, blocked steps get a fresh attempt and their plans come back. */
+  clearReauthBlocks(sessionId: string, now = this.now): number {
+    const plans = this.db.query("SELECT id FROM plans WHERE session_id = ? AND status = 'blocked'").all(sessionId) as {
+      id: string;
+    }[];
+    for (const plan of plans) {
+      this.db
+        .query(
+          `UPDATE steps SET status = 'ready',
+             max_attempts = CASE WHEN attempt_count >= max_attempts THEN attempt_count + 1 ELSE max_attempts END,
+             updated_at = ?
+           WHERE plan_id = ? AND status = 'blocked'`,
+        )
+        .run(now, plan.id);
+      this.db
+        .query("UPDATE plans SET status = 'active', updated_at = ? WHERE id = ? AND status = 'blocked'")
+        .run(now, plan.id);
+      audit(this.db, now, "system", "plan.recovered_after_reauth", "plan", plan.id);
+    }
+    return plans.length;
+  }
+
+  /**
    * Starts a T3 consent flow and returns the link plus a sign-in code, so a
    * human can connect by hand from the chat. Only one login runs at a time.
    */
@@ -3253,11 +3308,17 @@ export class Conductor {
     oauth?: (capture: (url: string) => void) => OAuthClient;
     mintCode?: () => { code: string; expiresAt: string };
     timeoutMs?: number;
+    /** Runs once the credential is stored, before the pending login clears. */
+    onSuccess?: () => void;
   }): Promise<{ url: string; code: string; expiresAt: string; alreadyRunning: boolean }> {
     if (this.pendingLogin) return { ...this.pendingLogin, alreadyRunning: true };
+    let _capturedUrl: string | null = null;
     let capture: (url: string) => void = () => {};
     const urlPromise = new Promise<string>((resolve) => {
-      capture = resolve;
+      capture = (url) => {
+        _capturedUrl = url;
+        resolve(url);
+      };
     });
     const oauth = input.oauth
       ? input.oauth(capture)
@@ -3271,6 +3332,7 @@ export class Conductor {
       .login()
       .then(() => {
         audit(this.db, this.now, "system", "session.reauthorized", "session", this.ownerId);
+        input.onSuccess?.();
       })
       .catch((error) => {
         audit(this.db, this.now, "system", "session.reauthorization_failed", "session", this.ownerId, undefined, {

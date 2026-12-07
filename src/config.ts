@@ -110,6 +110,8 @@ export interface ConductorConfig {
   pool: { maxIdle: number };
   /** How to reach a busy chat: wait for idle or queue the step behind the turn. */
   dispatch: { busyMode: "wait" | "queue" };
+  /** Re-authorize with T3 by itself when a credential is rejected. */
+  auth: { autoReauth: boolean };
   /** Days to keep processed events and audit rows. 0 keeps everything. */
   retention: { eventsDays: number; auditDays: number; outboxDays: number };
   /** FULL fsyncs every commit, surviving power loss; NORMAL survives crashes only. */
@@ -210,6 +212,7 @@ export const DEFAULT_CONFIG: ConductorConfig = {
   skills: { limit: 3, maxTokens: 800 },
   pool: { maxIdle: 2 },
   dispatch: { busyMode: "wait" },
+  auth: { autoReauth: false },
   retention: { eventsDays: 0, auditDays: 0, outboxDays: 0 },
   durability: { synchronous: "NORMAL" },
   compaction: {
