@@ -14,6 +14,7 @@ import {
   upsertSession,
 } from "../../../domain";
 import type { Metrics } from "../../../metrics";
+import type { PlanRow, SessionRow, StepRow } from "../../../rows";
 import type { RuntimeAdapter } from "../../../runtime";
 import type { ConductorConfig } from "../../../shared/config";
 import { parseJson, toJson } from "../../../shared/core";
@@ -24,8 +25,6 @@ import type { Tracer } from "../../../tracing";
 import { type AcceptanceCriterion, attributeFailure, type JudgeContext, runAcceptance } from "../../../verify";
 import { designReviewSections } from "../../compaction";
 import { getLatestRunForStep } from "../../runs";
-import type { SessionRow } from "../../sessions/domain/session";
-import type { PlanRow, StepRow } from "../domain/plan";
 
 export const VERDICT_DIR = ".conductor/verdicts";
 

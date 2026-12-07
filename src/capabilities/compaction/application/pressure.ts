@@ -2,14 +2,23 @@ import type { Database } from "bun:sqlite";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { audit } from "../../../domain";
+import type { SessionRow } from "../../../rows";
 import type { RuntimeAdapter } from "../../../runtime";
 import type { ConductorConfig } from "../../../shared/config";
 import { parseJson } from "../../../shared/core";
 import type { Logger } from "../../../shared/logging";
 import { recordArtifact } from "../../artifacts";
 import { readUsage } from "../../models";
-import { getActiveRunForSession, type RunRow } from "../../runs";
-import type { SessionRow } from "../../sessions/domain/session";
+
+/** One recent run summarized for the pressure signals. */
+interface RunSample {
+  status: string;
+  started_at: number | null;
+  ended_at: number | null;
+  token_usage_json: string | null;
+  summary: string | null;
+}
+
 import { decideCompaction, expectedCanary, type PressureSignals, projectSession } from "./compaction";
 
 /** The state a context-pressure pass reads. */
@@ -21,6 +30,7 @@ export interface PressureHost {
   readonly runtimes: Record<string, RuntimeAdapter>;
   readonly workspaceRoot: string;
   readonly logger: Logger;
+  activeRunForSession(sessionId: string): { id: string } | null;
 }
 
 export async function checkContextPressure(host: PressureHost): Promise<number> {
@@ -81,7 +91,7 @@ export function pressureSignals(
     .query(
       "SELECT status, started_at, ended_at, token_usage_json, summary FROM runs WHERE session_id = ? ORDER BY created_at DESC LIMIT 12",
     )
-    .all(session.id) as Pick<RunRow, "status" | "started_at" | "ended_at" | "token_usage_json" | "summary">[];
+    .all(session.id) as RunSample[];
   const durations = runs
     .filter((run) => run.started_at !== null && run.ended_at !== null)
     .map((run) => run.ended_at! - run.started_at!);
@@ -138,7 +148,7 @@ export async function compactSession(
   now = host.now,
   reasons: string[] = [],
 ): Promise<boolean> {
-  if (getActiveRunForSession(host.db, session.id)) return false;
+  if (host.activeRunForSession(session.id)) return false;
   const projection = projectSession(host.db, session.id, {
     keepRecentItems: host.config.compaction.keepRecentItems,
     toolResultMaxChars: host.config.compaction.toolResultMaxChars,

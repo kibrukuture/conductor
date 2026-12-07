@@ -10,11 +10,10 @@ import {
   upsertSession,
 } from "../../../domain";
 import type { SessionPool } from "../../../pool";
+import type { PlanRow, SessionRow, StepInput, StepRow } from "../../../rows";
 import type { RuntimeAdapter } from "../../../runtime";
 import type { ConductorConfig } from "../../../shared/config";
 import { kindRole, parseModelSpec, resolveModel, SqliteModelHealth } from "../../models";
-import type { PlanRow, StepInput, StepRow } from "../../plans/domain/plan";
-import type { SessionRow } from "../../sessions/domain/session";
 
 /** The subset of the engine a delegate expansion reads. */
 export interface RunDelegationHost {

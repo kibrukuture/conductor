@@ -1,0 +1,33 @@
+{
+  "generatedAt": "2026-12-07T17:30:03.792Z",
+  "keys": [
+    "dep:application-does-not-import-adapters:src/capabilities/approvals/application/consume-approval-token.ts->src/capabilities/approvals/adapters/approval-repository.ts",
+    "dep:application-does-not-import-adapters:src/capabilities/approvals/application/create-approval.ts->src/capabilities/approvals/adapters/approval-repository.ts",
+    "dep:application-does-not-import-adapters:src/capabilities/approvals/application/decide-approval.ts->src/capabilities/approvals/adapters/approval-repository.ts",
+    "dep:application-does-not-import-adapters:src/capabilities/artifacts/application/record-artifact.ts->src/capabilities/artifacts/adapters/artifact-repository.ts",
+    "dep:application-does-not-import-adapters:src/capabilities/artifacts/application/verify-artifact.ts->src/capabilities/artifacts/adapters/artifact-repository.ts",
+    "dep:application-does-not-import-adapters:src/capabilities/events/application/ingest-event.ts->src/capabilities/events/adapters/event-repository.ts",
+    "dep:application-does-not-import-adapters:src/capabilities/events/application/mark-event.ts->src/capabilities/events/adapters/event-repository.ts",
+    "dep:application-does-not-import-adapters:src/capabilities/events/application/read-events.ts->src/capabilities/events/adapters/event-repository.ts",
+    "dep:application-does-not-import-adapters:src/capabilities/leases/application/acquire-lease.ts->src/capabilities/leases/adapters/lease-repository.ts",
+    "dep:application-does-not-import-adapters:src/capabilities/leases/application/expire-lease.ts->src/capabilities/leases/adapters/lease-repository.ts",
+    "dep:application-does-not-import-adapters:src/capabilities/leases/application/release-lease.ts->src/capabilities/leases/adapters/lease-repository.ts",
+    "dep:domain-imports-nothing:src/capabilities/sessions/domain/session.ts->src/domain.ts",
+    "dep:no-circular:src/capabilities/sessions/domain/session.ts->src/domain.ts",
+    "dep:no-circular:src/capabilities/sessions/domain/session.ts->src/domain.ts -> src/capabilities/sessions/adapters/session-repository.ts",
+    "dep:no-circular:src/service.ts->src/planner.ts",
+    "file:src/app/cli.ts",
+    "file:src/app/http.ts",
+    "file:src/app/mcp.ts",
+    "file:src/capabilities/compaction/application/compaction.ts",
+    "file:src/classifier.ts",
+    "file:src/domain.ts",
+    "file:src/integrations.ts",
+    "file:src/oauth.ts",
+    "file:src/runtime.ts",
+    "file:src/service.ts",
+    "file:src/shared/db.ts",
+    "file:src/t3-cli.ts",
+    "folder:src"
+  ]
+}

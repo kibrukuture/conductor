@@ -1930,6 +1930,10 @@ export class Conductor {
     return rematerializeLostSessions(this);
   }
 
+  activeRunForSession(sessionId: string): RunRow | null {
+    return getActiveRunForSession(this.db, sessionId);
+  }
+
   // ---------------------------------------------------------- integrations
 
   async pollIntegration(integration: Integration): Promise<number> {

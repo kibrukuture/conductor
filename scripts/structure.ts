@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, resolve } from "node:path";
 
 type Mode = "report" | "error";
 
@@ -21,9 +21,8 @@ type StructureReport = {
 const SOFT_FILE_LINES = 300;
 const SOFT_FOLDER_FILES = 15;
 const SOFT_DEPTH = 4;
-const BASELINE = ".conductor/structure-baseline.json";
+const BASELINE = "structure-baseline.json";
 const ROOT = process.cwd();
-const CONFIG = ".dependency-cruiser.cjs";
 
 function parseMode(argv: string[]): Mode {
   const flag = argv.find((arg) => arg.startsWith("--mode="));
@@ -77,57 +76,100 @@ function record(value: unknown): Record<string, unknown> | null {
   return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : null;
 }
 
-function text(value: unknown): string | null {
-  return typeof value === "string" ? value : null;
+const IMPORT_RE = /(?:from\s+"([^"]+)"|import\s+"([^"]+)"|import\("([^"]+)"\))/g;
+
+function resolveImport(from: string, spec: string): string | null {
+  if (!spec.startsWith(".")) return null;
+  const base = resolve(join(ROOT, from), "..", spec);
+  const candidates = [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts"), join(base, "index.tsx")];
+  for (const candidate of candidates) {
+    try {
+      if (statSync(candidate).isFile()) return relative(ROOT, candidate);
+    } catch {
+      // try the next candidate
+    }
+  }
+  return null;
 }
 
-function parseDependencyViolations(stdout: string): DependencyViolation[] {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(stdout);
-  } catch {
-    return [];
+/**
+ * Reads the import graph directly instead of shelling out. dependency-cruiser
+ * refuses to transpile TypeScript 7.0.x, cruised zero modules and reported no
+ * violations, so the old check was vacuous.
+ */
+function scanDependencies(files: { path: string }[]): { violations: DependencyViolation[]; error: string | null } {
+  const edges: { from: string; to: string }[] = [];
+  for (const file of files) {
+    const text = readFileSync(join(ROOT, file.path), "utf8");
+    for (const match of text.matchAll(IMPORT_RE)) {
+      const spec = match[1] ?? match[2] ?? match[3];
+      if (!spec) continue;
+      const to = resolveImport(file.path, spec);
+      if (to) edges.push({ from: file.path, to });
+    }
   }
-  const body = record(parsed);
-  const summary = body ? record(body.summary) : null;
-  const raw = summary?.violations;
-  if (!Array.isArray(raw)) return [];
-  const out: DependencyViolation[] = [];
-  for (const item of raw) {
-    const v = record(item);
-    const rule = v ? record(v.rule) : null;
-    const from = v ? record(v.from) : null;
-    const to = v ? record(v.to) : null;
-    const name = rule ? text(rule.name) : null;
-    const fromPath = from ? text(from.path) : null;
-    const toPath = to ? text(to.path) : null;
-    if (name && fromPath && toPath) out.push({ rule: name, from: fromPath, to: toPath });
-  }
-  return out;
-}
+  if (files.length === 0) return { violations: [], error: "dependency scan found no modules" };
 
-function runDependencyCruiser(): { violations: DependencyViolation[]; error: string | null } {
-  const bin = join(ROOT, "node_modules", ".bin", "depcruise");
-  const result = Bun.spawnSync([bin, "src", "--config", CONFIG, "--output-type", "json"], {
-    cwd: ROOT,
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const stdout = new TextDecoder().decode(result.stdout);
-  const stderr = new TextDecoder().decode(result.stderr).trim();
-  if (!stdout.trim()) {
-    return { violations: [], error: stderr || `depcruise exited ${result.exitCode}` };
+  const violations: DependencyViolation[] = [];
+  for (const { from, to } of edges) {
+    const cap = /^src\/capabilities\/([^/]+)\//.exec(from);
+    const capName = cap?.[1];
+    if (capName && from.includes(`/capabilities/${capName}/domain/`)) {
+      if (!to.startsWith(`src/capabilities/${capName}/domain/`)) {
+        violations.push({ rule: "domain-imports-nothing", from, to });
+      }
+    }
+    if (capName && from.includes(`/capabilities/${capName}/application/`)) {
+      if (to.startsWith(`src/capabilities/${capName}/adapters/`)) {
+        violations.push({ rule: "application-does-not-import-adapters", from, to });
+      }
+    }
+    if (capName) {
+      const target = /^src\/capabilities\/([^/]+)\//.exec(to);
+      if (target && target[1] !== capName && !to.endsWith("/index.ts")) {
+        violations.push({ rule: "no-cross-capability-internals", from, to });
+      }
+    }
+    if (from.startsWith("src/") && (to.startsWith("test/") || to.endsWith(".test.ts"))) {
+      violations.push({ rule: "production-does-not-import-tests", from, to });
+    }
   }
-  const violations = parseDependencyViolations(stdout);
-  return { violations, error: result.exitCode === 0 ? null : stderr || null };
+
+  const adjacency = new Map<string, string[]>();
+  for (const { from, to } of edges) {
+    const next = adjacency.get(from) ?? [];
+    next.push(to);
+    adjacency.set(from, next);
+  }
+  const state = new Map<string, number>();
+  const stack: string[] = [];
+  const dfs = (node: string): void => {
+    state.set(node, 1);
+    stack.push(node);
+    for (const next of adjacency.get(node) ?? []) {
+      const status = state.get(next) ?? 0;
+      if (status === 0) dfs(next);
+      else if (status === 1) {
+        const start = stack.indexOf(next);
+        violations.push({ rule: "no-circular", from: next, to: stack.slice(start + 1).join(" -> ") });
+      }
+    }
+    stack.pop();
+    state.set(node, 2);
+  };
+  for (const node of adjacency.keys()) if ((state.get(node) ?? 0) === 0) dfs(node);
+
+  violations.sort((a, b) => `${a.rule}:${a.from}->${a.to}`.localeCompare(`${b.rule}:${b.from}->${b.to}`));
+  return { violations, error: null };
 }
 
 function buildReport(mode: Mode): StructureReport {
-  const deps = runDependencyCruiser();
+  const files = collectFiles();
+  const deps = scanDependencies(files);
   return {
     generatedAt: new Date().toISOString(),
     mode,
-    files: collectFiles(),
+    files,
     folders: collectFolders(),
     dependencyViolations: deps.violations,
     dependencyError: deps.error,

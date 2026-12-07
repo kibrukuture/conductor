@@ -195,7 +195,7 @@ Built 2026-12-07: `src/shared`; capabilities `artifacts`, `leases`, `approvals`,
 `plans`, `runs`, `sessions`, `compaction`, `models` and `campaigns`; delivery in
 `src/app`; dependency-cruiser and eslint-plugin-boundaries installed; `scripts/structure.ts`
 with report and error modes plus a public-entry check. The gate runs in error mode against
-`.conductor/structure-baseline.json`.
+`structure-baseline.json`.
 
 Outstanding: the baseline is not empty. 12 files are over 300 lines, led by `service.ts`
 3,782, `domain.ts` 1,132, `runtime.ts` 1,016, `app/mcp.ts` 868 and `app/cli.ts` 650. One
@@ -484,3 +484,24 @@ Result at snapshot: 17 pass, 0 fail.
   `Change-Id`, with its own plan step.
 - 2026-12-07: dispatch diagnostics added after the day budget silently blocked the first
   plan; linked to `19-dispatch.md`.
+
+## 2026-12-07: the dependency gate was vacuous
+
+`dependency-cruiser` 18.9.0 requires TypeScript `<7.0.0 || >=7.1.0`; this repo
+pins 7.0.2. It cruised **zero modules** and reported **zero violations**, so
+every "structure gate green" claim before this date covered file size only.
+
+The gate now scans imports itself in `scripts/structure.ts` and fails when it
+finds no modules. Turning it on exposed 15 pre-existing violations, all
+recorded in the new committed `structure-baseline.json`:
+
+- 12 `application` files importing their own `adapters` (approvals, artifacts,
+  events, leases). The inward rule was never true for those capabilities.
+- `sessions/domain/session.ts` importing `src/domain.ts`, which also creates the
+  domain/adapter cycle.
+- `service.ts` and `planner.ts` importing each other.
+
+These are the baseline for step 5, `structure-zero`, which must make the file
+empty. The old `.conductor/structure-baseline.json` was gitignored, so a fresh
+checkout could not run the gate at all; the baseline now lives at the repo root
+and is committed.

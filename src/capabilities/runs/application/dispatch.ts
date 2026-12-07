@@ -4,11 +4,11 @@ import { audit, getStep } from "../../../domain";
 import type { ConnectionHealth } from "../../../health";
 import type { Metrics } from "../../../metrics";
 import type { SessionPool } from "../../../pool";
+import type { StepRow } from "../../../rows";
 import type { RuntimeAdapter } from "../../../runtime";
 import type { ConductorConfig } from "../../../shared/config";
 import { ConductorError } from "../../../shared/core";
 import type { Logger } from "../../../shared/logging";
-import type { StepRow } from "../../plans/domain/plan";
 import { dispatchStep, type RunStepHost } from "./dispatch-step";
 import type { RunPort } from "./port";
 
