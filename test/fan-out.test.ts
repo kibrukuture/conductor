@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { countRunningRunsForWorkspace } from "../src/domain";
+import { countRunningRunsForWorkspace } from "../src/capabilities/runs";
 import { FakeRuntime } from "../src/runtime";
 import { Conductor } from "../src/service";
 import { DEFAULT_CONFIG } from "../src/shared/config";

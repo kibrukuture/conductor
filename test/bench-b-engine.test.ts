@@ -3,15 +3,8 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { acquireLease, getActiveLease, heartbeatLease, releaseLease } from "../src/capabilities/leases";
-import {
-  claimOutbox,
-  countRunningRunsForWorkspace,
-  getPlan,
-  getPlanSteps,
-  listRuns,
-  listTasks,
-  recoverOutbox,
-} from "../src/domain";
+import { countRunningRunsForWorkspace, listRuns } from "../src/capabilities/runs";
+import { claimOutbox, getPlan, getPlanSteps, listTasks, recoverOutbox } from "../src/domain";
 import { FakeRuntime } from "../src/runtime";
 import { Conductor } from "../src/service";
 import { DEFAULT_CONFIG } from "../src/shared/config";

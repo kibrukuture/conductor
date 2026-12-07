@@ -8,7 +8,8 @@
  * injected only after the previous one passes `bunx tsc --noEmit && bun test`.
  */
 
-import { getPlan, getPlanSteps, listRuns } from "../src/domain";
+import { listRuns } from "../src/capabilities/runs";
+import { getPlan, getPlanSteps } from "../src/domain";
 import { McpHttpClient } from "../src/mcp-http";
 import { OAuthClient } from "../src/oauth";
 import { T3CodeAdapter } from "../src/runtime";

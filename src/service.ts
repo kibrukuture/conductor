@@ -12,6 +12,16 @@ import {
 import { recordArtifact } from "./capabilities/artifacts";
 import { type EventRow, getEvent, ingestEvent, markEventProcessed } from "./capabilities/events";
 import { acquireLease, expireLeases, getActiveLease, heartbeatLease, releaseLease } from "./capabilities/leases";
+import {
+  beginStepAttempt,
+  countRunningRunsForWorkspace,
+  finishRun,
+  getActiveRunForSession,
+  getLatestRunForStep,
+  getRun,
+  listRuns,
+  markRunRunning,
+} from "./capabilities/runs";
 import { type Classification, classify } from "./classifier";
 import {
   buildCanary,
@@ -29,7 +39,6 @@ import {
   activatePlan,
   appendAttempt,
   audit,
-  beginStepAttempt,
   blockStep,
   type CampaignRow,
   type CampaignStatus,
@@ -39,22 +48,17 @@ import {
   claimOutbox,
   completeOutbox,
   completeVerification,
-  countRunningRunsForWorkspace,
   createCampaign,
   createPlanningRequest,
   createPlan as createPlanRow,
   enqueueOutbox,
   ensureBudget,
   evaluatePlan,
-  finishRun,
-  getActiveRunForSession,
   getCampaign,
   getIntegrationCursor,
-  getLatestRunForStep,
   getPlan,
   getPlanningRequest,
   getPlanSteps,
-  getRun,
   getSession,
   getStep,
   getTask,
@@ -62,10 +66,8 @@ import {
   indexFor,
   listCampaigns,
   listPlans,
-  listRuns,
   listTasks,
   type MemoryRow,
-  markRunRunning,
   markSessionAttached,
   markSessionDetached,
   type PlanningRequestRow,
