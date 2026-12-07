@@ -2,8 +2,18 @@ import type { Database } from "bun:sqlite";
 import { validatePlanSteps } from "./capabilities/plans/application/validate-plan";
 import type { PlanRow, PlanStatus, StepInput, StepRow, StepStatus } from "./capabilities/plans/domain/plan";
 import type { RunRow, RunStatus } from "./capabilities/runs/domain/run";
+import {
+  getSession,
+  listSessions,
+  markSessionAttached,
+  markSessionDetached,
+  setSessionMode,
+  upsertSession,
+} from "./capabilities/sessions/adapters/session-repository";
+import type { SessionMode, SessionRow } from "./capabilities/sessions/domain/session";
 
-export type { RunRow, RunStatus };
+export type { RunRow, RunStatus, SessionMode, SessionRow };
+export { getSession, listSessions, markSessionAttached, markSessionDetached, setSessionMode, upsertSession };
 
 import { ConductorError, parseJson, redact, toJson, ulid } from "./shared/core";
 import { tx } from "./shared/db";
@@ -24,7 +34,6 @@ export { countStepsByStatus, getPlan, getPlanSteps, getStep, getStepByKey, listP
 
 export type ApprovalStatus = "pending" | "approved" | "denied" | "expired" | "cancelled";
 export type TaskStatus = "new" | "planned" | "in_progress" | "done" | "dropped";
-export type SessionMode = "off" | "auto" | "on";
 export type ClassificationDecision =
   | "ephemeral"
   | "ask"
@@ -40,29 +49,6 @@ export interface WorkspaceRow {
   name: string;
   root_path: string;
   policy_json: string;
-  created_at: number;
-  updated_at: number;
-}
-
-export interface SessionRow {
-  id: string;
-  workspace_id: string;
-  runtime: string;
-  runtime_session_id: string;
-  mode: SessionMode;
-  classification_score: number | null;
-  classification_reasons_json: string | null;
-  classification_decision: ClassificationDecision | null;
-  classification_request_hash: string | null;
-  classifier_version: string | null;
-  classified_at: number | null;
-  attached_at: number | null;
-  detached_at: number | null;
-  continuation_count: number;
-  last_continuation_at: number | null;
-  force_handoff_at: number | null;
-  canary_pending_at: number | null;
-  canary_expected_json: string | null;
   created_at: number;
   updated_at: number;
 }
@@ -557,43 +543,6 @@ export function listWorkspaces(db: Database): WorkspaceRow[] {
 
 // ------------------------------------------------------------------ sessions
 
-export function upsertSession(
-  db: Database,
-  input: {
-    workspaceId: string;
-    runtime: string;
-    runtimeSessionId: string;
-    mode?: SessionMode;
-    now: number;
-  },
-): SessionRow {
-  return tx(db, () => {
-    const existing = db
-      .query("SELECT * FROM sessions WHERE runtime = ? AND runtime_session_id = ?")
-      .get(input.runtime, input.runtimeSessionId) as SessionRow | null;
-    if (existing) return existing;
-    const id = ulid();
-    db.query(
-      `INSERT INTO sessions (id, workspace_id, runtime, runtime_session_id, mode, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    ).run(id, input.workspaceId, input.runtime, input.runtimeSessionId, input.mode ?? "auto", input.now, input.now);
-    return getSession(db, id)!;
-  });
-}
-
-export function getSession(db: Database, id: string): SessionRow | null {
-  return (db.query("SELECT * FROM sessions WHERE id = ?").get(id) as SessionRow | null) ?? null;
-}
-
-export function listSessions(db: Database, workspaceId?: string): SessionRow[] {
-  if (workspaceId) {
-    return db
-      .query("SELECT * FROM sessions WHERE workspace_id = ? ORDER BY created_at")
-      .all(workspaceId) as SessionRow[];
-  }
-  return db.query("SELECT * FROM sessions ORDER BY created_at").all() as SessionRow[];
-}
-
 export function recordClassification(
   db: Database,
   sessionId: string,
@@ -623,27 +572,10 @@ export function recordClassification(
   return getSession(db, sessionId)!;
 }
 
-export function setSessionMode(db: Database, sessionId: string, mode: SessionMode, now: number): SessionRow {
-  db.query("UPDATE sessions SET mode = ?, updated_at = ? WHERE id = ?").run(mode, now, sessionId);
-  return getSession(db, sessionId)!;
-}
-
-export function markSessionAttached(db: Database, sessionId: string, now: number): void {
-  db.query("UPDATE sessions SET attached_at = ?, detached_at = NULL, updated_at = ? WHERE id = ?").run(
-    now,
-    now,
-    sessionId,
-  );
-}
-
 export function recordContinuation(db: Database, sessionId: string, now: number): void {
   db.query(
     "UPDATE sessions SET continuation_count = continuation_count + 1, last_continuation_at = ?, updated_at = ? WHERE id = ?",
   ).run(now, now, sessionId);
-}
-
-export function markSessionDetached(db: Database, sessionId: string, now: number): void {
-  db.query("UPDATE sessions SET detached_at = ?, updated_at = ? WHERE id = ?").run(now, now, sessionId);
 }
 
 // --------------------------------------------------------------------- plans
