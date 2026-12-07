@@ -87,7 +87,9 @@ function fixture(options: FixtureOptions = {}): Fixture {
   seed(result);
   db.query("UPDATE plans SET status = ? WHERE id = ?").run(options.planStatus ?? "done", planId);
   const statuses = options.stepStatuses ?? ["done", "done"];
-  statuses.forEach((status, index) => addStep(db, planId, `step-${index + 1}`, status));
+  statuses.forEach((status, index) => {
+    addStep(db, planId, `step-${index + 1}`, status);
+  });
   return result;
 }
 
