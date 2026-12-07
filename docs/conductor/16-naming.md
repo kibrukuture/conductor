@@ -328,3 +328,19 @@ generic parameters, 18 vague function names, one 3,768-line `service.ts`.
 Could not verify: the Semantic Scholar API returned 429 twice and DuckDuckGo served a bot
 challenge, so no empirical identifier study is cited. The rule does not depend on one; it
 depends on the type system, the guards and the glossary, all of which are in the repo.
+
+## Implemented gate (2026-12-07)
+
+`scripts/naming-rules.ts` parses TypeScript with Babel and returns one violation per site:
+
+- `banned-name`: a token from the filler set (`data`, `result`, `payload`, `value`, `res`, ...).
+- `unknown-head`: the head noun is not in `docs/glossary.md` or the technical vocabulary.
+- `specificity`: a type's significant tokens are not all present in the name
+  (`account: SavingsAccount` hides `savings`).
+- `sibling`: two same-type names in one file differ only by an ordinal.
+- `case`: variables camelCase or UPPER_SNAKE, functions camelCase, types PascalCase.
+- `filename`: kebab-case `.ts`.
+
+`bun run lint:naming` compares against `naming-baseline.json`, which currently records 1078
+existing sites. New violations fail. `bun run lint:naming --write-baseline` is the only way to
+accept debt, and it should only run with a review.

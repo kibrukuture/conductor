@@ -1,0 +1,78 @@
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+import { type NamingViolation, lintSource } from "./naming-rules";
+
+const ROOT = process.cwd();
+const BASELINE = "naming-baseline.json";
+
+function walk(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === "node_modules" || entry.name === ".conductor") continue;
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...walk(path));
+    else if (entry.isFile() && entry.name.endsWith(".ts")) out.push(path);
+  }
+  return out;
+}
+
+function key(violation: NamingViolation): string {
+  return `${violation.file}|${violation.rule}|${violation.name}`;
+}
+
+function readBaseline(): string[] | null {
+  try {
+    const parsed = JSON.parse(readFileSync(resolve(ROOT, BASELINE), "utf8")) as { keys?: unknown };
+    if (!Array.isArray(parsed.keys) || !parsed.keys.every((entry) => typeof entry === "string")) return null;
+    return parsed.keys as string[];
+  } catch {
+    return null;
+  }
+}
+
+function main(): number {
+  const write = Bun.argv.includes("--write-baseline");
+  const files = walk(resolve(ROOT, "src"));
+  const violations: NamingViolation[] = [];
+  for (const file of files) {
+    const rel = relative(ROOT, file);
+    violations.push(...lintSource(readFileSync(file, "utf8"), { file: rel }));
+  }
+  const keys = [...new Set(violations.map(key))].sort();
+  const counts = new Map<string, number>();
+  for (const violation of violations) counts.set(violation.rule, (counts.get(violation.rule) ?? 0) + 1);
+  const summary = [...counts.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([rule, count]) => `  ${rule}: ${count}`)
+    .join("\n");
+
+  if (write) {
+    writeFileSync(resolve(ROOT, BASELINE), `${JSON.stringify({ keys }, null, 2)}\n`);
+    console.log(`naming baseline written with ${keys.length} keys`);
+    console.log(summary);
+    return 0;
+  }
+
+  const baseline = readBaseline();
+  if (!baseline) {
+    console.error(`no baseline at ${BASELINE}; run: bun run lint:naming --write-baseline`);
+    return 1;
+  }
+  const known = new Set(baseline);
+  const added = keys.filter((entry) => !known.has(entry));
+  console.log(`naming violations: ${keys.length} (${violations.length} sites)`);
+  if (summary) console.log(summary);
+  if (added.length > 0) {
+    console.error(`new naming violations: ${added.length}`);
+    for (const entry of added) {
+      const violation = violations.find((candidate) => key(candidate) === entry);
+      console.error(`  ${entry}`);
+      if (violation) console.error(`    ${violation.message}`);
+    }
+    return 1;
+  }
+  console.log("naming gate: no new violations");
+  return 0;
+}
+
+process.exit(main());

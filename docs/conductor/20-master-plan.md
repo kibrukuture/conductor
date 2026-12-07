@@ -239,3 +239,7 @@ service split because every later gate is easier on a navigable tree.
   concept per entry from the schema and domain types, lists the nearest
   confusion for each, and records the synonym normalisation the naming gate
   will use.
+- Step 12, `naming-gate` (this commit): `bun run lint:naming` parses every
+  source file and checks head-noun vocabulary, type specificity, ordinal
+  siblings, and case plus file names. Existing debt is a 1078-key ratchet;
+  the ratchet step removes it.
