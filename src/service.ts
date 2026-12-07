@@ -10,6 +10,7 @@ import {
   listApprovals,
 } from "./capabilities/approvals";
 import { recordArtifact } from "./capabilities/artifacts";
+import { type EventRow, getEvent, ingestEvent, markEventProcessed } from "./capabilities/events";
 import { acquireLease, expireLeases, getActiveLease, heartbeatLease, releaseLease } from "./capabilities/leases";
 import { type Classification, classify } from "./classifier";
 import {
@@ -42,14 +43,12 @@ import {
   createCampaign,
   createPlanningRequest,
   createPlan as createPlanRow,
-  type EventRow,
   enqueueOutbox,
   ensureBudget,
   evaluatePlan,
   finishRun,
   getActiveRunForSession,
   getCampaign,
-  getEvent,
   getIntegrationCursor,
   getLatestRunForStep,
   getPlan,
@@ -61,13 +60,11 @@ import {
   getTask,
   getWorkspace,
   indexFor,
-  ingestEvent,
   listCampaigns,
   listPlans,
   listRuns,
   listTasks,
   type MemoryRow,
-  markEventProcessed,
   markRunRunning,
   markSessionAttached,
   markSessionDetached,

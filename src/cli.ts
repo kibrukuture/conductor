@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, statfsSync, writeFileSync } from "
 import { dirname, join } from "node:path";
 import { lintAcceptance } from "./acceptance";
 import { listApprovals } from "./capabilities/approvals";
+import { listEvents } from "./capabilities/events";
 import { Daemon } from "./daemon";
 import {
   type ApprovalStatus,
@@ -11,7 +12,6 @@ import {
   getPlanSteps,
   getSession,
   listBudgets,
-  listEvents,
   listPlans,
   listSessions,
   listTasks,

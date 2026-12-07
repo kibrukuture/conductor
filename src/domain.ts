@@ -155,22 +155,6 @@ export interface TaskRow {
   updated_at: number;
 }
 
-export interface EventRow {
-  id: string;
-  source: string;
-  source_event_id: string;
-  type: string;
-  payload_json: string;
-  received_at: number;
-  processed_at: number | null;
-  dedupe_key: string;
-  status: "pending" | "processing" | "processed" | "failed";
-  attempts: number;
-  last_error: string | null;
-  created_at: number;
-  updated_at: number;
-}
-
 export interface OutboxRow {
   id: string;
   topic: string;
@@ -1461,80 +1445,6 @@ export function recoverOutbox(db: Database, now: number): number {
 export function listOutbox(db: Database, status?: OutboxRow["status"]): OutboxRow[] {
   if (status) return db.query("SELECT * FROM outbox WHERE status = ? ORDER BY created_at").all(status) as OutboxRow[];
   return db.query("SELECT * FROM outbox ORDER BY created_at").all() as OutboxRow[];
-}
-
-// --------------------------------------------------------------------- events
-
-export function getEvent(db: Database, id: string): EventRow | null {
-  return (db.query("SELECT * FROM events WHERE id = ?").get(id) as EventRow | null) ?? null;
-}
-
-export function listEvents(db: Database, limit = 100): EventRow[] {
-  return db.query("SELECT * FROM events ORDER BY received_at DESC LIMIT ?").all(limit) as EventRow[];
-}
-
-export function ingestEvent(
-  db: Database,
-  input: {
-    source: string;
-    sourceEventId: string;
-    type: string;
-    payload: unknown;
-    receivedAt?: number;
-    /** The Conductor session this event belongs to, when it is known. */
-    sessionId?: string | null;
-    now: number;
-  },
-): { inserted: boolean; event: EventRow } {
-  return tx(db, () => {
-    const dedupeKey = `${input.source}:${input.sourceEventId}`;
-    const id = ulid();
-    const result = db
-      .query(
-        `INSERT OR IGNORE INTO events (id, source, source_event_id, type, payload_json, received_at, dedupe_key, status, session_id, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
-      )
-      .run(
-        id,
-        input.source,
-        input.sourceEventId,
-        input.type,
-        toJson(input.payload),
-        input.receivedAt ?? input.now,
-        dedupeKey,
-        input.sessionId ?? null,
-        input.now,
-        input.now,
-      );
-    if (result.changes === 1) {
-      indexFor(db, "event", id, `${input.type} ${toJson(input.payload).slice(0, 500)}`, input.now);
-    }
-    if (result.changes === 0) {
-      return {
-        inserted: false,
-        event: db.query("SELECT * FROM events WHERE dedupe_key = ?").get(dedupeKey) as EventRow,
-      };
-    }
-    enqueueOutbox(db, {
-      topic: `event:${input.type}`,
-      payload: { eventId: id },
-      dedupeKey: `outbox:event:${dedupeKey}`,
-      now: input.now,
-    });
-    return { inserted: true, event: getEvent(db, id)! };
-  });
-}
-
-export function markEventProcessed(db: Database, eventId: string, now: number): void {
-  db.query("UPDATE events SET status = 'processed', processed_at = ?, updated_at = ? WHERE id = ?").run(
-    now,
-    now,
-    eventId,
-  );
-}
-
-export function markEventFailed(db: Database, eventId: string, error: string, now: number): void {
-  db.query("UPDATE events SET status = 'failed', last_error = ?, updated_at = ? WHERE id = ?").run(error, now, eventId);
 }
 
 // ------------------------------------------------------- integration cursors

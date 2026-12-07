@@ -1,12 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import {
-  type CompactionPolicy,
-  FACTS_HEADER,
-  projectItems,
-  projectSession,
-  sanitizeText,
-  type TapeItem,
-} from "../src/compaction";
+import type { TapeItem } from "../src/capabilities/events";
+import { type CompactionPolicy, FACTS_HEADER, projectItems, projectSession, sanitizeText } from "../src/compaction";
 import { openDatabase } from "../src/shared/db";
 
 const POLICY: CompactionPolicy = {

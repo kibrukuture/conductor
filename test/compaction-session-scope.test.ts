@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readTape } from "../src/compaction";
+import { readTape } from "../src/capabilities/events";
 import { makeCtx } from "./helpers";
 
 describe("compaction tape scope", () => {

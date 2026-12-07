@@ -1,4 +1,5 @@
 import { listApprovals } from "./capabilities/approvals";
+import { listEvents } from "./capabilities/events";
 import {
   type ApprovalStatus,
   blockStep,
@@ -8,7 +9,6 @@ import {
   getSession,
   getStep,
   listBudgets,
-  listEvents,
   listPlans,
   listSessions,
   listTasks,

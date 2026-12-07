@@ -7,13 +7,8 @@
  * Deterministic: the same case always produces the same tape and the same
  * numbers. Exits non-zero when a required threshold fails.
  */
-import {
-  type CanaryExpected,
-  type CompactionPolicy,
-  checkCanary,
-  projectItems,
-  type TapeItem,
-} from "../src/compaction";
+import type { TapeItem } from "../src/capabilities/events";
+import { type CanaryExpected, type CompactionPolicy, checkCanary, projectItems } from "../src/compaction";
 
 export interface CaseSpec {
   id: number;
