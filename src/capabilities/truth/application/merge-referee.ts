@@ -27,6 +27,8 @@ export interface MergeFacts {
   readonly conflictPaths?: readonly string[];
   readonly evidenceHash?: string | null;
   readonly unboundSteps?: readonly string[];
+  /** Paths that are new relative to the target, so adding a gate file cannot weaken one. */
+  readonly addedPaths?: readonly string[];
 }
 
 export interface MergeFinding {
@@ -61,7 +63,10 @@ export interface MergeReviewOptions {
 }
 
 const MAX_DIFF_CHARS = 200_000;
-const MAX_PROMPT_DIFF_CHARS = 120_000;
+const MAX_PROMPT_DIFF_CHARS = 400_000;
+/** A chunk is one review call; it stays below the prompt cap. */
+const CHUNK_CHARS = 360_000;
+const MAX_CHUNKS = 32;
 
 /** Files whose change a step may not smuggle past the referee. */
 export const GATE_PATHS: readonly string[] = [
@@ -201,11 +206,15 @@ export function hardFindings(facts: MergeFacts): MergeFinding[] {
       findings.push(finding("hard", "protected_path", `${path} changed without approval`, { path }));
     }
   }
+  const addedList = new Set(facts.addedPaths ?? []);
   const gatePaths = new Set<string>([
     ...(facts.gatePaths ?? []),
     ...facts.changedPaths.filter((path) => GATE_PATHS.includes(path)),
   ]);
   for (const path of gatePaths) {
+    // Adding a gate file to a target that does not have it cannot weaken that
+    // target's gate. Changing one that already exists always blocks.
+    if (addedList.has(path)) continue;
     findings.push(finding("hard", "gate_file", `${path} is a gate file`, { path }));
   }
   for (const path of facts.conflictPaths ?? []) {
@@ -394,24 +403,149 @@ export async function reviewMerge(facts: MergeFacts, options: MergeReviewOptions
     reviewedAt: options.now,
   };
 
-  if (options.db) {
-    appendTruthEvent(options.db, {
-      stepId: null,
-      runId: null,
-      event: "merge.reviewed",
-      commitSha: facts.commit || null,
-      payload: {
-        planId: facts.planId,
-        branch: facts.branch,
-        decision,
-        model,
-        promptHash,
-        critiqueHash,
-        diffHash,
-        findings,
-      },
-      now: options.now,
-    });
+  if (options.db) recordReview(options.db, facts, verdict, options.now);
+  return verdict;
+}
+
+function recordReview(db: Database, facts: MergeFacts, verdict: MergeVerdict, now: number): void {
+  appendTruthEvent(db, {
+    stepId: null,
+    runId: null,
+    event: "merge.reviewed",
+    commitSha: facts.commit || null,
+    payload: {
+      planId: facts.planId,
+      branch: facts.branch,
+      decision: verdict.decision,
+      model: verdict.model,
+      promptHash: verdict.promptHash,
+      critiqueHash: verdict.critiqueHash,
+      diffHash: verdict.diffHash,
+      findings: verdict.findings,
+    },
+    now,
+  });
+}
+
+interface DiffChunk {
+  readonly diff: string;
+  readonly paths: readonly string[];
+}
+
+function diffPath(section: string): string | null {
+  const match = /^diff --git a\/(.+?) b\/(.+)$/m.exec(section);
+  if (!match) return null;
+  return match[2] ?? null;
+}
+
+/**
+ * Splits a large merge diff into chunks at hunk boundaries, so every changed
+ * line reaches the reviewer. Chunks never join unrelated files beyond the
+ * character budget.
+ */
+export function splitMergeDiff(diff: string): DiffChunk[] {
+  const sections = diff.split(/\n(?=diff --git )/);
+  const chunks: DiffChunk[] = [];
+  let body = "";
+  let paths: string[] = [];
+  let path: string | null = null;
+
+  const flush = () => {
+    if (body.length === 0) return;
+    chunks.push({ diff: body, paths: [...new Set(paths)] });
+    body = "";
+    paths = [];
+  };
+
+  for (const section of sections) {
+    const nextPath = diffPath(section);
+    if (nextPath) path = nextPath;
+    if (section.length > CHUNK_CHARS) {
+      flush();
+      const hunkList = section.split(/\n(?=@@ )/);
+      let part = "";
+      for (const hunkText of hunkList) {
+        if (part.length > 0 && part.length + hunkText.length + 1 > CHUNK_CHARS) {
+          chunks.push({ diff: part, paths: path ? [path] : [] });
+          part = "";
+        }
+        part = part.length === 0 ? hunkText : `${part}\n${hunkText}`;
+      }
+      if (part.length > 0) chunks.push({ diff: part, paths: path ? [path] : [] });
+      continue;
+    }
+    if (body.length > 0 && body.length + section.length + 1 > CHUNK_CHARS) flush();
+    body = body.length === 0 ? section : `${body}\n${section}`;
+    if (path) paths.push(path);
   }
+  flush();
+  return chunks;
+}
+
+function aggregateHash(hashes: readonly string[]): string {
+  return sha256(hashes.join("\n"));
+}
+
+/**
+ * Reviews the whole diff, chunk by chunk, when it is too large for one prompt.
+ * Hard checks run once on the full facts; the model sees every changed line.
+ */
+export async function reviewMergeChunks(facts: MergeFacts, options: MergeReviewOptions): Promise<MergeVerdict> {
+  const diffHash = sha256(facts.diff);
+  const hardList = hardFindings({ ...facts, diff: "" });
+  if (hardList.length > 0) {
+    const verdict: MergeVerdict = {
+      decision: "block",
+      findings: hardList,
+      model: "hard-checks",
+      promptHash: sha256(buildReviewPrompt({ ...facts, diff: "" })),
+      critiqueHash: null,
+      diffHash,
+      reviewedAt: options.now,
+    };
+    if (options.db) recordReview(options.db, facts, verdict, options.now);
+    return verdict;
+  }
+
+  const chunks = splitMergeDiff(facts.diff);
+  if (chunks.length === 0 || chunks.length > MAX_CHUNKS) {
+    const verdict: MergeVerdict = {
+      decision: "block",
+      findings: [finding("hard", "diff_too_large", `${facts.diff.length} characters in ${chunks.length} chunks`)],
+      model: "hard-checks",
+      promptHash: sha256(buildReviewPrompt({ ...facts, diff: "" })),
+      critiqueHash: null,
+      diffHash,
+      reviewedAt: options.now,
+    };
+    if (options.db) recordReview(options.db, facts, verdict, options.now);
+    return verdict;
+  }
+
+  const findings: MergeFinding[] = [];
+  const promptList: string[] = [];
+  const critiqueList: string[] = [];
+  let model = options.modelName ?? "injected";
+  for (const chunk of chunks) {
+    const outcome = await modelReview(
+      { ...facts, diff: chunk.diff, changedPaths: chunk.paths, addedPaths: facts.addedPaths },
+      options,
+    );
+    findings.push(...outcome.findings);
+    promptList.push(outcome.promptHash);
+    if (outcome.critiqueHash) critiqueList.push(outcome.critiqueHash);
+    model = outcome.model;
+  }
+
+  const verdict: MergeVerdict = {
+    decision: findings.length === 0 ? "pass" : "block",
+    findings,
+    model,
+    promptHash: aggregateHash(promptList),
+    critiqueHash: critiqueList.length > 0 ? aggregateHash(critiqueList) : null,
+    diffHash,
+    reviewedAt: options.now,
+  };
+  if (options.db) recordReview(options.db, facts, verdict, options.now);
   return verdict;
 }

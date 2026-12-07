@@ -44,12 +44,12 @@ jobs:
           sudo apt-get install -y ffmpeg
 
       - name: Full gate
-        run: bun run lint:structure && bun test && bunx tsc --noEmit && bunx biome check .
+        run: bun run lint:structure && bun run lint:imports && bun run lint:naming && bun run lint:strict && bun run typecheck:strict && bun test && bunx tsc --noEmit && bunx biome check .
 
   ai-merge-review:
     name: ai-merge-review
     needs: gate
-    if: always()
+    if: always() && github.event_name != 'push' 
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

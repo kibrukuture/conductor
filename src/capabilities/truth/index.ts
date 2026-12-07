@@ -86,6 +86,8 @@ export {
   GATE_PATHS,
   hardFindings,
   reviewMerge,
+  reviewMergeChunks,
+  splitMergeDiff,
 } from "#src/capabilities/truth/application/merge-referee.ts";
 export type {
   PlanBranchDeleteRequest,

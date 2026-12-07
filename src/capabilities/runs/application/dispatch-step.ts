@@ -103,6 +103,8 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
       { ok: false, gate: "runtime_unknown", detail: resolvedTarget.error },
       now,
     );
+    blockStep(host.db, step.id, now, resolvedTarget.error);
+    evaluatePlan(host.db, step.plan_id, now);
     return false;
   }
   const { adapter, target } = resolvedTarget;
@@ -113,7 +115,7 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
     return false;
   }
 
-  let lease = getActiveLease(host.db, session.id);
+  let lease = getActiveLease(host.db, target.id);
   if (lease && lease.expires_at <= now) {
     releaseLease(host.db, lease.id, now);
     lease = null;
@@ -129,7 +131,7 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
   }
   if (!lease) {
     lease = acquireLease(host.db, {
-      sessionId: session.id,
+      sessionId: target.id,
       ownerId: host.ownerId,
       ttlMs: host.config.daemon.leaseTtlMs,
       now,

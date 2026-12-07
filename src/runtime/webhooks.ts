@@ -114,7 +114,7 @@ function sentry(body: Record<string, any>, now: number): NormalizedEvent[] {
       source: "sentry",
       sourceId: id,
       title: String(issue.title ?? `Sentry issue ${id}`),
-      body: [issue.culprit, issue.metadata?.parsed].filter(Boolean).join("\n"),
+      body: [issue.culprit, issue.metadata?.value ?? issue.metadata?.parsed].filter(Boolean).join("\n"),
       url: issue.permalink ?? null,
       dedupeKey: `sentry:issue:${id}:${firstSeen}`,
       raw: issue,

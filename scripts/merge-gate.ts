@@ -2,7 +2,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { join } from "node:path";
 import {
   parseTrailers,
-  reviewMerge,
+  reviewMergeChunks,
   scanSecrets,
   type MergeCheck,
   type MergeFacts,
@@ -43,9 +43,13 @@ function gateCheck(repo: string, head: string): MergeCheck {
 }
 
 function evidenceHash(head: string): string | null {
-  const message = git(["log", "-1", "--format=%B", head]).stdout;
-  const trailer = parseTrailers(message)["Conductor-Evidence"];
-  return trailer?.replace(/^sha256:/, "") ?? null;
+  const log = git(["log", head, "-n", "200", "--format=%B"]);
+  if (log.code !== 0) return null;
+  for (const block of log.stdout.split("\n\n")) {
+    const trailer = parseTrailers(block)["Conductor-Evidence"];
+    if (trailer) return trailer.replace(/^sha256:/, "");
+  }
+  return null;
 }
 
 function conflictPaths(paths: readonly string[]): string[] {
@@ -55,7 +59,9 @@ function conflictPaths(paths: readonly string[]): string[] {
     if (!existsSync(full)) continue;
     try {
       const body = readFileSync(full, "utf8");
-      if (body.includes("<<<<<<< ") || body.includes(">>>>>>> ")) pathsWithMarkers.push(path);
+      // A marker only matters at the start of a line; code and test fixtures
+      // legitimately contain the marker text inside strings.
+      if (/^<{7} /m.test(body) && /^>{7} /m.test(body)) pathsWithMarkers.push(path);
     } catch {
       // Binary or unreadable files cannot contain a text conflict marker.
     }
@@ -78,23 +84,41 @@ function modelFromEnv(): MergeModel {
   if (!model) throw new Error("CONDUCTOR_REVIEW_MODEL is not set");
 
   const call = async (prompt: string): Promise<unknown> => {
-    const response = await fetch(`${base.replace(/\/$/, "")}/chat/completions`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${key}`,
-        "x-opencode-session": session,
-      },
-      body: JSON.stringify({ model, temperature: 0, messages: [{ role: "user", content: prompt }] }),
-    });
-    if (!response.ok) throw new Error(`review model returned ${response.status}: ${(await response.text()).slice(0, 500)}`);
-    const body: unknown = await response.json();
-    if (!isRecord(body) || !Array.isArray(body["choices"])) throw new Error("review model returned no choices");
-    const first = body["choices"].find(isRecord);
-    const message = first && isRecord(first["message"]) ? first["message"] : null;
-    const content = message && typeof message["content"] === "string" ? message["content"] : "";
-    if (!content) throw new Error("review model returned empty content");
-    return JSON.parse(stripFences(content));
+    let lastError: unknown = null;
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      try {
+        const response = await fetch(`${base.replace(/\/$/, "")}/chat/completions`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            authorization: `Bearer ${key}`,
+            "x-opencode-session": session,
+          },
+          body: JSON.stringify({ model, temperature: 0, messages: [{ role: "user", content: prompt }] }),
+          signal: AbortSignal.timeout(240_000),
+        });
+        if (!response.ok) {
+          const text = (await response.text()).slice(0, 500);
+          if (response.status < 500 && response.status !== 429) {
+            throw new Error(`review model returned ${response.status}: ${text}`);
+          }
+          lastError = new Error(`review model returned ${response.status}: ${text}`);
+          await Bun.sleep(2_000 * attempt);
+          continue;
+        }
+        const body: unknown = await response.json();
+        if (!isRecord(body) || !Array.isArray(body["choices"])) throw new Error("review model returned no choices");
+        const first = body["choices"].find(isRecord);
+        const message = first && isRecord(first["message"]) ? first["message"] : null;
+        const content = message && typeof message["content"] === "string" ? message["content"] : "";
+        if (!content) throw new Error("review model returned empty content");
+        return JSON.parse(stripFences(content));
+      } catch (error) {
+        lastError = error;
+        await Bun.sleep(2_000 * attempt);
+      }
+    }
+    throw lastError instanceof Error ? lastError : new Error(String(lastError));
   };
 
   return { review: call, critique: call };
@@ -129,6 +153,13 @@ async function main(): Promise<void> {
   const changedPaths = changed.stdout.split("\n").filter((path) => path.length > 0);
   const diff = git(["diff", `${base}...${head}`]);
   if (diff.code !== 0) throw new Error(`git diff failed: ${diff.stderr}`);
+  const status = git(["diff", "--name-status", `${base}...${head}`]);
+  if (status.code !== 0) throw new Error(`git diff --name-status failed: ${status.stderr}`);
+  const addedPaths = status.stdout
+    .split("\n")
+    .filter((line) => line.startsWith("A\t"))
+    .map((line) => line.split("\t")[1] ?? "")
+    .filter((path) => path.length > 0);
 
   const facts: MergeFacts = {
     planId: env("CONDUCTOR_PLAN_ID") || "unknown",
@@ -141,12 +172,13 @@ async function main(): Promise<void> {
     secrets: scanSecrets(ROOT, changedPaths),
     conflictPaths: conflictPaths(changedPaths),
     evidenceHash: evidenceHash(head),
+    addedPaths,
     unboundSteps: [],
   };
 
   const dbPath = env("CONDUCTOR_DB");
   const db = dbPath ? openDatabase(dbPath) : undefined;
-  const verdict = await reviewMerge(facts, {
+  const verdict = await reviewMergeChunks(facts, {
     now: Date.now(),
     model: reviewModel,
     modelName: env("CONDUCTOR_REVIEW_MODEL"),

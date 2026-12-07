@@ -7,6 +7,8 @@ import {
   type MergeModel,
   type ReviewReply,
   reviewMerge,
+  reviewMergeChunks,
+  splitMergeDiff,
 } from "#src/capabilities/truth/index.ts";
 import { parseJson, rows } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
@@ -95,6 +97,66 @@ describe("merge referee hard checks", () => {
       model,
     });
     expect(approved.decision).toBe("pass");
+  });
+});
+
+describe("merge referee bootstrap and chunking", () => {
+  test("adding a gate file to a target that lacks it does not block", async () => {
+    const model = fakeModel(CLEAN_REVIEW, GROUNDED_CRITIQUE);
+    const verdict = await reviewMerge(
+      facts({ changedPaths: ["scripts/structure.ts"], addedPaths: ["scripts/structure.ts"] }),
+      { now: NOW, model },
+    );
+    expect(verdict.decision).toBe("pass");
+    expect(model.reviewCalls).toBe(1);
+  });
+
+  test("changing a gate file that already exists still blocks", async () => {
+    const model = fakeModel(CLEAN_REVIEW, GROUNDED_CRITIQUE);
+    const verdict = await reviewMerge(facts({ changedPaths: ["scripts/structure.ts"] }), { now: NOW, model });
+    expect(verdict.decision).toBe("block");
+    expect(verdict.findings.map((entry) => entry.reason)).toContain("gate_file");
+    expect(model.reviewCalls).toBe(0);
+  });
+
+  test("a large diff splits at hunk boundaries", () => {
+    const section = `diff --git a/src/a.ts b/src/a.ts\n@@ -1 +1 @@\n${"x".repeat(400_000)}`;
+    const chunks = splitMergeDiff(section);
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(chunks.every((entry) => entry.paths.includes("src/a.ts"))).toBe(true);
+    expect(chunks.map((entry) => entry.diff).join("")).toContain("x".repeat(1000));
+  });
+
+  test("every chunk is reviewed and a block in a later chunk wins", async () => {
+    const section = (path: string) => `diff --git a/${path} b/${path}\n@@ -1 +1 @@\n${"x".repeat(400_000)}`;
+    const diff = [section("src/a.ts"), section("src/b.ts")].join("\n");
+    const chunks = splitMergeDiff(diff);
+    let calls = 0;
+    const model: MergeModel = {
+      review() {
+        calls += 1;
+        if (calls === 2) {
+          return Promise.resolve({
+            verdict: "block",
+            findings: [
+              { path: "src/b.ts", line: 1, detail: "second chunk is broken", evidence: "the gate failed on it" },
+            ],
+          });
+        }
+        return Promise.resolve(CLEAN_REVIEW);
+      },
+      critique() {
+        return Promise.resolve({ agrees: true, evidence: "the diff was checked against the gate" });
+      },
+    };
+    const verdict = await reviewMergeChunks(facts({ diff, changedPaths: ["src/a.ts", "src/b.ts"] }), {
+      now: NOW,
+      model,
+    });
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(calls).toBe(chunks.length);
+    expect(verdict.decision).toBe("block");
+    expect(verdict.findings.some((entry) => entry.detail === "second chunk is broken")).toBe(true);
   });
 });
 

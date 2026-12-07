@@ -6,7 +6,7 @@ import type { EventRow } from "#src/capabilities/events/domain/event.ts";
 import * as planLifecycle from "#src/capabilities/plans/index.ts";
 import type { RunPort } from "#src/capabilities/runs/application/port.ts";
 import { resolveRun } from "#src/capabilities/runs/application/resolve-run.ts";
-import { finishRunFailed, finishRunSucceeded, listRuns, settleRunUsage } from "#src/capabilities/runs/index.ts";
+import { finishRunFailed, finishRunSucceeded, settleRunUsage } from "#src/capabilities/runs/index.ts";
 import type { ApprovalRow } from "#src/engine/domain.ts";
 import { cancelPlan, getPlanningRequest, pausePlan, upsertTask } from "#src/engine/domain.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
@@ -104,11 +104,22 @@ export function buildHandlers(host: HandlerHost): Record<string, Handler> {
         now,
       });
     },
-    lease_lost: (_event, now) => {
-      for (const run of listRuns(host.db, "running")) {
+    lease_lost: (event, now) => {
+      const payload = parseJson<{ sessionId?: string; runId?: string }>(event.payload_json, {});
+      if (payload.runId) {
         host.db
-          .query("UPDATE runs SET status = 'uncertain', ended_at = NULL, updated_at = ? WHERE id = ?")
-          .run(now, run.id);
+          .query(
+            "UPDATE runs SET status = 'uncertain', ended_at = NULL, updated_at = ? WHERE id = ? AND status = 'running'",
+          )
+          .run(now, payload.runId);
+        return;
+      }
+      if (payload.sessionId) {
+        host.db
+          .query(
+            "UPDATE runs SET status = 'uncertain', ended_at = NULL, updated_at = ? WHERE session_id = ? AND status = 'running'",
+          )
+          .run(now, payload.sessionId);
       }
     },
     budget_exhausted: (event, now) => {

@@ -5,7 +5,7 @@ import { expireLeases } from "#src/capabilities/leases/index.ts";
 import { recoverOutbox } from "#src/engine/domain.ts";
 import type { Conductor } from "#src/engine/service.ts";
 import { checkT3Cli, recordT3CliCheck } from "#src/runtime/t3-cli-contract.ts";
-import { ConductorError } from "#src/shared/core.ts";
+import { ConductorError, row } from "#src/shared/core.ts";
 
 export interface CheckResult {
   name: string;
@@ -194,13 +194,22 @@ export function selfCheck(conductor: Conductor, options: { fix?: boolean } = {})
   });
 
   if (conductor.runtime.id === "t3code") {
-    const t3Check = checkT3Cli({ now });
+    const t3Thread = row<{ runtime_session_id: string }>(
+      db
+        .query(
+          "SELECT runtime_session_id FROM sessions WHERE runtime = 't3code' AND attached_at IS NOT NULL AND detached_at IS NULL LIMIT 1",
+        )
+        .get(),
+    );
+    const t3Check = checkT3Cli({ now, threadId: t3Thread?.runtime_session_id ?? null });
     recordT3CliCheck(db, t3Check, now);
-    const broken = t3Check.version === null || !t3Check.jsonOk;
+    const broken = t3Check.version === null || !t3Check.jsonOk || t3Check.threadId === null;
     report(
       "t3 cli contract",
       broken,
-      t3Check.error ?? `version ${t3Check.version ?? "unknown"}, json ${t3Check.jsonOk}`,
+      t3Check.threadId === null
+        ? "no attached t3 thread to probe the JSON contract"
+        : (t3Check.error ?? `version ${t3Check.version ?? "unknown"}, json ${t3Check.jsonOk}`),
     );
   }
   checks.push({

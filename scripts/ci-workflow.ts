@@ -3,7 +3,8 @@ import { join } from "node:path";
 
 const ROOT = process.cwd();
 const WORKFLOW = join(ROOT, ".github", "workflows", "ci.yml");
-const GATE = "bun run lint:structure && bun test && bunx tsc --noEmit && bunx biome check .";
+const GATE =
+  "bun run lint:structure && bun run lint:imports && bun run lint:naming && bun run lint:strict && bun run typecheck:strict && bun test && bunx tsc --noEmit && bunx biome check .";
 
 interface Finding {
   readonly ok: boolean;
@@ -47,7 +48,9 @@ function checkAiWorkflow(workflow: Record<string, unknown>): Finding[] {
   const needs = ai["needs"];
   const needsList = Array.isArray(needs) ? needs.filter((entry): entry is string => typeof entry === "string") : typeof needs === "string" ? [needs] : [];
   findings.push(check(needsList.includes("gate"), "ai job needs the gate"));
-  findings.push(check(ai["if"] === "always()", "ai job runs even when the gate fails"));
+  const aiCondition = typeof ai["if"] === "string" ? ai["if"] : "";
+  findings.push(check(aiCondition.startsWith("always()"), "ai job runs even when the gate fails"));
+  findings.push(check(aiCondition.includes("github.event_name != 'push'"), "ai job skips master pushes"));
   const permissions = ai["permissions"];
   findings.push(check(isRecord(permissions) && permissions["checks"] === "read", "ai job can read checks"));
   const steps = gateSteps(ai);

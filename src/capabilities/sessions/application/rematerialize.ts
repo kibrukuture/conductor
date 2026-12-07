@@ -12,6 +12,7 @@ export interface RematerializeHost {
   readonly config: ConductorConfig;
   readonly now: number;
   readonly runtime: RuntimeAdapter;
+  readonly runtimes: Record<string, RuntimeAdapter>;
   readonly ownerId: string;
 }
 
@@ -24,20 +25,21 @@ export async function rematerializeLostSessions(
   for (const plan of listPlans(host.db, "active")) {
     const session = getSession(host.db, plan.session_id);
     if (!session?.attached_at || session.detached_at) continue;
+    const adapter = host.runtimes[session.runtime] ?? host.runtime;
     try {
-      await host.runtime.getSession(session.runtime_session_id);
+      await adapter.getSession(session.runtime_session_id);
       continue; // live, never replace
     } catch (error) {
       if (!(error instanceof ConductorError) || error.code !== "not_found") continue;
     }
-    if (!host.config.policy.rematerializeSession || !host.runtime.createSession) {
+    if (!host.config.policy.rematerializeSession || !adapter.createSession) {
       pausePlan(host.db, plan.id, now, "runtime session lost");
       paused++;
       continue;
     }
     const workspace = getWorkspace(host.db, session.workspace_id);
     if (!workspace) continue;
-    const replacement = await host.runtime.createSession(
+    const replacement = await adapter.createSession(
       { id: workspace.id, rootPath: workspace.root_path },
       {
         title: `Conductor reattach: ${plan.title}`,

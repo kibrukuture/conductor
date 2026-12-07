@@ -76,8 +76,10 @@ export class OpenCodeAdapter implements RuntimeAdapter {
 
   async listSessions(workspace: WorkspaceRef): Promise<RuntimeSession[]> {
     const response = await this.call("/api/session");
-    const body = (await response.json()) as OpenCodeSessionPayload[] | { eventChunk?: OpenCodeSessionPayload[] };
-    const list = Array.isArray(body) ? body : (body.eventChunk ?? []);
+    const body = (await response.json()) as
+      | OpenCodeSessionPayload[]
+      | { data?: OpenCodeSessionPayload[]; eventChunk?: OpenCodeSessionPayload[] };
+    const list = Array.isArray(body) ? body : (body.data ?? body.eventChunk ?? []);
     return list.map((sessionPayload) => normalizeOpenCodeSession(sessionPayload, workspace.id));
   }
 

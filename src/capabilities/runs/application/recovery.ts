@@ -68,6 +68,10 @@ export async function recover(host: RunRecoveryHost): Promise<RecoveryReport> {
 }
 
 /** Resolve an uncertain run only with runtime evidence: idle means it is over. */
+function adapterFor(host: RunRecoveryHost, runtime: string): RuntimeAdapter {
+  return host.runtimes[runtime] ?? host.runtime;
+}
+
 export async function reconcileUncertain(
   host: RunRecoveryHost,
   maxAgeMs = host.config.tuning.uncertainReconcileMs,
@@ -82,7 +86,7 @@ export async function reconcileUncertain(
     if (!session) continue;
     let status: string;
     try {
-      status = (await host.runtime.getSession(session.runtime_session_id)).status;
+      status = (await adapterFor(host, session.runtime).getSession(session.runtime_session_id)).status;
     } catch {
       continue;
     }
@@ -112,7 +116,7 @@ export async function reconcileStaleRuns(
     if (!session) continue;
     let status: string;
     try {
-      status = (await host.runtime.getSession(session.runtime_session_id)).status;
+      status = (await adapterFor(host, session.runtime).getSession(session.runtime_session_id)).status;
     } catch (error) {
       host.logger.warn("stale run check failed", { runId: run.id, error: String(error) });
       continue;

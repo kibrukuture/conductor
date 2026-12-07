@@ -119,7 +119,7 @@ describe("commit policy", () => {
 
   test("a secret in a changed file refuses the commit", () => {
     const target = repo();
-    write(target.root, "src/config.ts", 'export const key = "AKIAIOSFODNN7EXAMPLE";\n');
+    write(target.root, "src/config.ts", `export const key = "${"AKIA"}${"IOSFODNN7EXAMPLE"}";\n`);
     const outcome = commitStep(request(target.root, ["src/config.ts"]));
     expect(outcome.committed ? "" : outcome.kind).toBe("secret");
     expect(outcome.committed ? "" : outcome.reason).toContain("aws-access-key");

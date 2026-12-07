@@ -39,8 +39,10 @@ export async function probeRuntimeHealth(host: HealthProbeHost, now = host.now):
       }
       if (failures >= 3) {
         const session = host.db
-          .query("SELECT id FROM sessions WHERE attached_at IS NOT NULL AND detached_at IS NULL LIMIT 1")
-          .get() as { id: string } | null;
+          .query(
+            "SELECT id FROM sessions WHERE attached_at IS NOT NULL AND detached_at IS NULL AND runtime = ? LIMIT 1",
+          )
+          .get(name) as { id: string } | null;
         if (session) void host.autoReauthorize(session.id);
       }
     }

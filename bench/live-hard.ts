@@ -137,7 +137,7 @@ const plan = conductor.createPlan({
         {
           kind: "command",
           command:
-            "bun test ./hardurl && grep -q curl hardurl/README.md && grep -q Dockerfile hardurl/README.md && test -f hardurl/src",
+            "bun test ./hardurl && grep -q curl hardurl/README.md && grep -q Dockerfile hardurl/README.md && test -d hardurl/src",
         },
       ],
       maxAttempts: 3,
