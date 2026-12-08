@@ -1,4 +1,5 @@
 import { resolve, sep } from "node:path";
+
 import {
   decodeT3Messages,
   decodeT3Poll,
@@ -6,8 +7,19 @@ import {
   decodeT3Thread,
   decodeT3ThreadReply,
   decodeT3ThreadReplyList,
-  type T3ThreadPayload,
 } from "#src/runtime/payloads.ts";
+import { ConductorError } from "#src/shared/core.ts";
+
+import { pollT3 } from "#src/runtime/runtime/t3-poll.ts";
+import {
+  type McpToolClient,
+  type PendingThreadTurn,
+  type T3CodeOptions,
+  type T3Thread,
+  firstLine,
+  threadId,
+  threadStatus,
+} from "#src/runtime/runtime/t3-contract.ts";
 import type {
   ModelTarget,
   PermissionDecision,
@@ -21,63 +33,8 @@ import type {
   WorkspaceManifest,
   WorkspaceRef,
 } from "#src/runtime/runtime/types.ts";
-import { ConductorError } from "#src/shared/core.ts";
+export type { McpToolClient, T3CodeOptions } from "#src/runtime/runtime/t3-contract.ts";
 
-export interface McpToolClient {
-  callTool(name: string, args: Record<string, unknown>): Promise<unknown>;
-}
-
-export interface T3CodeOptions {
-  projectId?: string;
-  now?: () => number;
-  /** Passed to t3_thread_launch when Conductor creates a thread. */
-  runtimeMode?: "approval-required" | "auto-accept-edits" | "auto" | "full-access";
-  workspaceStrategy?: { type: "root" | "existing_worktree" | "worktree"; branch?: string; baseRef?: string };
-  modelSelection?: { provider?: string; instanceId?: string; model: string; options?: Record<string, unknown> };
-  /** How a prompt reaches an existing thread. `queue` never steers a running turn. */
-  sendMode?: "auto" | "queue" | "steer" | "restart";
-}
-
-type T3Thread = T3ThreadPayload;
-
-function threadId(thread: T3Thread): string {
-  const id = thread.id ?? thread.threadId;
-  if (!id) throw new ConductorError("internal", "T3 thread payload has no id");
-  return id;
-}
-
-function firstLine(text: string): string {
-  const line = text
-    .split("\n")
-    .map((l) => l.replace(/^#+\s*/, "").trim())
-    .find((l) => l.length > 0);
-  return (line ?? "Conductor step").slice(0, 80);
-}
-
-function threadStatus(status: string | undefined): RuntimeSession["status"] {
-  if (status === "running" || status === "starting" || status === "preparing" || status === "queued") return "busy";
-  if (status === "idle" || status === "completed" || status === "waiting") return "idle";
-  return "unknown";
-}
-
-interface PendingThreadTurn {
-  idempotencyKey: string;
-  asked: boolean;
-  /** The thread's latest run before this prompt, so a stale "completed" is never mistaken for ours. */
-  baselineRunId?: string;
-  /** Consecutive unreadable polls. A deleted thread must not hang the plan. */
-  failures?: number;
-  /** Polls where the turn looked complete but its reply was not readable yet. */
-  misses?: number;
-}
-
-const TERMINAL_RUN = new Set(["completed", "failed", "cancelled", "interrupted", "rolled_back"]);
-
-/**
- * T3 Code over its MCP endpoint. Uses only documented tools:
- * t3_thread_list, t3_thread_read, t3_thread_launch, t3_thread_send,
- * t3_thread_wait, t3_thread_interrupt and t3_pending_request.
- */
 export class T3CodeAdapter implements RuntimeAdapter {
   readonly id = "t3code";
   private client: McpToolClient;
@@ -247,122 +204,18 @@ export class T3CodeAdapter implements RuntimeAdapter {
   }
 
   /** The last assistant reply for a run, so turn events carry real text. */
-  private async lastAssistantText(threadId: string, runId?: string): Promise<string | undefined> {
-    try {
-      const entries = decodeT3Messages(
-        await this.client.callTool("t3_thread_read", {
-          threadId,
-          view: "messages",
-          limit: 10,
-          runLimit: 1,
-          // The default per-item cap truncates long replies, losing the closing fence.
-          maxCharsPerItem: 20_000,
-        }),
-      );
-      const assistant = [...entries].reverse().find(
-        (item) =>
-          item.type === "assistant_message" &&
-          typeof item.text === "string" &&
-          // A streaming item is incomplete: its closing fence may not exist yet.
-          (item.status === undefined || item.status === "completed") &&
-          (!runId || item.runId === runId),
-      );
-      return assistant?.text?.slice(0, 8000);
-    } catch {
-      return undefined;
-    }
-  }
-
   async poll(tracked?: TrackedRun[]): Promise<RuntimeEvent[]> {
-    const events: RuntimeEvent[] = [];
-    // Process memory plus the database: a restarted process still watches
-    // runs that another process dispatched.
-    const work = new Map<string, PendingThreadTurn & { tracked?: boolean }>(this.pending);
-    for (const entry of tracked ?? []) {
-      if (!work.has(entry.sessionId)) {
-        work.set(entry.sessionId, { idempotencyKey: entry.runId, asked: false, tracked: true });
-      }
-    }
-    for (const [id, pending] of [...work]) {
-      let body: ReturnType<typeof decodeT3Poll>;
-      try {
-        body = decodeT3Poll(await this.client.callTool("t3_thread_read", { threadId: id, limit: 1, runLimit: 1 }));
-        pending.failures = 0;
-      } catch (error) {
-        pending.failures = (pending.failures ?? 0) + 1;
-        if (pending.failures >= 3) {
-          events.push({
-            source: this.id,
-            sourceEventId: `${id}:unreadable:${++this.counter}`,
-            type: "run_failed",
-            payload: {
-              sessionId: id,
-              runtimeSessionId: id,
-              idempotencyKey: pending.idempotencyKey,
-              error: `thread is unreadable: ${String(error)}`,
-              retryable: true,
-            },
-            receivedAt: this.now(),
-          });
-          this.pending.delete(id);
-        }
-        continue;
-      }
-      const thread = body.thread;
-      if (!thread) continue;
-      const status = thread.status;
-      const run = body.recentRuns?.[0];
-      const runId = run?.runId ?? thread.latestRunId;
-      const base = { sessionId: id, runtimeSessionId: id, idempotencyKey: pending.idempotencyKey };
-      const dedupe = `${id}:${status}:${runId ?? thread.updatedAt ?? ++this.counter}`;
-      // Ignore the state the thread was already in when we sent the prompt.
-      // A tracked run has no baseline: it is already running in the database.
-      if (!pending.tracked && runId === pending.baselineRunId) continue;
-      if (status === "completed" && (!run || TERMINAL_RUN.has(run.status ?? ""))) {
-        // T3 can report a run complete a moment before its reply is readable.
-        // Wait a few polls rather than emitting a summary with no content.
-        let summary = await this.lastAssistantText(id, run?.runId);
-        if (!summary) {
-          pending.misses = (pending.misses ?? 0) + 1;
-          if (pending.misses < 3) continue;
-          summary = await this.lastAssistantText(id, undefined);
-        }
-        events.push({
-          source: this.id,
-          sourceEventId: dedupe,
-          type: "turn_completed",
-          payload: { ...base, summary: summary ?? "thread completed" },
-          receivedAt: this.now(),
-        });
-        this.pending.delete(id);
-      } else if (
-        status === "failed" ||
-        status === "interrupted" ||
-        status === "cancelled" ||
-        run?.status === "failed"
-      ) {
-        events.push({
-          source: this.id,
-          sourceEventId: dedupe,
-          type: "run_failed",
-          payload: { ...base, error: `thread ${status}` },
-          receivedAt: this.now(),
-        });
-        this.pending.delete(id);
-      } else if ((thread.pendingRequestCount ?? 0) > 0 && !pending.asked) {
-        pending.asked = true;
-        events.push({
-          source: this.id,
-          sourceEventId: `${id}:question:${thread.pendingRequestCount}:${++this.counter}`,
-          type: "question_asked",
-          payload: { ...base, question: "T3 thread is waiting for an answer" },
-          receivedAt: this.now(),
-        });
-      }
-    }
-    return events;
+    return pollT3(
+      {
+        id: this.id,
+        client: this.client,
+        pending: this.pending,
+        now: this.now,
+        nextCounter: () => ++this.counter,
+      },
+      tracked,
+    );
   }
-
   async dispatch(manifest: WorkspaceManifest, sessionId: string): Promise<{ rootPath: string; sessionId?: string }> {
     const session = await this.getSession(sessionId);
     const worktree = decodeT3Thread(session.raw)?.worktreePath;
@@ -421,3 +274,4 @@ export class T3CodeAdapter implements RuntimeAdapter {
 }
 
 // ------------------------------------------------------------- generic-http
+

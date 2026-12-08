@@ -1,100 +1,18 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import {
-  decodeRegistration,
-  decodeResourceMetadata,
-  decodeServerMetadata,
-  decodeToken,
-  type OAuthResourceMetadata,
-} from "#src/runtime/payloads.ts";
+import { decodeRegistration, decodeResourceMetadata, decodeServerMetadata, decodeToken } from "#src/runtime/payloads.ts";
+import { type AuthorizationServerMetadata, challengeFor, fetchJson, formBody, normalizeBase, type OAuthClientRegistration, type OAuthOptions, type OAuthTokenSet, type ProtectedResourceMetadata, randomVerifier, type StoredOAuth } from "#src/runtime/oauth/support.ts";
 import { ConductorError, hashString, parseJson } from "#src/shared/core.ts";
+export type {
+  AuthorizationServerMetadata,
+  OAuthClientRegistration,
+  OAuthOptions,
+  OAuthSession,
+  OAuthTokenSet,
+  ProtectedResourceMetadata,
+  StoredOAuth,
+} from "#src/runtime/oauth/support.ts";
 
-export interface OAuthTokenSet {
-  accessToken: string;
-  tokenType: string;
-  refreshToken?: string;
-  expiresAt?: number;
-  scope?: string;
-}
-
-export type ProtectedResourceMetadata = OAuthResourceMetadata;
-
-export interface AuthorizationServerMetadata {
-  issuer?: string;
-  authorization_endpoint: string;
-  token_endpoint: string;
-  registration_endpoint?: string;
-  scopes_supported?: string[];
-  code_challenge_methods_supported?: string[];
-}
-
-export interface OAuthClientRegistration {
-  clientId: string;
-  clientSecret?: string;
-  redirectUri: string;
-}
-
-export interface StoredOAuth {
-  resource: string;
-  authorizationServer: string;
-  registration?: OAuthClientRegistration;
-  token?: OAuthTokenSet;
-}
-
-/** The slice of an OAuth client the reauthorization seam needs, so a double is typed. */
-export interface OAuthSession {
-  login(): Promise<OAuthTokenSet>;
-  load(): StoredOAuth | null;
-  save(stored: StoredOAuth): void;
-}
-
-export interface OAuthOptions {
-  fetch?: typeof fetch;
-  storageDir?: string;
-  now?: () => number;
-  openUrl?: (url: string) => void | Promise<void>;
-  callbackTimeoutMs?: number;
-}
-
-function base64url(bytes: Uint8Array): string {
-  return Buffer.from(bytes).toString("base64url");
-}
-
-function randomVerifier(): string {
-  return base64url(crypto.getRandomValues(new Uint8Array(32)));
-}
-
-function challengeFor(verifier: string): string {
-  return new Bun.CryptoHasher("sha256").update(verifier).digest("base64url");
-}
-
-function normalizeBase(url: string): string {
-  return url.replace(/\/+$/, "");
-}
-
-async function fetchJson(fetchImpl: typeof fetch, url: string, init: RequestInit = {}): Promise<unknown> {
-  const response = await fetchImpl(url, init);
-  const text = await response.text();
-  if (!response.ok) {
-    throw new ConductorError("internal", `OAuth request to ${url} failed: ${response.status}`, {
-      body: text.slice(0, 2000),
-    });
-  }
-  try {
-    const parsed: unknown = JSON.parse(text);
-    return parsed;
-  } catch {
-    throw new ConductorError("internal", `OAuth endpoint ${url} did not return JSON`);
-  }
-}
-
-function formBody(fields: Record<string, string | undefined>): string {
-  const params = new URLSearchParams();
-  for (const [key, storedOAuth] of Object.entries(fields)) if (storedOAuth !== undefined) params.set(key, storedOAuth);
-  return params.toString();
-}
-
-/** OAuth 2.1 for MCP: discovery, dynamic registration, PKCE, token refresh. */
 export class OAuthClient {
   private fetchImpl: typeof fetch;
   private storageDir: string;
@@ -338,3 +256,4 @@ export class OAuthClient {
     return refreshed.accessToken;
   }
 }
+
