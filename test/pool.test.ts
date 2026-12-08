@@ -2,13 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DEFAULT_CONFIG } from "../src/config";
-import { FixedClock } from "../src/core";
-import { openDatabase } from "../src/db";
-import { getPlan, getPlanSteps, listPlans } from "../src/domain";
-import { SessionPool } from "../src/pool";
-import { FakeRuntime, type RuntimeSession, type WorkspaceRef } from "../src/runtime";
-import { Conductor } from "../src/service";
+import { getPlan, getPlanSteps, listPlans } from "#src/capabilities/plans/index.ts";
+import { Conductor } from "#src/engine/service.ts";
+import { SessionPool } from "#src/runtime/pool.ts";
+import { FakeRuntime, type RuntimeSession, type WorkspaceRef } from "#src/runtime/runtime.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { FixedClock } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
 
 class CountingRuntime extends FakeRuntime {
   created = 0;

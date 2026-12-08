@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createHmac } from "node:crypto";
-import { type ConductorConfig, DEFAULT_CONFIG } from "../src/config";
-import { FixedClock } from "../src/core";
-import { openDatabase } from "../src/db";
-import { startHttpServer } from "../src/http";
-import { FakeRuntime } from "../src/runtime";
-import { Conductor } from "../src/service";
+import { startHttpServer } from "#src/app/http.ts";
+import { Conductor } from "#src/engine/service.ts";
+import { FakeRuntime } from "#src/runtime/runtime.ts";
+import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { FixedClock } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
 
 function conductorWith(overrides: Partial<ConductorConfig> = {}) {
   const db = openDatabase(":memory:");
@@ -23,7 +23,7 @@ function conductorWith(overrides: Partial<ConductorConfig> = {}) {
 
 const servers: ReturnType<typeof startHttpServer>[] = [];
 afterEach(() => {
-  for (const server of servers.splice(0)) server.stop(true);
+  for (const server of servers.splice(0)) void server.stop(true);
 });
 
 function server(conductor: Conductor, options: Record<string, unknown>) {

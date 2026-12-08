@@ -9,15 +9,15 @@
  * and compare. The fake runtime only does a step's work when a planted detail
  * is visible in the current tape, so lost context shows as a damaged run.
  */
-import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type CompactionPolicy, projectSession } from "../src/compaction";
-import { FixedClock } from "../src/core";
-import { type Database, openDatabase } from "../src/db";
-import { getPlan, getPlanSteps } from "../src/domain";
-import { FakeRuntime } from "../src/runtime";
-import { Conductor } from "../src/service";
+import { type CompactionPolicy, projectSession } from "#src/capabilities/compaction/index.ts";
+import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
+import { Conductor } from "#src/engine/service.ts";
+import { FakeRuntime } from "#src/runtime/runtime.ts";
+import { FixedClock } from "#src/shared/core.ts";
+import { type Database, openDatabase } from "#src/shared/db.ts";
 
 export interface Scenario {
   name: string;
@@ -82,7 +82,7 @@ export async function runScenario(scenario: Scenario, policy: CompactionPolicy):
       if (!key || key === "s1") return;
       // The agent only knows the detail if it is still in its visible history.
       if (tapeText(activeDb).includes(scenario.detail)) {
-        require("node:fs").writeFileSync(join(dir, `out-${key}.txt`), "ok");
+        writeFileSync(join(dir, `out-${key}.txt`), "ok");
       }
     },
   });
@@ -168,13 +168,13 @@ export async function runScenario(scenario: Scenario, policy: CompactionPolicy):
   // Resolve the run that was in flight at the snapshot now, not after the age window.
   await conductor.reconcileUncertain(0);
   // The baseline's side effects must not leak into the compacted leg.
-  for (const entry of require("node:fs").readdirSync(dir) as string[]) {
+  for (const entry of readdirSync(dir)) {
     if (/^out-.*\.txt$/.test(entry)) rmSync(join(dir, entry), { force: true });
   }
   const projection = projectSession(db, session.id, policy);
   db.query("DELETE FROM events WHERE source = 'opencode'").run();
   let at = clock.now();
-  for (const item of projection.items) {
+  for (const item of projection.entries) {
     db.query(
       `INSERT INTO events (id, source, source_event_id, type, payload_json, received_at, dedupe_key, status, created_at, updated_at)
        VALUES (?, 'opencode', ?, 'turn_completed', ?, ?, ?, 'processed', ?, ?)`,
@@ -189,7 +189,7 @@ export async function runScenario(scenario: Scenario, policy: CompactionPolicy):
     );
   }
   const compacted = await drive(conductor);
-  const detailRetained = projection.items.some((item) => item.text.includes(scenario.detail));
+  const detailRetained = projection.entries.some((item) => item.text.includes(scenario.detail));
 
   const classification: Outcome["classification"] =
     baseline === "done" && compacted === "done"

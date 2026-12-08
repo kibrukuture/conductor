@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
-import { classify, DEFAULT_THRESHOLDS } from "../src/classifier";
+import { classify, DEFAULT_THRESHOLDS } from "#src/agent/classifier.ts";
 
 const CORPUS: { prompt: string; band: "ephemeral" | "ask" | "propose" }[] = [
   { prompt: "What does the lease table do?", band: "ephemeral" },

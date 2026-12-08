@@ -2,12 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DESIGN_SECTIONS, designReviewSections } from "../src/compaction";
-import { FixedClock } from "../src/core";
-import { openDatabase } from "../src/db";
-import { getPlan, getPlanSteps } from "../src/domain";
-import { FakeRuntime } from "../src/runtime";
-import { Conductor } from "../src/service";
+import { DESIGN_SECTIONS, designReviewSections } from "#src/capabilities/compaction/index.ts";
+import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
+import { Conductor } from "#src/engine/service.ts";
+import { FakeRuntime } from "#src/runtime/runtime.ts";
+import { FixedClock } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
 
 function harness(verdict: (sections: readonly string[]) => Record<string, unknown>) {
   const db = openDatabase(":memory:");
@@ -19,7 +19,11 @@ function harness(verdict: (sections: readonly string[]) => Record<string, unknow
     onPrompt: (_sessionId, prompt) => {
       prompts.push(prompt);
       const key = /## Current step\n(\w+):/.exec(prompt)?.[1];
-      if (key === "p1") writeFileSync(join(root, "page.html"), "<html></html>");
+      if (key === "p1") {
+        writeFileSync(join(root, "page.html"), "<html></html>");
+        mkdirSync(join(root, "evidence"), { recursive: true });
+        writeFileSync(join(root, "evidence", "p1.png"), Buffer.alloc(16, 7));
+      }
       if (key === "verdict") {
         const path = /(\.conductor\/verdicts\/[\w]+\.json)/.exec(prompt)?.[1];
         if (path) {
@@ -43,7 +47,10 @@ function harness(verdict: (sections: readonly string[]) => Record<string, unknow
         key: "p1",
         title: "restyle the dock",
         description: "d",
-        acceptance: [{ kind: "file", path: "page.html", exists: true }],
+        acceptance: [
+          { kind: "file", path: "page.html", exists: true },
+          { kind: "artifact", path: "evidence/p1.png", mediaType: "image/png", minBytes: 8 },
+        ],
         verifyWith: { rubric: "design review of the dock layout" },
         maxAttempts: 1,
       },

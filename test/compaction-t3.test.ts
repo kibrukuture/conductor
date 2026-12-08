@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { decideCompaction } from "../src/compaction";
-import { DEFAULT_CONFIG } from "../src/config";
-import type { FakeRuntime } from "../src/runtime";
-import { Conductor } from "../src/service";
-import { makeCtx, type TestCtx } from "./helpers";
+import { decideCompaction } from "#src/capabilities/compaction/index.ts";
+import { Conductor } from "#src/engine/service.ts";
+import type { FakeRuntime } from "#src/runtime/runtime.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 /**
  * The live T3 runtime exposes no contextUsage and no compact. These tests cover

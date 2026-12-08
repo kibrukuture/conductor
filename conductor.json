@@ -32,7 +32,10 @@
     "autoAcceptPlans": true,
     "blockPlanOnBlockedStep": true,
     "permissionMode": "safe",
-    "rematerializeSession": true
+    "requireVisualEvidence": true,
+    "requireDesignReview": true,
+    "rematerializeSession": true,
+    "requireResearchEvidence": true
   },
   "approvals": {
     "channels": [
@@ -78,5 +81,16 @@
     "leaseTtlMs": 60000,
     "heartbeatMs": 20000,
     "maxConcurrent": 2
+  },
+  "git": {
+    "autoCommit": "onStep",
+    "autoPush": "off",
+    "branchPrefix": "conductor/",
+    "protectedBranches": [
+      "master",
+      "main"
+    ],
+    "requireFullSuite": true,
+    "secretScan": true
   }
 }

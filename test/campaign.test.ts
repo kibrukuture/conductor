@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { DEFAULT_CONFIG } from "../src/config";
-import { getCampaign, getPlan } from "../src/domain";
-import { Conductor, parseCompletion } from "../src/service";
-import { makeCtx, type TestCtx } from "./helpers";
+import { getCampaign } from "#src/capabilities/campaigns/index.ts";
+import { getPlan } from "#src/capabilities/plans/index.ts";
+import { Conductor, parseCompletion } from "#src/engine/service.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 const PROPOSAL = {
   title: "batch one",

@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { type ConductorConfig, DEFAULT_CONFIG } from "../src/config";
-import { FixedClock } from "../src/core";
-import { openDatabase } from "../src/db";
-import { FakeRuntime } from "../src/runtime";
-import { Conductor } from "../src/service";
+import { Conductor } from "#src/engine/service.ts";
+import { FakeRuntime } from "#src/runtime/runtime.ts";
+import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { FixedClock } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
 
 const DAY = 86_400_000;
 
@@ -91,14 +91,14 @@ describe("memory consolidation", () => {
     const ctx = setup();
     ctx.conductor.remember({ workspaceId: ctx.workspace.id, kind: "note", text: "same" });
     ctx.conductor.remember({ workspaceId: ctx.workspace.id, kind: "note", text: "same" });
-    ctx.conductor.tick();
+    void ctx.conductor.tick();
     expect((ctx.db.query("SELECT COUNT(*) AS n FROM memories").get() as { n: number }).n).toBe(1);
     ctx.conductor.remember({ workspaceId: ctx.workspace.id, kind: "note", text: "same" });
     ctx.clock.advance(1000);
-    ctx.conductor.tick();
+    void ctx.conductor.tick();
     expect((ctx.db.query("SELECT COUNT(*) AS n FROM memories").get() as { n: number }).n).toBe(2);
     ctx.clock.advance(DAY);
-    ctx.conductor.tick();
+    void ctx.conductor.tick();
     expect((ctx.db.query("SELECT COUNT(*) AS n FROM memories").get() as { n: number }).n).toBe(1);
   });
 });

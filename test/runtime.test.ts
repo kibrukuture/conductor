@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { ConductorError } from "../src/core";
-import { FakeRuntime, GenericHttpAdapter, type McpToolClient, OpenCodeAdapter, T3CodeAdapter } from "../src/runtime";
+import {
+  FakeRuntime,
+  GenericHttpAdapter,
+  type McpToolClient,
+  OpenCodeAdapter,
+  T3CodeAdapter,
+} from "#src/runtime/runtime.ts";
+import { ConductorError } from "#src/shared/core.ts";
 
 function sseResponse(events: string[]): Response {
   const encoder = new TextEncoder();

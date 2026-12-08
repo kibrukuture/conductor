@@ -8,8 +8,8 @@
  */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { allSpecs, type CaseResult, randomSpecs, runAll } from "./compaction";
-import { AGGRESSIVE_POLICY, type Outcome, PAIRED_POLICY, runPairedEval } from "./compaction-paired";
+import { allSpecs, type CaseResult, randomSpecs, runAll } from "#bench/compaction.ts";
+import { AGGRESSIVE_POLICY, type Outcome, PAIRED_POLICY, runPairedEval } from "#bench/compaction-paired.ts";
 
 const specs = [...allSpecs(), ...randomSpecs(500)];
 const { results, failed } = runAll(specs);

@@ -2,10 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FixedClock } from "../src/core";
-import { openDatabase } from "../src/db";
-import { FakeRuntime, type McpToolClient, T3CodeAdapter } from "../src/runtime";
-import { Conductor } from "../src/service";
+import { Conductor } from "#src/engine/service.ts";
+import { FakeRuntime, type McpToolClient, T3CodeAdapter } from "#src/runtime/runtime.ts";
+import { FixedClock } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
 
 const MARKER = (runId: string) => `<!-- conductor:run:${runId} -->`;
 

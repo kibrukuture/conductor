@@ -1,0 +1,25 @@
+import type { Database } from "bun:sqlite";
+import type { ArtifactInput, ArtifactRow } from "#src/capabilities/artifacts/domain/artifact.ts";
+import { ulid } from "#src/shared/core.ts";
+
+export function insertArtifact(db: Database, input: ArtifactInput): ArtifactRow {
+  const id = ulid();
+  db.query(
+    `INSERT INTO artifacts (id, run_id, kind, path, bytes, sha256, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(id, input.runId ?? null, input.kind, input.path, input.bytes, input.sha256, input.now, input.now);
+  return db.query("SELECT * FROM artifacts WHERE id = ?").get(id) as ArtifactRow;
+}
+
+export function selectArtifacts(db: Database, runId?: string): ArtifactRow[] {
+  if (runId)
+    return db.query("SELECT * FROM artifacts WHERE run_id = ? ORDER BY created_at").all(runId) as ArtifactRow[];
+  return db.query("SELECT * FROM artifacts ORDER BY created_at").all() as ArtifactRow[];
+}
+
+/** The digest of the most recent artifact stored at either path. */
+export function selectLatestArtifactDigest(db: Database, absolutePath: string, relativePath: string): string | null {
+  const row = db
+    .query("SELECT sha256 FROM artifacts WHERE path IN (?, ?) ORDER BY created_at DESC LIMIT 1")
+    .get(absolutePath, relativePath) as { sha256: string } | null;
+  return row?.sha256 ?? null;
+}

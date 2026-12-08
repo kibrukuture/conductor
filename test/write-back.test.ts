@@ -2,13 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DEFAULT_CONFIG } from "../src/config";
-import { FixedClock } from "../src/core";
-import { openDatabase } from "../src/db";
-import { getPlan, setTaskStatus, upsertTask } from "../src/domain";
-import { GitHubIntegration, LinearIntegration } from "../src/integrations";
-import { FakeRuntime } from "../src/runtime";
-import { Conductor } from "../src/service";
+import { getPlan } from "#src/capabilities/plans/index.ts";
+import { setTaskStatus, upsertTask } from "#src/engine/domain.ts";
+import { Conductor } from "#src/engine/service.ts";
+import { GitHubIntegration, LinearIntegration } from "#src/runtime/integrations.ts";
+import { FakeRuntime } from "#src/runtime/runtime.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { FixedClock } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
 
 function mockFetch(handler: (url: string, init?: RequestInit) => Response): {
   fetch: typeof fetch;

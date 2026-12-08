@@ -8,9 +8,9 @@
  * log and a screendump covers the runtime checks. Nothing in the campaign
  * worktree is modified: the ISO is opened read-only and the VM is killed.
  */
-import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { sleep } from "../src/core";
+import { sleep } from "#src/shared/core.ts";
 
 const WT = process.env.VELA_WORKTREE ?? "/Users/kibrukuture/.t3/scratch/2026-12-05-reply-with-exactly-ready-aff47759";
 const ISO = join(WT, "vela-os/iso/out/vela-os.iso");
@@ -44,7 +44,7 @@ function find(relativeDir: string, pattern: RegExp): boolean {
   const dir = join(WT, relativeDir);
   if (!existsSync(dir)) return false;
   const walk = (path: string): boolean => {
-    for (const entry of require("node:fs").readdirSync(path, { withFileTypes: true })) {
+    for (const entry of readdirSync(path, { withFileTypes: true })) {
       const full = join(path, entry.name);
       if (entry.isDirectory() && walk(full)) return true;
       if (entry.isFile() && pattern.test(entry.name)) return true;
@@ -157,7 +157,7 @@ record("20 chromium is installed by the build", grep("vela-os/iso/mkiso.sh", /ch
 record("21 dhcpcd is configured", grep("vela-os/iso/mkiso.sh", /dhcpcd/));
 record("22 audio stack is installed", grep("vela-os/iso/mkiso.sh", /alsa/));
 record("23 installer exists", find("vela-os", /install.*\.(sh|vela|ts)$/i));
-record("24 at least 20 desktop renders", require("node:fs").readdirSync(join(WT, "vela-os/desktop/out")).length >= 20);
+record("24 at least 20 desktop renders", readdirSync(join(WT, "vela-os/desktop/out")).length >= 20);
 const repoClean =
   Bun.spawnSync(["git", "-C", join(WT, "vela-os"), "status", "--porcelain"])
     .stdout.toString()

@@ -1,0 +1,112 @@
+name: ci
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install type tools
+        run: bun run tools:install
+
+      - name: Install Chromium and system dependencies
+        run: bunx playwright install --with-deps chromium
+
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Full gate
+        run: bun run lint:structure && bun run lint:imports && bun run lint:naming && bun run lint:strict && bun run typecheck:strict && bun test && bunx tsc --noEmit && bunx biome check .
+
+  ai-merge-review:
+    name: ai-merge-review
+    needs: gate
+    if: always() && github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Prepare review cache
+        run: mkdir -p .conductor/review-cache
+
+      - name: Restore review cache
+        uses: actions/cache/restore@v6
+        with:
+          path: .conductor/review-cache
+          key: merge-review-${{ runner.os }}-${{ hashFiles('bun.lock') }}-${{ github.run_id }}
+          restore-keys: |
+            merge-review-${{ runner.os }}-${{ hashFiles('bun.lock') }}-
+
+      - name: Run merge referee
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          CONDUCTOR_REVIEW_API_KEY: ${{ secrets.CONDUCTOR_REVIEW_API_KEY }}
+          CONDUCTOR_REVIEW_BASE_URL: ${{ vars.CONDUCTOR_REVIEW_BASE_URL }}
+          CONDUCTOR_REVIEW_MODELS: ${{ vars.CONDUCTOR_REVIEW_MODELS }}
+          CONDUCTOR_SAVANT_API_KEY: ${{ secrets.CONDUCTOR_SAVANT_API_KEY }}
+          CONDUCTOR_SAVANT_BASE_URL: ${{ vars.CONDUCTOR_SAVANT_BASE_URL }}
+          CONDUCTOR_REVIEW_JUDGE_MODEL: ${{ vars.CONDUCTOR_REVIEW_JUDGE_MODEL }}
+          CONDUCTOR_GATE_WORK: "1"
+        run: bun run scripts/merge-gate.ts
+
+      - name: Save review cache
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: .conductor/review-cache
+          key: merge-review-${{ runner.os }}-${{ hashFiles('bun.lock') }}-${{ github.run_id }}
+
+      - name: Upload merge verdict
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ai-merge-review
+          path: .conductor/merge-review.json
+          if-no-files-found: warn

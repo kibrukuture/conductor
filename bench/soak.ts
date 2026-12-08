@@ -6,12 +6,14 @@
  * Prints health samples every interval and exits non-zero if the outbox never
  * drains or a run stays running at the end.
  */
-import { DEFAULT_CONFIG } from "../src/config";
-import { sleep } from "../src/core";
-import { openDatabase } from "../src/db";
-import { getPlan, listRuns } from "../src/domain";
-import { FakeRuntime } from "../src/runtime";
-import { Conductor } from "../src/service";
+
+import { getPlan } from "#src/capabilities/plans/index.ts";
+import { listRuns } from "#src/capabilities/runs/index.ts";
+import { Conductor } from "#src/engine/service.ts";
+import { FakeRuntime } from "#src/runtime/runtime.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { sleep } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
 
 function arg(name: string, fallback: number): number {
   const index = process.argv.indexOf(`--${name}`);

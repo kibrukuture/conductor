@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { getPlan } from "../src/domain";
-import { handleMcpMessage } from "../src/mcp";
-import { makeCtx, type TestCtx } from "./helpers";
+import { handleMcpMessage } from "#src/app/mcp.ts";
+import { getPlan } from "#src/capabilities/plans/index.ts";
+import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 async function runPlanToDone(ctx: TestCtx): Promise<string> {
   const plan = ctx.conductor.createPlan({

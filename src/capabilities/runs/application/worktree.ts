@@ -1,0 +1,284 @@
+import type { Database } from "bun:sqlite";
+import { existsSync } from "node:fs";
+import { resolve, sep } from "node:path";
+import { type AcceptanceCriterion, runAcceptance } from "#src/agent/verify.ts";
+import type { RunRow } from "#src/capabilities/runs/domain/run.ts";
+import type {
+  MergeFailure,
+  MergeOutcome,
+  MergeRequest,
+  WorktreeRecord,
+  WorktreeRequest,
+} from "#src/capabilities/runs/domain/worktree.ts";
+import { ConductorError, parseJson, row, rows } from "#src/shared/core.ts";
+
+const LIVE_RUN_STATES = ["queued", "running", "uncertain"] as const;
+
+interface WorktreeEntry {
+  readonly path: string;
+  readonly branch: string | null;
+}
+
+function safeName(text: string): string {
+  const name = text
+    .trim()
+    .replace(/[^a-zA-Z0-9._-]+/g, "-")
+    .replace(/^[.-]+|[.-]+$/g, "");
+  if (!name) throw new ConductorError("invalid_input", "a worktree name needs an id");
+  return name;
+}
+
+function worktreePath(root: string, planId: string, runId: string): string {
+  const base = resolve(root, ".conductor", "worktrees");
+  const path = resolve(base, safeName(planId), safeName(runId));
+  if (!path.startsWith(base + sep)) {
+    throw new ConductorError("invalid_input", `worktree path escapes ${base}: ${path}`);
+  }
+  return path;
+}
+
+function runBranch(planId: string, runId: string): string {
+  // A slash after the plan id would collide with the plan branch ref.
+  return `conductor/${safeName(planId)}-run-${safeName(runId)}`;
+}
+
+function planBranchName(planId: string): string {
+  return `conductor/${safeName(planId)}`;
+}
+
+function git(cwd: string, args: readonly string[]): string {
+  const outcome = Bun.spawnSync(["git", "-C", cwd, ...args], { stdout: "pipe", stderr: "pipe" });
+  if (outcome.exitCode !== 0) {
+    throw new ConductorError("internal", `git ${args.join(" ")} failed: ${outcome.stderr.toString().trim()}`);
+  }
+  return outcome.stdout.toString().trim();
+}
+
+function gitText(cwd: string, args: readonly string[]): string | null {
+  const outcome = Bun.spawnSync(["git", "-C", cwd, ...args], { stdout: "pipe", stderr: "pipe" });
+  return outcome.exitCode === 0 ? outcome.stdout.toString().trim() : null;
+}
+
+function worktreeEntries(root: string): WorktreeEntry[] {
+  const text = git(root, ["worktree", "list", "--porcelain"]);
+  const entries: WorktreeEntry[] = [];
+  for (const block of text.split("\n\n")) {
+    const lines = block.split("\n").filter((line) => line.length > 0);
+    const pathLine = lines.find((line) => line.startsWith("worktree "));
+    if (!pathLine) continue;
+    const branchLine = lines.find((line) => line.startsWith("branch "));
+    entries.push({
+      path: pathLine.slice("worktree ".length),
+      branch: branchLine ? branchLine.slice("branch ".length) : null,
+    });
+  }
+  return entries;
+}
+
+/**
+ * Claims a path for one live run. The guarded update plus the partial unique
+ * index make "two runs, one worktree" impossible even across processes.
+ */
+export function claimWorktree(db: Database, runId: string, path: string, baseCommit: string, now: number): boolean {
+  const stateList = LIVE_RUN_STATES.map(() => "?").join(",");
+  const changed = db
+    .query(
+      `UPDATE runs SET worktree_path = ?, base_commit = ?, updated_at = ?
+       WHERE id = ? AND worktree_path IS NULL AND status IN (${stateList})
+         AND NOT EXISTS (
+           SELECT 1 FROM runs other
+           WHERE other.worktree_path = ? AND other.id <> ? AND other.status IN (${stateList})
+         )`,
+    )
+    .run(path, baseCommit, now, runId, ...LIVE_RUN_STATES, path, runId, ...LIVE_RUN_STATES).changes;
+  return changed === 1;
+}
+
+function releaseWorktree(db: Database, runId: string, path: string, now: number): void {
+  db.query("UPDATE runs SET worktree_path = NULL, updated_at = ? WHERE id = ? AND worktree_path = ?").run(
+    now,
+    runId,
+    path,
+  );
+}
+
+/**
+ * Creates the run's own worktree on its own branch, at the requested base.
+ * The database claim happens first so a crash leaves a visible claim, not an
+ * untracked directory.
+ */
+export function createRunWorktree(db: Database, request: WorktreeRequest): WorktreeRecord {
+  const run = row<RunRow>(db.query("SELECT * FROM runs WHERE id = ?").get(request.runId));
+  if (!run) throw new ConductorError("not_found", `run ${request.runId}`);
+  if (run.worktree_path) {
+    throw new ConductorError("conflict", `run ${request.runId} already has ${run.worktree_path}`);
+  }
+  const path = worktreePath(request.root, request.planId, request.runId);
+  const branchRef = runBranch(request.planId, request.runId);
+  const baseCommit = gitText(request.root, ["rev-parse", request.baseRef ?? "HEAD"]);
+  if (!baseCommit) {
+    throw new ConductorError("invalid_input", `cannot resolve ${request.baseRef ?? "HEAD"} in ${request.root}`);
+  }
+  if (existsSync(path) || worktreeEntries(request.root).some((entry) => resolve(entry.path) === path)) {
+    throw new ConductorError("conflict", `worktree path already exists: ${path}`);
+  }
+  if (!claimWorktree(db, request.runId, path, baseCommit, request.now)) {
+    throw new ConductorError("conflict", `run ${request.runId} has no claimable worktree`);
+  }
+  try {
+    git(request.root, ["worktree", "add", "-b", branchRef, path, baseCommit]);
+  } catch (error) {
+    releaseWorktree(db, request.runId, path, request.now);
+    throw error;
+  }
+  return { path, branch: branchRef, baseCommit };
+}
+
+interface MergeStep {
+  readonly status: string;
+  readonly acceptance_json: string;
+}
+
+function markStepOnMergeFailure(db: Database, run: RunRow, now: number): void {
+  const step = row<MergeStep>(db.query("SELECT status, acceptance_json FROM steps WHERE id = ?").get(run.step_id));
+  if (!step) return;
+  const next = step.status === "done" ? "stale" : "blocked";
+  db.query("UPDATE steps SET status = ?, updated_at = ? WHERE id = ? AND status = ?").run(
+    next,
+    now,
+    run.step_id,
+    step.status,
+  );
+}
+
+function mergeFailure(kind: MergeFailure, reason: string): MergeOutcome {
+  return { merged: false, kind, reason };
+}
+
+function ensurePlanBranch(root: string, planId: string, baseCommit: string | null): string {
+  const refName = planBranchName(planId);
+  const existing = gitText(root, ["rev-parse", "--verify", `refs/heads/${refName}`]);
+  if (existing) return existing;
+  if (!baseCommit) {
+    throw new ConductorError("invalid_input", `plan branch ${refName} is missing and the run has no base commit`);
+  }
+  git(root, ["branch", refName, baseCommit]);
+  const created = gitText(root, ["rev-parse", `refs/heads/${refName}`]);
+  if (!created) throw new ConductorError("internal", `git did not create ${refName}`);
+  return created;
+}
+
+/**
+ * Merges a run's worktree into the plan branch only after the merged tree
+ * passes the step's acceptance criteria. The branch ref moves in one guarded
+ * `update-ref`, so a failed merge can never leave half a result behind.
+ */
+export async function mergeRunWorktree(db: Database, request: MergeRequest): Promise<MergeOutcome> {
+  const run = row<RunRow>(db.query("SELECT * FROM runs WHERE id = ?").get(request.runId));
+  if (!run) throw new ConductorError("not_found", `run ${request.runId}`);
+  const worktree = run.worktree_path;
+  if (!worktree || !existsSync(worktree)) return mergeFailure("missing", "the run has no worktree to merge");
+
+  const dirtyPaths = gitText(worktree, ["status", "--porcelain"]);
+  if (dirtyPaths) return mergeFailure("dirty", `the worktree has uncommitted changes:\n${dirtyPaths}`);
+
+  const planPath = worktreePath(request.root, request.planId, request.runId);
+  if (resolve(worktree) !== planPath) {
+    return mergeFailure("missing", `run ${request.runId} owns ${worktree}, not ${planPath}`);
+  }
+
+  const target = ensurePlanBranch(request.root, request.planId, run.base_commit);
+  const checkedOut = worktreeEntries(request.root).find(
+    (entry) => entry.branch === `refs/heads/${planBranchName(request.planId)}`,
+  );
+  if (checkedOut) {
+    return mergeFailure("moved", `${planBranchName(request.planId)} is checked out at ${checkedOut.path}`);
+  }
+
+  const ancestryCheck = Bun.spawnSync(["git", "-C", worktree, "merge-base", "--is-ancestor", target, "HEAD"]);
+  let kind: "fast_forward" | "rebase" = "fast_forward";
+  if (ancestryCheck.exitCode !== 0) {
+    kind = "rebase";
+    const rebaseRun = Bun.spawnSync(["git", "-C", worktree, "rebase", planBranchName(request.planId)], {
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    if (rebaseRun.exitCode !== 0) {
+      Bun.spawnSync(["git", "-C", worktree, "rebase", "--abort"], { stdout: "pipe", stderr: "pipe" });
+      markStepOnMergeFailure(db, run, request.now);
+      return mergeFailure("conflict", `rebase onto ${planBranchName(request.planId)} conflicted`);
+    }
+  }
+
+  const candidate = gitText(worktree, ["rev-parse", "HEAD"]);
+  if (!candidate) return mergeFailure("missing", "the worktree has no commit");
+
+  if (request.verifyAcceptance !== false) {
+    const step = row<MergeStep>(db.query("SELECT status, acceptance_json FROM steps WHERE id = ?").get(run.step_id));
+    const criteria = parseJson<AcceptanceCriterion[]>(step?.acceptance_json ?? "[]", []);
+    if (criteria.length > 0) {
+      const acceptanceRun = await runAcceptance(criteria, {
+        workspaceRoot: worktree,
+        maxOutputBytes: request.maxOutputBytes ?? 8000,
+        defaultTimeoutMs: request.timeoutMs ?? 10 * 60_000,
+      });
+      if (!acceptanceRun.passed) {
+        markStepOnMergeFailure(db, run, request.now);
+        return mergeFailure("acceptance", acceptanceRun.failureSummary || "acceptance failed on the merged tree");
+      }
+    }
+  }
+
+  const refCheck = Bun.spawnSync(
+    ["git", "-C", request.root, "update-ref", `refs/heads/${planBranchName(request.planId)}`, candidate, target],
+    { stdout: "pipe", stderr: "pipe" },
+  );
+  if (refCheck.exitCode !== 0) {
+    return mergeFailure("moved", `plan branch changed during the merge: ${refCheck.stderr.toString().trim()}`);
+  }
+  db.query("UPDATE runs SET result_commit = ?, updated_at = ? WHERE id = ? AND worktree_path = ?").run(
+    candidate,
+    request.now,
+    request.runId,
+    worktree,
+  );
+  return { merged: true, commit: candidate, kind };
+}
+
+export interface RemoveRequest {
+  readonly root: string;
+  readonly runId: string;
+  readonly now: number;
+  readonly force?: boolean;
+}
+
+/** Removes a finished run's worktree and releases the claim. */
+export function removeRunWorktree(db: Database, request: RemoveRequest): boolean {
+  const run = row<RunRow>(db.query("SELECT * FROM runs WHERE id = ?").get(request.runId));
+  if (!run) throw new ConductorError("not_found", `run ${request.runId}`);
+  const worktree = run.worktree_path;
+  if (!worktree) return false;
+  const liveRun = LIVE_RUN_STATES.some((status) => status === run.status);
+  if (liveRun && request.force !== true) {
+    throw new ConductorError("conflict", `run ${request.runId} is ${run.status}; force removes it`);
+  }
+  git(request.root, ["worktree", "remove", ...(request.force === true ? ["--force"] : []), worktree]);
+  db.query("UPDATE runs SET worktree_path = NULL, updated_at = ? WHERE id = ? AND worktree_path = ?").run(
+    request.now,
+    request.runId,
+    worktree,
+  );
+  return true;
+}
+
+/** Every worktree git knows about, for diagnostics and refusal messages. */
+export function listWorktrees(root: string): WorktreeEntry[] {
+  return worktreeEntries(root);
+}
+
+/** The worktrees this database has claimed, live or not. */
+export function claimedWorktrees(db: Database): { run_id: string; worktree_path: string }[] {
+  return rows<{ run_id: string; worktree_path: string }>(
+    db.query("SELECT id AS run_id, worktree_path FROM runs WHERE worktree_path IS NOT NULL ORDER BY id").all(),
+  );
+}

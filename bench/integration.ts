@@ -10,11 +10,11 @@
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FixedClock } from "../src/core";
-import { openDatabase } from "../src/db";
-import { startHttpServer } from "../src/http";
-import { FakeRuntime } from "../src/runtime";
-import { Conductor } from "../src/service";
+import { startHttpServer } from "#src/app/http.ts";
+import { Conductor } from "#src/engine/service.ts";
+import { FakeRuntime } from "#src/runtime/runtime.ts";
+import { FixedClock } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
 
 const failures: string[] = [];
 const note = (message: string) => console.log(message);
@@ -73,7 +73,7 @@ async function httpSection(): Promise<void> {
     check(plans === createRequests, `lost a request: ${plans} plans for ${createRequests} creates`);
     note(`http: ${responses.length} concurrent requests, ${plans} plans persisted`);
   } finally {
-    server.stop(true);
+    void server.stop(true);
   }
 }
 

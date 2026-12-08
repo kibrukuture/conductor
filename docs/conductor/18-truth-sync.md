@@ -15,6 +15,7 @@ Observed in one session:
 | `compaction-gate` is `done` | The code was uncommitted when it was marked done. |
 | The tree is clean after a step | 29 files are dirty across `src/`, `deploy/` and `conductor.json`. |
 | A step result is a fact | `steps` and `runs` have no commit, tree, evidence or worktree column. |
+| The work was committed and pushed | It was, but only because the human asked. The engine neither required the commit nor performed the push. |
 
 The database is not lying on purpose. It simply has nothing to compare against. `done`
 means an acceptance command exited 0 once, in a workspace that may have been dirty
@@ -160,6 +161,10 @@ Today Conductor does not commit. It reads `git status --porcelain` to detect dir
 (`src/service.ts:2330`) and tells the agent in the prompt "Do not push to the default
 branch. Use the conductor/ branch prefix" and "Never force push" (`src/service.ts:1553`).
 That is a prompt, not a gate. The agent can ignore it.
+
+Observed 2026-12-07: the other session committed and pushed only after the human asked.
+The work reached GitHub, but not because Conductor required it. That is exactly the
+difference this mechanism removes.
 
 Commit and push are different decisions and need different gates.
 
@@ -422,3 +427,135 @@ proof.
    hash chain already makes local tampering visible.
 5. Whether `no_code_change` is allowed for documentation steps, or docs are code changes
    too. Recommendation: docs are changes and get a commit.
+
+## Schema built (2026-12-07)
+
+Migrations 19 to 21 implement the storage half of this design:
+
+- `runs` gained `base_commit`, `result_commit`, `result_tree`,
+  `changed_paths_json`, `evidence_hash`, `evidence_path`, `worktree_path` and
+  `no_code_change`.
+- `steps` accepts `stale` and `unverified`. SQLite cannot alter a CHECK, so the
+  table is rebuilt; `migrate` now disables foreign keys for the rebuild and
+  runs `PRAGMA foreign_key_check` before turning them back on.
+- `truth_events` stores `step_id`, `run_id`, `event`, commit and tree, evidence
+  hash, payload, `prev_hash` and `hash`, with a unique hash and indexes per step
+  and run.
+
+The reconciler, evidence bundle and commit graph are not built yet; only the
+storage they will write is.
+
+## Evidence bundle built (2026-12-07)
+
+`captureEvidence` implements the bundle layout from this design:
+
+- one directory per step and run, sanitized against path traversal;
+- `acceptance-NN.stdout`, `.stderr` and `.meta.json` per command, with sha256,
+  byte count and a truncation flag;
+- exit code, timeout flag and duration; a timeout kills the child and records
+  `exitCode: null` instead of throwing;
+- tool versions for bun, git, tsc and eslint (null when unavailable);
+- selected environment variables with secret-looking keys redacted;
+- artifact path, byte count and sha256;
+- `manifest.json` and its sha256, plus `readEvidenceManifest` with a shape
+  check at the boundary.
+
+The database columns for `evidence_hash` and `evidence_path` were added in the
+previous step; the verify loop that writes them is still to come.
+
+## Commit graph built (2026-12-07)
+
+`truth/application/commit-graph.ts` turns history into the plan DAG:
+
+- one branch per plan, `conductor/<plan-id>`, sanitized and deterministic;
+- one commit per step, with `Conductor-Plan`, `Conductor-Step`,
+  `Conductor-Attempt`, `Conductor-Evidence: sha256:...` and `Change-Id`;
+- `Change-Id` is `sha256(planId \0 stepId)` truncated to 40 hex, so retries and
+  evidence updates keep the same identity;
+- `validateCommit` rejects a missing or malformed trailer, a non-numeric
+  attempt, an evidence value that is not `sha256:`, and a foreign plan;
+- `validateHistory` rejects duplicate non-fixup commits for one step;
+- `fixupMessage`, `fixupArgs` and `autosquashArgs` are the git primitives, and a
+  real temporary repository proves `commit --fixup` plus `rebase --autosquash`
+  folds the fixup into one commit.
+
+The commit that carries this step uses that format; its evidence trailer is the
+manifest hash captured by `captureEvidence`.
+
+## Reconciler built (2026-12-07)
+
+`truth/application/reconcile.ts` implements mechanism 4 for bound steps:
+
+- candidates are `done` steps with a succeeded run; a null `result_commit` is
+  counted as `unbound` and left alone until the runner records one;
+- checks, in order: commit exists, is an ancestor of the ref (HEAD by
+  default), `result_tree` matches the commit tree, the commit's changed paths
+  match `changed_paths_json` (skipped for `no_code_change`), no commit on the
+  ref says `This reverts commit <sha>`, no protected file changed between the
+  commit and the ref, and optionally acceptance still passes in the workspace;
+- a failure is a guarded `done -> stale` update, two chained events
+  (`step.truth_drift_detected`, `step.stale`), and an entry in the report;
+- every descendant of a stale step is blocked by key with a
+  `step.dependent_blocked` event; done and cancelled dependents are untouched;
+- the chain is `hash = sha256(prev_hash || sha256(canonical(event, payload)))`;
+  `verifyTruthChain` recomputes it and reports the first edited row.
+
+The tick runs it every `tuning.truthReconcileMs` (10 minutes), and returns the
+number of newly stale steps in `TickResult.truth`. Acceptance replay is off by
+default; a tick that ran every suite would cost more than the daemon.
+
+Still missing from mechanisms 4 and 6: reopening the plan with a repair step,
+and returning `stale_reason` in the status response.
+
+## Worktree primitive built (2026-12-07)
+
+`runs/application/worktree.ts` implements mechanism 5's storage and merge rules:
+
+- `createRunWorktree` places a run at `.conductor/worktrees/<plan>/<run>` on
+  `conductor/<plan>-run-<run>`. The run branch is flat because
+  `refs/heads/conductor/<plan>` and `refs/heads/conductor/<plan>/...` cannot
+  coexist in git.
+- The claim is a guarded `UPDATE runs ... WHERE worktree_path IS NULL` plus the
+  partial unique index `ux_runs_live_worktree` over live runs. A second live run
+  pointing at the same path is a database error, not a convention.
+- `mergeRunWorktree` refuses a missing or dirty worktree, refuses when the path
+  does not belong to that run, refuses when the plan branch is checked out
+  somewhere, fast-forwards when possible and rebases otherwise, runs the step's
+  acceptance criteria on the merged tree, then moves the plan branch with a
+  compare-and-swap `update-ref`. A conflict aborts the rebase and marks the step
+  blocked (stale if it was done); a failed acceptance does the same and leaves
+  the branch untouched.
+- `removeRunWorktree` refuses a live run unless forced, removes the checkout and
+  clears the claim.
+
+Not wired into dispatch yet: the runtime contract cannot yet point a session at
+a worktree, so an automatic claim would be a directory the agent never uses.
+The commit/push policy step consumes this primitive once runs are given a
+worktree session.
+
+## Commit and push policy built (2026-12-07)
+
+`truth/application/git-policy.ts` implements mechanism 7 as an enforced API:
+
+- `commitStep` commits exactly the declared changed paths. Any other dirty
+  path, or a change already staged by someone else, refuses the commit as
+  `dirty_unrelated`. `.conductor/` is engine state and is never treated as
+  owner dirt.
+- The commit message is the machine record from `commitMessage`; author and
+  committer are `Conductor <conductor@local>`.
+- The secret scan reads the exact files being committed and refuses private
+  keys, AWS/GitHub/Slack/OpenAI/Google credential shapes, and any configured
+  secret. It names the rule and the path, never the value.
+- `pushPlanBranch` refuses force, delete, a suite that did not pass on this
+  commit, a dirty secret scan, unapproved protected-path changes, `master` or
+  `main`, a branch without the configured prefix, and a non-fast-forward. On
+  success the remote, ref and commit are written to `truth_events` as
+  `step.pushed`.
+- `shouldCommit` and `shouldPush` read `config.git` (`autoCommit`,
+  `autoPush`, `branchPrefix`, `protectedBranches`, `requireFullSuite`,
+  `secretScan`); this repository runs `autoCommit: onStep` and `autoPush: off`.
+
+Not wired yet: verification does not call `commitStep` itself, because the
+runner still does not record a step's changed paths. The policy is the gate
+the runner will call; the commit that carries this step was produced by the
+same rules (declared paths, trailers, evidence hash).

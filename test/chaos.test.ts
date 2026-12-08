@@ -2,12 +2,15 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FixedClock } from "../src/core";
-import { openDatabase } from "../src/db";
-import { claimOutbox, getActiveLease, getPlan, getPlanSteps, listRuns, listTasks, recoverOutbox } from "../src/domain";
-import type { NormalizedEvent } from "../src/integrations";
-import { FakeRuntime, type RuntimeAdapter, type RuntimeEvent } from "../src/runtime";
-import { Conductor } from "../src/service";
+import { getActiveLease } from "#src/capabilities/leases/index.ts";
+import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
+import { listRuns } from "#src/capabilities/runs/index.ts";
+import { claimOutbox, listTasks, recoverOutbox } from "#src/engine/domain.ts";
+import { Conductor } from "#src/engine/service.ts";
+import type { NormalizedEvent } from "#src/runtime/integrations.ts";
+import { FakeRuntime, type RuntimeAdapter, type RuntimeEvent } from "#src/runtime/runtime.ts";
+import { FixedClock } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
 
 function event(id: string): NormalizedEvent {
   return {

@@ -2,12 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FixedClock } from "../src/core";
-import { openDatabase } from "../src/db";
-import type { StepInput } from "../src/domain";
-import { getPlan, getPlanSteps, listPlans, listRuns } from "../src/domain";
-import { FakeRuntime } from "../src/runtime";
-import { Conductor } from "../src/service";
+import type { StepInput } from "#src/capabilities/plans/index.ts";
+import { getPlan, getPlanSteps, listPlans } from "#src/capabilities/plans/index.ts";
+import { listRuns } from "#src/capabilities/runs/index.ts";
+import { Conductor } from "#src/engine/service.ts";
+import { FakeRuntime } from "#src/runtime/runtime.ts";
+import { FixedClock } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
 
 function setup(_options: { childSucceeds?: boolean } = {}) {
   const db = openDatabase(":memory:");
@@ -119,7 +120,7 @@ describe("sub-plan delegation", () => {
     const submitted = ctx.conductor.submitPlan(plan.id);
     await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
     await ctx.conductor.tick();
-    const { handleMcpMessage } = await import("../src/mcp");
+    const { handleMcpMessage } = await import("#src/app/mcp.ts");
     const response = await handleMcpMessage(ctx.conductor, {
       jsonrpc: "2.0",
       id: 1,

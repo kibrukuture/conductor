@@ -328,3 +328,78 @@ generic parameters, 18 vague function names, one 3,768-line `service.ts`.
 Could not verify: the Semantic Scholar API returned 429 twice and DuckDuckGo served a bot
 challenge, so no empirical identifier study is cited. The rule does not depend on one; it
 depends on the type system, the guards and the glossary, all of which are in the repo.
+
+## Implemented gate (2026-12-07)
+
+`scripts/naming-rules.ts` parses TypeScript with Babel and returns one violation per site:
+
+- `banned-name`: a token from the filler set (`data`, `result`, `payload`, `value`, `res`, ...).
+- `unknown-head`: the head noun is not in `docs/glossary.md` or the technical vocabulary.
+- `specificity`: a type's significant tokens are not all present in the name
+  (`account: SavingsAccount` hides `savings`).
+- `sibling`: two same-type names in one file differ only by an ordinal.
+- `case`: variables camelCase or UPPER_SNAKE, functions camelCase, types PascalCase.
+- `filename`: kebab-case `.ts`.
+
+`bun run lint:naming` compares against `naming-baseline.json`, which currently records 1078
+existing sites. New violations fail. `bun run lint:naming --write-baseline` is the only way to
+accept debt, and it should only run with a review.
+
+### Cohesion checks
+
+The gate also enforces the four cohesion checks from `17-structure.md`:
+
+- `cohesion`: a file exporting more than three distinct head nouns is a grab bag.
+- `folder-cohesion`: a folder whose files cover more than six heads has no single purpose.
+- `co-change`: a file over 300 lines whose commits land with its own folder less than 80% of the
+  time changes for foreign reasons.
+- `shallow`: a file under 80 lines with exactly one export is interface cost without hiding.
+- `shallowSplit(modules)` is the guard applied before a split: each proposed module needs two
+  exports and 80 lines.
+
+### The naming ledger and the blind reader
+
+`scripts/naming-ledger.ts` reads each declaration's signature without its name and predicts the
+name from the significant type facts (`PlanRow` predicts `plan`, `SavingsAccount` predicts
+`savingsAccount`). A name matches only if it carries every fact and ends in the predicted head.
+`data: User` and `userData: User` fail; `number` carries no fact and is marked unpredictable.
+
+`buildLedger(step, declarations)` records actual, predicted, facts, verdict and reason, with a
+summary. `writeLedger` writes `.conductor/ledger/<step>.json`; `readLedger` validates the shape
+at the boundary; `assertLedgerClean` fails on any mismatch. The functions are also available as
+`bun run naming:ledger --step <name> [--out <dir>] [--assert]`.
+
+## Ratchet complete (2026-12-07)
+
+`naming-baseline.json` holds no keys. The vocabulary is explicit in
+`naming-vocabulary.json`: a new head noun is a reviewable addition, not a silent pass. Along the
+way the gate was corrected where it contradicted the facts rule:
+
+- a role (`db`, `host`, `input`, `options`, `request`) is a fact, even when the type carries an
+  owner qualifier;
+- primitives, unions with `null`/`undefined`, object literals and generic containers carry no
+  concept;
+- boolean results (`matched`, `queued`) are not nouns and skip head membership;
+- aggregators (`index.ts`, `store.ts`, `read-model.ts`, `*-repository.ts`) re-export concepts on
+  purpose and skip file cohesion;
+- `payload` and `response` are protocol concepts, not filler.
+
+### Gate state (2026-12-07)
+
+The vocabulary gained `commit`, `trailer` and `truth` when those concepts entered
+the tree, and `symbol` joined the technical heads for the branded-id marker. The
+sweep from the same day removed the vague locals (`value`, `problem`, `subject`,
+`captured`, `serialized`, `directory`) instead of allowlisting them.
+
+One co-change entry is baselined: `src/app/cli/run.ts` is 438 lines and only 75%
+of its four commits landed with another file in `src/app/cli`. The file is a
+single `runCli` function; splitting it is the fix, not a naming change, so it is
+recorded as known debt rather than hidden.
+
+The gate also records `src/engine/service.ts` as co-change debt for the same
+reason as `run.ts`: it is the composition root, over the soft size, and its last
+three commits touched capabilities rather than `src/engine/` neighbours.
+
+The configuration module joins the co-change record: at 316 lines it is the
+schema and the defaults for every key, and its recent commits changed
+capabilities rather than `src/shared/` neighbours.

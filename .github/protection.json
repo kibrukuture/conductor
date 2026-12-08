@@ -1,0 +1,5 @@
+{
+  "branch": "master",
+  "mergeQueue": "serialized-cas",
+  "reason": "GitHub rejects the merge_queue ruleset rule for this personal repository (HTTP 422, Invalid rule 'merge_queue'). landPlan serializes landings with a compare-and-swap ref update and a non-force push, and the AI merge gate runs on the exact commit."
+}

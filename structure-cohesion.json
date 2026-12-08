@@ -1,0 +1,144 @@
+{
+  "files": {
+    "src/app/http.ts": {
+      "lines": 349,
+      "sha256": "5f1904688e96c07dd0abf64df4eff3becfc919873159a79a1508fa62627c49d2",
+      "proof": "The HTTP route table. Routes share the auth check and JSON helpers, and change when the API changes."
+    },
+    "src/runtime/oauth.ts": {
+      "lines": 322,
+      "sha256": "805f29be4c8c48d9832ab83c3282b698c47bdd341950894eff0df503435f9268",
+      "proof": "The OAuth consent flow: PKCE, callback capture and token exchange are one sequence."
+    },
+    "src/runtime/integrations.ts": {
+      "lines": 584,
+      "sha256": "f27d0319ebc5a60e1c79cac474b84a1cf5e0750ad335f513b0c980b0e50f2bee",
+      "proof": "One adapter per external task source behind a single Integration contract. The shared normalization is what keeps vendors comparable; splitting by vendor would duplicate the contract."
+    },
+    "src/runtime/t3-cli.ts": {
+      "lines": 325,
+      "sha256": "278f2ce1522f0e35c40db21e854a90a6ef83f07d420889ec95588e368ffda212",
+      "proof": "The t3 CLI process adapter. The command surface and its parsers change together."
+    },
+    "src/agent/classifier.ts": {
+      "lines": 310,
+      "sha256": "a666082aaa31867ee148518da5251b454144c81fe04c0bd08062256a74a5dbf5",
+      "proof": "The request classifier: thresholds, feature extraction and mode policy make one decision."
+    },
+    "src/shared/db.ts": {
+      "lines": 600,
+      "sha256": "189b72095ac544a5e8bb05776943392b4b50a02b4fc9eaffb0a19268437b66e6",
+      "proof": "The database seam: connection pragmas, the ordered migration registry and the transactional migrate runner must stay in one file."
+    },
+    "src/engine/service.ts": {
+      "lines": 583,
+      "sha256": "a8bea034313010e3d5de48087c8f68bd3014994b4dacb7c71f9b7e230e3aad7d",
+      "proof": "The composition root: fields, constructor wiring, daemon control and the ports the extracted capabilities call back through. Every earlier service split moved responsibility out; what remains is the object those collaborators are built from."
+    },
+    "src/runtime/runtime/t3.ts": {
+      "lines": 417,
+      "sha256": "d823a5da659bbeabdff0651e06f69906a647061e5a6cad638c1b7c53aeb98f4b",
+      "proof": "The T3 transport adapter: one protocol, one session model, one retry and permission path."
+    },
+    "src/app/mcp/tools.ts": {
+      "lines": 403,
+      "sha256": "3560b147c7a9aa86c825bb452c86d974ddb18f7f29d8800b6765adab880b0e28",
+      "proof": "The MCP tool catalog: one table of tool names, schemas and handlers. It is data, not logic."
+    },
+    "src/app/cli/run.ts": {
+      "lines": 469,
+      "sha256": "d8120a376cf13a2091ba3f65fdfd36e85ce05cacf738e5bd1c8f7576b85da312",
+      "proof": "The CLI command dispatcher: one switch over the command tree, with each branch delegating immediately."
+    },
+    "src/capabilities/compaction/application/compaction.ts": {
+      "lines": 462,
+      "sha256": "0fcb181397c9e43fd8889cb0a61870785d41cdc3ea06182aeec5b24a4d8e1ebd",
+      "proof": "Projection and checkpoint policy for one tape. The pieces share the same token accounting and canary contract."
+    },
+    "src/capabilities/truth/application/reconcile.ts": {
+      "lines": 312,
+      "sha256": "9ab7b15dfed600ce60cacbf536d41dabcea4b63d24af832577f481db6d181de0",
+      "proof": "The truth reconciler: git checks, the stale transition, truth events and dependent blocking are one audit pass over a step."
+    },
+    "src/capabilities/runs/application/dispatch-diagnostics.ts": {
+      "lines": 431,
+      "sha256": "226be34783a1a060fe4ad0c803b7ee87e663c0c3f89920a3be337f38ba42cc5f",
+      "proof": "The dispatch diagnosis: every gate, the refusal record and stale-thread reaping describe one question, why a step cannot run."
+    },
+    "src/capabilities/truth/application/git-policy.ts": {
+      "lines": 339,
+      "sha256": "fddd8efa90b928f1df52ae08b95437c10a2950c57247d16b583120400fcab457",
+      "proof": "The commit and push policy: what may be committed, what may be published and every refusal share one decision surface."
+    },
+    "src/shared/config.ts": {
+      "lines": 319,
+      "sha256": "538c7c8a8e00035e11355f908d4ee8891b69cada1245cb207754766b5d2840af",
+      "proof": "The configuration schema and its defaults: every key and its default must be read and changed in one place."
+    },
+    "src/capabilities/plans/application/plan-lifecycle.ts": {
+      "lines": 301,
+      "sha256": "a2439eec9f6e4b700a59ba734ea368ca6893143d5638ca3d42e79f9abac77b35",
+      "proof": "The plan lifecycle: create, update, submit, approve and cancel share one set of transition and approval rules."
+    },
+    "src/agent/research.ts": {
+      "lines": 230,
+      "sha256": "8a2fbc58bc7d57a6815db435327addde0401b69f18408d94eca43fbad77eae2a",
+      "proof": "Research first: trigger detection, the citation record and the saved artifact are one rule about facts the repository cannot answer."
+    },
+    "src/engine/takeover.ts": {
+      "lines": 178,
+      "sha256": "9ae3e3ccba1b06bf30d29c3225447588890285894b597c1cf71995eb52d48981",
+      "proof": "The takeover controller: the ladder, the score, the thresholds and the cooldown are one decision about when to act."
+    },
+    "src/capabilities/truth/application/land-plan.ts": {
+      "lines": 349,
+      "sha256": "aad3b00cfa30235a40dfe4ccb08a8e5c119f3d49c05f106a2e5d939f4358b396",
+      "proof": "The landing operation: completeness, ancestry, rebase, gate, compare-and-swap push and the truth event are one transaction."
+    },
+    "src/capabilities/truth/application/merge-referee.ts": {
+      "lines": 582,
+      "sha256": "0a245008136b35379c890303de956040d505d0ffc74ba0c2d4dbd111e6eb6c05",
+      "proof": "The merge referee: deterministic hard checks, bootstrap-aware gate-file additions, chunk orchestration, adjudicated model findings and one truth event are one decision about whether a merge may land."
+    },
+    "src/capabilities/truth/application/conflict-resolver.ts": {
+      "lines": 371,
+      "sha256": "02480981c922acd410a25b5130240185d55dd42521965c7b758aa89f37296c73",
+      "proof": "The conflict resolver: rebase, tool and model resolution, validation, secret scan and gate are one attempt to produce a trustworthy resolved commit."
+    },
+    "src/capabilities/truth/application/merge-calibration.ts": {
+      "lines": 300,
+      "sha256": "d72cadf41fd93960ca1a1808800eceee0f71e313ff4834905d3d76c9f05bb603",
+      "proof": "Merge calibration: cases, referee runs, false-approval accounting, freshness guard and history extraction are one proof that the referee can be trusted."
+    },
+    "src/capabilities/truth/application/auto-merge.ts": {
+      "lines": 236,
+      "sha256": "d6f758d70cc7d0daa564fd25970a0ba2cd8faf8a10ca0421ed920fc3c31677a9",
+      "proof": "Auto merge: calibration, protection, pull request, checks, review and queue or landing are one guarded merge decision."
+    },
+    "src/capabilities/truth/adapters/github-merge-port.ts": {
+      "lines": 220,
+      "sha256": "d2f4cdceea33cfd63a623f926bb79471e56b7b6309dc09d61066957d195239f6",
+      "proof": "The GitHub adapter reads protection, manages the pull request, reads checks and the review artifact, and enqueues."
+    },
+    "src/capabilities/truth/application/plan-branch.ts": {
+      "lines": 192,
+      "sha256": "502d8cb28b53b7dc79fe49b0a589fa767ba66eeadafe462fd017462690764d5e",
+      "proof": "Plan branch lifecycle: create from master, record base, verify the branch descends from it, and delete only after plan.landed."
+    },
+    "scripts/imports.ts": {
+      "lines": 125,
+      "sha256": "865b4ae4e2510606c381be2f812d5ee6230d337248f7a2c64baf413a46164f02",
+      "proof": "The import gate: collect every static import, re-export and dynamic import, classify it, resolve aliases and report forbidden or broken specifiers."
+    },
+    "src/capabilities/truth/application/merge-adjudication.ts": {
+      "lines": 62,
+      "sha256": "3da659ca42b4559338f9100ed55ca33a0fab75d3c1e7ee67a52a3e4781c1d2a9",
+      "proof": "Adjudication: parse upheld/refuted decisions and build the evidence prompt that can refute a reviewer finding."
+    },
+    "src/capabilities/truth/application/merge-diff.ts": {
+      "lines": 89,
+      "sha256": "db3c9c92d9380e138d8d642bc5f7c4312e973a5cb00c2b711d26566135bd55ba",
+      "proof": "Diff chunking: split a large merge diff at hunk boundaries so every changed line reaches a review call."
+    }
+  }
+}

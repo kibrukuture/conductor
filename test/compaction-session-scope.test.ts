@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { readTape } from "../src/compaction";
-import { makeCtx } from "./helpers";
+import { readTape } from "#src/capabilities/events/index.ts";
+import { makeCtx } from "#test/helpers.ts";
 
 describe("compaction tape scope", () => {
   test("two sessions on one runtime keep separate tapes", () => {

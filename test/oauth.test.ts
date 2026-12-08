@@ -2,9 +2,9 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ConductorError } from "../src/core";
-import { McpHttpClient } from "../src/mcp-http";
-import { OAuthClient } from "../src/oauth";
+import { McpHttpClient } from "#src/app/mcp-http.ts";
+import { OAuthClient } from "#src/runtime/oauth.ts";
+import { ConductorError } from "#src/shared/core.ts";
 
 interface MockState {
   clients: Set<string>;
@@ -168,7 +168,7 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  server.stop(true);
+  void server.stop(true);
 });
 
 function freshStorage(): string {

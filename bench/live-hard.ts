@@ -10,14 +10,15 @@
  */
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { DEFAULT_CONFIG } from "../src/config";
-import { sleep } from "../src/core";
-import { openDatabase } from "../src/db";
-import { getPlan, getPlanSteps, listRuns } from "../src/domain";
-import { McpHttpClient } from "../src/mcp-http";
-import { OAuthClient } from "../src/oauth";
-import { T3CodeAdapter } from "../src/runtime";
-import { Conductor } from "../src/service";
+import { McpHttpClient } from "#src/app/mcp-http.ts";
+import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
+import { listRuns } from "#src/capabilities/runs/index.ts";
+import { Conductor } from "#src/engine/service.ts";
+import { OAuthClient } from "#src/runtime/oauth.ts";
+import { T3CodeAdapter } from "#src/runtime/runtime.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { sleep } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
 
 const MCP_URL = process.env.T3_MCP_URL ?? "http://127.0.0.1:3773/mcp";
 const PROJECT_ID = process.env.T3_PROJECT_ID ?? "48cf90b3-76b9-48b8-9f4c-fe1f6e7b1742";
@@ -136,7 +137,7 @@ const plan = conductor.createPlan({
         {
           kind: "command",
           command:
-            "bun test ./hardurl && grep -q curl hardurl/README.md && grep -q Dockerfile hardurl/README.md && test -f hardurl/src/index.ts",
+            "bun test ./hardurl && grep -q curl hardurl/README.md && grep -q Dockerfile hardurl/README.md && test -d hardurl/src",
         },
       ],
       maxAttempts: 3,
@@ -182,7 +183,7 @@ timed(
 const files = [
   "src/store.ts",
   "src/server.ts",
-  "src/index.ts",
+  "src",
   "Dockerfile",
   "README.md",
   "docs/research.md",

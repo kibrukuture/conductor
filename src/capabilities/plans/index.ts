@@ -1,0 +1,49 @@
+export {
+  countStepsByStatus,
+  getPlan,
+  getPlanSteps,
+  getStep,
+  getStepByKey,
+  listPlans,
+} from "#src/capabilities/plans/adapters/plan-repository.ts";
+export {
+  advanceDelegations,
+  type DelegationHost,
+  reconcileOrphanedSteps,
+} from "#src/capabilities/plans/application/delegation.ts";
+export { type EscalationHost, escalateBlockedSteps } from "#src/capabilities/plans/application/escalation.ts";
+export { type FinalGateHost, runFinalGates } from "#src/capabilities/plans/application/final-gates.ts";
+export type { PlanDraftHost } from "#src/capabilities/plans/application/plan-draft.ts";
+export { planNewTasks, proposePlan, settlePlanningRequest } from "#src/capabilities/plans/application/plan-draft.ts";
+export type { PlanLifecycleHost } from "#src/capabilities/plans/application/plan-lifecycle.ts";
+export {
+  approvePlan,
+  cancelPlan,
+  createPlan,
+  decide,
+  pausePlan,
+  resumePlan,
+  submitPlan,
+  unblockStep,
+  updatePlan,
+} from "#src/capabilities/plans/application/plan-lifecycle.ts";
+export {
+  composeForStep,
+  type PromptCompositionHost,
+  resolvePromptProfile,
+  writePlanDocument,
+} from "#src/capabilities/plans/application/prompt-composition.ts";
+export { validatePlanSteps } from "#src/capabilities/plans/application/validate-plan.ts";
+export {
+  readVerdictReasons,
+  VERDICT_DIR,
+  type VerificationHost,
+  verifyPendingSteps,
+  verifyStep,
+} from "#src/capabilities/plans/application/verification.ts";
+export {
+  deliverWriteBack,
+  enqueueWriteBacks,
+  type WriteBackHost,
+} from "#src/capabilities/plans/application/write-back.ts";
+export type { PlanRow, PlanStatus, StepInput, StepRow, StepStatus } from "#src/capabilities/plans/domain/plan.ts";

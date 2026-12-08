@@ -2,12 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DEFAULT_CONFIG } from "../src/config";
-import { FixedClock } from "../src/core";
-import { openDatabase } from "../src/db";
-import { getPlanSteps } from "../src/domain";
-import { FakeRuntime, type RuntimeAdapter } from "../src/runtime";
-import { Conductor, nextEffort } from "../src/service";
+import { getPlanSteps } from "#src/capabilities/plans/index.ts";
+import { Conductor, nextEffort } from "#src/engine/service.ts";
+import { FakeRuntime, type RuntimeAdapter } from "#src/runtime/runtime.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { FixedClock } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
 
 function setup(options: { canSwitch: boolean } = { canSwitch: true }) {
   const db = openDatabase(":memory:");

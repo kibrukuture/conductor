@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { type ConductorConfig, DEFAULT_CONFIG } from "../src/config";
-import { Conductor } from "../src/service";
-import { makeCtx, type TestCtx } from "./helpers";
+import { readFileSync } from "node:fs";
+import { Conductor } from "#src/engine/service.ts";
+import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 function setup(strategy: "runtime" | "local", nativeCompaction = false) {
   const ctx = makeCtx({ attach: true });
@@ -49,8 +50,8 @@ async function run(strategy: "runtime" | "local", native = false) {
     after_json: string;
   };
   const artifact = ctx.db.query("SELECT path FROM artifacts WHERE kind = 'compaction'").get() as { path: string };
-  const projected = JSON.parse(require("node:fs").readFileSync(artifact.path, "utf8")) as {
-    items: { id: string }[];
+  const projected = JSON.parse(readFileSync(artifact.path, "utf8")) as {
+    entries: { id: string }[];
   };
   return { ctx, audit: JSON.parse(audit.after_json), projected, plan };
 }
@@ -87,7 +88,7 @@ describe("compaction strategy", () => {
         id: string;
       }[];
       const tapeIds = new Set(tape.map((row) => row.id));
-      const projectedIds = projected.items.map((item) => item.id);
+      const projectedIds = projected.entries.map((item) => item.id);
       return [...tapeIds].every((id) => projectedIds.includes(id));
     });
     expect(tails).toEqual([true, true, true]);

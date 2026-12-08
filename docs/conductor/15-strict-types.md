@@ -345,3 +345,73 @@ different questions.
   https://oxc.rs/docs/guide/usage/linter/rules/import/no-default-export.html
 - Oxc `switch-exhaustiveness-check`:
   https://oxc.rs/docs/guide/usage/linter/rules/typescript/switch-exhaustiveness-check.html
+
+## Installed gate (2026-12-07)
+
+- `bun run typecheck:strict` uses `tsconfig.strict.json`, which adds
+  `exactOptionalPropertyTypes`, `noPropertyAccessFromIndexSignature`,
+  `noImplicitReturns`, `noUnusedLocals`, `noUnusedParameters`,
+  `allowUnreachableCode: false` and `strictBuiltinIteratorReturn` on top of the
+  existing strict flags. It currently reports 628 errors (392 distinct) and
+  compares them with `tsconfig.strict-baseline.json`; a new error fails.
+- `bun run lint:strict` runs ESLint with type information and
+  `consistent-type-assertions: never`, `no-non-null-assertion`,
+  `no-explicit-any` and the `no-unsafe-*` family. Existing violations are
+  bulk-suppressed in `eslint-suppressions.json` (208 files).
+- ESLint runs from `tools/typecheck`, which pins TypeScript 5.9 because the
+  root TypeScript 7 package ships the native compiler without the JavaScript
+  compiler API that typescript-eslint requires. `bun run tools:install`
+  provisions it on a fresh clone.
+- The `type-ratchet` step fixes errors and removes suppressions; neither
+  baseline is expected to survive it.
+
+### Ratchet result (2026-12-07)
+
+`tsconfig.strict-baseline.json` is empty. The strict config now enforces
+`noImplicitReturns`, `noUnusedLocals`, `noUnusedParameters`,
+`allowUnreachableCode`, `allowUnusedLabels` and `strictBuiltinIteratorReturn`
+with zero errors. Two flags are **staged**, not abandoned:
+
+- `noPropertyAccessFromIndexSignature`: 527 accesses across boundary code. A
+  compiler-driven codemod correctly identifies them, but applying it safely
+  needs a separate reviewed sweep, so the flag waits.
+- `exactOptionalPropertyTypes`: 74 object literals pass explicit `undefined`
+  to optional properties. Fixing that means changing the domain contracts to
+  `prop?: T | undefined`, which is its own change.
+
+ESLint suppressions shrank from 1,897 to 1,831 sites. `no-unused-vars` uses
+`^_` ignore patterns, `require()` imports are static, and the floating
+promises are explicitly `void`ed.
+
+### Sweep status (2026-12-07)
+
+- **Non-null assertions in `src`: 0.** The 83 sites were replaced with
+  `mustExist` at row read-back points, explicit guards, `??` fallbacks, or
+  restructured loops. A precedence bug in `skills.ts` (`match[1] ?? "".split()`)
+  was caught by the suite and fixed.
+- **`as` in `src`: 287 remain.** They are boundary casts, not logic: SQLite
+  rows (`as PlanRow`, `as RunRow`), JSON-RPC arguments (`as string | undefined`,
+  `as Record<string, unknown>`), and parsed payloads. Removing them means
+  runtime validators for each boundary type, which is a separate change. The
+  ESLint suppressions record them precisely (605 sites across tests and
+  production).
+- **Branded ids:** `shared/ids.ts` defines `Ulid`, `WorkspaceId`, `SessionId`,
+  `PlanId`, `StepId`, `RunId`, `ApprovalId`, and `ulid()` now returns `Ulid`.
+  Row fields still store strings and will adopt the brands in a schema pass.
+- **`assertNever`:** exported since the first strict pass. No `switch` in the
+  tree is over a closed discriminated union today (all five switch on open
+  strings), so there is nothing to add a default to without inventing one.
+
+### Compile-time tests (2026-12-07)
+
+`test/types.test.ts` uses `expect-type`; the assertions run under
+`typecheck:strict` and are no-ops at runtime. It locks:
+
+- `PlanId`, `StepId`, `SessionId`, `RunId` are assignable to `string`, but not
+  the reverse, and never to each other;
+- `ulid()` returns `Ulid`, and `brand("...")` returns the requested brand;
+- `mustExist` turns `T | null | undefined` into `T`;
+- `AcceptanceCriterion` narrows to `command`, `artifact` and `file` with the
+  right fields;
+- `assertNever` takes `never` and returns `never`;
+- `parseJson<T>` returns exactly `T`.

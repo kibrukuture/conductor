@@ -1,0 +1,38 @@
+import type { Database } from "bun:sqlite";
+import type { JudgeContext } from "#src/agent/verify.ts";
+import type { ModelCatalogSource } from "#src/capabilities/models/index.ts";
+import type { Integration } from "#src/runtime/integrations.ts";
+import type { Notifier } from "#src/runtime/notify.ts";
+import type { OAuthClient } from "#src/runtime/oauth.ts";
+import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
+import type { ConductorConfig } from "#src/shared/config.ts";
+import type { Clock } from "#src/shared/core.ts";
+import type { Logger } from "#src/shared/logging.ts";
+import type { Metrics } from "#src/telemetry/metrics.ts";
+import type { SoundPlayer } from "#src/telemetry/sound.ts";
+import type { Tracer } from "#src/telemetry/tracing.ts";
+
+export interface ConductorOptions {
+  db: Database;
+  clock?: Clock;
+  config?: ConductorConfig;
+  runtime?: RuntimeAdapter;
+  /** Additional adapters a step can name, keyed by runtime id. */
+  runtimes?: Record<string, RuntimeAdapter>;
+  integrations?: Integration[];
+  ownerId?: string;
+  workspaceRoot?: string;
+  judge?: (rubric: string, context: JudgeContext) => Promise<{ passed: boolean; reason: string }>;
+  logger?: Logger;
+  notifiers?: Notifier[];
+  metrics?: Metrics;
+  sound?: SoundPlayer;
+  tracer?: Tracer;
+  /** Test seams for the automatic reauthorization. */
+  reauthOAuth?: (capture: (url: string) => void) => OAuthClient;
+  reauthMintCode?: () => { code: string; expiresAt: string };
+  /** The conductor.json this process owns, so model changes can be persisted. */
+  configPath?: string;
+  /** The live model catalog, used to validate changes before they are written. */
+  modelCatalog?: ModelCatalogSource;
+}

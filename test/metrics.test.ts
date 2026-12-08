@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { FixedClock } from "../src/core";
-import { openDatabase } from "../src/db";
-import { HttpMetricsExporter, InMemoryMetrics, metricKey } from "../src/metrics";
-import { FakeRuntime } from "../src/runtime";
-import { Conductor } from "../src/service";
+import { Conductor } from "#src/engine/service.ts";
+import { FakeRuntime } from "#src/runtime/runtime.ts";
+import { FixedClock } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
+import { HttpMetricsExporter, InMemoryMetrics, metricKey } from "#src/telemetry/metrics.ts";
 
 describe("in-memory metrics", () => {
   test("counters and gauges with sorted tags", () => {
@@ -36,7 +36,7 @@ describe("metrics exporter", () => {
   });
 
   afterAll(() => {
-    server.stop(true);
+    void server.stop(true);
   });
 
   test("posts a batch of events with the api key and resets counters", async () => {

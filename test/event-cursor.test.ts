@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { FixedClock } from "../src/core";
-import { openDatabase } from "../src/db";
-import { getIntegrationCursor } from "../src/domain";
-import { FakeRuntime, type RuntimeEvent } from "../src/runtime";
-import { Conductor } from "../src/service";
+import { getIntegrationCursor } from "#src/engine/domain.ts";
+import { Conductor } from "#src/engine/service.ts";
+import { FakeRuntime, type RuntimeEvent } from "#src/runtime/runtime.ts";
+import { FixedClock } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
 
 class StreamingRuntime extends FakeRuntime {
   readonly cursors: (string | undefined)[] = [];

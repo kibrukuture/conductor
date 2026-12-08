@@ -1,0 +1,225 @@
+import type { Database } from "bun:sqlite";
+import type { PressureSignals } from "#src/capabilities/compaction/index.ts";
+import { checkContextPressure, compactSession, pressureSignals } from "#src/capabilities/compaction/index.ts";
+import * as eventLifecycle from "#src/capabilities/events/index.ts";
+import * as leaseLifecycle from "#src/capabilities/leases/index.ts";
+import type { PlanRow, StepRow } from "#src/capabilities/plans/index.ts";
+import * as runLifecycle from "#src/capabilities/runs/index.ts";
+import type { SessionRow } from "#src/capabilities/sessions/index.ts";
+import {
+  type ensureBudget,
+  type SearchHit,
+  setBudgetLimits,
+  type setTaskStatus,
+  type TaskRow,
+} from "#src/engine/domain.ts";
+import * as readModel from "#src/engine/read-model.ts";
+import type { ApprovalRow } from "#src/engine/rows.ts";
+import { getPlan } from "#src/engine/store.ts";
+import type { ConnectionHealth } from "#src/runtime/health.ts";
+import type { Integration, NormalizedEvent } from "#src/runtime/integrations.ts";
+import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
+import type { ConductorConfig } from "#src/shared/config.ts";
+import { ConductorError, row } from "#src/shared/core.ts";
+import { changedFiles as gitChangedFiles } from "#src/shared/fs.ts";
+import type { Logger } from "#src/shared/logging.ts";
+import type { Metrics } from "#src/telemetry/metrics.ts";
+
+/** Engine state the detached API methods read through `this`. */
+export interface ConductorHost {
+  readonly db: Database;
+  readonly config: ConductorConfig;
+  readonly now: number;
+  readonly runtime: RuntimeAdapter;
+  readonly runtimes: Record<string, RuntimeAdapter>;
+  readonly integrations: Integration[];
+  readonly ownerId: string;
+  readonly workspaceRoot: string;
+  readonly logger: Logger;
+  readonly metrics?: Metrics;
+  readonly health: ConnectionHealth;
+  isKilled(): boolean;
+  requireDestructiveToken(
+    token: string | undefined,
+    kinds: string[],
+    request: { planId?: string | null; stepId?: string | null; sessionId?: string | null; payload: unknown },
+  ): ApprovalRow;
+  ingestIntegrationEvent(event: NormalizedEvent, now?: number): boolean;
+  activeRunForSession(sessionId: string): { id: string } | null;
+}
+
+export const engineApi = {
+  changedFiles(this: ConductorHost, rootPath: string): string[] {
+    return gitChangedFiles(rootPath);
+  },
+
+  ensureDayBudget(this: ConductorHost, workspaceId: string, now: number): ReturnType<typeof ensureBudget> {
+    return runLifecycle.ensureDayBudget(this.db, this.config, now, workspaceId);
+  },
+
+  heartbeatOwnedLeases(this: ConductorHost): number {
+    return leaseLifecycle.heartbeatOwnedLeases(this.db, this.ownerId, this.config.daemon.leaseTtlMs, this.now);
+  },
+
+  /**
+   * Flags chats that are close to their context limit so the next prompt
+   * re-reads the plan document instead of trusting memory that is about to be
+   * compacted away.
+   */
+  async checkContextPressure(this: ConductorHost): Promise<number> {
+    return checkContextPressure(this);
+  },
+
+  pressureSignals(
+    this: ConductorHost,
+    session: SessionRow,
+    usage: { tokens: number; limit?: number },
+    now: number,
+  ): PressureSignals {
+    return pressureSignals(this, session, usage, now);
+  },
+
+  async compactSession(
+    this: ConductorHost,
+    session: SessionRow,
+    now = this.now,
+    reasons: string[] = [],
+  ): Promise<boolean> {
+    return compactSession(this, session, now, reasons);
+  },
+
+  async pollIntegration(this: ConductorHost, integration: Integration): Promise<number> {
+    return eventLifecycle.pollIntegration(this, integration);
+  },
+
+  status(this: ConductorHost): Record<string, unknown> {
+    return readModel.status(this);
+  },
+
+  listPlans(this: ConductorHost): PlanRow[] {
+    return readModel.listPlans(this);
+  },
+
+  listTasks(this: ConductorHost): TaskRow[] {
+    return readModel.listTasks(this);
+  },
+
+  getTask(this: ConductorHost, id: string): TaskRow | null {
+    return readModel.getTask(this, id);
+  },
+
+  remember(
+    this: ConductorHost,
+    input: { workspaceId: string; planId?: string | null; kind: string; text: string; tags?: string[] },
+  ) {
+    return readModel.remember(this, input);
+  },
+
+  recall(this: ConductorHost, query: string, options: { workspaceId: string; limit?: number }) {
+    return readModel.recall(this, query, options);
+  },
+
+  recentRuns(this: ConductorHost, limit = 20): Record<string, unknown>[] {
+    return readModel.recentRuns(this, limit);
+  },
+
+  recentEvents(this: ConductorHost, limit = 20): Record<string, unknown>[] {
+    return readModel.recentEvents(this, limit);
+  },
+
+  metricsSnapshot(this: ConductorHost): {
+    counters: Record<string, number>;
+    gauges: Record<string, number>;
+    note?: string;
+  } {
+    return readModel.metricsSnapshot(this);
+  },
+
+  search(this: ConductorHost, query: string, options: { kind?: string; limit?: number } = {}): SearchHit[] {
+    return readModel.search(this, query, options);
+  },
+
+  updateTaskStatus(this: ConductorHost, id: string, status: Parameters<typeof setTaskStatus>[2]): TaskRow {
+    return readModel.updateTaskStatus(this, id, status);
+  },
+
+  /** The full dispatch decision for one step, one line per gate. */
+  async explainStep(
+    this: ConductorHost,
+    key: string,
+    planId?: string,
+  ): Promise<{
+    step: { id: string; key: string; status: string; planId: string };
+    plan: { id: string; title: string; status: string } | null;
+    explanation: runLifecycle.DispatchExplanation;
+  }> {
+    const step = planId
+      ? row<StepRow>(this.db.query("SELECT * FROM steps WHERE key = ? AND plan_id = ?").get(key, planId))
+      : row<StepRow>(this.db.query("SELECT * FROM steps WHERE key = ? ORDER BY created_at DESC LIMIT 1").get(key));
+    if (!step) throw new ConductorError("not_found", `step ${key}`);
+    const plan = getPlan(this.db, step.plan_id);
+    const dispatchReport = await runLifecycle.dispatchTrace(this, step);
+    return {
+      step: { id: step.id, key: step.key, status: step.status, planId: step.plan_id },
+      plan: plan ? { id: plan.id, title: plan.title, status: plan.status } : null,
+      explanation: dispatchReport,
+    };
+  },
+
+  /** Changes a budget's caps; needs a destructive approval like any spend change. */
+  setBudget(
+    this: ConductorHost,
+    input: {
+      scope?: "day" | "workspace" | "plan";
+      scopeId?: string;
+      period?: string;
+      attempts?: number;
+      tokens?: number;
+      minutes?: number;
+      concurrent?: number;
+      reason: string;
+      approvalToken?: string;
+    },
+  ): ReturnType<typeof setBudgetLimits> {
+    if (!input.reason || input.reason.trim().length === 0) {
+      throw new ConductorError("invalid_input", "a budget change needs a reason");
+    }
+    const workspace = row<{ id: string }>(
+      this.db.query("SELECT id FROM workspaces WHERE root_path = ?").get(this.workspaceRoot),
+    );
+    const scope = input.scope ?? "day";
+    const scopeId = input.scopeId ?? workspace?.id;
+    if (!scopeId) throw new ConductorError("not_found", "workspace is not registered");
+    const period = input.period ?? new Date(this.now).toISOString().slice(0, 10);
+    this.requireDestructiveToken(input.approvalToken, ["destructive_action"], {
+      payload: {
+        tool: "conductor_budget_set",
+        scope,
+        scopeId,
+        period,
+        attempts: input.attempts ?? null,
+        tokens: input.tokens ?? null,
+        minutes: input.minutes ?? null,
+        concurrent: input.concurrent ?? null,
+        reason: input.reason,
+      },
+    });
+    return setBudgetLimits(this.db, {
+      scope,
+      scopeId,
+      period,
+      reason: input.reason,
+      maxAttempts: input.attempts,
+      maxTokens: input.tokens,
+      maxMinutes: input.minutes,
+      maxConcurrent: input.concurrent,
+      now: this.now,
+    });
+  },
+
+  reapStaleThreads(this: ConductorHost, now = this.now): number {
+    return runLifecycle.reapStaleThreads(this.db, now, this.config.daemon.stallMs);
+  },
+};
+
+export type EngineApi = typeof engineApi;

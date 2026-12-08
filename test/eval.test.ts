@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type CliContext, runCli } from "../src/cli";
-import { DEFAULT_CONFIG } from "../src/config";
-import { parseEvalCases, runClassifierEval, runProposalEval, scoreResults } from "../src/eval";
-import { makeCtx } from "./helpers";
+import { type CliContext, runCli } from "#src/app/cli.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { parseEvalCases, runClassifierEval, runProposalEval, scoreOutcomes } from "#src/telemetry/eval.ts";
+import { makeCtx } from "#test/helpers.ts";
 
 const fixturePath = join(process.cwd(), "bench/evals/classifier.json");
 const fixture = () => parseEvalCases(JSON.parse(readFileSync(fixturePath, "utf8")));
@@ -13,7 +13,7 @@ describe("eval harness", () => {
   test("the classifier fixture passes", () => {
     const results = runClassifierEval(fixture());
     expect(results.every((result) => result.passed)).toBe(true);
-    expect(scoreResults(results)).toBe(`${results.length}/${results.length}`);
+    expect(scoreOutcomes(results)).toBe(`${results.length}/${results.length}`);
   });
 
   test("a wrong expectation fails and names the case", () => {
@@ -68,10 +68,7 @@ describe("eval harness", () => {
     expect(await runCli(["eval", "--file", fixturePath], cli)).toBe(0);
     expect(output.join("\n")).toContain("score:");
     const bad = join(ctx.root, "bad.json");
-    require("node:fs").writeFileSync(
-      bad,
-      JSON.stringify([{ name: "bad", request: "hi", expect: { decision: "propose" } }]),
-    );
+    writeFileSync(bad, JSON.stringify([{ name: "bad", request: "hi", expect: { decision: "propose" } }]));
     output.length = 0;
     expect(await runCli(["eval", "--file", bad], cli)).toBe(1);
     expect(output.join("\n")).toContain("FAIL bad");

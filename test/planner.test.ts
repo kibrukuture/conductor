@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type CliContext, runCli } from "../src/cli";
-import { DEFAULT_CONFIG } from "../src/config";
-import { getPlan, getPlanSteps } from "../src/domain";
-import { handleMcpMessage } from "../src/mcp";
-import { createDraftPlan, type PlanProposal, parsePlanProposal, validateProposal } from "../src/planner";
-import { makeCtx, type TestCtx } from "./helpers";
+import { createDraftPlan, type PlanProposal, parsePlanProposal, validateProposal } from "#src/agent/planner.ts";
+import { type CliContext, runCli } from "#src/app/cli.ts";
+import { handleMcpMessage } from "#src/app/mcp.ts";
+import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 const VALID = {
   title: "ship a feature",
@@ -38,7 +38,7 @@ describe("planner", () => {
 
   test("a valid proposal becomes a draft plan with the proposal recorded", () => {
     const proposal = parsePlanProposal(fenced(VALID));
-    const plan = createDraftPlan(ctx.conductor, ctx.sessionId, proposal);
+    const plan = createDraftPlan(ctx.conductor.db, (input) => ctx.conductor.createPlan(input), ctx.sessionId, proposal);
     expect(plan.status).toBe("draft");
     expect(getPlanSteps(ctx.db, plan.id).length).toBe(2);
     const version = ctx.db.query("SELECT diff_json FROM plan_versions WHERE plan_id = ?").get(plan.id) as {

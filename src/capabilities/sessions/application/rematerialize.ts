@@ -1,0 +1,77 @@
+import type { Database } from "bun:sqlite";
+import { acquireLease, getActiveLease } from "#src/capabilities/leases/index.ts";
+import { audit, getWorkspace, pausePlan } from "#src/engine/domain.ts";
+import { getSession, listPlans } from "#src/engine/store.ts";
+import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
+import type { ConductorConfig } from "#src/shared/config.ts";
+import { ConductorError } from "#src/shared/core.ts";
+
+/** The state a lost-session repair reads. */
+export interface RematerializeHost {
+  readonly db: Database;
+  readonly config: ConductorConfig;
+  readonly now: number;
+  readonly runtime: RuntimeAdapter;
+  readonly runtimes: Record<string, RuntimeAdapter>;
+  readonly ownerId: string;
+}
+
+export async function rematerializeLostSessions(
+  host: RematerializeHost,
+): Promise<{ replaced: number; paused: number }> {
+  const now = host.now;
+  let replaced = 0;
+  let paused = 0;
+  for (const plan of listPlans(host.db, "active")) {
+    const session = getSession(host.db, plan.session_id);
+    if (!session?.attached_at || session.detached_at) continue;
+    const adapter = host.runtimes[session.runtime] ?? host.runtime;
+    try {
+      await adapter.getSession(session.runtime_session_id);
+      continue; // live, never replace
+    } catch (error) {
+      if (!(error instanceof ConductorError) || error.code !== "not_found") continue;
+    }
+    if (!host.config.policy.rematerializeSession || !adapter.createSession) {
+      pausePlan(host.db, plan.id, now, "runtime session lost");
+      paused++;
+      continue;
+    }
+    const workspace = getWorkspace(host.db, session.workspace_id);
+    if (!workspace) continue;
+    const replacement = await adapter.createSession(
+      { id: workspace.id, rootPath: workspace.root_path },
+      {
+        title: `Conductor reattach: ${plan.title}`,
+        message: `Read .conductor/plans/${plan.id}.md and reply with exactly: ready`,
+      },
+    );
+    host.db
+      .query("UPDATE sessions SET runtime_session_id = ?, updated_at = ? WHERE id = ?")
+      .run(replacement.id, now, session.id);
+    const lease = getActiveLease(host.db, session.id);
+    if (lease) {
+      host.db.query("UPDATE leases SET released_at = ?, updated_at = ? WHERE id = ?").run(now, now, lease.id);
+    }
+    acquireLease(host.db, {
+      sessionId: session.id,
+      ownerId: host.ownerId,
+      ttlMs: host.config.daemon.leaseTtlMs,
+      now,
+    });
+    audit(
+      host.db,
+      now,
+      "system",
+      "session.rematerialized",
+      "session",
+      session.id,
+      {
+        runtimeSessionId: session.runtime_session_id,
+      },
+      { runtimeSessionId: replacement.id, planId: plan.id },
+    );
+    replaced++;
+  }
+  return { replaced, paused };
+}

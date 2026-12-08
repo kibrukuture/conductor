@@ -1,0 +1,8 @@
+{
+  "keys": [
+    "src/app/cli/run.ts|co-change|src/app/cli/run.ts",
+    "src/capabilities/truth/application/merge-referee.ts|co-change|src/capabilities/truth/application/merge-referee.ts",
+    "src/engine/service.ts|co-change|src/engine/service.ts",
+    "src/shared/config.ts|co-change|src/shared/config.ts"
+  ]
+}

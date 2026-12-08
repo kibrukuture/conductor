@@ -1,15 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import { createHmac } from "node:crypto";
-import { lintAcceptance } from "../src/acceptance";
-import { openDatabase } from "../src/db";
-import { recall, remember, sanitizeFtsQuery } from "../src/domain";
-import { InMemoryMetrics, metricKey } from "../src/metrics";
-import { parsePlanProposal, validateProposal } from "../src/planner";
-import { composePrompt } from "../src/prompt";
-import { estimatedCost, modelCost, parseModelSpec, readUsage, resolveModel } from "../src/routing";
-import { HttpSpanExporter, RecordingTracer } from "../src/tracing";
-import { attributeFailure } from "../src/verify";
-import { constantTimeEquals, extractChallenge, normalizeWebhook, verifySignature } from "../src/webhooks";
+import { lintAcceptance } from "#src/agent/acceptance.ts";
+import { parsePlanProposal, validateProposal } from "#src/agent/planner.ts";
+import { composePrompt } from "#src/agent/prompt.ts";
+import { attributeFailure } from "#src/agent/verify.ts";
+import { estimatedCost, modelCost, parseModelSpec, readUsage, resolveModel } from "#src/capabilities/models/index.ts";
+import { indexFor, recall, remember, sanitizeFtsQuery, searchIndex } from "#src/engine/domain.ts";
+import { constantTimeEquals, extractChallenge, normalizeWebhook, verifySignature } from "#src/runtime/webhooks.ts";
+import { openDatabase } from "#src/shared/db.ts";
+import { InMemoryMetrics, metricKey } from "#src/telemetry/metrics.ts";
+import { HttpSpanExporter, RecordingTracer } from "#src/telemetry/tracing.ts";
 
 const now = 1_700_000_000_000;
 
@@ -52,7 +52,7 @@ describe("bench: search and memory", () => {
   });
   test("39 searching the same entity twice replaces its text", () => {
     const db = openDatabase(":memory:");
-    const { indexFor, searchIndex } = require("../src/domain") as typeof import("../src/domain");
+
     indexFor(db, "step", "s1", "alpha beta", now);
     indexFor(db, "step", "s1", "gamma delta", now);
     expect(searchIndex(db, "alpha")).toEqual([]);

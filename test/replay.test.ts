@@ -2,13 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FixedClock } from "../src/core";
-import { openDatabase } from "../src/db";
-import { getPlan, getPlanSteps, getSession } from "../src/domain";
-import { loadTape, saveTape, TapeRecorder, TapeReplayer } from "../src/replay";
-import { FakeRuntime, type RuntimeAdapter } from "../src/runtime";
-import { Conductor } from "../src/service";
-import { THREE_STEPS } from "./helpers";
+import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
+import { getSession } from "#src/capabilities/sessions/index.ts";
+import { Conductor } from "#src/engine/service.ts";
+import { FakeRuntime, type RuntimeAdapter } from "#src/runtime/runtime.ts";
+import { FixedClock } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
+import { loadTape, saveTape, TapeRecorder, TapeReplayer } from "#src/telemetry/replay.ts";
+import { THREE_STEPS } from "#test/helpers.ts";
 
 const PLAIN_STEPS = THREE_STEPS.map((step) => ({ ...step, acceptance: [] }));
 

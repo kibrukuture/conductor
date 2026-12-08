@@ -1,0 +1,145 @@
+import type { CampaignRow, CampaignStatus } from "#src/capabilities/campaigns/domain/campaign.ts";
+import { decide, type PlanLifecycleHost, proposePlan, submitPlan } from "#src/capabilities/plans/index.ts";
+import { audit } from "#src/engine/domain.ts";
+import type { PlanRow } from "#src/engine/rows.ts";
+import {
+  createCampaign,
+  getPlan,
+  getPlanSteps,
+  getSession,
+  listCampaigns as listCampaignsRow,
+  updateCampaign,
+} from "#src/engine/store.ts";
+
+export function startCampaign(
+  host: PlanLifecycleHost,
+  input: {
+    workspaceId: string;
+    sessionId: string;
+    goal: string;
+    maxPlans?: number;
+    durationMs?: number;
+  },
+): CampaignRow {
+  const now = host.now;
+  const campaign = createCampaign(host.db, {
+    workspaceId: input.workspaceId,
+    sessionId: input.sessionId,
+    goal: input.goal,
+    maxPlans: input.maxPlans ?? 12,
+    deadlineAt: input.durationMs ? now + input.durationMs : null,
+    now,
+  });
+  audit(host.db, now, "system", "campaign.started", "campaign", campaign.id, undefined, {
+    goal: input.goal,
+    maxPlans: campaign.max_plans,
+    deadlineAt: campaign.deadline_at,
+  });
+  return campaign;
+}
+
+/**
+ * The loop that outlives one plan: when a campaign's last plan is finished it
+ * plans the next batch from what is done, until the goal is met, the deadline
+ * passes, or the plan budget is spent.
+ */
+export async function advanceCampaigns(host: PlanLifecycleHost): Promise<number> {
+  const now = host.now;
+  let advanced = 0;
+  for (const campaign of listCampaignsRow(host.db, "active")) {
+    if (campaign.deadline_at !== null && now >= campaign.deadline_at) {
+      updateCampaign(host.db, campaign.id, { status: "exhausted", stopReason: "deadline reached" }, now);
+      continue;
+    }
+    if (campaign.plan_count >= campaign.max_plans) {
+      updateCampaign(host.db, campaign.id, { status: "exhausted", stopReason: "plan budget spent" }, now);
+      continue;
+    }
+    const pending = host.db
+      .query("SELECT id FROM planning_requests WHERE campaign_id = ? AND status = 'pending' LIMIT 1")
+      .get(campaign.id);
+    if (pending) continue;
+    // A planner that keeps failing must not spin forever.
+    const failed = host.db
+      .query("SELECT COUNT(*) AS n FROM planning_requests WHERE campaign_id = ? AND status = 'failed'")
+      .get(campaign.id) as { n: number };
+    if (failed.n >= 3) {
+      updateCampaign(host.db, campaign.id, { status: "exhausted", stopReason: "planning failed 3 times" }, now);
+      continue;
+    }
+    // Do not plan into a busy chat: the prompt would be refused and the batch
+    // would be wasted.
+    const planningSession = getSession(host.db, campaign.session_id);
+    if (planningSession) {
+      try {
+        if ((await host.runtime.getSession(planningSession.runtime_session_id)).status === "busy") continue;
+      } catch {
+        // Unreadable runtime: try anyway, proposePlan records a failure.
+      }
+    }
+    const lastPlan = campaign.last_plan_id ? getPlan(host.db, campaign.last_plan_id) : null;
+    if (lastPlan && !["done", "blocked", "cancelled"].includes(lastPlan.status)) {
+      if (lastPlan.status === "draft" && host.config.policy.autoAcceptPlans) {
+        const submitted = submitPlan(host, lastPlan.id);
+        if (submitted.approval) await decide(host, submitted.approval.id, "approved", "campaign");
+      }
+      continue;
+    }
+    await proposePlan(host, {
+      sessionId: campaign.session_id,
+      campaignId: campaign.id,
+      goal: campaignGoalPrompt(host, campaign),
+    });
+    advanced++;
+  }
+  return advanced;
+}
+
+function campaignGoalPrompt(host: PlanLifecycleHost, campaign: CampaignRow): string {
+  const plans = host.db
+    .query("SELECT * FROM plans WHERE campaign_id = ? ORDER BY created_at")
+    .all(campaign.id) as PlanRow[];
+  const completed: string[] = [];
+  const blocked: string[] = [];
+  for (const plan of plans) {
+    for (const step of getPlanSteps(host.db, plan.id)) {
+      if (step.status === "done") completed.push(`${step.title} (${plan.title})`);
+      if (step.status === "blocked") blocked.push(`${step.key}: ${step.title} (${plan.title})`);
+    }
+  }
+  const lastFailure = host.db
+    .query(
+      "SELECT error FROM planning_requests WHERE campaign_id = ? AND status = 'failed' ORDER BY created_at DESC LIMIT 1",
+    )
+    .get(campaign.id) as { error: string | null } | null;
+  return [
+    `Campaign goal: ${campaign.goal}`,
+    "",
+    completed.length ? `Already completed:\n${completed.map((c) => `- ${c}`).join("\n")}` : "Nothing is completed yet.",
+    "",
+    ...(blocked.length
+      ? [
+          `Blocked and unresolved:\n${blocked.map((b) => `- ${b}`).join("\n")}`,
+          "Each blocked step is still broken. Include a repair step for it, or say explicitly why it is dropped.",
+          "",
+        ]
+      : []),
+    ...(lastFailure?.error
+      ? [
+          `The previous proposal was rejected: ${lastFailure.error}`,
+          "Fix exactly that and reply again with one fenced json block.",
+          "",
+        ]
+      : []),
+    `This is batch ${campaign.plan_count + 1} of at most ${campaign.max_plans}. Propose the next batch of at most 4 steps that makes real progress.`,
+    'If the goal is fully met, reply instead with a fenced json block: {"complete": true, "reason": "<why>"}.',
+  ].join("\n");
+}
+
+export function stopCampaign(host: PlanLifecycleHost, campaignId: string, reason = "stopped by user"): CampaignRow {
+  return updateCampaign(host.db, campaignId, { status: "cancelled", stopReason: reason }, host.now);
+}
+
+export function listCampaigns(host: PlanLifecycleHost, status?: CampaignStatus): CampaignRow[] {
+  return listCampaignsRow(host.db, status);
+}

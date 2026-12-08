@@ -9,12 +9,13 @@
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { classify } from "../src/classifier";
-import { FixedClock } from "../src/core";
-import { openDatabase } from "../src/db";
-import { getPlan, getPlanSteps, listRuns } from "../src/domain";
-import { FakeRuntime } from "../src/runtime";
-import { Conductor } from "../src/service";
+import { classify } from "#src/agent/classifier.ts";
+import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
+import { listRuns } from "#src/capabilities/runs/index.ts";
+import { Conductor } from "#src/engine/service.ts";
+import { FakeRuntime } from "#src/runtime/runtime.ts";
+import { FixedClock } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
 
 const root = mkdtempSync(join(tmpdir(), "conductor-demo-"));
 const db = openDatabase(":memory:");

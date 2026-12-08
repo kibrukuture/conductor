@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { type ConductorConfig, DEFAULT_CONFIG } from "../src/config";
-import { ConductorError } from "../src/core";
-import { handleMcpMessage } from "../src/mcp";
-import { Conductor } from "../src/service";
-import { makeCtx, type TestCtx } from "./helpers";
+import { handleMcpMessage } from "#src/app/mcp.ts";
+import { getPlanSteps, listPlans } from "#src/capabilities/plans/index.ts";
+import { Conductor } from "#src/engine/service.ts";
+import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { ConductorError } from "#src/shared/core.ts";
+import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 function setup(requireVisualEvidence: boolean): { ctx: TestCtx; conductor: Conductor } {
   const ctx = makeCtx({ attach: true });
@@ -21,63 +22,123 @@ function setup(requireVisualEvidence: boolean): { ctx: TestCtx; conductor: Condu
   return { ctx, conductor };
 }
 
-const artifact = { kind: "artifact" as const, path: "shots/desktop.png", mediaType: "image/png", minBytes: 1024 };
+const screenshot = { kind: "artifact" as const, path: "shots/desktop.png", mediaType: "image/png", minBytes: 1024 };
+const video = { kind: "artifact" as const, path: "shots/demo.mp4", mediaType: "video/mp4", minBytes: 4096 };
 const uiStep = {
   key: "ui1",
   title: "Polish the desktop dock",
   description: "edit desktop/lib/dock.tsx",
-  acceptance: [] as never[],
+  acceptance: [] as unknown[],
 };
 const velaStep = {
   key: "vela1",
   title: "Adjust the parser",
   description: "edit src/parser.vela",
-  acceptance: [] as never[],
+  acceptance: [] as unknown[],
 };
 const plainStep = {
   key: "core1",
   title: "Add a lease index",
   description: "edit src/domain.ts",
-  acceptance: [] as never[],
+  acceptance: [] as unknown[],
 };
 
+function criteria(conductor: Conductor, planId: string, stepKey: string): Record<string, unknown>[] {
+  const step = getPlanSteps(conductor.db, planId).find((candidate) => candidate.key === stepKey);
+  expect(step).toBeDefined();
+  return JSON.parse(step?.acceptance_json ?? "[]") as Record<string, unknown>[];
+}
+
 describe("UI evidence policy", () => {
-  test("policy on: a UI step with a screenshot passes", () => {
+  test("the shipped defaults demand visual evidence and a design review", () => {
+    expect(DEFAULT_CONFIG.policy.requireVisualEvidence).toBe(true);
+    expect(DEFAULT_CONFIG.policy.requireDesignReview).toBe(true);
+  });
+
+  test("policy on: a UI step gets a screenshot criterion appended", () => {
     const { ctx, conductor } = setup(true);
     const plan = conductor.createPlan({
       sessionId: ctx.sessionId,
       title: "p",
       goal: "g",
-      steps: [{ ...uiStep, acceptance: [artifact] }],
+      steps: [uiStep],
     });
-    expect(plan.id).toBeTruthy();
+    const evidence = criteria(conductor, plan.id, "ui1");
+    expect(evidence).toHaveLength(1);
+    expect(evidence[0]?.kind).toBe("artifact");
+    expect(evidence[0]?.path).toBe(".conductor/evidence/ui1.png");
+    expect(evidence[0]?.mediaType).toBe("image/png");
+    expect(evidence[0]?.minBytes).toBe(1024);
   });
 
-  test("policy on: a UI step without evidence is rejected", () => {
+  test("policy on: an existing screenshot is kept, not duplicated", () => {
     const { ctx, conductor } = setup(true);
-    expect(() => conductor.createPlan({ sessionId: ctx.sessionId, title: "p", goal: "g", steps: [uiStep] })).toThrow(
-      ConductorError,
-    );
+    const plan = conductor.createPlan({
+      sessionId: ctx.sessionId,
+      title: "p",
+      goal: "g",
+      steps: [{ ...uiStep, acceptance: [screenshot] }],
+    });
+    const evidence = criteria(conductor, plan.id, "ui1");
+    expect(evidence).toHaveLength(1);
+    expect(evidence[0]?.path).toBe("shots/desktop.png");
   });
 
-  test("policy on: a non-UI step is unaffected", () => {
+  test("policy on: a video without a screenshot is rejected", () => {
     const { ctx, conductor } = setup(true);
-    expect(
-      conductor.createPlan({ sessionId: ctx.sessionId, title: "p", goal: "g", steps: [plainStep] }).id,
-    ).toBeTruthy();
+    expect(() =>
+      conductor.createPlan({
+        sessionId: ctx.sessionId,
+        title: "p",
+        goal: "g",
+        steps: [{ ...uiStep, acceptance: [video] }],
+      }),
+    ).toThrow(ConductorError);
+    try {
+      conductor.createPlan({
+        sessionId: ctx.sessionId,
+        title: "p",
+        goal: "g",
+        steps: [{ ...uiStep, acceptance: [video] }],
+      });
+    } catch (error) {
+      expect(error instanceof ConductorError ? error.message : "").toContain("screenshot");
+    }
   });
 
-  test("a Vela-only step is not a UI surface for Conductor", () => {
+  test("policy on: non-UI and Vela-only steps are unaffected", () => {
     const { ctx, conductor } = setup(true);
-    // The toy language is a test workload, never part of this policy.
-    expect(
-      conductor.createPlan({ sessionId: ctx.sessionId, title: "p", goal: "g", steps: [velaStep] }).id,
-    ).toBeTruthy();
+    const plan = conductor.createPlan({
+      sessionId: ctx.sessionId,
+      title: "p",
+      goal: "g",
+      steps: [plainStep, velaStep],
+    });
+    expect(criteria(conductor, plan.id, "core1")).toHaveLength(0);
+    expect(criteria(conductor, plan.id, "vela1")).toHaveLength(0);
   });
 
-  test("policy off: both pass", () => {
+  test("policy off: no criterion is appended", () => {
     const { ctx, conductor } = setup(false);
-    expect(conductor.createPlan({ sessionId: ctx.sessionId, title: "p", goal: "g", steps: [uiStep] }).id).toBeTruthy();
+    const plan = conductor.createPlan({
+      sessionId: ctx.sessionId,
+      title: "p",
+      goal: "g",
+      steps: [uiStep],
+    });
+    expect(criteria(conductor, plan.id, "ui1")).toHaveLength(0);
+  });
+
+  test("an update that introduces UI work also gets evidence", () => {
+    const { ctx, conductor } = setup(true);
+    const plan = conductor.createPlan({
+      sessionId: ctx.sessionId,
+      title: "p",
+      goal: "g",
+      steps: [plainStep],
+    });
+    conductor.updatePlan(plan.id, { steps: [uiStep] }, "owner");
+    expect(criteria(conductor, plan.id, "ui1")[0]?.path).toBe(".conductor/evidence/ui1.png");
   });
 
   test("it also applies to plans created over MCP", async () => {
@@ -91,8 +152,9 @@ describe("UI evidence policy", () => {
         arguments: { sessionId: ctx.sessionId, title: "p", goal: "g", steps: [uiStep] },
       },
     });
-    const result = (response?.result ?? {}) as { isError?: boolean; content?: { text: string }[] };
-    expect(result.isError).toBe(true);
-    expect(result.content?.[0]?.text ?? "").toContain("UI surface");
+    expect(((response?.result ?? {}) as { isError?: boolean }).isError).toBeFalsy();
+    const plan = listPlans(conductor.db)[0];
+    expect(plan).toBeDefined();
+    expect(criteria(conductor, plan!.id, "ui1")[0]?.mediaType).toBe("image/png");
   });
 });

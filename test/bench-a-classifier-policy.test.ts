@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { type Classification, classify } from "../src/classifier";
-import { type PermissionMode, resolvePermission } from "../src/policy";
+import { type Classification, classify } from "#src/agent/classifier.ts";
+import { type PermissionMode, resolvePermission } from "#src/agent/policy.ts";
 
 // 15 classifier cases, including decoys: a build verb on trivia, a question
 // that is really a build ask, a fix that stays in one file.

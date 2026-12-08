@@ -2,16 +2,16 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ConductorError } from "../src/core";
-import { handleMcpMessage } from "../src/mcp";
+import { handleMcpMessage } from "#src/app/mcp.ts";
 import {
   FakeRuntime,
   type McpToolClient,
   materializeManifest,
   T3CodeAdapter,
   type WorkspaceManifest,
-} from "../src/runtime";
-import { makeCtx } from "./helpers";
+} from "#src/runtime/runtime.ts";
+import { ConductorError } from "#src/shared/core.ts";
+import { makeCtx } from "#test/helpers.ts";
 
 function base(): string {
   return mkdtempSync(join(tmpdir(), "conductor-manifest-"));

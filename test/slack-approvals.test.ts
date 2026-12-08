@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createHmac } from "node:crypto";
-import { getApproval } from "../src/domain";
-import { startHttpServer } from "../src/http";
-import { SlackApprovalNotifier } from "../src/notify";
-import { makeCtx, type TestCtx } from "./helpers";
+import { startHttpServer } from "#src/app/http.ts";
+import { getApproval } from "#src/capabilities/approvals/index.ts";
+import { SlackApprovalNotifier } from "#src/runtime/notify.ts";
+import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 describe("slack approval notifier", () => {
   test("posts Block Kit buttons carrying the approval id", async () => {
@@ -64,7 +64,7 @@ describe("slack interactive endpoint", () => {
   });
 
   afterAll(() => {
-    server.stop(true);
+    void server.stop(true);
   });
 
   const timestamp = () => String(Math.floor(ctx.clock.now() / 1000));

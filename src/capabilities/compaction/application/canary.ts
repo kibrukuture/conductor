@@ -1,0 +1,53 @@
+import type { Database } from "bun:sqlite";
+import { checkCanary } from "#src/capabilities/compaction/application/compaction.ts";
+import { audit } from "#src/engine/domain.ts";
+import type { RunRow } from "#src/engine/rows.ts";
+import { getSession } from "#src/engine/store.ts";
+import { parseJson } from "#src/shared/core.ts";
+
+/** The state a canary outcome reads. */
+export interface CanaryHost {
+  readonly db: Database;
+}
+
+/**
+ * The canary reply is the direct evidence that the compacted context still
+ * carries the task. A failure re-injects the handoff; either way the outcome
+ * is recorded so the policy can be tuned from data.
+ */
+export function checkCanaryOutcome(host: CanaryHost, run: RunRow, payload: Record<string, unknown>, now: number): void {
+  const session = getSession(host.db, run.session_id);
+  if (!session?.canary_pending_at) return;
+  const expected = parseJson<{
+    goal: string;
+    stepKey: string;
+    acceptance: string;
+    nextAction: string;
+  } | null>(session.canary_expected_json, null);
+  const summary = typeof payload.summary === "string" ? payload.summary : "";
+  const canary = expected ? checkCanary(summary, expected) : { ok: true, wrong: [] as string[] };
+  const duration = run.started_at !== null ? now - run.started_at : null;
+  const baseline = host.db
+    .query(
+      `SELECT AVG(ended_at - started_at) AS avg FROM (SELECT started_at, ended_at FROM runs
+       WHERE session_id = ? AND status = 'succeeded' AND ended_at IS NOT NULL ORDER BY created_at DESC LIMIT 5)`,
+    )
+    .get(session.id) as { avg: number | null };
+  host.db
+    .query("UPDATE sessions SET canary_pending_at = NULL, canary_expected_json = NULL, updated_at = ? WHERE id = ?")
+    .run(now, session.id);
+  if (canary.ok) {
+    audit(host.db, now, "system", "session.canary_passed", "session", session.id);
+  } else {
+    host.db.query("UPDATE sessions SET force_handoff_at = ? WHERE id = ?").run(now, session.id);
+    audit(host.db, now, "system", "session.canary_failed", "session", session.id, undefined, {
+      wrong: canary.wrong,
+    });
+  }
+  audit(host.db, now, "system", "session.compaction_outcome", "session", session.id, undefined, {
+    canaryPassed: canary.ok,
+    runDurationMs: duration,
+    baselineAvgMs: baseline.avg,
+    improved: duration !== null && baseline.avg !== null ? duration <= baseline.avg : null,
+  });
+}

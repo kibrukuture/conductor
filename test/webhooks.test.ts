@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createHmac } from "node:crypto";
-import { listTasks } from "../src/domain";
-import { startHttpServer } from "../src/http";
-import { constantTimeEquals, extractChallenge, normalizeWebhook, verifySignature } from "../src/webhooks";
-import { makeCtx, type TestCtx } from "./helpers";
+import { startHttpServer } from "#src/app/http.ts";
+import { listTasks } from "#src/engine/domain.ts";
+import { constantTimeEquals, extractChallenge, normalizeWebhook, verifySignature } from "#src/runtime/webhooks.ts";
+import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 const headers = (init: Record<string, string> = {}) => new Headers(init);
 
@@ -161,7 +161,7 @@ describe("webhook HTTP route", () => {
   });
 
   afterAll(() => {
-    server.stop(true);
+    void server.stop(true);
   });
 
   const sign = (body: string) => `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`;

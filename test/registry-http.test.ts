@@ -2,10 +2,10 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type ConductorConfig, DEFAULT_CONFIG } from "../src/config";
-import { startHttpServer } from "../src/http";
-import { openRegistry, type Registry } from "../src/registry";
-import { FakeRuntime } from "../src/runtime";
+import { startHttpServer } from "#src/app/http.ts";
+import { openRegistry, type Registry } from "#src/engine/registry.ts";
+import { FakeRuntime } from "#src/runtime/runtime.ts";
+import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
 
 const TOKEN = "registry-token";
 
@@ -44,7 +44,7 @@ describe("registry HTTP routing", () => {
   });
 
   afterAll(() => {
-    server.stop(true);
+    void server.stop(true);
     registry.closeAll();
   });
 

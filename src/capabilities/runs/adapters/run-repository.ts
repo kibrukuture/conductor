@@ -1,0 +1,206 @@
+import type { Database } from "bun:sqlite";
+import type { RunRow, RunStatus } from "#src/capabilities/runs/domain/run.ts";
+import { audit, evaluatePlan, transition } from "#src/engine/domain.ts";
+import type { StepRow } from "#src/engine/rows.ts";
+import { getStep } from "#src/engine/store.ts";
+import { ConductorError, mustExist, toJson, ulid } from "#src/shared/core.ts";
+import { tx } from "#src/shared/db.ts";
+
+export function getRun(db: Database, id: string): RunRow | null {
+  return (db.query("SELECT * FROM runs WHERE id = ?").get(id) as RunRow | null) ?? null;
+}
+
+export function getLatestRunForStep(db: Database, stepId: string): RunRow | null {
+  return (
+    (db.query("SELECT * FROM runs WHERE step_id = ? ORDER BY attempt DESC LIMIT 1").get(stepId) as RunRow | null) ??
+    null
+  );
+}
+
+export function getActiveRunForSession(db: Database, sessionId: string): RunRow | null {
+  return (
+    (db
+      .query(
+        "SELECT * FROM runs WHERE session_id = ? AND status IN ('queued','running','uncertain') ORDER BY created_at DESC LIMIT 1",
+      )
+      .get(sessionId) as RunRow | null) ?? null
+  );
+}
+
+export function listRuns(db: Database, status?: RunStatus): RunRow[] {
+  if (status) return db.query("SELECT * FROM runs WHERE status = ? ORDER BY created_at").all(status) as RunRow[];
+  return db.query("SELECT * FROM runs ORDER BY created_at").all() as RunRow[];
+}
+
+export function beginStepAttempt(db: Database, input: { stepId: string; sessionId: string; now: number }): RunRow {
+  return tx(db, () => {
+    const step = getStep(db, input.stepId);
+    if (!step) throw new ConductorError("not_found", `step ${input.stepId}`);
+    if (step.status !== "ready" && step.status !== "repairing") {
+      throw new ConductorError("conflict", `step is ${step.status}`);
+    }
+    if (step.attempt_count >= step.max_attempts) {
+      throw new ConductorError("conflict", "step has exhausted its attempts");
+    }
+    const attempt = step.attempt_count + 1;
+    const ok = transition(db, "steps", step.id, [step.status], "running", { attempt_count: attempt }, input.now);
+    if (!ok) throw new ConductorError("conflict", "lost the step race");
+    const runId = ulid();
+    db.query(
+      `INSERT INTO runs (id, step_id, session_id, attempt, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 'queued', ?, ?)`,
+    ).run(runId, step.id, input.sessionId, attempt, input.now, input.now);
+    return mustExist(getRun(db, runId), "row");
+  });
+}
+
+export function markRunRunning(db: Database, runId: string, now: number): RunRow {
+  const ok = transition(db, "runs", runId, ["queued"], "running", { started_at: now }, now);
+  if (!ok) throw new ConductorError("conflict", "run is not queued");
+  const run = mustExist(getRun(db, runId), "row");
+  // The thread is busy from the moment the turn starts. Dispatch decisions use
+  // this to say "busy since" instead of waiting silently.
+  db.query("UPDATE sessions SET thread_busy_since = ?, updated_at = ? WHERE id = ? AND thread_busy_since IS NULL").run(
+    now,
+    now,
+    run.session_id,
+  );
+  return run;
+}
+
+export function finishRun(
+  db: Database,
+  runId: string,
+  status: "succeeded" | "failed" | "uncertain" | "cancelled",
+  options: {
+    now: number;
+    exitCode?: number | null;
+    summary?: string | null;
+    tokenUsage?: unknown;
+    retryable?: boolean;
+    failure?: unknown;
+  },
+): { run: RunRow; step: StepRow } {
+  return tx(db, () => {
+    const run = getRun(db, runId);
+    if (!run) throw new ConductorError("not_found", `run ${runId}`);
+    if (run.status === status) return { run, step: mustExist(getStep(db, run.step_id), "row") };
+    const from = status === "uncertain" ? ["queued", "running"] : ["queued", "running", "uncertain"];
+    const ok = transition(
+      db,
+      "runs",
+      runId,
+      from,
+      status,
+      {
+        ended_at: status === "uncertain" ? null : options.now,
+        exit_code: options.exitCode ?? null,
+        summary: options.summary ?? null,
+        token_usage_json: options.tokenUsage === undefined ? null : toJson(options.tokenUsage),
+      },
+      options.now,
+    );
+    if (!ok) throw new ConductorError("conflict", `run is ${run.status}`);
+    // A finished turn releases the thread; leaving the timestamp behind would
+    // make an idle session look permanently busy.
+    db.query("UPDATE sessions SET thread_busy_since = NULL, updated_at = ? WHERE id = ?").run(
+      options.now,
+      run.session_id,
+    );
+    const step = mustExist(getStep(db, run.step_id), "row");
+    if (status === "succeeded") {
+      transition(db, "steps", step.id, ["running"], "verifying", {}, options.now);
+    } else if (status === "failed") {
+      const retryable = options.retryable !== false;
+      if (retryable && step.attempt_count < step.max_attempts) {
+        transition(db, "steps", step.id, ["running"], "repairing", {}, options.now);
+      } else {
+        transition(db, "steps", step.id, ["running"], "blocked", {}, options.now);
+      }
+    } else if (status === "cancelled") {
+      if (step.attempt_count < step.max_attempts) {
+        transition(db, "steps", step.id, ["running"], "ready", {}, options.now);
+      } else {
+        transition(db, "steps", step.id, ["running"], "blocked", {}, options.now);
+      }
+    }
+    // A step that just blocked must block its plan too, or the campaign never
+    // plans a repair. The verification path does this; the run path must too.
+    if (getStep(db, step.id)?.status === "blocked") evaluatePlan(db, step.plan_id, options.now);
+    audit(
+      db,
+      options.now,
+      "system",
+      `run.${status}`,
+      "run",
+      runId,
+      { status: run.status },
+      { status, failure: options.failure },
+    );
+    return { run: mustExist(getRun(db, runId), "row"), step: mustExist(getStep(db, run.step_id), "row") };
+  });
+}
+
+export function countRunningRuns(db: Database, planId?: string): number {
+  if (planId) {
+    const row = db
+      .query(
+        "SELECT COUNT(*) AS n FROM runs r JOIN steps s ON s.id = r.step_id WHERE r.status = 'running' AND s.plan_id = ?",
+      )
+      .get(planId) as { n: number };
+    return row.n;
+  }
+  return (db.query("SELECT COUNT(*) AS n FROM runs WHERE status = 'running'").get() as { n: number }).n;
+}
+
+export function countRunningRunsForWorkspace(db: Database, workspaceId: string): number {
+  const row = db
+    .query(
+      `SELECT COUNT(*) AS n FROM runs r
+       JOIN steps s ON s.id = r.step_id
+       JOIN plans p ON p.id = s.plan_id
+       JOIN sessions se ON se.id = p.session_id
+       WHERE r.status = 'running' AND se.workspace_id = ?`,
+    )
+    .get(workspaceId) as { n: number };
+  return row.n;
+}
+
+// Terminal transitions with the payload each caller already has, kept beside
+// the generic finishRun so every run ends through the same guarded update.
+
+export function finishRunSucceeded(db: Database, runId: string, payload: Record<string, unknown>, now: number): void {
+  finishRun(db, runId, "succeeded", {
+    now,
+    summary: typeof payload.summary === "string" ? payload.summary : "turn completed",
+    tokenUsage: payload.usage,
+  });
+}
+
+export function finishRunFailed(
+  db: Database,
+  runId: string,
+  retryable: boolean,
+  payload: Record<string, unknown>,
+  now: number,
+): void {
+  finishRun(db, runId, "failed", {
+    now,
+    retryable,
+    summary:
+      typeof payload.error === "string"
+        ? payload.error
+        : typeof payload.summary === "string"
+          ? payload.summary
+          : "run failed",
+    failure: payload,
+  });
+}
+
+export function finishRunUncertain(db: Database, runId: string, now: number): void {
+  finishRun(db, runId, "uncertain", { now });
+}
+
+export function finishRunCancelled(db: Database, runId: string, now: number): void {
+  finishRun(db, runId, "cancelled", { now });
+}

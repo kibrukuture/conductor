@@ -1,0 +1,169 @@
+import type { Database } from "bun:sqlite";
+import { listPlans as listPlanRows } from "#src/capabilities/plans/index.ts";
+import { readDispatchBlocked } from "#src/capabilities/runs/index.ts";
+import type { SearchHit } from "#src/engine/domain.ts";
+import {
+  getBudgetByScope,
+  getTask as getTaskRow,
+  listTasks as listTaskRows,
+  recall as recallRows,
+  remember as rememberRow,
+  searchIndex,
+  setTaskStatus,
+} from "#src/engine/domain.ts";
+import type { PlanRow, TaskRow } from "#src/engine/rows.ts";
+import type { ConnectionHealth } from "#src/runtime/health.ts";
+import { row } from "#src/shared/core.ts";
+import type { Metrics } from "#src/telemetry/metrics.ts";
+
+/** Read-only views for the agent and the status command. */
+export interface ReadModelHost {
+  readonly db: Database;
+  readonly workspaceRoot: string;
+  readonly ownerId: string;
+  readonly metrics?: Metrics;
+  readonly now: number;
+  readonly health?: ConnectionHealth;
+  readonly runtime?: { id: string };
+  isKilled(): boolean;
+}
+
+export function status(host: ReadModelHost): Record<string, unknown> {
+  const counts = host.db
+    .query(
+      `SELECT
+         (SELECT COUNT(*) FROM plans WHERE status = 'active') AS active_plans,
+         (SELECT COUNT(*) FROM steps WHERE status = 'ready') AS ready_steps,
+         (SELECT COUNT(*) FROM steps WHERE status = 'running') AS running_steps,
+         (SELECT COUNT(*) FROM steps WHERE status = 'blocked') AS blocked_steps,
+         (SELECT COUNT(*) FROM runs WHERE status = 'uncertain') AS uncertain_runs,
+         (SELECT COUNT(*) FROM approvals WHERE status = 'pending') AS pending_approvals,
+         (SELECT COUNT(*) FROM outbox WHERE status = 'pending') AS outbox_pending`,
+    )
+    .get() as Record<string, number>;
+  const workspace = row<{ id: string }>(
+    host.db.query("SELECT id FROM workspaces WHERE root_path = ?").get(host.workspaceRoot),
+  );
+  const period = new Date(host.now).toISOString().slice(0, 10);
+  const budget = workspace ? getBudgetByScope(host.db, "day", workspace.id, period) : null;
+  const thread = row<{ thread_busy_since: number | null }>(
+    host.db.query("SELECT thread_busy_since FROM sessions ORDER BY updated_at DESC, created_at DESC LIMIT 1").get(),
+  );
+  const lease = row<{ owner_id: string }>(
+    host.db
+      .query(
+        "SELECT owner_id FROM leases WHERE released_at IS NULL AND expires_at > ? ORDER BY created_at DESC LIMIT 1",
+      )
+      .get(host.now),
+  );
+  const health = host.health && host.runtime ? host.health.state(host.runtime.id) : null;
+  return {
+    daemon: host.ownerId,
+    workspaceRoot: host.workspaceRoot,
+    killed: host.isKilled(),
+    ...counts,
+    budget_period: period,
+    budget_attempts_used: budget?.used_attempts ?? null,
+    budget_attempts_max: budget?.max_attempts ?? null,
+    budget_tokens_used: budget?.used_tokens ?? null,
+    budget_tokens_max: budget?.max_tokens ?? null,
+    budget_minutes_used: budget?.used_minutes ?? null,
+    budget_minutes_max: budget?.max_minutes ?? null,
+    budget_concurrent_max: budget?.max_concurrent ?? null,
+    budget: budget
+      ? {
+          period,
+          scope: budget.scope,
+          attemptsUsed: budget.used_attempts,
+          attemptsMax: budget.max_attempts,
+          tokensUsed: budget.used_tokens,
+          tokensMax: budget.max_tokens,
+          minutesUsed: budget.used_minutes,
+          minutesMax: budget.max_minutes,
+          concurrentMax: budget.max_concurrent,
+        }
+      : null,
+    dispatch_blocked: readDispatchBlocked(host.db),
+    thread_status: thread ? (thread.thread_busy_since === null ? "idle" : "busy") : "none",
+    thread_busy_since: thread?.thread_busy_since ?? null,
+    lease_owner: lease?.owner_id ?? null,
+    runtime_health: health
+      ? {
+          id: host.runtime?.id ?? null,
+          unhealthy: health.unhealthy,
+          failures: health.failures,
+          nextProbeAt: health.nextProbeAt,
+        }
+      : null,
+  };
+}
+
+export function listPlans(host: ReadModelHost): PlanRow[] {
+  return listPlanRows(host.db);
+}
+
+export function listTasks(host: ReadModelHost): TaskRow[] {
+  return listTaskRows(host.db);
+}
+
+export function getTask(host: ReadModelHost, id: string): TaskRow | null {
+  return getTaskRow(host.db, id);
+}
+
+export function remember(
+  host: ReadModelHost,
+  input: { workspaceId: string; planId?: string | null; kind: string; text: string; tags?: string[] },
+) {
+  return rememberRow(host.db, { ...input, now: host.now });
+}
+
+export function recall(host: ReadModelHost, query: string, options: { workspaceId: string; limit?: number }) {
+  return recallRows(host.db, query, options);
+}
+
+export function recentRuns(host: ReadModelHost, limit = 20): Record<string, unknown>[] {
+  const capped = Math.min(Math.max(1, Math.floor(limit)), 100);
+  return host.db
+    .query(
+      `SELECT r.id, r.status, r.attempt, r.started_at AS startedAt, r.ended_at AS endedAt,
+         s.key AS stepKey, s.title AS stepTitle, p.id AS planId, p.title AS planTitle
+       FROM runs r JOIN steps s ON s.id = r.step_id JOIN plans p ON p.id = s.plan_id
+       ORDER BY r.rowid DESC LIMIT ?`,
+    )
+    .all(capped) as Record<string, unknown>[];
+}
+
+export function recentEvents(host: ReadModelHost, limit = 20): Record<string, unknown>[] {
+  const capped = Math.min(Math.max(1, Math.floor(limit)), 100);
+  return host.db
+    .query(
+      `SELECT id, source, type, status, received_at AS receivedAt, processed_at AS processedAt, last_error AS lastError
+       FROM events ORDER BY rowid DESC LIMIT ?`,
+    )
+    .all(capped) as Record<string, unknown>[];
+}
+
+export function metricsSnapshot(host: ReadModelHost): {
+  counters: Record<string, number>;
+  gauges: Record<string, number>;
+  note?: string;
+} {
+  if (!host.metrics) return { counters: {}, gauges: {}, note: "metrics are not configured" };
+  return host.metrics.snapshot();
+}
+
+export function search(
+  host: ReadModelHost,
+  query: string,
+  options: { kind?: string; limit?: number } = {},
+): SearchHit[] {
+  return searchIndex(host.db, query, options);
+}
+
+export function updateTaskStatus(
+  host: ReadModelHost,
+  id: string,
+  status: Parameters<typeof setTaskStatus>[2],
+): TaskRow {
+  return setTaskStatus(host.db, id, status, host.now);
+}

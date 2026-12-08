@@ -9,14 +9,16 @@
  */
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { DEFAULT_CONFIG } from "../src/config";
-import { sleep } from "../src/core";
-import { openDatabase } from "../src/db";
-import { getCampaign, getPlanSteps, getSession, listPlans } from "../src/domain";
-import { McpHttpClient } from "../src/mcp-http";
-import { OAuthClient } from "../src/oauth";
-import { T3CodeAdapter } from "../src/runtime";
-import { Conductor, jsonLogger } from "../src/service";
+import { McpHttpClient } from "#src/app/mcp-http.ts";
+import { getCampaign } from "#src/capabilities/campaigns/index.ts";
+import { getPlanSteps, listPlans } from "#src/capabilities/plans/index.ts";
+import { getSession } from "#src/capabilities/sessions/index.ts";
+import { Conductor, jsonLogger } from "#src/engine/service.ts";
+import { OAuthClient } from "#src/runtime/oauth.ts";
+import { T3CodeAdapter } from "#src/runtime/runtime.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { sleep } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
 
 function arg(name: string, fallback: number): number {
   const index = process.argv.indexOf(`--${name}`);
@@ -121,7 +123,6 @@ if (session.runtime_session_id !== threadId) {
   );
   session = getSession(db, session.id)!;
 }
-const _sessionId = session.id;
 // A previous campaign process may have died holding its lease. Wait for expiry.
 for (let attempt = 0; ; attempt++) {
   try {

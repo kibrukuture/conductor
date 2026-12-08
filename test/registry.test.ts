@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type ConductorConfig, DEFAULT_CONFIG } from "../src/config";
-import { ConductorError } from "../src/core";
-import { listWorkspaces, upsertSession } from "../src/domain";
-import { openRegistry } from "../src/registry";
+import { upsertSession } from "#src/capabilities/sessions/index.ts";
+import { listWorkspaces } from "#src/engine/domain.ts";
+import { openRegistry } from "#src/engine/registry.ts";
+import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { ConductorError } from "#src/shared/core.ts";
 
 function config(dir: string): ConductorConfig {
   return {
@@ -75,7 +76,7 @@ describe("named database registry", () => {
   test("the CLI selects a named database with --database", () => {
     const dir = mkdtempSync(join(tmpdir(), "conductor-registry-"));
     const path = join(dir, "conductor.json");
-    require("node:fs").writeFileSync(path, JSON.stringify(config(dir)));
+    writeFileSync(path, JSON.stringify(config(dir)));
     const cli = join(process.cwd(), "bin", "conductor.ts");
     const good = Bun.spawnSync(["bun", "run", cli, "models", "--database", "alpha", "--config", path]);
     expect(good.exitCode).toBe(0);

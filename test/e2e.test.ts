@@ -2,13 +2,14 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FixedClock } from "../src/core";
-import { openDatabase } from "../src/db";
-import { getPlan, getPlanSteps, listTasks } from "../src/domain";
-import type { NormalizedEvent } from "../src/integrations";
-import { FakeRuntime } from "../src/runtime";
-import { Conductor } from "../src/service";
-import { THREE_STEPS } from "./helpers";
+import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
+import { listTasks } from "#src/engine/domain.ts";
+import { Conductor } from "#src/engine/service.ts";
+import type { NormalizedEvent } from "#src/runtime/integrations.ts";
+import { FakeRuntime } from "#src/runtime/runtime.ts";
+import { FixedClock } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
+import { THREE_STEPS } from "#test/helpers.ts";
 
 test("end to end: repair, duplicate event, restart mid-plan, done", async () => {
   const root = mkdtempSync(join(tmpdir(), "conductor-e2e-"));

@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
-import { classify } from "../src/classifier";
-import { ConductorError } from "../src/core";
-import { sanitizeFtsQuery } from "../src/domain";
-import { parsePlanProposal } from "../src/planner";
-import { resolvePermission } from "../src/policy";
-import { attributeFailure } from "../src/verify";
+import { classify } from "#src/agent/classifier.ts";
+import { parsePlanProposal } from "#src/agent/planner.ts";
+import { resolvePermission } from "#src/agent/policy.ts";
+import { attributeFailure } from "#src/agent/verify.ts";
+import { sanitizeFtsQuery } from "#src/engine/domain.ts";
+import { ConductorError } from "#src/shared/core.ts";
 
 // Properties, not examples: random inputs must never crash or violate a rule.
 describe("properties", () => {

@@ -2,10 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { isNetworkError } from "../src/core";
-import { openDatabase } from "../src/db";
-import { Conductor } from "../src/service";
-import { makeCtx } from "./helpers";
+import { Conductor } from "#src/engine/service.ts";
+import { isNetworkError } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
+import { makeCtx } from "#test/helpers.ts";
 
 describe("network error classification", () => {
   test("recognizes offline failures", () => {

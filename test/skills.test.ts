@@ -2,11 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FixedClock } from "../src/core";
-import { openDatabase } from "../src/db";
-import { FakeRuntime } from "../src/runtime";
-import { Conductor } from "../src/service";
-import { loadSkills, parseSkill, renderSkills, type Skill, scoreSkill, selectSkills } from "../src/skills";
+import { loadSkills, parseSkill, renderSkills, type Skill, scoreSkill, selectSkills } from "#src/agent/skills.ts";
+import { Conductor } from "#src/engine/service.ts";
+import { FakeRuntime } from "#src/runtime/runtime.ts";
+import { FixedClock } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
 
 const skillText = (name: string, description: string, body: string) =>
   `---\nname: ${name}\ndescription: ${description}\n---\n\n${body}\n`;
@@ -28,10 +28,11 @@ describe("skills", () => {
       "campaign-operations",
       "compaction",
       "visual-proof",
+      "research-first",
     ]) {
       expect(names).toContain(name);
     }
-    expect(loaded.length).toBe(7);
+    expect(loaded.length).toBe(8);
   });
 
   test("AGENTS.md stays short enough to be read every turn", () => {
@@ -112,7 +113,7 @@ describe("skills", () => {
       ownerId: "daemon-a",
       workspaceRoot: root,
       config: {
-        ...(await import("../src/config")).DEFAULT_CONFIG,
+        ...(await import("#src/shared/config.ts")).DEFAULT_CONFIG,
         skills: { dir: "skills", limit: 2, maxTokens: 800 },
       },
     });
