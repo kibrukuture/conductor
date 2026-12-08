@@ -6,8 +6,8 @@
       "proof": "The HTTP route table. Routes share the auth check and JSON helpers, and change when the API changes."
     },
     "src/runtime/oauth.ts": {
-      "lines": 322,
-      "sha256": "805f29be4c8c48d9832ab83c3282b698c47bdd341950894eff0df503435f9268",
+      "lines": 334,
+      "sha256": "d753320f026ed818124f06e5c497827708f86bce344e2ca293ee1aa3663889c6",
       "proof": "The OAuth consent flow: PKCE, callback capture and token exchange are one sequence."
     },
     "src/runtime/integrations.ts": {
@@ -16,9 +16,9 @@
       "proof": "One adapter per external task source behind a single Integration contract. The shared normalization is what keeps vendors comparable; splitting by vendor would duplicate the contract."
     },
     "src/runtime/t3-cli.ts": {
-      "lines": 325,
-      "sha256": "278f2ce1522f0e35c40db21e854a90a6ef83f07d420889ec95588e368ffda212",
-      "proof": "The t3 CLI process adapter. The command surface and its parsers change together."
+      "lines": 319,
+      "sha256": "14bbe2c672fdde4838aa5b0c624c7809fa6d7f92d10e28fa2998c6449cf46863",
+      "proof": "T3 CLI adapter: decode thread JSON at the process boundary, track pending turns and emit runtime events."
     },
     "src/agent/classifier.ts": {
       "lines": 310,
@@ -144,6 +144,11 @@
       "lines": 367,
       "sha256": "48de7a3adc99503503d24687b9fff100a339c9ca65d6f75eba285e8b46ad9d59",
       "proof": "Row decoders: one schema per core table, one error shape naming table.column, and single-row and list decoders in one boundary."
+    },
+    "src/runtime/payloads.ts": {
+      "lines": 307,
+      "sha256": "b2520e1ac7190cf104614acd466e5f1c1b4367c75d1848aa146648f0388405da",
+      "proof": "Payload decoders: MCP, OAuth, T3 thread and provider webhook schemas are one boundary layer; nothing outside it reads raw external JSON."
     }
   }
 }

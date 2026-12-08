@@ -1,12 +1,18 @@
 import type { OAuthClient } from "#src/runtime/oauth.ts";
+import { decodeMcpReply, decodeToolCall, decodeToolList, type McpReply, type McpTool } from "#src/runtime/payloads.ts";
 import type { McpToolClient } from "#src/runtime/runtime.ts";
 import { ConductorError } from "#src/shared/core.ts";
 
-interface JsonRpcResult {
-  jsonrpc: "2.0";
-  id: number;
-  result?: any;
-  error?: { code: number; message: string; data?: unknown };
+function isRecord(input: unknown): input is Record<string, unknown> {
+  return typeof input === "object" && input !== null;
+}
+
+function textParts(content: unknown): string {
+  if (!Array.isArray(content)) return "";
+  return content
+    .map((part) => (isRecord(part) && typeof part["text"] === "string" ? part["text"] : ""))
+    .filter((text) => text.length > 0)
+    .join("\n");
 }
 
 export interface McpHttpOptions {
@@ -35,7 +41,7 @@ export class McpHttpClient implements McpToolClient {
   private sessionId: string | null = null;
   private nextId = 1;
   private initialized: Promise<void> | null = null;
-  private tools: { name: string; description?: string; inputSchema?: unknown }[] = [];
+  private tools: McpTool[] = [];
 
   constructor(options: McpHttpOptions) {
     this.url = options.url;
@@ -70,7 +76,7 @@ export class McpHttpClient implements McpToolClient {
   }
 
   /** Reads either a JSON body or an SSE stream and returns the JSON-RPC reply with the matching id. */
-  private async readReply(response: Response, id: number): Promise<JsonRpcResult> {
+  private async readReply(response: Response, id: number): Promise<McpReply> {
     if (!response.ok) {
       const text = await response.text().catch(() => "");
       const authChallenge = response.headers.get("www-authenticate");
@@ -101,8 +107,8 @@ export class McpHttpClient implements McpToolClient {
               .map((line) => line.slice(5).trim())
               .join("\n");
             if (eventChunk) {
-              const parsed = JSON.parse(eventChunk) as JsonRpcResult;
-              if (parsed.id === id) return parsed;
+              const parsed = decodeMcpReply(JSON.parse(eventChunk));
+              if (parsed && parsed.id === id) return parsed;
             }
             boundary = buffer.indexOf("\n\n");
           }
@@ -112,11 +118,12 @@ export class McpHttpClient implements McpToolClient {
       }
       throw new ConductorError("internal", "MCP stream ended without a reply");
     }
-    const parsed = (await response.json()) as JsonRpcResult;
+    const parsed = decodeMcpReply(await response.json());
+    if (!parsed) throw new ConductorError("internal", "MCP returned a malformed JSON-RPC reply");
     return parsed;
   }
 
-  private async request(method: string, params: Record<string, unknown> = {}, retried = false): Promise<any> {
+  private async request(method: string, params: Record<string, unknown> = {}, retried = false): Promise<unknown> {
     const id = this.nextId++;
     // The initialize handshake never carries a session id (MCP spec): a stale
     // one is exactly what gets a long-lived client rejected with 401.
@@ -180,8 +187,9 @@ export class McpHttpClient implements McpToolClient {
         headers,
         body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
       });
-      const listed = await this.request("tools/list", {});
-      this.tools = listed?.tools ?? [];
+      const listed = decodeToolList(await this.request("tools/list", {}));
+      if (!listed) throw new ConductorError("internal", "MCP tools/list returned a malformed payload");
+      this.tools = listed;
     })();
     try {
       await this.initialized;
@@ -192,18 +200,18 @@ export class McpHttpClient implements McpToolClient {
     return this.initialized;
   }
 
-  async listTools(): Promise<{ name: string; description?: string; inputSchema?: unknown }[]> {
+  async listTools(): Promise<McpTool[]> {
     await this.initialize();
     return this.tools;
   }
 
   async callTool(name: string, args: Record<string, unknown>): Promise<unknown> {
     await this.initialize();
-    const reply = await this.request("tools/call", { name, arguments: args });
-    if (reply?.isError) {
-      const text = Array.isArray(reply.content)
-        ? reply.content.map((part: { text?: string }) => part.text ?? "").join("\n")
-        : JSON.stringify(reply.content);
+    const reply = decodeToolCall(await this.request("tools/call", { name, arguments: args }));
+    if (!reply) throw new ConductorError("internal", `MCP tool ${name} returned a malformed payload`);
+    const replyText = textParts(reply.content);
+    if (reply.isError) {
+      const text = replyText || JSON.stringify(reply.content ?? "");
       const missing = /not.?found|no longer available|unknown thread|does not exist/i.test(text);
       throw new ConductorError(
         missing ? "not_found" : "internal",
@@ -211,17 +219,11 @@ export class McpHttpClient implements McpToolClient {
         reply.content,
       );
     }
-    const text = Array.isArray(reply?.content)
-      ? reply.content
-          .filter((part: { type?: string }) => part.type === "text")
-          .map((part: { text?: string }) => part.text ?? "")
-          .join("\n")
-      : "";
-    if (!text) return reply;
+    if (!replyText) return reply.content ?? reply;
     try {
-      return JSON.parse(text);
+      return JSON.parse(replyText);
     } catch {
-      return text;
+      return replyText;
     }
   }
 }

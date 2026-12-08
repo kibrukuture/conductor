@@ -1,5 +1,12 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import {
+  decodeRegistration,
+  decodeResourceMetadata,
+  decodeServerMetadata,
+  decodeToken,
+  type OAuthResourceMetadata,
+} from "#src/runtime/payloads.ts";
 import { ConductorError, hashString, parseJson } from "#src/shared/core.ts";
 
 export interface OAuthTokenSet {
@@ -10,11 +17,7 @@ export interface OAuthTokenSet {
   scope?: string;
 }
 
-export interface ProtectedResourceMetadata {
-  resource?: string;
-  authorization_servers?: string[];
-  scopes_supported?: string[];
-}
+export type ProtectedResourceMetadata = OAuthResourceMetadata;
 
 export interface AuthorizationServerMetadata {
   issuer?: string;
@@ -62,7 +65,7 @@ function normalizeBase(url: string): string {
   return url.replace(/\/+$/, "");
 }
 
-async function fetchJson(fetchImpl: typeof fetch, url: string, init: RequestInit = {}): Promise<any> {
+async function fetchJson(fetchImpl: typeof fetch, url: string, init: RequestInit = {}): Promise<unknown> {
   const response = await fetchImpl(url, init);
   const text = await response.text();
   if (!response.ok) {
@@ -71,7 +74,8 @@ async function fetchJson(fetchImpl: typeof fetch, url: string, init: RequestInit
     });
   }
   try {
-    return JSON.parse(text);
+    const parsed: unknown = JSON.parse(text);
+    return parsed;
   } catch {
     throw new ConductorError("internal", `OAuth endpoint ${url} did not return JSON`);
   }
@@ -135,7 +139,7 @@ export class OAuthClient {
     let resourceMetadata: ProtectedResourceMetadata | null = null;
     const resourceUrl = `${origin}/.well-known/oauth-protected-resource`;
     try {
-      resourceMetadata = await fetchJson(this.fetchImpl, resourceUrl);
+      resourceMetadata = decodeResourceMetadata(await fetchJson(this.fetchImpl, resourceUrl));
     } catch {
       resourceMetadata = null;
     }
@@ -147,7 +151,7 @@ export class OAuthClient {
       `${asUrl}/.well-known/openid-configuration`,
     ]) {
       try {
-        server = await fetchJson(this.fetchImpl, candidate);
+        server = decodeServerMetadata(await fetchJson(this.fetchImpl, candidate));
         break;
       } catch {
         server = null;
@@ -172,20 +176,26 @@ export class OAuthClient {
         "the authorization server has no dynamic registration endpoint; set a pre-registered client id",
       );
     }
-    const body = await fetchJson(this.fetchImpl, server.registration_endpoint, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        client_name: "Conductor",
-        redirect_uris: [redirectUri],
-        grant_types: ["authorization_code", "refresh_token"],
-        response_types: ["code"],
-        token_endpoint_auth_method: "none",
-        scope: server.scopes_supported?.join(" "),
+    const body = decodeRegistration(
+      await fetchJson(this.fetchImpl, server.registration_endpoint, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          client_name: "Conductor",
+          redirect_uris: [redirectUri],
+          grant_types: ["authorization_code", "refresh_token"],
+          response_types: ["code"],
+          token_endpoint_auth_method: "none",
+          scope: server.scopes_supported?.join(" "),
+        }),
       }),
-    });
+    );
     if (!body.client_id) throw new ConductorError("internal", "registration returned no client_id");
-    return { clientId: body.client_id, clientSecret: body.client_secret, redirectUri };
+    return {
+      clientId: body.client_id,
+      ...(body.client_secret ? { clientSecret: body.client_secret } : {}),
+      redirectUri,
+    };
   }
 
   private async exchange(
@@ -193,16 +203,18 @@ export class OAuthClient {
     registration: OAuthClientRegistration,
     params: Record<string, string | undefined>,
   ): Promise<OAuthTokenSet> {
-    const body = await fetchJson(this.fetchImpl, server.token_endpoint, {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: formBody({
-        client_id: registration.clientId,
-        client_secret: registration.clientSecret,
-        resource: this.resource,
-        ...params,
+    const body = decodeToken(
+      await fetchJson(this.fetchImpl, server.token_endpoint, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: formBody({
+          client_id: registration.clientId,
+          client_secret: registration.clientSecret,
+          resource: this.resource,
+          ...params,
+        }),
       }),
-    });
+    );
     if (!body.access_token) throw new ConductorError("internal", "token endpoint returned no access_token");
     return {
       accessToken: body.access_token,

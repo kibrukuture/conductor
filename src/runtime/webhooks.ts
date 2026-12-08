@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { NormalizedEvent } from "#src/runtime/integrations.ts";
+import { decodeWebhook, type WebhookPayload } from "#src/runtime/payloads.ts";
 
 export interface WebhookResult {
   events: NormalizedEvent[];
@@ -36,21 +37,28 @@ export function constantTimeEquals(a: string | null | undefined, b: string | nul
 /** Slack sends a one-off challenge when a request URL is registered. */
 export function extractChallenge(rawBody: string): string | null {
   try {
-    const body = JSON.parse(rawBody) as { type?: string; challenge?: string };
-    if (body.type === "url_verification" && typeof body.challenge === "string") return body.challenge;
+    const parsed: unknown = JSON.parse(rawBody);
+    if (typeof parsed === "object" && parsed !== null) {
+      const type = "type" in parsed ? parsed.type : null;
+      const challenge = "challenge" in parsed ? parsed.challenge : null;
+      if (type === "url_verification" && typeof challenge === "string") return challenge;
+    }
   } catch {
     // not JSON
   }
   return null;
 }
 
-function parse(rawBody: string): Record<string, any> | null {
+function parse(rawBody: string): unknown {
   try {
-    const parsed = JSON.parse(rawBody);
-    return parsed && typeof parsed === "object" ? parsed : null;
+    return JSON.parse(rawBody);
   } catch {
     return null;
   }
+}
+
+function isRecord(input: unknown): input is Record<string, unknown> {
+  return typeof input === "object" && input !== null;
 }
 
 function taskEvent(input: {
@@ -84,57 +92,56 @@ function taskEvent(input: {
   };
 }
 
-function linear(body: Record<string, any>, now: number): NormalizedEvent[] {
-  const issueBody = body.data;
-  if (!issueBody?.id) return [];
-  const id = String(issueBody.id);
-  const updatedAt = String(issueBody.updatedAt ?? "");
+function linear(payload: Extract<WebhookPayload, { provider: "linear" }>["value"], now: number): NormalizedEvent[] {
+  const issue = payload.data;
+  if (!issue) return [];
+  const id = String(issue.id);
+  const updatedAt = issue.updatedAt ?? "";
   return [
     taskEvent({
       source: "linear",
       sourceId: id,
-      title: `${issueBody.identifier ?? id}: ${issueBody.title ?? "(untitled)"}`,
-      body: issueBody.description ?? null,
-      url: issueBody.url ?? null,
-      priority: Number(issueBody.priority ?? 0),
+      title: `${issue.identifier ?? id}: ${issue.title ?? "(untitled)"}`,
+      body: issue.description ?? null,
+      url: issue.url ?? null,
+      priority: issue.priority ?? 0,
       dedupeKey: `linear:issue:${id}:${updatedAt}`,
-      raw: issueBody,
-      now,
-    }),
-  ];
-}
-
-function sentry(body: Record<string, any>, now: number): NormalizedEvent[] {
-  const issue = body.data?.issue;
-  if (!issue?.id) return [];
-  const id = String(issue.id);
-  const firstSeen = String(issue.firstSeen ?? "");
-  return [
-    taskEvent({
-      source: "sentry",
-      sourceId: id,
-      title: String(issue.title ?? `Sentry issue ${id}`),
-      body: [issue.culprit, issue.metadata?.value ?? issue.metadata?.parsed].filter(Boolean).join("\n"),
-      url: issue.permalink ?? null,
-      dedupeKey: `sentry:issue:${id}:${firstSeen}`,
       raw: issue,
       now,
     }),
   ];
 }
 
-function slack(body: Record<string, any>, now: number): NormalizedEvent[] {
-  if (body.type !== "event_callback") return [];
-  const event = body.event;
-  if (!event?.ts || !event?.channel) return [];
-  const channel = String(event.channel);
-  const ts = String(event.ts);
+function sentry(payload: Extract<WebhookPayload, { provider: "sentry" }>["value"], now: number): NormalizedEvent[] {
+  const issue = payload.data?.issue;
+  if (!issue) return [];
+  const id = String(issue.id);
+  return [
+    taskEvent({
+      source: "sentry",
+      sourceId: id,
+      title: issue.title ?? `Sentry issue ${id}`,
+      body: [issue.culprit, issue.metadata?.value ?? issue.metadata?.parsed].filter(Boolean).join("\n"),
+      url: issue.permalink ?? null,
+      dedupeKey: `sentry:issue:${id}:${issue.firstSeen ?? ""}`,
+      raw: issue,
+      now,
+    }),
+  ];
+}
+
+function slack(payload: Extract<WebhookPayload, { provider: "slack" }>["value"], now: number): NormalizedEvent[] {
+  if (payload.type !== "event_callback") return [];
+  const event = payload.event;
+  if (!event?.ts || !event.channel) return [];
+  const channel = event.channel;
+  const ts = event.ts;
   return [
     taskEvent({
       source: "slack",
       sourceId: `${channel}:${ts}`,
-      title: String(event.text ?? "Slack request").slice(0, 120),
-      body: String(event.text ?? ""),
+      title: (event.text ?? "Slack request").slice(0, 120),
+      body: event.text ?? "",
       dedupeKey: `slack:${channel}:${ts}`,
       raw: event,
       now,
@@ -142,38 +149,47 @@ function slack(body: Record<string, any>, now: number): NormalizedEvent[] {
   ];
 }
 
-function github(body: Record<string, any>, headers: Headers, now: number): NormalizedEvent[] {
-  const eventRecord = body.issue ?? body.pull_request;
-  if (!eventRecord?.number) return [];
-  const kind = body.pull_request ? "pr" : "issue";
-  const number = Number(eventRecord.number);
-  const updatedAt = String(eventRecord.updated_at ?? "");
-  const repo = body.repository?.full_name ? String(body.repository.full_name) : "repo";
+function github(
+  payload: Extract<WebhookPayload, { provider: "github" }>["value"],
+  headers: Headers,
+  now: number,
+): NormalizedEvent[] {
+  const githubRecord = payload.pull_request ?? payload.issue;
+  if (!githubRecord) return [];
+  const kind = payload.pull_request ? "pr" : "issue";
+  const number = githubRecord.number;
+  const repo = payload.repository?.full_name ?? "repo";
   return [
     taskEvent({
       source: "github",
       sourceId: `${repo}#${number}`,
-      title: `${kind === "pr" ? "PR" : "Issue"} #${number}: ${eventRecord.title ?? ""}`,
-      body: eventRecord.body ?? null,
-      url: eventRecord.html_url ?? null,
-      dedupeKey: `github:${repo}:${kind}:${number}:${updatedAt}`,
-      raw: { event: headers.get("x-github-event"), item: eventRecord },
+      title: `${kind === "pr" ? "PR" : "Issue"} #${number}: ${githubRecord.title ?? ""}`,
+      body: githubRecord.body ?? null,
+      url: githubRecord.html_url ?? null,
+      dedupeKey: `github:${repo}:${kind}:${number}:${githubRecord.updated_at ?? ""}`,
+      raw: { event: headers.get("x-github-event"), item: githubRecord },
       now,
     }),
   ];
 }
 
-function notion(body: Record<string, any>, now: number): NormalizedEvent[] {
-  const page = body.page;
-  if (!page?.id) return [];
-  const id = String(page.id);
-  const edited = String(page.last_edited_time ?? "");
-  const title =
-    Object.values(page.properties ?? {})
-      .flatMap((property: any) => property?.title ?? [])
-      .map((part: any) => part?.plain_text ?? "")
-      .join("")
-      .trim() || `Notion page ${id}`;
+function notionTitle(properties: Record<string, unknown> | undefined): string {
+  if (!properties) return "";
+  const parts: string[] = [];
+  for (const property of Object.values(properties)) {
+    if (!isRecord(property) || !Array.isArray(property["title"])) continue;
+    for (const part of property["title"]) {
+      if (isRecord(part) && typeof part["plain_text"] === "string") parts.push(part["plain_text"]);
+    }
+  }
+  return parts.join("").trim();
+}
+
+function notion(payload: Extract<WebhookPayload, { provider: "notion" }>["value"], now: number): NormalizedEvent[] {
+  const page = payload.page;
+  if (!page) return [];
+  const id = page.id;
+  const title = notionTitle(page.properties) || `Notion page ${id}`;
   return [
     taskEvent({
       source: "notion",
@@ -181,7 +197,7 @@ function notion(body: Record<string, any>, now: number): NormalizedEvent[] {
       title,
       body: null,
       url: page.url ?? null,
-      dedupeKey: `notion:${id}:${edited}`,
+      dedupeKey: `notion:${id}:${page.last_edited_time ?? ""}`,
       raw: page,
       now,
     }),
@@ -196,19 +212,18 @@ export function normalizeWebhook(
   now: number = Date.now(),
 ): NormalizedEvent[] {
   const body = parse(rawBody);
-  if (!body) return [];
-  switch (integration) {
+  const webhookPayload = decodeWebhook(integration, body);
+  if (!webhookPayload) return [];
+  switch (webhookPayload.provider) {
     case "linear":
-      return linear(body, now);
+      return linear(webhookPayload.value, now);
     case "sentry":
-      return sentry(body, now);
+      return sentry(webhookPayload.value, now);
     case "slack":
-      return slack(body, now);
+      return slack(webhookPayload.value, now);
     case "github":
-      return github(body, headers, now);
+      return github(webhookPayload.value, headers, now);
     case "notion":
-      return notion(body, now);
-    default:
-      return [];
+      return notion(webhookPayload.value, now);
   }
 }

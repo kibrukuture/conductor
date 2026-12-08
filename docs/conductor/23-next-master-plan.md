@@ -365,7 +365,8 @@ Depends: C3.
 ### C5 `payload-decoders`
 
 Decode MCP arguments, HTTP bodies, config files, webhook payloads and runtime events at
-the boundary. Remove `any` from `mcp-http`, `oauth`, `t3-cli` and `webhooks`.
+the boundary. Remove `any` from `mcp-http`, `oauth`, `t3-cli` and `webhooks`; all four
+now read `unknown` and decode with `src/runtime/payloads.ts`.
 
 Acceptance: `bun test test/payload-decoders.test.ts`.
 

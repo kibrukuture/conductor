@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-08T01:54:15.933Z",
+  "generatedAt": "2026-12-08T02:04:05.259Z",
   "counts": {
     "src/capabilities/artifacts/application/artifact-store.ts": {
       "as-cast": 1
@@ -125,10 +125,6 @@
     "src/app/http.ts": {
       "as-cast": 9
     },
-    "src/app/mcp-http.ts": {
-      "any": 2,
-      "as-cast": 2
-    },
     "src/app/mcp/schema.ts": {
       "as-cast": 5
     },
@@ -144,19 +140,8 @@
     "src/app/cli/run.ts": {
       "as-cast": 19
     },
-    "src/runtime/oauth.ts": {
-      "any": 1
-    },
     "src/runtime/integrations.ts": {
       "as-cast": 28
-    },
-    "src/runtime/t3-cli.ts": {
-      "any": 2,
-      "as-cast": 7
-    },
-    "src/runtime/webhooks.ts": {
-      "as-cast": 1,
-      "any": 8
     },
     "src/runtime/runtime/t3.ts": {
       "as-cast": 13

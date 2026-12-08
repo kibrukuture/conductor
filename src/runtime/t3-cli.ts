@@ -1,3 +1,4 @@
+import { decodeT3Thread, decodeT3ThreadList, type T3ThreadPayload } from "#src/runtime/payloads.ts";
 import type {
   PermissionDecision,
   PromptOptions,
@@ -40,25 +41,10 @@ export interface T3CliOptions {
   now?: () => number;
 }
 
-interface T3ThreadPayload {
-  threadId?: string;
-  id?: string;
-  title?: string;
-  status?: string;
-  pendingRequestCount?: number;
-  updatedAt?: string;
-  projectId?: string;
-}
-
 interface PendingTurn {
   idempotencyKey: string;
   asked: boolean;
   baselineRunId?: string;
-}
-
-interface T3ThreadShow extends T3ThreadPayload {
-  latestRunId?: string;
-  activeRunId?: string | null;
 }
 
 /**
@@ -90,7 +76,7 @@ export class T3CliAdapter implements RuntimeAdapter {
     this.now = options.now ?? (() => Date.now());
   }
 
-  private async run(args: string[]): Promise<any> {
+  private async run(args: string[]): Promise<unknown> {
     const full = [this.bin, ...args, "--json", "--log-level", "none"];
     if (this.baseDir) full.push("--base-dir", this.baseDir);
     const spawn = await this.runner(full);
@@ -115,13 +101,21 @@ export class T3CliAdapter implements RuntimeAdapter {
     }
   }
 
-  private threadOf(body: any): T3ThreadPayload {
-    return (body?.thread ?? body ?? {}) as T3ThreadPayload;
+  private threadOf(body: unknown): T3ThreadPayload {
+    if (typeof body === "object" && body !== null && "thread" in body) {
+      const nested = body.thread;
+      const messages = "messages" in body ? body.messages : undefined;
+      const threadBody =
+        typeof nested === "object" && nested !== null
+          ? { ...nested, ...(Array.isArray(messages) ? { messages } : {}) }
+          : { messages };
+      return decodeT3Thread(threadBody) ?? {};
+    }
+    return decodeT3Thread(body) ?? {};
   }
 
   async listSessions(workspace: WorkspaceRef): Promise<RuntimeSession[]> {
-    const body = await this.run(["thread", "list"]);
-    const threads: T3ThreadPayload[] = Array.isArray(body) ? body : (body?.threads ?? []);
+    const threads = decodeT3ThreadList(await this.run(["thread", "list"])) ?? [];
     return threads.map((thread) => this.toSession(thread, workspace.id));
   }
 
@@ -151,7 +145,7 @@ export class T3CliAdapter implements RuntimeAdapter {
   async activity(sessionId: string): Promise<number | null> {
     try {
       const body = await this.run(["thread", "show", sessionId]);
-      const thread = this.threadOf(body) as T3ThreadShow;
+      const thread = this.threadOf(body);
       const parsed = thread.updatedAt ? Date.parse(thread.updatedAt) : Number.NaN;
       const runId = thread.latestRunId ?? thread.activeRunId ?? undefined;
       if (Number.isFinite(parsed)) {
@@ -177,7 +171,7 @@ export class T3CliAdapter implements RuntimeAdapter {
     if (this.model) args.push("--model", this.model);
     if (seed?.title) args.push("--title", seed.title);
     const body = await this.run(args);
-    const thread = this.threadOf(body) as T3ThreadPayload;
+    const thread = this.threadOf(body);
     const id = thread.threadId ?? thread.id;
     if (!id) throw new ConductorError("internal", "T3 did not return a thread id", { body });
     return { id, runtime: this.id, workspaceId: workspace.id, status: "busy", raw: thread };
@@ -189,7 +183,7 @@ export class T3CliAdapter implements RuntimeAdapter {
     const existing = sessionId.trim().length > 0;
     let baselineRunId: string | undefined;
     if (existing) {
-      const before = this.threadOf(await this.run(["thread", "show", sessionId])) as T3ThreadShow;
+      const before = this.threadOf(await this.run(["thread", "show", sessionId]));
       baselineRunId = before.latestRunId ?? undefined;
     }
     const startArgs = ["thread", "start", this.projectPath, prompt];
@@ -262,7 +256,7 @@ export class T3CliAdapter implements RuntimeAdapter {
         continue;
       }
       const status = thread.status;
-      const runId = (thread as T3ThreadShow).latestRunId ?? (thread as T3ThreadShow).activeRunId ?? undefined;
+      const runId = thread.latestRunId ?? thread.activeRunId ?? undefined;
       const base = {
         sessionId: threadId,
         idempotencyKey: pending.idempotencyKey,
@@ -285,7 +279,7 @@ export class T3CliAdapter implements RuntimeAdapter {
       }
       if (status === "completed") {
         const body = await this.run(["thread", "show", threadId, "--messages", "1"]).catch(() => null);
-        const messages = (body?.messages ?? []) as { role?: string; text?: string }[];
+        const messages = this.threadOf(body).messages ?? [];
         const last = [...messages].reverse().find((m) => m.role === "assistant");
         events.push({
           source: this.id,
