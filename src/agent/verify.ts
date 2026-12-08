@@ -221,10 +221,18 @@ const FILE_MENTION =
  * actually changed. A failure that only names untouched files is almost
  * always pre-existing breakage, not this step's fault.
  */
-export function attributeFailure(output: string, changedFiles: string[]): Attribution {
+export function attributeFailure(
+  output: string,
+  changedFiles: string[],
+  relatedFiles: readonly string[] = [],
+): Attribution {
   const mentioned = [...new Set([...output.matchAll(FILE_MENTION)].map((match) => match[1] ?? ""))];
   const changed = changedFiles.map((file) => file.replace(/^\.\//, ""));
+  const relatedPaths = relatedFiles.map((file) => file.replace(/^\.\//, ""));
+  const isKnownFile = (file: string) =>
+    relatedPaths.some((entry) => entry === file || entry.endsWith(`/${file}`) || file.endsWith(`/${entry}`));
   const matchesChanged = (file: string) =>
+    isKnownFile(file) ||
     changed.some((change) => change === file || change.endsWith(`/${file}`) || file.endsWith(`/${change}`));
   const foreignFiles = mentioned.filter((file) => !matchesChanged(file));
   return { related: mentioned.length === 0 || foreignFiles.length < mentioned.length, mentioned, foreignFiles };

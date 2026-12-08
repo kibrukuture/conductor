@@ -8,6 +8,7 @@ export {
 } from "#src/capabilities/approvals/index.ts";
 export type { GitHubMergePortOptions } from "#src/capabilities/truth/adapters/github-merge-port.ts";
 export { GitHubMergePort } from "#src/capabilities/truth/adapters/github-merge-port.ts";
+export { GitHubPullRequestPort, GitPlanRepo } from "#src/capabilities/truth/adapters/plan-pr.ts";
 export type {
   AutoMergeFailure,
   AutoMergeOutcome,
@@ -113,6 +114,15 @@ export {
   ensurePlanBranch,
   readPlanBranch,
 } from "#src/capabilities/truth/application/plan-branch.ts";
+export type {
+  FinishFailure,
+  FinishOutcome,
+  FinishPullRequestPort,
+  FinishRepo,
+  FinishRequest,
+  OpenPullRequest,
+} from "#src/capabilities/truth/application/plan-finish.ts";
+export { finishPlan } from "#src/capabilities/truth/application/plan-finish.ts";
 export { reconcileTruth } from "#src/capabilities/truth/application/reconcile.ts";
 export type { TruthChainIssue, TruthEventInput } from "#src/capabilities/truth/application/truth-log.ts";
 export {

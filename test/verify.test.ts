@@ -113,6 +113,16 @@ describe("verification runner", () => {
     expect(attributeFailure("exit 2 with no paths", ["a.ts"]).related).toBe(true);
   });
 
+  test("the step's own test file is related even when its source changed", () => {
+    const output = "test/plan-pr.test.ts:1: error: the plan did not finish";
+    expect(attributeFailure(output, ["src/capabilities/truth/application/plan-finish.ts"])).toMatchObject({
+      related: false,
+    });
+    expect(
+      attributeFailure(output, ["src/capabilities/truth/application/plan-finish.ts"], ["test/plan-pr.test.ts"]),
+    ).toMatchObject({ related: true });
+  });
+
   test("missing commands are not retried", async () => {
     const cwd = root();
     const result = await runAcceptance([{ kind: "command", command: "definitely-not-a-command-xyz" }], {

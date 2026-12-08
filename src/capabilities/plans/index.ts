@@ -17,6 +17,7 @@ export type { PlanDraftHost } from "#src/capabilities/plans/application/plan-dra
 export { planNewTasks, proposePlan, settlePlanningRequest } from "#src/capabilities/plans/application/plan-draft.ts";
 export type { PlanLifecycleHost } from "#src/capabilities/plans/application/plan-lifecycle.ts";
 export {
+  abandonPlan,
   approvePlan,
   cancelPlan,
   createPlan,
