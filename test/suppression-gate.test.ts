@@ -12,7 +12,7 @@ import { isRecord } from "#src/shared/core.ts";
 const ROOT = resolve(import.meta.dirname, "..");
 const SUPPRESSIONS = join(ROOT, "eslint-suppressions.json");
 const ROOTS = ["src", "test", "bench", "scripts", "bin", "demo"];
-const INLINE = /eslint-disable|@ts-ignore|@ts-expect-error/;
+const INLINE = /^[ \t]*(?:\/\/|\/\*|\*)[ \t]*(?:eslint-disable|@ts-ignore|@ts-expect-error|@ts-nocheck)/;
 const SELF = relative(ROOT, import.meta.path);
 
 /** Every suppression key in the file. */
