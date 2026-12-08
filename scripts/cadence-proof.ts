@@ -69,6 +69,7 @@ function setup(): Proof {
   conductor.attachSession(session.id, "proof");
 
   const repo: FinishRepo = {
+    pushBranch: () => undefined,
     branchHead: (branch) => {
       const run = Bun.spawnSync(["git", "-C", root, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}`], {
         stdout: "pipe",

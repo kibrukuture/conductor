@@ -36,6 +36,7 @@ async function unmergedFixture(): Promise<number> {
       deleteBranch: () => Promise.resolve(),
     },
     repo: {
+      pushBranch: () => undefined,
       branchHead: () => "head-sha",
       isAncestor: () => false,
       deleteLocal: () => undefined,

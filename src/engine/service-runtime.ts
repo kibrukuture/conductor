@@ -29,7 +29,13 @@ import {
 } from "#src/capabilities/runs/index.ts";
 import * as sessionAttachment from "#src/capabilities/sessions/index.ts";
 import { rematerializeLostSessions } from "#src/capabilities/sessions/index.ts";
-import { reconcileTruth } from "#src/capabilities/truth/index.ts";
+import { rows as rowsOf } from "#src/shared/core.ts";
+import {
+  finishPlan,
+  GitHubPullRequestPort,
+  GitPlanRepo,
+  reconcileTruth,
+} from "#src/capabilities/truth/index.ts";
 import { ServicePlans } from "#src/engine/service-plans.ts";
 import type { ConnectionHealth } from "#src/runtime/health.ts";
 import type { SessionPool } from "#src/runtime/pool.ts";
@@ -56,6 +62,45 @@ export abstract class ServiceRuntime extends ServicePlans {
    */
   async runFinalGates(): Promise<number> {
     return runFinalGates(this);
+  }
+
+  private readonly finishAttempts = new Map<string, number>();
+
+  /**
+   * The loop closes itself: a plan whose steps and final check are green opens
+   * its PR, waits for the gate across ticks, merges, records and deletes its
+   * branch. Nothing ends waiting for a human to press finish.
+   */
+  async finishReadyPlans(): Promise<number> {
+    const candidates = rowsOf<{ id: string }>(
+      this.db
+        .query(
+          `SELECT p.id FROM plans p
+           WHERE p.status = 'active' AND p.final_check_status = 'passed' AND p.branch IS NOT NULL
+             AND NOT EXISTS (SELECT 1 FROM steps s WHERE s.plan_id = p.id AND s.plan_version = p.version
+                             AND s.status NOT IN ('done','cancelled'))
+             AND NOT EXISTS (SELECT 1 FROM truth_events e WHERE e.event = 'plan.merged'
+                             AND json_extract(e.payload_json, '$.planId') = p.id)`,
+        )
+        .all(),
+    );
+    let finished = 0;
+    for (const entry of candidates) {
+      const planId = entry.id;
+      const lastAttemptAt = this.finishAttempts.get(planId) ?? 0;
+      if (this.now - lastAttemptAt < 30_000) continue;
+      this.finishAttempts.set(planId, this.now);
+      const outcome = await finishPlan({
+        db: this.db,
+        planId,
+        now: this.now,
+        port: new GitHubPullRequestPort(this.workspaceRoot),
+        repo: new GitPlanRepo(this.workspaceRoot),
+        waitMs: 0,
+      });
+      if (outcome.merged) finished++;
+    }
+    return finished;
   }
 
   // ---------------------------------------------------------------- verify

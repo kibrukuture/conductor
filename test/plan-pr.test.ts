@@ -69,6 +69,7 @@ function fixture(options: FixtureOptions = {}): Fixture {
     },
   };
   const repo: FinishRepo = {
+    pushBranch: () => undefined,
     branchHead: () => head,
     isAncestor: () => hasMerged,
     deleteLocal: () => {
