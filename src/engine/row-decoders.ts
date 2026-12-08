@@ -22,6 +22,8 @@ const planRowSchema = z.object({
   parent_step_id: z.string().nullable(),
   final_check_json: z.string().nullable(),
   final_check_status: z.enum(["none", "pending", "passed", "failed"]),
+  branch: z.string().nullable(),
+  base_commit: z.string().nullable(),
   created_at: z.number().int(),
   updated_at: z.number().int(),
   completed_at: z.number().int().nullable(),

@@ -70,7 +70,7 @@ function fixture(options: FixtureOptions = {}): Fixture {
   git(bare, ["init", "--bare", "-q"]);
   git(root, ["remote", "add", "origin", bare]);
   git(root, ["push", "-q", "-u", "origin", "master"]);
-  git(root, ["checkout", "-q", "-b", "conductor/plan"]);
+  git(root, ["checkout", "-q", "-b", "conductor/pl-land"]);
   write(root, "feature.txt", "one");
   git(root, ["add", "."]);
   git(root, ["commit", "-q", "-m", "feature one"]);
@@ -83,7 +83,7 @@ function fixture(options: FixtureOptions = {}): Fixture {
     options.oldSchema ? { migrations: MIGRATIONS.filter((migration) => migration.version <= 18) } : {},
   );
   const planId = "pl-land";
-  const result: Fixture = { root, bare, db, base, branch: "conductor/plan", planId };
+  const result: Fixture = { root, bare, db, base, branch: "conductor/pl-land", planId };
   seed(result);
   db.query("UPDATE plans SET status = ? WHERE id = ?").run(options.planStatus ?? "done", planId);
   const statuses = options.stepStatuses ?? ["done", "done"];
@@ -114,7 +114,7 @@ function remoteHead(f: Fixture, branch = "master"): string {
 describe("land policy", () => {
   test("lands a complete plan by rebasing and fast-forwarding master", async () => {
     const f = fixture();
-    const branchHead = git(f.root, ["rev-parse", "conductor/plan"]);
+    const branchHead = git(f.root, ["rev-parse", "conductor/pl-land"]);
     const outcome = await landPlan(request(f));
     expect(outcome.landed).toBe(true);
     if (!outcome.landed) return;
@@ -123,7 +123,7 @@ describe("land policy", () => {
     expect(remoteHead(f)).toBe(outcome.commit);
     expect(git(f.root, ["rev-parse", "master"])).toBe(outcome.commit);
     expect(git(f.bare, ["log", "-1", "--format=%s", "master"])).toBe("feature two");
-    expect(git(f.root, ["rev-parse", "conductor/plan"])).toBe(branchHead);
+    expect(git(f.root, ["rev-parse", "conductor/pl-land"])).toBe(branchHead);
 
     const events = rows<{ event: string; payload_json: string; commit_sha: string }>(
       f.db.query("SELECT event, payload_json, commit_sha FROM truth_events WHERE event = 'plan.landed'").all(),
@@ -174,7 +174,7 @@ describe("land policy", () => {
     git(f.root, ["add", "."]);
     git(f.root, ["commit", "-q", "-m", "side"]);
     const side = git(f.root, ["rev-parse", "HEAD"]);
-    git(f.root, ["checkout", "-q", "conductor/plan"]);
+    git(f.root, ["checkout", "-q", "conductor/pl-land"]);
     const outcome = await landPlan(request(f, { baseCommit: side }));
     expect(outcome.landed).toBe(false);
     expect(outcome.landed ? "" : outcome.kind).toBe("base_not_ancestor");
@@ -198,14 +198,14 @@ describe("land policy", () => {
     git(f.root, ["commit", "-q", "-m", "master change"]);
     git(f.root, ["push", "-q", "origin", "master"]);
     const master = git(f.root, ["rev-parse", "master"]);
-    git(f.root, ["checkout", "-q", "conductor/plan"]);
+    git(f.root, ["checkout", "-q", "conductor/pl-land"]);
     const branchHead = git(f.root, ["rev-parse", "HEAD"]);
 
     const outcome = await landPlan(request(f));
     expect(outcome.landed).toBe(false);
     expect(outcome.landed ? "" : outcome.kind).toBe("conflict");
     expect(remoteHead(f)).toBe(master);
-    expect(git(f.root, ["rev-parse", "conductor/plan"])).toBe(branchHead);
+    expect(git(f.root, ["rev-parse", "conductor/pl-land"])).toBe(branchHead);
   });
 
   test("a failed gate leaves the remote untouched", async () => {
@@ -232,6 +232,14 @@ describe("land policy", () => {
     expect(outcome.landed).toBe(false);
     expect(outcome.landed ? "" : outcome.kind).toBe("moved");
     expect(git(f.root, ["rev-parse", "master"])).toBe(f.base);
+  });
+
+  test("refuses a branch that does not carry the plan id", async () => {
+    const f = fixture();
+    git(f.root, ["branch", "conductor/other", f.branch]);
+    const outcome = await landPlan(request(f, { branch: "conductor/other" }));
+    expect(outcome.landed).toBe(false);
+    expect(outcome.landed ? "" : outcome.kind).toBe("foreign_branch");
   });
 
   test("a missing remote is a named failure", async () => {

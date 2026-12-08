@@ -101,13 +101,16 @@ export {
 } from "#src/capabilities/truth/application/merge-referee.ts";
 export type {
   PlanBranchDeleteRequest,
+  PlanBranchEnsureRequest,
   PlanBranchRecord,
   PlanBranchRequest,
+  PlanBranchState,
 } from "#src/capabilities/truth/application/plan-branch.ts";
 export {
   checkPlanBranch,
   createPlanBranch,
   deletePlanBranch,
+  ensurePlanBranch,
   readPlanBranch,
 } from "#src/capabilities/truth/application/plan-branch.ts";
 export { reconcileTruth } from "#src/capabilities/truth/application/reconcile.ts";

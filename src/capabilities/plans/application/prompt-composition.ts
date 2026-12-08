@@ -51,6 +51,7 @@ export function writePlanDocument(
     "",
     `Goal: ${plan.goal}`,
     `Status: ${plan.status} (version ${plan.version})`,
+    `Branch: ${plan.branch ?? "unrecorded"}${plan.base_commit ? ` (base ${plan.base_commit.slice(0, 12)})` : ""}`,
     `Current step: ${currentStep.key}`,
     ...(blocked?.gate ? [`Dispatch: waiting on ${blocked.gate} (${blocked.detail ?? ""})`] : []),
     "",

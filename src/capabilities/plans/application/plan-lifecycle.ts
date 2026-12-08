@@ -8,6 +8,7 @@ import { ensureResearchEvidence } from "#src/capabilities/plans/application/rese
 import { ensureRecordingEvidence } from "#src/capabilities/plans/application/step-evidence.ts";
 import { ensureVisualEvidence } from "#src/capabilities/plans/application/visual-evidence.ts";
 import { preflightDispatch, recordDispatchBlocked } from "#src/capabilities/runs/index.ts";
+import { ensurePlanBranch } from "#src/capabilities/truth/index.ts";
 import {
   activatePlan,
   audit,
@@ -173,6 +174,7 @@ export async function decide(
     }
   } else if (payload["scope"] === "plan" && approval.plan_id) {
     if (decision === "approved") {
+      attachPlanBranch(host, approval.plan_id);
       activatePlan(host.db, approval.plan_id, now);
       preflightPlan(host, approval.plan_id);
     } else cancelPlanRow(host.db, approval.plan_id, now, "plan denied");
@@ -255,7 +257,7 @@ export function createPlan(
         })),
       ]
     : withEvidence;
-  return createPlanRow(host.db, {
+  const plan = createPlanRow(host.db, {
     sessionId: input.sessionId,
     title: input.title,
     goal: input.goal,
@@ -264,6 +266,18 @@ export function createPlan(
     author: input.author ?? "system",
     now: host.now,
   });
+  attachPlanBranch(host, plan.id);
+  return mustExist(getPlan(host.db, plan.id), "row");
+}
+
+/**
+ * Records `conductor/<planId>` from master before the plan can dispatch. A
+ * workspace outside a repository records the name without a base; landing
+ * refuses until the base exists.
+ */
+function attachPlanBranch(host: PlanLifecycleHost, planId: string): void {
+  if (!host.workspaceRoot) return;
+  ensurePlanBranch({ db: host.db, root: host.workspaceRoot, planId, now: host.now });
 }
 
 /**
@@ -295,6 +309,7 @@ export function submitPlan(host: PlanLifecycleHost, planId: string): { plan: Pla
   const now = host.now;
   const plan = submitPlanRow(host.db, planId, now);
   if (host.config.policy.autoAcceptPlans) {
+    attachPlanBranch(host, planId);
     const activatedPlan = activatePlan(host.db, planId, now);
     preflightPlan(host, planId);
     return { plan: activatedPlan, approval: null };
