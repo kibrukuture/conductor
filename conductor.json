@@ -36,7 +36,8 @@
     "requireDesignReview": true,
     "rematerializeSession": true,
     "requireResearchEvidence": true,
-    "requireStrongAcceptance": true
+    "requireStrongAcceptance": true,
+    "requireDogfood": true
   },
   "approvals": {
     "channels": [

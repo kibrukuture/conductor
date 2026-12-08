@@ -22,6 +22,8 @@ export interface PromptContext {
   memory?: string;
   /** The step depends on an external fact; research first and cite it. */
   researchInstruction?: string;
+  /** The step touches a user surface; exercise it and record what happened. */
+  dogfoodInstruction?: string;
 }
 
 export interface PreviousAttempt {
@@ -175,6 +177,7 @@ function renderContext(context: PromptContext | undefined): string {
   if (context.checkpoint) parts.push(`## Checkpoint\n${context.checkpoint}`);
   if (context.memory) parts.push(`Relevant memory:\n${context.memory}`);
   if (context.researchInstruction) parts.push(context.researchInstruction);
+  if (context.dogfoodInstruction) parts.push(context.dogfoodInstruction);
   if (context.neighborSteps?.length) {
     parts.push(
       `Plan neighbors:\n${context.neighborSteps.map((s) => `- ${s.key}: ${s.title} (${s.status})`).join("\n")}`,

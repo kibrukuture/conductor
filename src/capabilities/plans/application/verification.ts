@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { type AcceptanceCriterion, attributeFailure, type JudgeContext, runAcceptance } from "#src/agent/verify.ts";
 import { designReviewSections } from "#src/capabilities/compaction/index.ts";
-import { recordedCastGap } from "#src/capabilities/plans/application/cast-proof.ts";
+import { stepEvidenceGap } from "#src/capabilities/plans/application/step-evidence.ts";
 import { VERDICT_DIR } from "#src/capabilities/plans/application/verdict-read.ts";
 import { touchesUiSurface } from "#src/capabilities/plans/application/visual-evidence.ts";
 import { verifyWithFrames } from "#src/capabilities/plans/application/visual-frames.ts";
@@ -99,12 +99,12 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
   let retryable = acceptance.retryable;
   let failureSummary = acceptance.failureSummary;
   if (passed) {
-    const missing = recordedCastGap(step, run, workspace.root_path);
+    const missing = stepEvidenceGap(step, run, workspace.root_path);
     if (missing) {
       passed = false;
       retryable = false;
-      failureSummary = missing;
-      audit(host.db, host.now, "system", "step.cast_missing", "step", step.id, undefined, { reason: missing });
+      failureSummary = missing.reason;
+      audit(host.db, host.now, "system", missing.action, "step", step.id, undefined, { reason: missing.reason });
     }
   }
   if (passed && run && host.config.policy.isolateWorktrees && run.worktree_path) {

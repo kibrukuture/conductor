@@ -71,13 +71,13 @@
       "proof": "The commit and push policy: what may be committed, what may be published and every refusal share one decision surface."
     },
     "src/shared/config.ts": {
-      "lines": 328,
-      "sha256": "e531d4763e0f262296445dff2cededbe6dfb210d1609e11be0978a269908e11f",
+      "lines": 331,
+      "sha256": "77dc074720981446007aeb472adb3cc0acc64a5836d9d27a8ea806cf8cc3e9c3",
       "proof": "The configuration schema and its defaults: every key and its default must be read and changed in one place."
     },
     "src/capabilities/plans/application/plan-lifecycle.ts": {
-      "lines": 319,
-      "sha256": "0365eebb2b7f76902f355d279f46f835b1407d2043c952b6048cf6934963f5a1",
+      "lines": 326,
+      "sha256": "a68fcd5b608d0c47b7788c6886cb1a46380412df4a149965efe9c2f8515e79a3",
       "proof": "The plan lifecycle: create, update, submit, approve and cancel share one set of transition and approval rules."
     },
     "src/agent/research.ts": {

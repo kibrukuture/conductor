@@ -6,6 +6,11 @@ import { detectResearchTriggers, researchInstruction, researchText } from "#src/
 import { renderSkills, type Skill, selectSkills } from "#src/agent/skills.ts";
 import { type AcceptanceCriterion, acceptanceToCommand } from "#src/agent/verify.ts";
 import { buildCheckpoint, renderCheckpoint } from "#src/capabilities/compaction/index.ts";
+import {
+  dogfoodArtifactPath,
+  dogfoodInstruction,
+  dogfoodSurfaces,
+} from "#src/capabilities/plans/application/dogfood-evidence.ts";
 import { APPROACH_FILE, APPROACH_STEP_KEY } from "#src/capabilities/plans/application/plan-lifecycle.ts";
 import { getLatestRunForStep } from "#src/capabilities/runs/index.ts";
 import { getWorkspace, recall } from "#src/engine/domain.ts";
@@ -166,6 +171,12 @@ export function composeForStep(
   const researchTriggers = detectResearchTriggers(
     researchText({ title: step.title, description: step.description, acceptance }),
   );
+  const dogfoodArtifact = acceptance.some(
+    (criterion) => criterion.kind === "artifact" && criterion.path === dogfoodArtifactPath(step.key),
+  );
+  const expected = dogfoodArtifact
+    ? dogfoodSurfaces({ title: step.title, description: step.description, acceptance })
+    : [];
   // Every prompt is a delta: the step, its acceptance, the last failure and
   // the verification command. The plan lives in the plan document, not here.
   return composePrompt(
@@ -181,6 +192,8 @@ export function composeForStep(
         contextPressure: options.contextPressure,
         memory: memoryFor(host, step, plan),
         researchInstruction: researchTriggers.length > 0 ? researchInstruction(step.key, researchTriggers) : undefined,
+        dogfoodInstruction:
+          expected.length > 0 ? dogfoodInstruction(step.key, expected, dogfoodArtifactPath(step.key)) : undefined,
         projectRules: rulesSession ? projectRules(host, rulesSession) : undefined,
         checkpoint: rulesSession
           ? renderCheckpoint(buildCheckpoint(host.db, plan.id), host.config.compaction.checkpointTokens)

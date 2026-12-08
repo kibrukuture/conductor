@@ -82,6 +82,8 @@ export interface ConductorConfig {
     requireApproach: boolean;
     /** Reject a UI-touching step unless it has an artifact acceptance. */
     requireVisualEvidence: boolean;
+    /** A step that touches a user surface must leave an exercised-surface record. */
+    requireDogfood: boolean;
     /** A step about an unknown fact must save its cited sources as an artifact. */
     requireResearchEvidence: boolean;
     /** Always add the design checklist to verifier children. */
@@ -209,6 +211,7 @@ export const DEFAULT_CONFIG: ConductorConfig = {
     requireStrongAcceptance: false,
     requireApproach: false,
     requireVisualEvidence: true,
+    requireDogfood: false,
     requireResearchEvidence: true,
     requireDesignReview: true,
     autoPlanFromTasks: false,
