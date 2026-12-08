@@ -30,11 +30,10 @@ export function startCampaign(
   return tx(host.db, () => {
     const owner = activeCampaignForSession(host.db, input.sessionId);
     if (owner) {
-      throw new ConductorError(
-        "conflict",
-        `session ${input.sessionId} already has an active campaign ${owner.id}`,
-        { ownerCampaignId: owner.id, sessionId: input.sessionId },
-      );
+      throw new ConductorError("conflict", `session ${input.sessionId} already has an active campaign ${owner.id}`, {
+        ownerCampaignId: owner.id,
+        sessionId: input.sessionId,
+      });
     }
     const campaign = createCampaign(host.db, {
       workspaceId: input.workspaceId,

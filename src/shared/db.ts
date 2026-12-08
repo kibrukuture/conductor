@@ -1,8 +1,8 @@
 import { Database } from "bun:sqlite";
 import { MIGRATIONS, type Migration } from "#src/shared/migrations.ts";
 
-export { Database };
 export { MIGRATIONS, type Migration } from "#src/shared/migrations.ts";
+export { Database };
 
 export function openDatabase(
   path = ":memory:",

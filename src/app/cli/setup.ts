@@ -9,7 +9,7 @@ import { createIntegration, type Integration } from "#src/runtime/integrations.t
 import { createNotifiers } from "#src/runtime/notify.ts";
 import { GenericHttpAdapter, OpenCodeAdapter, type RuntimeAdapter, T3CodeAdapter } from "#src/runtime/runtime.ts";
 import { T3CliAdapter } from "#src/runtime/t3-cli.ts";
-import { type ConductorConfig, loadConfig } from "#src/shared/config.ts";
+import { type ConductorConfig, loadConfig, t3Transport } from "#src/shared/config.ts";
 import { ConductorError, mustExist, row as rowOf } from "#src/shared/core.ts";
 import type { Database } from "#src/shared/db.ts";
 import { createRotatingLogger } from "#src/shared/logging.ts";
@@ -70,22 +70,23 @@ export function createRuntime(config: ConductorConfig): RuntimeAdapter {
         token: config.runtime.token,
       });
     case "t3code": {
-      if (config.runtime.t3code?.mcpUrl) {
-        return new T3CodeAdapter(new McpHttpClient({ url: config.runtime.t3code.mcpUrl }), {
-          projectId: config.runtime.t3code.projectId,
-          runtimeMode: config.runtime.t3code.runtimeMode,
-          modelSelection:
-            config.runtime.t3code.provider && config.runtime.t3code.model
-              ? { provider: config.runtime.t3code.provider, model: config.runtime.t3code.model }
-              : undefined,
+      const t3 = config.runtime.t3code;
+      const mode = t3Transport(config);
+      if (mode === "mcp") {
+        if (!t3?.mcpUrl)
+          throw new ConductorError("invalid_input", "the t3code mcp transport needs runtime.t3code.mcpUrl");
+        return new T3CodeAdapter(new McpHttpClient({ url: t3.mcpUrl }), {
+          projectId: t3.projectId,
+          runtimeMode: t3.runtimeMode,
+          modelSelection: t3.provider && t3.model ? { provider: t3.provider, model: t3.model } : undefined,
         });
       }
       return new T3CliAdapter({
-        projectPath: config.runtime.t3code?.projectPath ?? config.workspaceRoot ?? process.cwd(),
-        bin: config.runtime.t3code?.bin,
-        baseDir: config.runtime.t3code?.baseDir,
-        provider: config.runtime.t3code?.provider,
-        model: config.runtime.t3code?.model,
+        projectPath: t3?.projectPath ?? config.workspaceRoot ?? process.cwd(),
+        bin: t3?.bin,
+        baseDir: t3?.baseDir,
+        provider: t3?.provider,
+        model: t3?.model,
       });
     }
     default:

@@ -1,9 +1,9 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { AcceptanceCriterion } from "#src/agent/verify.ts";
+import { dogfoodGap } from "#src/capabilities/plans/application/dogfood-evidence.ts";
 import { readEvidenceManifest } from "#src/capabilities/truth/index.ts";
 import type { StepRow } from "#src/engine/rows.ts";
-import { dogfoodGap } from "#src/capabilities/plans/application/dogfood-evidence.ts";
 import { parseJson } from "#src/shared/core.ts";
 
 /** A record: true criterion is only satisfied by a matching cast in the bundle. */

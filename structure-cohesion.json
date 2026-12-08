@@ -27,7 +27,7 @@
     },
     "src/shared/db.ts": {
       "lines": 96,
-      "sha256": "6713c15a5f9c5ddd33ae034fc8960cbbd7ff33e2f2c34b33c17a6cdb5418487a",
+      "sha256": "26b2cc22edd3d6586a50c6248ccd675eea7f2759175be518c46ab91336e406f5",
       "proof": "The database seam: connection pragmas, the ordered migration registry and the transactional migrate runner must stay in one file."
     },
     "src/engine/service.ts": {
@@ -56,8 +56,8 @@
       "proof": "Projection and checkpoint policy for one tape. The pieces share the same token accounting and canary contract."
     },
     "src/capabilities/truth/application/reconcile.ts": {
-      "lines": 436,
-      "sha256": "67857039db984343ff30b423cfdc159dd291ab1cea0967f3d34421580fc1632b",
+      "lines": 441,
+      "sha256": "5a3f3141a385f99076224713350ca7b550defe17b98ba376e42e4eed64d7bb8f",
       "proof": "Truth reconcile: candidate selection, commit/tree/path/revert/protected checks, stale and unverified transitions, dependent blocking and plan re-evaluation are one audit."
     },
     "src/capabilities/runs/application/dispatch-diagnostics.ts": {
@@ -71,8 +71,8 @@
       "proof": "The commit and push policy: what may be committed, what may be published and every refusal share one decision surface."
     },
     "src/shared/config.ts": {
-      "lines": 331,
-      "sha256": "77dc074720981446007aeb472adb3cc0acc64a5836d9d27a8ea806cf8cc3e9c3",
+      "lines": 339,
+      "sha256": "b5511611c99ea1374774c260ec4710e3383b3e90210b7ead3b38472f19b102e0",
       "proof": "The configuration schema and its defaults: every key and its default must be read and changed in one place."
     },
     "src/capabilities/plans/application/plan-lifecycle.ts": {

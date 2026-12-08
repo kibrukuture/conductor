@@ -8,6 +8,12 @@ export interface BudgetLimits {
   maxConcurrent?: number;
 }
 
+/** The recorded transport decision: explicit, else inferred from mcpUrl. */
+export function t3Transport(config: ConductorConfig): "cli" | "mcp" {
+  const t3 = config.runtime.t3code;
+  return t3?.transport ?? (t3?.mcpUrl ? "mcp" : "cli");
+}
+
 export interface ConductorConfig {
   workspaceRoot?: string;
   databasePath?: string;
@@ -19,6 +25,8 @@ export interface ConductorConfig {
     token?: string;
     t3code?: {
       enabled: boolean;
+      /** How Conductor reaches T3: the CLI (chosen default) or MCP over HTTP. */
+      transport?: "cli" | "mcp";
       mcpUrl?: string;
       projectId?: string;
       projectPath?: string;

@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { audit } from "#src/engine/domain.ts";
 import { OAuthClient, type OAuthSession } from "#src/runtime/oauth.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
+import { t3Transport } from "#src/shared/config.ts";
 import { ConductorError, isRecord, rows as rowsOf } from "#src/shared/core.ts";
 import type { Logger } from "#src/shared/logging.ts";
 
@@ -56,7 +57,7 @@ export class SessionAuth {
    */
   async autoReauthorize(sessionId: string): Promise<boolean> {
     const mcpUrl = this.host.config.runtime.t3code?.mcpUrl;
-    if (!mcpUrl || this.pendingLogin) return false;
+    if (!mcpUrl || t3Transport(this.host.config) !== "mcp" || this.pendingLogin) return false;
     try {
       await this.startT3Login({
         mcpUrl,

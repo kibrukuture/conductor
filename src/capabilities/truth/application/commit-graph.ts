@@ -96,9 +96,7 @@ export function validateCommit(message: string, expectedPlanId?: string): string
  * forgotten and discovered as a stale plan later.
  */
 export function validateGateChanges(message: string, changedPaths: readonly string[]): string[] {
-  const declared = changedPaths.filter((path) =>
-    PROTECTED_GATE_FILES.some((gate) => gate === path),
-  );
+  const declared = changedPaths.filter((path) => PROTECTED_GATE_FILES.some((gate) => gate === path));
   if (declared.length === 0) return [];
   const approval = message
     .split("\n")
