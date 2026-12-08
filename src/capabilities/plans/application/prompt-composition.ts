@@ -41,6 +41,11 @@ export function writePlanDocument(
   const relative = `.conductor/plans/${plan.id}.md`;
   const absolute = resolveInside(rootPath, relative);
   const steps = getPlanSteps(host.db, plan.id);
+  const carriedKeys = rowsOf<{ key: string }>(
+    host.db
+      .query("SELECT key FROM steps WHERE plan_id = ? AND plan_version < ? AND status = 'done' ORDER BY created_at")
+      .all(plan.id, plan.version),
+  ).map((entry) => entry.key);
   const box = (status: string) => (status === "done" ? "[x]" : status === "cancelled" ? "[-]" : "[ ]");
   const blockedStep = steps.find((step) => step.dispatch_blocked_json !== null);
   const blocked = blockedStep
@@ -60,6 +65,7 @@ export function writePlanDocument(
       (s) => `- ${box(s.status)} ${s.key}: ${s.title} [${s.status}, attempts ${s.attempt_count}/${s.max_attempts}]`,
     ),
     "",
+    ...(carriedKeys.length > 0 ? [`Done in earlier versions: ${carriedKeys.join(", ")}`, ""] : []),
     ...(steps.some((s) => s.key === APPROACH_STEP_KEY) ? [`Approach file: ${APPROACH_FILE}`, ""] : []),
     "## Rules",
     "- Work only inside the workspace root.",

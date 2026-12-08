@@ -2,7 +2,7 @@ import type { StepInput } from "#src/capabilities/plans/domain/plan.ts";
 import { ConductorError } from "#src/shared/core.ts";
 
 /** Validates key uniqueness, dependency references and the absence of cycles. */
-export function validatePlanSteps(steps: StepInput[]): void {
+export function validatePlanSteps(steps: StepInput[], externalKeys: ReadonlySet<string> = new Set()): void {
   if (steps.length === 0) throw new ConductorError("invalid_input", "a plan needs at least one step");
   const keys = new Set<string>();
   for (const step of steps) {
@@ -12,7 +12,9 @@ export function validatePlanSteps(steps: StepInput[]): void {
   }
   for (const step of steps) {
     for (const dep of step.dependsOn ?? []) {
-      if (!keys.has(dep)) throw new ConductorError("invalid_input", `unknown dependency ${dep} on step ${step.key}`);
+      if (!keys.has(dep) && !externalKeys.has(dep)) {
+        throw new ConductorError("invalid_input", `unknown dependency ${dep} on step ${step.key}`);
+      }
     }
   }
   const byKey = new Map(steps.map((s) => [s.key, s]));

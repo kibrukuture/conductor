@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { parseTrailers } from "#src/capabilities/truth/index.ts";
 import { rows } from "#src/shared/core.ts";
 
-const ROOT = process.cwd();
+const ROOT = process.env["CONDUCTOR_ROOT"]?.trim() || process.cwd();
 const BRANCH = process.env["BRANCH"]?.trim() || "conductor/bootstrap-structure";
 const BASE = process.env["BASE"]?.trim() || "master";
 const REMOTE = process.env["REMOTE"]?.trim() || "origin";
@@ -172,8 +172,7 @@ function main(): number {
   return report(checks);
 }
 
-function report(checks: readonly Check[]): number {
-  for (const check of checks) {
+function report(checks: readonly Check[]): number {  for (const check of checks) {
     console.log(`${check.hasPassed ? "ok" : "FAIL"} ${check.name}: ${check.detail}`);
   }
   const failed = checks.filter((check) => !check.hasPassed).length;

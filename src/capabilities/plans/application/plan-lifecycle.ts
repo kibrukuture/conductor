@@ -20,6 +20,7 @@ import {
   refreshReadySteps,
   resumePlan as resumePlanRow,
   submitPlan as submitPlanRow,
+  transition,
   unblockStep as unblockStepRow,
 } from "#src/engine/domain.ts";
 import type { ApprovalRow, PlanRow, StepInput, StepRow } from "#src/engine/rows.ts";
@@ -59,9 +60,19 @@ export function updatePlan(
   return tx(host.db, () => {
     const plan = getPlan(host.db, planId);
     if (!plan) throw new ConductorError("not_found", `plan ${planId}`);
-    if (plan.status !== "draft" && plan.status !== "awaiting_approval") {
-      throw new ConductorError("conflict", "only a draft or awaiting plan can be updated");
+    const canRevisePlan =
+      plan.status === "draft" ||
+      plan.status === "awaiting_approval" ||
+      plan.status === "active" ||
+      plan.status === "blocked" ||
+      plan.status === "paused";
+    if (!canRevisePlan) {
+      throw new ConductorError(
+        "conflict",
+        `plan ${planId} is ${plan.status}; only a draft, awaiting, active, blocked or paused plan can be updated`,
+      );
     }
+    const canUpdateVersion = plan.status === "active" || plan.status === "blocked" || plan.status === "paused";
     const withEvidence = ensureRecordingEvidence(
       ensureDogfoodEvidence(
         ensureResearchEvidence(
@@ -72,7 +83,25 @@ export function updatePlan(
       ),
       true,
     );
-    validatePlanSteps(withEvidence);
+    // A done step is proved history: the new version may depend on its key but
+    // never re-opens it, so the run binding and the truth chain stay intact.
+    const doneKeys = new Set(
+      getPlanSteps(host.db, planId)
+        .filter((step) => step.status === "done")
+        .map((step) => step.key),
+    );
+    validatePlanSteps(withEvidence, doneKeys);
+    if (canUpdateVersion && (withEvidence.length < 1 || withEvidence.length > 3)) {
+      throw new ConductorError(
+        "invalid_input",
+        `a version slice carries one to three steps, received ${withEvidence.length}`,
+      );
+    }
+    for (const step of withEvidence) {
+      if (doneKeys.has(step.key)) {
+        throw new ConductorError("invalid_input", `step ${step.key} is already done; a version cannot redefine it`);
+      }
+    }
     const version = plan.version + 1;
     host.db
       .query("UPDATE plans SET version = ?, title = ?, goal = ?, updated_at = ? WHERE id = ?")
@@ -115,8 +144,20 @@ export function updatePlan(
       .query(
         "INSERT INTO plan_versions (id, plan_id, version, diff_json, author, reason, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
       )
-      .run(ulid(), planId, version, toJson({ ...input, steps: withEvidence }), actor, "plan update", now, now);
+      .run(
+        ulid(),
+        planId,
+        version,
+        toJson({ ...input, steps: withEvidence, kept: [...doneKeys] }),
+        actor,
+        "plan update",
+        now,
+        now,
+      );
     refreshReadySteps(host.db, planId, now);
+    if (plan.status === "blocked") {
+      transition(host.db, "plans", planId, ["blocked"], "active", {}, now);
+    }
     audit(host.db, now, actor, "plan.updated", "plan", planId, undefined, { version });
     return mustExist(getPlan(host.db, planId), "row");
   });
