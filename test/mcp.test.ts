@@ -134,7 +134,7 @@ describe("mcp server", () => {
       params: { name: "conductor_status", arguments: {} },
     });
     const status = jsonRecord(mustExist(toolResultOf(response?.result).content[0], "response.content[0]").text);
-    expect(status.killed).toBe(false);
+    expect(status["killed"]).toBe(false);
     expect(numberIn(status, "active_plans", -1)).toBe(0);
   });
 });

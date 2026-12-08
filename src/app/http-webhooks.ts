@@ -13,7 +13,7 @@ export async function handleWebhookRequest(
 // Slack approval buttons: signed, urlencoded, and answered with 200.
     if (parts[0] === "webhooks" && parts[1] === "slack" && parts[2] === "interactive" && method === "POST") {
       const raw = await req.text();
-      const secret = options.webhookSecrets?.slack;
+      const secret = options.webhookSecrets?.["slack"];
       if (!options.slackInteractive || !secret) {
         return json({ error: { code: "unauthorized", message: "slack interactive is not configured" } }, 401);
       }

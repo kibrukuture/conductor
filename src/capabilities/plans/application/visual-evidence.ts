@@ -10,7 +10,7 @@ interface ArtifactCriterion {
 }
 
 function isArtifact(candidate: unknown): candidate is ArtifactCriterion {
-  return isRecord(candidate) && candidate.kind === "artifact";
+  return isRecord(candidate) && candidate["kind"] === "artifact";
 }
 
 function isScreenshot(criterion: ArtifactCriterion): boolean {
@@ -18,7 +18,7 @@ function isScreenshot(criterion: ArtifactCriterion): boolean {
 }
 
 /** A UI surface is a path or file that a person looks at. */
-export function touchesUiSurface(step: { title: string; description: string; acceptance?: unknown[] }): boolean {
+export function touchesUiSurface(step: { title: string; description: string; acceptance?: unknown[] | undefined }): boolean {
   const text = `${step.title} ${step.description} ${JSON.stringify(step.acceptance ?? [])}`;
   // `.vela` is a test workload, never a UI signal for Conductor.
   return /(^|[\s/])(ui|desktop|web)\//i.test(text) || /\.(tsx|jsx|html|css|scss)\b/i.test(text);

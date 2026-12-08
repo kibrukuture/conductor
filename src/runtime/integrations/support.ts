@@ -36,11 +36,11 @@ export interface NormalizedEvent {
 export interface ReportInput {
   title: string;
   body: string;
-  url?: string;
+  url?: string | undefined;
   /** The external item id, so the adapter can post to the right issue or PR. */
-  sourceId?: string;
+  sourceId?: string | undefined;
   /** Stable key for this write, embedded as a marker so duplicates are detectable. */
-  idempotencyKey?: string;
+  idempotencyKey?: string | undefined;
 }
 
 export function withMarker(body: string, key?: string): string {

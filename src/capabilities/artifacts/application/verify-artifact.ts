@@ -7,7 +7,7 @@ import { resolveInside } from "#src/shared/fs.ts";
 /** Checks one artifact criterion: existence, minimum size, digest change. */
 export async function verifyArtifact(
   criterion: ArtifactCheck,
-  ctx: { workspaceRoot: string; db?: Database },
+  ctx: { workspaceRoot: string; db?: Database | undefined },
 ): Promise<ArtifactCheckResult> {
   const path = resolveInside(ctx.workspaceRoot, criterion.path);
   if (!existsSync(path)) {

@@ -143,7 +143,7 @@ export function composeForStep(
   host: PromptCompositionHost,
   step: StepRow,
   plan: PlanRow,
-  options: { planDocumentPath?: string; hasContextPressure?: boolean } = {},
+  options: { planDocumentPath?: string | undefined; hasContextPressure?: boolean | undefined } = {},
 ): ComposedPrompt {
   const rulesSession = options.hasContextPressure ? getSession(host.db, plan.session_id) : null;
   const acceptance = parseJson<AcceptanceCriterion[]>(step.acceptance_json, []);

@@ -36,10 +36,10 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
   }
   // Eval runs case files against the classifier or the planner. No database.
   if (command === "eval") {
-    const file = parsed.flags.file;
+    const file = parsed.flags["file"];
     if (!file) throw new ConductorError("invalid_input", "pass --file <cases.json>");
     const cases = parseEvalCases(JSON.parse(readFileSync(String(file), "utf8")));
-    const outcomes = parsed.flags.kind === "proposal" ? runProposalEval(cases) : runClassifierEval(cases);
+    const outcomes = parsed.flags["kind"] === "proposal" ? runProposalEval(cases) : runClassifierEval(cases);
     const out = context?.out ?? ((text: string) => process.stdout.write(`${text}\n`));
     for (const outcome of outcomes) {
       const detail = outcome.reasons.length ? ` (${outcome.reasons.join("; ")})` : "";
@@ -53,7 +53,7 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
   // database and runtime so they work from any directory.
   if (command === "t3" && (sub === "login" || sub === "status" || sub === "tools")) {
     const url = String(
-      parsed.flags.url ?? loadConfig(defaultConfigPath(flag(parsed.flags, "config"))).runtime.t3code?.mcpUrl ?? "",
+      parsed.flags["url"] ?? loadConfig(defaultConfigPath(flag(parsed.flags, "config"))).runtime.t3code?.mcpUrl ?? "",
     );
     if (!url) throw new ConductorError("invalid_input", "pass --url <mcp url>");
     const out = context?.out ?? ((t: string) => process.stdout.write(`${t}\n`));

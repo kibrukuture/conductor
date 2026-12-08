@@ -27,12 +27,12 @@ function arg(name: string, fallback: number): number {
   return index >= 0 && process.argv[index + 1] ? Number(process.argv[index + 1]) : fallback;
 }
 
-const MCP_URL = process.env.T3_MCP_URL ?? "http://127.0.0.1:3773/mcp";
-const PROJECT_ID = process.env.T3_PROJECT_ID ?? "48cf90b3-76b9-48b8-9f4c-fe1f6e7b1742";
+const MCP_URL = process.env["T3_MCP_URL"] ?? "http://127.0.0.1:3773/mcp";
+const PROJECT_ID = process.env["T3_PROJECT_ID"] ?? "48cf90b3-76b9-48b8-9f4c-fe1f6e7b1742";
 const hours = arg("hours", 24);
 const maxPlans = arg("max-plans", 12);
 const GOAL =
-  process.env.CAMPAIGN_GOAL ??
+  process.env["CAMPAIGN_GOAL"] ??
   [
     "Build Vela, a statically typed, compiled programming language, in a vela/ directory of this workspace.",
     "Syntax: TypeScript-like (let/const, functions with type annotations, interfaces, arrow functions, generics are optional).",
@@ -49,7 +49,7 @@ const stamp = Date.now();
 const timed = (what: string) => console.log(`[${new Date().toISOString()}] ${what}`);
 
 // One database per campaign lets several campaigns run side by side.
-const dbPath = process.env.CAMPAIGN_DB ?? join(process.cwd(), ".conductor", "campaign.db");
+const dbPath = process.env["CAMPAIGN_DB"] ?? join(process.cwd(), ".conductor", "campaign.db");
 mkdirSync(dirname(dbPath), { recursive: true });
 const db = openDatabase(dbPath);
 
@@ -59,13 +59,13 @@ const adapter = new T3CodeAdapter(client, {
   runtimeMode: "full-access",
   workspaceStrategy: { type: "root" },
   modelSelection: {
-    provider: process.env.T3_PROVIDER ?? "opencode",
-    model: process.env.T3_MODEL ?? configuredModel("execute"),
+    provider: process.env["T3_PROVIDER"] ?? "opencode",
+    model: process.env["T3_MODEL"] ?? configuredModel("execute"),
   },
 });
 
 // Resume the same chat when a campaign is already stored, otherwise start one.
-let threadId = process.env.T3_THREAD_ID ?? "";
+let threadId = process.env["T3_THREAD_ID"] ?? "";
 const existingThread = rowOf<{ runtime_session_id: string }>(
   db.query("SELECT runtime_session_id FROM sessions ORDER BY created_at DESC LIMIT 1").get(),
 );
@@ -88,7 +88,7 @@ if (!threadId) {
   let seeded = false;
   while (Date.now() - seedStart < 5 * 60_000 && !seeded) {
     for (const event of await adapter.poll()) {
-      if (event.payload.sessionId !== threadId) continue;
+      if (event.payload["sessionId"] !== threadId) continue;
       if (event.type === "turn_completed") seeded = true;
       if (event.type === "run_failed") throw new Error("seed turn failed");
     }

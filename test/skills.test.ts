@@ -72,7 +72,7 @@ describe("skills", () => {
     // Every gate the skill names must exist in package.json; a skill that
     // invents a check is worse than no skill.
     const pkg: unknown = JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8"));
-    const scripts = isRecord(pkg) && isRecord(pkg.scripts) ? pkg.scripts : {};
+    const scripts = isRecord(pkg) && isRecord(pkg["scripts"]) ? pkg["scripts"] : {};
     const namedGates = [...types.matchAll(/bun run (lint:[a-z-]+|typecheck:strict)/g)].flatMap((match) =>
       match[1] === undefined ? [] : [match[1]],
     );

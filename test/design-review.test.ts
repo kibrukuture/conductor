@@ -84,7 +84,7 @@ describe("design review in the verifier", () => {
   test("a verdict missing a section fails", async () => {
     const { conductor, plan, db } = harness(() => {
       const findings = complete(DESIGN_SECTIONS);
-      delete findings.motion;
+      delete findings["motion"];
       return { pass: true, reasons: [], findings };
     });
     const submitted = conductor.submitPlan(plan.id);

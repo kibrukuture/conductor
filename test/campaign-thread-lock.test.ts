@@ -35,7 +35,7 @@ describe("one active campaign per session", () => {
     const detail = error.details;
     expect(isRecord(detail)).toBe(true);
     if (!isRecord(detail)) throw new Error("expected error details");
-    expect(detail.ownerCampaignId).toBe(first.id);
+    expect(detail["ownerCampaignId"]).toBe(first.id);
   });
 
   test("another session may run its own campaign", () => {

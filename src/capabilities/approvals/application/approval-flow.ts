@@ -50,7 +50,7 @@ export async function notifyApproval(host: ApprovalHost, approvalId: string): Pr
     title: approval.kind,
     body: JSON.stringify(payload).slice(0, 1000),
     approvalId: approval.id,
-    url: typeof payload.url === "string" ? payload.url : undefined,
+    url: typeof payload["url"] === "string" ? payload["url"] : undefined,
   };
   const causes: string[] = [];
   const deliveries = await Promise.allSettled(
@@ -74,9 +74,9 @@ export function issueApprovalToken(
   host: ApprovalHost,
   input: {
     kind: string;
-    sessionId?: string | null;
-    planId?: string | null;
-    stepId?: string | null;
+    sessionId?: string | null | undefined;
+    planId?: string | null | undefined;
+    stepId?: string | null | undefined;
     payload: unknown;
   },
 ): { approval: ApprovalRow; token: string } {

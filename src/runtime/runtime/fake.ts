@@ -52,7 +52,7 @@ export class FakeRuntime implements RuntimeAdapter {
     this.sessions.delete(id);
   }
 
-  readonly modelSwitches: { sessionId: string; model: string; variant?: string }[] = [];
+  readonly modelSwitches: { sessionId: string; model: string; variant?: string | undefined }[] = [];
   private contextUsageMap = new Map<string, { tokens: number; limit?: number }>();
 
   setContextUsage(id: string, usage: { tokens: number; limit?: number } | null): void {

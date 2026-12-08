@@ -45,7 +45,7 @@ export interface ModelValidationView {
   valid: boolean;
   id: string;
   label: string;
-  context?: number;
+  context?: number | undefined;
   variants: string[];
   reason: string | null;
   closest: string[];
@@ -188,12 +188,12 @@ export async function validateModel(
 export async function setModels(
   host: ModelAdminHost,
   input: {
-    role?: ModelRole;
-    models?: ModelSpecInput[];
-    runtimeModel?: string;
-    allowSubq?: boolean;
-    actor?: string;
-    approvalToken?: string;
+    role?: ModelRole | undefined;
+    models?: ModelSpecInput[] | undefined;
+    runtimeModel?: string | undefined;
+    allowSubq?: boolean | undefined;
+    actor?: string | undefined;
+    approvalToken?: string | undefined;
   },
 ): Promise<ModelCatalogWithLiveView> {
   const role = input.role;
@@ -238,15 +238,15 @@ export async function setModels(
     const parsed: unknown = JSON.parse(readFileSync(host.configPath, "utf8"));
     const before: Record<string, unknown> = isRecord(parsed) ? parsed : {};
     const next = structuredClone(before);
-    const nextModels = isRecord(next.models) ? next.models : {};
-    const nextRuntime = isRecord(next.runtime) ? next.runtime : {};
-    const nextT3 = isRecord(nextRuntime.t3code) ? nextRuntime.t3code : {};
+    const nextModels = isRecord(next["models"]) ? next["models"] : {};
+    const nextRuntime = isRecord(next["runtime"]) ? next["runtime"] : {};
+    const nextT3 = isRecord(nextRuntime["t3code"]) ? nextRuntime["t3code"] : {};
     if (role && models) {
-      const roles = isRecord(nextModels.roles) ? nextModels.roles : {};
-      next.models = { ...nextModels, roles: { ...roles, [role]: models } };
+      const roles = isRecord(nextModels["roles"]) ? nextModels["roles"] : {};
+      next["models"] = { ...nextModels, roles: { ...roles, [role]: models } };
     }
     if (input.runtimeModel) {
-      next.runtime = { ...nextRuntime, t3code: { ...nextT3, model: input.runtimeModel } };
+      next["runtime"] = { ...nextRuntime, t3code: { ...nextT3, model: input.runtimeModel } };
     }
     writeJsonAtomic(host.configPath, next);
     if (role && models) host.config.models.roles[role] = models;

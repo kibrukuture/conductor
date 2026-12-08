@@ -21,8 +21,8 @@ const projectRoot = process.cwd();
 
 const adapter = new T3CliAdapter({
   projectPath: projectRoot,
-  provider: process.env.T3_PROVIDER ?? "opencode",
-  model: process.env.T3_MODEL ?? configuredModel("execute"),
+  provider: process.env["T3_PROVIDER"] ?? "opencode",
+  model: process.env["T3_MODEL"] ?? configuredModel("execute"),
 });
 
 async function waitFor<T>(what: string, fn: () => Promise<T | null>, timeoutMs: number): Promise<T> {
@@ -36,7 +36,7 @@ async function waitFor<T>(what: string, fn: () => Promise<T | null>, timeoutMs: 
 }
 
 // Seed an idle thread so Conductor has a session to drive, unless one is given.
-let threadId = process.env.T3_THREAD_ID ?? "";
+let threadId = process.env["T3_THREAD_ID"] ?? "";
 if (!threadId) {
   const seed = await adapter.sendPrompt("", "Reply with the single word: ready", { idempotencyKey: "seed" });
   threadId = seed.runtimeRunId;

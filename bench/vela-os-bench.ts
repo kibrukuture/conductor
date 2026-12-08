@@ -12,7 +12,7 @@ import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs
 import { join } from "node:path";
 import { mustExist, sleep } from "#src/shared/core.ts";
 
-const WT = process.env.VELA_WORKTREE ?? "/Users/kibrukuture/.t3/scratch/2026-12-05-reply-with-exactly-ready-aff47759";
+const WT = process.env["VELA_WORKTREE"] ?? "/Users/kibrukuture/.t3/scratch/2026-12-05-reply-with-exactly-ready-aff47759";
 const ISO = join(WT, "vela-os/iso/out/vela-os.iso");
 const SERIAL = "/tmp/vela-bench-serial.log";
 const SHOT = "/tmp/vela-bench.ppm";

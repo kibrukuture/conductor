@@ -87,7 +87,7 @@ const lintStepSchema = z.object({
 export function lintStepsArg(
   args: Record<string, unknown>,
   key: string,
-): { key?: string; description?: string; acceptance?: unknown[] }[] {
+): { key?: string | undefined; description?: string | undefined; acceptance?: unknown[] | undefined }[] {
   const candidate = args[key] ?? [];
   const parsed = z.array(lintStepSchema).safeParse(candidate);
   if (!parsed.success) throw new ConductorError("invalid_input", `${key} must be an array of steps`);

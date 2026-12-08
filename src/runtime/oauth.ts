@@ -25,7 +25,7 @@ export class OAuthClient {
   constructor(resource: string, options: OAuthOptions = {}) {
     this.resource = normalizeBase(resource);
     this.fetchImpl = options.fetch ?? fetch;
-    this.storageDir = options.storageDir ?? join(process.env.HOME ?? ".", ".conductor", "oauth");
+    this.storageDir = options.storageDir ?? join(process.env["HOME"] ?? ".", ".conductor", "oauth");
     this.now = options.now ?? (() => Date.now());
     this.openUrl =
       options.openUrl ??

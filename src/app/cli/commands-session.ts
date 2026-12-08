@@ -31,7 +31,7 @@ export function handleSessionCommand(
         return 0;
       }
       if (sub === "create") {
-        const runtimeId = String(parsed.flags.runtime ?? conductor.runtime.id);
+        const runtimeId = String(parsed.flags["runtime"] ?? conductor.runtime.id);
         const runtimeSessionId = String(parsed.flags["runtime-session"] ?? parsed.positionalArgs[2] ?? "");
         if (!runtimeSessionId) throw new ConductorError("invalid_input", "pass --runtime-session <id>");
         const workspace = rowOf<{
@@ -44,7 +44,7 @@ export function handleSessionCommand(
           runtimeSessionId,
           now: conductor.clock.now(),
         });
-        if (parsed.flags.attach) conductor.attachSession(session.id, "cli");
+        if (parsed.flags["attach"]) conductor.attachSession(session.id, "cli");
         print(getSession(ctx.db, session.id), ctx.out);
         return 0;
       }

@@ -10,7 +10,7 @@ export function upsertSession(
     workspaceId: string;
     runtime: string;
     runtimeSessionId: string;
-    mode?: SessionMode;
+    mode?: SessionMode | undefined;
     now: number;
   },
 ): SessionRow {

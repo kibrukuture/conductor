@@ -6,25 +6,25 @@ import { ConductorError } from "#src/shared/core.ts";
 export interface OAuthTokenSet {
   accessToken: string;
   tokenType: string;
-  refreshToken?: string;
-  expiresAt?: number;
-  scope?: string;
+  refreshToken?: string | undefined;
+  expiresAt?: number | undefined;
+  scope?: string | undefined;
 }
 
 export type ProtectedResourceMetadata = OAuthResourceMetadata;
 
 export interface AuthorizationServerMetadata {
-  issuer?: string;
+  issuer?: string | undefined;
   authorization_endpoint: string;
   token_endpoint: string;
-  registration_endpoint?: string;
-  scopes_supported?: string[];
-  code_challenge_methods_supported?: string[];
+  registration_endpoint?: string | undefined;
+  scopes_supported?: string[] | undefined;
+  code_challenge_methods_supported?: string[] | undefined;
 }
 
 export interface OAuthClientRegistration {
   clientId: string;
-  clientSecret?: string;
+  clientSecret?: string | undefined;
   redirectUri: string;
 }
 

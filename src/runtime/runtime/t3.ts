@@ -46,7 +46,7 @@ export class T3CodeAdapter implements RuntimeAdapter {
 
   constructor(client: McpToolClient, options: T3CodeOptions = {}) {
     this.client = client;
-    this.projectId = options.projectId;
+    if (options.projectId !== undefined) this.projectId = options.projectId;
     this.now = options.now ?? (() => Date.now());
     this.launchOptions = {
       runtimeMode: options.runtimeMode,
@@ -151,7 +151,7 @@ export class T3CodeAdapter implements RuntimeAdapter {
       : decodeT3Ref(
           await this.client.callTool("t3_thread_launch", {
             ...(this.projectId ? { projectId: this.projectId } : { scratch: true }),
-            title: typeof options.metadata?.title === "string" ? options.metadata.title : firstLine(prompt),
+            title: typeof options.metadata?.["title"] === "string" ? options.metadata["title"] : firstLine(prompt),
             message: prompt,
             clientRequestId: options.idempotencyKey,
             ...(this.launchOptions.runtimeMode ? { runtimeMode: this.launchOptions.runtimeMode } : {}),

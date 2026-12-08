@@ -37,7 +37,7 @@ describe("fake runtime", () => {
 
 describe("opencode adapter", () => {
   test("maps documented routes and normalizes sessions", async () => {
-    const calls: { url: string; method: string; body?: string }[] = [];
+    const calls: { url: string; method: string; body?: string | undefined }[] = [];
     const urlOf = (input: string | URL | Request): string =>
       typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     const mockFetch = fetchDouble(async (input: string | URL | Request, init?: RequestInit) => {
@@ -177,8 +177,8 @@ describe("t3code adapter", () => {
     const { client } = mockClient((name, args) => {
       if (name === "t3_thread_send") return { threadId: "th_1", runId: "run_new" };
       if (name === "t3_thread_read") {
-        if (args.view === "messages" && args.limit === 20) return { items: [] };
-        if (args.view === "messages") {
+        if (args["view"] === "messages" && args["limit"] === 20) return { items: [] };
+        if (args["view"] === "messages") {
           messageReads++;
           return messageReads < 3
             ? { items: [] }
@@ -198,7 +198,7 @@ describe("t3code adapter", () => {
     expect(await adapter.poll()).toEqual([]);
     expect(await adapter.poll()).toEqual([]);
     const events = await adapter.poll();
-    expect(mustExist(events[0], "events[0]").payload.summary).toContain("```json");
+    expect(mustExist(events[0], "events[0]").payload["summary"]).toContain("```json");
   });
 
   test("a streaming assistant message is not accepted before it completes", async () => {
@@ -207,8 +207,8 @@ describe("t3code adapter", () => {
     const { client } = mockClient((name, args) => {
       if (name === "t3_thread_send") return { threadId: "th_1", runId: "run_new" };
       if (name === "t3_thread_read") {
-        if (args.view === "messages" && args.limit === 20) return { items: [] };
-        if (args.view === "messages") {
+        if (args["view"] === "messages" && args["limit"] === 20) return { items: [] };
+        if (args["view"] === "messages") {
           messageReads++;
           if (messageReads === 1) {
             return {
@@ -232,7 +232,7 @@ describe("t3code adapter", () => {
     await adapter.sendPrompt("th_1", "work", { idempotencyKey: "k1" });
     expect(await adapter.poll()).toEqual([]); // partial text ignored
     const events = await adapter.poll();
-    expect(mustExist(events[0], "events[0]").payload.summary).toBe("```json\n{}\n```");
+    expect(mustExist(events[0], "events[0]").payload["summary"]).toBe("```json\n{}\n```");
   });
 
   test("after three misses it falls back to the last assistant message", async () => {
@@ -240,7 +240,7 @@ describe("t3code adapter", () => {
     const { client } = mockClient((name, args) => {
       if (name === "t3_thread_send") return { threadId: "th_1", runId: "run_new" };
       if (name === "t3_thread_read") {
-        if (args.view === "messages") {
+        if (args["view"] === "messages") {
           return { items: [{ type: "assistant_message", runId: "run_other", text: "fallback text" }] };
         }
         stateReads++;
@@ -257,7 +257,7 @@ describe("t3code adapter", () => {
     expect(await adapter.poll()).toEqual([]);
     expect(await adapter.poll()).toEqual([]);
     const events = await adapter.poll();
-    expect(mustExist(events[0], "events[0]").payload.summary).toBe("fallback text");
+    expect(mustExist(events[0], "events[0]").payload["summary"]).toBe("fallback text");
   });
 
   test("a stale completed state before the new run is not mistaken for our completion", async () => {
@@ -269,7 +269,7 @@ describe("t3code adapter", () => {
     ];
     const { client } = mockClient((name, args) => {
       if (name === "t3_thread_send") return { threadId: "th_1", runId: "run_new" };
-      if (args.view === "messages") return { items: [{ type: "assistant_message", runId: "run_new", text: "done" }] };
+      if (args["view"] === "messages") return { items: [{ type: "assistant_message", runId: "run_new", text: "done" }] };
       const next = mustExist(states.shift(), "states.shift()");
       return {
         thread: { threadId: "th_1", status: next.status, latestRunId: next.runId, pendingRequestCount: 0 },
@@ -298,8 +298,8 @@ describe("t3code adapter", () => {
     const adapter = new T3CodeAdapter(client);
     const events = await adapter.poll([{ sessionId: "th_1", runId: "run-row-1", runtimeRunId: "run_t3" }]);
     expect(mustExist(events[0], "events[0]").type).toBe("turn_completed");
-    expect(mustExist(events[0], "events[0]").payload.idempotencyKey).toBe("run-row-1");
-    expect(mustExist(events[0], "events[0]").payload.summary).toBe("finished");
+    expect(mustExist(events[0], "events[0]").payload["idempotencyKey"]).toBe("run-row-1");
+    expect(mustExist(events[0], "events[0]").payload["summary"]).toBe("finished");
     expect(mustExist(calls[0], "calls[0]").name).toBe("t3_thread_read");
   });
 
@@ -342,7 +342,7 @@ describe("t3code adapter", () => {
     expect(await adapter.poll()).toEqual([]);
     const events = await adapter.poll();
     expect(mustExist(events[0], "events[0]").type).toBe("run_failed");
-    expect(String(mustExist(events[0], "events[0]").payload.error)).toContain("unreadable");
+    expect(String(mustExist(events[0], "events[0]").payload["error"])).toContain("unreadable");
     expect(await adapter.poll()).toEqual([]);
   });
 
@@ -350,7 +350,7 @@ describe("t3code adapter", () => {
     let stateReads = 0;
     const { client } = mockClient((name, args) => {
       if (name === "t3_thread_launch") return { threadId: "th_1" };
-      if (args.view === "messages") return { items: [{ type: "assistant_message", runId: "run_1", text: "done" }] };
+      if (args["view"] === "messages") return { items: [{ type: "assistant_message", runId: "run_1", text: "done" }] };
       stateReads++;
       return {
         thread: { threadId: "th_1", status: stateReads === 1 ? "running" : "completed", pendingRequestCount: 0 },
@@ -362,7 +362,7 @@ describe("t3code adapter", () => {
     expect(await adapter.poll()).toEqual([]);
     const events = await adapter.poll();
     expect(mustExist(events[0], "events[0]").type).toBe("turn_completed");
-    expect(mustExist(events[0], "events[0]").payload.idempotencyKey).toBe("k1");
+    expect(mustExist(events[0], "events[0]").payload["idempotencyKey"]).toBe("k1");
     expect(await adapter.poll()).toEqual([]);
   });
 });

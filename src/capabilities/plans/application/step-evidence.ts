@@ -61,7 +61,7 @@ interface ArtifactCriterion {
 }
 
 function isArtifact(candidate: unknown): candidate is ArtifactCriterion {
-  return isRecord(candidate) && candidate.kind === "artifact";
+  return isRecord(candidate) && candidate["kind"] === "artifact";
 }
 
 export function recordingArtifactPath(key: string): string {

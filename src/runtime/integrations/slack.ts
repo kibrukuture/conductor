@@ -30,9 +30,9 @@ export class SlackIntegration implements Integration {
     const body = recordOf(
       await withRetry(() => requestJson(this.fetchImpl, url, { headers: { Authorization: `Bearer ${this.token}` } })),
     );
-    if (body.ok === false) throw new ConductorError("internal", `Slack error: ${textOf(body.error)}`);
-    return recordList(body.messages).map((message) => {
-      const ts = textOf(message.ts);
+    if (body["ok"] === false) throw new ConductorError("internal", `Slack error: ${textOf(body["error"])}`);
+    return recordList(body["messages"]).map((message) => {
+      const ts = textOf(message["ts"]);
       return {
         source: this.id,
         sourceEventId: `${this.channel}:${ts}`,
@@ -41,8 +41,8 @@ export class SlackIntegration implements Integration {
           task: {
             source: this.id,
             sourceId: `${this.channel}:${ts}`,
-            title: textOf(message.text ?? "Slack request").slice(0, 120),
-            body: textOf(message.text ?? ""),
+            title: textOf(message["text"] ?? "Slack request").slice(0, 120),
+            body: textOf(message["text"] ?? ""),
             url: null,
             priority: 0,
             dedupeKey: `slack:${this.channel}:${ts}`,

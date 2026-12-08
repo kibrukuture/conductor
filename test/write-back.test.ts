@@ -14,9 +14,9 @@ import { fetchDouble, jsonRecord, recordIn, rejectionOf, textIn, messageOf } fro
 
 function mockFetch(handler: (url: string, init?: RequestInit) => Response): {
   fetch: typeof fetch;
-  calls: { url: string; body?: string }[];
+  calls: { url: string; body?: string | undefined }[];
 } {
-  const calls: { url: string; body?: string }[] = [];
+  const calls: { url: string; body?: string | undefined }[] = [];
   const urlOf = (input: string | URL | Request): string =>
     typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
   return {

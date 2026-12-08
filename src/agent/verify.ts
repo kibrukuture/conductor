@@ -8,32 +8,32 @@ export type AcceptanceCriterion =
   | {
       kind: "command";
       command: string;
-      cwd?: string;
-      timeoutMs?: number;
-      expectedExit?: number;
-      expectedStdout?: string;
+      cwd?: string | undefined;
+      timeoutMs?: number | undefined;
+      expectedExit?: number | undefined;
+      expectedStdout?: string | undefined;
       /** Record the run with asciinema and keep a cast and clip as evidence. */
-      record?: boolean;
+      record?: boolean | undefined;
     }
-  | { kind: "file"; path: string; exists?: boolean; contains?: string; sha256?: string }
+  | { kind: "file"; path: string; exists?: boolean | undefined; contains?: string | undefined; sha256?: string | undefined }
   | {
       kind: "artifact";
       path: string;
-      mediaType?: string;
-      minBytes?: number;
-      mustChange?: boolean;
+      mediaType?: string | undefined;
+      minBytes?: number | undefined;
+      mustChange?: boolean | undefined;
       /** A committed image the artifact is compared against. */
-      baseline?: string;
+      baseline?: string | undefined;
     }
-  | { kind: "model"; rubric: string; maxTokens?: number };
+  | { kind: "model"; rubric: string; maxTokens?: number | undefined };
 
 export interface CriterionResult {
   kind: AcceptanceCriterion["kind"];
   hasPassed: boolean;
   detail: string;
-  exitCode?: number | null;
-  output?: string;
-  durationMs?: number;
+  exitCode?: number | null | undefined;
+  output?: string | undefined;
+  durationMs?: number | undefined;
 }
 
 export interface VerificationResult {
@@ -46,19 +46,19 @@ export interface VerificationResult {
 
 export interface JudgeContext {
   stepTitle: string;
-  diff?: string;
+  diff?: string | undefined;
 }
 
 export interface VerifyContext {
   workspaceRoot: string;
-  env?: Record<string, string>;
-  judge?: (rubric: string, context: JudgeContext) => Promise<{ hasPassed: boolean; reason: string }>;
-  stepTitle?: string;
-  diff?: string;
-  maxOutputBytes?: number;
-  defaultTimeoutMs?: number;
+  env?: Record<string, string> | undefined;
+  judge?: ((rubric: string, context: JudgeContext) => Promise<{ hasPassed: boolean; reason: string }>) | undefined;
+  stepTitle?: string | undefined;
+  diff?: string | undefined;
+  maxOutputBytes?: number | undefined;
+  defaultTimeoutMs?: number | undefined;
   /** Needed by mustChange, which compares against stored artifacts. */
-  db?: Database;
+  db?: Database | undefined;
 }
 
 function tail(text: string, maxBytes: number): string {

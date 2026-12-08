@@ -126,8 +126,8 @@ describe("failure frames from verifyStep", () => {
 
     const frames = audits(base.db, "step.failure_frames", step.id)[0];
     expect(frames).toBeDefined();
-    const before = typeof frames?.before === "string" ? frames.before : "";
-    const after = typeof frames?.after === "string" ? frames.after : "";
+    const before = typeof frames?.["before"] === "string" ? frames["before"] : "";
+    const after = typeof frames?.["after"] === "string" ? frames["after"] : "";
     expect(existsSync(before)).toBe(true);
     expect(existsSync(after)).toBe(true);
     expect(before).toContain("before");
@@ -192,8 +192,8 @@ describe("completion video from plan finish", () => {
     const videoPath = join(root, ".conductor", "videos", `${plan.id}.mp4`);
     expect(existsSync(videoPath)).toBe(true);
     const recorded = audits(base.db, "plan.video_recorded", plan.id)[0];
-    expect(recorded?.path).toBe(videoPath);
-    expect(typeof recorded?.durationMs).toBe("number");
+    expect(recorded?.["path"]).toBe(videoPath);
+    expect(typeof recorded?.["durationMs"]).toBe("number");
     const planRow = row<{ status: string }>(base.db.query("SELECT status FROM plans WHERE id = ?").get(plan.id));
     expect(planRow?.status).toBe("done");
   }, 60_000);
@@ -215,7 +215,7 @@ describe("completion video from plan finish", () => {
 
     expect(existsSync(join(root, ".conductor", "videos", `${plan.id}.mp4`))).toBe(false);
     const skippedModels = audits(base.db, "plan.video_skipped", plan.id)[0];
-    expect(skippedModels?.reason).toBe("fewer than two image artifacts");
+    expect(skippedModels?.["reason"]).toBe("fewer than two image artifacts");
     const planRow = row<{ status: string }>(base.db.query("SELECT status FROM plans WHERE id = ?").get(plan.id));
     expect(planRow?.status).toBe("done");
   });

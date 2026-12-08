@@ -75,10 +75,10 @@ export function checkGateApproval(db: Database, approvalId: string | null, chang
     return { ok: false, reason: `approval ${approvalId} is ${approval.status}, not approved`, approvalId };
   }
   const payload: unknown = parseJson(approval.payload_json, {});
-  if (!isRecord(payload) || payload.scope !== "gate" || !Array.isArray(payload.paths)) {
+  if (!isRecord(payload) || payload["scope"] !== "gate" || !Array.isArray(payload["paths"])) {
     return { ok: false, reason: `approval ${approvalId} does not cover a gate change`, approvalId };
   }
-  const paths = payload.paths.filter((entry): entry is string => typeof entry === "string");
+  const paths = payload["paths"].filter((entry): entry is string => typeof entry === "string");
   const isMissing = gatePaths.filter((path) => !paths.includes(path));
   if (isMissing.length > 0) {
     return { ok: false, reason: `approval ${approvalId} does not cover ${isMissing.join(", ")}`, approvalId };

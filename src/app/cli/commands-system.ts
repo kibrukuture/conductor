@@ -23,14 +23,14 @@ export async function handleSystemCommand(
   switch (command) {
     case "campaign": {
       if (sub === "start") {
-        const sessionId = findSessionId(conductor, String(parsed.flags.session));
+        const sessionId = findSessionId(conductor, String(parsed.flags["session"]));
         const target = mustExist(getSession(conductor.db, sessionId), "row");
         const campaign = conductor.startCampaign({
           workspaceId: target.workspace_id,
           sessionId,
-          goal: String(parsed.flags.goal ?? ""),
+          goal: String(parsed.flags["goal"] ?? ""),
           maxPlans: Number(parsed.flags["max-plans"] ?? 12),
-          durationMs: parsed.flags.hours ? Number(parsed.flags.hours) * 3_600_000 : undefined,
+          durationMs: parsed.flags["hours"] ? Number(parsed.flags["hours"]) * 3_600_000 : undefined,
         });
         print(campaign, ctx.out);
         return 0;
@@ -49,7 +49,7 @@ export async function handleSystemCommand(
       return 0;
     }
     case "compaction-stats":
-      print(conductor.compactionStats(parsed.flags.days ? Number(parsed.flags.days) : undefined), ctx.out);
+      print(conductor.compactionStats(parsed.flags["days"] ? Number(parsed.flags["days"]) : undefined), ctx.out);
       return 0;
     case "models": {
       if (sub === "set") {
@@ -72,19 +72,19 @@ export async function handleSystemCommand(
       print(
         conductor.search(parsed.positionalArgs.slice(1).join(" "), {
           kind: flag(parsed.flags, "kind"),
-          limit: parsed.flags.limit ? Number(parsed.flags.limit) : undefined,
+          limit: parsed.flags["limit"] ? Number(parsed.flags["limit"]) : undefined,
         }),
         ctx.out,
       );
       return 0;
     case "events":
-      print(listEvents(conductor.db, Number(parsed.flags.limit ?? 50)), ctx.out);
+      print(listEvents(conductor.db, Number(parsed.flags["limit"] ?? 50)), ctx.out);
       return 0;
     case "tick":
       print(await conductor.tick(), ctx.out);
       return 0;
     case "stop":
-      conductor.stop(String(parsed.flags.reason ?? "cli stop"), "cli");
+      conductor.stop(String(parsed.flags["reason"] ?? "cli stop"), "cli");
       print({ stopped: true }, ctx.out);
       return 0;
     case "resume":

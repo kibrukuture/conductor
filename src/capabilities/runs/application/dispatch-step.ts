@@ -56,7 +56,7 @@ export interface RunStepHost {
   composeForStep(
     step: StepRow,
     plan: PlanRow,
-    options?: { planDocumentPath?: string; hasContextPressure?: boolean },
+    options?: { planDocumentPath?: string | undefined; hasContextPressure?: boolean | undefined },
   ): ComposedPrompt;
   ensureDayBudget(workspaceId: string, now: number): { id: string };
   requestApproval(input: {

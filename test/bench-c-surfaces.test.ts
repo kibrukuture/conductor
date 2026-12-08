@@ -241,7 +241,7 @@ describe("bench: tracing and metrics", () => {
     tracer.startSpan("x", { a: 1 }).end();
     const payload = new HttpSpanExporter(tracer, { endpoint: "http://x", serviceName: "svc" }).buildPayload();
     const spans = decoded(
-      payload.resourceSpans,
+      payload["resourceSpans"],
       z.array(
         z.object({
           resource: z.object({

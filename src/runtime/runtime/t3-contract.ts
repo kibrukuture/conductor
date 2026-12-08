@@ -9,14 +9,14 @@ export interface McpToolClient {
 }
 
 export interface T3CodeOptions {
-  projectId?: string;
-  now?: () => number;
+  projectId?: string | undefined;
+  now?: (() => number) | undefined;
   /** Passed to t3_thread_launch when Conductor creates a thread. */
-  runtimeMode?: "approval-required" | "auto-accept-edits" | "auto" | "full-access";
-  workspaceStrategy?: { type: "root" | "existing_worktree" | "worktree"; branch?: string; baseRef?: string };
-  modelSelection?: { provider?: string; instanceId?: string; model: string; options?: Record<string, unknown> };
+  runtimeMode?: "approval-required" | "auto-accept-edits" | "auto" | "full-access" | undefined;
+  workspaceStrategy?: { type: "root" | "existing_worktree" | "worktree"; branch?: string; baseRef?: string } | undefined;
+  modelSelection?: { provider?: string; instanceId?: string; model: string; options?: Record<string, unknown> } | undefined;
   /** How a prompt reaches an existing thread. `queue` never steers a running turn. */
-  sendMode?: "auto" | "queue" | "steer" | "restart";
+  sendMode?: "auto" | "queue" | "steer" | "restart" | undefined;
 }
 
 export type T3Thread = T3ThreadPayload;
@@ -45,11 +45,11 @@ export interface PendingThreadTurn {
   idempotencyKey: string;
   asked: boolean;
   /** The thread's latest run before this prompt, so a stale "completed" is never mistaken for ours. */
-  baselineRunId?: string;
+  baselineRunId?: string | undefined;
   /** Consecutive unreadable polls. A deleted thread must not hang the plan. */
-  failures?: number;
+  failures?: number | undefined;
   /** Polls where the turn looked complete but its reply was not readable yet. */
-  misses?: number;
+  misses?: number | undefined;
 }
 
 export const TERMINAL_RUN = new Set(["completed", "failed", "cancelled", "interrupted", "rolled_back"]);

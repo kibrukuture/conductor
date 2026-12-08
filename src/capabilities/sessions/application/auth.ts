@@ -112,11 +112,11 @@ export class SessionAuth {
   async startT3Login(input: {
     mcpUrl: string;
     /** Test seam: builds the client with the URL capture callback. */
-    oauth?: (capture: (url: string) => void) => OAuthSession;
-    mintCode?: () => { code: string; expiresAt: string };
-    timeoutMs?: number;
+    oauth?: ((capture: (url: string) => void) => OAuthSession) | undefined;
+    mintCode?: (() => { code: string; expiresAt: string }) | undefined;
+    timeoutMs?: number | undefined;
     /** Runs once the credential is stored, before the pending login clears. */
-    onSuccess?: () => void;
+    onSuccess?: (() => void) | undefined;
   }): Promise<{ url: string; code: string; expiresAt: string; alreadyRunning: boolean }> {
     if (this.pendingLogin) return { ...this.pendingLogin, alreadyRunning: true };
     let capture: (url: string) => void = () => {};
@@ -199,8 +199,8 @@ export function mintPairingCode(): { code: string; expiresAt: string } {
     const parsed: unknown = JSON.parse(spawn.stdout.toString());
     const minted = isRecord(parsed) ? parsed : {};
     return {
-      code: typeof minted.credential === "string" ? minted.credential : "",
-      expiresAt: typeof minted.expiresAt === "string" ? minted.expiresAt : "",
+      code: typeof minted["credential"] === "string" ? minted["credential"] : "",
+      expiresAt: typeof minted["expiresAt"] === "string" ? minted["expiresAt"] : "",
     };
   } catch {
     return { code: "", expiresAt: "" };

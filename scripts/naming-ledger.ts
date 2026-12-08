@@ -240,30 +240,30 @@ export function readLedger(path: string): LedgerReadResult {
   }
   if (!isRecord(parsed)) return { ok: false, reason: "ledger is not an object" };
   const body = parsed;
-  if (typeof body.step !== "string" || body.step.trim() === "") return { ok: false, reason: "step is missing" };
-  if (typeof body.generatedAt !== "string") return { ok: false, reason: "generatedAt is missing" };
-  if (!Array.isArray(body.entries)) return { ok: false, reason: "entries is not an array" };
+  if (typeof body["step"] !== "string" || body["step"].trim() === "") return { ok: false, reason: "step is missing" };
+  if (typeof body["generatedAt"] !== "string") return { ok: false, reason: "generatedAt is missing" };
+  if (!Array.isArray(body["entries"])) return { ok: false, reason: "entries is not an array" };
   const entries: LedgerEntry[] = [];
-  for (const [index, raw] of body.entries.entries()) {
+  for (const [index, raw] of body["entries"].entries()) {
     if (!isRecord(raw)) return { ok: false, reason: `entry ${index} is not an object` };
     const entry = raw;
-    if (typeof entry.file !== "string" || typeof entry.actual !== "string") {
+    if (typeof entry["file"] !== "string" || typeof entry["actual"] !== "string") {
       return { ok: false, reason: `entry ${index} lacks file or actual` };
     }
-    if (typeof entry.line !== "number") return { ok: false, reason: `entry ${index} lacks a line` };
-    const facts = stringList(entry.facts);
+    if (typeof entry["line"] !== "number") return { ok: false, reason: `entry ${index} lacks a line` };
+    const facts = stringList(entry["facts"]);
     if (facts === null) return { ok: false, reason: `entry ${index} has bad facts` };
-    const verdict = isOneOf(entry.verdict, VERDICTS) ? entry.verdict : null;
+    const verdict = isOneOf(entry["verdict"], VERDICTS) ? entry["verdict"] : null;
     if (verdict === null) return { ok: false, reason: `entry ${index} has an unknown verdict` };
     entries.push({
-      file: entry.file,
-      line: entry.line,
-      kind: isOneOf(entry.kind, DECLARATION_KINDS) ? entry.kind : "variable",
-      actual: entry.actual,
-      predicted: typeof entry.predicted === "string" ? entry.predicted : null,
+      file: entry["file"],
+      line: entry["line"],
+      kind: isOneOf(entry["kind"], DECLARATION_KINDS) ? entry["kind"] : "variable",
+      actual: entry["actual"],
+      predicted: typeof entry["predicted"] === "string" ? entry["predicted"] : null,
       facts,
       verdict,
-      reason: typeof entry.reason === "string" ? entry.reason : "",
+      reason: typeof entry["reason"] === "string" ? entry["reason"] : "",
     });
   }
   const mismatches = entries.filter((entry) => entry.verdict === "mismatch").length;
@@ -271,8 +271,8 @@ export function readLedger(path: string): LedgerReadResult {
   return {
     ok: true,
     ledger: {
-      step: body.step,
-      generatedAt: body.generatedAt,
+      step: body["step"],
+      generatedAt: body["generatedAt"],
       entries,
       summary: { match: entries.length - mismatches - unpredictable, mismatch: mismatches, unpredictable },
     },

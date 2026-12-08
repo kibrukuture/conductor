@@ -24,10 +24,10 @@ import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist, sleep } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
-const MCP_URL = process.env.T3_MCP_URL ?? "http://127.0.0.1:3773/mcp";
-const PROJECT_ID = process.env.T3_PROJECT_ID ?? "48cf90b3-76b9-48b8-9f4c-fe1f6e7b1742";
-const PROVIDER = process.env.T3_PROVIDER ?? "opencode";
-const MODEL = process.env.T3_MODEL ?? configuredModel("execute");
+const MCP_URL = process.env["T3_MCP_URL"] ?? "http://127.0.0.1:3773/mcp";
+const PROJECT_ID = process.env["T3_PROJECT_ID"] ?? "48cf90b3-76b9-48b8-9f4c-fe1f6e7b1742";
+const PROVIDER = process.env["T3_PROVIDER"] ?? "opencode";
+const MODEL = process.env["T3_MODEL"] ?? configuredModel("execute");
 const TURN_TIMEOUT_MS = 5 * 60_000;
 const PLAN_TIMEOUT_MS = 12 * 60_000;
 const stamp = Date.now();
@@ -47,7 +47,7 @@ async function waitForThread(threadId: string, timeoutMs: number): Promise<"comp
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
     const events = await adapter.poll();
-    const event = events.find((e) => e.payload.sessionId === threadId);
+    const event = events.find((e) => e.payload["sessionId"] === threadId);
     if (event?.type === "turn_completed") return "completed";
     if (event?.type === "run_failed") return "failed";
     await sleep(2000);
@@ -66,11 +66,11 @@ if ((await waitForThread(threadId, TURN_TIMEOUT_MS)) !== "completed") throw new 
 const session = await adapter.getSession(threadId);
 const raw = decodeT3Thread(session.raw);
 const project = recordOf(await client.callTool("t3_project_read", { projectId: PROJECT_ID }));
-const projectBody = recordOf(project.project);
+const projectBody = recordOf(project["project"]);
 const workspaceRoot =
   raw?.worktreePath ??
-  (typeof projectBody.workspaceRoot === "string" ? projectBody.workspaceRoot : undefined) ??
-  (typeof project.workspaceRoot === "string" ? project.workspaceRoot : undefined);
+  (typeof projectBody["workspaceRoot"] === "string" ? projectBody["workspaceRoot"] : undefined) ??
+  (typeof project["workspaceRoot"] === "string" ? project["workspaceRoot"] : undefined);
 if (!workspaceRoot) throw new Error("could not resolve the thread workspace");
 timed(`workspace ${workspaceRoot}`);
 const liveDir = join(workspaceRoot, dirName);

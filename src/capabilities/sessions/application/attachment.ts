@@ -77,7 +77,7 @@ export function setMode(host: SessionAttachmentHost, sessionId: string, mode: Se
 export function classifyRequest(
   host: SessionAttachmentHost,
   request: string,
-  options: { mode?: SessionMode; autoAccept?: boolean } = {},
+  options: { mode?: SessionMode | undefined; autoAccept?: boolean | undefined } = {},
 ): Classification {
   return classify(request, {
     mode: options.mode ?? "auto",

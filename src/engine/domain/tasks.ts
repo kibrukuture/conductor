@@ -9,9 +9,9 @@ export function upsertTask(
     source: string;
     sourceId: string;
     title: string;
-    body?: string | null;
-    url?: string | null;
-    priority?: number;
+    body?: string | null | undefined;
+    url?: string | null | undefined;
+    priority?: number | undefined;
     dedupeKey: string;
     now: number;
   },

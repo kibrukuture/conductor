@@ -21,8 +21,8 @@ export function parseSkill(text: string, path = ""): Skill | null {
     const index = line.indexOf(":");
     if (index > 0) meta[line.slice(0, index).trim()] = line.slice(index + 1).trim();
   }
-  if (!meta.name || !meta.description) return null;
-  return { name: meta.name, description: meta.description, body: (match[2] ?? "").trim(), path };
+  if (!meta["name"] || !meta["description"]) return null;
+  return { name: meta["name"], description: meta["description"], body: (match[2] ?? "").trim(), path };
 }
 
 /** Loads every skills/<name>/SKILL.md under a directory, sorted by name. */

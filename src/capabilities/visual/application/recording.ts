@@ -73,7 +73,7 @@ function countActions(path: string): number {
     throw new ConductorError("invalid_input", `action log is not JSON: ${String(error)}`);
   }
   if (Array.isArray(parsed)) return parsed.length;
-  if (isRecord(parsed) && Array.isArray(parsed.actions)) return parsed.actions.length;
+  if (isRecord(parsed) && Array.isArray(parsed["actions"])) return parsed["actions"].length;
   throw new ConductorError("invalid_input", "action log has no actions array");
 }
 
@@ -134,20 +134,20 @@ function checkEntry(
     errors.push(`${label} entry is missing`);
     return null;
   }
-  if (typeof entry.path !== "string" || entry.path.trim().length === 0) {
+  if (typeof entry["path"] !== "string" || entry["path"].trim().length === 0) {
     errors.push(`${label} has no path`);
     return null;
   }
-  const path = resolve(root, entry.path);
+  const path = resolve(root, entry["path"]);
   if (!existsSync(path)) {
-    errors.push(`${label} file is missing: ${entry.path}`);
+    errors.push(`${label} file is missing: ${entry["path"]}`);
     return null;
   }
-  if (isBytesRequired && (typeof entry.bytes !== "number" || entry.bytes < 1 || sizeOf(path) < 1)) {
-    errors.push(`${label} file is empty: ${entry.path}`);
+  if (isBytesRequired && (typeof entry["bytes"] !== "number" || entry["bytes"] < 1 || sizeOf(path) < 1)) {
+    errors.push(`${label} file is empty: ${entry["path"]}`);
   }
-  if (typeof entry.sha256 !== "string" || entry.sha256 !== hashOf(path)) {
-    errors.push(`${label} hash does not match the file: ${entry.path}`);
+  if (typeof entry["sha256"] !== "string" || entry["sha256"] !== hashOf(path)) {
+    errors.push(`${label} hash does not match the file: ${entry["path"]}`);
   }
   return { path, record: entry };
 }
@@ -165,21 +165,21 @@ export function auditRecordingBundle(bundlePath: string): string[] {
   const errors: string[] = [];
   const root = dirname(resolve(bundlePath));
 
-  const video = checkEntry(parsed.video, root, "video", errors, true);
+  const video = checkEntry(parsed["video"], root, "video", errors, true);
   if (video) {
     if (!VIDEO_SUFFIXES.has(extname(video.path).toLowerCase())) {
-      errors.push(`video is not a recording format: ${String(video.record.path)}`);
+      errors.push(`video is not a recording format: ${String(video.record["path"])}`);
     }
-    if (typeof video.record.durationMs !== "number" || video.record.durationMs <= 0) {
+    if (typeof video.record["durationMs"] !== "number" || video.record["durationMs"] <= 0) {
       errors.push("video has no duration");
     }
   }
 
-  const actions = checkEntry(parsed.actions, root, "action log", errors, false);
+  const actions = checkEntry(parsed["actions"], root, "action log", errors, false);
   if (actions) {
-    if (typeof actions.record.count !== "number" || actions.record.count < 1) errors.push("action log is empty");
+    if (typeof actions.record["count"] !== "number" || actions.record["count"] < 1) errors.push("action log is empty");
     try {
-      if (countActions(actions.path) !== actions.record.count) {
+      if (countActions(actions.path) !== actions.record["count"]) {
         errors.push("action log count does not match its file");
       }
     } catch {
@@ -187,18 +187,18 @@ export function auditRecordingBundle(bundlePath: string): string[] {
     }
   }
 
-  if (!Array.isArray(parsed.screenshots) || parsed.screenshots.length === 0) {
+  if (!Array.isArray(parsed["screenshots"]) || parsed["screenshots"].length === 0) {
     errors.push("screenshots are missing");
   } else {
-    for (const [index, frame] of parsed.screenshots.entries())
+    for (const [index, frame] of parsed["screenshots"].entries())
       checkEntry(frame, root, `screenshot ${index}`, errors, true);
   }
 
-  if (!isRecord(parsed.deterministic)) {
+  if (!isRecord(parsed["deterministic"])) {
     errors.push("deterministic result is missing");
   } else {
-    if (parsed.deterministic.hasPassed !== true) errors.push("deterministic result did not pass");
-    if (typeof parsed.deterministic.command !== "string" || parsed.deterministic.command.trim().length === 0) {
+    if (parsed["deterministic"]["hasPassed"] !== true) errors.push("deterministic result did not pass");
+    if (typeof parsed["deterministic"]["command"] !== "string" || parsed["deterministic"]["command"].trim().length === 0) {
       errors.push("deterministic result has no command");
     }
   }

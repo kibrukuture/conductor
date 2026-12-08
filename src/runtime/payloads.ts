@@ -9,7 +9,7 @@ export interface McpReply {
   readonly jsonrpc: "2.0";
   readonly id: number;
   readonly result?: unknown;
-  readonly error?: { readonly code: number; readonly message: string; readonly data?: unknown };
+  readonly error?: { readonly code: number; readonly message: string; readonly data?: unknown } | undefined;
 }
 
 const mcpReplySchema = z.object({
@@ -33,7 +33,7 @@ export function decodeMcpReply(input: unknown): McpReply | null {
 
 export interface McpTool {
   readonly name: string;
-  readonly description?: string;
+  readonly description?: string | undefined;
   readonly inputSchema?: unknown;
 }
 
@@ -63,8 +63,8 @@ export function decodeToolCall(input: unknown): z.infer<typeof toolCallSchema> |
 }
 
 export interface OAuthResourceMetadata {
-  readonly resource?: string;
-  readonly authorization_servers?: string[];
+  readonly resource?: string | undefined;
+  readonly authorization_servers?: string[] | undefined;
 }
 
 const resourceMetadataSchema = z.object({
@@ -73,12 +73,12 @@ const resourceMetadataSchema = z.object({
 });
 
 export interface OAuthServerMetadata {
-  readonly issuer?: string;
+  readonly issuer?: string | undefined;
   readonly authorization_endpoint: string;
   readonly token_endpoint: string;
-  readonly registration_endpoint?: string;
-  readonly scopes_supported?: string[];
-  readonly code_challenge_methods_supported?: string[];
+  readonly registration_endpoint?: string | undefined;
+  readonly scopes_supported?: string[] | undefined;
+  readonly code_challenge_methods_supported?: string[] | undefined;
 }
 
 const serverMetadataSchema = z.object({
@@ -92,7 +92,7 @@ const serverMetadataSchema = z.object({
 
 export interface OAuthRegistrationPayload {
   readonly client_id: string;
-  readonly client_secret?: string;
+  readonly client_secret?: string | undefined;
 }
 
 const registrationSchema = z.object({
@@ -102,10 +102,10 @@ const registrationSchema = z.object({
 
 export interface OAuthTokenPayload {
   readonly access_token: string;
-  readonly token_type?: string;
-  readonly refresh_token?: string;
-  readonly expires_in?: number;
-  readonly scope?: string;
+  readonly token_type?: string | undefined;
+  readonly refresh_token?: string | undefined;
+  readonly expires_in?: number | undefined;
+  readonly scope?: string | undefined;
 }
 
 const tokenSchema = z.object({

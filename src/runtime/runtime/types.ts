@@ -7,7 +7,7 @@ export interface RuntimeSession {
   id: string;
   runtime: string;
   workspaceId: string;
-  title?: string;
+  title?: string | undefined;
   status: "idle" | "busy" | "unknown";
   raw?: unknown;
 }
@@ -63,25 +63,31 @@ export interface RuntimeAdapter {
    * `tracked` comes from the database, so a restarted process still watches
    * turns it did not send itself.
    */
-  poll?(trackedRuns?: TrackedRun[]): Promise<RuntimeEvent[]>;
+  poll?: ((trackedRuns?: TrackedRun[]) => Promise<RuntimeEvent[]>) | undefined;
   /**
    * Optional: open a new runtime session in a workspace. Used only to replace a
    * session that no longer exists, never to replace a live one.
    */
-  createSession?(workspace: WorkspaceRef, seed?: { title?: string; message?: string }): Promise<RuntimeSession>;
+  createSession?:
+    | ((workspace: WorkspaceRef, seed?: { title?: string; message?: string }) => Promise<RuntimeSession>)
+    | undefined;
   /** Optional: switch the model (and variant) of an existing session. Not every runtime allows it. */
-  switchModel?(sessionId: string, spec: ModelTarget): Promise<void>;
+  switchModel?: ((sessionId: string, spec: ModelTarget) => Promise<void>) | undefined;
   /** Optional: how full the session's context is, for pre-compaction handoffs. */
-  contextUsage?(sessionId: string): Promise<{ tokens: number; limit?: number } | null>;
+  contextUsage?:
+    | ((sessionId: string) => Promise<{ tokens: number; limit?: number | undefined } | null>)
+    | undefined;
   /** Optional: epoch ms of the session's last real activity, to detect hung turns. */
-  activity?(sessionId: string): Promise<number | null>;
+  activity?: ((sessionId: string) => Promise<number | null>) | undefined;
   /** Optional: ask the runtime to compact its own conversation. */
-  compact?(sessionId: string): Promise<void>;
+  compact?: ((sessionId: string) => Promise<void>) | undefined;
   /** Optional: resolve a manifest to the workspace this adapter will use. */
-  dispatch?(
-    manifest: WorkspaceManifest,
-    sessionId: string,
-  ): Promise<{ rootPath: string; sessionId?: string; baseUrl?: string }>;
+  dispatch?:
+    | ((
+        manifest: WorkspaceManifest,
+        sessionId: string,
+      ) => Promise<{ rootPath: string; sessionId?: string | undefined; baseUrl?: string | undefined }>)
+    | undefined;
 }
 
 /**
@@ -90,9 +96,9 @@ export interface RuntimeAdapter {
  */
 export interface WorkspaceManifest {
   rootPath: string;
-  files?: string[];
-  env?: Record<string, string>;
-  mounts?: { source: string; target: string }[];
+  files?: string[] | undefined;
+  env?: Record<string, string> | undefined;
+  mounts?: { source: string; target: string }[] | undefined;
 }
 
 /**
@@ -109,9 +115,9 @@ export interface TrackedRun {
 /** A model plus its granular settings. */
 export interface ModelTarget {
   model: string;
-  provider?: string;
-  instanceId?: string;
-  variant?: string;
+  provider?: string | undefined;
+  instanceId?: string | undefined;
+  variant?: string | undefined;
 }
 
 // ------------------------------------------------------------------- fake

@@ -45,17 +45,17 @@ export function loadConfig(path?: string, env: Record<string, string | undefined
     config = mergeConfig(config, parseJson(raw, {}));
   }
   const envOverride: Record<string, unknown> = {};
-  if (env.CONDUCTOR_RUNTIME) envOverride.runtime = { id: env.CONDUCTOR_RUNTIME };
-  if (env.CONDUCTOR_DATABASE) envOverride.databasePath = env.CONDUCTOR_DATABASE;
-  if (env.CONDUCTOR_WORKSPACE) envOverride.workspaceRoot = env.CONDUCTOR_WORKSPACE;
-  if (env.CONDUCTOR_HTTP_PORT) envOverride.http = { port: Number(env.CONDUCTOR_HTTP_PORT) };
-  if (env.CONDUCTOR_HTTP_TOKEN)
-    envOverride.http = { ...(isRecord(envOverride.http) ? envOverride.http : {}), token: env.CONDUCTOR_HTTP_TOKEN };
-  if (env.CONDUCTOR_LOG_LEVEL) envOverride.logging = { level: env.CONDUCTOR_LOG_LEVEL };
-  if (env.CONDUCTOR_ASK_THRESHOLD) envOverride.classifier = { askThreshold: Number(env.CONDUCTOR_ASK_THRESHOLD) };
-  if (env.CONDUCTOR_PROPOSE_THRESHOLD)
-    envOverride.classifier = { proposeThreshold: Number(env.CONDUCTOR_PROPOSE_THRESHOLD) };
-  if (env.CONDUCTOR_PROMPT_BUDGET) envOverride.prompt = { tokenBudget: Number(env.CONDUCTOR_PROMPT_BUDGET) };
+  if (env["CONDUCTOR_RUNTIME"]) envOverride["runtime"] = { id: env["CONDUCTOR_RUNTIME"] };
+  if (env["CONDUCTOR_DATABASE"]) envOverride["databasePath"] = env["CONDUCTOR_DATABASE"];
+  if (env["CONDUCTOR_WORKSPACE"]) envOverride["workspaceRoot"] = env["CONDUCTOR_WORKSPACE"];
+  if (env["CONDUCTOR_HTTP_PORT"]) envOverride["http"] = { port: Number(env["CONDUCTOR_HTTP_PORT"]) };
+  if (env["CONDUCTOR_HTTP_TOKEN"])
+    envOverride["http"] = { ...(isRecord(envOverride["http"]) ? envOverride["http"] : {}), token: env["CONDUCTOR_HTTP_TOKEN"] };
+  if (env["CONDUCTOR_LOG_LEVEL"]) envOverride["logging"] = { level: env["CONDUCTOR_LOG_LEVEL"] };
+  if (env["CONDUCTOR_ASK_THRESHOLD"]) envOverride["classifier"] = { askThreshold: Number(env["CONDUCTOR_ASK_THRESHOLD"]) };
+  if (env["CONDUCTOR_PROPOSE_THRESHOLD"])
+    envOverride["classifier"] = { proposeThreshold: Number(env["CONDUCTOR_PROPOSE_THRESHOLD"]) };
+  if (env["CONDUCTOR_PROMPT_BUDGET"]) envOverride["prompt"] = { tokenBudget: Number(env["CONDUCTOR_PROMPT_BUDGET"]) };
   return mergeConfig(config, envOverride);
 }
 
@@ -71,9 +71,9 @@ export function persistBudgetLimits(
 ): void {
   const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
   if (!isRecord(parsed)) throw new ConductorError("invalid_input", `${path} is not a JSON object`);
-  const budgets = isRecord(parsed.budgets) ? parsed.budgets : {};
+  const budgets = isRecord(parsed["budgets"]) ? parsed["budgets"] : {};
   const current = isRecord(budgets[scope]) ? budgets[scope] : {};
   budgets[scope] = { ...current, ...limits };
-  parsed.budgets = budgets;
+  parsed["budgets"] = budgets;
   writeFileSync(path, `${JSON.stringify(parsed, null, 2)}\n`);
 }

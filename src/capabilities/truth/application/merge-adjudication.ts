@@ -8,7 +8,7 @@ export interface AdjudicationItem {
 
 export interface AdjudicationFacts {
   readonly planId: string;
-  readonly context?: readonly string[];
+  readonly context?: readonly string[] | undefined;
 }
 
 export interface AdjudicationReply {

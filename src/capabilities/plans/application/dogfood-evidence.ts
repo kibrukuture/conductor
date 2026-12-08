@@ -42,7 +42,7 @@ interface ArtifactCriterion {
 }
 
 function isArtifact(candidate: unknown): candidate is ArtifactCriterion {
-  return isRecord(candidate) && candidate.kind === "artifact";
+  return isRecord(candidate) && candidate["kind"] === "artifact";
 }
 
 function isDogfoodArtifact(criterion: ArtifactCriterion): boolean {
@@ -106,16 +106,16 @@ export function dogfoodGap(
     return `dogfood record is not JSON: ${error instanceof Error ? error.message : String(error)}`;
   }
   if (!isRecord(parsed)) return "dogfood record is not an object";
-  const record = parsed.surfaces;
+  const record = parsed["surfaces"];
   if (!isRecord(record)) return "dogfood record has no surfaces object";
   const missing = expected.filter((surface) => {
     const entry = record[surface];
     return (
       !isRecord(entry) ||
-      typeof entry.call !== "string" ||
-      !entry.call.trim() ||
-      typeof entry.observed !== "string" ||
-      !entry.observed.trim()
+      typeof entry["call"] !== "string" ||
+      !entry["call"].trim() ||
+      typeof entry["observed"] !== "string" ||
+      !entry["observed"].trim()
     );
   });
   return missing.length > 0 ? `dogfood record does not cover: ${missing.join(", ")}` : null;

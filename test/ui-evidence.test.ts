@@ -66,10 +66,10 @@ describe("UI evidence policy", () => {
     });
     const evidence = criteria(conductor, plan.id, "ui1");
     expect(evidence).toHaveLength(1);
-    expect(evidence[0]?.kind).toBe("artifact");
-    expect(evidence[0]?.path).toBe(".conductor/evidence/ui1.png");
-    expect(evidence[0]?.mediaType).toBe("image/png");
-    expect(evidence[0]?.minBytes).toBe(1024);
+    expect(evidence[0]?.["kind"]).toBe("artifact");
+    expect(evidence[0]?.["path"]).toBe(".conductor/evidence/ui1.png");
+    expect(evidence[0]?.["mediaType"]).toBe("image/png");
+    expect(evidence[0]?.["minBytes"]).toBe(1024);
   });
 
   test("policy on: an existing screenshot is kept, not duplicated", () => {
@@ -82,7 +82,7 @@ describe("UI evidence policy", () => {
     });
     const evidence = criteria(conductor, plan.id, "ui1");
     expect(evidence).toHaveLength(1);
-    expect(evidence[0]?.path).toBe("shots/desktop.png");
+    expect(evidence[0]?.["path"]).toBe("shots/desktop.png");
   });
 
   test("policy on: a video without a screenshot is rejected", () => {
@@ -139,7 +139,7 @@ describe("UI evidence policy", () => {
       steps: [plainStep],
     });
     conductor.updatePlan(plan.id, { steps: [uiStep] }, "owner");
-    expect(criteria(conductor, plan.id, "ui1")[0]?.path).toBe(".conductor/evidence/ui1.png");
+    expect(criteria(conductor, plan.id, "ui1")[0]?.["path"]).toBe(".conductor/evidence/ui1.png");
   });
 
   test("it also applies to plans created over MCP", async () => {
@@ -156,6 +156,6 @@ describe("UI evidence policy", () => {
     expect(toolResultOf(response?.result).isError).toBeFalsy();
     const plan = listPlans(conductor.db)[0];
     expect(plan).toBeDefined();
-    expect(criteria(conductor, mustExist(plan, "plan").id, "ui1")[0]?.mediaType).toBe("image/png");
+    expect(criteria(conductor, mustExist(plan, "plan").id, "ui1")[0]?.["mediaType"]).toBe("image/png");
   });
 });

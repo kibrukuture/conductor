@@ -2,28 +2,28 @@ import type { AcceptanceCriterion } from "#src/agent/verify.ts";
 import { clamp } from "#src/shared/core.ts";
 
 export interface PromptContext {
-  artifactPaths?: string[];
-  files?: { path: string; content: string }[];
-  taskBody?: string;
-  neighborSteps?: { key: string; title: string; status: string }[];
+  artifactPaths?: string[] | undefined;
+  files?: { path: string; content: string }[] | undefined;
+  taskBody?: string | undefined;
+  neighborSteps?: { key: string; title: string; status: string }[] | undefined;
   /** Workspace-relative path of the live plan ledger the agent can read. */
-  planDocumentPath?: string;
+  planDocumentPath?: string | undefined;
   /** Written approach produced by the approach step, when the plan has one. */
-  approachFile?: string;
+  approachFile?: string | undefined;
   /** The chat is near its context limit; re-read the plan before acting. */
-  contextPressure?: boolean;
+  contextPressure?: boolean | undefined;
   /** Rendered skill bodies that apply to this step. */
-  skills?: string;
+  skills?: string | undefined;
   /** Project rules (AGENTS.md) re-injected after a handoff. */
-  projectRules?: string;
+  projectRules?: string | undefined;
   /** Seven-section structured checkpoint for a handoff. */
-  checkpoint?: string;
+  checkpoint?: string | undefined;
   /** Recalled memories for this step, already capped by the memory budget. */
-  memory?: string;
+  memory?: string | undefined;
   /** The step depends on an external fact; research first and cite it. */
-  researchInstruction?: string;
+  researchInstruction?: string | undefined;
   /** The step touches a user surface; exercise it and record what happened. */
-  dogfoodInstruction?: string;
+  dogfoodInstruction?: string | undefined;
 }
 
 export interface PreviousAttempt {
@@ -38,9 +38,9 @@ export interface PromptInput {
   step: { key: string; title: string; description: string };
   acceptance: AcceptanceCriterion[];
   constraints: string[];
-  context?: PromptContext;
-  previousAttempt?: PreviousAttempt;
-  notDo?: string[];
+  context?: PromptContext | undefined;
+  previousAttempt?: PreviousAttempt | undefined;
+  notDo?: string[] | undefined;
   verification: { command: string; expected: string };
 }
 

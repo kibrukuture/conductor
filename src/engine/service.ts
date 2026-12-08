@@ -42,7 +42,7 @@ export class Conductor extends ServiceRuntime {
   override readonly db: Database;
   readonly clock: Clock;
   override readonly config: ConductorConfig;
-  override readonly configPath?: string;
+  declare readonly configPath?: string;
   readonly modelCatalogSource?: ModelCatalogSource;
   override readonly runtime: RuntimeAdapter;
   override readonly runtimes: Record<string, RuntimeAdapter>;
@@ -55,9 +55,9 @@ export class Conductor extends ServiceRuntime {
   override readonly skills: Skill[];
   override readonly pool: SessionPool;
   override readonly health: ConnectionHealth;
-  override readonly metrics?: Metrics;
+  declare readonly metrics?: Metrics;
   override readonly sound: SoundPlayer;
-  override readonly tracer?: Tracer;
+  declare readonly tracer?: Tracer;
   readonly reauthOAuth?: (capture: (url: string) => void) => OAuthSession;
   readonly reauthMintCode?: () => { code: string; expiresAt: string };
   override readonly handlers: Record<string, (event: EventRow, now: number) => void> = {};
@@ -88,13 +88,13 @@ export class Conductor extends ServiceRuntime {
       intervalMs: this.config.auth.healthIntervalMs,
       maxBackoffMs: this.config.auth.maxBackoffMs,
     });
-    this.metrics = options.metrics;
+    if (options.metrics !== undefined) this.metrics = options.metrics;
     this.sound = options.sound ?? silentSound;
-    this.tracer = options.tracer;
-    this.reauthOAuth = options.reauthOAuth;
-    this.reauthMintCode = options.reauthMintCode;
-    this.configPath = options.configPath;
-    this.modelCatalogSource = options.modelCatalog;
+    if (options.tracer !== undefined) this.tracer = options.tracer;
+    if (options.reauthOAuth !== undefined) this.reauthOAuth = options.reauthOAuth;
+    if (options.reauthMintCode !== undefined) this.reauthMintCode = options.reauthMintCode;
+    if (options.configPath !== undefined) this.configPath = options.configPath;
+    if (options.modelCatalog !== undefined) this.modelCatalogSource = options.modelCatalog;
     this.runs = createRunPort(this.db);
     this.maintenance = new EngineMaintenance(this);
     this.sessionAuth = new SessionAuth(this);
@@ -112,7 +112,7 @@ export class Conductor extends ServiceRuntime {
   }
 
   override isKilled(): boolean {
-    return process.env.CONDUCTOR_KILL === "1" || existsSync(this.killPath());
+    return process.env["CONDUCTOR_KILL"] === "1" || existsSync(this.killPath());
   }
 
   stop(reason: string, actor = "cli"): void {

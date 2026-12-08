@@ -82,7 +82,7 @@ async function httpSection(): Promise<void> {
 
 async function vmSection(): Promise<void> {
   const worktree =
-    process.env.VELA_WORKTREE ?? "/Users/kibrukuture/.t3/scratch/2026-12-05-reply-with-exactly-ready-aff47759";
+    process.env["VELA_WORKTREE"] ?? "/Users/kibrukuture/.t3/scratch/2026-12-05-reply-with-exactly-ready-aff47759";
   const iso = join(worktree, "vela-os/iso/out/vela-os.iso");
   const qemu = Bun.which("qemu-system-aarch64");
   const firmware = "/opt/homebrew/share/qemu/edk2-aarch64-code.fd";

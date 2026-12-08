@@ -78,7 +78,7 @@ export abstract class ServicePlans extends ServiceModels {
 
   // ------------------------------------------------------- classification
 
-  classifyRequest(request: string, options: { mode?: SessionMode; autoAccept?: boolean } = {}): Classification {
+  classifyRequest(request: string, options: { mode?: SessionMode | undefined; autoAccept?: boolean | undefined } = {}): Classification {
     return sessionAttachment.classifyRequest(this, request, options);
   }
 
@@ -117,7 +117,7 @@ export abstract class ServicePlans extends ServiceModels {
     return approvalFlow.requireDestructive(this, token, kinds, request);
   }
 
-  updatePlan(planId: string, input: { title?: string; goal?: string; steps: StepInput[] }, actor: string): PlanRow {
+  updatePlan(planId: string, input: { title?: string | undefined; goal?: string | undefined; steps: StepInput[] }, actor: string): PlanRow {
     return planLifecycle.updatePlan(this, planId, input, actor);
   }
 

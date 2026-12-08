@@ -1,13 +1,13 @@
 /** Option shapes shared by an integration, its config decoder and its client. */
 export interface IntegrationContext {
-  fetch?: typeof fetch;
-  now?: () => number;
-  baseUrl?: string;
+  fetch?: typeof fetch | undefined;
+  now?: (() => number) | undefined;
+  baseUrl?: string | undefined;
 }
 
 export interface LinearOptions extends IntegrationContext {
   token: string;
-  teamId?: string;
+  teamId?: string | undefined;
 }
 
 export interface SentryOptions extends IntegrationContext {
@@ -19,13 +19,13 @@ export interface SentryOptions extends IntegrationContext {
 export interface SlackOptions extends IntegrationContext {
   token: string;
   channel: string;
-  taskCreation?: boolean;
+  taskCreation?: boolean | undefined;
 }
 
 export interface NotionOptions extends IntegrationContext {
   token: string;
   databaseId: string;
-  writeEnabled?: boolean;
+  writeEnabled?: boolean | undefined;
 }
 
 export interface GitHubOptions extends IntegrationContext {

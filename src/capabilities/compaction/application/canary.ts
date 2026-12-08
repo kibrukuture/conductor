@@ -24,7 +24,7 @@ export function checkCanaryOutcome(host: CanaryHost, run: RunRow, payload: Recor
     acceptance: string;
     nextAction: string;
   } | null>(session.canary_expected_json, null);
-  const summary = typeof payload.summary === "string" ? payload.summary : "";
+  const summary = typeof payload["summary"] === "string" ? payload["summary"] : "";
   const canary: { isOk: boolean; wrongSections: string[] } = expected ? checkCanary(summary, expected) : { isOk: true, wrongSections: [] };
   const durationMs = run.started_at !== null ? now - run.started_at : null;
   const baseline = mustExist(

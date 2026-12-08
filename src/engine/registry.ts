@@ -10,17 +10,17 @@ import { openDatabase } from "#src/shared/db.ts";
 export const DEFAULT_DATABASE = "default";
 
 export interface RegistryOptions {
-  runtime?: RuntimeAdapter;
-  workspaceRoot?: string;
-  ownerId?: string;
-  logger?: ConstructorParameters<typeof Conductor>[0]["logger"];
-  metrics?: ConstructorParameters<typeof Conductor>[0]["metrics"];
-  sound?: ConstructorParameters<typeof Conductor>[0]["sound"];
-  tracer?: ConstructorParameters<typeof Conductor>[0]["tracer"];
-  integrations?: ConstructorParameters<typeof Conductor>[0]["integrations"];
-  notifiers?: ConstructorParameters<typeof Conductor>[0]["notifiers"];
-  configPath?: string;
-  modelCatalog?: ConstructorParameters<typeof Conductor>[0]["modelCatalog"];
+  runtime?: RuntimeAdapter | undefined;
+  workspaceRoot?: string | undefined;
+  ownerId?: string | undefined;
+  logger?: ConstructorParameters<typeof Conductor>[0]["logger"] | undefined;
+  metrics?: ConstructorParameters<typeof Conductor>[0]["metrics"] | undefined;
+  sound?: ConstructorParameters<typeof Conductor>[0]["sound"] | undefined;
+  tracer?: ConstructorParameters<typeof Conductor>[0]["tracer"] | undefined;
+  integrations?: ConstructorParameters<typeof Conductor>[0]["integrations"] | undefined;
+  notifiers?: ConstructorParameters<typeof Conductor>[0]["notifiers"] | undefined;
+  configPath?: string | undefined;
+  modelCatalog?: ConstructorParameters<typeof Conductor>[0]["modelCatalog"] | undefined;
 }
 
 /** Named Conductor instances served by one process. */

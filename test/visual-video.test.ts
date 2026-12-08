@@ -132,6 +132,6 @@ describe("visual assertion type", () => {
   test("is exported for engine criteria", () => {
     const error = new VisualAssertionError("blank", { path: "x" });
     expect(error.name).toBe("VisualAssertionError");
-    expect(error.detail.path).toBe("x");
+    expect(error.detail["path"]).toBe("x");
   });
 });

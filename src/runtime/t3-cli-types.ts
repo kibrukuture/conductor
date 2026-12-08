@@ -21,16 +21,16 @@ export const bunCliRunner: CliRunner = async (args) => {
 export interface T3CliOptions {
   /** Path inside the T3 project. */
   projectPath: string;
-  bin?: string;
-  baseDir?: string;
-  provider?: string;
-  model?: string;
-  runner?: CliRunner;
-  now?: () => number;
+  bin?: string | undefined;
+  baseDir?: string | undefined;
+  provider?: string | undefined;
+  model?: string | undefined;
+  runner?: CliRunner | undefined;
+  now?: (() => number) | undefined;
 }
 
 export interface PendingTurn {
   idempotencyKey: string;
   asked: boolean;
-  baselineRunId?: string;
+  baselineRunId?: string | undefined;
 }

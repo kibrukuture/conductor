@@ -131,7 +131,7 @@ describe("delegation kinds and tiers", () => {
       }>(ctx.db.query("SELECT after_json FROM audit_log WHERE action = 'step.delegated'").get()),
       "row",
     );
-    expect(jsonRecord(audit.after_json).kind).toBeNull();
+    expect(jsonRecord(audit.after_json)["kind"]).toBeNull();
     expect(child.id).toBeTruthy();
   });
 

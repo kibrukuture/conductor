@@ -40,10 +40,10 @@ describe("terminal recording", () => {
 
   test("the header carries the terminal size and the recorded command", () => {
     const header = castHeader(capture.castPath);
-    expect(header.version).toBe(3);
-    const term = header.term;
+    expect(header["version"]).toBe(3);
+    const term = header["term"];
     expect(term).toMatchObject({ cols: 80, rows: 24 });
-    expect(header.command).toContain(MARKER);
+    expect(header["command"]).toContain(MARKER);
   });
 
   test("renders the cast to a gif and encodes it to MP4", () => {

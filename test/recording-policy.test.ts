@@ -117,7 +117,7 @@ describe("the plan adds the recording artifact only to session steps", () => {
     expect(touchesRecordingSession({ title: "Browser session", description: "browser dogfood" })).toBe(true);
     expect(touchesRecordingSession({ title: "Tighten the parser", description: "smaller loop" })).toBe(false);
     const acceptance = steps[0]?.acceptance ?? [];
-    expect(acceptance.some((criterion) => isRecord(criterion) && criterion.kind === "artifact")).toBe(true);
+    expect(acceptance.some((criterion) => isRecord(criterion) && criterion["kind"] === "artifact")).toBe(true);
     expect(steps[1]?.acceptance).toEqual(command);
   });
 });
@@ -148,11 +148,11 @@ describe("the bundle audit", () => {
     writeFileSync(bundlePath, JSON.stringify(withoutVideo));
     expect(recordingGap(bundleStep("session"), root)).toContain("video");
 
-    const withoutActions = { ...bundle, video: bundle.video, actions: null };
+    const withoutActions = { ...bundle, video: bundle["video"], actions: null };
     writeFileSync(bundlePath, JSON.stringify(withoutActions));
     expect(recordingGap(bundleStep("session"), root)).toContain("action log");
 
-    const withoutShots = { ...bundle, actions: bundle.actions, screenshots: [] };
+    const withoutShots = { ...bundle, actions: bundle["actions"], screenshots: [] };
     writeFileSync(bundlePath, JSON.stringify(withoutShots));
     expect(recordingGap(bundleStep("session"), root)).toContain("screenshots are missing");
   }, 60_000);
@@ -198,7 +198,7 @@ describe("verification refuses a step without the recording", () => {
     base.db.query("UPDATE steps SET status = 'verifying' WHERE plan_id = ?").run(plan.id);
     const step = mustExist(getPlanSteps(base.db, plan.id)[0], "step");
     expect(await verifyStep(hostFor(base), step)).toBe(false);
-    expect(audits(base.db, "step.recording_missing", step.id)[0]?.reason).toContain("video");
+    expect(audits(base.db, "step.recording_missing", step.id)[0]?.["reason"]).toContain("video");
 
     await completeBundle(join(root, ".conductor", "recordings", "session"));
     base.db.query("UPDATE steps SET status = 'verifying' WHERE id = ?").run(step.id);

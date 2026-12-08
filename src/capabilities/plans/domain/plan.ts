@@ -61,24 +61,26 @@ export interface StepInput {
   key: string;
   title: string;
   description: string;
-  acceptance?: unknown[];
-  dependsOn?: string[];
-  priority?: number;
-  maxAttempts?: number;
+  acceptance?: unknown[] | undefined;
+  dependsOn?: string[] | undefined;
+  priority?: number | undefined;
+  maxAttempts?: number | undefined;
   /** Preferred model for this step, when the runtime can switch. */
-  model?: string;
+  model?: string | undefined;
   /** Runtime adapter id for this step, when a workspace has more than one. */
-  runtime?: string;
+  runtime?: string | undefined;
   /** Expand this step into its own child plan before doing any work. */
-  delegate?: {
-    title: string;
-    goal: string;
-    steps: StepInput[];
-    /** What the child is for; it selects a model role. */
-    kind?: "explore" | "review" | "implement" | "test";
-    /** How much model the child needs. */
-    tier?: "small" | "standard" | "large";
-  };
+  delegate?:
+    | {
+        title: string;
+        goal: string;
+        steps: StepInput[];
+        /** What the child is for; it selects a model role. */
+        kind?: "explore" | "review" | "implement" | "test" | undefined;
+        /** How much model the child needs. */
+        tier?: "small" | "standard" | "large" | undefined;
+      }
+    | undefined;
   /** After acceptance passes, require an independent verdict against this rubric. */
-  verifyWith?: { rubric: string; maxAttempts?: number };
+  verifyWith?: { rubric: string; maxAttempts?: number | undefined } | undefined;
 }

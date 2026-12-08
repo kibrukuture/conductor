@@ -97,7 +97,7 @@ async function spawnText(
 function readCastHeader(text: string, path: string): { version: number } {
   const first = text.split("\n")[0] ?? "";
   const header: unknown = JSON.parse(first);
-  if (!isRecord(header) || header.version !== 3 || !isRecord(header.term)) {
+  if (!isRecord(header) || header["version"] !== 3 || !isRecord(header["term"])) {
     throw new ConductorError("internal", `not an asciicast v3 recording: ${path}`);
   }
   return { version: 3 };

@@ -127,7 +127,7 @@ describe("a step may not claim a cast it does not have", () => {
 
     expect(await verifyStep(hostFor(base), step)).toBe(false);
     const gaps = audits(base.db, "step.cast_missing", step.id);
-    expect(gaps[0]?.reason).toContain("no cast");
+    expect(gaps[0]?.["reason"]).toContain("no cast");
   }, 120_000);
 });
 
@@ -178,7 +178,7 @@ describe("plan finish with a recorded demo", () => {
     await runFinalGates({ db: base.db, config: base.conductor.config, now: NOW, logger: jsonLogger("error") });
 
     const failed = audits(base.db, "plan.final_check_failed", plan.id)[0];
-    expect(failed?.summary).toContain("cast that is missing");
+    expect(failed?.["summary"]).toContain("cast that is missing");
     const planRow = row<{ status: string }>(base.db.query("SELECT status FROM plans WHERE id = ?").get(plan.id));
     expect(planRow?.status).toBe("blocked");
   });

@@ -23,7 +23,7 @@ import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist, sleep } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
-const MCP_URL = process.env.T3_MCP_URL ?? "http://127.0.0.1:3773/mcp";
+const MCP_URL = process.env["T3_MCP_URL"] ?? "http://127.0.0.1:3773/mcp";
 const PLAN_TIMEOUT_MS = 15 * 60_000;
 const stamp = Date.now();
 const timed = (what: string) => console.log(`[${new Date().toISOString()}] ${what}`);
@@ -34,7 +34,7 @@ const adapter = new T3CodeAdapter(client);
 // The current chat is the thread whose worktree contains this directory.
 const cwd = process.cwd();
 const sessions = await adapter.listSessions({ id: "self", rootPath: cwd });
-let threadId = process.env.T3_THREAD_ID ?? "";
+let threadId = process.env["T3_THREAD_ID"] ?? "";
 if (!threadId) {
   // t3_thread_list omits worktreePath, so read candidates until one matches.
   for (const candidate of sessions) {

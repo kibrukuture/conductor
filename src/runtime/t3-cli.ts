@@ -20,15 +20,15 @@ export class T3CliAdapter implements RuntimeAdapter {
   private runner: CliRunner;
   private now: () => number;
   private pending = new Map<string, PendingTurn>();
-  private activitySeen = new Map<string, { runId?: string; at: number }>();
+  private activitySeen = new Map<string, { runId?: string | undefined; at: number }>();
   private counter = 0;
 
   constructor(options: T3CliOptions) {
     this.projectPath = options.projectPath;
     this.bin = options.bin ?? "t3";
-    this.baseDir = options.baseDir;
-    this.provider = options.provider;
-    this.model = options.model;
+    if (options.baseDir !== undefined) this.baseDir = options.baseDir;
+    if (options.provider !== undefined) this.provider = options.provider;
+    if (options.model !== undefined) this.model = options.model;
     this.runner = options.runner ?? bunCliRunner;
     this.now = options.now ?? (() => Date.now());
   }

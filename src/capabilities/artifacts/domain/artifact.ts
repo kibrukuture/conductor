@@ -22,15 +22,15 @@ export interface ArtifactInput {
 /** The part of an artifact acceptance criterion this capability needs. */
 export interface ArtifactCheck {
   path: string;
-  minBytes?: number;
-  mustChange?: boolean;
+  minBytes?: number | undefined;
+  mustChange?: boolean | undefined;
   /** A committed image the artifact is compared against. */
-  baseline?: string;
+  baseline?: string | undefined;
 }
 
 export interface ArtifactCheckResult {
   kind: "artifact";
   hasPassed: boolean;
   detail: string;
-  output?: string;
+  output?: string | undefined;
 }

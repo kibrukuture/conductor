@@ -15,9 +15,9 @@ describe("in-memory metrics", () => {
     metrics.increment("runs_failed", { reason: "timeout", runtime: "t3code" });
     metrics.gauge("queue_depth", 3);
     const snapshot = metrics.snapshot();
-    expect(snapshot.counters.runs_started).toBe(2);
+    expect(snapshot.counters["runs_started"]).toBe(2);
     expect(snapshot.counters["runs_failed{reason=timeout,runtime=t3code}"]).toBe(1);
-    expect(snapshot.gauges.queue_depth).toBe(3);
+    expect(snapshot.gauges["queue_depth"]).toBe(3);
     expect(metricKey("x", { b: "2", a: "1" })).toBe("x{a=1,b=2}");
   });
 });
@@ -64,7 +64,7 @@ describe("metrics exporter", () => {
     expect(mustExist(events[2], "events[2]").properties).toEqual({ value: 2, kind: "gauge" });
     expect(mustExist(events[0], "events[0]").timestamp).toBe(new Date(1_700_000_000_000).toISOString());
     expect(metrics.snapshot().counters).toEqual({});
-    expect(metrics.snapshot().gauges.approvals_pending).toBe(2);
+    expect(metrics.snapshot().gauges["approvals_pending"]).toBe(2);
   });
 
   test("an export failure is swallowed", async () => {
@@ -86,7 +86,7 @@ describe("metrics exporter", () => {
       }),
     });
     expect(await throwing.flush()).toBe(false);
-    expect(metrics.snapshot().counters.runs_started).toBe(1);
+    expect(metrics.snapshot().counters["runs_started"]).toBe(1);
   });
 
   test("an empty snapshot sends nothing", async () => {
@@ -120,13 +120,13 @@ describe("conductor metrics", () => {
       steps: [{ key: "s1", title: "one", description: "d", acceptance: [] }],
     });
     const submitted = conductor.submitPlan(plan.id);
-    expect(metrics.snapshot().gauges.approvals_pending).toBe(1);
+    expect(metrics.snapshot().gauges["approvals_pending"]).toBe(1);
     await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "t");
     await conductor.tick();
-    expect(metrics.snapshot().counters.runs_started).toBe(1);
-    expect(metrics.snapshot().counters.steps_dispatched).toBe(1);
+    expect(metrics.snapshot().counters["runs_started"]).toBe(1);
+    expect(metrics.snapshot().counters["steps_dispatched"]).toBe(1);
     await conductor.tick();
-    expect(metrics.snapshot().counters.runs_succeeded).toBe(1);
+    expect(metrics.snapshot().counters["runs_succeeded"]).toBe(1);
   });
 
   test("a failed verification is counted", async () => {
@@ -160,6 +160,6 @@ describe("conductor metrics", () => {
     await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "t");
     await conductor.tick();
     await conductor.tick();
-    expect(metrics.snapshot().counters.verifications_failed).toBe(1);
+    expect(metrics.snapshot().counters["verifications_failed"]).toBe(1);
   });
 });

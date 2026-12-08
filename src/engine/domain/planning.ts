@@ -7,8 +7,8 @@ export function createPlanningRequest(
   input: {
     id: string;
     sessionId: string;
-    taskId?: string | null;
-    campaignId?: string | null;
+    taskId?: string | null | undefined;
+    campaignId?: string | null | undefined;
     goal: string;
     now: number;
   },

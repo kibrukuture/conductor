@@ -29,7 +29,7 @@ describe("model selection surfaces", () => {
     expect(await runCli(["models"], cli)).toBe(0);
     const catalog = jsonRecord(output.join("\n"));
     expect(recordIn(catalog, "roles")).toEqual({ plan: [], execute: [], review: [] });
-    expect(Array.isArray(catalog.health)).toBe(true);
+    expect(Array.isArray(catalog["health"])).toBe(true);
   });
 
   test("conductor models set writes the role into a conductor.json and keeps other keys", async () => {

@@ -48,8 +48,8 @@ describe("t3 cli adapter", () => {
     expect(await adapter.poll()).toEqual([]);
     const events = await adapter.poll();
     expect(mustExist(events[0], "events[0]").type).toBe("turn_completed");
-    expect(mustExist(events[0], "events[0]").payload.idempotencyKey).toBe("run-1");
-    expect(mustExist(events[0], "events[0]").payload.summary).toBe("done");
+    expect(mustExist(events[0], "events[0]").payload["idempotencyKey"]).toBe("run-1");
+    expect(mustExist(events[0], "events[0]").payload["summary"]).toBe("done");
     expect(await adapter.poll()).toEqual([]);
   });
 

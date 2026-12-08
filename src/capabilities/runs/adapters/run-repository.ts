@@ -184,8 +184,8 @@ export function countRunningRunsForWorkspace(db: Database, workspaceId: string):
 export function finishRunSucceeded(db: Database, runId: string, payload: Record<string, unknown>, now: number): void {
   finishRun(db, runId, "succeeded", {
     now,
-    summary: typeof payload.summary === "string" ? payload.summary : "turn completed",
-    tokenUsage: payload.usage,
+    summary: typeof payload["summary"] === "string" ? payload["summary"] : "turn completed",
+    tokenUsage: payload["usage"],
   });
 }
 
@@ -200,10 +200,10 @@ export function finishRunFailed(
     now,
     isRetryable,
     summary:
-      typeof payload.error === "string"
-        ? payload.error
-        : typeof payload.summary === "string"
-          ? payload.summary
+      typeof payload["error"] === "string"
+        ? payload["error"]
+        : typeof payload["summary"] === "string"
+          ? payload["summary"]
           : "run failed",
     failure: payload,
   });

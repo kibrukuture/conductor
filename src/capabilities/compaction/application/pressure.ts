@@ -52,7 +52,7 @@ export async function checkContextPressure(host: PressureHost): Promise<number> 
     // A runtime may expose no usage source (the T3 CLI does not). Compaction
     // still runs on degradation signals; only the fill-based handoff below
     // needs a measured limit.
-    let usage: { tokens: number; limit?: number } | null = null;
+    let usage: { tokens: number; limit?: number | undefined } | null = null;
     if (host.runtime.contextUsage) {
       try {
         usage = await host.runtime.contextUsage(session.runtime_session_id);
@@ -86,7 +86,7 @@ export async function checkContextPressure(host: PressureHost): Promise<number> 
 export function pressureSignals(
   host: PressureHost,
   session: SessionRow,
-  usage: { tokens: number; limit?: number },
+  usage: { tokens: number; limit?: number | undefined },
   now: number,
 ): PressureSignals {
   const limit = usage.limit ?? 0;

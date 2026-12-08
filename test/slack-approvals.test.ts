@@ -9,14 +9,14 @@ import { decoded, fetchDouble, headersOf, jsonRecord, makeCtx, rejectionOf, type
 
 describe("slack approval notifier", () => {
   test("posts Block Kit buttons carrying the approval id", async () => {
-    const calls: { url: string; body: Record<string, unknown>; auth?: string }[] = [];
+    const calls: { url: string; body: Record<string, unknown>; auth?: string | undefined }[] = [];
     const fetchImpl = fetchDouble(async (url: string | URL | Request, init?: RequestInit) => {
       await Promise.resolve();
       const target = typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url;
       calls.push({
         url: target,
         body: jsonRecord(textOf(init?.body)),
-        auth: headersOf(init).authorization,
+        auth: headersOf(init)["authorization"],
       });
       return new Response(JSON.stringify({ ok: true }), { status: 200 });
     });

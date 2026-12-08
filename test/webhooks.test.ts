@@ -178,7 +178,7 @@ describe("webhook HTTP route", () => {
       body,
     });
     expect(response.status).toBe(202);
-    expect((await jsonObject(response)).accepted).toBe(1);
+    expect((await jsonObject(response))["accepted"]).toBe(1);
   });
 
   test("a duplicate delivery inserts nothing", async () => {
@@ -192,8 +192,8 @@ describe("webhook HTTP route", () => {
         headers: { "x-hub-signature-256": sign(body), "x-github-event": "issues" },
         body,
       });
-    expect((await jsonObject(await send())).inserted).toBe(1);
-    expect((await jsonObject(await send())).inserted).toBe(0);
+    expect((await jsonObject(await send()))["inserted"]).toBe(1);
+    expect((await jsonObject(await send()))["inserted"]).toBe(0);
     await ctx.conductor.processOutbox();
     expect(listTasks(ctx.db).filter((t) => t.dedupe_key.includes(":issue:2:"))).toHaveLength(1);
   });

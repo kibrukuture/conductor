@@ -91,6 +91,6 @@ describe("MCP argument validation", () => {
     const ctx = makeCtx();
     const result = await call(ctx.conductor, "conductor_status", {});
     expect(result.isError).toBe(false);
-    expect(recordOf(result.body).killed).toBe(false);
+    expect(recordOf(result.body)["killed"]).toBe(false);
   });
 });

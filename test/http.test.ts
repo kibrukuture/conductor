@@ -39,16 +39,16 @@ describe("http api", () => {
   test("health and status", async () => {
     const health = await call("/health");
     expect(health.status).toBe(200);
-    expect((await jsonObject(health)).ok).toBe(true);
+    expect((await jsonObject(health))["ok"]).toBe(true);
     const status = await call("/status");
-    expect((await jsonObject(status)).daemon).toBe("daemon-a");
+    expect((await jsonObject(status))["daemon"]).toBe("daemon-a");
   });
 
   test("sessions list and get", async () => {
     const list = rows<unknown>(await (await call("/sessions")).json());
     expect(list.length).toBe(1);
     const one = await call(`/sessions/${ctx.sessionId}`);
-    expect((await jsonObject(one)).id).toBe(ctx.sessionId);
+    expect((await jsonObject(one))["id"]).toBe(ctx.sessionId);
   });
 
   test("classify is a POST that stores the decision", async () => {

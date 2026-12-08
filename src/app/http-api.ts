@@ -43,7 +43,7 @@ const auth = req.headers.get("authorization");
         }
         if (parts.length === 3 && method === "POST") {
           const payload = await body(req, options.maxBodyBytes);
-          const request = textOf(payload.request);
+          const request = textOf(payload["request"]);
           if (parts[2] === "classify") return json(conductor.requestAttachment(parts[1] ?? "", request));
           if (parts[2] === "promote") return json(conductor.promote(parts[1] ?? "", request, "http"));
           if (parts[2] === "detach") {
@@ -61,10 +61,10 @@ const auth = req.headers.get("authorization");
           const payload = await body(req, options.maxBodyBytes);
           return json(
             conductor.createPlan({
-              sessionId: String(payload.sessionId),
-              title: String(payload.title),
-              goal: String(payload.goal),
-              steps: stepInputsArg({ steps: payload.steps }, "steps") ?? [],
+              sessionId: String(payload["sessionId"]),
+              title: String(payload["title"]),
+              goal: String(payload["goal"]),
+              steps: stepInputsArg({ steps: payload["steps"] }, "steps") ?? [],
             }),
             201,
           );
@@ -77,7 +77,7 @@ const auth = req.headers.get("authorization");
         if (parts.length === 3 && method === "POST") {
           const payload = await body(req, options.maxBodyBytes);
           if (parts[2] === "approve")
-            return json(await conductor.approvePlan(parts[1] ?? "", textOf(payload.decidedBy ?? "http")));
+            return json(await conductor.approvePlan(parts[1] ?? "", textOf(payload["decidedBy"] ?? "http")));
           if (parts[2] === "pause") return json(conductor.pausePlan(parts[1] ?? ""));
           if (parts[2] === "resume") return json(conductor.resumePlan(parts[1] ?? ""));
           if (parts[2] === "submit") return json(conductor.submitPlan(parts[1] ?? ""));
@@ -118,7 +118,7 @@ const auth = req.headers.get("authorization");
             await conductor.decide(
               parts[1] ?? "",
               decision,
-              textOf(payload.decidedBy ?? "http"),
+              textOf(payload["decidedBy"] ?? "http"),
               stringArg(payload, "reason"),
             ),
           );
@@ -130,7 +130,7 @@ const auth = req.headers.get("authorization");
       if (parts[0] === "tasks" && parts.length === 1 && method === "GET") return json(listTasks(conductor.db));
       if (parts[0] === "stop" && parts.length === 1 && method === "POST") {
         const payload = await body(req, options.maxBodyBytes);
-        conductor.stop(textOf(payload.reason ?? "http stop"), "http");
+        conductor.stop(textOf(payload["reason"] ?? "http stop"), "http");
         return json({ stopped: true });
       }
       return json({ error: { code: "not_found", message: `no route for ${method} ${url.pathname}` } }, 404);

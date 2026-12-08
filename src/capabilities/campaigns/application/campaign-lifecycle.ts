@@ -20,8 +20,8 @@ export function startCampaign(
     workspaceId: string;
     sessionId: string;
     goal: string;
-    maxPlans?: number;
-    durationMs?: number;
+    maxPlans?: number | undefined;
+    durationMs?: number | undefined;
   },
 ): CampaignRow {
   const now = host.now;

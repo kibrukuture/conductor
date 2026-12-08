@@ -27,11 +27,11 @@ export interface OpenCodeOptions {
 }
 
 interface OpenCodeSessionPayload {
-  id?: string;
-  sessionID?: string;
-  title?: string;
-  status?: string;
-  directory?: string;
+  id?: string | undefined;
+  sessionID?: string | undefined;
+  title?: string | undefined;
+  status?: string | undefined;
+  directory?: string | undefined;
 }
 
 function normalizeOpenCodeSession(sessionPayload: OpenCodeSessionPayload, workspaceId: string): RuntimeSession {
@@ -140,8 +140,8 @@ export class OpenCodeAdapter implements RuntimeAdapter {
             const parsed = recordOf(raw);
             yield {
               source: "opencode",
-              sourceEventId: textOf(parsed.id ?? parsed.eventID ?? `${this.now()}-${Math.random()}`),
-              type: textOf(parsed.type ?? "unknown"),
+              sourceEventId: textOf(parsed["id"] ?? parsed["eventID"] ?? `${this.now()}-${Math.random()}`),
+              type: textOf(parsed["type"] ?? "unknown"),
               payload: parsed,
               receivedAt: this.now(),
             };
@@ -175,12 +175,12 @@ export class OpenCodeAdapter implements RuntimeAdapter {
     const response = await this.call(`/api/session/${encodeURIComponent(sessionId)}/context`);
     const body = recordOf(await response.json().catch(() => ({})));
     // Best effort: the context payload shape is not part of the stable contract.
-    const usage = recordOf(body.usage);
-    const context = recordOf(body.context);
+    const usage = recordOf(body["usage"]);
+    const context = recordOf(body["context"]);
     const tokens =
-      numberOf(body.tokens) ?? numberOf(body.usedTokens) ?? numberOf(usage.tokens) ?? numberOf(context.tokens) ?? 0;
+      numberOf(body["tokens"]) ?? numberOf(body["usedTokens"]) ?? numberOf(usage["tokens"]) ?? numberOf(context["tokens"]) ?? 0;
     const limit =
-      numberOf(body.limit) ?? numberOf(body.contextLimit) ?? numberOf(usage.limit) ?? numberOf(context.limit) ?? 0;
+      numberOf(body["limit"]) ?? numberOf(body["contextLimit"]) ?? numberOf(usage["limit"]) ?? numberOf(context["limit"]) ?? 0;
     if (!tokens) return null;
     return { tokens, ...(limit > 0 ? { limit } : {}) };
   }

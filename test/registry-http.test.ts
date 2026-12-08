@@ -61,14 +61,14 @@ describe("registry HTTP routing", () => {
     const response = await get("/alpha/status");
     expect(response.status).toBe(200);
     const body = await jsonObject(response);
-    expect(body.pending_approvals).toBe(1);
+    expect(body["pending_approvals"]).toBe(1);
   });
 
   test("an unprefixed request answers from the default database", async () => {
     const response = await get("/status");
     expect(response.status).toBe(200);
     const body = await jsonObject(response);
-    expect(body.pending_approvals).toBe(0);
+    expect(body["pending_approvals"]).toBe(0);
   });
 
   test("the default database can also be named explicitly", async () => {

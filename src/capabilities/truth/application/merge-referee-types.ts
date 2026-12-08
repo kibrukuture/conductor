@@ -19,21 +19,21 @@ export interface MergeFacts {
   readonly diff: string;
   readonly changedPaths: readonly string[];
   readonly checks: readonly MergeCheck[];
-  readonly secrets?: readonly MergeSecret[];
-  readonly protectedPaths?: readonly string[];
-  readonly protectedApproved?: boolean;
-  readonly gatePaths?: readonly string[];
-  readonly conflictPaths?: readonly string[];
-  readonly evidenceHash?: string | null;
-  readonly unboundSteps?: readonly string[];
+  readonly secrets?: readonly MergeSecret[] | undefined;
+  readonly protectedPaths?: readonly string[] | undefined;
+  readonly protectedApproved?: boolean | undefined;
+  readonly gatePaths?: readonly string[] | undefined;
+  readonly conflictPaths?: readonly string[] | undefined;
+  readonly evidenceHash?: string | null | undefined;
+  readonly unboundSteps?: readonly string[] | undefined;
   /** Paths that are new relative to the target, so adding a gate file cannot weaken one. */
-  readonly addedPaths?: readonly string[];
+  readonly addedPaths?: readonly string[] | undefined;
   /** Paths deleted by the change. Deleting a gate file is always tampering. */
-  readonly deletedPaths?: readonly string[];
+  readonly deletedPaths?: readonly string[] | undefined;
   /** The landing builds the gates, so their edits are reviewed instead of hard-blocked. */
-  readonly gateWork?: boolean;
+  readonly gateWork?: boolean | undefined;
   /** Verified environment facts the model must not contradict. */
-  readonly context?: readonly string[];
+  readonly context?: readonly string[] | undefined;
 }
 
 export interface MergeVerdict {

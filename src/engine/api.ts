@@ -132,12 +132,12 @@ export abstract class EngineApi {
 
   remember(
     this: ConductorHost,
-    input: { workspaceId: string; planId?: string | null; kind: string; text: string; tags?: string[] },
+    input: { workspaceId: string; planId?: string | null | undefined; kind: string; text: string; tags?: string[] | undefined },
   ) {
     return readModel.remember(this, input);
   }
 
-  recall(query: string, options: { workspaceId: string; limit?: number }) {
+  recall(query: string, options: { workspaceId: string; limit?: number | undefined }) {
     return readModel.recall(this, query, options);
   }
 
@@ -157,7 +157,7 @@ export abstract class EngineApi {
     return readModel.metricsSnapshot(this);
   }
 
-  search(query: string, options: { kind?: string; limit?: number } = {}): SearchHit[] {
+  search(query: string, options: { kind?: string | undefined; limit?: number | undefined } = {}): SearchHit[] {
     return readModel.search(this, query, options);
   }
 
@@ -192,15 +192,15 @@ export abstract class EngineApi {
   setBudget(
     this: ConductorHost,
     input: {
-      scope?: "day" | "workspace" | "plan";
-      scopeId?: string;
-      period?: string;
-      attempts?: number;
-      tokens?: number;
-      minutes?: number;
-      concurrent?: number;
+      scope?: "day" | "workspace" | "plan" | undefined;
+      scopeId?: string | undefined;
+      period?: string | undefined;
+      attempts?: number | undefined;
+      tokens?: number | undefined;
+      minutes?: number | undefined;
+      concurrent?: number | undefined;
       reason: string;
-      approvalToken?: string;
+      approvalToken?: string | undefined;
     },
   ): ReturnType<typeof setBudgetLimits> {
     if (!input.reason || input.reason.trim().length === 0) {

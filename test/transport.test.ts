@@ -30,9 +30,9 @@ beforeAll(() => {
       const body: unknown = await request.json();
       if (!isRecord(body)) return new Response(null, { status: 400 });
       const message = body;
-      const method = typeof message.method === "string" ? message.method : "";
+      const method = typeof message["method"] === "string" ? message["method"] : "";
       seen.push({ method, body: message });
-      if (message.id === undefined) return new Response(null, { status: 202 });
+      if (message["id"] === undefined) return new Response(null, { status: 202 });
       let result: unknown = {};
       if (method === "initialize") {
         result = {
@@ -51,7 +51,7 @@ beforeAll(() => {
         };
       }
       return Response.json(
-        { jsonrpc: "2.0", id: message.id, result },
+        { jsonrpc: "2.0", id: message["id"], result },
         { headers: method === "initialize" ? { "mcp-session-id": "sess-live" } : {} },
       );
     },

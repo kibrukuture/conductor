@@ -20,8 +20,8 @@ export interface CliContext {
   conductor: Conductor;
   config: ConductorConfig;
   db: Database;
-  registry?: Registry;
-  metrics?: InMemoryMetrics;
+  registry?: Registry | undefined;
+  metrics?: InMemoryMetrics | undefined;
   out: (text: string) => void;
   err: (text: string) => void;
 }
@@ -125,7 +125,7 @@ export function defaultConfigPath(explicit?: string): string | undefined {
 }
 
 export function buildConductor(
-  options: { configPath?: string; dbPath?: string; ownerId?: string; database?: string } = {},
+  options: { configPath?: string | undefined; dbPath?: string | undefined; ownerId?: string | undefined; database?: string | undefined } = {},
 ): CliContext {
   const configPath = defaultConfigPath(options.configPath);
   const config = loadConfig(configPath, process.env);
@@ -224,7 +224,7 @@ export async function doctor(ctx: CliContext): Promise<Record<string, unknown>> 
     checks.push({ check: "disk", ok: false, detail: String(error) });
   }
   checks.push({ check: "kill_switch", ok: true, detail: ctx.conductor.isKilled() ? "engaged" : "clear" });
-  return { ok: checks.every((c) => c.ok !== false), checks };
+  return { ok: checks.every((c) => c["ok"] !== false), checks };
 }
 
 export function print(document: unknown, out: (text: string) => void): void {

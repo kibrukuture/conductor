@@ -18,14 +18,14 @@ export function readTape(db: Database, sessionId: string): TapeEntry[] {
           ? "assistant"
           : "other";
     const text =
-      typeof payload.summary === "string" ? payload.summary : `${row.type} ${JSON.stringify(payload).slice(0, 2000)}`;
+      typeof payload["summary"] === "string" ? payload["summary"] : `${row.type} ${JSON.stringify(payload).slice(0, 2000)}`;
     return {
       id: row.id,
       kind,
       text,
-      toolName: typeof payload.tool === "string" ? payload.tool : undefined,
-      exitCode: typeof payload.exitCode === "number" ? payload.exitCode : null,
-      artifactPath: typeof payload.artifactPath === "string" ? payload.artifactPath : undefined,
+      toolName: typeof payload["tool"] === "string" ? payload["tool"] : undefined,
+      exitCode: typeof payload["exitCode"] === "number" ? payload["exitCode"] : null,
+      artifactPath: typeof payload["artifactPath"] === "string" ? payload["artifactPath"] : undefined,
       receivedAt: row.received_at,
     };
   });

@@ -36,19 +36,19 @@ export function parsePlanProposal(text: string): PlanProposal {
     throw new ConductorError("invalid_input", "the proposal must be a JSON object");
   }
   // Tolerate the common near-misses: `id` for `key`, and a missing title.
-  const rawSteps = Array.isArray(parsed.steps) ? parsed.steps : [];
+  const rawSteps = Array.isArray(parsed["steps"]) ? parsed["steps"] : [];
   const steps: ProposedStep[] = [];
   for (const entry of rawSteps) {
     if (!isRecord(entry)) continue;
-    const id = typeof entry.id === "string" ? entry.id : undefined;
-    const key = typeof entry.key === "string" ? entry.key : (id ?? "");
-    const title = typeof entry.title === "string" ? entry.title : key || id || "step";
-    const description = typeof entry.description === "string" ? entry.description : "";
-    const acceptance = Array.isArray(entry.acceptance) ? entry.acceptance : [];
+    const id = typeof entry["id"] === "string" ? entry["id"] : undefined;
+    const key = typeof entry["key"] === "string" ? entry["key"] : (id ?? "");
+    const title = typeof entry["title"] === "string" ? entry["title"] : key || id || "step";
+    const description = typeof entry["description"] === "string" ? entry["description"] : "";
+    const acceptance = Array.isArray(entry["acceptance"]) ? entry["acceptance"] : [];
     steps.push({ ...entry, key, title, description, acceptance });
   }
-  const rawSummary = typeof parsed.goal === "string" ? parsed.goal : "";
-  const rawTitle = typeof parsed.title === "string" ? parsed.title : "";
+  const rawSummary = typeof parsed["goal"] === "string" ? parsed["goal"] : "";
+  const rawTitle = typeof parsed["title"] === "string" ? parsed["title"] : "";
   return {
     title: rawTitle.trim() ? rawTitle : (rawSummary || steps[0]?.title || "Untitled plan").slice(0, 80),
     goal: rawSummary,
@@ -62,7 +62,7 @@ export function parseCompletion(text: string): { reason: string } | null {
   if (!fenced) return null;
   try {
     const raw: unknown = JSON.parse(fenced);
-    if (isRecord(raw) && raw.complete === true) return { reason: textOf(raw.reason) || "goal complete" };
+    if (isRecord(raw) && raw["complete"] === true) return { reason: textOf(raw["reason"]) || "goal complete" };
   } catch {
     return null;
   }

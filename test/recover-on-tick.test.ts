@@ -42,8 +42,8 @@ describe("recover on tick", () => {
     const events = await adapter.poll([{ sessionId: "thread-1", runId: "run-1", runtimeRunId: "run:x" }]);
     expect(events.length).toBe(1);
     expect(events[0]?.type).toBe("run_failed");
-    expect(events[0]?.payload.sessionId).toBe("thread-1");
-    expect(events[0]?.payload.error).toContain("idle");
+    expect(events[0]?.payload["sessionId"]).toBe("thread-1");
+    expect(events[0]?.payload["error"]).toContain("idle");
   });
 
   test("a busy tracked run is watched and completes on a later poll", async () => {
@@ -58,7 +58,7 @@ describe("recover on tick", () => {
     };
     const events = await adapter.poll(trackedRuns);
     expect(events.some((event) => event.type === "turn_completed")).toBe(true);
-    expect(events[0]?.payload.idempotencyKey).toBe("tracked:run-2");
+    expect(events[0]?.payload["idempotencyKey"]).toBe("tracked:run-2");
   });
 
   test("an unreadable tracked thread fails the run instead of waiting", async () => {
@@ -66,6 +66,6 @@ describe("recover on tick", () => {
     const events = await adapter.poll([{ sessionId: "missing", runId: "run-3" }]);
     expect(events.length).toBe(1);
     expect(events[0]?.type).toBe("run_failed");
-    expect(events[0]?.payload.error).toContain("unavailable");
+    expect(events[0]?.payload["error"]).toContain("unavailable");
   });
 });

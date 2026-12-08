@@ -25,7 +25,7 @@ describe("notifiers", () => {
     });
     await new HttpNotifier({ url: "https://hook", token: "secret", fetch: fetchImpl }).send(MESSAGE);
     expect(mustExist(calls[0], "calls[0]").url).toBe("https://hook");
-    expect(headersOf(mustExist(calls[0], "calls[0]").init).authorization).toBe("Bearer secret");
+    expect(headersOf(mustExist(calls[0], "calls[0]").init)["authorization"]).toBe("Bearer secret");
     expect(jsonRecord(textOf(mustExist(calls[0], "calls[0]").init.body))).toEqual(MESSAGE);
   });
 
@@ -50,7 +50,7 @@ describe("notifiers", () => {
     await new T3Notifier(client, "thread-1").send(MESSAGE);
     expect(mustExist(calls[0], "calls[0]").name).toBe("t3_thread_send");
     expect(mustExist(calls[0], "calls[0]").args).toMatchObject({ threadId: "thread-1", mode: "queue" });
-    expect(String(mustExist(calls[0], "calls[0]").args.message)).toContain("Approval id: ap_1");
+    expect(String(mustExist(calls[0], "calls[0]").args["message"])).toContain("Approval id: ap_1");
   });
 
   test("createNotifiers selects by channel", () => {

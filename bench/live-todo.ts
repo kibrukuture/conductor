@@ -22,8 +22,8 @@ import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist, sleep } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
-const MCP_URL = process.env.T3_MCP_URL ?? "http://127.0.0.1:3773/mcp";
-const PROJECT_ID = process.env.T3_PROJECT_ID ?? "48cf90b3-76b9-48b8-9f4c-fe1f6e7b1742";
+const MCP_URL = process.env["T3_MCP_URL"] ?? "http://127.0.0.1:3773/mcp";
+const PROJECT_ID = process.env["T3_PROJECT_ID"] ?? "48cf90b3-76b9-48b8-9f4c-fe1f6e7b1742";
 const PLAN_TIMEOUT_MS = 20 * 60_000;
 const stamp = Date.now();
 const timed = (what: string) => console.log(`[${new Date().toISOString()}] ${what}`);
@@ -34,13 +34,13 @@ const adapter = new T3CodeAdapter(client, {
   runtimeMode: "full-access",
   workspaceStrategy: { type: "root" },
   modelSelection: {
-    provider: process.env.T3_PROVIDER ?? "opencode",
-    model: process.env.T3_MODEL ?? configuredModel("execute"),
+    provider: process.env["T3_PROVIDER"] ?? "opencode",
+    model: process.env["T3_MODEL"] ?? configuredModel("execute"),
   },
 });
 
 // Reuse an isExisting chat: no new session is created.
-let threadId = process.env.T3_THREAD_ID ?? "";
+let threadId = process.env["T3_THREAD_ID"] ?? "";
 if (!threadId) {
   const sessions = await adapter.listSessions({ id: "live", rootPath: process.cwd() });
   const candidate = sessions.find(
@@ -57,7 +57,7 @@ if (!threadId) {
   let seeded = false;
   while (Date.now() - seedStart < 5 * 60_000 && !seeded) {
     for (const event of await adapter.poll()) {
-      if (event.payload.sessionId !== threadId) continue;
+      if (event.payload["sessionId"] !== threadId) continue;
       if (event.type === "turn_completed") seeded = true;
       if (event.type === "run_failed") throw new Error("seed turn failed");
     }

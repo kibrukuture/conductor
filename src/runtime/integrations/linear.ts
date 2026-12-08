@@ -16,7 +16,7 @@ export class LinearIntegration implements Integration {
     this.now = options.now ?? (() => Date.now());
     this.baseUrl = options.baseUrl ?? "https://api.linear.app";
     this.token = options.token;
-    this.teamId = options.teamId;
+    if (options.teamId !== undefined) this.teamId = options.teamId;
   }
 
   async fetchEvents(cursor: string | null): Promise<NormalizedEvent[]> {
@@ -35,11 +35,11 @@ export class LinearIntegration implements Integration {
         }),
       ),
     );
-    if (body.errors) throw new ConductorError("internal", "Linear GraphQL error", body.errors);
-    const nodes = recordList(recordOf(recordOf(body.data).issues).nodes);
+    if (body["errors"]) throw new ConductorError("internal", "Linear GraphQL error", body["errors"]);
+    const nodes = recordList(recordOf(recordOf(body["data"])["issues"])["nodes"]);
     return nodes.map((node) => {
-      const id = textOf(node.id);
-      const updatedAt = textOf(node.updatedAt);
+      const id = textOf(node["id"]);
+      const updatedAt = textOf(node["updatedAt"]);
       return {
         source: this.id,
         sourceEventId: `issue:${id}:${updatedAt}`,
@@ -48,10 +48,10 @@ export class LinearIntegration implements Integration {
           task: {
             source: this.id,
             sourceId: id,
-            title: `${textOf(node.identifier ?? id)}: ${textOf(node.title ?? "(untitled)")}`,
-            body: stringOrNull(node.description),
-            url: stringOrNull(node.url),
-            priority: Number(node.priority ?? 0),
+            title: `${textOf(node["identifier"] ?? id)}: ${textOf(node["title"] ?? "(untitled)")}`,
+            body: stringOrNull(node["description"]),
+            url: stringOrNull(node["url"]),
+            priority: Number(node["priority"] ?? 0),
             dedupeKey: `linear:issue:${id}:${updatedAt}`,
           },
           raw: node,

@@ -21,7 +21,7 @@ function readRecord(path: string): Record<string, unknown> {
 
 function approvalIdOf(error: unknown): string {
   if (!(error instanceof ConductorError) || !isRecord(error.details)) throw error;
-  const id = error.details.approvalId;
+  const id = error.details["approvalId"];
   if (typeof id !== "string") throw new Error("approval error has no id");
   return id;
 }

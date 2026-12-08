@@ -190,20 +190,20 @@ describe("model config MCP", () => {
         variant: "high",
       }),
     );
-    expect(validate.valid).toBe(true);
-    expect(validate.label).toBe("DeepSeek V4.1 Flash 1017");
-    expect(validate.variants).toEqual(["low", "high", "max"]);
+    expect(validate["valid"]).toBe(true);
+    expect(validate["label"]).toBe("DeepSeek V4.1 Flash 1017");
+    expect(validate["variants"]).toEqual(["low", "high", "max"]);
 
     const catalogBody = body(await call(conductor, 2, "conductor_models_catalog", {}));
     const live = decoded(
-      catalogBody.live,
+      catalogBody["live"],
       z.object({ available: z.boolean(), models: z.array(z.object({ label: z.string() })) }),
     );
     expect(live.available).toBe(true);
     expect(live.models.some((model) => model.label === "DeepSeek V4.1 Flash 1017")).toBe(true);
 
     const get = body(await call(conductor, 3, "conductor_models_get", {}));
-    expect(get.runtimeModel).toBe(MODEL);
+    expect(get["runtimeModel"]).toBe(MODEL);
 
     const set = await call(conductor, 4, "conductor_models_set", {
       role: "execute",

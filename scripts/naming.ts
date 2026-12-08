@@ -66,7 +66,7 @@ function readBaseline(): string[] | null {
   try {
     const parsed: unknown = JSON.parse(readFileSync(resolve(ROOT, BASELINE), "utf8"));
     if (!isRecord(parsed)) return null;
-    return stringList(parsed.keys);
+    return stringList(parsed["keys"]);
   } catch {
     return null;
   }
@@ -75,7 +75,7 @@ function readBaseline(): string[] | null {
 function readVocabulary(): Set<string> {
   try {
     const parsed: unknown = JSON.parse(readFileSync(resolve(ROOT, "naming-vocabulary.json"), "utf8"));
-    const heads = isRecord(parsed) ? stringList(parsed.heads) : null;
+    const heads = isRecord(parsed) ? stringList(parsed["heads"]) : null;
     if (heads) return new Set(heads);
   } catch {
     // no vocabulary yet

@@ -54,7 +54,7 @@ export function selectApprovals(db: Database, status?: ApprovalStatus): Approval
 
 export function updateDecision(
   db: Database,
-  input: { id: string; decision: "approved" | "denied"; decidedBy: string; reason?: string; now: number },
+  input: { id: string; decision: "approved" | "denied"; decidedBy: string; reason?: string | undefined; now: number },
 ): boolean {
   return (
     db

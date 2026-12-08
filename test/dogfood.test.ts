@@ -205,7 +205,7 @@ describe("verification requires the exercised surfaces", () => {
     );
 
     expect(await verifyStep(hostFor(base), step)).toBe(false);
-    expect(audits(base.db, "step.dogfood_missing", step.id)[0]?.reason).toContain("does not cover");
+    expect(audits(base.db, "step.dogfood_missing", step.id)[0]?.["reason"]).toContain("does not cover");
 
     writeFileSync(
       join(root, dogfoodArtifactPath("http")),

@@ -3,17 +3,17 @@ import { decode } from "#src/shared/schema.ts";
 import { z } from "zod";
 
 export interface T3ThreadPayload {
-  readonly threadId?: string;
-  readonly id?: string;
-  readonly title?: string;
-  readonly status?: string;
-  readonly pendingRequestCount?: number;
-  readonly updatedAt?: string;
-  readonly projectId?: string;
-  readonly latestRunId?: string;
-  readonly activeRunId?: string | null;
-  readonly worktreePath?: string | null;
-  readonly messages?: readonly { readonly role?: string; readonly text?: string }[];
+  readonly threadId?: string | undefined;
+  readonly id?: string | undefined;
+  readonly title?: string | undefined;
+  readonly status?: string | undefined;
+  readonly pendingRequestCount?: number | undefined;
+  readonly updatedAt?: string | undefined;
+  readonly projectId?: string | undefined;
+  readonly latestRunId?: string | undefined;
+  readonly activeRunId?: string | null | undefined;
+  readonly worktreePath?: string | null | undefined;
+  readonly messages?: readonly { readonly role?: string | undefined; readonly text?: string | undefined }[] | undefined;
 }
 
 const t3ThreadSchema = z.object({
@@ -66,11 +66,11 @@ export function decodeOpenCodeSession(input: unknown): OpenCodeSessionPayload | 
 export function decodeOpenCodeSessionList(input: unknown): OpenCodeSessionPayload[] {
   if (Array.isArray(input)) return input.map(decodeOpenCodeSession).filter((entry) => entry !== null);
   const body = recordOf(input);
-  const list = body.data ?? body.eventChunk;
+  const list = body["data"] ?? body["eventChunk"];
   return Array.isArray(list) ? list.map(decodeOpenCodeSession).filter((entry) => entry !== null) : [];
 }
 
-export function decodeOpenCodeRun(input: unknown): { id?: string; messageID?: string } {
+export function decodeOpenCodeRun(input: unknown): { id?: string | undefined; messageID?: string | undefined } {
   const parsed = decode(z.object({ id: z.string().optional(), messageID: z.string().optional() }), input);
   return parsed.ok ? parsed.value : {};
 }
@@ -78,13 +78,13 @@ export function decodeOpenCodeRun(input: unknown): { id?: string; messageID?: st
 /** A T3 thread reply, either bare or wrapped in `thread`. */
 export function decodeT3ThreadReply(input: unknown): T3ThreadPayload | null {
   const body = recordOf(input);
-  return decodeT3Thread(body.thread ?? input);
+  return decodeT3Thread(body["thread"] ?? input);
 }
 
 export function decodeT3ThreadReplyList(input: unknown): T3ThreadPayload[] {
   if (Array.isArray(input)) return decodeT3ThreadList(input) ?? [];
   const body = recordOf(input);
-  return decodeT3ThreadList(body.threads ?? []) ?? [];
+  return decodeT3ThreadList(body["threads"] ?? []) ?? [];
 }
 
 const t3MessageSchema = z.object({
@@ -98,30 +98,30 @@ export type T3MessagePayload = z.infer<typeof t3MessageSchema>;
 
 export function decodeT3Messages(input: unknown): T3MessagePayload[] {
   const body = recordOf(input);
-  const parsed = decode(z.array(t3MessageSchema), body.items ?? []);
+  const parsed = decode(z.array(t3MessageSchema), body["items"] ?? []);
   return parsed.ok ? parsed.value : [];
 }
 
 export interface T3PollPayload {
-  readonly thread?: T3ThreadPayload;
-  readonly recentRuns: readonly { readonly runId?: string; readonly status?: string }[];
+  readonly thread?: T3ThreadPayload | undefined;
+  readonly recentRuns: readonly { readonly runId?: string | undefined; readonly status?: string | undefined }[];
 }
 
 export function decodeT3Poll(input: unknown): T3PollPayload {
   const body = recordOf(input);
   const runs = decode(
     z.array(z.object({ runId: z.string().optional(), status: z.string().optional() })),
-    body.recentRuns ?? [],
+    body["recentRuns"] ?? [],
   );
   return {
-    ...(body.thread === undefined ? {} : { thread: decodeT3Thread(body.thread) ?? undefined }),
+    ...(body["thread"] === undefined ? {} : { thread: decodeT3Thread(body["thread"]) ?? undefined }),
     recentRuns: runs.ok ? runs.value : [],
   };
 }
 
 export interface T3RefPayload {
-  readonly threadId?: string;
-  readonly runId?: string;
+  readonly threadId?: string | undefined;
+  readonly runId?: string | undefined;
 }
 
 export function decodeT3Ref(input: unknown): T3RefPayload {

@@ -13,7 +13,7 @@ export async function handleMcpMessage(conductor: Conductor, message: JsonRpcReq
   const id = message.id ?? null;
   if (message.method.startsWith("notifications/")) return null;
   if (message.method === "initialize") {
-    const requested = message.params?.protocolVersion;
+    const requested = message.params?.["protocolVersion"];
     return {
       jsonrpc: "2.0",
       id,
@@ -39,8 +39,8 @@ export async function handleMcpMessage(conductor: Conductor, message: JsonRpcReq
     };
   }
   if (message.method === "tools/call") {
-    const name = message.params?.name;
-    const args = recordOf(message.params?.arguments ?? {});
+    const name = message.params?.["name"];
+    const args = recordOf(message.params?.["arguments"] ?? {});
     const tool = typeof name === "string" ? toolByName(name) : undefined;
     if (!tool) {
       return { jsonrpc: "2.0", id, error: { code: -32602, message: `unknown tool: ${String(name)}` } };

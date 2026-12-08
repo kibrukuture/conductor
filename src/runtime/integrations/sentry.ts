@@ -30,9 +30,9 @@ export class SentryIntegration implements Integration {
       await withRetry(() => requestJson(this.fetchImpl, url, { headers: { Authorization: `Bearer ${this.token}` } })),
     );
     return body.map((issue) => {
-      const id = textOf(issue.id);
-      const firstSeen = textOf(issue.firstSeen ?? issue.lastSeen ?? "");
-      const metadata = recordOf(issue.metadata);
+      const id = textOf(issue["id"]);
+      const firstSeen = textOf(issue["firstSeen"] ?? issue["lastSeen"] ?? "");
+      const metadata = recordOf(issue["metadata"]);
       return {
         source: this.id,
         sourceEventId: `issue:${id}:${firstSeen}`,
@@ -41,16 +41,16 @@ export class SentryIntegration implements Integration {
           task: {
             source: this.id,
             sourceId: id,
-            title: textOf(issue.title ?? `Sentry issue ${id}`),
+            title: textOf(issue["title"] ?? `Sentry issue ${id}`),
             body: [
-              textOf(issue.culprit ?? ""),
-              metadata.value ? textOf(metadata.value) : "",
-              metadata.filename ? `at ${textOf(metadata.filename)}` : "",
+              textOf(issue["culprit"] ?? ""),
+              metadata["value"] ? textOf(metadata["value"]) : "",
+              metadata["filename"] ? `at ${textOf(metadata["filename"])}` : "",
             ]
               .filter(Boolean)
               .join("\n"),
-            url: stringOrNull(issue.permalink),
-            priority: Number(issue.count ?? 0),
+            url: stringOrNull(issue["permalink"]),
+            priority: Number(issue["count"] ?? 0),
             dedupeKey: `sentry:issue:${id}:${firstSeen}`,
           },
           raw: issue,

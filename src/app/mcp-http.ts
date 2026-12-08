@@ -45,8 +45,8 @@ export class McpHttpClient implements McpToolClient {
 
   constructor(options: McpHttpOptions) {
     this.url = options.url;
-    this.oauth = options.oauth;
-    this.bearerToken = options.bearerToken;
+    if (options.oauth !== undefined) this.oauth = options.oauth;
+    if (options.bearerToken !== undefined) this.bearerToken = options.bearerToken;
     this.fetchImpl = options.fetch ?? fetch;
     this.clientName = options.clientName ?? "conductor";
     this.clientVersion = options.clientVersion ?? "0.1.0";
@@ -70,7 +70,7 @@ export class McpHttpClient implements McpToolClient {
       accept: "application/json, text/event-stream",
       ...extraHeaders,
     };
-    if (auth) headers.authorization = auth;
+    if (auth) headers["authorization"] = auth;
     if (sessionId) headers["mcp-session-id"] = sessionId;
     return this.fetchImpl(this.url, { method: "POST", headers, body: JSON.stringify(body) });
   }
@@ -176,7 +176,7 @@ export class McpHttpClient implements McpToolClient {
         "content-type": "application/json",
         accept: "application/json, text/event-stream",
       };
-      if (auth) headers.authorization = auth;
+      if (auth) headers["authorization"] = auth;
       if (this.sessionId) headers["mcp-session-id"] = this.sessionId;
       await this.fetchImpl(this.url, {
         method: "POST",

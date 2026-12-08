@@ -4,16 +4,16 @@ import { ConductorError } from "#src/shared/core.ts";
 
 export interface HttpOptions {
   token: string;
-  hostname?: string;
-  port?: number;
+  hostname?: string | undefined;
+  port?: number | undefined;
   /** Per-integration webhook secrets. Without one, that webhook is rejected. */
-  webhookSecrets?: Record<string, string>;
+  webhookSecrets?: Record<string, string> | undefined;
   /** Accept Slack approval buttons at /webhooks/slack/interactive. */
-  slackInteractive?: boolean;
+  slackInteractive?: boolean | undefined;
   /** Serve several named databases from one listener. */
-  registry?: Registry;
-  maxBodyBytes?: number;
-  webhookFreshnessSeconds?: number;
+  registry?: Registry | undefined;
+  maxBodyBytes?: number | undefined;
+  webhookFreshnessSeconds?: number | undefined;
 }
 
 export function json(body: unknown, status = 200): Response {

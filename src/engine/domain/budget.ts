@@ -11,7 +11,9 @@ export function ensureBudget(
     scope: "workspace" | "plan" | "day";
     scopeId: string;
     period: string;
-    limits?: { maxTokens?: number; maxMinutes?: number; maxAttempts?: number; maxConcurrent?: number };
+    limits?:
+      | { maxTokens?: number | undefined; maxMinutes?: number | undefined; maxAttempts?: number | undefined; maxConcurrent?: number | undefined }
+      | undefined;
     now: number;
   },
 ): BudgetRow {
@@ -44,7 +46,7 @@ export function ensureBudget(
 export function alignBudgetLimits(
   db: Database,
   budgetId: string,
-  limits: { maxTokens?: number; maxMinutes?: number; maxAttempts?: number; maxConcurrent?: number },
+  limits: { maxTokens?: number | undefined; maxMinutes?: number | undefined; maxAttempts?: number | undefined; maxConcurrent?: number | undefined },
   now: number,
 ): BudgetRow {
   db.query(
@@ -138,12 +140,12 @@ export interface BudgetSettings {
   readonly scope: "workspace" | "plan" | "day";
   readonly scopeId: string;
   readonly period: string;
-  readonly maxAttempts?: number;
-  readonly maxTokens?: number;
-  readonly maxMinutes?: number;
-  readonly maxConcurrent?: number;
+  readonly maxAttempts?: number | undefined;
+  readonly maxTokens?: number | undefined;
+  readonly maxMinutes?: number | undefined;
+  readonly maxConcurrent?: number | undefined;
   readonly reason: string;
-  readonly actor?: string;
+  readonly actor?: string | undefined;
   readonly now: number;
 }
 

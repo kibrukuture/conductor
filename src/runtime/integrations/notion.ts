@@ -40,15 +40,15 @@ export class NotionIntegration implements Integration {
         }),
       ),
     );
-    return recordList(body.results).map((page) => {
-      const id = textOf(page.id);
-      const edited = textOf(page.last_edited_time ?? "");
-      const properties = recordOf(page.properties);
+    return recordList(body["results"]).map((page) => {
+      const id = textOf(page["id"]);
+      const edited = textOf(page["last_edited_time"] ?? "");
+      const properties = recordOf(page["properties"]);
       const titleParts: string[] = [];
       for (const property of unknownList(Object.values(properties))) {
         if (!isRecord(property)) continue;
-        for (const entry of unknownList(property.title)) {
-          const text = isRecord(entry) ? entry.plain_text : undefined;
+        for (const entry of unknownList(property["title"])) {
+          const text = isRecord(entry) ? entry["plain_text"] : undefined;
           if (typeof text === "string") titleParts.push(text);
         }
       }
@@ -63,7 +63,7 @@ export class NotionIntegration implements Integration {
             sourceId: id,
             title,
             body: null,
-            url: stringOrNull(page.url),
+            url: stringOrNull(page["url"]),
             priority: 0,
             dedupeKey: `notion:${id}:${edited}`,
           },

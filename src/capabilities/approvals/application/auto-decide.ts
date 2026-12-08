@@ -30,7 +30,7 @@ export async function autoDecideApprovals(host: AutoDecideHost, limit = 50): Pro
   let decided = 0;
   for (const approval of pending) {
     const payload = parseJson<Record<string, unknown>>(approval.payload_json, {});
-    const request = requestFromPayload(isRecord(payload.request) ? payload.request : payload);
+    const request = requestFromPayload(isRecord(payload["request"]) ? payload["request"] : payload);
     const verdict = resolvePermission(request, mode);
     if (verdict.action === "approve" || verdict.action === "deny") {
       try {

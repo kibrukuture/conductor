@@ -93,7 +93,7 @@ export function resolveModel(
   health: ModelHealth,
   now: number,
   requestedSpec?: ModelSpecInput,
-  options: { rank?: (a: ModelSpec, b: ModelSpec) => number } = {},
+  options: { rank?: ((a: ModelSpec, b: ModelSpec) => number) | undefined } = {},
 ): ModelResolution {
   const skippedModels: string[] = [];
   const noteSkipped = (model: string) => {
@@ -128,9 +128,9 @@ export function writeRoleModels(configPath: string, role: ModelRole, models: Mod
       `cannot read ${configPath}: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
-  const modelsConfig = isRecord(config.models) ? config.models : {};
-  const roles = isRecord(modelsConfig.roles) ? modelsConfig.roles : {};
-  config.models = { ...modelsConfig, roles: { ...roles, [role]: models } };
+  const modelsConfig = isRecord(config["models"]) ? config["models"] : {};
+  const roles = isRecord(modelsConfig["roles"]) ? modelsConfig["roles"] : {};
+  config["models"] = { ...modelsConfig, roles: { ...roles, [role]: models } };
   writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
 }
 

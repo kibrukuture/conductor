@@ -46,7 +46,7 @@ describe("outbox dead-letter retention", () => {
       }>(db.query("SELECT after_json FROM audit_log WHERE action = 'retention.pruned'").get()),
       "row",
     );
-    expect(jsonRecord(marker.after_json).outbox).toBe(1);
+    expect(jsonRecord(marker.after_json)["outbox"]).toBe(1);
   });
 
   test("zero keeps everything", () => {

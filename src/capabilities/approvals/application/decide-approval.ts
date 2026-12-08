@@ -18,7 +18,7 @@ export function listApprovals(db: Database, status?: ApprovalStatus): ApprovalRo
 
 export function decideApproval(
   db: Database,
-  input: { id: string; decision: "approved" | "denied"; decidedBy: string; reason?: string; now: number },
+  input: { id: string; decision: "approved" | "denied"; decidedBy: string; reason?: string | undefined; now: number },
 ): ApprovalRow {
   if (!updateDecision(db, input)) {
     throw new ConductorError("conflict", "approval is not pending or has expired");

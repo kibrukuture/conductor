@@ -136,7 +136,7 @@ export function settlePlanningRequest(
   payload: Record<string, unknown>,
   now: number,
 ): void {
-  const summary = typeof payload.summary === "string" ? payload.summary : "";
+  const summary = typeof payload["summary"] === "string" ? payload["summary"] : "";
   const campaign = request.campaign_id ? getCampaign(host.db, request.campaign_id) : null;
 
   // A campaign ends when the agent says the goal is complete.

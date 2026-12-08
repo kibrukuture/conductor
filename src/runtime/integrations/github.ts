@@ -34,9 +34,9 @@ export class GitHubIntegration implements Integration {
       ),
     );
     return body.map((issue) => {
-      const number = Number(issue.number);
-      const updated = textOf(issue.updated_at ?? "");
-      const isPr = !!issue.pull_request;
+      const number = Number(issue["number"]);
+      const updated = textOf(issue["updated_at"] ?? "");
+      const isPr = !!issue["pull_request"];
       return {
         source: this.id,
         sourceEventId: `${isPr ? "pr" : "issue"}:${number}:${updated}`,
@@ -45,9 +45,9 @@ export class GitHubIntegration implements Integration {
           task: {
             source: this.id,
             sourceId: `${this.repo}#${number}`,
-            title: `${isPr ? "PR" : "Issue"} #${number}: ${textOf(issue.title)}`,
-            body: stringOrNull(issue.body),
-            url: stringOrNull(issue.html_url),
+            title: `${isPr ? "PR" : "Issue"} #${number}: ${textOf(issue["title"])}`,
+            body: stringOrNull(issue["body"]),
+            url: stringOrNull(issue["html_url"]),
             priority: 0,
             dedupeKey: `github:${this.owner}/${this.repo}:${isPr ? "pr" : "issue"}:${number}:${updated}`,
           },

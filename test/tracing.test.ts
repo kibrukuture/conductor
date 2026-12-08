@@ -166,11 +166,11 @@ describe("conductor spans", () => {
     );
     expect(dispatch).toBeDefined();
     expect(verify).toBeDefined();
-    expect(dispatch.attributes.planId).toBe(plan.id);
-    expect(dispatch.attributes.stepKey).toBe("s1");
+    expect(dispatch.attributes["planId"]).toBe(plan.id);
+    expect(dispatch.attributes["stepKey"]).toBe("s1");
     expect(dispatch.status).toBe("ok");
-    expect(dispatch.attributes.runId).toBeTruthy();
-    expect(verify.attributes.runId).toBe(dispatch.attributes.runId);
+    expect(dispatch.attributes["runId"]).toBeTruthy();
+    expect(verify.attributes["runId"]).toBe(dispatch.attributes["runId"]);
     expect(verify.status).toBe("ok");
   });
 });

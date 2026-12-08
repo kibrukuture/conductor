@@ -37,7 +37,7 @@ export function buildHandlers(host: HandlerHost): Record<string, Handler> {
     turn_completed: (event, now) => {
       const payload = parseJson<Record<string, unknown>>(event.payload_json, {});
       // A planning turn has no run row: its idempotency key is the request id.
-      const requestId = typeof payload.idempotencyKey === "string" ? payload.idempotencyKey : null;
+      const requestId = typeof payload["idempotencyKey"] === "string" ? payload["idempotencyKey"] : null;
       const planning = requestId ? getPlanningRequest(host.db, requestId) : null;
       if (planning) {
         if (planning.status === "pending") planLifecycle.settlePlanningRequest(host, planning, payload, now);
@@ -54,21 +54,21 @@ export function buildHandlers(host: HandlerHost): Record<string, Handler> {
       const payload = parseJson<Record<string, unknown>>(event.payload_json, {});
       const run = resolveRun(host.runs, payload);
       if (!run) return;
-      const isRetryable = payload.isRetryable !== false;
+      const isRetryable = payload["isRetryable"] !== false;
       finishRunFailed(host.db, run.id, isRetryable, payload, now);
       settleRunUsage(host, run.id, now);
       host.metrics?.increment("runs_failed");
     },
     permission_requested: (event, now) => {
       const payload = parseJson<Record<string, unknown>>(event.payload_json, {});
-      const sessionId = typeof payload.sessionId === "string" ? payload.sessionId : null;
+      const sessionId = typeof payload["sessionId"] === "string" ? payload["sessionId"] : null;
       if (!sessionId) return;
       host.requestApproval({
         sessionId,
         kind: "permission_reply",
         payload: {
-          requestId: payload.requestId ?? payload.id ?? null,
-          runtimeSessionId: payload.runtimeSessionId ?? null,
+          requestId: payload["requestId"] ?? payload["id"] ?? null,
+          runtimeSessionId: payload["runtimeSessionId"] ?? null,
           request: requestFromPayload(payload),
         },
         channel: host.config.approvals.channels[0] ?? "cli",
@@ -78,12 +78,12 @@ export function buildHandlers(host: HandlerHost): Record<string, Handler> {
     },
     question_asked: (event, now) => {
       const payload = parseJson<Record<string, unknown>>(event.payload_json, {});
-      const sessionId = typeof payload.sessionId === "string" ? payload.sessionId : null;
+      const sessionId = typeof payload["sessionId"] === "string" ? payload["sessionId"] : null;
       if (!sessionId) return;
       host.requestApproval({
         sessionId,
         kind: "step_approval",
-        payload: { question: payload.question ?? payload.form ?? null },
+        payload: { question: payload["question"] ?? payload["form"] ?? null },
         channel: host.config.approvals.channels[0] ?? "cli",
         expiresAt: now + host.config.approvals.planExpiryMinutes * 60_000,
         now,
@@ -94,13 +94,13 @@ export function buildHandlers(host: HandlerHost): Record<string, Handler> {
       const task = payload.task;
       if (!task) return;
       upsertTask(host.db, {
-        source: String(task.source),
-        sourceId: String(task.sourceId),
-        title: String(task.title),
-        body: typeof task.body === "string" ? task.body : null,
-        url: typeof task.url === "string" ? task.url : null,
-        priority: Number(task.priority ?? 0),
-        dedupeKey: String(task.dedupeKey),
+        source: String(task["source"]),
+        sourceId: String(task["sourceId"]),
+        title: String(task["title"]),
+        body: typeof task["body"] === "string" ? task["body"] : null,
+        url: typeof task["url"] === "string" ? task["url"] : null,
+        priority: Number(task["priority"] ?? 0),
+        dedupeKey: String(task["dedupeKey"]),
         now,
       });
     },

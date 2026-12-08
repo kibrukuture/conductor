@@ -22,8 +22,8 @@ import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist, sleep } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
-const MCP_URL = process.env.T3_MCP_URL ?? "http://127.0.0.1:3773/mcp";
-const PROJECT_ID = process.env.T3_PROJECT_ID ?? "48cf90b3-76b9-48b8-9f4c-fe1f6e7b1742";
+const MCP_URL = process.env["T3_MCP_URL"] ?? "http://127.0.0.1:3773/mcp";
+const PROJECT_ID = process.env["T3_PROJECT_ID"] ?? "48cf90b3-76b9-48b8-9f4c-fe1f6e7b1742";
 const PLAN_TIMEOUT_MS = 40 * 60_000;
 const stamp = Date.now();
 const timed = (what: string) => console.log(`[${new Date().toISOString()}] ${what}`);
@@ -34,12 +34,12 @@ const adapter = new T3CodeAdapter(client, {
   runtimeMode: "full-access",
   workspaceStrategy: { type: "root" },
   modelSelection: {
-    provider: process.env.T3_PROVIDER ?? "opencode",
-    model: process.env.T3_MODEL ?? configuredModel("execute"),
+    provider: process.env["T3_PROVIDER"] ?? "opencode",
+    model: process.env["T3_MODEL"] ?? configuredModel("execute"),
   },
 });
 
-let threadId = process.env.T3_THREAD_ID ?? "";
+let threadId = process.env["T3_THREAD_ID"] ?? "";
 if (!threadId) {
   const sessions = await adapter.listSessions({ id: "hard", rootPath: process.cwd() });
   threadId = sessions.find((s) => s.status === "idle")?.id ?? "";
@@ -49,7 +49,7 @@ if (!threadId) {
   threadId = seed.sessionId;
   const started = Date.now();
   while (Date.now() - started < 5 * 60_000) {
-    const done = (await adapter.poll()).some((e) => e.payload.sessionId === threadId && e.type === "turn_completed");
+    const done = (await adapter.poll()).some((e) => e.payload["sessionId"] === threadId && e.type === "turn_completed");
     if (done) break;
     await sleep(2000);
   }

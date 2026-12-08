@@ -51,7 +51,7 @@ export interface PlanLifecycleHost {
 export function updatePlan(
   host: PlanLifecycleHost,
   planId: string,
-  input: { title?: string; goal?: string; steps: StepInput[] },
+  input: { title?: string | undefined; goal?: string | undefined; steps: StepInput[] },
   actor: string,
 ): PlanRow {
   const now = host.now;
@@ -134,7 +134,7 @@ function storedClassification(input: unknown): StoredClassification | null {
   if (typeof score !== "number" || typeof requestHash !== "string" || typeof classifierVersion !== "string") {
     return null;
   }
-  return { score, reasons: input.reasons, requestHash, classifierVersion };
+  return { score, reasons: input["reasons"], requestHash, classifierVersion };
 }
 
 export async function decide(
@@ -147,8 +147,8 @@ export async function decide(
   const now = host.now;
   const approval = decideApproval(host.db, { id: approvalId, decision, decidedBy, reason, now });
   const payload = parseJson<Record<string, unknown>>(approval.payload_json, {});
-  if (payload.scope === "attachment" && approval.session_id) {
-    const classification = storedClassification(payload.classification);
+  if (payload["scope"] === "attachment" && approval.session_id) {
+    const classification = storedClassification(payload["classification"]);
     if (decision === "approved") {
       host.attachSession(approval.session_id, decidedBy);
       if (classification) {
@@ -171,14 +171,14 @@ export async function decide(
         now,
       });
     }
-  } else if (payload.scope === "plan" && approval.plan_id) {
+  } else if (payload["scope"] === "plan" && approval.plan_id) {
     if (decision === "approved") {
       activatePlan(host.db, approval.plan_id, now);
       preflightPlan(host, approval.plan_id);
     } else cancelPlanRow(host.db, approval.plan_id, now, "plan denied");
   } else if (approval.kind === "permission_reply" && approval.session_id) {
     const session = getSession(host.db, approval.session_id);
-    const requestId = payload.requestId;
+    const requestId = payload["requestId"];
     if (session && typeof requestId === "string") {
       try {
         await host.runtime.replyPermission(
@@ -208,9 +208,9 @@ export function createPlan(
     title: string;
     goal: string;
     steps: StepInput[];
-    author?: string;
-    finalCheck?: AcceptanceCriterion[];
-    requireApproach?: boolean;
+    author?: string | undefined;
+    finalCheck?: AcceptanceCriterion[] | undefined;
+    requireApproach?: boolean | undefined;
   },
 ): PlanRow {
   const session = getSession(host.db, input.sessionId);

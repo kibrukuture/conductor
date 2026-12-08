@@ -198,24 +198,24 @@ export class EngineMaintenance {
       const payload = parseJson<Record<string, unknown>>(row.after_json, {});
       if (row.action === "session.compacted") {
         compactions++;
-        const before = Number(payload.tokensBefore ?? 0);
-        const after = Number(payload.tokensAfter ?? 0);
+        const before = Number(payload["tokensBefore"] ?? 0);
+        const after = Number(payload["tokensAfter"] ?? 0);
         if (before > 0) reductionSum += 1 - after / before;
       } else if (row.action === "session.canary_passed") {
         canaryPassed++;
       } else if (row.action === "session.canary_failed") {
         canaryFailed++;
       } else {
-        if (typeof payload.runDurationMs === "number") {
-          runSum += payload.runDurationMs;
+        if (typeof payload["runDurationMs"] === "number") {
+          runSum += payload["runDurationMs"];
           runCount++;
         }
-        if (typeof payload.baselineAvgMs === "number") {
-          baselineSum += payload.baselineAvgMs;
+        if (typeof payload["baselineAvgMs"] === "number") {
+          baselineSum += payload["baselineAvgMs"];
           baselineCount++;
         }
-        if (payload.improved === true) improved++;
-        if (payload.improved === false) worsened++;
+        if (payload["improved"] === true) improved++;
+        if (payload["improved"] === false) worsened++;
       }
     }
     const averageTokenReduction = compactions > 0 ? reductionSum / compactions : 0;

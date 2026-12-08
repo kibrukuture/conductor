@@ -1,8 +1,8 @@
 export interface BudgetLimits {
-  maxTokens?: number;
-  maxMinutes?: number;
-  maxAttempts?: number;
-  maxConcurrent?: number;
+  maxTokens?: number | undefined;
+  maxMinutes?: number | undefined;
+  maxAttempts?: number | undefined;
+  maxConcurrent?: number | undefined;
 }
 
 /** The recorded transport decision: explicit, else inferred from mcpUrl. */

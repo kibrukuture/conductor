@@ -65,7 +65,7 @@ describe("auth recovery", () => {
     expect(audit.n).toBe(1);
     const pending = listApprovals(ctx.db, "pending");
     expect(pending.length).toBe(1);
-    expect(jsonRecord(mustExist(pending[0], "pending[0]").payload_json).reauth).toBe(true);
+    expect(jsonRecord(mustExist(pending[0], "pending[0]").payload_json)["reauth"]).toBe(true);
   });
 
   test("a rejected credential reauthorizes itself and recovers the plan", async () => {

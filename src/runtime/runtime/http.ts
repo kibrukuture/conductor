@@ -14,8 +14,8 @@ import { ConductorError } from "#src/shared/core.ts";
 
 export interface GenericHttpOptions {
   baseUrl: string;
-  token?: string;
-  fetch?: typeof fetch;
+  token?: string | undefined;
+  fetch?: typeof fetch | undefined;
 }
 
 /** Stub adapter for future runtimes. Implements the documented JSON contract only. */
@@ -27,7 +27,7 @@ export class GenericHttpAdapter implements RuntimeAdapter {
 
   constructor(options: GenericHttpOptions) {
     this.baseUrl = options.baseUrl.replace(/\/$/, "");
-    this.token = options.token;
+    if (options.token !== undefined) this.token = options.token;
     this.fetchImpl = options.fetch ?? fetch;
   }
 
@@ -62,7 +62,7 @@ export class GenericHttpAdapter implements RuntimeAdapter {
     const raw: unknown = await response.json();
     const body = recordOf(raw);
     return {
-      runtimeRunId: typeof body.id === "string" ? body.id : options.idempotencyKey,
+      runtimeRunId: typeof body["id"] === "string" ? body["id"] : options.idempotencyKey,
       sessionId,
       idempotencyKey: options.idempotencyKey,
       startedAt: Date.now(),

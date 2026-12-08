@@ -63,10 +63,10 @@ describe("attempt accounting", () => {
 
     expect(await ctx.conductor.dispatchReadySteps()).toBe(0);
     const status = ctx.conductor.status();
-    const blocked: unknown = status.dispatch_blocked;
+    const blocked: unknown = status["dispatch_blocked"];
     expect(isRecord(blocked)).toBe(true);
     if (!isRecord(blocked)) return;
-    expect(blocked.gate).toBe("budget_exhausted");
-    expect(blocked.stepKey).toBe("one");
+    expect(blocked["gate"]).toBe("budget_exhausted");
+    expect(blocked["stepKey"]).toBe("one");
   });
 });

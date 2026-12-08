@@ -19,9 +19,9 @@ export interface TapeEntry {
   id: string;
   kind: "user" | "assistant" | "tool_call" | "tool_result" | "other";
   text: string;
-  toolName?: string;
-  exitCode?: number | null;
-  artifactPath?: string;
-  createdAt?: number;
-  receivedAt?: number;
+  toolName?: string | undefined;
+  exitCode?: number | null | undefined;
+  artifactPath?: string | undefined;
+  createdAt?: number | undefined;
+  receivedAt?: number | undefined;
 }

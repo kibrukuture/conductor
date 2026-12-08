@@ -16,7 +16,7 @@ export interface ModelCatalogEntry {
   /** Human label, for example `DeepSeek V4.1 Flash 1017`. */
   label: string;
   /** Context window in tokens when the catalog reports it. */
-  context?: number;
+  context?: number | undefined;
   /** Reasoning variants the model offers, for example `low`, `high`, `max`. */
   variants: string[];
 }
@@ -50,25 +50,25 @@ export function splitModelId(id: string): { provider: string; model: string } {
  */
 export function catalogFromCapabilities(payload: unknown): ModelCatalogEntry[] {
   const root = isRecord(payload) ? payload : {};
-  const providers = Array.isArray(root.providers) ? root.providers : [];
+  const providers = Array.isArray(root["providers"]) ? root["providers"] : [];
   const entries: ModelCatalogEntry[] = [];
   for (const rawProvider of providers) {
-    if (!isRecord(rawProvider) || !Array.isArray(rawProvider.models)) continue;
-    for (const rawModel of rawProvider.models) {
+    if (!isRecord(rawProvider) || !Array.isArray(rawProvider["models"])) continue;
+    for (const rawModel of rawProvider["models"]) {
       if (!isRecord(rawModel)) continue;
-      const id = rawModel.id;
+      const id = rawModel["id"];
       if (typeof id !== "string" || id.length === 0) continue;
       const model = rawModel;
       const split = splitModelId(id);
-      const options = unknownList(model.options);
-      const variant = options.find((option) => isRecord(option) && option.id === "variant");
-      const variantList = isRecord(variant) ? variant.values : undefined;
+      const options = unknownList(model["options"]);
+      const variant = options.find((option) => isRecord(option) && option["id"] === "variant");
+      const variantList = isRecord(variant) ? variant["values"] : undefined;
       const variants = textList(variantList).filter((value) => value !== "t3:default");
       entries.push({
         provider: split.provider,
         id,
         model: split.model,
-        label: typeof model.label === "string" && model.label.length > 0 ? model.label : id,
+        label: typeof model["label"] === "string" && model["label"].length > 0 ? model["label"] : id,
         variants,
       });
     }
@@ -141,11 +141,11 @@ export class T3CatalogSource implements ModelCatalogSource {
 }
 
 type ModelsDevModel = {
-  name?: string;
-  limit?: { context?: number };
-  reasoning_options?: { type?: string; values?: string[] }[];
+  name?: string | undefined;
+  limit?: { context?: number | undefined } | undefined;
+  reasoning_options?: { type?: string | undefined; values?: string[] | undefined }[] | undefined;
 };
-type ModelsDev = Record<string, { models?: Record<string, ModelsDevModel> }>;
+type ModelsDev = Record<string, { models?: Record<string, ModelsDevModel> | undefined }>;
 
 const modelsDevSchema = z.record(
   z.string(),
@@ -209,7 +209,7 @@ export class OpencodeCatalogSource implements ModelCatalogSource {
 
   private bin(): string {
     if (this.options.bin) return this.options.bin;
-    const local = join(process.env.HOME ?? "", ".opencode", "bin", "opencode");
+    const local = join(process.env["HOME"] ?? "", ".opencode", "bin", "opencode");
     return existsSync(local) ? local : "opencode";
   }
 

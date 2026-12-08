@@ -33,7 +33,7 @@ export interface SearchHit {
   snippet: string;
 }
 
-export function searchIndex(db: Database, query: string, options: { kind?: string; limit?: number } = {}): SearchHit[] {
+export function searchIndex(db: Database, query: string, options: { kind?: string | undefined; limit?: number | undefined } = {}): SearchHit[] {
   const match = sanitizeFtsQuery(query);
   if (!match) return [];
   const limit = options.limit ?? 20;

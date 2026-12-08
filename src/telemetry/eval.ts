@@ -30,23 +30,23 @@ export function parseEvalCases(cases: unknown): EvalCase[] {
       throw new ConductorError("invalid_input", `case ${index} must be an object`);
     }
     const entry = raw;
-    if (typeof entry.name !== "string" || !entry.name.trim()) {
+    if (typeof entry["name"] !== "string" || !entry["name"].trim()) {
       throw new ConductorError("invalid_input", `case ${index} needs a name`);
     }
-    if (typeof entry.request !== "string" || !entry.request.trim()) {
-      throw new ConductorError("invalid_input", `case ${entry.name} needs a request`);
+    if (typeof entry["request"] !== "string" || !entry["request"].trim()) {
+      throw new ConductorError("invalid_input", `case ${entry["name"]} needs a request`);
     }
-    if (!isRecord(entry.expect)) {
-      throw new ConductorError("invalid_input", `case ${entry.name} needs an expect object`);
+    if (!isRecord(entry["expect"])) {
+      throw new ConductorError("invalid_input", `case ${entry["name"]} needs an expect object`);
     }
-    const stepKeys = stringList(entry.expect.stepKeys);
+    const stepKeys = stringList(entry["expect"]["stepKeys"]);
     const expected: EvalExpectation = {
-      ...(typeof entry.expect.decision === "string" ? { decision: entry.expect.decision } : {}),
-      ...(typeof entry.expect.minScore === "number" ? { minScore: entry.expect.minScore } : {}),
-      ...(typeof entry.expect.maxScore === "number" ? { maxScore: entry.expect.maxScore } : {}),
+      ...(typeof entry["expect"]["decision"] === "string" ? { decision: entry["expect"]["decision"] } : {}),
+      ...(typeof entry["expect"]["minScore"] === "number" ? { minScore: entry["expect"]["minScore"] } : {}),
+      ...(typeof entry["expect"]["maxScore"] === "number" ? { maxScore: entry["expect"]["maxScore"] } : {}),
       ...(stepKeys === null ? {} : { stepKeys }),
     };
-    return { name: entry.name, request: entry.request, expect: expected };
+    return { name: entry["name"], request: entry["request"], expect: expected };
   });
 }
 

@@ -135,7 +135,7 @@ describe("canary loop", () => {
       "row",
     );
     const parsed = jsonRecord(outcome.after_json);
-    expect(parsed.canaryPassed).toBe(true);
+    expect(parsed["canaryPassed"]).toBe(true);
     expect("runDurationMs" in parsed).toBe(true);
   });
 });

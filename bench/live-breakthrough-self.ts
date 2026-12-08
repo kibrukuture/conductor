@@ -20,8 +20,8 @@ import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist, sleep } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
-const MCP_URL = process.env.T3_MCP_URL ?? "http://127.0.0.1:3773/mcp";
-const PROJECT_ID = process.env.T3_PROJECT_ID ?? "48cf90b3-76b9-48b8-9f4c-fe1f6e7b1742";
+const MCP_URL = process.env["T3_MCP_URL"] ?? "http://127.0.0.1:3773/mcp";
+const PROJECT_ID = process.env["T3_PROJECT_ID"] ?? "48cf90b3-76b9-48b8-9f4c-fe1f6e7b1742";
 const PLAN_TIMEOUT_MS = 6 * 60 * 60_000;
 const CHECK = "bunx tsc --noEmit && bun test";
 const stamp = Date.now();
@@ -31,14 +31,14 @@ const client = new McpHttpClient({ url: MCP_URL, oauth: new OAuthClient(MCP_URL)
 const adapter = new T3CodeAdapter(client, {
   projectId: PROJECT_ID,
   modelSelection: {
-    provider: process.env.T3_PROVIDER ?? "opencode",
-    model: process.env.T3_MODEL ?? configuredModel("execute"),
+    provider: process.env["T3_PROVIDER"] ?? "opencode",
+    model: process.env["T3_MODEL"] ?? configuredModel("execute"),
   },
 });
 
 const cwd = process.cwd();
 const sessions = await adapter.listSessions({ id: "self", rootPath: cwd });
-let threadId = process.env.T3_THREAD_ID ?? "";
+let threadId = process.env["T3_THREAD_ID"] ?? "";
 if (!threadId) {
   for (const candidate of sessions) {
     if (candidate.status === "unknown") continue;

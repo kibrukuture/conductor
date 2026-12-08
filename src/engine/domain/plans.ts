@@ -15,12 +15,12 @@ export function createPlan(
     title: string;
     goal: string;
     steps: StepInput[];
-    budgetId?: string | null;
-    finalCheck?: unknown[] | null;
-    parentPlanId?: string | null;
-    parentStepId?: string | null;
-    author?: string;
-    reason?: string;
+    budgetId?: string | null | undefined;
+    finalCheck?: unknown[] | null | undefined;
+    parentPlanId?: string | null | undefined;
+    parentStepId?: string | null | undefined;
+    author?: string | undefined;
+    reason?: string | undefined;
     now: number;
   },
 ): PlanRow {

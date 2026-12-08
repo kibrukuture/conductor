@@ -16,7 +16,7 @@ function mockClient(threadItems: { type: string; text?: string; runId?: string }
       await Promise.resolve();
       calls.push({ name, args });
       if (name === "t3_thread_read") {
-        const view = typeof args.view === "string" ? args.view : undefined;
+        const view = typeof args["view"] === "string" ? args["view"] : undefined;
         if (view === "messages") return { items: threadItems };
         return { thread: { threadId: "th_1", status: "idle", latestRunId: "run_old" }, recentRuns: [] };
       }

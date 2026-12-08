@@ -20,8 +20,8 @@ const negative = { kind: "command" as const, command: "bun test test/http.test.t
 describe("strong acceptance policy", () => {
   test("the deployment config turns it on", () => {
     const config: unknown = JSON.parse(readFileSync(join(process.cwd(), "conductor.json"), "utf8"));
-    if (!isRecord(config) || !isRecord(config.policy)) throw new Error("conductor.json has no policy block");
-    expect(config.policy.requireStrongAcceptance).toBe(true);
+    if (!isRecord(config) || !isRecord(config["policy"])) throw new Error("conductor.json has no policy block");
+    expect(config["policy"]["requireStrongAcceptance"]).toBe(true);
   });
 
   test("boundary terms are found in prose", () => {

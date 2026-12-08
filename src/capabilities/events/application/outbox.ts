@@ -43,14 +43,14 @@ export function normalizeRuntimeType(type: string): string {
 function extractSessionId(payload: Record<string, unknown>): string | null {
   // Prefer the runtime's own id: stored events also carry the conductor session
   // id, and a replayed event must still resolve to its runtime session.
-  const runtimeId = payload.runtimeSessionId ?? payload.runtimeSessionID;
+  const runtimeId = payload["runtimeSessionId"] ?? payload["runtimeSessionID"];
   if (typeof runtimeId === "string") return runtimeId;
-  const direct = payload.sessionId ?? payload.sessionID ?? payload.threadId;
+  const direct = payload["sessionId"] ?? payload["sessionID"] ?? payload["threadId"];
   if (typeof direct === "string") return direct;
-  const nested = isRecord(payload.session) ? payload.session : undefined;
-  if (nested && typeof nested.id === "string") return nested.id;
-  const properties = isRecord(payload.properties) ? payload.properties : undefined;
-  if (properties && typeof properties.sessionID === "string") return properties.sessionID;
+  const nested = isRecord(payload["session"]) ? payload["session"] : undefined;
+  if (nested && typeof nested["id"] === "string") return nested["id"];
+  const properties = isRecord(payload["properties"]) ? payload["properties"] : undefined;
+  if (properties && typeof properties["sessionID"] === "string") return properties["sessionID"];
   return null;
 }
 

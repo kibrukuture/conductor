@@ -27,14 +27,14 @@ export async function handlePlanCommand(
       if (sub === "create") {
         const steps = parsed.flags["steps-file"]
           ? parseJson(readFileSync(String(parsed.flags["steps-file"]), "utf8"), [])
-          : parseJson(String(parsed.flags.steps ?? "[]"), []);
+          : parseJson(String(parsed.flags["steps"] ?? "[]"), []);
         const finalCheck = parsed.flags["final-check-file"]
           ? parseJson(readFileSync(String(parsed.flags["final-check-file"]), "utf8"), [])
           : undefined;
         const plan = conductor.createPlan({
-          sessionId: findSessionId(conductor, String(parsed.flags.session)),
-          title: String(parsed.flags.title ?? "Untitled plan"),
-          goal: String(parsed.flags.goal ?? ""),
+          sessionId: findSessionId(conductor, String(parsed.flags["session"])),
+          title: String(parsed.flags["title"] ?? "Untitled plan"),
+          goal: String(parsed.flags["goal"] ?? ""),
           steps,
           finalCheck,
           requireApproach: parsed.flags["require-approach"] === true,
@@ -44,22 +44,22 @@ export async function handlePlanCommand(
       }
       if (sub === "turn") {
         const outcome = await conductor.proposePlan({
-          sessionId: findSessionId(conductor, String(parsed.flags.session)),
-          goal: String(parsed.flags.goal ?? ""),
+          sessionId: findSessionId(conductor, String(parsed.flags["session"])),
+          goal: String(parsed.flags["goal"] ?? ""),
         });
         print(outcome, ctx.out);
         return 0;
       }
       if (sub === "new") {
-        const template = String(parsed.flags.template ?? "");
+        const template = String(parsed.flags["template"] ?? "");
         const vars: Record<string, string> = {};
-        for (const pair of parsed.repeated.var ?? []) {
+        for (const pair of parsed.repeated["var"] ?? []) {
           const [key, ...rest] = pair.split("=");
           if (key) vars[key] = rest.join("=");
         }
         const instantiated = instantiateTemplate(template, vars);
         const plan = conductor.createPlan({
-          sessionId: findSessionId(conductor, String(parsed.flags.session)),
+          sessionId: findSessionId(conductor, String(parsed.flags["session"])),
           title: instantiated.title,
           goal: instantiated.goal,
           steps: instantiated.steps,
@@ -69,7 +69,7 @@ export async function handlePlanCommand(
         return 0;
       }
       if (sub === "lint") {
-        const file = parsed.flags.file;
+        const file = parsed.flags["file"];
         if (!file) throw new ConductorError("invalid_input", "pass --file <proposal>");
         const proposal = parsePlanProposal(readFileSync(String(file), "utf8"));
         const strong = conductor.config.policy.requireStrongAcceptance;
@@ -84,14 +84,14 @@ export async function handlePlanCommand(
         return strong && lints.some((entry) => !entry.ok) ? 1 : 0;
       }
       if (sub === "propose") {
-        const file = parsed.flags.file;
+        const file = parsed.flags["file"];
         if (!file) throw new ConductorError("invalid_input", "pass --file <proposal>");
         const proposal = parsePlanProposal(readFileSync(String(file), "utf8"));
         print(
           createDraftPlan(
             conductor.db,
             (input) => conductor.createPlan(input),
-            findSessionId(conductor, String(parsed.flags.session)),
+            findSessionId(conductor, String(parsed.flags["session"])),
             proposal,
           ),
           ctx.out,
@@ -129,7 +129,7 @@ export async function handlePlanCommand(
     }
     case "step": {
       if (sub === "next") {
-        const plans = parsed.flags.plan ? [getPlan(conductor.db, String(parsed.flags.plan))] : listPlans(conductor.db);
+        const plans = parsed.flags["plan"] ? [getPlan(conductor.db, String(parsed.flags["plan"]))] : listPlans(conductor.db);
         for (const plan of plans) {
           if (!plan) continue;
           const step = getPlanSteps(conductor.db, plan.id).find(
@@ -173,8 +173,8 @@ export async function handlePlanCommand(
           )
           .run(
             crypto.randomUUID(),
-            String(parsed.flags.id ?? crypto.randomUUID()),
-            String(parsed.flags.title ?? "Manual task"),
+            String(parsed.flags["id"] ?? crypto.randomUUID()),
+            String(parsed.flags["title"] ?? "Manual task"),
             flag(parsed.flags, "body") ?? null,
             `manual:${crypto.randomUUID()}`,
             conductor.clock.now(),
@@ -200,7 +200,7 @@ export async function handlePlanCommand(
     case "why": {
       const key = String(parsed.positionalArgs[1] ?? "");
       if (!key) throw new ConductorError("invalid_input", "pass a step key: conductor why <step>");
-      print(await conductor.explainStep(key, parsed.flags.plan ? String(parsed.flags.plan) : undefined), ctx.out);
+      print(await conductor.explainStep(key, parsed.flags["plan"] ? String(parsed.flags["plan"]) : undefined), ctx.out);
       return 0;
     }
     case "budget": {
@@ -209,7 +209,7 @@ export async function handlePlanCommand(
         return 0;
       }
       const number = (flag: unknown) => (flag === undefined ? undefined : Number(flag));
-      const scopeFlag = parsed.flags.scope === undefined ? undefined : String(parsed.flags.scope);
+      const scopeFlag = parsed.flags["scope"] === undefined ? undefined : String(parsed.flags["scope"]);
       if (scopeFlag !== undefined && scopeFlag !== "day" && scopeFlag !== "workspace" && scopeFlag !== "plan") {
         throw new ConductorError("invalid_input", "scope must be day, workspace or plan");
       }
@@ -217,12 +217,12 @@ export async function handlePlanCommand(
         conductor.setBudget({
           scope: scopeFlag,
           scopeId: parsed.flags["scope-id"] ? String(parsed.flags["scope-id"]) : undefined,
-          period: parsed.flags.period ? String(parsed.flags.period) : undefined,
-          attempts: number(parsed.flags.attempts),
-          tokens: number(parsed.flags.tokens),
-          minutes: number(parsed.flags.minutes),
-          concurrent: number(parsed.flags.concurrent),
-          reason: String(parsed.flags.reason ?? ""),
+          period: parsed.flags["period"] ? String(parsed.flags["period"]) : undefined,
+          attempts: number(parsed.flags["attempts"]),
+          tokens: number(parsed.flags["tokens"]),
+          minutes: number(parsed.flags["minutes"]),
+          concurrent: number(parsed.flags["concurrent"]),
+          reason: String(parsed.flags["reason"] ?? ""),
           approvalToken: parsed.flags["approval-token"] ? String(parsed.flags["approval-token"]) : undefined,
         }),
         ctx.out,
