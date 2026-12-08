@@ -49,6 +49,7 @@ describe("merge gate", () => {
       payload: { planId: plan.id },
       now: NOW,
     });
+    ctx.db.query("UPDATE plans SET finish_status = 'merged' WHERE id = ?").run(plan.id);
     expect(evaluatePlan(ctx.db, plan.id, NOW)).toBe("done");
   });
 

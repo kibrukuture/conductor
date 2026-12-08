@@ -57,6 +57,12 @@ function fixture(options: FixtureOptions = {}): Fixture {
       calls.opened += 1;
       return Promise.resolve({ number: 7, headSha: options.prHead ?? input.headSha, url: "https://example/7" });
     },
+    findMerged: () =>
+      Promise.resolve(
+        options.alreadyMerged
+          ? { commit: "merge-sha", head: options.head ?? "head-sha", number: 7, url: "https://example/7" }
+          : null,
+      ),
     gateState: () => Promise.resolve(options.gate ?? "success"),
     merge: () => {
       calls.merged += 1;
@@ -69,6 +75,7 @@ function fixture(options: FixtureOptions = {}): Fixture {
     },
   };
   const repo: FinishRepo = {
+    fetch: () => undefined,
     pushBranch: () => undefined,
     branchHead: () => head,
     isAncestor: () => hasMerged,
@@ -149,8 +156,14 @@ describe("finish plan", () => {
     expect(events).toHaveLength(0);
   });
 
-  test("an already merged branch is refused", async () => {
-    const outcome = await finishPlan(request(fixture({ alreadyMerged: true })));
-    expect(outcome.merged ? "" : outcome.kind).toBe("unmerged");
+  test("an already merged branch is recorded, not refused", async () => {
+    const setup = fixture({ alreadyMerged: true });
+    const outcome = await finishPlan(request(setup));
+    expect(outcome.merged).toBe(true);
+    if (!outcome.merged) return;
+    expect(outcome.mergeCommit).toBe("merge-sha");
+    expect(setup.calls.merged).toBe(0);
+    const events = setup.db.query("SELECT id FROM truth_events WHERE event = 'plan.merged'").all();
+    expect(events).toHaveLength(1);
   });
 });

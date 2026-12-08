@@ -30,6 +30,8 @@ import {
 import * as sessionAttachment from "#src/capabilities/sessions/index.ts";
 import { rematerializeLostSessions } from "#src/capabilities/sessions/index.ts";
 import { finishPlan, GitHubPullRequestPort, GitPlanRepo, reconcileTruth } from "#src/capabilities/truth/index.ts";
+import { audit } from "#src/engine/domain/audit.ts";
+import { setPlanFinishStatus } from "#src/engine/domain/plan-status.ts";
 import { ServicePlans } from "#src/engine/service-plans.ts";
 import type { ConnectionHealth } from "#src/runtime/health.ts";
 import type { SessionPool } from "#src/runtime/pool.ts";
@@ -85,15 +87,28 @@ export abstract class ServiceRuntime extends ServicePlans {
       const lastAttemptAt = this.finishAttempts.get(planId) ?? 0;
       if (this.now - lastAttemptAt < 30_000) continue;
       this.finishAttempts.set(planId, this.now);
-      const outcome = await finishPlan({
-        db: this.db,
-        planId,
-        now: this.now,
-        port: new GitHubPullRequestPort(this.workspaceRoot),
-        repo: new GitPlanRepo(this.workspaceRoot),
-        waitMs: 0,
-      });
-      if (outcome.merged) finished++;
+      try {
+        const outcome = await finishPlan({
+          db: this.db,
+          planId,
+          now: this.now,
+          port: new GitHubPullRequestPort(this.workspaceRoot),
+          repo: new GitPlanRepo(this.workspaceRoot),
+          waitMs: 0,
+        });
+        if (outcome.merged) finished++;
+      } catch (error) {
+        // A thrown provider error must block the plan, never crash the tick or
+        // leave the plan active with no record.
+        setPlanFinishStatus(this.db, planId, "failed", this.now, {
+          check: "finish",
+          owner: "owner",
+        });
+        audit(this.db, this.now, "system", "plan.finish_blocked", "plan", planId, undefined, {
+          check: "finish",
+          reason: String(error),
+        });
+      }
     }
     return finished;
   }

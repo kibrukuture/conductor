@@ -309,27 +309,36 @@ export function createPlan(
         })),
       ]
     : withEvidence;
-  const plan = createPlanRow(host.db, {
-    sessionId: input.sessionId,
-    title: input.title,
-    goal: input.goal,
-    steps,
-    finalCheck: input.finalCheck,
-    author: input.author ?? "system",
-    now: host.now,
+  return tx(host.db, () => {
+    const created = createPlanRow(host.db, {
+      sessionId: input.sessionId,
+      title: input.title,
+      goal: input.goal,
+      steps,
+      finalCheck: input.finalCheck,
+      author: input.author ?? "system",
+      now: host.now,
+    });
+    attachPlanBranch(host, created.id);
+    return mustExist(getPlan(host.db, created.id), "row");
   });
-  attachPlanBranch(host, plan.id);
-  return mustExist(getPlan(host.db, plan.id), "row");
 }
 
 /**
  * Records `conductor/<planId>` from master before the plan can dispatch. A
  * workspace outside a repository records the name without a base; landing
- * refuses until the base exists.
+ * refuses until the base exists. A repository that cannot place the plan on
+ * master is refused here, before the plan can run.
  */
 function attachPlanBranch(host: PlanLifecycleHost, planId: string): void {
   if (!host.workspaceRoot) return;
-  ensurePlanBranch({ db: host.db, root: host.workspaceRoot, planId, now: host.now });
+  const state = ensurePlanBranch({ db: host.db, root: host.workspaceRoot, planId, now: host.now });
+  if (state.isRepo && (!state.branch || !state.baseCommit)) {
+    throw new ConductorError(
+      "policy_denied",
+      `plan ${planId} needs branch ${state.branch} and a base from master in this repository`,
+    );
+  }
 }
 
 /**

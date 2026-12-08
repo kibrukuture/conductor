@@ -1,4 +1,10 @@
-import { createDraftPlan, parseCompletion, parsePlanProposal, validateProposal } from "#src/agent/planner.ts";
+import {
+  createDraftPlan,
+  parseCompletion,
+  parsePlanProposal,
+  validateProposal,
+  WORK_ONLY_RULE,
+} from "#src/agent/planner.ts";
 import { composePrompt } from "#src/agent/prompt.ts";
 import type { PlanLifecycleHost } from "#src/capabilities/plans/application/plan-lifecycle.ts";
 import { createPlan, decide, submitPlan } from "#src/capabilities/plans/application/plan-lifecycle.ts";
@@ -57,6 +63,7 @@ export async function proposePlan(
       acceptance: [],
       constraints: [
         "Reply with exactly one fenced json block and nothing else that matters.",
+        WORK_ONLY_RULE,
         'Shape: {"title": string, "goal": string, "steps": [{"key": string, "title": string, "description": string, "acceptance": [{"kind": "command", "command": string}], "dependsOn": string[]}]}',
       ],
       context: {},

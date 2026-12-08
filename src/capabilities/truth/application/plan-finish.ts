@@ -1,12 +1,14 @@
 import type { Database } from "bun:sqlite";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
-import { evaluatePlan } from "#src/engine/domain.ts";
+import { readMergeEvent, setPlanFinishStatus } from "#src/engine/domain/plan-status.ts";
+import { audit, evaluatePlan, transition } from "#src/engine/domain.ts";
 import { row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 
 /**
- * The finish is the only path from a green plan to a merge. It opens the PR,
- * waits for the required gate, merges, records the head and merge commit, and
- * deletes the branch. Anything less is a named refusal, never a silent skip.
+ * The finish is the only path from a green plan to a merge. It reuses or opens
+ * the PR, gates on the exact head, merges, proves the merge on origin, deletes
+ * both branches, and only then records the merge. Anything less is a named
+ * refusal that blocks the plan with the failing check and owner.
  */
 
 export type FinishFailure =
@@ -18,11 +20,19 @@ export type FinishFailure =
   | "gate_pending"
   | "gate_failed"
   | "unmerged"
-  | "push_failed";
+  | "push_failed"
+  | "branch_delete";
 
 export interface OpenPullRequest {
   readonly number: number;
   readonly headSha: string;
+  readonly url: string;
+}
+
+export interface MergedPullRequest {
+  readonly commit: string;
+  readonly head: string;
+  readonly number: number;
   readonly url: string;
 }
 
@@ -34,16 +44,19 @@ export interface FinishPullRequestPort {
     readonly title: string;
     readonly body: string;
   }): Promise<OpenPullRequest>;
+  /** A pull request already merged for this branch, so a retry records it. */
+  findMerged?(branch: string): Promise<MergedPullRequest | null>;
   gateState(prNumber: number): Promise<"pending" | "success" | "failure">;
   merge(prNumber: number, headSha: string): Promise<string>;
   deleteBranch(branch: string): Promise<void>;
 }
 
 export interface FinishRepo {
+  fetch?(): void;
   pushBranch(branch: string): void;
   branchHead(branch: string): string | null;
   isAncestor(commit: string, base: string): boolean;
-  deleteLocal(branch: string): void;
+  deleteLocal(branch: string, base?: string): void;
 }
 
 export interface FinishRequest {
@@ -86,6 +99,28 @@ function failure(kind: FinishFailure, reason: string): FinishOutcome {
   return { merged: false, kind, reason };
 }
 
+function blockPlanOnCheck(
+  request: FinishRequest,
+  planId: string,
+  kind: FinishFailure,
+  check: string,
+  reason: string,
+): FinishOutcome {
+  setPlanFinishStatus(request.db, planId, "failed", request.now, { check, owner: "owner" });
+  audit(request.db, request.now, "system", "plan.finish_blocked", "plan", planId, undefined, { kind, check, reason });
+  return failure(kind, reason);
+}
+
+async function awaitGateState(request: FinishRequest, prNumber: number): Promise<"pending" | "success" | "failure"> {
+  const deadlineMs = Date.now() + (request.waitMs ?? 0);
+  let gate = await request.port.gateState(prNumber);
+  while (gate === "pending" && Date.now() < deadlineMs) {
+    await Bun.sleep(request.pollMs ?? 5_000);
+    gate = await request.port.gateState(prNumber);
+  }
+  return gate;
+}
+
 export async function finishPlan(request: FinishRequest): Promise<FinishOutcome> {
   const plan = rowOf<PlanFacts>(
     request.db
@@ -111,43 +146,113 @@ export async function finishPlan(request: FinishRequest): Promise<FinishOutcome>
   if (unfinishedSteps.length > 0) {
     return failure("incomplete", `steps are not done: ${unfinishedSteps.map((step) => step.key).join(", ")}`);
   }
-  if (!plan.branch) return failure("branch_missing", `plan ${request.planId} recorded no branch`);
-  const head = request.repo.branchHead(plan.branch);
-  if (!head) return failure("branch_missing", `branch ${plan.branch} does not exist`);
+  if (!plan.branch) {
+    return blockPlanOnCheck(request, plan.id, "branch_missing", "branch", `plan ${request.planId} recorded no branch`);
+  }
+
+  const recorded = readMergeEvent(request.db, plan.id);
+  if (recorded) {
+    setPlanFinishStatus(request.db, plan.id, "merged", request.now);
+    evaluatePlan(request.db, plan.id, request.now);
+    return { merged: true, ...recorded, isBranchDeleted: true };
+  }
 
   const base = request.baseRef ?? "master";
+  const remoteBase = `origin/${base}`;
+  if (plan.status === "blocked") transition(request.db, "plans", plan.id, ["blocked"], "active", {}, request.now);
+  setPlanFinishStatus(request.db, plan.id, "pending", request.now);
+  let fetchError: string | null = null;
   try {
-    request.repo.pushBranch(plan.branch);
-  } catch {
-    return failure("push_failed", `cannot push ${plan.branch} to origin`);
+    request.repo.fetch?.();
+  } catch (error) {
+    fetchError = String(error);
   }
-  if (request.repo.isAncestor(head, base)) {
-    return failure("unmerged", `branch ${plan.branch} at ${head} is already merged into ${base}`);
+  if (fetchError) return blockPlanOnCheck(request, plan.id, "unmerged", "fetch", fetchError);
+
+  let head = request.repo.branchHead(plan.branch) ?? "";
+  let pullRequest: OpenPullRequest | null = null;
+  let mergeCommit = "";
+  const mergedPullRequest = await request.port.findMerged?.(plan.branch);
+  if (mergedPullRequest) {
+    head = mergedPullRequest.head || head;
+    mergeCommit = mergedPullRequest.commit;
+    pullRequest = { number: mergedPullRequest.number, headSha: head, url: mergedPullRequest.url };
+  } else {
+    if (!head) {
+      return blockPlanOnCheck(request, plan.id, "branch_missing", "branch", `branch ${plan.branch} does not exist`);
+    }
+    try {
+      request.repo.pushBranch(plan.branch);
+    } catch {
+      return blockPlanOnCheck(request, plan.id, "push_failed", "push", `cannot push ${plan.branch} to origin`);
+    }
+    const openInput = {
+      branch: plan.branch,
+      base,
+      headSha: head,
+      title: `conductor: ${plan.title}`,
+      body: `Plan ${plan.id}\n\n${plan.goal}\n\nHead: ${head}`,
+    };
+    pullRequest = await request.port.openOrFind(openInput);
+    // GitHub takes a moment to move the PR head after a push. A head that is
+    // merely behind is catching up; only a diverged head is a real move.
+    if (pullRequest.headSha !== head && request.repo.isAncestor(pullRequest.headSha, head)) {
+      for (let attempt = 0; attempt < 20 && pullRequest.headSha !== head; attempt++) {
+        await Bun.sleep(500);
+        pullRequest = await request.port.openOrFind(openInput);
+      }
+    }
+    if (pullRequest.headSha !== head) {
+      return blockPlanOnCheck(
+        request,
+        plan.id,
+        "moved",
+        "head",
+        `branch ${plan.branch} moved to ${pullRequest.headSha}, opened at ${head}`,
+      );
+    }
+    const gate = await awaitGateState(request, pullRequest.number);
+    if (gate === "failure") {
+      return blockPlanOnCheck(
+        request,
+        plan.id,
+        "gate_failed",
+        "gate",
+        `pull request ${pullRequest.number} gate failed`,
+      );
+    }
+    if (gate === "pending") {
+      setPlanFinishStatus(request.db, plan.id, "waiting", request.now);
+      return failure("gate_pending", `pull request ${pullRequest.number} gate is still pending`);
+    }
+    mergeCommit = await request.port.merge(pullRequest.number, head);
+    if (!mergeCommit) {
+      return blockPlanOnCheck(request, plan.id, "unmerged", "merge", `merge of ${head} did not report a commit`);
+    }
   }
 
-  const pullRequest = await request.port.openOrFind({
-    branch: plan.branch,
-    base,
-    headSha: head,
-    title: `conductor: ${plan.title}`,
-    body: `Plan ${plan.id}\n\n${plan.goal}\n\nHead: ${head}`,
-  });
-  if (pullRequest.headSha !== head) {
-    return failure("moved", `branch ${plan.branch} moved to ${pullRequest.headSha}, opened at ${head}`);
+  fetchError = null;
+  try {
+    request.repo.fetch?.();
+  } catch (error) {
+    fetchError = String(error);
+  }
+  if (fetchError) return blockPlanOnCheck(request, plan.id, "unmerged", "fetch", fetchError);
+  if (!request.repo.isAncestor(mergeCommit, remoteBase)) {
+    return blockPlanOnCheck(
+      request,
+      plan.id,
+      "unmerged",
+      "merge",
+      `merge commit ${mergeCommit} is not on ${remoteBase}`,
+    );
   }
 
-  const deadlineMs = Date.now() + (request.waitMs ?? 0);
-  let gate = await request.port.gateState(pullRequest.number);
-  while (gate === "pending" && Date.now() < deadlineMs) {
-    await Bun.sleep(request.pollMs ?? 5_000);
-    gate = await request.port.gateState(pullRequest.number);
-  }
-  if (gate === "failure") return failure("gate_failed", `pull request ${pullRequest.number} has a failing gate`);
-  if (gate === "pending") return failure("gate_pending", `pull request ${pullRequest.number} gate is still pending`);
-
-  const mergeCommit = await request.port.merge(pullRequest.number, head);
-  if (!mergeCommit) {
-    return failure("unmerged", `merge of ${head} did not report a merge commit on ${base}`);
+  try {
+    await request.port.deleteBranch(plan.branch);
+    request.repo.deleteLocal(plan.branch, base);
+  } catch (error) {
+    return blockPlanOnCheck(request, plan.id, "branch_delete", "branch delete", String(error));
   }
 
   appendTruthEvent(request.db, {
@@ -161,28 +266,20 @@ export async function finishPlan(request: FinishRequest): Promise<FinishOutcome>
       head,
       mergeCommit,
       base,
-      pr: pullRequest.number,
-      url: pullRequest.url,
+      pr: pullRequest?.number ?? 0,
+      url: pullRequest?.url ?? "",
     },
     now: request.now,
   });
-
+  setPlanFinishStatus(request.db, plan.id, "merged", request.now);
   evaluatePlan(request.db, plan.id, request.now);
-
-  let isBranchDeleted = true;
-  try {
-    await request.port.deleteBranch(plan.branch);
-    request.repo.deleteLocal(plan.branch);
-  } catch {
-    isBranchDeleted = false;
-  }
 
   return {
     merged: true,
     head,
     mergeCommit,
-    prNumber: pullRequest.number,
-    url: pullRequest.url,
-    isBranchDeleted,
+    prNumber: pullRequest?.number ?? 0,
+    url: pullRequest?.url ?? "",
+    isBranchDeleted: true,
   };
 }

@@ -119,7 +119,12 @@ describe("service flows", () => {
 
   test("a failure in untouched files blocks at once instead of burning attempts", async () => {
     const root = ctx.root;
-    Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+    Bun.spawnSync(["git", "init", "-q", "-b", "master"], { cwd: root });
+    Bun.spawnSync(["git", "-C", root, "config", "user.email", "conductor@local"]);
+    Bun.spawnSync(["git", "-C", root, "config", "user.name", "Conductor"]);
+    writeFileSync(join(root, "base.txt"), "base\n");
+    Bun.spawnSync(["git", "-C", root, "add", "."]);
+    Bun.spawnSync(["git", "-C", root, "commit", "-q", "-m", "base"]);
     writeFileSync(join(root, "mine.ts"), "export const x = 1;\n");
     // Attribution takes a changed set. Inject it here so the test exercises
     // the block-on-foreign-file contract, not a live git status under load.

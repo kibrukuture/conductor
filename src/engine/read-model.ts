@@ -12,6 +12,7 @@ import {
   setTaskStatus,
 } from "#src/engine/domain.ts";
 import type { PlanRow, TaskRow } from "#src/engine/rows.ts";
+import { statusLine } from "#src/engine/status-line.ts";
 import type { ConnectionHealth } from "#src/runtime/health.ts";
 import { mustExist, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";
@@ -71,6 +72,7 @@ export function status(host: ReadModelHost): Record<string, unknown> {
   const health = host.health && host.runtime ? host.health.state(host.runtime.id) : null;
   return {
     daemon: host.ownerId,
+    statusLine: statusLine(host),
     workspaceRoot: host.workspaceRoot,
     killed: host.isKilled(),
     ...counts,

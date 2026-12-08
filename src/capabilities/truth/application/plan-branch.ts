@@ -41,6 +41,7 @@ export interface PlanBranchState {
   readonly planId: string;
   readonly branch: string;
   readonly baseCommit: string | null;
+  readonly isRepo: boolean;
 }
 
 interface GitRun {
@@ -141,16 +142,15 @@ export function ensurePlanBranch(request: PlanBranchEnsureRequest): PlanBranchSt
       .query("UPDATE plans SET branch = ?, updated_at = ? WHERE id = ? AND branch IS NULL")
       .run(branchRef, request.now, planId);
   }
-  if (plan.status === "done" || plan.status === "cancelled") {
-    return { planId, branch: branchRef, baseCommit: plan.base_commit };
-  }
-
   const isRepo = git(request.root, ["rev-parse", "--is-inside-work-tree"]).stdout === "true";
-  if (!isRepo || plan.base_commit) return { planId, branch: branchRef, baseCommit: plan.base_commit };
+  if (plan.status === "done" || plan.status === "cancelled") {
+    return { planId, branch: branchRef, baseCommit: plan.base_commit, isRepo };
+  }
+  if (!isRepo || plan.base_commit) return { planId, branch: branchRef, baseCommit: plan.base_commit, isRepo };
 
   const baseRef = request.baseRef ?? "master";
   const baseRun = git(request.root, ["rev-parse", "--verify", "--quiet", `refs/heads/${baseRef}`]);
-  if (baseRun.code !== 0 || !baseRun.stdout) return { planId, branch: branchRef, baseCommit: null };
+  if (baseRun.code !== 0 || !baseRun.stdout) return { planId, branch: branchRef, baseCommit: null, isRepo };
 
   const existing = branchCommit(request.root, branchRef);
   let baseCommit = baseRun.stdout;
@@ -185,7 +185,7 @@ export function ensurePlanBranch(request: PlanBranchEnsureRequest): PlanBranchSt
     payload: { planId, branch: branchRef, base: baseRef, baseCommit, adopted: existing !== null },
     now: request.now,
   });
-  return { planId, branch: branchRef, baseCommit };
+  return { planId, branch: branchRef, baseCommit, isRepo };
 }
 
 /**

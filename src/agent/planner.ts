@@ -12,6 +12,10 @@ export interface PlanProposal {
   steps: ProposedStep[];
 }
 
+/** The planner writes work only; the engine owns the PR, gate, merge and branch delete. */
+export const WORK_ONLY_RULE =
+  "Do not add pull request, merge, gate or branch-delete steps. The engine owns the finish; your steps are only the work.";
+
 /** Accepts ```json and a bare ``` fence. */
 const FENCED_JSON = /```(?:json)?[^\n]*\n([\s\S]*?)```/i;
 

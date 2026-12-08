@@ -15,6 +15,7 @@ import { APPROACH_FILE, APPROACH_STEP_KEY } from "#src/capabilities/plans/applic
 import { getLatestRunForStep } from "#src/capabilities/runs/index.ts";
 import { getWorkspace, recall } from "#src/engine/domain.ts";
 import type { PlanRow, SessionRow, StepRow } from "#src/engine/rows.ts";
+import { statusLine } from "#src/engine/status-line.ts";
 import { getPlanSteps, getSession } from "#src/engine/store.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 import { parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
@@ -25,6 +26,10 @@ export interface PromptCompositionHost {
   readonly db: Database;
   readonly config: ConductorConfig;
   readonly skills: Skill[];
+  readonly now?: number | undefined;
+  readonly ownerId?: string | undefined;
+  readonly workspaceRoot?: string | undefined;
+  isKilled?(): boolean;
 }
 
 /**
@@ -186,7 +191,7 @@ export function composeForStep(
     : [];
   // Every prompt is a delta: the step, its acceptance, the last failure and
   // the verification command. The plan lives in the plan document, not here.
-  return composePrompt(
+  const composed = composePrompt(
     {
       goal: plan.goal,
       step: { key: step.key, title: step.title, description: step.description },
@@ -232,4 +237,5 @@ export function composeForStep(
       deliberate: resolvePromptProfile(host, plan.id) === "deliberate",
     },
   );
+  return { ...composed, text: `${statusLine(host)}\n\n${composed.text}` };
 }
