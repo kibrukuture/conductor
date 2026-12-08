@@ -302,7 +302,7 @@ async function main(): Promise<void> {
     evidenceHash: evidenceHash(head),
     addedPaths,
     deletedPaths,
-    gateWork: env("CONDUCTOR_GATE_WORK") === "1",
+    gateWork: /^Conductor-Gate-Work:/m.test(git(["log", "-1", "--format=%B", head]).stdout),
     context: [
       `Today is ${new Date().toISOString().slice(0, 10)}.`,
       "Action majors and package versions committed in this repository were verified against their registries on this date; do not report a committed version as nonexistent without that evidence.",

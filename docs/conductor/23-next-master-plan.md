@@ -177,7 +177,9 @@ chunks it changed. The CI referee runs two independent models on every chunk: De
 Go and Savant on SubQ. Their findings are advisory. The deterministic gate is the merge
 authority; a model finding blocks only when it is a hard, reproducible failure: a secret,
 a deleted gate file, a conflict marker, a failed required check, missing evidence, a
-missing commit or an unbound step. A model error is recorded and does not block. The critic is an
+missing commit or an unbound step. A commit that changes a gate file must carry a
+`Conductor-Gate-Work:` trailer with the reason; that is a visible, per-commit declaration,
+not a blanket allowance. A model error is recorded and does not block. The critic is an
 auditor, not a fourth juror: it can require evidence for a clean approval but cannot add
 a blocking finding of its own. This is the same vote threshold the production reviewers
 use, and it matches the measured precision of single-model review (~50-63%), which is far

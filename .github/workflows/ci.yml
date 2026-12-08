@@ -93,7 +93,6 @@ jobs:
           CONDUCTOR_SAVANT_API_KEY: ${{ secrets.CONDUCTOR_SAVANT_API_KEY }}
           CONDUCTOR_SAVANT_BASE_URL: ${{ vars.CONDUCTOR_SAVANT_BASE_URL }}
           CONDUCTOR_REVIEW_JUDGE_MODEL: ${{ vars.CONDUCTOR_REVIEW_JUDGE_MODEL }}
-          CONDUCTOR_GATE_WORK: "1"
         run: bun run scripts/merge-gate.ts
 
       - name: Save review cache
