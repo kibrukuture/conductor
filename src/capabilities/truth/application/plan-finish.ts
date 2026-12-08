@@ -17,7 +17,8 @@ export type FinishFailure =
   | "moved"
   | "gate_pending"
   | "gate_failed"
-  | "unmerged";
+  | "unmerged"
+  | "push_failed";
 
 export interface OpenPullRequest {
   readonly number: number;
@@ -39,6 +40,7 @@ export interface FinishPullRequestPort {
 }
 
 export interface FinishRepo {
+  pushBranch(branch: string): void;
   branchHead(branch: string): string | null;
   isAncestor(commit: string, base: string): boolean;
   deleteLocal(branch: string): void;
@@ -114,6 +116,11 @@ export async function finishPlan(request: FinishRequest): Promise<FinishOutcome>
   if (!head) return failure("branch_missing", `branch ${plan.branch} does not exist`);
 
   const base = request.baseRef ?? "master";
+  try {
+    request.repo.pushBranch(plan.branch);
+  } catch {
+    return failure("push_failed", `cannot push ${plan.branch} to origin`);
+  }
   if (request.repo.isAncestor(head, base)) {
     return failure("unmerged", `branch ${plan.branch} at ${head} is already merged into ${base}`);
   }

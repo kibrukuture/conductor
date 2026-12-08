@@ -6,6 +6,12 @@ export {
   getStepByKey,
   listPlans,
 } from "#src/capabilities/plans/adapters/plan-repository.ts";
+export type {
+  BranchCleanupFailure,
+  BranchCleanupOutcome,
+  BranchCleanupRequest,
+} from "#src/capabilities/plans/application/branch-cleanup.ts";
+export { cleanupBranch } from "#src/capabilities/plans/application/branch-cleanup.ts";
 export {
   advanceDelegations,
   type DelegationHost,

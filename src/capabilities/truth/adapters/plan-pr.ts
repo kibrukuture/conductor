@@ -128,6 +128,11 @@ export class GitHubPullRequestPort implements FinishPullRequestPort {
 export class GitPlanRepo implements FinishRepo {
   constructor(private readonly root: string) {}
 
+  pushBranch(branch: string): void {
+    const pushRun = git(this.root, ["push", "-u", "origin", branch]);
+    if (pushRun.code !== 0) throw new ConductorError("internal", `cannot push ${branch}`);
+  }
+
   branchHead(branch: string): string | null {
     const outcome = git(this.root, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]);
     return outcome.code === 0 && outcome.stdout ? outcome.stdout : null;
