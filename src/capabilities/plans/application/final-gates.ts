@@ -11,6 +11,7 @@ import type { ConductorConfig } from "#src/shared/config.ts";
 import { parseJson, rows as rowsOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { resolveInside } from "#src/shared/fs.ts";
+import { includeRepoGate } from "#src/shared/gates.ts";
 import type { Logger } from "#src/shared/logging.ts";
 
 /** The state a plan-level final check reads. */
@@ -24,7 +25,7 @@ export interface FinalGateHost {
 export async function runFinalGates(host: FinalGateHost): Promise<number> {
   const now = host.now;
   const plans = rowsOf<PlanRow>(
-    host.db.query("SELECT * FROM plans WHERE status = 'active' AND final_check_status = 'pending'").all(),
+    host.db.query("SELECT * FROM plans WHERE status = 'active' AND final_check_status IN ('none','pending')").all(),
   );
   let ran = 0;
   for (const plan of plans) {
@@ -34,7 +35,10 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
     const session = getSession(host.db, plan.session_id);
     const workspace = session ? getWorkspace(host.db, session.workspace_id) : null;
     if (!workspace) continue;
-    const criteria = parseJson<AcceptanceCriterion[]>(plan.final_check_json, []);
+    const criteria = includeRepoGate(
+      parseJson<AcceptanceCriterion[]>(plan.final_check_json, []),
+      host.config.policy.repoGateCommand,
+    );
     const recordedCriteria = criteria.filter(
       (criterion): criterion is Extract<AcceptanceCriterion, { kind: "command" }> =>
         criterion.kind === "command" && criterion.record === true,

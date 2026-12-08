@@ -38,6 +38,7 @@ import {
   ulid,
 } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
+import { includeRepoGate } from "#src/shared/gates.ts";
 import type { Logger } from "#src/shared/logging.ts";
 
 export const APPROACH_STEP_KEY = "__approach";
@@ -309,13 +310,14 @@ export function createPlan(
         })),
       ]
     : withEvidence;
+  const finalCheck = includeRepoGate(input.finalCheck ?? [], host.config.policy.repoGateCommand);
   return tx(host.db, () => {
     const created = createPlanRow(host.db, {
       sessionId: input.sessionId,
       title: input.title,
       goal: input.goal,
       steps,
-      finalCheck: input.finalCheck,
+      finalCheck,
       author: input.author ?? "system",
       now: host.now,
     });

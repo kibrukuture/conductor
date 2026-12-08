@@ -140,10 +140,13 @@ describe("conductor bench", () => {
     await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "bench");
     for (let i = 0; i < 20 && mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status !== "done"; i++) {
       if (mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status === "done") break;
+      const planNow = mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)");
       expect(
         getPlanSteps(ctx.db, plan.id).some((s) =>
           ["pending", "ready", "running", "verifying", "repairing"].includes(s.status),
-        ) || mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status === "done",
+        ) ||
+          planNow.status === "done" ||
+          planNow.final_check_status !== "passed",
       ).toBe(true);
       await ctx.conductor.tick();
     }

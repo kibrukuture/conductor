@@ -1,3 +1,14 @@
+import type { AcceptanceCriterion } from "#src/agent/verify.ts";
+
+/**
+ * The repo gate is mandatory. A plan may add its own checks, but it can never
+ * remove this one, so the local final gate and CI run the same command.
+ */
+export function includeRepoGate(criteria: readonly AcceptanceCriterion[], command: string): AcceptanceCriterion[] {
+  const hasGate = criteria.some((criterion) => criterion.kind === "command" && criterion.command.trim() === command);
+  return hasGate ? [...criteria] : [{ kind: "command", command }, ...criteria];
+}
+
 /**
  * Files whose change can alter what a proof means, so an earlier step is
  * re-checked against today's gate. This is deliberately short: it holds the

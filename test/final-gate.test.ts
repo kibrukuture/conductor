@@ -30,11 +30,11 @@ describe("plan-level final gate", () => {
     return plan;
   }
 
-  test("no gate behaves as before", async () => {
+  test("a plan with no caller gate still runs the repo gate", async () => {
     const plan = await start();
     await runPlan(ctx, plan.id);
     expect(mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status).toBe("done");
-    expect(mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").final_check_status).toBe("none");
+    expect(mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").final_check_status).toBe("passed");
   });
 
   test("a pending gate keeps the plan active even when every step is done", async () => {

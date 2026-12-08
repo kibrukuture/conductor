@@ -23,7 +23,9 @@ describe("work-only plans", () => {
       steps: [WORK_STEP],
     });
     ctx.db.query("UPDATE steps SET status = 'done' WHERE plan_id = ?").run(plan.id);
-    ctx.db.query("UPDATE plans SET status = 'active', final_check_status = 'passed' WHERE id = ?").run(plan.id);
+    ctx.db
+      .query("UPDATE plans SET status = 'active', final_check_status = 'passed', base_commit = 'base-sha' WHERE id = ?")
+      .run(plan.id);
 
     const outcome = await finishPlan({
       db: ctx.db,

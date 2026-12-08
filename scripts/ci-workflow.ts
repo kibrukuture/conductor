@@ -3,8 +3,7 @@ import { join } from "node:path";
 
 const ROOT = process.cwd();
 const WORKFLOW = join(ROOT, ".github", "workflows", "ci.yml");
-const GATE =
-  "bun run lint:structure && bun run lint:imports && bun run lint:assertions && bun run lint:schemas && bun run lint:naming && bun run lint:strict && bun run typecheck:strict && bun test && bunx tsc --noEmit && bunx biome check .";
+const GATE = "bun run gate";
 
 interface Finding {
   readonly ok: boolean;
