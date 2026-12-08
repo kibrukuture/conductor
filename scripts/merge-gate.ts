@@ -145,7 +145,7 @@ function modelFromEnv(): MergeModel {
     .split(",")
     .map((entry) => entry.trim())
     .filter((entry) => entry.length > 0);
-  if (modelList.length < 2) throw new Error("CONDUCTOR_REVIEW_MODELS must list at least two models");
+  if (modelList.length < 1) throw new Error("CONDUCTOR_REVIEW_MODELS must list a model");
   const session = env("CONDUCTOR_REVIEW_SESSION") || env("GITHUB_RUN_ID") || "conductor-merge";
   const targetList = modelList.map((name) => targetFor(name, session));
   for (const target of targetList) {
@@ -240,7 +240,9 @@ function modelFromEnv(): MergeModel {
           return parsed;
         }),
       );
-      return consensusReply(replies);
+      // Advisory review: one reviewer is enough. Consensus applies only when
+      // more than one model is configured.
+      return replies.length === 1 && replies[0] ? replies[0] : consensusReply(replies);
     },
     critique: (prompt: string) => call(prompt, judgeTarget),
   };
