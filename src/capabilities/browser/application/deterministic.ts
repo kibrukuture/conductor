@@ -1,0 +1,113 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { chromium, type Page } from "playwright";
+import type { ActionRecord, DeterministicRun, DogfoodAction } from "#src/capabilities/browser/domain/dogfood.ts";
+import { assertNonBlank } from "#src/capabilities/visual/index.ts";
+import { assertNever, ConductorError } from "#src/shared/core.ts";
+
+/**
+ * Deterministic browser dogfood. No model, no discovery: the caller writes the
+ * exact actions, and the run either performs all of them or names the first
+ * one that failed. The action log and a final frame are written next to the
+ * profile, so a failure can be read after the browser is gone.
+ */
+
+export interface DeterministicOptions {
+  readonly url: string;
+  readonly actions: readonly DogfoodAction[];
+  readonly outputDir: string;
+  readonly viewport?: { readonly width: number; readonly height: number };
+  readonly timeoutMs?: number;
+}
+
+const DEFAULT_VIEWPORT = { width: 1280, height: 720 } as const;
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+async function perform(page: Page, action: DogfoodAction): Promise<string> {
+  switch (action.kind) {
+    case "goto":
+      await page.goto(action.url, { waitUntil: "networkidle" });
+      return action.url;
+    case "click":
+      await page.locator(action.target).click();
+      return action.target;
+    case "fill":
+      await page.locator(action.target).fill(action.text);
+      return `${action.target} = ${action.text}`;
+    case "expectText": {
+      const body = await page.locator("body").innerText();
+      if (!body.includes(action.text)) {
+        throw new Error(`the page never showed ${JSON.stringify(action.text)}`);
+      }
+      return action.text;
+    }
+    case "expectValue": {
+      const text = await page.locator(action.target).inputValue();
+      if (text !== action.text) {
+        throw new Error(`${action.target} held ${JSON.stringify(text)}`);
+      }
+      return `${action.target} = ${action.text}`;
+    }
+    case "expectVisible":
+      await page.locator(action.target).first().waitFor({ state: "visible" });
+      return action.target;
+    default:
+      return assertNever(action);
+  }
+}
+
+export async function runDeterministicDogfood(options: DeterministicOptions): Promise<DeterministicRun> {
+  if (options.actions.length === 0) throw new ConductorError("invalid_input", "a deterministic run needs actions");
+  const dir = resolve(options.outputDir);
+  mkdirSync(dir, { recursive: true });
+  const started = Date.now();
+  const records: ActionRecord[] = [];
+  const captures: string[] = [];
+  let failure: string | null = null;
+
+  const client = await chromium.launch({ headless: true });
+  try {
+    const context = await client.newContext({
+      viewport: options.viewport ?? DEFAULT_VIEWPORT,
+      deviceScaleFactor: 1,
+      locale: "en-US",
+      timezoneId: "UTC",
+      colorScheme: "light",
+      reducedMotion: "reduce",
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(options.timeoutMs ?? 15_000);
+    await page.goto(options.url, { waitUntil: "networkidle" });
+
+    for (const [index, action] of options.actions.entries()) {
+      const at = Date.now() - started;
+      try {
+        const detail = await perform(page, action);
+        records.push({ index, kind: action.kind, detail, ok: true, at });
+      } catch (error) {
+        const detail = messageOf(error);
+        records.push({ index, kind: action.kind, detail, ok: false, at });
+        failure = `${action.kind}: ${detail}`;
+        break;
+      }
+    }
+
+    const path = join(dir, failure ? "failure.png" : "final.png");
+    await page.screenshot({ path });
+    await assertNonBlank(path);
+    captures.push(path);
+  } finally {
+    await client.close();
+  }
+
+  const durationMs = Date.now() - started;
+  const ok = failure === null && records.length === options.actions.length && records.every((record) => record.ok);
+  writeFileSync(
+    join(dir, "actions.json"),
+    `${JSON.stringify({ ok, failure, actions: records, captures, durationMs }, null, 2)}\n`,
+  );
+  return { ok, actions: records, captures, failure, durationMs };
+}
