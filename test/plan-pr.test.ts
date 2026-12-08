@@ -34,8 +34,8 @@ function fixture(options: FixtureOptions = {}): Fixture {
     "INSERT INTO sessions (id, workspace_id, runtime, runtime_session_id, created_at, updated_at) VALUES ('se', 'ws', 'opencode', 'rt', ?, ?)",
   ).run(NOW, NOW);
   db.query(
-    `INSERT INTO plans (id, session_id, version, title, goal, status, branch, final_check_status, created_at, updated_at)
-     VALUES (?, 'se', 1, 'finish', 'goal', 'done', ?, ?, ?, ?)`,
+    `INSERT INTO plans (id, session_id, version, title, goal, status, branch, base_commit, final_check_status, created_at, updated_at)
+     VALUES (?, 'se', 1, 'finish', 'goal', 'done', ?, 'base-sha', ?, ?, ?)`,
   ).run(
     PLAN_ID,
     options.branch === undefined ? "conductor/pl-finish" : options.branch,

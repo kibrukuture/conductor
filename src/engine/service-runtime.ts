@@ -74,6 +74,7 @@ export abstract class ServiceRuntime extends ServicePlans {
         .query(
           `SELECT p.id FROM plans p
            WHERE p.status = 'active' AND p.final_check_status = 'passed' AND p.branch IS NOT NULL
+             AND p.base_commit IS NOT NULL
              AND NOT EXISTS (SELECT 1 FROM steps s WHERE s.plan_id = p.id AND s.plan_version = p.version
                              AND s.status NOT IN ('done','cancelled'))
              AND NOT EXISTS (SELECT 1 FROM truth_events e WHERE e.event = 'plan.merged'

@@ -5,7 +5,7 @@ import type { z } from "zod";
 import { Conductor } from "#src/engine/service.ts";
 import { contentOf, decodeMcpReply, decodeToolCall, numberOf, recordOf } from "#src/runtime/payloads.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
-import type { ConductorConfig } from "#src/shared/config.ts";
+import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { ConductorError, FixedClock, mustExist, textOf, unknownList } from "#src/shared/core.ts";
 import { type Database, openDatabase } from "#src/shared/db.ts";
 
@@ -49,13 +49,16 @@ export function makeCtx(
     });
   const sessionRuntimeId = options.sessionRuntimeId ?? "rt-1";
   runtime.addSession(sessionRuntimeId, "ws");
+  const config =
+    options.config ??
+    ({ ...DEFAULT_CONFIG, policy: { ...DEFAULT_CONFIG.policy, repoGateCommand: "true" } } satisfies ConductorConfig);
   const conductor = new Conductor({
     db,
     clock,
     runtime,
     ownerId: options.ownerId ?? "daemon-a",
     workspaceRoot: root,
-    ...(options.config ? { config: options.config } : {}),
+    config,
   });
   const workspace = mustExist(
     conductor.registerWorkspace({ name: "test", rootPath: root }),

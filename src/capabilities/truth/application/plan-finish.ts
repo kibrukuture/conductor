@@ -87,6 +87,7 @@ interface PlanFacts {
   readonly title: string;
   readonly goal: string;
   readonly branch: string | null;
+  readonly base_commit: string | null;
   readonly final_check_status: string;
 }
 
@@ -124,7 +125,7 @@ async function awaitGateState(request: FinishRequest, prNumber: number): Promise
 export async function finishPlan(request: FinishRequest): Promise<FinishOutcome> {
   const plan = rowOf<PlanFacts>(
     request.db
-      .query("SELECT id, status, title, goal, branch, final_check_status FROM plans WHERE id = ?")
+      .query("SELECT id, status, title, goal, branch, base_commit, final_check_status FROM plans WHERE id = ?")
       .get(request.planId),
   );
   if (!plan) return failure("not_found", `plan ${request.planId}`);
@@ -145,6 +146,9 @@ export async function finishPlan(request: FinishRequest): Promise<FinishOutcome>
   const unfinishedSteps = steps.filter((step) => step.status !== "done" && step.status !== "cancelled");
   if (unfinishedSteps.length > 0) {
     return failure("incomplete", `steps are not done: ${unfinishedSteps.map((step) => step.key).join(", ")}`);
+  }
+  if (!plan.base_commit) {
+    return failure("branch_missing", `plan ${request.planId} has no base to merge`);
   }
   if (!plan.branch) {
     return blockPlanOnCheck(request, plan.id, "branch_missing", "branch", `plan ${request.planId} recorded no branch`);
