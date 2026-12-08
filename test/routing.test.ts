@@ -68,7 +68,7 @@ describe("routing", () => {
     health.down.add("deepseek-1");
     const result = resolveModel(CATALOG, "execute", health, 0);
     expect(result.model).toBe("deepseek-2");
-    expect(result.skipped).toEqual(["deepseek-1"]);
+    expect(result.skippedModels).toEqual(["deepseek-1"]);
   });
 
   test("a requested but down model falls through to the role list", () => {
@@ -76,7 +76,7 @@ describe("routing", () => {
     health.down.add("deepseek-2");
     const result = resolveModel(CATALOG, "execute", health, 0, "deepseek-2");
     expect(result.model).toBe("deepseek-1");
-    expect(result.skipped).toEqual(["deepseek-2"]);
+    expect(result.skippedModels).toEqual(["deepseek-2"]);
   });
 
   test("everything down resolves to null", () => {

@@ -12,7 +12,7 @@ import { openDatabase } from "#src/shared/db.ts";
 describe("ConnectionHealth", () => {
   test("backs off exponentially and caps at the maximum", () => {
     const health = new ConnectionHealth({ intervalMs: 1000, maxBackoffMs: 5000 });
-    expect(health.recordFailure("t3", 0)).toEqual({ lost: true, failures: 1, backoffMs: 1000 });
+    expect(health.recordFailure("t3", 0)).toEqual({ isLost: true, failures: 1, backoffMs: 1000 });
     expect(health.recordFailure("t3", 1000).backoffMs).toBe(2000);
     expect(health.recordFailure("t3", 3000).backoffMs).toBe(4000);
     expect(health.recordFailure("t3", 7000).backoffMs).toBe(5000);
@@ -21,8 +21,8 @@ describe("ConnectionHealth", () => {
 
   test("only the first failure of a streak is a transition", () => {
     const health = new ConnectionHealth({ intervalMs: 1000, maxBackoffMs: 5000 });
-    expect(health.recordFailure("t3", 0).lost).toBe(true);
-    expect(health.recordFailure("t3", 1000).lost).toBe(false);
+    expect(health.recordFailure("t3", 0).isLost).toBe(true);
+    expect(health.recordFailure("t3", 1000).isLost).toBe(false);
     expect(health.recordSuccess("t3").recovered).toBe(true);
     expect(health.recordSuccess("t3").recovered).toBe(false);
   });

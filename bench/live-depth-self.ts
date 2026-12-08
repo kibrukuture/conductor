@@ -91,7 +91,7 @@ const plan = conductor.createPlan({
       key: "final-gate",
       title: "plan-level final gate",
       description:
-        "Add migration v3 adding plans.final_check_json TEXT and plans.final_check_status TEXT NOT NULL DEFAULT 'none' (none|pending|passed|failed). Conductor.createPlan accepts finalCheck?: AcceptanceCriterion[]; store it and set the status to 'pending'. evaluatePlan must never mark a plan done while final_check_status = 'pending'. Add async Conductor.runFinalGates(): for each active plan whose steps are all done or cancelled and whose final_check_status = 'pending', run the criteria in the session workspace with runAcceptance; on pass set passed and transition the plan to done; on fail set failed, block the plan and record the failure in audit_log. Call runFinalGates() from tick before dispatch. Add the finalCheck argument to MCP conductor_plan_create and CLI --final-check-file. Write test/final-gate.test.ts: a passing gate ends done, a failing gate blocks, no gate behaves as before, and a plan stays active while pending.",
+        "Add migration v3 adding plans.final_check_json TEXT and plans.final_check_status TEXT NOT NULL DEFAULT 'none' (none|pending|hasPassed|failed). Conductor.createPlan accepts finalCheck?: AcceptanceCriterion[]; store it and set the status to 'pending'. evaluatePlan must never mark a plan done while final_check_status = 'pending'. Add async Conductor.runFinalGates(): for each active plan whose steps are all done or cancelled and whose final_check_status = 'pending', run the criteria in the session workspace with runAcceptance; on pass set hasPassed and transition the plan to done; on fail set failed, block the plan and record the failure in audit_log. Call runFinalGates() from tick before dispatch. Add the finalCheck argument to MCP conductor_plan_create and CLI --final-check-file. Write test/final-gate.test.ts: a passing gate ends done, a failing gate blocks, no gate behaves as before, and a plan stays active while pending.",
       dependsOn: ["acceptance-lint"],
       acceptance: [{ kind: "command", command: CHECK }],
       maxAttempts: 4,
@@ -100,7 +100,7 @@ const plan = conductor.createPlan({
       key: "approach",
       title: "approach step",
       description:
-        "Add a createPlan option requireApproach?: boolean (default from policy.requireApproach, default false). When true, prepend a step keyed '__approach' titled 'Write the approach' whose description asks for a short written approach and whose acceptance is [{ kind: 'file', path: '.conductor/approach.md', exists: true }], and add '__approach' to the dependsOn of every other step (keeping their existing dependencies). Mention the approach file in the plan document and in the prompt context of later steps as 'Approach file: .conductor/approach.md'. Add policy.requireApproach and expose requireApproach on the MCP conductor_plan_create tool. Write test/approach.test.ts: the approach step is first, every other step depends on it, nothing else dispatches before it is done, and the approach path appears in a later prompt.",
+        "Add a createPlan option requireApproach?: boolean (default from policy.requireApproach, default false). When true, prepend a step keyed '__approach' titled 'Write the approach' whose description asks for a short written approach and whose acceptance is [{ kind: 'file', path: '.conductor/approach.md', exists: true }], and add '__approach' to the dependsOn of every other step (keeping their isExisting dependencies). Mention the approach file in the plan document and in the prompt context of later steps as 'Approach file: .conductor/approach.md'. Add policy.requireApproach and expose requireApproach on the MCP conductor_plan_create tool. Write test/approach.test.ts: the approach step is first, every other step depends on it, nothing else dispatches before it is done, and the approach path appears in a later prompt.",
       dependsOn: ["final-gate"],
       acceptance: [{ kind: "command", command: CHECK }],
       maxAttempts: 4,
@@ -118,7 +118,7 @@ const plan = conductor.createPlan({
       key: "deliberate-auto",
       title: "deliberate by default for code plans",
       description:
-        "Allow prompt.profile to be 'auto' (make it the default): resolve per plan, where 'auto' is 'deliberate' when any step has a command acceptance criterion or a description matching /\\b(fix|implement|build|refactor|migrate|debug)\\b/i, otherwise 'concise'. An explicit 'concise' or 'deliberate' wins. Keep the existing deliberate prompt text. Write test/profile.test.ts covering auto-deliberate, auto-concise and explicit override.",
+        "Allow prompt.profile to be 'auto' (make it the default): resolve per plan, where 'auto' is 'deliberate' when any step has a command acceptance criterion or a description matching /\\b(fix|implement|build|refactor|migrate|debug)\\b/i, otherwise 'concise'. An explicit 'concise' or 'deliberate' wins. Keep the isExisting deliberate prompt text. Write test/profile.test.ts covering auto-deliberate, auto-concise and explicit override.",
       dependsOn: ["model-routing"],
       acceptance: [{ kind: "command", command: CHECK }],
       maxAttempts: 4,

@@ -82,7 +82,7 @@ const plan = conductor.createPlan({
       key: "planner",
       title: "planner: goal to DAG",
       description:
-        "Create src/planner.ts exporting parsePlanProposal(text) that extracts the first fenced ```json block shaped {title, goal, steps:[{key,title,description,acceptance,dependsOn?}]}, validateProposal(proposal) that rejects an empty title or goal, duplicate or empty keys, unknown dependencies, cycles, and a step with no acceptance criteria, and createDraftPlan(conductor, sessionId, proposal) that stores a draft plan and records the proposal in plan_versions. Add MCP tool conductor_plan_propose and CLI `plan propose --session <id> --file <path>`. Write test/planner.test.ts covering a valid proposal, a cycle, a missing acceptance, duplicate keys, and malformed JSON.",
+        "Create src/planner.ts exporting parsePlanProposal(text) that extracts the first fenced ```json block shaped {title, goal, steps:[{key,title,description,acceptance,dependsOn?}]}, validateProposal(proposal) that rejects an empty title or goal, duplicate or empty keys, unknown dependencies, cycles, and a step with no acceptance criteria, and createDraftPlan(conductor, sessionId, proposal) that stores a draft plan and records the proposal in plan_versions. Add MCP tool conductor_plan_propose and CLI `plan propose --session <id> --file <path>`. Write test/planner.test.ts covering a valid proposal, a cycle, a isMissing acceptance, duplicate keys, and malformed JSON.",
       dependsOn: ["webhooks"],
       acceptance: [{ kind: "command", command: CHECK }],
       maxAttempts: 4,
@@ -109,7 +109,7 @@ const plan = conductor.createPlan({
       key: "cursor",
       title: "persist the runtime event cursor",
       description:
-        "Persist the runtime event cursor so a restart resumes the stream. Add Conductor.startEventStream(): read the cursor from integration_cursors (integration = `runtime:<runtime id>`), pass it to runtime.subscribeEvents(cursor), and after each event is durably ingested save its sourceEventId as the cursor. Keep the existing reconnect-with-backoff behavior and the stopEventStream method. Write test/event-cursor.test.ts with a streaming fake runtime that records the cursor it receives, emits events with ids e1..e3, and resumes from the saved cursor after a simulated reconnect; assert every event is ingested once.",
+        "Persist the runtime event cursor so a restart resumes the stream. Add Conductor.startEventStream(): read the cursor from integration_cursors (integration = `runtime:<runtime id>`), pass it to runtime.subscribeEvents(cursor), and after each event is durably ingested save its sourceEventId as the cursor. Keep the isExisting reconnect-with-backoff behavior and the stopEventStream method. Write test/event-cursor.test.ts with a streaming fake runtime that records the cursor it receives, emits events with ids e1..e3, and resumes from the saved cursor after a simulated reconnect; assert every event is ingested once.",
       dependsOn: ["metrics"],
       acceptance: [{ kind: "command", command: CHECK }],
       maxAttempts: 4,

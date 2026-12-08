@@ -174,11 +174,11 @@ export function evaluatePlan(
       return mustExist(getPlan(db, planId), "row").status;
     }
     // A plan with an unrun or failed final gate is not done, even when every step is.
-    const gatePending = plan.final_check_status === "pending";
-    const gateFailed = plan.final_check_status === "failed";
+    const isGatePending = plan.final_check_status === "pending";
+    const hasGateFailed = plan.final_check_status === "failed";
     if (
-      !gatePending &&
-      !gateFailed &&
+      !isGatePending &&
+      !hasGateFailed &&
       unfinished.length === 0 &&
       blocked.length === 0 &&
       steps.every((s) => s.status === "done" || s.status === "cancelled")

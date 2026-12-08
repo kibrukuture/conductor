@@ -100,7 +100,7 @@ describe("bench: prompt", () => {
       { tokenBudget: 12_000, secrets: ["sk-abcdefghijklmnop"] },
     );
     expect(result.text).not.toContain("sk-abcdefghijklmnop");
-    expect(result.redacted).toBe(true);
+    expect(result.isRedacted).toBe(true);
   });
   test("43 a long context is truncated to the budget", () => {
     const result = composePrompt({ ...input, context: { taskBody: "x".repeat(100_000) } }, { tokenBudget: 2_000 });
@@ -216,7 +216,7 @@ describe("bench: routing and cost", () => {
     const catalog = { roles: { plan: [], execute: ["a", "b"], review: [] } };
     const result = resolveModel(catalog, "execute", { isDown: (m: string) => m === "a" }, 0);
     expect(result.model).toBe("b");
-    expect(result.skipped).toEqual(["a"]);
+    expect(result.skippedModels).toEqual(["a"]);
   });
   test("63 cost math", () => {
     expect(modelCost("m", { input: 1_000_000, output: 0 }, { m: { inputPerMTok: 3, outputPerMTok: 15 } })).toBe(3);

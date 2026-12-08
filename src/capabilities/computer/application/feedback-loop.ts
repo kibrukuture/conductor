@@ -34,14 +34,14 @@ export interface FeedbackEvidence {
 
 export interface FeedbackAttempt {
   readonly number: number;
-  readonly passed: boolean;
+  readonly hasPassed: boolean;
   readonly observation: string;
   readonly failure: string | null;
   readonly evidence: FeedbackEvidence | null;
 }
 
 export interface FeedbackOutcome {
-  readonly passed: boolean;
+  readonly hasPassed: boolean;
   readonly exhausted: boolean;
   readonly iterations: number;
   readonly attempts: readonly FeedbackAttempt[];
@@ -95,7 +95,7 @@ export async function runFeedbackLoop(options: FeedbackLoopOptions): Promise<Fee
     try {
       await options.assert(reading);
       record("assert", "passed");
-      attempts.push({ number, passed: true, observation: reading, failure: null, evidence: null });
+      attempts.push({ number, hasPassed: true, observation: reading, failure: null, evidence: null });
       hasPassed = true;
       break;
     } catch (error) {
@@ -105,20 +105,20 @@ export async function runFeedbackLoop(options: FeedbackLoopOptions): Promise<Fee
       if (number === maxAttempts) {
         const after = await options.session.screenshot(`feedback-${number}-after`);
         lastEvidence = { before: before.path, after: after.path };
-        attempts.push({ number, passed: false, observation: reading, failure, evidence: lastEvidence });
+        attempts.push({ number, hasPassed: false, observation: reading, failure, evidence: lastEvidence });
         break;
       }
       record("repair", `handing over: ${failure}`);
       await options.repair(failure);
       const after = await options.session.screenshot(`feedback-${number}-after`);
       lastEvidence = { before: before.path, after: after.path };
-      attempts.push({ number, passed: false, observation: reading, failure, evidence: lastEvidence });
+      attempts.push({ number, hasPassed: false, observation: reading, failure, evidence: lastEvidence });
     }
   }
 
   const isExhausted = !hasPassed;
   const partialOutcome: FeedbackOutcome = {
-    passed: hasPassed,
+    hasPassed: hasPassed,
     exhausted: isExhausted,
     iterations: attempts.length,
     attempts,
@@ -154,7 +154,7 @@ export async function runFeedbackLoop(options: FeedbackLoopOptions): Promise<Fee
     video: { path: video.path, durationMs: video.durationMs },
     actions: actionsPath,
     screenshots: frames,
-    deterministic: { passed: hasPassed, command: options.command ?? "computer feedback loop" },
+    deterministic: { hasPassed: hasPassed, command: options.command ?? "computer feedback loop" },
   });
   return outcome;
 }

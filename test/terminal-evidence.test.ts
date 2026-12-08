@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  assertVideoDuration,
+  assertVideoDurationMs,
   castHeader,
   recordTerminal,
   replayCast,
@@ -84,10 +84,10 @@ describe("capture failures", () => {
   }, 60_000);
 
   test("duration outside the evidence window is rejected", () => {
-    expect(() => assertVideoDuration(0)).toThrow(/between/);
-    expect(() => assertVideoDuration(999)).toThrow(/between/);
-    expect(() => assertVideoDuration(45 * 60_000 + 1)).toThrow(/between/);
-    expect(() => assertVideoDuration(1_000)).not.toThrow();
-    expect(() => assertVideoDuration(45 * 60_000)).not.toThrow();
+    expect(() => assertVideoDurationMs(0)).toThrow(/between/);
+    expect(() => assertVideoDurationMs(999)).toThrow(/between/);
+    expect(() => assertVideoDurationMs(45 * 60_000 + 1)).toThrow(/between/);
+    expect(() => assertVideoDurationMs(1_000)).not.toThrow();
+    expect(() => assertVideoDurationMs(45 * 60_000)).not.toThrow();
   });
 });

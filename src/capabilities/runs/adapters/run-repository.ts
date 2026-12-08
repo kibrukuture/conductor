@@ -31,7 +31,7 @@ export function listRuns(db: Database, status?: RunStatus): RunRow[] {
   return decodeRunRows(db.query("SELECT * FROM runs ORDER BY created_at").all());
 }
 
-export function beginStepAttempt(db: Database, input: { stepId: string; sessionId: string; now: number }): RunRow {
+export function startStepAttempt(db: Database, input: { stepId: string; sessionId: string; now: number }): RunRow {
   return tx(db, () => {
     const step = getStep(db, input.stepId);
     if (!step) throw new ConductorError("not_found", `step ${input.stepId}`);
@@ -76,7 +76,7 @@ export function finishRun(
     exitCode?: number | null;
     summary?: string | null;
     tokenUsage?: unknown;
-    retryable?: boolean;
+    isRetryable?: boolean;
     failure?: unknown;
   },
 ): { run: RunRow; step: StepRow } {
@@ -110,8 +110,8 @@ export function finishRun(
     if (status === "succeeded") {
       transition(db, "steps", step.id, ["running"], "verifying", {}, options.now);
     } else if (status === "failed") {
-      const retryable = options.retryable !== false;
-      if (retryable && step.attempt_count < step.max_attempts) {
+      const isRetryable = options.isRetryable !== false;
+      if (isRetryable && step.attempt_count < step.max_attempts) {
         transition(db, "steps", step.id, ["running"], "repairing", {}, options.now);
       } else {
         transition(db, "steps", step.id, ["running"], "blocked", {}, options.now);
@@ -192,13 +192,13 @@ export function finishRunSucceeded(db: Database, runId: string, payload: Record<
 export function finishRunFailed(
   db: Database,
   runId: string,
-  retryable: boolean,
+  isRetryable: boolean,
   payload: Record<string, unknown>,
   now: number,
 ): void {
   finishRun(db, runId, "failed", {
     now,
-    retryable,
+    isRetryable,
     summary:
       typeof payload.error === "string"
         ? payload.error

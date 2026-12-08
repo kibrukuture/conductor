@@ -51,7 +51,7 @@ export class ConductorError extends Error {
     public readonly code: ErrorCode,
     message: string,
     public readonly details?: unknown,
-    public readonly retryable: boolean = false,
+    public readonly isRetryable: boolean = false,
   ) {
     super(message);
     this.name = "ConductorError";
@@ -85,29 +85,29 @@ export function textOf(input: unknown): string {
 /** The items of an unknown array, or none. */
 export function unknownList(input: unknown): unknown[] {
   if (!Array.isArray(input)) return [];
-  const out: unknown[] = [];
-  for (const entry of input) out.push(entry);
-  return out;
+  const entries: unknown[] = [];
+  for (const entry of input) entries.push(entry);
+  return entries;
 }
 
 /** The text entries of an unknown array, skipping the rest. */
 export function textList(input: unknown): string[] {
-  const out: string[] = [];
+  const entries: string[] = [];
   for (const entry of unknownList(input)) {
-    if (typeof entry === "string") out.push(entry);
+    if (typeof entry === "string") entries.push(entry);
   }
-  return out;
+  return entries;
 }
 
 /** A JSON array of strings, or null when the value is not one. */
 export function stringList(input: unknown): string[] | null {
   if (!Array.isArray(input)) return null;
-  const out: string[] = [];
+  const entries: string[] = [];
   for (const entry of input) {
     if (typeof entry !== "string") return null;
-    out.push(entry);
+    entries.push(entry);
   }
-  return out;
+  return entries;
 }
 
 /** A documented trust point: the value was validated by its producer. */
@@ -185,12 +185,12 @@ export function assertNever(impossible: never): never {
 /** SQLite hands back untyped rows; repositories narrow at this single seam. */
 export function rows<T>(input: unknown): T[] {
   if (!Array.isArray(input)) return [];
-  const out: T[] = [];
+  const entries: T[] = [];
   for (const entry of input) {
     assertType<T>(entry);
-    out.push(entry);
+    entries.push(entry);
   }
-  return out;
+  return entries;
 }
 
 export function row<T>(input: unknown): T | null {
@@ -200,8 +200,8 @@ export function row<T>(input: unknown): T | null {
 }
 
 /** A runtime check that also narrows a string to its allowed set. */
-export function isOneOf<T extends string>(candidate: unknown, allowed: readonly T[]): candidate is T {
-  return typeof candidate === "string" && allowed.some((entry) => entry === candidate);
+export function isOneOf<T extends string>(candidate: unknown, allowedOptions: readonly T[]): candidate is T {
+  return typeof candidate === "string" && allowedOptions.some((entry) => entry === candidate);
 }
 
 /** A flag value that is a string, never a bare boolean switch. */

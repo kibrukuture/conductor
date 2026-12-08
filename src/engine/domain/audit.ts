@@ -5,7 +5,7 @@ export function transition(
   db: Database,
   table: "plans" | "steps" | "runs" | "approvals" | "tasks",
   id: string,
-  from: string[],
+  tableNames: string[],
   to: string,
   fields: Record<string, string | number | null> = {},
   now: number,
@@ -16,9 +16,9 @@ export function transition(
     sets.push(`${key} = ?`);
     bindings.push(value);
   }
-  const placeholders = from.map(() => "?").join(", ");
+  const placeholders = tableNames.map(() => "?").join(", ");
   const sql = `UPDATE ${table} SET ${sets.join(", ")} WHERE id = ? AND status IN (${placeholders})`;
-  const change = db.query(sql).run(...bindings, id, ...from);
+  const change = db.query(sql).run(...bindings, id, ...tableNames);
   return change.changes === 1;
 }
 

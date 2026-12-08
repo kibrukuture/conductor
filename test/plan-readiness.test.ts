@@ -69,7 +69,7 @@ describe("readiness follows state", () => {
     setStep(ctx, chain.first.id, "verifying");
     ctx.conductor.db.query("UPDATE steps SET attempt_count = 0 WHERE id = ?").run(chain.first.id);
 
-    completeVerification(ctx.db, { stepId: chain.first.id, passed: true, now: ctx.clock.now() });
+    completeVerification(ctx.db, { stepId: chain.first.id, hasPassed: true, now: ctx.clock.now() });
 
     expect(statusOf(ctx, chain.second.id)).toEqual({ status: "ready", stale_reason: null });
     const audits = rowsOf<{ action: string }>(

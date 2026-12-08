@@ -61,8 +61,8 @@ export function selfCheck(conductor: Conductor, options: { fix?: boolean } = {})
   const db = conductor.db;
   const now = conductor.clock.now();
   const checks: CheckResult[] = [];
-  const report = (name: string, broken: boolean, detail: string, repair?: () => string) => {
-    if (!broken) {
+  const report = (name: string, isBroken: boolean, detail: string, repair?: () => string) => {
+    if (!isBroken) {
       checks.push({ name, status: "ok", detail });
       return;
     }
@@ -231,13 +231,13 @@ export function selfCheck(conductor: Conductor, options: { fix?: boolean } = {})
     );
     const t3Check = checkT3Cli({ now, threadId: t3Thread?.runtime_session_id ?? null });
     recordT3CliCheck(db, t3Check, now);
-    const broken = t3Check.version === null || !t3Check.jsonOk || t3Check.threadId === null;
+    const isBroken = t3Check.version === null || !t3Check.isJsonOk || t3Check.threadId === null;
     report(
       "t3 cli contract",
-      broken,
+      isBroken,
       t3Check.threadId === null
         ? "no attached t3 thread to probe the JSON contract"
-        : (t3Check.error ?? `version ${t3Check.version ?? "unknown"}, json ${t3Check.jsonOk}`),
+        : (t3Check.error ?? `version ${t3Check.version ?? "unknown"}, json ${t3Check.isJsonOk}`),
     );
   }
   checks.push({

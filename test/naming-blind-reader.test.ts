@@ -115,8 +115,8 @@ describe("naming ledger", () => {
 
   test("a malformed or missing ledger is reported, not trusted", () => {
     const directory = workspace();
-    const missing = readLedger(join(directory, "nope.json"));
-    expect(missing.ok).toBe(false);
+    const isMissing = readLedger(join(directory, "nope.json"));
+    expect(isMissing.ok).toBe(false);
 
     const bad = join(directory, "bad.json");
     writeFileSync(bad, JSON.stringify({ step: "x", generatedAt: "now", entries: [{ file: "a" }] }));

@@ -56,7 +56,7 @@ export interface RunStepHost {
   composeForStep(
     step: StepRow,
     plan: PlanRow,
-    options?: { planDocumentPath?: string; contextPressure?: boolean },
+    options?: { planDocumentPath?: string; hasContextPressure?: boolean },
   ): ComposedPrompt;
   ensureDayBudget(workspaceId: string, now: number): { id: string };
   requestApproval(input: {
@@ -191,7 +191,7 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
   const workspaceForDoc = getWorkspace(host.db, session.workspace_id);
   const planDocumentPath = workspaceForDoc ? host.writePlanDocument(plan, step, workspaceForDoc.root_path) : undefined;
   await host.applyModelRouting(step, target, now);
-  const contextPressure = target.force_handoff_at !== null;
+  const hasContextPressure = target.force_handoff_at !== null;
   // A repair gets one level more reasoning effort when the runtime allows it.
   if (step.status === "repairing") {
     if (adapter.switchModel) {
@@ -208,7 +208,7 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
     }
   }
 
-  const composed = host.composeForStep(step, plan, { planDocumentPath, contextPressure });
+  const composed = host.composeForStep(step, plan, { planDocumentPath, hasContextPressure });
   const span = host.tracer?.startSpan("conductor.dispatch", {
     planId: plan.id,
     stepKey: step.key,
@@ -254,7 +254,7 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
   const promptText = `${composed.text}${canary}${workspaceText}\n\n<!-- conductor:run:${run.id} -->`;
   appendAttempt(host.db, { runId: run.id, number: run.attempt, promptHash: hashString(promptText), now });
   try {
-    const handle = await adapter.sendPrompt(target.runtime_session_id, promptText, {
+    const runReply = await adapter.sendPrompt(target.runtime_session_id, promptText, {
       idempotencyKey: run.id,
       metadata: { runId: run.id, planId: plan.id, stepId: step.id, title: `${step.key}: ${step.title}` },
     });
@@ -263,20 +263,20 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
     // refused send (401, dead endpoint, bad request) leaves the day budget
     // intact; the failed run is still recorded above by beginAttempt.
     chargeBudget(host.db, budget.id, { attempts: 1 }, now);
-    if (handle.deduplicated) {
+    if (runReply.deduplicated) {
       audit(host.db, now, "system", "session.prompt_deduplicated", "run", run.id, undefined, {
-        runtimeRunId: handle.runtimeRunId,
+        runtimeRunId: runReply.runtimeRunId,
       });
     }
     host.db.query("UPDATE steps SET verifier_feedback = NULL WHERE id = ?").run(step.id);
-    if (contextPressure) {
+    if (hasContextPressure) {
       host.db.query("UPDATE sessions SET force_handoff_at = NULL, updated_at = ? WHERE id = ?").run(now, target.id);
     }
     host.metrics?.increment("runs_started");
     host.metrics?.increment("steps_dispatched");
     host.db
       .query("UPDATE attempts SET result = ?, updated_at = ? WHERE run_id = ?")
-      .run(handle.runtimeRunId, now, run.id);
+      .run(runReply.runtimeRunId, now, run.id);
     host.logger.info("step dispatched", { stepId: step.id, runId: run.id, workspace: workspace?.id });
     clearDispatchBlocked(host.db, plan.id, now);
     span?.end("ok", { runId: run.id });
@@ -284,8 +284,8 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
   } catch (error) {
     // A refused prompt is not automatically retryable: a 401 or a bad request
     // will fail the same way three times and waste the attempts.
-    const retryable = error instanceof ConductorError ? error.retryable : true;
-    host.runs.finishFailed(run.id, retryable, { error: String(error) }, now);
+    const isRetryable = error instanceof ConductorError ? error.isRetryable : true;
+    host.runs.finishFailed(run.id, isRetryable, { error: String(error) }, now);
     const details = error instanceof ConductorError ? error.details : undefined;
     if (typeof details === "object" && details !== null && "reauth" in details && details.reauth === true) {
       audit(host.db, now, "system", "session.reauth_required", "session", target.id, undefined, {

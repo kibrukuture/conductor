@@ -41,8 +41,8 @@ describe("schema kit", () => {
   });
 
   test("the schema gate requires z.infer for an exported schema", () => {
-    const missing = scanSchemaSource("export const User = z.object({ name: z.string() });", "src/user.ts");
-    expect(missing.map((entry) => entry.rule)).toContain("missing-infer");
+    const isMissing = scanSchemaSource("export const User = z.object({ name: z.string() });", "src/user.ts");
+    expect(isMissing.map((entry) => entry.rule)).toContain("missing-infer");
 
     const derived = scanSchemaSource(
       "export const User = z.object({ name: z.string() });\nexport type User = z.infer<typeof User>;",

@@ -6,7 +6,7 @@ export async function pollRuntime(db: Database, runtime: RuntimeAdapter): Promis
   if (!runtime.poll) return [];
   // Active runs come from the database, so a restarted process still watches
   // turns that the previous process dispatched.
-  const tracked = rowsOf<TrackedRun>(
+  const trackedRuns = rowsOf<TrackedRun>(
     db
       .query(
         `SELECT r.id AS runId, s.runtime_session_id AS sessionId,
@@ -16,5 +16,5 @@ export async function pollRuntime(db: Database, runtime: RuntimeAdapter): Promis
       )
       .all(),
   );
-  return runtime.poll(tracked);
+  return runtime.poll(trackedRuns);
 }

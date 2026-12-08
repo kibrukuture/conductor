@@ -55,7 +55,7 @@ const session = await adapter.getSession(threadId);
 const raw = decodeT3Thread(session.raw) ?? {};
 const root = raw.worktreePath ?? process.cwd();
 const file = join(root, "conductor-smoke.txt");
-const content = existsSync(file) ? readFileSync(file, "utf8").trim() : "(missing)";
+const content = existsSync(file) ? readFileSync(file, "utf8").trim() : "(isMissing)";
 console.log("outcome:", outcome, "| approval events:", approvalsSeen, "| pending:", raw.pendingRequestCount ?? 0);
 console.log("file:", JSON.stringify(content));
 rmSync(file, { force: true });

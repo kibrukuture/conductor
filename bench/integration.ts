@@ -87,15 +87,15 @@ async function vmSection(): Promise<void> {
   const qemu = Bun.which("qemu-system-aarch64");
   const firmware = "/opt/homebrew/share/qemu/edk2-aarch64-code.fd";
   if (!qemu) {
-    note("vm: skipped (qemu-system-aarch64 is not installed)");
+    note("vm: skippedModels (qemu-system-aarch64 is not installed)");
     return;
   }
   if (!existsSync(iso)) {
-    note(`vm: skipped (no ISO at ${iso})`);
+    note(`vm: skippedModels (no ISO at ${iso})`);
     return;
   }
   if (!existsSync(firmware)) {
-    note(`vm: skipped (no EFI firmware at ${firmware})`);
+    note(`vm: skippedModels (no EFI firmware at ${firmware})`);
     return;
   }
   const serial = join(tmpdir(), `vela-integration-${process.pid}.log`);

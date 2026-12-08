@@ -36,10 +36,10 @@ export async function handleSystemCommand(
         return 0;
       }
       if (sub === "stop") {
-        print(conductor.stopCampaign(String(parsed.positional[2] ?? "")), ctx.out);
+        print(conductor.stopCampaign(String(parsed.positionalArgs[2] ?? "")), ctx.out);
         return 0;
       }
-      const campaignStatus = parsed.positional[2];
+      const campaignStatus = parsed.positionalArgs[2];
       print(
         conductor.listCampaigns(
           isOneOf(campaignStatus, ["active", "paused", "done", "cancelled", "exhausted"]) ? campaignStatus : undefined,
@@ -53,8 +53,8 @@ export async function handleSystemCommand(
       return 0;
     case "models": {
       if (sub === "set") {
-        const role = parsed.positional[2];
-        const models = parsed.positional.slice(3);
+        const role = parsed.positionalArgs[2];
+        const models = parsed.positionalArgs.slice(3);
         if (!isOneOf(role, ["plan", "execute", "review"]) || models.length === 0) {
           throw new ConductorError("invalid_input", "usage: conductor models set <plan|execute|review> <model...>");
         }
@@ -70,7 +70,7 @@ export async function handleSystemCommand(
     }
     case "search":
       print(
-        conductor.search(parsed.positional.slice(1).join(" "), {
+        conductor.search(parsed.positionalArgs.slice(1).join(" "), {
           kind: flag(parsed.flags, "kind"),
           limit: parsed.flags.limit ? Number(parsed.flags.limit) : undefined,
         }),

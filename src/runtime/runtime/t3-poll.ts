@@ -41,10 +41,10 @@ export interface T3PollHost {
     const events: RuntimeEvent[] = [];
     // Process memory plus the database: a restarted process still watches
     // runs that another process dispatched.
-    const work = new Map<string, PendingThreadTurn & { tracked?: boolean }>(host.pending);
+    const work = new Map<string, PendingThreadTurn & { trackedRuns?: boolean }>(host.pending);
     for (const entry of trackedRuns ?? []) {
       if (!work.has(entry.sessionId)) {
-        work.set(entry.sessionId, { idempotencyKey: entry.runId, asked: false, tracked: true });
+        work.set(entry.sessionId, { idempotencyKey: entry.runId, asked: false, trackedRuns: true });
       }
     }
     for (const [id, pending] of [...work]) {
@@ -64,7 +64,7 @@ export interface T3PollHost {
               runtimeSessionId: id,
               idempotencyKey: pending.idempotencyKey,
               error: `thread is unreadable: ${String(error)}`,
-              retryable: true,
+              isRetryable: true,
             },
             receivedAt: host.now(),
           });
@@ -81,7 +81,7 @@ export interface T3PollHost {
       const dedupe = `${id}:${status}:${runId ?? thread.updatedAt ?? host.nextCounter()}`;
       // Ignore the state the thread was already in when we sent the prompt.
       // A tracked run has no baseline: it is already running in the database.
-      if (!pending.tracked && runId === pending.baselineRunId) continue;
+      if (!pending.trackedRuns && runId === pending.baselineRunId) continue;
       if (status === "completed" && (!run || TERMINAL_RUN.has(run.status ?? ""))) {
         // T3 can report a run complete a moment before its reply is readable.
         // Wait a few polls rather than emitting a summary with no content.

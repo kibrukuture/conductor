@@ -32,7 +32,7 @@ function cleanCase(): CalibrationCase {
       commit: "commit",
       diff: "diff --git a/src/a.ts b/src/a.ts\n+export const a = 1;\n",
       changedPaths: ["src/a.ts"],
-      checks: [{ name: "gate", passed: true }],
+      checks: [{ name: "gate", hasPassed: true }],
       evidenceHash: "a".repeat(64),
     },
   };
@@ -97,7 +97,7 @@ class FakePort implements MergePort {
   constructor(options: PortOptions = {}) {
     this.protectionFacts = {
       mergeQueue: "github",
-      adminBypass: false,
+      hasAdminBypass: false,
       squash: false,
       force: false,
       delete: false,
@@ -210,13 +210,13 @@ describe("auto merge", () => {
   });
 
   test("missing or stale calibration blocks before any check work", async () => {
-    const missing = new FakePort();
+    const isMissing = new FakePort();
     const missingOutcome = await autoMerge(
-      request(missing, join(mkdtempSync(join(tmpdir(), "conductor-auto-missing-")), "absent.json")),
+      request(isMissing, join(mkdtempSync(join(tmpdir(), "conductor-auto-missing-")), "absent.json")),
     );
     expect(missingOutcome.status).toBe("blocked");
     if (missingOutcome.status === "blocked") expect(missingOutcome.kind).toBe("calibration");
-    expect(missing.enqueued).toBe(false);
+    expect(isMissing.enqueued).toBe(false);
 
     const stale = new FakePort();
     const staleOutcome = await autoMerge(request(stale, await calibrationFile(), { now: NOW + 7_200_000 }));
@@ -225,7 +225,7 @@ describe("auto merge", () => {
   });
 
   test("protection with bypass, squash, force or delete blocks", async () => {
-    for (const protection of [{ adminBypass: true }, { squash: true }, { force: true }, { delete: true }]) {
+    for (const protection of [{ hasAdminBypass: true }, { squash: true }, { force: true }, { delete: true }]) {
       const port = new FakePort({ protection });
       const outcome = await autoMerge(request(port, await calibrationFile()));
       expect(outcome.status).toBe("blocked");

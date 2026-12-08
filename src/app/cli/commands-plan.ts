@@ -99,25 +99,25 @@ export async function handlePlanCommand(
         return 0;
       }
       if (sub === "show") {
-        const plan = getPlan(conductor.db, String(parsed.positional[2]));
-        if (!plan) throw new ConductorError("not_found", `plan ${parsed.positional[2]}`);
+        const plan = getPlan(conductor.db, String(parsed.positionalArgs[2]));
+        if (!plan) throw new ConductorError("not_found", `plan ${parsed.positionalArgs[2]}`);
         print({ plan, steps: getPlanSteps(conductor.db, plan.id) }, ctx.out);
         return 0;
       }
       if (sub === "approve") {
-        print(await conductor.approvePlan(String(parsed.positional[2]), "cli", flag(parsed.flags, "reason")), ctx.out);
+        print(await conductor.approvePlan(String(parsed.positionalArgs[2]), "cli", flag(parsed.flags, "reason")), ctx.out);
         return 0;
       }
       if (sub === "cancel") {
-        print(conductor.cancelPlan(String(parsed.positional[2]), flag(parsed.flags, "reason")), ctx.out);
+        print(conductor.cancelPlan(String(parsed.positionalArgs[2]), flag(parsed.flags, "reason")), ctx.out);
         return 0;
       }
       if (sub === "pause") {
-        print(conductor.pausePlan(String(parsed.positional[2])), ctx.out);
+        print(conductor.pausePlan(String(parsed.positionalArgs[2])), ctx.out);
         return 0;
       }
       if (sub === "resume") {
-        print(conductor.resumePlan(String(parsed.positional[2])), ctx.out);
+        print(conductor.resumePlan(String(parsed.positionalArgs[2])), ctx.out);
         return 0;
       }
       if (sub === "list") {
@@ -144,18 +144,18 @@ export async function handlePlanCommand(
         return 0;
       }
       if (sub === "done") {
-        print(completeStepManually(conductor.db, String(parsed.positional[2]), conductor.clock.now()), ctx.out);
+        print(completeStepManually(conductor.db, String(parsed.positionalArgs[2]), conductor.clock.now()), ctx.out);
         return 0;
       }
       if (sub === "block") {
         print(
-          blockStep(conductor.db, String(parsed.positional[2]), conductor.clock.now(), flag(parsed.flags, "reason")),
+          blockStep(conductor.db, String(parsed.positionalArgs[2]), conductor.clock.now(), flag(parsed.flags, "reason")),
           ctx.out,
         );
         return 0;
       }
       if (sub === "start") {
-        print({ started: await conductor.startStep(String(parsed.positional[2])) }, ctx.out);
+        print({ started: await conductor.startStep(String(parsed.positionalArgs[2])) }, ctx.out);
         return 0;
       }
       break;
@@ -198,7 +198,7 @@ export async function handlePlanCommand(
       print(await conductor.decide(String(sub), "denied", "cli", flag(parsed.flags, "reason")), ctx.out);
       return 0;
     case "why": {
-      const key = String(parsed.positional[1] ?? "");
+      const key = String(parsed.positionalArgs[1] ?? "");
       if (!key) throw new ConductorError("invalid_input", "pass a step key: conductor why <step>");
       print(await conductor.explainStep(key, parsed.flags.plan ? String(parsed.flags.plan) : undefined), ctx.out);
       return 0;

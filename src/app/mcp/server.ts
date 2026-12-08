@@ -52,7 +52,7 @@ export async function handleMcpMessage(conductor: Conductor, message: JsonRpcReq
         code: "invalid_input",
         message: `invalid argument at ${issue.path}: ${issue.message}`,
         details: issue,
-        retryable: false,
+        isRetryable: false,
       };
       return {
         jsonrpc: "2.0",
@@ -70,7 +70,7 @@ export async function handleMcpMessage(conductor: Conductor, message: JsonRpcReq
     } catch (error) {
       const structured =
         error instanceof ConductorError
-          ? { code: error.code, message: error.message, details: error.details, retryable: error.retryable }
+          ? { code: error.code, message: error.message, details: error.details, isRetryable: error.isRetryable }
           : { code: "internal", message: error instanceof Error ? error.message : String(error) };
       return {
         jsonrpc: "2.0",

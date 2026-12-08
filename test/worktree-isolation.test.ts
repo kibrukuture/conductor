@@ -8,7 +8,7 @@ import {
   createRunWorktree,
   listWorktrees,
   mergeRunWorktree,
-  removeRunWorktree,
+  deleteRunWorktree,
 } from "#src/capabilities/runs/index.ts";
 import { mustExist, row } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
@@ -375,14 +375,14 @@ describe("worktree isolation", () => {
       runId: seedData.runId,
       now: NOW,
     });
-    expect(() => removeRunWorktree(seedData.db, { root: target.dir, runId: seedData.runId, now: NOW })).toThrow(
+    expect(() => deleteRunWorktree(seedData.db, { root: target.dir, runId: seedData.runId, now: NOW })).toThrow(
       "force removes it",
     );
 
     seedData.db.query("UPDATE runs SET status = 'succeeded', updated_at = ? WHERE id = ?").run(NOW, seedData.runId);
-    expect(removeRunWorktree(seedData.db, { root: target.dir, runId: seedData.runId, now: NOW })).toBe(true);
+    expect(deleteRunWorktree(seedData.db, { root: target.dir, runId: seedData.runId, now: NOW })).toBe(true);
     expect(existsSync(worktree.path)).toBe(false);
     expect(runRow(seedData).worktree_path).toBeNull();
-    expect(removeRunWorktree(seedData.db, { root: target.dir, runId: seedData.runId, now: NOW })).toBe(false);
+    expect(deleteRunWorktree(seedData.db, { root: target.dir, runId: seedData.runId, now: NOW })).toBe(false);
   });
 });

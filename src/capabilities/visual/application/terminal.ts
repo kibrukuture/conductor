@@ -69,12 +69,12 @@ async function spawnText(
     stderr: "pipe",
     detached: true,
   });
-  let timedOut = false;
+  let hasTimedOut = false;
   const timer =
     options.timeoutMs === undefined
       ? null
       : setTimeout(() => {
-          timedOut = true;
+          hasTimedOut = true;
           try {
             process.kill(-child.pid, "SIGKILL");
           } catch {
@@ -87,7 +87,7 @@ async function spawnText(
     child.exited,
   ]);
   if (timer) clearTimeout(timer);
-  if (timedOut) {
+  if (hasTimedOut) {
     throw new ConductorError("internal", `${argv[0]} timed out after ${options.timeoutMs}ms`);
   }
   return { stdout, stderr, exitCode };
@@ -132,7 +132,7 @@ export function replayCast(path: string): CastReplay {
 }
 
 /** A clip shorter than a second or longer than 45 minutes is not evidence. */
-export function assertVideoDuration(durationMs: number): void {
+export function assertVideoDurationMs(durationMs: number): void {
   if (!Number.isFinite(durationMs) || durationMs < MIN_DURATION_MS || durationMs > MAX_DURATION_MS) {
     throw new ConductorError(
       "internal",
@@ -252,7 +252,7 @@ export async function recordTerminal(options: TerminalCaptureOptions): Promise<T
   }
 
   const durationMs = await probeDurationMs(videoPath);
-  assertVideoDuration(durationMs);
+  assertVideoDurationMs(durationMs);
   const videoBytes = (await Bun.file(videoPath).arrayBuffer()).byteLength;
 
   return {

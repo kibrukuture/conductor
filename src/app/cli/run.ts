@@ -15,8 +15,8 @@ import { parseEvalCases, runClassifierEval, runProposalEval, scoreOutcomes } fro
 
 export async function runCli(argv: string[], context?: Partial<CliContext>): Promise<number> {
   const parsed = parseArgs(argv);
-  const command = parsed.positional[0];
-  const sub = parsed.positional[1];
+  const command = parsed.positionalArgs[0];
+  const sub = parsed.positionalArgs[1];
   if (!command || command === "help") {
     (context?.out ?? ((t) => process.stdout.write(`${t}\n`)))(
       [
@@ -43,10 +43,10 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
     const out = context?.out ?? ((text: string) => process.stdout.write(`${text}\n`));
     for (const outcome of outcomes) {
       const detail = outcome.reasons.length ? ` (${outcome.reasons.join("; ")})` : "";
-      out(`${outcome.passed ? "PASS" : "FAIL"} ${outcome.name} ${JSON.stringify(outcome.actual)}${detail}`);
+      out(`${outcome.hasPassed ? "PASS" : "FAIL"} ${outcome.name} ${JSON.stringify(outcome.actual)}${detail}`);
     }
     out(`score: ${scoreOutcomes(outcomes)}`);
-    return outcomes.every((outcome) => outcome.passed) ? 0 : 1;
+    return outcomes.every((outcome) => outcome.hasPassed) ? 0 : 1;
   }
 
   // T3 auth commands talk to the MCP endpoint only. They deliberately skip the
@@ -90,7 +90,7 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
   if (planCode !== null) return planCode;
   const systemCode = await handleSystemCommand(ctx, parsed, command, sub);
   if (systemCode !== null) return systemCode;
-  ctx.err(`unknown command: ${parsed.positional.join(" ")}`);
+  ctx.err(`unknown command: ${parsed.positionalArgs.join(" ")}`);
   return 2;
 }
 

@@ -118,12 +118,12 @@ function campaignGoalPrompt(host: PlanLifecycleHost, campaign: CampaignRow): str
   const plans = rowsOf<PlanRow>(
     host.db.query("SELECT * FROM plans WHERE campaign_id = ? ORDER BY created_at").all(campaign.id),
   );
-  const completed: string[] = [];
-  const blocked: string[] = [];
+  const completedSteps: string[] = [];
+  const blockedSteps: string[] = [];
   for (const plan of plans) {
     for (const step of getPlanSteps(host.db, plan.id)) {
-      if (step.status === "done") completed.push(`${step.title} (${plan.title})`);
-      if (step.status === "blocked") blocked.push(`${step.key}: ${step.title} (${plan.title})`);
+      if (step.status === "done") completedSteps.push(`${step.title} (${plan.title})`);
+      if (step.status === "blocked") blockedSteps.push(`${step.key}: ${step.title} (${plan.title})`);
     }
   }
   const lastFailure = rowOf<{ error: string | null }>(
@@ -136,11 +136,11 @@ function campaignGoalPrompt(host: PlanLifecycleHost, campaign: CampaignRow): str
   return [
     `Campaign goal: ${campaign.goal}`,
     "",
-    completed.length ? `Already completed:\n${completed.map((c) => `- ${c}`).join("\n")}` : "Nothing is completed yet.",
+    completedSteps.length ? `Already completedSteps:\n${completedSteps.map((c) => `- ${c}`).join("\n")}` : "Nothing is completed yet.",
     "",
-    ...(blocked.length
+    ...(blockedSteps.length
       ? [
-          `Blocked and unresolved:\n${blocked.map((b) => `- ${b}`).join("\n")}`,
+          `Blocked and unresolved:\n${blockedSteps.map((b) => `- ${b}`).join("\n")}`,
           "Each blocked step is still broken. Include a repair step for it, or say explicitly why it is dropped.",
           "",
         ]

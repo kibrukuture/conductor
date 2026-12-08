@@ -1,5 +1,5 @@
 export {
-  beginStepAttempt,
+  startStepAttempt,
   countRunningRuns,
   countRunningRunsForWorkspace,
   finishRun,
@@ -56,7 +56,7 @@ export {
   createRunWorktree,
   listWorktrees,
   mergeRunWorktree,
-  removeRunWorktree,
+  deleteRunWorktree,
 } from "#src/capabilities/runs/application/worktree.ts";
 export type { RunRow, RunStatus, TruthEventRow } from "#src/capabilities/runs/domain/run.ts";
 export type {

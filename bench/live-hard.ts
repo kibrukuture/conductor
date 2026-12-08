@@ -106,7 +106,7 @@ const plan = conductor.createPlan({
       key: "store",
       title: "SQLite store with collision handling",
       description:
-        "Create hardurl/src/store.ts using bun:sqlite in WAL mode with table short_links(code TEXT PRIMARY KEY, url TEXT NOT NULL, created_at INTEGER NOT NULL). Export createStore(path), shorten(url, customCode?), and resolve(code). shorten is idempotent for the same URL (returns the existing code). Collisions retry with a new random code up to 5 times, then throw. Write hardurl/src/store.test.ts covering round trip, custom code conflict, idempotent shorten, and persistence across reopen.",
+        "Create hardurl/src/store.ts using bun:sqlite in WAL mode with table short_links(code TEXT PRIMARY KEY, url TEXT NOT NULL, created_at INTEGER NOT NULL). Export createStore(path), shorten(url, customCode?), and resolve(code). shorten is idempotent for the same URL (returns the isExisting code). Collisions retry with a new random code up to 5 times, then throw. Write hardurl/src/store.test.ts covering round trip, custom code conflict, idempotent shorten, and persistence across reopen.",
       dependsOn: ["research"],
       acceptance: [{ kind: "command", command: "bun test ./hardurl" }],
       maxAttempts: 3,

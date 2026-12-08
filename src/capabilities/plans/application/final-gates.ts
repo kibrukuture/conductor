@@ -29,8 +29,8 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
   let ran = 0;
   for (const plan of plans) {
     const steps = getPlanSteps(host.db, plan.id);
-    const settled = steps.every((s) => s.status === "done" || s.status === "cancelled");
-    if (!settled) continue;
+    const isSettled = steps.every((s) => s.status === "done" || s.status === "cancelled");
+    if (!isSettled) continue;
     const session = getSession(host.db, plan.session_id);
     const workspace = session ? getWorkspace(host.db, session.workspace_id) : null;
     if (!workspace) continue;
@@ -70,11 +70,11 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
       workspaceRoot: workspace.root_path,
       maxOutputBytes: host.config.tuning.verifyOutputBytes,
     });
-    const passed = acceptance.passed && recordedFailure === null;
+    const hasPassed = acceptance.hasPassed && recordedFailure === null;
     ran++;
-    if (passed) await recordPlanVideo(host, plan.id, workspace.root_path);
+    if (hasPassed) await recordPlanVideo(host, plan.id, workspace.root_path);
     tx(host.db, () => {
-      if (passed) {
+      if (hasPassed) {
         setFinalCheckStatus(host.db, plan.id, "passed", now);
         evaluatePlan(host.db, plan.id, now);
         audit(host.db, now, "system", "plan.final_check_passed", "plan", plan.id);
@@ -89,7 +89,7 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
         });
       }
     });
-    host.logger.info("final gate ran", { planId: plan.id, passed });
+    host.logger.info("final gate ran", { planId: plan.id, hasPassed });
   }
   return ran;
 }

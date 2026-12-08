@@ -99,16 +99,16 @@ export function selectSkills(skills: Skill[], input: { text: string; limit?: num
     .map((skill) => ({ skill, score: scoreSkill(skill, input.text) }))
     .filter((entry) => entry.score > 0)
     .sort((a, b) => b.score - a.score || a.skill.name.localeCompare(b.skill.name));
-  const selected: Skill[] = [];
+  const selectedSkills: Skill[] = [];
   let tokens = 0;
   for (const { skill } of scored) {
-    if (selected.length >= limit) break;
+    if (selectedSkills.length >= limit) break;
     const cost = estimateTokens(skill.body);
     if (tokens + cost > maxTokens) continue;
-    selected.push(skill);
+    selectedSkills.push(skill);
     tokens += cost;
   }
-  return selected;
+  return selectedSkills;
 }
 
 export function renderSkills(skills: Skill[]): string {

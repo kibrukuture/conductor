@@ -92,11 +92,11 @@ export function getIntegrationCursor(db: Database, integration: string): string 
 }
 
 export function setIntegrationCursor(db: Database, integration: string, cursor: string, now: number): void {
-  const existing = rowOf<{
+  const isExisting = rowOf<{
     id: string;
   }>(db.query("SELECT id FROM integration_cursors WHERE integration = ?").get(integration));
-  if (existing) {
-    db.query("UPDATE integration_cursors SET cursor = ?, updated_at = ? WHERE id = ?").run(cursor, now, existing.id);
+  if (isExisting) {
+    db.query("UPDATE integration_cursors SET cursor = ?, updated_at = ? WHERE id = ?").run(cursor, now, isExisting.id);
   } else {
     db.query(
       "INSERT INTO integration_cursors (id, integration, cursor, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
@@ -110,15 +110,15 @@ export function upsertPolicy(
   db: Database,
   input: { workspaceId: string; name: string; rules: unknown; enabled?: boolean; now: number },
 ): void {
-  const existing = rowOf<{ id: string }>(
+  const isExisting = rowOf<{ id: string }>(
     db.query("SELECT id FROM policies WHERE workspace_id = ? AND name = ?").get(input.workspaceId, input.name),
   );
-  if (existing) {
+  if (isExisting) {
     db.query("UPDATE policies SET rules_json = ?, enabled = ?, updated_at = ? WHERE id = ?").run(
       toJson(input.rules),
       input.enabled === false ? 0 : 1,
       input.now,
-      existing.id,
+      isExisting.id,
     );
   } else {
     db.query(

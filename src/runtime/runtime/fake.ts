@@ -48,7 +48,7 @@ export class FakeRuntime implements RuntimeAdapter {
     return session;
   }
 
-  removeSession(id: string): void {
+  deleteSession(id: string): void {
     this.sessions.delete(id);
   }
 

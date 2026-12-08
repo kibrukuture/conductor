@@ -93,10 +93,10 @@ export class T3CodeAdapter implements RuntimeAdapter {
   }
 
   async sendPrompt(sessionId: string, prompt: string, options: PromptOptions): Promise<RunHandle> {
-    const existing = sessionId.trim().length > 0;
+    const isExisting = sessionId.trim().length > 0;
     // Record the pre-send run id. Completion is only accepted for a different run.
     let baselineRunId: string | undefined;
-    if (existing) {
+    if (isExisting) {
       const before = decodeT3Poll(
         await this.client.callTool("t3_thread_read", { threadId: sessionId, limit: 1, runLimit: 1 }),
       );
@@ -139,7 +139,7 @@ export class T3CodeAdapter implements RuntimeAdapter {
         };
       }
     }
-    const reply = existing
+    const reply = isExisting
       ? decodeT3Ref(
           await this.client.callTool("t3_thread_send", {
             threadId: sessionId,
@@ -204,7 +204,7 @@ export class T3CodeAdapter implements RuntimeAdapter {
   }
 
   /** The last assistant reply for a run, so turn events carry real text. */
-  async poll(tracked?: TrackedRun[]): Promise<RuntimeEvent[]> {
+  async poll(trackedRuns?: TrackedRun[]): Promise<RuntimeEvent[]> {
     return pollT3(
       {
         id: this.id,
@@ -213,7 +213,7 @@ export class T3CodeAdapter implements RuntimeAdapter {
         now: this.now,
         nextCounter: () => ++this.counter,
       },
-      tracked,
+      trackedRuns,
     );
   }
   async dispatch(manifest: WorkspaceManifest, sessionId: string): Promise<{ rootPath: string; sessionId?: string }> {

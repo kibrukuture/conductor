@@ -11,14 +11,14 @@ export async function verifyArtifact(
 ): Promise<ArtifactCheckResult> {
   const path = resolveInside(ctx.workspaceRoot, criterion.path);
   if (!existsSync(path)) {
-    return { kind: "artifact", passed: false, detail: `${criterion.path} does not exist` };
+    return { kind: "artifact", hasPassed: false, detail: `${criterion.path} does not exist` };
   }
   const content = await Bun.file(path).arrayBuffer();
   const minBytes = criterion.minBytes ?? 1;
   if (content.byteLength < minBytes) {
     return {
       kind: "artifact",
-      passed: false,
+      hasPassed: false,
       detail: `${criterion.path} is ${content.byteLength} bytes, below the ${minBytes} byte minimum`,
     };
   }
@@ -28,7 +28,7 @@ export async function verifyArtifact(
     if (previous === digest) {
       return {
         kind: "artifact",
-        passed: false,
+        hasPassed: false,
         detail: `${criterion.path} did not change since the last run (sha256 ${digest.slice(0, 12)})`,
       };
     }
@@ -36,14 +36,14 @@ export async function verifyArtifact(
   if (criterion.baseline) {
     const baselinePath = resolveInside(ctx.workspaceRoot, criterion.baseline);
     if (!existsSync(baselinePath)) {
-      return { kind: "artifact", passed: false, detail: `baseline ${criterion.baseline} does not exist` };
+      return { kind: "artifact", hasPassed: false, detail: `baseline ${criterion.baseline} does not exist` };
     }
     const { compareToBaseline } = await import("#src/capabilities/visual/index.ts");
     const comparison = await compareToBaseline(path, baselinePath, { diffPath: `${path}.diff.png` });
-    if (!comparison.passed) {
+    if (!comparison.hasPassed) {
       return {
         kind: "artifact",
-        passed: false,
+        hasPassed: false,
         detail: `visual regression against ${criterion.baseline}: ${comparison.reason ?? "image differs"}`,
         output: comparison.diffPath,
       };
@@ -51,7 +51,7 @@ export async function verifyArtifact(
   }
   return {
     kind: "artifact",
-    passed: true,
+    hasPassed: true,
     detail: `${criterion.path} ${content.byteLength} bytes, sha256 ${digest.slice(0, 12)}`,
     output: digest,
   };

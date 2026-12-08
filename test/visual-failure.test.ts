@@ -42,7 +42,7 @@ describe("failure frames", () => {
       },
     });
 
-    expect(result.passed).toBe(false);
+    expect(result.hasPassed).toBe(false);
     expect(result.error).toBe("acceptance failed: exit 1");
     expect(result.after).toBeDefined();
     const beforePath = join(dir, "frames", "ui-step-failing-before.png");
@@ -77,7 +77,7 @@ describe("failure frames", () => {
       render: () => ({ html: HEALTHY }),
       run: async () => {},
     });
-    expect(result.passed).toBe(true);
+    expect(result.hasPassed).toBe(true);
     expect(result.after).toBeUndefined();
     expect(existsSync(join(dir, "healthy-before.png"))).toBe(true);
     expect(existsSync(join(dir, "healthy-after.png"))).toBe(false);

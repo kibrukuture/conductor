@@ -181,8 +181,8 @@ export class OpencodeCatalogSource implements ModelCatalogSource {
   constructor(private readonly options: { bin?: string; metadataUrl?: string; ttlMs?: number } = {}) {}
 
   async list(): Promise<ModelCatalogEntry[]> {
-    const ttl = this.options.ttlMs ?? 60_000;
-    if (this.cached && Date.now() - this.cached.at < ttl) return this.cached.entries;
+    const ttlMs = this.options.ttlMs ?? 60_000;
+    if (this.cached && Date.now() - this.cached.at < ttlMs) return this.cached.entries;
     const spawn = Bun.spawnSync([this.bin(), "models"], { stdout: "pipe", stderr: "ignore", stdin: "ignore" });
     if (spawn.exitCode !== 0) throw new ConductorError("internal", "opencode models failed");
     const ids = spawn.stdout

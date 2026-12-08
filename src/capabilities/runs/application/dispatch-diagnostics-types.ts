@@ -61,7 +61,7 @@ export function failed(gate: DispatchGate, detail: string, since?: number): Disp
   return since === undefined ? { gate, ok: false, detail } : { gate, ok: false, detail, since };
 }
 
-export function passed(gate: DispatchGate, detail: string): DispatchCheck {
+export function hasPassed(gate: DispatchGate, detail: string): DispatchCheck {
   return { gate, ok: true, detail };
 }
 

@@ -157,8 +157,8 @@ function mergeFailure(kind: MergeFailure, reason: string): MergeOutcome {
 
 function ensurePlanBranch(root: string, planId: string, baseCommit: string | null): string {
   const refName = planBranchName(planId);
-  const existing = gitText(root, ["rev-parse", "--verify", `refs/heads/${refName}`]);
-  if (existing) return existing;
+  const isExisting = gitText(root, ["rev-parse", "--verify", `refs/heads/${refName}`]);
+  if (isExisting) return isExisting;
   if (!baseCommit) {
     throw new ConductorError("invalid_input", `plan branch ${refName} is missing and the run has no base commit`);
   }
@@ -222,7 +222,7 @@ export async function mergeRunWorktree(db: Database, request: MergeRequest): Pro
         maxOutputBytes: request.maxOutputBytes ?? 8000,
         defaultTimeoutMs: request.timeoutMs ?? 10 * 60_000,
       });
-      if (!acceptanceRun.passed) {
+      if (!acceptanceRun.hasPassed) {
         markStepOnMergeFailure(db, run, request.now);
         return mergeFailure("acceptance", acceptanceRun.failureSummary || "acceptance failed on the merged tree");
       }
@@ -255,13 +255,13 @@ export interface RemoveRequest {
 }
 
 /** Removes a finished run's worktree and releases the claim. */
-export function removeRunWorktree(db: Database, request: RemoveRequest): boolean {
+export function deleteRunWorktree(db: Database, request: RemoveRequest): boolean {
   const run = rowOf<RunRow>(db.query("SELECT * FROM runs WHERE id = ?").get(request.runId));
   if (!run) throw new ConductorError("not_found", `run ${request.runId}`);
   const worktree = run.worktree_path;
   if (!worktree) return false;
-  const liveRun = LIVE_RUN_STATES.some((status) => status === run.status);
-  if (liveRun && request.force !== true) {
+  const hasLiveRun = LIVE_RUN_STATES.some((status) => status === run.status);
+  if (hasLiveRun && request.force !== true) {
     throw new ConductorError("conflict", `run ${request.runId} is ${run.status}; force removes it`);
   }
   git(request.root, ["worktree", "remove", ...(request.force === true ? ["--force"] : []), worktree]);

@@ -22,7 +22,7 @@ export interface ConductorOptions {
   integrations?: Integration[];
   ownerId?: string;
   workspaceRoot?: string;
-  judge?: (rubric: string, context: JudgeContext) => Promise<{ passed: boolean; reason: string }>;
+  judge?: (rubric: string, context: JudgeContext) => Promise<{ hasPassed: boolean; reason: string }>;
   logger?: Logger;
   notifiers?: Notifier[];
   metrics?: Metrics;

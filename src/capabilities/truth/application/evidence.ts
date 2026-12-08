@@ -110,9 +110,9 @@ async function runCommand(
     stderr: "pipe",
     env: process.env,
   });
-  let timedOut = false;
+  let hasTimedOut = false;
   const timer = setTimeout(() => {
-    timedOut = true;
+    hasTimedOut = true;
     child.kill();
   }, timeoutMs);
   const [stdout, stderr, exitCode] = await Promise.all([
@@ -131,8 +131,8 @@ async function runCommand(
       {
         command: spec.command,
         cwd,
-        exitCode: timedOut ? null : exitCode,
-        timedOut,
+        exitCode: hasTimedOut ? null : exitCode,
+        hasTimedOut,
         durationMs,
         stdout: { sha256: stdoutStream.sha256, bytes: stdoutStream.bytes, truncated: stdoutStream.truncated },
         stderr: { sha256: stderrStream.sha256, bytes: stderrStream.bytes, truncated: stderrStream.truncated },
@@ -144,8 +144,8 @@ async function runCommand(
   return {
     command: spec.command,
     cwd,
-    exitCode: timedOut ? null : exitCode,
-    timedOut,
+    exitCode: hasTimedOut ? null : exitCode,
+    hasTimedOut,
     durationMs,
     stdout: stdoutStream,
     stderr: stderrStream,
@@ -178,7 +178,7 @@ async function runRecordedCommand(
         command: spec.command,
         cwd,
         exitCode: capture.exitCode,
-        timedOut: false,
+        hasTimedOut: false,
         durationMs: capture.commandDurationMs,
         recorded: true,
         cast: { sha256: capture.castSha256, path: capture.castPath },
@@ -193,7 +193,7 @@ async function runRecordedCommand(
       command: spec.command,
       cwd,
       exitCode: capture.exitCode,
-      timedOut: false,
+      hasTimedOut: false,
       durationMs: capture.commandDurationMs,
       stdout: stdoutStream,
       stderr: stderrStream,

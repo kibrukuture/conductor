@@ -24,7 +24,7 @@ function facts(overrides: Partial<MergeFacts> = {}): MergeFacts {
     commit: "commit-sha",
     diff: "diff --git a/src/a.ts b/src/a.ts\n@@ -1 +1 @@\n+export const a = 1;\n",
     changedPaths: ["src/a.ts"],
-    checks: [{ name: "gate", passed: true }],
+    checks: [{ name: "gate", hasPassed: true }],
     evidenceHash: HASH,
     ...overrides,
   };
@@ -64,7 +64,7 @@ function fakeModel(reviewReply: unknown, critiqueReply: unknown): CountingModel 
 
 describe("merge referee hard checks", () => {
   const cases: { name: string; facts: Partial<MergeFacts>; reason: string }[] = [
-    { name: "red check", facts: { checks: [{ name: "gate", passed: false }] }, reason: "check_failed" },
+    { name: "red check", facts: { checks: [{ name: "gate", hasPassed: false }] }, reason: "check_failed" },
     { name: "secret", facts: { secrets: [{ path: "src/a.ts", rule: "github-token" }] }, reason: "secret" },
     {
       name: "unapproved protected path",
@@ -338,8 +338,8 @@ describe("merge referee adversarial review", () => {
     });
     expect(malformed.findings.map((finding) => finding.reason)).toContain("malformed_reply");
 
-    const missing = await reviewMerge(facts(), { now: NOW });
-    expect(missing.findings.map((finding) => finding.reason)).toContain("no_reviewer");
+    const isMissing = await reviewMerge(facts(), { now: NOW });
+    expect(isMissing.findings.map((finding) => finding.reason)).toContain("no_reviewer");
   });
 
   test("the diff hash is stable and the prompt names the evidence rule", async () => {

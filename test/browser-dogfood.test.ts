@@ -124,7 +124,7 @@ describe("deterministic dogfood", () => {
       actions: [{ kind: "expectText", text: "Conductor dogfood" }],
     });
     const outcome = judgeDogfoodOutcome({ deterministic: pass, exploration: null });
-    expect(outcome.passed).toBe(true);
+    expect(outcome.hasPassed).toBe(true);
     expect(outcome.reason).toBeNull();
     expect(auditRecordingBundle(join(outputDir, "deterministic-verdict", "recording.json"))).toEqual([]);
   }, 60_000);
@@ -142,7 +142,7 @@ const RECORDED: ExplorationRecord = {
 describe("exploration is evidence, never a verdict", () => {
   test("an exploration alone cannot satisfy acceptance", () => {
     const outcome = judgeDogfoodOutcome({ deterministic: null, exploration: RECORDED });
-    expect(outcome.passed).toBe(false);
+    expect(outcome.hasPassed).toBe(false);
     expect(outcome.reason).toContain("cannot satisfy acceptance");
   });
 
@@ -157,7 +157,7 @@ describe("exploration is evidence, never a verdict", () => {
       },
       exploration: RECORDED,
     });
-    expect(outcome.passed).toBe(false);
+    expect(outcome.hasPassed).toBe(false);
     expect(outcome.reason).toContain("expectText: missing");
   });
 
@@ -189,7 +189,7 @@ describe("exploration is evidence, never a verdict", () => {
       expect(record.steps[0]?.detail).toContain("probe:find the banner");
 
       const outcome = judgeDogfoodOutcome({ deterministic: null, exploration: record });
-      expect(outcome.passed).toBe(false);
+      expect(outcome.hasPassed).toBe(false);
       expect(outcome.reason).toContain("cannot satisfy acceptance");
     },
     900_000,

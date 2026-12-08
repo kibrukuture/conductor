@@ -10,7 +10,7 @@ export interface RunPort {
   markRunning(runId: string, now: number): RunRow;
   activeRunForSession(sessionId: string): RunRow | null;
   runningForWorkspace(workspaceId: string): number;
-  finishFailed(runId: string, retryable: boolean, payload: Record<string, unknown>, now: number): void;
+  finishFailed(runId: string, isRetryable: boolean, payload: Record<string, unknown>, now: number): void;
   finishUncertain(runId: string, now: number): void;
   finishCancelled(runId: string, now: number): void;
   selectRun(runId: string): RunRow | null;

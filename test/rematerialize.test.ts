@@ -51,7 +51,7 @@ async function setup(options: {
     steps: [{ key: "s1", title: "one", description: "d", acceptance: [] }],
   });
   conductor.submitPlan(plan.id);
-  if (!options.live) runtime.removeSession("rt-1");
+  if (!options.live) runtime.deleteSession("rt-1");
   return { db, clock, runtime, conductor, sessionId: session.id, planId: plan.id };
 }
 

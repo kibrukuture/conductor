@@ -38,10 +38,10 @@ export function registerWorkspace(
   host: SessionAttachmentHost,
   input: { name: string; rootPath: string; policy?: unknown },
 ): ReturnType<typeof getWorkspace> {
-  const existing = rowOf<{
+  const isExisting = rowOf<{
     id: string;
   }>(host.db.query("SELECT * FROM workspaces WHERE root_path = ?").get(input.rootPath));
-  if (existing) return getWorkspace(host.db, existing.id);
+  if (isExisting) return getWorkspace(host.db, isExisting.id);
   const now = host.now;
   const id = ulid();
   host.db

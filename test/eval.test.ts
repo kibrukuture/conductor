@@ -13,7 +13,7 @@ const fixture = () => parseEvalCases(JSON.parse(readFileSync(fixturePath, "utf8"
 describe("eval harness", () => {
   test("the classifier fixture passes", () => {
     const results = runClassifierEval(fixture());
-    expect(results.every((result) => result.passed)).toBe(true);
+    expect(results.every((result) => result.hasPassed)).toBe(true);
     expect(scoreOutcomes(results)).toBe(`${results.length}/${results.length}`);
   });
 
@@ -21,7 +21,7 @@ describe("eval harness", () => {
     const cases = fixture();
     cases[6] = { ...mustExist(cases[6], "cases[6]"), expect: { decision: "propose" } }; // "hi"
     const results = runClassifierEval(cases);
-    const failed = results.filter((result) => !result.passed);
+    const failed = results.filter((result) => !result.hasPassed);
     expect(failed.length).toBe(1);
     expect(mustExist(failed[0], "failed[0]").name).toBe("small talk is ephemeral");
     expect(mustExist(failed[0], "failed[0]").reasons[0]).toContain("ephemeral");
@@ -49,11 +49,11 @@ describe("eval harness", () => {
       ],
     })}\n\`\`\``;
     const ok = runProposalEval([{ name: "valid", request: reply, expect: { stepKeys: ["a", "b"] } }]);
-    expect(mustExist(ok[0], "ok[0]").passed).toBe(true);
+    expect(mustExist(ok[0], "ok[0]").hasPassed).toBe(true);
     const wrong = runProposalEval([{ name: "wrong", request: reply, expect: { stepKeys: ["b"] } }]);
-    expect(mustExist(wrong[0], "wrong[0]").passed).toBe(false);
+    expect(mustExist(wrong[0], "wrong[0]").hasPassed).toBe(false);
     const garbage = runProposalEval([{ name: "garbage", request: "no plan", expect: {} }]);
-    expect(mustExist(garbage[0], "garbage[0]").passed).toBe(false);
+    expect(mustExist(garbage[0], "garbage[0]").hasPassed).toBe(false);
   });
 
   test("the CLI exits 0 on a passing fixture and 1 on a failing one", async () => {

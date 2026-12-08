@@ -98,7 +98,7 @@ export function pressureSignals(
       )
       .all(session.id),
   );
-  const durations = runs
+  const durationReadings = runs
     .filter((run) => run.started_at !== null && run.ended_at !== null)
     .map((run) => (run.ended_at ?? 0) - (run.started_at ?? 0));
   const median = (numbers: number[]): number => {
@@ -107,8 +107,8 @@ export function pressureSignals(
     const middle = Math.floor(sorted.length / 2);
     return sorted.length % 2 === 1 ? (sorted[middle] ?? 0) : ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
   };
-  const recent = median(durations.slice(0, 5));
-  const baseline = median(durations.slice(5, 10));
+  const recent = median(durationReadings.slice(0, 5));
+  const baseline = median(durationReadings.slice(5, 10));
   const latencyFactor = recent > 0 && baseline > 0 ? recent / baseline : 1;
   const hourAgo = now - 3_600_000;
   const failuresLastHour = runs.filter((run) => run.status === "failed" && (run.ended_at ?? 0) >= hourAgo).length;
@@ -190,11 +190,11 @@ export async function compactSession(
   const adapter = host.runtimes[session.runtime] ?? host.runtime;
   let compactPath: "projected" | "runtimeCompact" | "native" = "projected";
   if (host.config.compaction.strategy === "runtime" && adapter.compact) {
-    const native = adapter.capabilities().nativeCompaction === true;
+    const isNative = adapter.capabilities().nativeCompaction === true;
     try {
       await adapter.compact(session.runtime_session_id);
-      compactPath = native ? "native" : "runtimeCompact";
-      if (native) {
+      compactPath = isNative ? "native" : "runtimeCompact";
+      if (isNative) {
         audit(host.db, now, "system", "session.native_compaction", "session", session.id);
       }
     } catch (error) {

@@ -30,8 +30,8 @@ export function finding(
   };
 }
 
-export function reviewFindings(reply: readonly ReviewFinding[], source: MergeFinding["source"]): MergeFinding[] {
-  return reply.map((item) =>
+export function reviewFindings(reviews: readonly ReviewFinding[], source: MergeFinding["source"]): MergeFinding[] {
+  return reviews.map((item) =>
     finding(source, "model_finding", item.detail, {
       path: item.path,
       line: item.line,
@@ -62,8 +62,8 @@ export function consensusReply(replies: readonly ModelReply[]): ModelReply {
   if (unanimousList.length === 0) return { verdict: "clean", findings: [] };
   const seen = new Set<string>();
   const findings: ReviewFinding[] = [];
-  for (const reply of replies) {
-    for (const finding of reply.findings) {
+  for (const reviewEntry of replies) {
+    for (const finding of reviewEntry.findings) {
       if (!unanimousList.includes(finding.path)) continue;
       const key = keyOf(finding);
       if (seen.has(key)) continue;

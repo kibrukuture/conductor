@@ -30,7 +30,7 @@ export interface RecordingFrame {
 }
 
 export interface RecordingResult {
-  readonly passed: boolean;
+  readonly hasPassed: boolean;
   /** The command that produced the deterministic result. */
   readonly command: string;
 }
@@ -197,7 +197,7 @@ export function auditRecordingBundle(bundlePath: string): string[] {
   if (!isRecord(parsed.deterministic)) {
     errors.push("deterministic result is missing");
   } else {
-    if (parsed.deterministic.passed !== true) errors.push("deterministic result did not pass");
+    if (parsed.deterministic.hasPassed !== true) errors.push("deterministic result did not pass");
     if (typeof parsed.deterministic.command !== "string" || parsed.deterministic.command.trim().length === 0) {
       errors.push("deterministic result has no command");
     }

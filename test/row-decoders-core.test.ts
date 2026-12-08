@@ -61,8 +61,8 @@ describe("core row decoders", () => {
     const db = seed();
     const bad = { ...raw(db, "plans"), status: "bogus" };
     expect(() => decodePlanRow(bad)).toThrow("plans.status");
-    const missing = without(raw(db, "plans"), "goal");
-    expect(() => decodePlanRow(missing)).toThrow("plans.goal");
+    const isMissing = without(raw(db, "plans"), "goal");
+    expect(() => decodePlanRow(isMissing)).toThrow("plans.goal");
   });
 
   test("a bad step column names the table and column", () => {

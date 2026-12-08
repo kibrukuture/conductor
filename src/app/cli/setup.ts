@@ -27,14 +27,14 @@ export interface CliContext {
 }
 
 interface Parsed {
-  positional: string[];
+  positionalArgs: string[];
   flags: Record<string, string | boolean>;
   /** Repeated flags, in order (for example --var a=1 --var b=2). */
   repeated: Record<string, string[]>;
 }
 
 export function parseArgs(argv: string[]): Parsed {
-  const positional: string[] = [];
+  const positionalArgs: string[] = [];
   const flags: Record<string, string | boolean> = {};
   const repeated: Record<string, string[]> = {};
   for (let i = 0; i < argv.length; i++) {
@@ -51,10 +51,10 @@ export function parseArgs(argv: string[]): Parsed {
         flags[key] = true;
       }
     } else {
-      positional.push(arg);
+      positionalArgs.push(arg);
     }
   }
-  return { positional, flags, repeated };
+  return { positionalArgs, flags, repeated };
 }
 
 export function createRuntime(config: ConductorConfig): RuntimeAdapter {
@@ -161,10 +161,10 @@ export function buildConductor(
   });
   const conductor = registry.get(options.database);
   const db = conductor.db;
-  const existing = rowOf<{
+  const isExisting = rowOf<{
     id: string;
   }>(db.query("SELECT id FROM workspaces WHERE root_path = ?").get(workspaceRoot));
-  if (!existing) {
+  if (!isExisting) {
     conductor.registerWorkspace({ name: workspaceRoot.split("/").pop() ?? "workspace", rootPath: workspaceRoot });
   }
   return {

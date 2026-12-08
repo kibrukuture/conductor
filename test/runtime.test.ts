@@ -99,7 +99,7 @@ describe("opencode adapter", () => {
       throw new Error("should have thrown");
     } catch (error) {
       expect(error).toBeInstanceOf(ConductorError);
-      expect(errorOf(error).retryable).toBe(true);
+      expect(errorOf(error).isRetryable).toBe(true);
     }
   });
 });

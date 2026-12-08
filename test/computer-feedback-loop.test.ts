@@ -75,15 +75,15 @@ describe("computer feedback loop", () => {
         },
       });
 
-      expect(outcome.passed).toBe(true);
+      expect(outcome.hasPassed).toBe(true);
       expect(outcome.exhausted).toBe(false);
       expect(outcome.iterations).toBe(2);
       expect(repairs).toBe(1);
-      expect(outcome.attempts[0]?.passed).toBe(false);
+      expect(outcome.attempts[0]?.hasPassed).toBe(false);
       expect(outcome.attempts[0]?.evidence?.before).toContain("feedback-1-before");
       expect(outcome.attempts[0]?.evidence?.after).toContain("feedback-1-after");
       expect(existsSync(outcome.attempts[0]?.evidence?.before ?? "")).toBe(true);
-      expect(outcome.attempts[1]?.passed).toBe(true);
+      expect(outcome.attempts[1]?.hasPassed).toBe(true);
       expect(outcome.actions.join("\n")).toContain("repair");
       expect(existsSync(outcome.recordingPath)).toBe(true);
       expect(auditRecordingBundle(outcome.recordingPath)).toEqual([]);
@@ -126,7 +126,7 @@ describe("computer feedback loop", () => {
         repair: () => {},
       });
 
-      expect(outcome.passed).toBe(false);
+      expect(outcome.hasPassed).toBe(false);
       expect(outcome.exhausted).toBe(true);
       expect(outcome.iterations).toBe(2);
       expect(outcome.bundlePath).not.toBeNull();

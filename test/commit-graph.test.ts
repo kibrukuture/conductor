@@ -85,8 +85,8 @@ describe("commit graph", () => {
   });
 
   test("a broken trailer block is rejected", () => {
-    const missing = commitMessage(input).replace("Change-Id: ", "Change-Ref: ");
-    expect(validateCommit(missing)).toContain("missing trailer Change-Id");
+    const isMissing = commitMessage(input).replace("Change-Id: ", "Change-Ref: ");
+    expect(validateCommit(isMissing)).toContain("missing trailer Change-Id");
     const malformed = commitMessage(input).replace(changeId(PLAN, STEP), "Iabc");
     expect(validateCommit(malformed).join("\n")).toContain("malformed Change-Id");
     expect(validateCommit(commitMessage(input), "other-plan").join("\n")).toContain("expected other-plan");

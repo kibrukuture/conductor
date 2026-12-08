@@ -56,12 +56,12 @@ export function createRegistryHttpHandler(
 ): (req: Request) => Promise<Response> {
   const handlers = new Map<string, (req: Request) => Promise<Response>>();
   const handlerFor = (name: string) => {
-    let handler = handlers.get(name);
-    if (!handler) {
-      handler = createHttpHandler(registry.get(name), token, options);
-      handlers.set(name, handler);
+    let serveRequest = handlers.get(name);
+    if (!serveRequest) {
+      serveRequest = createHttpHandler(registry.get(name), token, options);
+      handlers.set(name, serveRequest);
     }
-    return handler;
+    return serveRequest;
   };
   return async (req: Request): Promise<Response> => {
     const url = new URL(req.url);
@@ -90,7 +90,7 @@ export function createRegistryHttpHandler(
 }
 
 export function startHttpServer(conductor: Conductor, options: HttpOptions) {
-  const handler = options.registry
+  const serveRequest = options.registry
     ? createRegistryHttpHandler(options.registry, options.token, {
         webhookSecrets: options.webhookSecrets,
         slackInteractive: options.slackInteractive,
@@ -106,6 +106,6 @@ export function startHttpServer(conductor: Conductor, options: HttpOptions) {
   return Bun.serve({
     hostname: options.hostname ?? "127.0.0.1",
     port: options.port ?? 7717,
-    fetch: handler,
+    fetch: serveRequest,
   });
 }

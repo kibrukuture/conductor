@@ -49,14 +49,14 @@ describe("recover on tick", () => {
   test("a busy tracked run is watched and completes on a later poll", async () => {
     const state: { thread?: FakeThread } = { thread: { status: "busy", latestRunId: "run:y" } };
     const adapter = adapterFor(state);
-    const tracked = [{ sessionId: "thread-2", runId: "run-2", runtimeRunId: "run:y" }];
-    expect(await adapter.poll(tracked)).toEqual([]);
+    const trackedRuns = [{ sessionId: "thread-2", runId: "run-2", runtimeRunId: "run:y" }];
+    expect(await adapter.poll(trackedRuns)).toEqual([]);
     state.thread = {
       status: "completed",
       latestRunId: "run:y",
       messages: [{ role: "assistant", text: "done" }],
     };
-    const events = await adapter.poll(tracked);
+    const events = await adapter.poll(trackedRuns);
     expect(events.some((event) => event.type === "turn_completed")).toBe(true);
     expect(events[0]?.payload.idempotencyKey).toBe("tracked:run-2");
   });

@@ -30,7 +30,7 @@ export interface ArtifactCheck {
 
 export interface ArtifactCheckResult {
   kind: "artifact";
-  passed: boolean;
+  hasPassed: boolean;
   detail: string;
   output?: string;
 }

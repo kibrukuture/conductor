@@ -41,7 +41,7 @@ export {
   writeRecordingBundle,
 } from "#src/capabilities/visual/application/recording.ts";
 export {
-  assertVideoDuration,
+  assertVideoDurationMs,
   type CastReplay,
   castHeader,
   recordTerminal,

@@ -87,7 +87,7 @@ async function completeBundle(dir: string): Promise<string> {
     video: { path: video.path, durationMs: video.durationMs },
     actions,
     screenshots: [start.path],
-    deterministic: { passed: true, command: "bun test test/recording-policy.test.ts" },
+    deterministic: { hasPassed: true, command: "bun test test/recording-policy.test.ts" },
   });
   return join(dir, "recording.json");
 }
@@ -164,7 +164,7 @@ describe("the bundle audit", () => {
     const bundle: unknown = JSON.parse(await Bun.file(bundlePath).text());
     if (!isRecord(bundle)) return;
 
-    writeFileSync(bundlePath, JSON.stringify({ ...bundle, deterministic: { passed: false, command: "bun test" } }));
+    writeFileSync(bundlePath, JSON.stringify({ ...bundle, deterministic: { hasPassed: false, command: "bun test" } }));
     expect(recordingGap(bundleStep("session"), root)).toContain("deterministic result did not pass");
 
     writeFileSync(bundlePath, JSON.stringify(bundle));

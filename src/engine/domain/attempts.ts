@@ -21,16 +21,16 @@ export function appendAttempt(
 
 export function completeVerification(
   db: Database,
-  input: { stepId: string; passed: boolean; retryable?: boolean; now: number; failure?: unknown },
+  input: { stepId: string; hasPassed: boolean; isRetryable?: boolean; now: number; failure?: unknown },
 ): StepRow {
   return tx(db, () => {
     const step = getStep(db, input.stepId);
     if (!step) throw new ConductorError("not_found", `step ${input.stepId}`);
     if (step.status !== "verifying") throw new ConductorError("conflict", `step is ${step.status}`);
     let nextStatus: StepStatus;
-    if (input.passed) {
+    if (input.hasPassed) {
       nextStatus = "done";
-    } else if ((input.retryable ?? true) && step.attempt_count < step.max_attempts) {
+    } else if ((input.isRetryable ?? true) && step.attempt_count < step.max_attempts) {
       nextStatus = "repairing";
     } else {
       nextStatus = "blocked";
@@ -40,7 +40,7 @@ export function completeVerification(
       db.query("UPDATE steps SET stale_reason = NULL WHERE id = ? AND status = ?").run(step.id, nextStatus);
     }
     audit(db, input.now, "system", "step.verified", "step", step.id, undefined, {
-      passed: input.passed,
+      hasPassed: input.hasPassed,
       nextStatus,
       failure: input.failure,
     });

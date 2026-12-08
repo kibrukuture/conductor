@@ -88,12 +88,12 @@ export function writePlanDocument(
 export function resolvePromptProfile(host: PromptCompositionHost, planId: string): "concise" | "deliberate" {
   const configured = host.config.prompt.profile;
   if (configured === "concise" || configured === "deliberate") return configured;
-  const codey = getPlanSteps(host.db, planId).some((step) => {
+  const isCodePlan = getPlanSteps(host.db, planId).some((step) => {
     const acceptance = parseJson<AcceptanceCriterion[]>(step.acceptance_json, []);
     if (acceptance.some((criterion) => criterion.kind === "command")) return true;
     return /\b(fix|implement|build|refactor|migrate|debug)\b/i.test(`${step.title} ${step.description}`);
   });
-  return codey ? "deliberate" : "concise";
+  return isCodePlan ? "deliberate" : "concise";
 }
 
 /**
@@ -143,9 +143,9 @@ export function composeForStep(
   host: PromptCompositionHost,
   step: StepRow,
   plan: PlanRow,
-  options: { planDocumentPath?: string; contextPressure?: boolean } = {},
+  options: { planDocumentPath?: string; hasContextPressure?: boolean } = {},
 ): ComposedPrompt {
-  const rulesSession = options.contextPressure ? getSession(host.db, plan.session_id) : null;
+  const rulesSession = options.hasContextPressure ? getSession(host.db, plan.session_id) : null;
   const acceptance = parseJson<AcceptanceCriterion[]>(step.acceptance_json, []);
   const verification = acceptanceToCommand(acceptance);
   const previousRun = getLatestRunForStep(host.db, step.id);
@@ -171,10 +171,10 @@ export function composeForStep(
   const researchTriggers = detectResearchTriggers(
     researchText({ title: step.title, description: step.description, acceptance }),
   );
-  const dogfoodArtifact = acceptance.some(
+  const hasDogfoodArtifact = acceptance.some(
     (criterion) => criterion.kind === "artifact" && criterion.path === dogfoodArtifactPath(step.key),
   );
-  const expected = dogfoodArtifact
+  const expected = hasDogfoodArtifact
     ? dogfoodSurfaces({ title: step.title, description: step.description, acceptance })
     : [];
   // Every prompt is a delta: the step, its acceptance, the last failure and
@@ -189,7 +189,7 @@ export function composeForStep(
         planDocumentPath: options.planDocumentPath,
         artifactPaths,
         approachFile: hasApproach ? APPROACH_FILE : undefined,
-        contextPressure: options.contextPressure,
+        contextPressure: options.hasContextPressure,
         memory: memoryFor(host, step, plan),
         researchInstruction: researchTriggers.length > 0 ? researchInstruction(step.key, researchTriggers) : undefined,
         dogfoodInstruction:

@@ -6,7 +6,7 @@ import { ConductorError } from "#src/shared/core.ts";
 export function resolveInside(root: string, relative: string): string {
   const realRoot = existsSync(root) ? realpathSync(root) : resolve(root);
   const target = resolve(realRoot, relative);
-  const tail: string[] = [];
+  const segments: string[] = [];
   let probePath = target;
   for (;;) {
     try {
@@ -15,7 +15,7 @@ export function resolveInside(root: string, relative: string): string {
     } catch {
       const parent = dirname(probePath);
       if (parent === probePath) break;
-      tail.unshift(basename(probePath));
+      segments.unshift(basename(probePath));
       probePath = parent;
     }
   }
@@ -25,7 +25,7 @@ export function resolveInside(root: string, relative: string): string {
   } catch {
     throw new ConductorError("policy_denied", `path escapes workspace root: ${relative}`);
   }
-  const realTarget = tail.length > 0 ? join(realProbePath, ...tail) : realProbePath;
+  const realTarget = segments.length > 0 ? join(realProbePath, ...segments) : realProbePath;
   if (realTarget !== realRoot && !realTarget.startsWith(realRoot + sep)) {
     throw new ConductorError("policy_denied", `path escapes workspace root: ${relative}`);
   }

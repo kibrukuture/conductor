@@ -83,7 +83,7 @@ describe("visual assertions", () => {
     await capture(BLOCKS, baseline);
     copyFileSync(baseline, actual);
     const result = await compareToBaseline(actual, baseline, { diffPath: join(dir, "diff.png") });
-    expect(result.passed).toBe(true);
+    expect(result.hasPassed).toBe(true);
     expect(result.diffPixels).toBe(0);
     expect(result.ratio).toBe(0);
     expect(existsSync(join(dir, "diff.png"))).toBe(false);
@@ -97,7 +97,7 @@ describe("visual assertions", () => {
     await capture(BLOCKS, baseline);
     await capture(CHANGED, actual);
     const result = await compareToBaseline(actual, baseline, { diffPath });
-    expect(result.passed).toBe(false);
+    expect(result.hasPassed).toBe(false);
     expect(result.ratio).toBeGreaterThan(0.001);
     expect(result.diffPixels).toBeGreaterThan(0);
     expect(result.diffPath).toBe(diffPath);
@@ -116,7 +116,7 @@ describe("visual assertions", () => {
     await capture(BLOCKS, baseline);
     await capture(BLOCKS, actual, 640, 480);
     const result = await compareToBaseline(actual, baseline);
-    expect(result.passed).toBe(false);
+    expect(result.hasPassed).toBe(false);
     expect(result.reason).toContain("size changed");
     expect(result.ratio).toBe(1);
   }, 30_000);

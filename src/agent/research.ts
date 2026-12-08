@@ -24,7 +24,7 @@ interface TriggerRule {
 const TRIGGER_RULES: readonly TriggerRule[] = [
   {
     trigger: "unknown_api",
-    pattern: /\b(which|what|unknown|undocumented|missing)\s+(api|sdk|endpoint|method)\b/i,
+    pattern: /\b(which|what|unknown|undocumented|isMissing)\s+(api|sdk|endpoint|method)\b/i,
   },
   { trigger: "unknown_api", pattern: /\b(api|sdk|endpoint)\s+(for|to|signature|contract)\b/i },
   {

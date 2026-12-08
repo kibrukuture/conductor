@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { RunPort } from "#src/capabilities/runs/application/port.ts";
 import {
-  beginStepAttempt,
+  startStepAttempt,
   countRunningRunsForWorkspace,
   finishRunCancelled,
   finishRunFailed,
@@ -15,11 +15,11 @@ import {
 /** Binds the run repository transitions the extracted lifecycle calls. */
 export function createRunPort(db: Database): RunPort {
   return {
-    beginAttempt: (input) => beginStepAttempt(db, input),
+    beginAttempt: (input) => startStepAttempt(db, input),
     markRunning: (runId, now) => markRunRunning(db, runId, now),
     activeRunForSession: (sessionId) => getActiveRunForSession(db, sessionId),
     runningForWorkspace: (workspaceId) => countRunningRunsForWorkspace(db, workspaceId),
-    finishFailed: (runId, retryable, payload, now) => finishRunFailed(db, runId, retryable, payload, now),
+    finishFailed: (runId, isRetryable, payload, now) => finishRunFailed(db, runId, isRetryable, payload, now),
     finishUncertain: (runId, now) => finishRunUncertain(db, runId, now),
     finishCancelled: (runId, now) => finishRunCancelled(db, runId, now),
     selectRun: (runId) => getRun(db, runId),

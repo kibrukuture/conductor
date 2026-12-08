@@ -54,7 +54,7 @@ export interface ExplorationRecord {
 }
 
 export interface DogfoodOutcome {
-  readonly passed: boolean;
+  readonly hasPassed: boolean;
   readonly reason: string | null;
   readonly deterministic: DeterministicRun | null;
   readonly exploration: ExplorationRecord | null;

@@ -26,7 +26,7 @@ export interface FailureFrameOptions {
 }
 
 export interface FailureFrameResult {
-  readonly passed: boolean;
+  readonly hasPassed: boolean;
   readonly before: CaptureResult;
   readonly after?: CaptureResult;
   readonly error?: string;
@@ -66,11 +66,11 @@ export async function runWithFailureFrames(options: FailureFrameOptions): Promis
   const before = await capture("before");
   try {
     await options.run();
-    return { passed: true, before };
+    return { hasPassed: true, before };
   } catch (error) {
     const after = await capture("after");
     return {
-      passed: false,
+      hasPassed: false,
       before,
       after,
       error: error instanceof Error ? error.message : String(error),

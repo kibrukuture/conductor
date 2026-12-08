@@ -53,8 +53,8 @@ function isDogfoodArtifact(criterion: ArtifactCriterion): boolean {
  * A triggered step carries the record as an artifact criterion, so the engine
  * fails the step when the file is absent instead of trusting a claim.
  */
-export function ensureDogfoodEvidence(steps: readonly StepInput[], enabled: boolean): StepInput[] {
-  if (!enabled) return steps.map((step) => ({ ...step }));
+export function ensureDogfoodEvidence(steps: readonly StepInput[], isEnabled: boolean): StepInput[] {
+  if (!isEnabled) return steps.map((step) => ({ ...step }));
   return steps.map((step) => {
     if (dogfoodSurfaces(step).length === 0) return step;
     const artifacts = (step.acceptance ?? []).filter(isArtifact);

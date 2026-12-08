@@ -54,8 +54,8 @@ export function buildHandlers(host: HandlerHost): Record<string, Handler> {
       const payload = parseJson<Record<string, unknown>>(event.payload_json, {});
       const run = resolveRun(host.runs, payload);
       if (!run) return;
-      const retryable = payload.retryable !== false;
-      finishRunFailed(host.db, run.id, retryable, payload, now);
+      const isRetryable = payload.isRetryable !== false;
+      finishRunFailed(host.db, run.id, isRetryable, payload, now);
       settleRunUsage(host, run.id, now);
       host.metrics?.increment("runs_failed");
     },

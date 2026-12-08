@@ -31,8 +31,8 @@ export async function probeRuntimeHealth(host: HealthProbeHost, now = host.now):
       const { recovered } = host.health.recordSuccess(name);
       if (recovered) audit(host.db, now, "system", "session.reconnected", "runtime", name);
     } catch (error) {
-      const { lost, failures, backoffMs } = host.health.recordFailure(name, now);
-      if (lost) {
+      const { isLost, failures, backoffMs } = host.health.recordFailure(name, now);
+      if (isLost) {
         audit(host.db, now, "system", "session.connection_lost", "runtime", name, undefined, {
           error: String(error).slice(0, 200),
           backoffMs,

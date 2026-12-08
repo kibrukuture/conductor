@@ -115,16 +115,16 @@ function remoteTarget(remoteName: string, target: string): string {
 interface GateOutcome {
   readonly code: number | null;
   readonly output: string;
-  readonly timedOut: boolean;
+  readonly hasTimedOut: boolean;
   readonly durationMs: number;
 }
 
 async function runGate(command: string, cwd: string, timeoutMs: number): Promise<GateOutcome> {
   const started = performance.now();
   const child = Bun.spawn(["/bin/sh", "-c", command], { cwd, stdout: "pipe", stderr: "pipe" });
-  let timedOut = false;
+  let hasTimedOut = false;
   const timer = setTimeout(() => {
-    timedOut = true;
+    hasTimedOut = true;
     child.kill();
   }, timeoutMs);
   const [stdout, stderr, code] = await Promise.all([
@@ -133,9 +133,9 @@ async function runGate(command: string, cwd: string, timeoutMs: number): Promise
     child.exited,
   ]).finally(() => clearTimeout(timer));
   return {
-    code: timedOut ? null : code,
+    code: hasTimedOut ? null : code,
     output: `${stdout}\n${stderr}`.slice(-4000),
-    timedOut,
+    hasTimedOut,
     durationMs: Math.round(performance.now() - started),
   };
 }
@@ -283,7 +283,7 @@ export async function landPlan(request: LandRequest): Promise<LandOutcome> {
     if (gate.code !== 0) {
       return failure(
         "gate_failed",
-        gate.timedOut ? `the gate timed out after ${gate.durationMs} ms` : `the gate exited ${gate.code}`,
+        gate.hasTimedOut ? `the gate timed out after ${gate.durationMs} ms` : `the gate exited ${gate.code}`,
         gate.output,
       );
     }

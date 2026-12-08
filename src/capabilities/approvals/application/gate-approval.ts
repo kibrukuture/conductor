@@ -79,9 +79,9 @@ export function checkGateApproval(db: Database, approvalId: string | null, chang
     return { ok: false, reason: `approval ${approvalId} does not cover a gate change`, approvalId };
   }
   const paths = payload.paths.filter((entry): entry is string => typeof entry === "string");
-  const missing = gatePaths.filter((path) => !paths.includes(path));
-  if (missing.length > 0) {
-    return { ok: false, reason: `approval ${approvalId} does not cover ${missing.join(", ")}`, approvalId };
+  const isMissing = gatePaths.filter((path) => !paths.includes(path));
+  if (isMissing.length > 0) {
+    return { ok: false, reason: `approval ${approvalId} does not cover ${isMissing.join(", ")}`, approvalId };
   }
   return { ok: true, reason: null, approvalId };
 }

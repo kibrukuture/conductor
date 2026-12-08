@@ -120,7 +120,7 @@ describe("prompt composer", () => {
       { ...INPUT, context: { taskBody: `token ${secret} and ghp_abcdefghijklmnop` } },
       { tokenBudget: 12_000, secrets: [secret] },
     );
-    expect(prompt.redacted).toBe(true);
+    expect(prompt.isRedacted).toBe(true);
     expect(prompt.text).not.toContain(secret);
     expect(prompt.text).not.toContain("ghp_abcdefghijklmnop");
     expect(prompt.text).toContain("[REDACTED]");

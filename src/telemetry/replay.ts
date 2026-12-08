@@ -60,9 +60,9 @@ export class TapeRecorder implements RuntimeAdapter {
   }
 
   async sendPrompt(sessionId: string, prompt: string, options: PromptOptions): Promise<RunHandle> {
-    const handle = await this.innerRuntime.sendPrompt(sessionId, prompt, options);
+    const runReply = await this.innerRuntime.sendPrompt(sessionId, prompt, options);
     this.current = { promptHash: promptFingerprint(prompt), prompt };
-    return handle;
+    return runReply;
   }
 
   interrupt(sessionId: string): Promise<void> {
@@ -103,10 +103,10 @@ export class TapeReplayer implements RuntimeAdapter {
   readonly id: string;
   private index = 0;
   private pending: TapeEntry[] = [];
-  private tape: TapeEntry[];
+  private tapeEntries: TapeEntry[];
 
-  constructor(tape: TapeEntry[], options: { id?: string } = {}) {
-    this.tape = tape;
+  constructor(tapeEntries: TapeEntry[], options: { id?: string } = {}) {
+    this.tapeEntries = tapeEntries;
     this.id = options.id ?? "replay";
   }
 
@@ -121,7 +121,7 @@ export class TapeReplayer implements RuntimeAdapter {
   async sendPrompt(sessionId: string, prompt: string, options: PromptOptions): Promise<RunHandle> {
     await Promise.resolve();
     const hash = promptFingerprint(prompt);
-    const first = this.tape[this.index];
+    const first = this.tapeEntries[this.index];
     if (!first) throw new ConductorError("conflict", "tape exhausted: the run sent more prompts than were recorded");
     if (first.promptHash !== hash) {
       throw new ConductorError("conflict", "prompt does not match the tape", {
@@ -131,8 +131,8 @@ export class TapeReplayer implements RuntimeAdapter {
       });
     }
     const group: TapeEntry[] = [];
-    while (this.index < this.tape.length) {
-      const entry = this.tape[this.index];
+    while (this.index < this.tapeEntries.length) {
+      const entry = this.tapeEntries[this.index];
       if (!entry || entry.promptHash !== hash) break;
       group.push(entry);
       this.index++;
@@ -176,7 +176,7 @@ export class TapeReplayer implements RuntimeAdapter {
   }
 
   get remaining(): number {
-    return this.tape.length - this.index;
+    return this.tapeEntries.length - this.index;
   }
 }
 

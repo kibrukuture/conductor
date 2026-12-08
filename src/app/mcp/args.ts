@@ -19,10 +19,10 @@ export function stringArg(args: Record<string, unknown>, key: string): string | 
 export function oneOfArg<T extends string>(
   args: Record<string, unknown>,
   key: string,
-  allowed: readonly T[],
+  allowedOptions: readonly T[],
 ): T | undefined {
   const candidate = args[key];
-  return isOneOf(candidate, allowed) ? candidate : undefined;
+  return isOneOf(candidate, allowedOptions) ? candidate : undefined;
 }
 
 export function stringRecordArg(args: Record<string, unknown>, key: string): Record<string, string> | undefined {

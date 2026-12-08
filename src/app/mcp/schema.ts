@@ -31,11 +31,11 @@ export interface McpTool {
 
 export const objectSchema = (
   properties: Record<string, unknown>,
-  required: string[] = [],
+  requiredFields: string[] = [],
 ): Record<string, unknown> => ({
   type: "object",
   properties,
-  required,
+  required: requiredFields,
   additionalProperties: false,
 });
 

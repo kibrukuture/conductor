@@ -26,7 +26,7 @@ export function json(body: unknown, status = 200): Response {
 export function errorResponse(error: unknown): Response {
   if (error instanceof ConductorError) {
     return json(
-      { error: { code: error.code, message: error.message, details: error.details, retryable: error.retryable } },
+      { error: { code: error.code, message: error.message, details: error.details, isRetryable: error.isRetryable } },
       error.code === "not_found"
         ? 404
         : error.code === "conflict"

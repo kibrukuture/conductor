@@ -316,7 +316,7 @@ describe("dispatch diagnostics", () => {
     chmodSync(good, 0o755);
     const okCheck = checkT3Cli({ now: NOW, command: good, threadId: "t1" });
     expect(okCheck.version).toBe("t3 1.2.3");
-    expect(okCheck.jsonOk).toBe(true);
+    expect(okCheck.isJsonOk).toBe(true);
     expect(okCheck.error).toBeNull();
 
     const bad = join(directory, "t3-bad");
@@ -326,7 +326,7 @@ describe("dispatch diagnostics", () => {
     );
     chmodSync(bad, 0o755);
     const badCheck = checkT3Cli({ now: NOW, command: bad, threadId: "t1" });
-    expect(badCheck.jsonOk).toBe(false);
+    expect(badCheck.isJsonOk).toBe(false);
     expect(badCheck.error).toContain("unparseable thread JSON");
     const db = openDatabase(":memory:");
     recordT3CliCheck(db, badCheck, NOW);

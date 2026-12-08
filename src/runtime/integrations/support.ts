@@ -65,7 +65,7 @@ export class HttpError extends Error {
     super(message);
     this.name = "HttpError";
   }
-  get retryable(): boolean {
+  get isRetryable(): boolean {
     return this.status === 429 || this.status >= 500;
   }
 }
@@ -85,8 +85,8 @@ export async function withRetry<T>(fn: () => Promise<T>, options: RetryOptions =
       return await fn();
     } catch (error) {
       lastError = error;
-      const retryable = error instanceof HttpError ? error.retryable : true;
-      if (!retryable || attempt === attempts - 1) break;
+      const isRetryable = error instanceof HttpError ? error.isRetryable : true;
+      if (!isRetryable || attempt === attempts - 1) break;
       const backoff =
         error instanceof HttpError && error.retryAfterMs ? error.retryAfterMs : (options.baseMs ?? 250 * 2 ** attempt);
       await sleep(backoff);

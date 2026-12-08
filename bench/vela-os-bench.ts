@@ -173,9 +173,9 @@ const pushed =
 record("25 Vela OS repo is clean and pushed", repoClean && pushed);
 record("26 README documents the VM boot", grep("vela-os/iso/README.md", /qemu-system/));
 
-const passed = outcomes.filter((o) => o.ok).length;
+const hasPassed = outcomes.filter((o) => o.ok).length;
 for (const outcome of outcomes) {
   console.log(`${outcome.ok ? "PASS" : "FAIL"}  ${outcome.name}${outcome.detail ? `  (${outcome.detail})` : ""}`);
 }
-console.log(`\n${passed}/${outcomes.length} checks passed`);
-process.exit(passed === outcomes.length ? 0 : 1);
+console.log(`\n${hasPassed}/${outcomes.length} checks passed`);
+process.exit(hasPassed === outcomes.length ? 0 : 1);

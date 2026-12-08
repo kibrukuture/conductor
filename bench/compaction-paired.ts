@@ -7,7 +7,7 @@
  * For each scenario: run a plan to a midpoint, snapshot the database, finish
  * (baseline), restore, replace the session tape with the projection, continue,
  * and compare. The fake runtime only does a step's work when a planted detail
- * is visible in the current tape, so lost context shows as a damaged run.
+ * is visible in the current tape, so isLost context shows as a damaged run.
  */
 import { copyFileSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -65,7 +65,7 @@ function tapeText(db: Database): string {
 }
 
 /**
- * One scenario. `policy` null means the compacted leg is skipped and only the
+ * One scenario. `policy` null means the compacted leg is skippedModels and only the
  * baseline is returned, otherwise the midpoint is restored and projected.
  */
 export async function runScenario(scenario: Scenario, policy: CompactionPolicy): Promise<Outcome> {

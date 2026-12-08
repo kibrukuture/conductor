@@ -258,8 +258,8 @@ describe("conductor bench", () => {
   bench("19 verification passes and fails a real command", async () => {
     const pass = await runAcceptance([{ kind: "command", command: "printf ok" }], { workspaceRoot: process.cwd() });
     const fail = await runAcceptance([{ kind: "command", command: "exit 4" }], { workspaceRoot: process.cwd() });
-    expect(pass.passed).toBe(true);
-    expect(fail.passed).toBe(false);
+    expect(pass.hasPassed).toBe(true);
+    expect(fail.hasPassed).toBe(false);
     expect(mustExist(fail.results[0], "fail.results[0]").exitCode).toBe(4);
   });
 

@@ -26,7 +26,7 @@ export function checkCanaryOutcome(host: CanaryHost, run: RunRow, payload: Recor
   } | null>(session.canary_expected_json, null);
   const summary = typeof payload.summary === "string" ? payload.summary : "";
   const canary: { isOk: boolean; wrongSections: string[] } = expected ? checkCanary(summary, expected) : { isOk: true, wrongSections: [] };
-  const duration = run.started_at !== null ? now - run.started_at : null;
+  const durationMs = run.started_at !== null ? now - run.started_at : null;
   const baseline = mustExist(
     rowOf<{ avg: number | null }>(
       host.db
@@ -51,8 +51,8 @@ export function checkCanaryOutcome(host: CanaryHost, run: RunRow, payload: Recor
   }
   audit(host.db, now, "system", "session.compaction_outcome", "session", session.id, undefined, {
     canaryPassed: canary.isOk,
-    runDurationMs: duration,
+    runDurationMs: durationMs,
     baselineAvgMs: baseline.avg,
-    improved: duration !== null && baseline.avg !== null ? duration <= baseline.avg : null,
+    improved: durationMs !== null && baseline.avg !== null ? durationMs <= baseline.avg : null,
   });
 }

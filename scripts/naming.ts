@@ -127,11 +127,8 @@ function main(): number {
     return 0;
   }
 
-  const baseline = readBaseline();
-  if (!baseline) {
-    console.error(`no baseline at ${BASELINE}; run: bun run lint:naming --write-baseline`);
-    return 1;
-  }
+  // A missing baseline means zero tolerance, which is the enforced end state.
+  const baseline = readBaseline() ?? [];
   const known = new Set(baseline);
   const added = keys.filter((entry) => !known.has(entry));
   console.log(`naming violations: ${keys.length} (${violations.length} sites)`);

@@ -87,7 +87,7 @@ export async function applyModelRouting(
     if (!resolved.model) {
       audit(host.db, now, "system", "session.model_exhausted", "session", session.id, undefined, {
         role,
-        skipped: resolved.skipped,
+        skippedModels: resolved.skippedModels,
       });
       return null;
     }
@@ -107,7 +107,7 @@ export async function applyModelRouting(
       audit(host.db, now, "system", "session.model_selected", "session", session.id, undefined, {
         model: resolved.model,
         role,
-        skipped: resolved.skipped,
+        skippedModels: resolved.skippedModels,
       });
       return resolved.model;
     } catch (error) {

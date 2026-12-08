@@ -23,7 +23,7 @@ export interface Projection {
 
 export const FACTS_HEADER = "## Facts (verbatim)";
 
-/** One finding per section is required when a design review runs. */
+/** One finding per section is isRequired when a design review runs. */
 export const DESIGN_SECTIONS = [
   "hierarchy",
   "spacing",
@@ -37,16 +37,16 @@ export const DESIGN_SECTIONS = [
 ] as const;
 
 /** The sections a verifier must report on, based on the rubric and the policy. */
-export function designReviewSections(rubric: string, required: boolean): string[] {
-  const mentionsDesign = /design|ui|ux|layout|visual|screenshot|desktop|theme|style/i.test(rubric);
-  return mentionsDesign || required ? [...DESIGN_SECTIONS] : [];
+export function designReviewSections(rubric: string, isRequired: boolean): string[] {
+  const isDesignMentioned = /design|ui|ux|layout|visual|screenshot|desktop|theme|style/i.test(rubric);
+  return isDesignMentioned || isRequired ? [...DESIGN_SECTIONS] : [];
 }
 
 /** Removes control characters and lone surrogates, then redacts secrets. */
 export function sanitizeText(text: string): string {
-  const redacted = String(redact(text));
+  const isRedacted = String(redact(text));
   return (
-    redacted
+    isRedacted
       // biome-ignore lint/suspicious/noControlCharactersInRegex: stripping control characters is the point
       .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, " ")
       // Only lone surrogates: a valid pair is an emoji, not corruption.
@@ -141,7 +141,7 @@ export function projectTape(entries: TapeEntry[], policy: CompactionPolicy, prev
   const middle = [...prefix, ...rest.slice(0, Math.max(0, rest.length - keepRecent))];
 
   let toolEntriesCleared = 0;
-  const projected: TapeEntry[] = middle.map((entry) => {
+  const projectedEntries: TapeEntry[] = middle.map((entry) => {
     if (entry.kind === "tool_result" && entry.text.length > policy.toolResultMaxChars) {
       toolEntriesCleared++;
       return { ...entry, text: clearedToolEntry(entry) };
@@ -152,17 +152,17 @@ export function projectTape(entries: TapeEntry[], policy: CompactionPolicy, prev
 
   // Prose budget, newest first: recent context matters more than old prose.
   let budget = policy.proseTokens * 4;
-  for (let i = projected.length - 1; i >= 0; i--) {
-    const entry = projected[i];
+  for (let i = projectedEntries.length - 1; i >= 0; i--) {
+    const entry = projectedEntries[i];
     if (!entry) continue;
     if (entry.kind === "tool_call") continue; // structural: never cleared or cut
     if (entry.kind === "tool_result" && entry.text.startsWith("[")) continue;
     if (budget <= 0) {
-      projected[i] = { ...entry, text: head(entry.text, 120) };
+      projectedEntries[i] = { ...entry, text: head(entry.text, 120) };
       continue;
     }
     if (entry.text.length > budget) {
-      projected[i] = { ...entry, text: head(entry.text, Math.max(120, budget)) };
+      projectedEntries[i] = { ...entry, text: head(entry.text, Math.max(120, budget)) };
       budget = 0;
     } else {
       budget -= entry.text.length;
@@ -171,7 +171,7 @@ export function projectTape(entries: TapeEntry[], policy: CompactionPolicy, prev
 
   // Anti-drift: a projection of a projection eventually keeps only facts and
   // the recent window, never prose summarized again and again.
-  const keptMiddle = pass > policy.maxSummaryPasses ? [] : projected;
+  const keptMiddle = pass > policy.maxSummaryPasses ? [] : projectedEntries;
   const factsEntry: TapeEntry | null =
     facts.length > 0
       ? {

@@ -26,7 +26,7 @@ export async function verifyWithFrames(options: {
     render: options.render,
     run: async () => {
       verification = await options.check();
-      if (!verification.passed) throw new Error(verification.failureSummary);
+      if (!verification.hasPassed) throw new Error(verification.failureSummary);
     },
   }).catch((error: unknown) => {
     options.logger.warn("failure frames could not be captured", {

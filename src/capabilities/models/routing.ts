@@ -31,7 +31,7 @@ export interface ModelResolution {
   model: string | null;
   spec: ModelSpec | null;
   role: ModelRole;
-  skipped: string[];
+  skippedModels: string[];
 }
 
 export interface TokenUsage {
@@ -95,24 +95,24 @@ export function resolveModel(
   requestedSpec?: ModelSpecInput,
   options: { rank?: (a: ModelSpec, b: ModelSpec) => number } = {},
 ): ModelResolution {
-  const skipped: string[] = [];
+  const skippedModels: string[] = [];
   const noteSkipped = (model: string) => {
-    if (!skipped.includes(model)) skipped.push(model);
+    if (!skippedModels.includes(model)) skippedModels.push(model);
   };
   if (requestedSpec) {
     const spec = parseModelSpec(requestedSpec);
-    if (!health.isDown(spec.model, now)) return { model: spec.model, spec, role, skipped };
+    if (!health.isDown(spec.model, now)) return { model: spec.model, spec, role, skippedModels };
     noteSkipped(spec.model);
   }
-  const healthy: ModelSpec[] = [];
+  const healthySpecs: ModelSpec[] = [];
   for (const candidate of catalog.roles[role] ?? []) {
     const spec = parseModelSpec(candidate);
     if (health.isDown(spec.model, now)) noteSkipped(spec.model);
-    else healthy.push(spec);
+    else healthySpecs.push(spec);
   }
-  if (options.rank) healthy.sort(options.rank);
-  const spec = healthy[0] ?? null;
-  return { model: spec?.model ?? null, spec, role, skipped };
+  if (options.rank) healthySpecs.sort(options.rank);
+  const spec = healthySpecs[0] ?? null;
+  return { model: spec?.model ?? null, spec, role, skippedModels };
 }
 
 /** Persists a role's model list into a conductor.json, leaving other keys alone. */

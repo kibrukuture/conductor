@@ -8,14 +8,14 @@ export function materializeManifest(manifest: WorkspaceManifest, baseDir: string
   // symlink to /private/var on macOS, and a naive resolve() would mismatch.
   const realOf = (path: string): string => {
     let current = resolve(path);
-    const tail: string[] = [];
+    const segments: string[] = [];
     while (!existsSync(current)) {
       const parent = dirname(current);
       if (parent === current) break;
-      tail.unshift(current.slice(parent.length).replace(/^\//, ""));
+      segments.unshift(current.slice(parent.length).replace(/^\//, ""));
       current = parent;
     }
-    return [existsSync(current) ? realpathSync(current) : current, ...tail].join(sep);
+    return [existsSync(current) ? realpathSync(current) : current, ...segments].join(sep);
   };
   const base = realOf(baseDir);
   const inside = (candidate: string): string => {

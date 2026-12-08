@@ -78,7 +78,7 @@ describe("baseline diffs from acceptance", () => {
       [{ kind: "artifact", path: "same.png", minBytes: 50, baseline: "baseline.png" }],
       { workspaceRoot: root },
     );
-    expect(result.passed).toBe(true);
+    expect(result.hasPassed).toBe(true);
   });
 
   test("an artifact that drifts from its baseline fails with a diff", async () => {
@@ -86,7 +86,7 @@ describe("baseline diffs from acceptance", () => {
       [{ kind: "artifact", path: "changed.png", minBytes: 50, baseline: "baseline.png" }],
       { workspaceRoot: root },
     );
-    expect(result.passed).toBe(false);
+    expect(result.hasPassed).toBe(false);
     expect(result.failureSummary).toContain("visual regression");
     expect(existsSync(join(root, "changed.png.diff.png"))).toBe(true);
   });
@@ -95,7 +95,7 @@ describe("baseline diffs from acceptance", () => {
     const result = await runAcceptance([{ kind: "artifact", path: "same.png", minBytes: 50, baseline: "absent.png" }], {
       workspaceRoot: root,
     });
-    expect(result.passed).toBe(false);
+    expect(result.hasPassed).toBe(false);
     expect(result.failureSummary).toContain("baseline absent.png does not exist");
   });
 });
@@ -214,8 +214,8 @@ describe("completion video from plan finish", () => {
     await runFinalGates({ db: base.db, config: base.conductor.config, now: NOW, logger: jsonLogger("error") });
 
     expect(existsSync(join(root, ".conductor", "videos", `${plan.id}.mp4`))).toBe(false);
-    const skipped = audits(base.db, "plan.video_skipped", plan.id)[0];
-    expect(skipped?.reason).toBe("fewer than two image artifacts");
+    const skippedModels = audits(base.db, "plan.video_skipped", plan.id)[0];
+    expect(skippedModels?.reason).toBe("fewer than two image artifacts");
     const planRow = row<{ status: string }>(base.db.query("SELECT status FROM plans WHERE id = ?").get(plan.id));
     expect(planRow?.status).toBe("done");
   });

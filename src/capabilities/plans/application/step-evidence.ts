@@ -24,8 +24,8 @@ export function recordedCastGap(
     : join(root, ".conductor", "evidence", step.id, run?.id ?? "unbound");
   const manifestPath = join(evidence, "manifest.json");
   const sessions = existsSync(manifestPath) ? (readEvidenceManifest(manifestPath).terminal ?? []) : [];
-  const missing = recorded.find((criterion) => !sessions.some((entry) => entry.command === criterion.command));
-  return missing ? `recorded command has no cast in the evidence bundle: ${missing.command}` : null;
+  const isMissing = recorded.find((criterion) => !sessions.some((entry) => entry.command === criterion.command));
+  return isMissing ? `recorded command has no cast in the evidence bundle: ${isMissing.command}` : null;
 }
 
 export interface StepEvidenceGap {

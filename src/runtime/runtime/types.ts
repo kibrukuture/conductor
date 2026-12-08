@@ -63,7 +63,7 @@ export interface RuntimeAdapter {
    * `tracked` comes from the database, so a restarted process still watches
    * turns it did not send itself.
    */
-  poll?(tracked?: TrackedRun[]): Promise<RuntimeEvent[]>;
+  poll?(trackedRuns?: TrackedRun[]): Promise<RuntimeEvent[]>;
   /**
    * Optional: open a new runtime session in a workspace. Used only to replace a
    * session that no longer exists, never to replace a live one.

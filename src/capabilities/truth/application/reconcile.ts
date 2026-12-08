@@ -16,7 +16,6 @@ import { PROTECTED_GATE_FILES } from "#src/shared/gates.ts";
 
 /** Files whose change after a step's commit invalidates that step's proof. */
 
-const BLOCKABLE_STATES = new Set(["pending", "ready", "running", "verifying", "repairing"]);
 
 interface GitOutcome {
   readonly code: number;
@@ -139,7 +138,7 @@ async function checkStep(
       maxOutputBytes: options.maxOutputBytes ?? 8000,
       defaultTimeoutMs: options.timeoutMs ?? 10 * 60_000,
     });
-    if (!acceptanceRun.passed) {
+    if (!acceptanceRun.hasPassed) {
       return { reason: "acceptance_failed", detail: acceptanceRun.failureSummary || "acceptance no longer passes" };
     }
   }
@@ -190,15 +189,12 @@ function reproveStep(db: Database, candidate: TruthCandidate, now: number): bool
     return true;
   });
 }
+import {
+  blockDependentSteps,
+  readStaleSteps,
+  staleStep,
+} from "#src/capabilities/truth/application/reconcile-stale.ts";
 
-interface StaleRow {
-  readonly id: string;
-  readonly plan_id: string;
-  readonly plan_version: number;
-  readonly key: string;
-}
-
-/** Protected paths a declared gate-work commit was allowed to change. */
 function gateWorkPaths(root: string, ref: string): Set<string> {
   const paths = new Set<string>();
   const commits = gitText(root, ["log", ref, "--format=%H", "--fixed-strings", "--grep", "Conductor-Gate-Work:"]) ?? "";
@@ -217,98 +213,6 @@ function gateWorkPaths(root: string, ref: string): Set<string> {
   return paths;
 }
 
-function readStaleSteps(db: Database): StaleRow[] {
-  return rowsOf<StaleRow>(db.query("SELECT id, plan_id, plan_version, key FROM steps WHERE status = 'stale'").all());
-}
-
-function staleStep(db: Database, candidate: TruthCandidate, commit: string, check: CommitCheck, now: number): boolean {
-  return tx(db, () => {
-    const changed = db
-      .query("UPDATE steps SET status = 'stale', stale_reason = ?, updated_at = ? WHERE id = ? AND status = 'done'")
-      .run(check.reason, now, candidate.step_id).changes;
-    if (changed !== 1) return false;
-    appendTruthEvent(db, {
-      stepId: candidate.step_id,
-      runId: candidate.run_id,
-      event: "step.truth_drift_detected",
-      commitSha: commit,
-      treeSha: candidate.result_tree,
-      evidenceHash: candidate.evidence_hash,
-      payload: { key: candidate.key, reason: check.reason, detail: check.detail },
-      now,
-    });
-    appendTruthEvent(db, {
-      stepId: candidate.step_id,
-      runId: candidate.run_id,
-      event: "step.stale",
-      commitSha: commit,
-      treeSha: candidate.result_tree,
-      evidenceHash: candidate.evidence_hash,
-      payload: { key: candidate.key, reason: check.reason },
-      now,
-    });
-    return true;
-  });
-}
-
-function blockDependentSteps(
-  db: Database,
-  planId: string,
-  planVersion: number,
-  staleKeys: ReadonlySet<string>,
-  now: number,
-): number {
-  if (staleKeys.size === 0) return 0;
-  const planSteps = rowsOf<{ id: string; key: string; status: string; depends_on_json: string }>(
-    db
-      .query("SELECT id, key, status, depends_on_json FROM steps WHERE plan_id = ? AND plan_version = ?")
-      .all(planId, planVersion),
-  );
-  const dependentSteps = new Map<string, typeof planSteps>();
-  for (const step of planSteps) {
-    for (const dependency of parseJson<string[]>(step.depends_on_json, [])) {
-      const list = dependentSteps.get(dependency) ?? [];
-      list.push(step);
-      dependentSteps.set(dependency, list);
-    }
-  }
-
-  let blocked = 0;
-  const seen = new Set<string>();
-  const queue = [...staleKeys];
-  while (queue.length > 0) {
-    const key = queue.shift();
-    if (key === undefined || seen.has(key)) continue;
-    seen.add(key);
-    for (const step of dependentSteps.get(key) ?? []) {
-      if (seen.has(step.key)) continue;
-      queue.push(step.key);
-      if (!BLOCKABLE_STATES.has(step.status)) continue;
-      const changed = db
-        .query(
-          "UPDATE steps SET status = 'blocked', stale_reason = 'dependency_stale', updated_at = ? WHERE id = ? AND status = ?",
-        )
-        .run(now, step.id, step.status).changes;
-      if (changed !== 1) continue;
-      blocked++;
-      appendTruthEvent(db, {
-        stepId: step.id,
-        runId: null,
-        event: "step.dependent_blocked",
-        payload: { key: step.key, dependency: key, reason: "dependency_stale" },
-        now,
-      });
-    }
-  }
-  return blocked;
-}
-
-/**
- * Re-proves done steps on tick: the recorded commit must still exist, belong
- * to the plan branch, carry the recorded tree and paths, and survive reverts
- * and protected-file changes. A broken claim becomes `stale`; every dependent
- * step that could still run is blocked and the plan is left for repair.
- */
 export async function reconcileTruth(db: Database, options: TruthOptions): Promise<TruthReport> {
   const now = options.now;
   const ref = options.ref ?? "HEAD";

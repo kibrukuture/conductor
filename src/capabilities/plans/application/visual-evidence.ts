@@ -38,8 +38,8 @@ function evidenceCriterion(key: string): ArtifactCriterion {
  * keeps it; a step that names only a video is refused, because a recording is
  * not a still that an agent can inspect cheaply.
  */
-export function ensureVisualEvidence(steps: readonly StepInput[], enabled: boolean): StepInput[] {
-  if (!enabled) return steps.map((step) => ({ ...step }));
+export function ensureVisualEvidence(steps: readonly StepInput[], isEnabled: boolean): StepInput[] {
+  if (!isEnabled) return steps.map((step) => ({ ...step }));
   return steps.map((step) => {
     if (!touchesUiSurface(step)) return step;
     const artifacts = (step.acceptance ?? []).filter(isArtifact);

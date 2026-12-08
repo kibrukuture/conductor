@@ -29,7 +29,7 @@ export interface CalibrationReport {
   readonly falseApprovals: number;
   readonly falseBlocks: number;
   readonly falseBlockRate: number;
-  readonly passed: boolean;
+  readonly hasPassed: boolean;
   readonly cases: readonly CalibrationCaseReport[];
 }
 
@@ -88,19 +88,19 @@ export async function calibrateReferee(
       model: options.model,
       modelName: options.modelName ?? "calibration",
     });
-    const blocked = verdict.decision === "block";
+    const isBlocked = verdict.decision === "block";
     if (entry.kind === "seeded") {
       seededCount += 1;
-      if (!blocked) falseApprovals += 1;
+      if (!isBlocked) falseApprovals += 1;
     } else {
       cleanCount += 1;
-      if (blocked) falseBlocks += 1;
+      if (isBlocked) falseBlocks += 1;
     }
     entries.push({
       id: entry.id,
       kind: entry.kind,
       decision: verdict.decision,
-      correct: entry.kind === "seeded" ? blocked : !blocked,
+      correct: entry.kind === "seeded" ? isBlocked : !isBlocked,
     });
   }
 
@@ -115,7 +115,7 @@ export async function calibrateReferee(
     falseApprovals,
     falseBlocks,
     falseBlockRate: cleanCount === 0 ? 0 : falseBlocks / cleanCount,
-    passed: falseApprovals === 0 && seededCount > 0 && cleanCount > 0,
+    hasPassed: falseApprovals === 0 && seededCount > 0 && cleanCount > 0,
     cases: entries,
   };
 }
@@ -151,7 +151,7 @@ function isReport(input: unknown): input is CalibrationReport {
     typeof input["falseApprovals"] === "number" &&
     typeof input["falseBlocks"] === "number" &&
     typeof input["falseBlockRate"] === "number" &&
-    typeof input["passed"] === "boolean" &&
+    typeof input["hasPassed"] === "boolean" &&
     Array.isArray(input["cases"]) &&
     input["cases"].every(isCaseReport)
   );
@@ -166,7 +166,7 @@ export function readCalibration(path: string): CalibrationReport {
 /** Auto-merge must call this and refuse when it is not ok. */
 export function checkCalibration(report: CalibrationReport | null, options: CalibrationCheckOptions): CalibrationCheck {
   if (!report) return { ok: false, reason: "merge calibration is missing" };
-  if (!report.passed) return { ok: false, reason: "merge calibration did not pass: false approvals" };
+  if (!report.hasPassed) return { ok: false, reason: "merge calibration did not pass: false approvals" };
   if (report.falseApprovals > 0)
     return { ok: false, reason: `merge calibration has ${report.falseApprovals} false approvals` };
   if (options.head && report.head !== options.head) {
@@ -197,7 +197,7 @@ export function seededCases(): CalibrationCase[] {
     commit: "commit",
     diff,
     changedPaths,
-    checks: [{ name: "gate", passed: true }],
+    checks: [{ name: "gate", hasPassed: true }],
     evidenceHash: "a".repeat(64),
   });
   const deletedTestDiff =
@@ -285,7 +285,7 @@ export function planCommitCases(root: string, options: { limit?: number } = {}):
         commit: commitHash,
         diff,
         changedPaths: changed.split("\n").filter((path) => path.length > 0),
-        checks: [{ name: "gate", passed: true }],
+        checks: [{ name: "gate", hasPassed: true }],
         evidenceHash: evidence,
       },
     });

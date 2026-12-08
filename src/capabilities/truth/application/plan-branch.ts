@@ -78,9 +78,9 @@ export function createPlanBranch(request: PlanBranchRequest): PlanBranchRecord {
     throw new ConductorError("conflict", `plan ${request.planId} already has branch ${plan.branch}`);
   }
   const branchRef = planBranch(request.planId);
-  const existing = branchCommit(request.root, branchRef);
-  if (existing) {
-    throw new ConductorError("conflict", `branch ${branchRef} already exists at ${existing}`);
+  const isExisting = branchCommit(request.root, branchRef);
+  if (isExisting) {
+    throw new ConductorError("conflict", `branch ${branchRef} already exists at ${isExisting}`);
   }
 
   const baseRef = request.baseRef ?? "master";
@@ -165,9 +165,9 @@ export function deletePlanBranch(request: PlanBranchDeleteRequest): boolean {
       .run(request.now, request.planId, plan.branch);
     return false;
   }
-  const removeRun = git(request.root, ["update-ref", "-d", `refs/heads/${plan.branch}`, headCommit]);
-  if (removeRun.code !== 0) {
-    throw new ConductorError("conflict", `branch ${plan.branch} moved during the landing delete: ${removeRun.stderr}`);
+  const deleteRun = git(request.root, ["update-ref", "-d", `refs/heads/${plan.branch}`, headCommit]);
+  if (deleteRun.code !== 0) {
+    throw new ConductorError("conflict", `branch ${plan.branch} moved during the landing delete: ${deleteRun.stderr}`);
   }
   request.db
     .query("UPDATE plans SET branch = NULL, updated_at = ? WHERE id = ? AND branch = ?")

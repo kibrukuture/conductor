@@ -39,7 +39,7 @@ function mustExistShape(): void {
 }
 
 function resultFields(result: CriterionResult): void {
-  expectTypeOf(result.passed).toEqualTypeOf<boolean>();
+  expectTypeOf(result.hasPassed).toEqualTypeOf<boolean>();
   expectTypeOf(result.kind).toEqualTypeOf<AcceptanceCriterion["kind"]>();
 }
 

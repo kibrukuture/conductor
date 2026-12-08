@@ -14,14 +14,14 @@ import {
   dayPeriod,
   failed,
   type LocalInput,
-  passed,
+  hasPassed,
   type PreflightFacts,
 } from "#src/capabilities/runs/application/dispatch-diagnostics-types.ts";
 
 
 function localChecks(input: LocalInput, step: StepRow): DispatchCheck[] {
   const checks: DispatchCheck[] = [];
-  checks.push(input.killed ? failed("kill_switch", "the kill switch is set") : passed("kill_switch", "not set"));
+  checks.push(input.killed ? failed("kill_switch", "the kill switch is set") : hasPassed("kill_switch", "not set"));
 
   if (input.workspaceRoot) {
     try {
@@ -31,10 +31,10 @@ function localChecks(input: LocalInput, step: StepRow): DispatchCheck[] {
       checks.push(
         freeBytes < min
           ? failed("disk", `${freeBytes} bytes free, minimum ${min}`)
-          : passed("disk", `${freeBytes} bytes free`),
+          : hasPassed("disk", `${freeBytes} bytes free`),
       );
     } catch {
-      checks.push(passed("disk", "not measurable"));
+      checks.push(hasPassed("disk", "not measurable"));
     }
   }
 
@@ -45,12 +45,12 @@ function localChecks(input: LocalInput, step: StepRow): DispatchCheck[] {
   }
   checks.push(
     plan.status === "active"
-      ? passed("plan_not_active", "plan is active")
+      ? hasPassed("plan_not_active", "plan is active")
       : failed("plan_not_active", `plan is ${plan.status}`),
   );
   checks.push(
     step.status === "ready" || step.status === "repairing"
-      ? passed("step_not_ready", `step is ${step.status}`)
+      ? hasPassed("step_not_ready", `step is ${step.status}`)
       : failed("step_not_ready", `step is ${step.status}`),
   );
 
@@ -61,7 +61,7 @@ function localChecks(input: LocalInput, step: StepRow): DispatchCheck[] {
   }
   checks.push(
     session.detached_at === null
-      ? passed("session_detached", `session ${session.id} is attached`)
+      ? hasPassed("session_detached", `session ${session.id} is attached`)
       : failed("session_detached", `session ${session.id} detached at ${session.detached_at}`),
   );
 
@@ -70,15 +70,15 @@ function localChecks(input: LocalInput, step: StepRow): DispatchCheck[] {
     checks.push(failed("runtime_unknown", resolved.error));
     return checks;
   }
-  checks.push(passed("runtime_unknown", resolved.adapter.id));
+  checks.push(hasPassed("runtime_unknown", resolved.adapter.id));
 
   const lease = getActiveLease(input.db, session.id);
   if (lease && lease.expires_at <= input.now) {
-    checks.push(passed("lease_held", `lease ${lease.id} expired, free`));
+    checks.push(hasPassed("lease_held", `lease ${lease.id} expired, free`));
   } else if (lease && lease.owner_id !== input.ownerId) {
     checks.push(failed("lease_held", `lease held by ${lease.owner_id} until ${lease.expires_at}`));
   } else {
-    checks.push(passed("lease_held", lease ? `owned by ${lease.owner_id}` : "free"));
+    checks.push(hasPassed("lease_held", lease ? `owned by ${lease.owner_id}` : "free"));
   }
 
   const workspace = rowOf<{ id: string }>(
@@ -94,8 +94,8 @@ function localChecks(input: LocalInput, step: StepRow): DispatchCheck[] {
       .get(workspace.id, dayPeriod(input.now)),
   );
   if (!budget) {
-    checks.push(passed("budget_exhausted", "no day budget yet"));
-    checks.push(passed("concurrency_limit", "no cap recorded yet"));
+    checks.push(hasPassed("budget_exhausted", "no day budget yet"));
+    checks.push(hasPassed("concurrency_limit", "no cap recorded yet"));
     return checks;
   }
   const runningRuns = rowOf<{ n: number }>(
@@ -109,8 +109,8 @@ function localChecks(input: LocalInput, step: StepRow): DispatchCheck[] {
   const running = runningRuns?.n ?? 0;
   const verdict = checkBudget(input.db, budget.id, { concurrent: running, attempts: 1 });
   if (verdict.ok) {
-    checks.push(passed("budget_exhausted", "budget has room"));
-    checks.push(passed("concurrency_limit", `${running} run(s) in this workspace`));
+    checks.push(hasPassed("budget_exhausted", "budget has room"));
+    checks.push(hasPassed("concurrency_limit", `${running} run(s) in this workspace`));
   } else {
     const gate = budgetGate(verdict.reason ?? "budget exhausted");
     checks.push(failed(gate, verdict.reason ?? "budget exhausted"));
@@ -174,11 +174,11 @@ export async function dispatchTrace(facts: DispatchFacts, step: StepRow): Promis
           `run ${activeRun.id} is ${activeRun.status} on session ${target.id}`,
           activeRun.started_at ?? undefined,
         )
-      : passed("thread_busy", `no active run on session ${target.id}`),
+      : hasPassed("thread_busy", `no active run on session ${target.id}`),
   );
 
   if (!facts.health.isUnhealthy(target.runtime)) {
-    checks.push(passed("runtime_unhealthy", `${target.runtime} is reachable`));
+    checks.push(hasPassed("runtime_unhealthy", `${target.runtime} is reachable`));
   } else {
     const state = facts.health.state(target.runtime);
     checks.push(
@@ -202,7 +202,7 @@ export async function dispatchTrace(facts: DispatchFacts, step: StepRow): Promis
         ),
       );
     } else {
-      checks.push(passed("thread_busy", `runtime session ${target.runtime_session_id} is ${status.status}`));
+      checks.push(hasPassed("thread_busy", `runtime session ${target.runtime_session_id} is ${status.status}`));
     }
   } catch {
     // An unreadable status is not proof the thread is busy; the send attempt

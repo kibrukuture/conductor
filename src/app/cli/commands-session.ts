@@ -21,7 +21,7 @@ export function handleSessionCommand(
       print(listSessions(conductor.db), ctx.out);
       return 0;
     case "classify": {
-      const request = parsed.positional.slice(1).join(" ");
+      const request = parsed.positionalArgs.slice(1).join(" ");
       print(conductor.classifyRequest(request), ctx.out);
       return 0;
     }
@@ -32,7 +32,7 @@ export function handleSessionCommand(
       }
       if (sub === "create") {
         const runtimeId = String(parsed.flags.runtime ?? conductor.runtime.id);
-        const runtimeSessionId = String(parsed.flags["runtime-session"] ?? parsed.positional[2] ?? "");
+        const runtimeSessionId = String(parsed.flags["runtime-session"] ?? parsed.positionalArgs[2] ?? "");
         if (!runtimeSessionId) throw new ConductorError("invalid_input", "pass --runtime-session <id>");
         const workspace = rowOf<{
           id: string;

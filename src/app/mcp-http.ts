@@ -208,9 +208,9 @@ export class McpHttpClient implements McpToolClient {
     const replyText = textParts(reply.content);
     if (reply.isError) {
       const text = replyText || JSON.stringify(reply.content ?? "");
-      const missing = /not.?found|no longer available|unknown thread|does not exist/i.test(text);
+      const isMissing = /not.?found|no longer available|unknown thread|does not exist/i.test(text);
       throw new ConductorError(
-        missing ? "not_found" : "internal",
+        isMissing ? "not_found" : "internal",
         `MCP tool ${name} returned an error: ${text}`,
         reply.content,
       );

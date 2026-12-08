@@ -17,7 +17,7 @@ export interface EvidenceCommandResult {
   readonly command: string;
   readonly cwd: string;
   readonly exitCode: number | null;
-  readonly timedOut: boolean;
+  readonly hasTimedOut: boolean;
   readonly durationMs: number;
   readonly stdout: EvidenceStream;
   readonly stderr: EvidenceStream;

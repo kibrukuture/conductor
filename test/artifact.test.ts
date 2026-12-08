@@ -23,7 +23,7 @@ describe("artifact criterion", () => {
         workspaceRoot: root,
       },
     );
-    expect(result.passed).toBe(true);
+    expect(result.hasPassed).toBe(true);
     expect(mustExist(result.results[0], "result.results[0]").detail).toContain("sha256");
   });
 
@@ -32,7 +32,7 @@ describe("artifact criterion", () => {
     const result = await runAcceptance([{ kind: "artifact", path: "nope.png", mediaType: "image/png" }], {
       workspaceRoot: root,
     });
-    expect(result.passed).toBe(false);
+    expect(result.hasPassed).toBe(false);
     expect(mustExist(result.results[0], "result.results[0]").detail).toContain("does not exist");
   });
 
@@ -42,7 +42,7 @@ describe("artifact criterion", () => {
     const result = await runAcceptance([{ kind: "artifact", path: "tiny.png", minBytes: 1024 }], {
       workspaceRoot: root,
     });
-    expect(result.passed).toBe(false);
+    expect(result.hasPassed).toBe(false);
     expect(mustExist(result.results[0], "result.results[0]").detail).toContain("below the 1024 byte minimum");
   });
 
@@ -62,7 +62,7 @@ describe("artifact criterion", () => {
       workspaceRoot: root,
       db,
     });
-    expect(identical.passed).toBe(false);
+    expect(identical.hasPassed).toBe(false);
     expect(mustExist(identical.results[0], "identical.results[0]").detail).toContain("did not change");
 
     writeFileSync(path, Buffer.alloc(2048, 4));
@@ -70,7 +70,7 @@ describe("artifact criterion", () => {
       workspaceRoot: root,
       db,
     });
-    expect(changed.passed).toBe(true);
+    expect(changed.hasPassed).toBe(true);
   });
 
   test("a path outside the root is rejected", async () => {

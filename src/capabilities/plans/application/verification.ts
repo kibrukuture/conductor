@@ -40,7 +40,7 @@ export interface VerificationHost {
   readonly logger: Logger;
   readonly metrics?: Metrics;
   readonly tracer?: Tracer;
-  readonly judge?: (rubric: string, context: JudgeContext) => Promise<{ passed: boolean; reason: string }>;
+  readonly judge?: (rubric: string, context: JudgeContext) => Promise<{ hasPassed: boolean; reason: string }>;
   changedFiles(rootPath: string): string[];
   /** Renders the surface under test; when absent, artifact proof is the fallback. */
   readonly renderSurface?: (step: StepRow) => Promise<FrameSource> | FrameSource;
@@ -84,30 +84,30 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
         })
       ).acceptance
     : await checkCriteria();
-  span?.end(acceptance.passed ? "ok" : "error", {
+  span?.end(acceptance.hasPassed ? "ok" : "error", {
     criteria: criteria.length,
-    failures: acceptance.results.filter((r) => !r.passed).length,
+    failures: acceptance.results.filter((r) => !r.hasPassed).length,
   });
   // Acceptance passed but the step asks for an independent verdict first.
-  if (acceptance.passed && step.verifier_json && !step.verifier_plan_id) {
+  if (acceptance.hasPassed && step.verifier_json && !step.verifier_plan_id) {
     await spawnVerifier(host, step, plan, session, workspace, host.now);
     return false;
   }
   // If the failure only names files this step never touched, it is not ours
   // to retry: block once instead of burning every attempt.
-  let passed = acceptance.passed;
-  let retryable = acceptance.retryable;
+  let hasPassed = acceptance.hasPassed;
+  let isRetryable = acceptance.isRetryable;
   let failureSummary = acceptance.failureSummary;
-  if (passed) {
-    const missing = stepEvidenceGap(step, run, workspace.root_path);
-    if (missing) {
-      passed = false;
-      retryable = false;
-      failureSummary = missing.reason;
-      audit(host.db, host.now, "system", missing.action, "step", step.id, undefined, { reason: missing.reason });
+  if (hasPassed) {
+    const isMissing = stepEvidenceGap(step, run, workspace.root_path);
+    if (isMissing) {
+      hasPassed = false;
+      isRetryable = false;
+      failureSummary = isMissing.reason;
+      audit(host.db, host.now, "system", isMissing.action, "step", step.id, undefined, { reason: isMissing.reason });
     }
   }
-  if (passed && run && host.config.policy.isolateWorktrees && run.worktree_path) {
+  if (hasPassed && run && host.config.policy.isolateWorktrees && run.worktree_path) {
     const mergeOutcome = await mergeRunWorktree(host.db, {
       root: workspace.root_path,
       planId: plan.id,
@@ -116,8 +116,8 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
       verifyAcceptance: false,
     });
     if (!mergeOutcome.merged) {
-      passed = false;
-      retryable = false;
+      hasPassed = false;
+      isRetryable = false;
       failureSummary = `worktree merge failed: ${mergeOutcome.kind}: ${mergeOutcome.reason}`;
       audit(host.db, host.now, "system", "step.worktree_merge_failed", "step", step.id, undefined, {
         runId: run.id,
@@ -125,7 +125,7 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
       });
     }
   }
-  if (passed && run) {
+  if (hasPassed && run) {
     const recorded = recordRunBinding(host.db, {
       runId: run.id,
       root: workspace.root_path,
@@ -133,8 +133,8 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
     });
     const bindingCheck = assertStepBound(host.db, step.id);
     if (!recorded.bound || !bindingCheck.bound) {
-      passed = false;
-      retryable = false;
+      hasPassed = false;
+      isRetryable = false;
       failureSummary = `run binding missing: ${recorded.reason ?? bindingCheck.reason ?? "unknown"}`;
       audit(host.db, host.now, "system", "step.binding_missing", "step", step.id, undefined, {
         runId: run.id,
@@ -142,13 +142,13 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
       });
     }
   }
-  if (!acceptance.passed && retryable) {
+  if (!acceptance.hasPassed && isRetryable) {
     const changed = host.changedFiles(workspace.root_path);
     // Attribution needs a known change set; without git there is nothing to compare.
     const attribution =
       changed.length > 0 ? attributeFailure(`${acceptance.failureSummary}\n${acceptance.outputTail}`, changed) : null;
     if (attribution && !attribution.related) {
-      retryable = false;
+      isRetryable = false;
       failureSummary = `unrelated failure (no changed file in the output; saw ${attribution.foreignFiles
         .slice(0, 3)
         .join(", ")}): ${acceptance.failureSummary}`;
@@ -160,11 +160,11 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
   }
   const now = host.now;
   tx(host.db, () => {
-    if (!passed && run) {
+    if (!hasPassed && run) {
       const failure = {
         summary: failureSummary,
         output: acceptance.outputTail,
-        retryable,
+        isRetryable,
       };
       host.db
         .query("UPDATE runs SET summary = ?, updated_at = ? WHERE id = ?")
@@ -175,15 +175,15 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
     }
     completeVerification(host.db, {
       stepId: step.id,
-      passed,
-      retryable,
+      hasPassed,
+      isRetryable,
       now,
       failure: failureSummary,
     });
   });
-  if (!passed) host.metrics?.increment("verifications_failed");
-  host.logger.info("step verified", { stepId: step.id, passed, retryable });
-  return passed;
+  if (!hasPassed) host.metrics?.increment("verifications_failed");
+  host.logger.info("step verified", { stepId: step.id, hasPassed, isRetryable });
+  return hasPassed;
 }
 
 export async function verifyPendingSteps(

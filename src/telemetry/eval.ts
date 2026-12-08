@@ -17,7 +17,7 @@ export interface EvalCase {
 
 export interface EvalResult {
   name: string;
-  passed: boolean;
+  hasPassed: boolean;
   reasons: string[];
   actual: { decision?: string; score?: number; stepKeys?: string[] };
 }
@@ -65,7 +65,7 @@ export function runClassifierEval(cases: EvalCase[]): EvalResult[] {
     }
     return {
       name: testCase.name,
-      passed: reasons.length === 0,
+      hasPassed: reasons.length === 0,
       reasons,
       actual: { decision: actual.decision, score: actual.score },
     };
@@ -82,11 +82,11 @@ export function runProposalEval(cases: EvalCase[]): EvalResult[] {
       if (testCase.expect.stepKeys && JSON.stringify(stepKeys) !== JSON.stringify(testCase.expect.stepKeys)) {
         reasons.push(`step keys ${JSON.stringify(stepKeys)} != ${JSON.stringify(testCase.expect.stepKeys)}`);
       }
-      return { name: testCase.name, passed: reasons.length === 0, reasons, actual: { stepKeys } };
+      return { name: testCase.name, hasPassed: reasons.length === 0, reasons, actual: { stepKeys } };
     } catch (error) {
       return {
         name: testCase.name,
-        passed: false,
+        hasPassed: false,
         reasons: [error instanceof Error ? error.message : String(error)],
         actual: {},
       };
@@ -95,6 +95,6 @@ export function runProposalEval(cases: EvalCase[]): EvalResult[] {
 }
 
 export function scoreOutcomes(outcomes: EvalResult[]): string {
-  const passed = outcomes.filter((outcome) => outcome.passed).length;
-  return `${passed}/${outcomes.length}`;
+  const hasPassed = outcomes.filter((outcome) => outcome.hasPassed).length;
+  return `${hasPassed}/${outcomes.length}`;
 }

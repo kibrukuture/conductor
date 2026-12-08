@@ -1,11 +1,11 @@
 /**
  * Live end-to-end: a small to-do app built by a multi-step plan inside one
- * existing T3 chat, each step a real turn, then cleaned up.
+ * isExisting T3 chat, each step a real turn, then cleaned up.
  *
  *   conductor t3 login --url http://127.0.0.1:3773/mcp
  *   bun run bench/live-todo.ts
  *
- * Reuses an existing completed thread (T3_THREAD_ID overrides). Costs 3 turns.
+ * Reuses an isExisting completed thread (T3_THREAD_ID overrides). Costs 3 turns.
  */
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -39,7 +39,7 @@ const adapter = new T3CodeAdapter(client, {
   },
 });
 
-// Reuse an existing chat: no new session is created.
+// Reuse an isExisting chat: no new session is created.
 let threadId = process.env.T3_THREAD_ID ?? "";
 if (!threadId) {
   const sessions = await adapter.listSessions({ id: "live", rootPath: process.cwd() });
@@ -157,10 +157,10 @@ timed(`plan ${finalStatus}, ${runs.length} runs, ${new Set(runs.map((r) => r.ses
 
 // Independent check, outside Conductor.
 const check = await runAcceptance([{ kind: "command", command: "bun test ./todo" }], { workspaceRoot: root });
-timed(`independent bun test: ${check.passed ? "passed" : check.failureSummary}`);
+timed(`independent bun test: ${check.hasPassed ? "passed" : check.failureSummary}`);
 rmSync(todoDir, { recursive: true, force: true });
 
-if (finalStatus !== "done" || !check.passed) {
+if (finalStatus !== "done" || !check.hasPassed) {
   console.error("live todo run failed");
   process.exit(1);
 }

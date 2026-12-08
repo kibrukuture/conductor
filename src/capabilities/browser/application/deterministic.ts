@@ -126,7 +126,7 @@ export async function runDeterministicDogfood(options: DeterministicOptions): Pr
     video: { path: video.path, durationMs: video.durationMs },
     actions: actionsPath,
     screenshots: captures,
-    deterministic: { passed: ok, command: options.command ?? "deterministic browser action sequence" },
+    deterministic: { hasPassed: ok, command: options.command ?? "deterministic browser action sequence" },
   });
   return { ok, actions: records, captures, failure, durationMs };
 }

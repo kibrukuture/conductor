@@ -77,10 +77,10 @@ export class SessionAuth {
     // timeout the approval stays pending and the login keeps running.
     const login = this.currentLogin();
     if (!login) return false;
-    const timeout = new Promise<"timeout">((resolve) =>
+    const timeoutMs = new Promise<"timeout">((resolve) =>
       setTimeout(() => resolve("timeout"), this.host.config.auth.reauthTimeoutMs),
     );
-    const outcome = await Promise.race([login.done.then(() => "done" as const), timeout]);
+    const outcome = await Promise.race([login.done.then(() => "done" as const), timeoutMs]);
     return outcome === "done";
   }
 

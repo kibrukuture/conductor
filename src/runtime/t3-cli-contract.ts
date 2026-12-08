@@ -6,7 +6,7 @@ export interface T3CliCheck {
   readonly command: string;
   readonly version: string | null;
   readonly threadId: string | null;
-  readonly jsonOk: boolean;
+  readonly isJsonOk: boolean;
   readonly output: string | null;
   readonly error: string | null;
   readonly checkedAt: number;
@@ -35,21 +35,21 @@ export function checkT3Cli(options: { now: number; command?: string; threadId?: 
       command,
       version,
       threadId: null,
-      jsonOk: true,
+      isJsonOk: true,
       output: null,
       error: version === null ? versionRun.stderr || `${command} --version exited ${versionRun.code}` : null,
       checkedAt: options.now,
     };
   }
   const threadRun = run(command, ["thread", "show", options.threadId, "--json"]);
-  let jsonOk = false;
+  let isJsonOk = false;
   let error: string | null = null;
   if (threadRun.code !== 0) {
     error = threadRun.stderr || `${command} thread show exited ${threadRun.code}`;
   } else {
     try {
       JSON.parse(threadRun.stdout);
-      jsonOk = true;
+      isJsonOk = true;
     } catch (parseError) {
       error = `unparseable thread JSON: ${String(parseError)}`;
     }
@@ -58,7 +58,7 @@ export function checkT3Cli(options: { now: number; command?: string; threadId?: 
     command,
     version,
     threadId: options.threadId,
-    jsonOk,
+    isJsonOk,
     output: threadRun.stdout.slice(0, 4000) || null,
     error,
     checkedAt: options.now,
@@ -71,7 +71,7 @@ export function recordT3CliCheck(db: Database, check: T3CliCheck, now: number): 
     command: check.command,
     version: check.version,
     threadId: check.threadId,
-    jsonOk: check.jsonOk,
+    isJsonOk: check.isJsonOk,
     error: check.error,
   });
 }

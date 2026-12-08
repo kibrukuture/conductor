@@ -10,7 +10,7 @@ export function judgeDogfoodOutcome(input: {
   readonly exploration: ExplorationRecord | null;
 }): DogfoodOutcome {
   if (input.deterministic?.ok === true) {
-    return { passed: true, reason: null, deterministic: input.deterministic, exploration: input.exploration };
+    return { hasPassed: true, reason: null, deterministic: input.deterministic, exploration: input.exploration };
   }
   const reason =
     input.deterministic === null
@@ -18,5 +18,5 @@ export function judgeDogfoodOutcome(input: {
         ? "no dogfood ran"
         : "an exploration cannot satisfy acceptance; run a deterministic check"
       : `deterministic dogfood failed: ${input.deterministic.failure ?? "unknown failure"}`;
-  return { passed: false, reason, deterministic: input.deterministic, exploration: input.exploration };
+  return { hasPassed: false, reason, deterministic: input.deterministic, exploration: input.exploration };
 }
