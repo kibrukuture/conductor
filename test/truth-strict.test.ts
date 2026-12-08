@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getStep } from "#src/capabilities/plans/index.ts";
 import { reconcileTruth } from "#src/capabilities/truth/index.ts";
+import { evaluatePlan } from "#src/engine/domain/plans.ts";
 import { row } from "#src/shared/core.ts";
 import { MIGRATIONS, migrate, openDatabase } from "#src/shared/db.ts";
 
@@ -171,6 +172,16 @@ describe("strict truth", () => {
     const setup = seed([{ key: "old" }], code.root, old);
     migrate(old, MIGRATIONS);
     expect(statusOf(setup, "old")).toEqual({ status: "unverified", stale_reason: "unbound" });
+  });
+
+  test("a done plan reopens when a step loses its truth", () => {
+    const code = repo();
+    const setup = seed([{ key: "first" }], code.root);
+    setup.db.query("UPDATE plans SET status = 'done', final_check_status = 'passed' WHERE id = 'pl'").run();
+    const id = setup.ids.get("first");
+    if (!id) throw new Error("missing step");
+    setup.db.query("UPDATE steps SET status = 'unverified', stale_reason = 'unbound' WHERE id = ?").run(id);
+    expect(evaluatePlan(setup.db, "pl", NOW)).toBe("blocked");
   });
 
   test("the step status exposes stale_reason", async () => {

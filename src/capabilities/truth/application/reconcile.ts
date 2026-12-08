@@ -8,6 +8,7 @@ import type {
   TruthOptions,
   TruthReport,
 } from "#src/capabilities/truth/domain/reconcile.ts";
+import { evaluatePlan } from "#src/engine/domain/plans.ts";
 import { parseJson, rows } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 
@@ -349,6 +350,12 @@ export async function reconcileTruth(db: Database, options: TruthOptions): Promi
   for (const [planId, entry] of staleByPlan) {
     blockedSteps += blockDependentSteps(db, planId, entry.version, entry.keys, now);
   }
+  // A plan that was closed while its steps were done must reopen when those
+  // steps are unverified, even if there was nothing new to re-check.
+  const driftPlans = rows<{ plan_id: string }>(
+    db.query("SELECT DISTINCT plan_id FROM steps WHERE status IN ('unverified','stale')").all(),
+  );
+  for (const entry of driftPlans) evaluatePlan(db, entry.plan_id, now);
 
   return { checkedSteps, unboundSteps, unverifiedSteps, staleSteps, blockedSteps, findings };
 }

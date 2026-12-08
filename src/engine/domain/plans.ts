@@ -171,11 +171,13 @@ export function evaluatePlan(
     if (!plan) throw new ConductorError("not_found", `plan ${planId}`);
     const steps = getPlanSteps(db, planId);
     const blocked = steps.filter((s) => s.status === "blocked");
+    const driftList = steps.filter((s) => s.status === "unverified" || s.status === "stale");
     const unfinished = steps.filter((s) =>
       ["pending", "ready", "running", "verifying", "repairing"].includes(s.status),
     );
-    if (blocked.length > 0 && options.blockOnBlocked !== false) {
-      transition(db, "plans", planId, ["active"], "blocked", {}, now);
+    if ((blocked.length > 0 || driftList.length > 0) && options.blockOnBlocked !== false) {
+      // A done plan with an unverified or stale step is no longer done.
+      transition(db, "plans", planId, ["active", "done"], "blocked", {}, now);
       return mustExist(getPlan(db, planId), "row").status;
     }
     // A plan with an unrun or failed final gate is not done, even when every step is.
