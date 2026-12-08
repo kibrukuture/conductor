@@ -1,8 +1,6 @@
-import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const ROOT = process.cwd();
-const BASELINE = "tsconfig.strict-baseline.json";
 const CONFIG = "tsconfig.strict.json";
 
 interface StrictError {
@@ -35,52 +33,17 @@ function runTsc(): { errors: StrictError[]; crashed: string | null } {
   return { errors, crashed: null };
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-function isBaseline(value: unknown): value is { keys: string[] } {
-  if (!isRecord(value)) return false;
-  const keys = value["keys"];
-  return Array.isArray(keys) && keys.every((key) => typeof key === "string");
-}
-
-function readBaseline(): string[] | null {
-  try {
-    const parsed: unknown = JSON.parse(readFileSync(join(ROOT, BASELINE), "utf8"));
-    return isBaseline(parsed) ? parsed.keys : null;
-  } catch {
-    return null;
-  }
-}
-
 const { errors, crashed } = runTsc();
 if (crashed) {
   console.error(`strict typecheck could not run:\n${crashed}`);
   process.exit(1);
 }
 const keys = [...new Set(errors.map((error) => error.key))].sort();
-
-if (Bun.argv.includes("--write-baseline")) {
-  writeFileSync(join(ROOT, BASELINE), `${JSON.stringify({ keys }, null, 2)}\n`);
-  console.log(`strict baseline written with ${keys.length} keys from ${errors.length} errors`);
-  process.exit(0);
-}
-
-const baseline = readBaseline();
-if (!baseline) {
-  console.error(`no baseline at ${BASELINE}; run: bun run typecheck:strict --write-baseline`);
+console.log(`strict type errors: ${errors.length} (${keys.length} distinct)`);
+if (errors.length > 0) {
+  console.error(`strict type errors: ${errors.length}`);
+  for (const error of errors.slice(0, 30)) console.error(`  ${error.file}: ${error.code} ${error.message}`);
+  if (errors.length > 30) console.error(`  ... and ${errors.length - 30} more`);
   process.exit(1);
 }
-const known = new Set(baseline);
-const added = errors.filter((error) => !known.has(error.key));
-const fixed = baseline.filter((key) => !keys.includes(key));
-console.log(`strict type errors: ${errors.length} (${keys.length} distinct, ${baseline.length} baseline keys)`);
-if (fixed.length > 0) console.log(`ratchet can shrink by ${fixed.length} keys`);
-if (added.length > 0) {
-  console.error(`new strict type errors: ${added.length}`);
-  for (const error of added.slice(0, 30)) console.error(`  ${error.file}: ${error.code} ${error.message}`);
-  if (added.length > 30) console.error(`  ... and ${added.length - 30} more`);
-  process.exit(1);
-}
-console.log("strict typecheck: no new errors");
+console.log("strict typecheck: clean");

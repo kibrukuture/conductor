@@ -1,6 +1,5 @@
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { exportedConceptCount } from "#scripts/cohesion.ts";
-import { isRecord, stringList } from "#src/shared/core.ts";
 import { join, relative, resolve } from "node:path";
 
 type Mode = "report" | "error";
@@ -31,7 +30,6 @@ export function fileSizeIssue(lines: number, concepts: number): string | null {
   return null;
 }
 const SOFT_DEPTH = 4;
-const BASELINE = "structure-baseline.json";
 const ROOT = process.cwd();
 
 function parseMode(argv: string[]): Mode {
@@ -86,10 +84,6 @@ function collectFolders(): StructureReport["folders"] {
     overBudget: files > SOFT_FOLDER_FILES,
     depth: path.split("/").length - 1,
   }));
-}
-
-function record(value: unknown): Record<string, unknown> | null {
-  return isRecord(value) ? value : null;
 }
 
 const IMPORT_RE = /(?:from\s+"([^"]+)"|import\s+"([^"]+)"|import\("([^"]+)"\))/g;
@@ -226,17 +220,6 @@ function violationKeys(report: StructureReport): string[] {
   return [...new Set(keys)].sort();
 }
 
-function readBaseline(): string[] | null {
-  try {
-    const raw: unknown = JSON.parse(readFileSync(join(ROOT, BASELINE), "utf8"));
-    const body = record(raw);
-    const keys = body?.keys;
-    return stringList(keys);
-  } catch {
-    return null;
-  }
-}
-
 function summarize(report: StructureReport): string {
   const overFiles = report.files.filter((file) => file.overBudget).length;
   const cohesiveFiles = report.files.filter((file) => file.overSoft && !file.overBudget && file.concepts <= 1).length;
@@ -275,25 +258,10 @@ function main(): number {
   }
   const report = buildReport(mode);
   const keys = violationKeys(report);
-
-  if (mode === "report") {
-    writeFileSync(join(ROOT, BASELINE), `${JSON.stringify({ generatedAt: report.generatedAt, keys }, null, 2)}\n`);
-    console.log(summarize(report));
-    console.log(`baseline written to ${BASELINE} with ${keys.length} keys`);
-    return 0;
-  }
-
-  const baseline = readBaseline();
-  if (!baseline) {
-    console.error(`no baseline at ${BASELINE}; run lint:structure:report first`);
-    return 1;
-  }
-  const before = new Set(baseline);
-  const added = keys.filter((key) => !before.has(key));
   console.log(summarize(report));
-  if (added.length > 0) {
-    console.error(`new structure violations: ${added.length}`);
-    for (const key of added) console.error(`  ${key}`);
+  if (keys.length > 0) {
+    console.error(`structure violations: ${keys.length}`);
+    for (const key of keys) console.error(`  ${key}`);
     return 1;
   }
   // The file-size rule is one rule: at most 300 lines unless the file is one
