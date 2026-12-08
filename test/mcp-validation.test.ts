@@ -1,7 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { handleMcpMessage, validateAgainstSchema } from "#src/app/mcp.ts";
 import { mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
-import { makeCtx, toolResultOf } from "#test/helpers.ts";
+import { jsonRecord, makeCtx, recordIn, textIn, toolResultOf } from "#test/helpers.ts";
+import { recordOf } from "#src/runtime/payloads.ts";
+
+function failureOf(body: unknown): { code: string; path: string } {
+  const error = recordIn(recordOf(body), "error");
+  return { code: textIn(error, "code"), path: textIn(recordIn(error, "details"), "path") };
+}
 
 async function call(conductor: ReturnType<typeof makeCtx>["conductor"], name: string, args: Record<string, unknown>) {
   const response = await handleMcpMessage(conductor, {
@@ -13,7 +19,7 @@ async function call(conductor: ReturnType<typeof makeCtx>["conductor"], name: st
   const result = toolResultOf(response?.result);
   return {
     isError: result.isError,
-    body: result.content ? JSON.parse(mustExist(result.content[0], "result.content[0]").text) : null,
+    body: result.content ? jsonRecord(mustExist(result.content[0], "result.content[0]").text) : null,
   };
 }
 
@@ -38,29 +44,29 @@ describe("MCP argument validation", () => {
     const ctx = makeCtx();
     const result = await call(ctx.conductor, "conductor_plan_get", { planId: 123 });
     expect(result.isError).toBe(true);
-    expect(result.body.error.code).toBe("invalid_input");
-    expect(result.body.error.details.path).toContain("planId");
+    expect(failureOf(result.body).code).toBe("invalid_input");
+    expect(failureOf(result.body).path).toContain("planId");
   });
 
   test("a missing required field is rejected", async () => {
     const ctx = makeCtx();
     const result = await call(ctx.conductor, "conductor_plan_get", {});
     expect(result.isError).toBe(true);
-    expect(result.body.error.details.path).toContain("planId");
+    expect(failureOf(result.body).path).toContain("planId");
   });
 
   test("an unknown enum value is rejected", async () => {
     const ctx = makeCtx();
     const result = await call(ctx.conductor, "conductor_models_set", { role: "nope", models: ["x"] });
     expect(result.isError).toBe(true);
-    expect(result.body.error.details.path).toContain("role");
+    expect(failureOf(result.body).path).toContain("role");
   });
 
   test("a bad array item is rejected", async () => {
     const ctx = makeCtx();
     const result = await call(ctx.conductor, "conductor_plan_lint", { steps: ["not an object"] });
     expect(result.isError).toBe(true);
-    expect(result.body.error.details.path).toContain("steps[0]");
+    expect(failureOf(result.body).path).toContain("steps[0]");
   });
 
   test("invalid calls never reach the handler", async () => {
@@ -85,6 +91,6 @@ describe("MCP argument validation", () => {
     const ctx = makeCtx();
     const result = await call(ctx.conductor, "conductor_status", {});
     expect(result.isError).toBe(false);
-    expect(result.body.killed).toBe(false);
+    expect(recordOf(result.body).killed).toBe(false);
   });
 });

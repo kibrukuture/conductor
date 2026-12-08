@@ -16,6 +16,7 @@ function adapterFor(state: { thread?: FakeThread }): T3CliAdapter {
     projectPath: process.cwd(),
     bin: "t3",
     runner: async (args) => {
+      await Promise.resolve();
       const id = args[3];
       if (!state.thread) return { stdout: "", stderr: "not found", exitCode: 1 };
       return {

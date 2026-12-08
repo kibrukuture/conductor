@@ -1,3 +1,4 @@
+import { rejectionOf, jsonRecord, textIn, messageOf } from "#test/helpers.ts";
 import { beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -225,6 +226,7 @@ describe("service flows", () => {
     class RecordingRuntime extends FakeRuntime {
       replies: { requestId: string; decision: string }[] = [];
       override async replyPermission(_sessionId: string, requestId: string, decision: string): Promise<void> {
+        await Promise.resolve();
         this.replies.push({ requestId, decision });
       }
     }
@@ -261,7 +263,7 @@ describe("service flows", () => {
     ]);
     const pending = listApprovals(ctx.db, "pending");
     expect(pending.length).toBe(1);
-    expect(JSON.parse(mustExist(pending[0], "pending[0]").payload_json).requestId).toBe("req-merge");
+    expect(textIn(jsonRecord(mustExist(pending[0], "pending[0]").payload_json), "requestId")).toBe("req-merge");
   });
 
   test("cancelling a plan cancels its pending approvals", async () => {
@@ -276,9 +278,8 @@ describe("service flows", () => {
     expect(listApprovals(ctx.db, "pending").length).toBe(1);
     ctx.conductor.cancelPlan(plan.id, "superseded");
     expect(listApprovals(ctx.db, "pending").length).toBe(0);
-    await expect(
-      ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "late"),
-    ).rejects.toThrow();
+    const failure = await rejectionOf(ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "late"),);
+    expect(messageOf(failure).length).toBeGreaterThan(0);
   });
 
   test("approval expiry is enforced", async () => {
@@ -290,6 +291,7 @@ describe("service flows", () => {
       "listApprovals(ctx.db).find((a) => a.id === result.",
     );
     expect(approval.status).toBe("expired");
-    await expect(ctx.conductor.decide(approval.id, "approved", "late")).rejects.toThrow();
+    const failure = await rejectionOf(ctx.conductor.decide(approval.id, "approved", "late"));
+    expect(messageOf(failure).length).toBeGreaterThan(0);
   });
 });

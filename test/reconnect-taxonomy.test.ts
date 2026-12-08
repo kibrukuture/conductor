@@ -4,15 +4,18 @@ import { McpHttpClient } from "#src/app/mcp-http.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { T3CliAdapter } from "#src/runtime/t3-cli.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { ConductorError, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
-import { decoded, errorOf, fetchDouble, makeCtx } from "#test/helpers.ts";
+import { ConductorError, mustExist as mustExistRow, row as rowOf, textOf } from "#src/shared/core.ts";
+import { decoded, errorOf, fetchDouble, makeCtx, jsonRecord } from "#test/helpers.ts";
 
 describe("reconnect taxonomy", () => {
   test("a dead CLI thread maps to not_found", async () => {
     const adapter = new T3CliAdapter({
       projectPath: process.cwd(),
       bin: "t3",
-      runner: async () => ({ stdout: "Thread abc is no longer available.", stderr: "", exitCode: 1 }),
+      runner: async () => {
+        await Promise.resolve();
+        return { stdout: "Thread abc is no longer available.", stderr: "", exitCode: 1 };
+      },
     });
     try {
       await adapter.getSession("abc");
@@ -25,8 +28,9 @@ describe("reconnect taxonomy", () => {
 
   test("an MCP tool not-found error maps to not_found", async () => {
     const fetchImpl = async (_url: string | URL | Request, init?: RequestInit) => {
+      await Promise.resolve();
       const body = decoded(
-        JSON.parse(String(init?.body ?? "{}")),
+        jsonRecord(textOf(init?.body) || "{}"),
         z.object({ id: z.number().optional(), method: z.string().optional() }),
       );
       switch (body.method) {
@@ -67,12 +71,15 @@ describe("reconnect taxonomy", () => {
       if (id === "rt-1") throw new ConductorError("not_found", "thread gone");
       return originalGet(id);
     };
-    ctx.runtime.createSession = async (workspace) => ({
-      id: "rt-new",
-      runtime: "opencode",
-      workspaceId: workspace.id,
-      status: "busy",
-    });
+    ctx.runtime.createSession = async (workspace) => {
+      await Promise.resolve();
+      return {
+        id: "rt-new",
+        runtime: "opencode",
+        workspaceId: workspace.id,
+        status: "busy",
+      };
+    };
     const conductor = new Conductor({
       db: ctx.db,
       clock: ctx.clock,

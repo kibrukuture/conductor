@@ -17,6 +17,7 @@ function setup(options: { stale?: boolean; unreadable?: boolean } = {}): { ctx: 
     bin: "t3",
     now: () => ctx.clock.now(),
     runner: async (args) => {
+      await Promise.resolve();
       if (args[1] === "thread" && args[2] === "show") {
         if (options.unreadable) return { stdout: "", stderr: "no such thread", exitCode: 1 };
         return {

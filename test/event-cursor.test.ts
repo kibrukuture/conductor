@@ -22,6 +22,7 @@ class StreamingRuntime extends FakeRuntime {
   }
 
   override async *subscribeEvents(cursor?: string): AsyncIterable<RuntimeEvent> {
+    await Promise.resolve();
     this.cursors.push(cursor);
     this.connections++;
     const start = cursor ? this.backlog.findIndex((e) => e.sourceEventId === cursor) + 1 : 0;

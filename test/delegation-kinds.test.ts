@@ -1,3 +1,4 @@
+import { jsonRecord } from "#test/helpers.ts";
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -130,7 +131,7 @@ describe("delegation kinds and tiers", () => {
       }>(ctx.db.query("SELECT after_json FROM audit_log WHERE action = 'step.delegated'").get()),
       "row",
     );
-    expect(JSON.parse(audit.after_json).kind).toBeNull();
+    expect(jsonRecord(audit.after_json).kind).toBeNull();
     expect(child.id).toBeTruthy();
   });
 

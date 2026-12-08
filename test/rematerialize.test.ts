@@ -19,7 +19,9 @@ interface Ctx {
   planId: string;
 }
 
-async function setup(options: { rematerialize: boolean; live?: boolean }): Promise<Ctx> {
+async function setup(options: {
+  rematerialize: boolean; live?: boolean }): Promise<Ctx> {
+  await Promise.resolve();
   const db = openDatabase(":memory:");
   const clock = new FixedClock(1_700_000_000_000);
   const root = mkdtempSync(join(tmpdir(), "conductor-remat-"));

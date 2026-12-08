@@ -6,8 +6,8 @@ import { type CliContext, runCli } from "#src/app/cli.ts";
 import { handleMcpMessage } from "#src/app/mcp.ts";
 import { validatePlanSteps } from "#src/capabilities/plans/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { mustExist } from "#src/shared/core.ts";
-import { makeCtx, toolResultOf } from "#test/helpers.ts";
+import { mustExist, unknownList } from "#src/shared/core.ts";
+import { jsonRecord, makeCtx, textIn, toolResultOf } from "#test/helpers.ts";
 
 const VARS: Record<string, Record<string, string>> = {
   "web-app": { appName: "acme" },
@@ -61,7 +61,7 @@ describe("template surfaces", () => {
       method: "tools/call",
       params: { name: "conductor_template_list", arguments: {} },
     });
-    const list = JSON.parse(mustExist(toolResultOf(listed?.result).content[0], "listed.content[0]").text);
+    const list = unknownList(JSON.parse(mustExist(toolResultOf(listed?.result).content[0], "listed.content[0]").text));
     expect(list.length).toBe(4);
 
     const created = await handleMcpMessage(ctx.conductor, {
@@ -75,8 +75,8 @@ describe("template surfaces", () => {
     });
     const result = toolResultOf(created?.result);
     expect(result.isError).toBe(false);
-    const plan = JSON.parse(mustExist(result.content[0], "result.content[0]").text);
-    expect(plan.status).toBe("draft");
+    const plan = jsonRecord(mustExist(result.content[0], "result.content[0]").text);
+    expect(textIn(plan, "status")).toBe("draft");
   });
 
   test("the CLI creates a plan from a template with repeated --var", async () => {
@@ -107,8 +107,8 @@ describe("template surfaces", () => {
       cli,
     );
     expect(code).toBe(0);
-    const plan = JSON.parse(output.join("\n"));
-    expect(plan.title).toContain("orders");
+    const plan = jsonRecord(output.join("\n"));
+    expect(textIn(plan, "title")).toContain("orders");
     expect(existsSync(join(ctx.root, ".conductor"))).toBe(false);
   });
 });

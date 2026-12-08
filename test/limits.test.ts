@@ -75,6 +75,7 @@ describe("configurable limits", () => {
     const notifier = {
       id: "broken",
       send: async () => {
+        await Promise.resolve();
         throw new Error("invalid payload");
       },
     };

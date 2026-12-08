@@ -15,8 +15,14 @@ function withoutUsage(runtime: FakeRuntime): FakeRuntime {
   return new Proxy(runtime, {
     get(target, property, receiver) {
       if (property === "contextUsage" || property === "compact") return undefined;
-      const value = Reflect.get(target, property, receiver);
-      return typeof value === "function" ? value.bind(target) : value;
+      const value: unknown = Reflect.get(target, property, receiver);
+      if (typeof value === "function") {
+        return (...args: unknown[]): unknown => {
+          const output: unknown = Reflect.apply(value, target, args);
+          return output;
+        };
+      }
+      return value;
     },
     has(target, property) {
       if (property === "contextUsage" || property === "compact") return false;

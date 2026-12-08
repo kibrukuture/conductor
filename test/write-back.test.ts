@@ -10,18 +10,21 @@ import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
-import { fetchDouble } from "#test/helpers.ts";
+import { fetchDouble, jsonRecord, recordIn, rejectionOf, textIn, messageOf } from "#test/helpers.ts";
 
 function mockFetch(handler: (url: string, init?: RequestInit) => Response): {
   fetch: typeof fetch;
   calls: { url: string; body?: string }[];
 } {
   const calls: { url: string; body?: string }[] = [];
+  const urlOf = (input: string | URL | Request): string =>
+    typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
   return {
     calls,
     fetch: fetchDouble(async (input: string | URL | Request, init?: RequestInit) => {
-      calls.push({ url: String(input), body: typeof init?.body === "string" ? init.body : undefined });
-      return handler(String(input), init);
+      await Promise.resolve();
+      calls.push({ url: urlOf(input), body: typeof init?.body === "string" ? init.body : undefined });
+      return handler(urlOf(input), init);
     }),
   };
 }
@@ -33,16 +36,18 @@ describe("integration report", () => {
     const mock = mockFetch(() => json({ data: { commentCreate: { success: true } } }));
     const integration = new LinearIntegration({ token: "lin", fetch: mock.fetch });
     await integration.report({ title: "Plan done", body: "3/3 steps", sourceId: "issue-1" });
-    const sent = JSON.parse(mustExist(mustExist(mock.calls[0], "mock.calls[0]").body, "mock.calls[0]!.body"));
-    expect(sent.query).toContain("commentCreate");
-    expect(sent.variables.issueId).toBe("issue-1");
-    expect(sent.variables.body).toContain("Plan done");
+    const sent = jsonRecord(mustExist(mustExist(mock.calls[0], "mock.calls[0]").body, "mock.calls[0]!.body"));
+    expect(textIn(sent, "query")).toContain("commentCreate");
+    const variables = recordIn(sent, "variables");
+    expect(textIn(variables, "issueId")).toBe("issue-1");
+    expect(textIn(variables, "body")).toContain("Plan done");
     expect(mustExist(mock.calls[0], "mock.calls[0]").url).toContain("/graphql");
   });
 
   test("linear without a source id refuses", async () => {
     const integration = new LinearIntegration({ token: "lin", fetch: mockFetch(() => json({})).fetch });
-    await expect(integration.report({ title: "x", body: "y" })).rejects.toThrow(/source issue id/);
+    const failure = await rejectionOf(integration.report({ title: "x", body: "y" }));
+    expect(messageOf(failure)).toMatch(/source issue id/);
   });
 
   test("github posts an issue comment", async () => {
@@ -50,9 +55,9 @@ describe("integration report", () => {
     const integration = new GitHubIntegration({ token: "gh", owner: "o", repo: "r", fetch: mock.fetch });
     await integration.report({ title: "Plan done", body: "all good", sourceId: "o/r#7" });
     expect(mustExist(mock.calls[0], "mock.calls[0]").url).toContain("/repos/o/r/issues/7/comments");
-    expect(JSON.parse(mustExist(mustExist(mock.calls[0], "mock.calls[0]").body, "mock.calls[0]!.body")).body).toContain(
-      "Plan done",
-    );
+    expect(
+      textIn(jsonRecord(mustExist(mustExist(mock.calls[0], "mock.calls[0]").body, "mock.calls[0]!.body")), "body"),
+    ).toContain("Plan done");
   });
 });
 
@@ -117,12 +122,13 @@ describe("conductor write-back", () => {
     await ctx.conductor.processOutbox();
     await ctx.conductor.processOutbox();
     expect(ctx.mock.calls.length).toBe(1);
-    const sent = JSON.parse(
+    const sent = jsonRecord(
       mustExist(mustExist(ctx.mock.calls[0], "ctx.mock.calls[0]").body, "ctx.mock.calls[0]!.body"),
     );
-    expect(sent.variables.issueId).toBe("issue-1");
+    const variables = recordIn(sent, "variables");
+    expect(textIn(variables, "issueId")).toBe("issue-1");
     // The marker makes a duplicate detectable even though Linear cannot dedupe.
-    expect(sent.variables.body).toContain("<!-- conductor:writeback:");
+    expect(textIn(variables, "body")).toContain("<!-- conductor:writeback:");
   });
 
   test("a duplicate webhook delivery creates one task", async () => {

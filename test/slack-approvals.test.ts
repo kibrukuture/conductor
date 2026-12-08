@@ -4,17 +4,18 @@ import { z } from "zod";
 import { startHttpServer } from "#src/app/http.ts";
 import { getApproval } from "#src/capabilities/approvals/index.ts";
 import { SlackApprovalNotifier } from "#src/runtime/notify.ts";
-import { recordOf } from "#src/runtime/payloads.ts";
-import { mustExist } from "#src/shared/core.ts";
-import { decoded, fetchDouble, headersOf, makeCtx, type TestCtx } from "#test/helpers.ts";
+import { mustExist, textOf } from "#src/shared/core.ts";
+import { decoded, fetchDouble, headersOf, jsonRecord, makeCtx, rejectionOf, type TestCtx, messageOf } from "#test/helpers.ts";
 
 describe("slack approval notifier", () => {
   test("posts Block Kit buttons carrying the approval id", async () => {
     const calls: { url: string; body: Record<string, unknown>; auth?: string }[] = [];
     const fetchImpl = fetchDouble(async (url: string | URL | Request, init?: RequestInit) => {
+      await Promise.resolve();
+      const target = typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url;
       calls.push({
-        url: String(url),
-        body: recordOf(JSON.parse(String(init?.body))),
+        url: target,
+        body: jsonRecord(textOf(init?.body)),
         auth: headersOf(init).authorization,
       });
       return new Response(JSON.stringify({ ok: true }), { status: 200 });
@@ -50,19 +51,20 @@ describe("slack approval notifier", () => {
   });
 
   test("a Slack error body throws", async () => {
-    const fetchImpl = fetchDouble(
-      async () =>
-        new Response(JSON.stringify({ ok: false, error: "channel_not_found" }), {
-          status: 200,
-        }),
-    );
-    await expect(
+    const fetchImpl = fetchDouble(async () => {
+      await Promise.resolve();
+      return new Response(JSON.stringify({ ok: false, error: "channel_not_found" }), {
+        status: 200,
+      });
+    });
+    const failure = await rejectionOf(
       new SlackApprovalNotifier({ token: "t", channel: "C", fetch: fetchImpl }).send({
         title: "x",
         body: "y",
         approvalId: "z",
       }),
-    ).rejects.toThrow(/channel_not_found/);
+    );
+    expect(messageOf(failure)).toMatch(/channel_not_found/);
   });
 });
 
@@ -106,6 +108,7 @@ describe("slack interactive endpoint", () => {
   }
 
   async function pendingApproval(): Promise<string> {
+    await Promise.resolve();
     const result = ctx.conductor.requestAttachment(ctx.sessionId, "Build a REST API with auth, tests, and docs");
     return mustExist(result.approval, "result.approval").id;
   }

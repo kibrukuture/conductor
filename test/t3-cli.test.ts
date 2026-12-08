@@ -1,3 +1,4 @@
+import { rejectionOf } from "#test/helpers.ts";
 import { describe, expect, test } from "bun:test";
 import { type CliResult, type CliRunner, T3CliAdapter } from "#src/runtime/t3-cli.ts";
 import { ConductorError, mustExist } from "#src/shared/core.ts";
@@ -7,6 +8,7 @@ function runner(handler: (args: string[]) => CliResult): { run: CliRunner; calls
   return {
     calls,
     run: async (args) => {
+      await Promise.resolve();
       calls.push(args);
       return handler(args);
     },
@@ -92,6 +94,7 @@ describe("t3 cli adapter", () => {
   test("a non-zero exit becomes a retryable conductor error", async () => {
     const fake = runner(() => ({ stdout: "", stderr: "boom", exitCode: 1 }));
     const adapter = new T3CliAdapter({ projectPath: "/tmp/p", runner: fake.run });
-    await expect(adapter.listSessions({ id: "ws", rootPath: "/tmp/p" })).rejects.toBeInstanceOf(ConductorError);
+    const failure = await rejectionOf(adapter.listSessions({ id: "ws", rootPath: "/tmp/p" }));
+    expect(failure).toBeInstanceOf(ConductorError);
   });
 });

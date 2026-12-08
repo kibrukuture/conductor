@@ -64,6 +64,7 @@ describe("self check", () => {
   });
 
   test("dry run reports without changing anything", async () => {
+    await Promise.resolve();
     const ctx = makeCtx({ attach: true });
     ctx.clock.advance(61_000);
     const before = mustExistRow(

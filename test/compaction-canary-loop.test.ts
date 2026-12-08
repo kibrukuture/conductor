@@ -3,7 +3,7 @@ import { expectedCanary } from "#src/capabilities/compaction/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
-import { makeCtx, type TestCtx } from "#test/helpers.ts";
+import { makeCtx, type TestCtx, jsonRecord, listIn } from "#test/helpers.ts";
 
 function setup() {
   const ctx = makeCtx({ attach: true });
@@ -29,6 +29,7 @@ function setup() {
 }
 
 async function seed(ctx: TestCtx, conductor: Conductor): Promise<void> {
+  await Promise.resolve();
   for (let n = 0; n < 6; n++) {
     conductor.ingestRuntimeEvent({
       source: "opencode",
@@ -106,7 +107,7 @@ describe("canary loop", () => {
       "row",
     );
     expect(failed).not.toBeNull();
-    expect(JSON.parse(failed.after_json).wrong.length).toBeGreaterThan(0);
+    expect(listIn(jsonRecord(failed.after_json), "wrong").length).toBeGreaterThan(0);
     // The re-injected handoff flag is consumed by the dispatch in the same
     // tick, so the audit is the durable proof that it was re-armed.
     const session = mustExistRow(
@@ -133,7 +134,7 @@ describe("canary loop", () => {
       }>(ctx.db.query("SELECT after_json FROM audit_log WHERE action = 'session.compaction_outcome'").get()),
       "row",
     );
-    const parsed = JSON.parse(outcome.after_json);
+    const parsed = jsonRecord(outcome.after_json);
     expect(parsed.canaryPassed).toBe(true);
     expect("runDurationMs" in parsed).toBe(true);
   });

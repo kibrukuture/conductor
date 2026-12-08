@@ -353,6 +353,7 @@ describe("blocked plans", () => {
     const clock = new FixedClock(1_700_000_000_000);
     class SendFails extends FakeRuntime {
       override async sendPrompt(): Promise<never> {
+        await Promise.resolve();
         throw new Error("thread failed");
       }
     }

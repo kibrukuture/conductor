@@ -6,8 +6,8 @@ import {
   OpenCodeAdapter,
   T3CodeAdapter,
 } from "#src/runtime/runtime.ts";
-import { ConductorError, mustExist } from "#src/shared/core.ts";
-import { errorOf, fetchDouble } from "#test/helpers.ts";
+import { ConductorError, mustExist, textOf } from "#src/shared/core.ts";
+import { errorOf, fetchDouble, rejectionOf } from "#test/helpers.ts";
 
 function sseResponse(events: string[]): Response {
   const encoder = new TextEncoder();
@@ -38,8 +38,11 @@ describe("fake runtime", () => {
 describe("opencode adapter", () => {
   test("maps documented routes and normalizes sessions", async () => {
     const calls: { url: string; method: string; body?: string }[] = [];
+    const urlOf = (input: string | URL | Request): string =>
+      typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     const mockFetch = fetchDouble(async (input: string | URL | Request, init?: RequestInit) => {
-      const url = String(input);
+      await Promise.resolve();
+      const url = urlOf(input);
       calls.push({ url, method: init?.method ?? "GET", body: typeof init?.body === "string" ? init.body : undefined });
       if (url.endsWith("/api/session")) {
         return new Response(JSON.stringify([{ id: "ses_1", title: "one", status: "active" }]), { status: 200 });
@@ -76,7 +79,8 @@ describe("opencode adapter", () => {
   test("switchModel keeps the #variant suffix OpenCode uses", async () => {
     const bodies: string[] = [];
     const mockFetch = fetchDouble(async (_input: string | URL | Request, init?: RequestInit) => {
-      bodies.push(String(init?.body ?? ""));
+      await Promise.resolve();
+      bodies.push(textOf(init?.body));
       return new Response("{}", { status: 200 });
     });
     const adapter = new OpenCodeAdapter({ baseUrl: "http://localhost:1", token: "t", fetch: mockFetch });
@@ -85,7 +89,10 @@ describe("opencode adapter", () => {
   });
 
   test("a 500 is a retryable conductor error", async () => {
-    const mockFetch = fetchDouble(async () => new Response("nope", { status: 500 }));
+    const mockFetch = fetchDouble(async () => {
+      await Promise.resolve();
+      return new Response("nope", { status: 500 });
+    });
     const adapter = new OpenCodeAdapter({ baseUrl: "http://localhost:1", token: "t", fetch: mockFetch });
     try {
       await adapter.listSessions({ id: "ws", rootPath: "/tmp" });
@@ -107,6 +114,7 @@ describe("t3code adapter", () => {
       calls,
       client: {
         async callTool(name, args) {
+          await Promise.resolve();
           calls.push({ name, args });
           return handler(name, args);
         },
@@ -159,7 +167,8 @@ describe("t3code adapter", () => {
       name: "t3_pending_request",
       args: { action: "respond", threadId: "th_1", requestId: "req_1", answers: { answer: "yes" } },
     });
-    await expect(adapter.replyPermission("th_1", "req_1", "reject")).rejects.toBeInstanceOf(ConductorError);
+    const failure = await rejectionOf(adapter.replyPermission("th_1", "req_1", "reject"));
+    expect(failure).toBeInstanceOf(ConductorError);
   });
 
   test("a completion waits for the assistant reply instead of emitting a generic summary", async () => {
@@ -313,9 +322,8 @@ describe("t3code adapter", () => {
       return { threadId: "th_1" };
     });
     const adapter = new T3CodeAdapter(client);
-    await expect(adapter.sendPrompt("th_1", "next", { idempotencyKey: "k1" })).rejects.toMatchObject({
-      code: "conflict",
-    });
+    const refusal = await rejectionOf(adapter.sendPrompt("th_1", "next", { idempotencyKey: "k1" }));
+    expect(refusal).toMatchObject({ code: "conflict" });
     expect(calls.some((c) => c.name === "t3_thread_send")).toBe(false);
 
     const queuing = new T3CodeAdapter(client, { sendMode: "queue" });
@@ -361,7 +369,8 @@ describe("t3code adapter", () => {
 describe("generic http adapter", () => {
   test("implements the stub contract", async () => {
     const mockFetch = fetchDouble(async (input: string | URL | Request) => {
-      const url = String(input);
+      await Promise.resolve();
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
       if (url.endsWith("/sessions"))
         return new Response(JSON.stringify([{ id: "g1", status: "idle" }]), { status: 200 });
       if (url.includes("/prompt")) return new Response(JSON.stringify({ id: "grun" }), { status: 200 });

@@ -1,3 +1,4 @@
+import { rejectionOf, messageOf } from "#test/helpers.ts";
 import { describe, expect, test } from "bun:test";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
@@ -55,19 +56,19 @@ describe("startT3Login", () => {
     const { conductor } = setup();
     const oauth = () => ({
       login: async () => {
+        await Promise.resolve();
         throw new Error("consent server unreachable");
       },
       load: () => null,
       save: () => {},
     });
     const started = Date.now();
-    await expect(
-      conductor.startT3Login({
+    const failure = await rejectionOf(conductor.startT3Login({
         mcpUrl: "http://127.0.0.1:1/mcp",
         oauth,
         mintCode: () => ({ code: "A", expiresAt: "t" }),
-      }),
-    ).rejects.toThrow(/before it produced a URL/);
+      }),);
+    expect(messageOf(failure)).toMatch(/before it produced a URL/);
     expect(Date.now() - started).toBeLessThan(2000);
   });
 });

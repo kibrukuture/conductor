@@ -40,6 +40,7 @@ class FlakyRuntime extends FakeRuntime {
   calls = 0;
   failFor = 2;
   override async listSessions(_workspace: WorkspaceRef) {
+    await Promise.resolve();
     this.calls++;
     if (this.calls <= this.failFor) throw new Error("fetch failed");
     return [];

@@ -72,12 +72,16 @@ describe("metrics exporter", () => {
     metrics.increment("runs_started");
     const failing = new HttpMetricsExporter(metrics, {
       endpoint: `http://127.0.0.1:${server.port}/capture`,
-      fetch: fetchDouble(async () => new Response("no", { status: 500 })),
+      fetch: fetchDouble(async () => {
+        await Promise.resolve();
+        return new Response("no", { status: 500 });
+      }),
     });
     expect(await failing.flush()).toBe(false);
     const throwing = new HttpMetricsExporter(metrics, {
       endpoint: "http://127.0.0.1:1/nope",
       fetch: fetchDouble(async () => {
+        await Promise.resolve();
         throw new Error("offline");
       }),
     });

@@ -9,7 +9,7 @@ import { FakeRuntime, type RuntimeAdapter } from "#src/runtime/runtime.ts";
 import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { loadTape, saveTape, TapeRecorder, TapeReplayer } from "#src/telemetry/replay.ts";
-import { THREE_STEPS } from "#test/helpers.ts";
+import { THREE_STEPS, rejectionOf } from "#test/helpers.ts";
 
 const PLAIN_STEPS = THREE_STEPS.map((step) => ({ ...step, acceptance: [] }));
 
@@ -89,14 +89,14 @@ describe("deterministic replay", () => {
     expect(mustExist(getPlan(ctx.db, planId), "getPlan(ctx.db, planId)").status).toBe("done");
 
     const replayer = new TapeReplayer(recorder.entries);
-    await expect(
-      replayer.sendPrompt("rt-1", "a completely different prompt", { idempotencyKey: "k" }),
-    ).rejects.toMatchObject({ code: "conflict" });
+    const failure = await rejectionOf(replayer.sendPrompt("rt-1", "a completely different prompt", { idempotencyKey: "k" }),);
+    expect(failure).toMatchObject({ code: "conflict" });
   });
 
   test("an exhausted tape is a conflict, not a silent stall", async () => {
     const replayer = new TapeReplayer([]);
-    await expect(replayer.sendPrompt("rt-1", "anything", { idempotencyKey: "k" })).rejects.toMatchObject({
+    const failure = await rejectionOf(replayer.sendPrompt("rt-1", "anything", { idempotencyKey: "k" }));
+    expect(failure).toMatchObject({
       code: "conflict",
     });
   });

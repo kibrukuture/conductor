@@ -6,7 +6,8 @@ import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { InMemoryMetrics } from "#src/telemetry/metrics.ts";
-import { toolResultOf } from "#test/helpers.ts";
+import { recordOf } from "#src/runtime/payloads.ts";
+import { numberIn, recordIn, recordsOf, textIn, toolResultOf } from "#test/helpers.ts";
 
 const TABLES = ["events", "runs", "steps", "plans", "outbox", "approvals", "budgets", "budget_ledger", "memories"];
 
@@ -59,42 +60,43 @@ async function call(conductor: Conductor, name: string, args: Record<string, unk
   });
   const result = toolResultOf(response?.result);
   expect(result.isError).toBe(false);
-  return JSON.parse(mustExist(result.content[0], "result.content[0]").text);
+  const parsed: unknown = JSON.parse(mustExist(result.content[0], "result.content[0]").text);
+  return parsed;
 }
 
 describe("agent-visible observability", () => {
   test("runs_list returns real rows and honors the limit", async () => {
     const { conductor } = await setup(true);
-    const all = await call(conductor, "conductor_runs_list");
+    const all = recordsOf(await call(conductor, "conductor_runs_list"));
     expect(all.length).toBe(1);
-    expect(all[0].stepKey).toBe("obs-step");
-    expect(all[0].status).toBe("succeeded");
-    expect(all[0].startedAt).toBeNumber();
-    const capped = await call(conductor, "conductor_runs_list", { limit: 1 });
-    expect(capped.length).toBe(1);
-    const over = await call(conductor, "conductor_runs_list", { limit: 10_000 });
-    expect(over.length).toBeLessThanOrEqual(100);
+    const run = mustExist(all[0], "run");
+    expect(textIn(run, "stepKey")).toBe("obs-step");
+    expect(textIn(run, "status")).toBe("succeeded");
+    expect(numberIn(run, "startedAt")).toBeGreaterThan(0);
+    expect(recordsOf(await call(conductor, "conductor_runs_list", { limit: 1 })).length).toBe(1);
+    expect(recordsOf(await call(conductor, "conductor_runs_list", { limit: 10_000 })).length).toBeLessThanOrEqual(100);
   });
 
   test("events_recent returns real rows and honors the limit", async () => {
     const { conductor } = await setup(true);
-    const events = await call(conductor, "conductor_events_recent");
+    const events = recordsOf(await call(conductor, "conductor_events_recent"));
     expect(events.length).toBeGreaterThanOrEqual(1);
-    expect(events[0].type).toBe("turn_completed");
-    expect(events[0].status).toBe("processed");
-    expect((await call(conductor, "conductor_events_recent", { limit: 1 })).length).toBe(1);
+    const event = mustExist(events[0], "event");
+    expect(textIn(event, "type")).toBe("turn_completed");
+    expect(textIn(event, "status")).toBe("processed");
+    expect(recordsOf(await call(conductor, "conductor_events_recent", { limit: 1 })).length).toBe(1);
   });
 
   test("metrics_get returns the snapshot, or a clear empty result", async () => {
     const withMetrics = await setup(true);
-    const snapshot = await call(withMetrics.conductor, "conductor_metrics_get");
-    expect(snapshot.counters.runs_started).toBe(1);
-    expect(snapshot.counters.runs_succeeded).toBe(1);
+    const snapshot = recordIn(recordOf(await call(withMetrics.conductor, "conductor_metrics_get")), "counters");
+    expect(numberIn(snapshot, "runs_started")).toBe(1);
+    expect(numberIn(snapshot, "runs_succeeded")).toBe(1);
 
     const without = await setup(false);
-    const empty = await call(without.conductor, "conductor_metrics_get");
-    expect(empty.counters).toEqual({});
-    expect(empty.note).toContain("not configured");
+    const empty = recordOf(await call(without.conductor, "conductor_metrics_get"));
+    expect(recordIn(empty, "counters")).toEqual({});
+    expect(textIn(empty, "note")).toContain("not configured");
   });
 
   test("the tools are read-only: the database fingerprint is unchanged", async () => {
@@ -109,7 +111,7 @@ describe("agent-visible observability", () => {
 
   test("a limit of zero or a negative one is clamped, not an error", async () => {
     const { conductor } = await setup(true);
-    expect((await call(conductor, "conductor_runs_list", { limit: 0 })).length).toBe(1);
-    expect((await call(conductor, "conductor_events_recent", { limit: -5 })).length).toBe(1);
+    expect(recordsOf(await call(conductor, "conductor_runs_list", { limit: 0 })).length).toBe(1);
+    expect(recordsOf(await call(conductor, "conductor_events_recent", { limit: -5 })).length).toBe(1);
   });
 });

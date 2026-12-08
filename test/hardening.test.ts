@@ -1,3 +1,5 @@
+import { recordOf } from "#src/runtime/payloads.ts";
+import { textIn } from "#test/helpers.ts";
 import { describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -55,10 +57,10 @@ describe("rotating logs", () => {
     const lines = readFileSync(path, "utf8")
       .trim()
       .split("\n")
-      .map((line) => JSON.parse(line));
-    expect(lines.map((l) => l.level)).toEqual(["info", "warn", "error"]);
-    expect(lines[0].msg).toBe("started");
-    expect(lines[2].code).toBe("E1");
+      .map((line): unknown => JSON.parse(line));
+    expect(lines.map((line) => textIn(recordOf(line), "level"))).toEqual(["info", "warn", "error"]);
+    expect(textIn(recordOf(mustExist(lines[0], "line")), "msg")).toBe("started");
+    expect(textIn(recordOf(mustExist(lines[2], "line")), "code")).toBe("E1");
   });
 });
 

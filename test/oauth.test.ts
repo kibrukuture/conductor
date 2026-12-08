@@ -6,7 +6,7 @@ import { z } from "zod";
 import { McpHttpClient } from "#src/app/mcp-http.ts";
 import { OAuthClient } from "#src/runtime/oauth.ts";
 import { ConductorError, mustExist } from "#src/shared/core.ts";
-import { decoded, errorOf } from "#test/helpers.ts";
+import { decoded, errorOf, rejectionOf } from "#test/helpers.ts";
 
 interface MockState {
   clients: Set<string>;
@@ -295,6 +295,7 @@ describe("oauth mcp client", () => {
 
   test("an unauthenticated endpoint surfaces the auth challenge", async () => {
     const client = new McpHttpClient({ url: `${origin}/mcp` });
-    await expect(client.initialize()).rejects.toBeInstanceOf(ConductorError);
+    const failure = await rejectionOf(client.initialize());
+    expect(failure).toBeInstanceOf(ConductorError);
   });
 });

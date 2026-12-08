@@ -1,3 +1,4 @@
+import { jsonRecord } from "#test/helpers.ts";
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -32,12 +33,14 @@ function setup(runtime: FakeRuntime) {
 
 class ReauthFails extends FakeRuntime {
   override async sendPrompt(): Promise<never> {
+    await Promise.resolve();
     throw new ConductorError("approval_required", "MCP failed: 401", { reauth: true }, false);
   }
 }
 
 class TransientFails extends FakeRuntime {
   override async sendPrompt(): Promise<never> {
+    await Promise.resolve();
     throw new ConductorError("internal", "temporary", {}, true);
   }
 }
@@ -62,7 +65,7 @@ describe("auth recovery", () => {
     expect(audit.n).toBe(1);
     const pending = listApprovals(ctx.db, "pending");
     expect(pending.length).toBe(1);
-    expect(JSON.parse(mustExist(pending[0], "pending[0]").payload_json).reauth).toBe(true);
+    expect(jsonRecord(mustExist(pending[0], "pending[0]").payload_json).reauth).toBe(true);
   });
 
   test("a rejected credential reauthorizes itself and recovers the plan", async () => {
@@ -85,6 +88,7 @@ describe("auth recovery", () => {
       },
       reauthOAuth: (capture) => ({
         login: async () => {
+          await Promise.resolve();
           captured = "http://consent.example/authorize";
           capture(captured);
           return { accessToken: "x", tokenType: "Bearer" };

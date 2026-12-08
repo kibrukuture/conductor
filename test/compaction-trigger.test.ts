@@ -41,6 +41,7 @@ function compactedAudits(ctx: TestCtx): number {
 }
 
 async function seedTape(ctx: TestCtx, conductor: Conductor): Promise<void> {
+  await Promise.resolve();
   for (let n = 0; n < 6; n++) {
     conductor.ingestRuntimeEvent({
       source: "opencode",

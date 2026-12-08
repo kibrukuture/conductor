@@ -1,3 +1,4 @@
+import { rejectionOf } from "#test/helpers.ts";
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -74,9 +75,8 @@ describe("artifact criterion", () => {
 
   test("a path outside the root is rejected", async () => {
     const root = workspace();
-    await expect(
-      runAcceptance([{ kind: "artifact", path: "../escape.png" }], { workspaceRoot: root }),
-    ).rejects.toBeInstanceOf(ConductorError);
+    const failure = await rejectionOf(runAcceptance([{ kind: "artifact", path: "../escape.png" }], { workspaceRoot: root }),);
+    expect(failure).toBeInstanceOf(ConductorError);
   });
 
   test("the shell form checks existence and size", () => {

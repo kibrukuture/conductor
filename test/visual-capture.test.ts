@@ -1,3 +1,4 @@
+import { rejectionOf } from "#test/helpers.ts";
 import { describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -94,12 +95,8 @@ describe("visual capture", () => {
 
   test("rejects a capture with no source", async () => {
     const dir = workspace();
-    const failure = captureScreenshot({ outputPath: join(dir, "none.png") });
-    await expect(failure).rejects.toBeInstanceOf(ConductorError);
-    try {
-      await failure;
-    } catch (error) {
-      expect(error instanceof ConductorError && error.code).toBe("invalid_input");
-    }
+    const failure = await rejectionOf(captureScreenshot({ outputPath: join(dir, "none.png") }));
+    expect(failure).toBeInstanceOf(ConductorError);
+    expect(failure instanceof ConductorError && failure.code).toBe("invalid_input");
   }, 30_000);
 });

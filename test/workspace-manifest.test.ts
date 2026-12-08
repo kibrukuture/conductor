@@ -11,7 +11,7 @@ import {
   type WorkspaceManifest,
 } from "#src/runtime/runtime.ts";
 import { ConductorError, mustExist } from "#src/shared/core.ts";
-import { makeCtx, toolResultOf } from "#test/helpers.ts";
+import { makeCtx, toolResultOf, rejectionOf, jsonRecord, textIn } from "#test/helpers.ts";
 
 function base(): string {
   return mkdtempSync(join(tmpdir(), "conductor-manifest-"));
@@ -70,6 +70,7 @@ describe("adapter dispatch", () => {
   test("the T3 adapter maps a manifest to the thread workspace", async () => {
     const client: McpToolClient = {
       async callTool(name) {
+        await Promise.resolve();
         if (name === "t3_thread_read") {
           return { thread: { threadId: "th_1", worktreePath: "/tmp/thread-wt", status: "idle" }, items: [] };
         }
@@ -82,7 +83,8 @@ describe("adapter dispatch", () => {
       rootPath: "/tmp/thread-wt",
       sessionId: "th_1",
     });
-    await expect(dispatch({ rootPath: "/etc" }, "th_1")).rejects.toBeInstanceOf(ConductorError);
+    const failure = await rejectionOf(dispatch({ rootPath: "/etc" }, "th_1"));
+    expect(failure).toBeInstanceOf(ConductorError);
   });
 });
 
@@ -100,8 +102,8 @@ describe("MCP visibility", () => {
     });
     const result = toolResultOf(response?.result);
     expect(result.isError).toBe(false);
-    const manifest = JSON.parse(mustExist(result.content[0], "result.content[0]").text);
-    expect(manifest.rootPath).toBe(join(realpathSync(ctx.root), "run-x"));
+    const manifest = jsonRecord(mustExist(result.content[0], "result.content[0]").text);
+    expect(textIn(manifest, "rootPath")).toBe(join(realpathSync(ctx.root), "run-x"));
     expect(existsSync(join(realpathSync(ctx.root), "run-x", "a"))).toBe(true);
   });
 });

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { handleMcpMessage, type JsonRpcRequest, MCP_TOOLS } from "#src/app/mcp.ts";
 import { decodeToolList } from "#src/runtime/payloads.ts";
 import { mustExist } from "#src/shared/core.ts";
-import { makeCtx, type TestCtx, THREE_STEPS, toolResultOf } from "#test/helpers.ts";
+import { jsonRecord, listIn, makeCtx, numberIn, recordIn, type TestCtx, textIn, THREE_STEPS, toolResultOf } from "#test/helpers.ts";
 
 describe("mcp server", () => {
   let ctx: TestCtx;
@@ -49,9 +49,9 @@ describe("mcp server", () => {
     });
     const result = toolResultOf(response?.result);
     expect(result.isError).toBe(false);
-    const classification = JSON.parse(mustExist(result.content[0], "result.content[0]").text);
-    expect(classification.score).toBeGreaterThanOrEqual(30);
-    expect(classification.reasons.length).toBeGreaterThan(0);
+    const classification = jsonRecord(mustExist(result.content[0], "result.content[0]").text);
+    expect(numberIn(classification, "score")).toBeGreaterThanOrEqual(30);
+    expect(listIn(classification, "reasons").length).toBeGreaterThan(0);
   });
 
   test("an unknown tool is a protocol error", async () => {
@@ -81,11 +81,12 @@ describe("mcp server", () => {
     });
     const firstResult = toolResultOf(first?.result);
     expect(firstResult.isError).toBe(true);
-    const error = JSON.parse(mustExist(firstResult.content[0], "firstResult.content[0]").text).error;
-    expect(error.code).toBe("approval_required");
-    expect(error.details.approvalId).toBeTruthy();
+    const error = recordIn(jsonRecord(mustExist(firstResult.content[0], "firstResult.content[0]").text), "error");
+    expect(textIn(error, "code")).toBe("approval_required");
+    const details = recordIn(error, "details");
+    expect(textIn(details, "approvalId")).toBeTruthy();
 
-    const approved = await ctx.conductor.decide(error.details.approvalId, "approved", "tester");
+    const approved = await ctx.conductor.decide(textIn(details, "approvalId"), "approved", "tester");
     expect(approved.token).toBeTruthy();
 
     const second = await call({
@@ -122,7 +123,7 @@ describe("mcp server", () => {
     });
     const result = toolResultOf(response?.result);
     expect(result.isError).toBe(false);
-    expect(JSON.parse(mustExist(result.content[0], "result.content[0]").text).status).toBe("cancelled");
+    expect(textIn(jsonRecord(mustExist(result.content[0], "result.content[0]").text), "status")).toBe("cancelled");
   });
 
   test("conductor_status reports queue state", async () => {
@@ -132,8 +133,8 @@ describe("mcp server", () => {
       method: "tools/call",
       params: { name: "conductor_status", arguments: {} },
     });
-    const status = JSON.parse(mustExist(toolResultOf(response?.result).content[0], "response.content[0]").text);
+    const status = jsonRecord(mustExist(toolResultOf(response?.result).content[0], "response.content[0]").text);
     expect(status.killed).toBe(false);
-    expect(status.active_plans).toBe(0);
+    expect(numberIn(status, "active_plans", -1)).toBe(0);
   });
 });

@@ -1,3 +1,4 @@
+import { textOf } from "#src/shared/core.ts";
 import { describe, expect, test } from "bun:test";
 import { estimateTokens } from "#src/agent/prompt.ts";
 import { buildCheckpoint, renderCheckpoint } from "#src/capabilities/compaction/index.ts";
@@ -48,7 +49,7 @@ describe("structured checkpoint", () => {
     expect(checkpoint.nextMove).toContain("continue parse");
     expect(checkpoint.relevantFiles).toContain("src/parser.ts");
     expect(checkpoint.importantContext).toContain("draft");
-    for (const value of Object.values(checkpoint)) expect(value.length).toBeGreaterThan(0);
+    for (const value of Object.values(checkpoint)) expect(textOf(value).length).toBeGreaterThan(0);
   });
 
   test("a bare plan gets explicit none values, not blanks", () => {
@@ -63,7 +64,7 @@ describe("structured checkpoint", () => {
     expect(checkpoint.decisions).toBe("none");
     expect(checkpoint.relevantFiles).toBe("none");
     expect(checkpoint.importantContext).not.toBe("");
-    for (const value of Object.values(checkpoint)) expect(value.trim().length).toBeGreaterThan(0);
+    for (const value of Object.values(checkpoint)) expect(textOf(value).trim().length).toBeGreaterThan(0);
   });
 
   test("a plan that no longer exists is a loud error", () => {

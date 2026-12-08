@@ -40,6 +40,7 @@ describe("outbox during an outage", () => {
     const offline: { id: string; send: () => Promise<void> } = {
       id: "offline",
       send: async () => {
+        await Promise.resolve();
         throw new Error("fetch failed");
       },
     };
@@ -86,6 +87,7 @@ describe("outbox during an outage", () => {
     const broken: { id: string; send: () => Promise<void> } = {
       id: "broken",
       send: async () => {
+        await Promise.resolve();
         throw new Error("invalid payload");
       },
     };

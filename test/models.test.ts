@@ -6,7 +6,7 @@ import { type CliContext, runCli } from "#src/app/cli.ts";
 import { handleMcpMessage } from "#src/app/mcp.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist, rows as rowsOf } from "#src/shared/core.ts";
-import { makeCtx, toolResultOf } from "#test/helpers.ts";
+import { jsonRecord, listIn, makeCtx, numberIn, recordIn, rejectionOf, toolResultOf, messageOf } from "#test/helpers.ts";
 
 function cliFor(_cwdConfig: string): { cli: CliContext; output: string[] } {
   const ctx = makeCtx();
@@ -27,8 +27,8 @@ describe("model selection surfaces", () => {
   test("conductor models prints the roles and health", async () => {
     const { cli, output } = cliFor("");
     expect(await runCli(["models"], cli)).toBe(0);
-    const catalog = JSON.parse(output.join("\n"));
-    expect(catalog.roles).toEqual({ plan: [], execute: [], review: [] });
+    const catalog = jsonRecord(output.join("\n"));
+    expect(recordIn(catalog, "roles")).toEqual({ plan: [], execute: [], review: [] });
     expect(Array.isArray(catalog.health)).toBe(true);
   });
 
@@ -39,18 +39,20 @@ describe("model selection surfaces", () => {
     const { cli, output } = cliFor(path);
     const code = await runCli(["models", "set", "execute", "deepseek/a", "deepseek/b", "--config", path], cli);
     expect(code).toBe(0);
-    const written = JSON.parse(readFileSync(path, "utf8"));
-    expect(written.models.roles.execute).toEqual(["deepseek/a", "deepseek/b"]);
-    expect(written.models.cooldownMs).toBe(1234);
-    expect(written.http.port).toBe(9999);
-    expect(JSON.parse(output.join("\n")).updated.execute).toEqual(["deepseek/a", "deepseek/b"]);
+    const written = jsonRecord(readFileSync(path, "utf8"));
+    const models = recordIn(written, "models");
+    expect(listIn(recordIn(models, "roles"), "execute")).toEqual(["deepseek/a", "deepseek/b"]);
+    expect(numberIn(models, "cooldownMs")).toBe(1234);
+    expect(numberIn(recordIn(written, "http"), "port")).toBe(9999);
+    expect(listIn(recordIn(jsonRecord(output.join("\n")), "updated"), "execute")).toEqual(["deepseek/a", "deepseek/b"]);
   });
 
   test("conductor models set without a config file fails", async () => {
     const { cli } = cliFor("");
-    await expect(
+    const failure = await rejectionOf(
       runCli(["models", "set", "plan", "x", "--config", "/nonexistent/conductor.json"], cli),
-    ).rejects.toThrow();
+    );
+    expect(messageOf(failure).length).toBeGreaterThan(0);
   });
 
   test("the MCP tools read and change the running catalog", async () => {
@@ -63,7 +65,7 @@ describe("model selection surfaces", () => {
     });
     const result = toolResultOf(set?.result);
     expect(result.isError).toBe(false);
-    expect(JSON.parse(mustExist(result.content[0], "result.content[0]").text).roles.plan).toEqual(["frontier/a"]);
+    expect(listIn(recordIn(jsonRecord(mustExist(result.content[0], "result.content[0]").text), "roles"), "plan")).toEqual(["frontier/a"]);
 
     const get = await handleMcpMessage(ctx.conductor, {
       jsonrpc: "2.0",
@@ -71,9 +73,9 @@ describe("model selection surfaces", () => {
       method: "tools/call",
       params: { name: "conductor_models_get", arguments: {} },
     });
-    expect(JSON.parse(mustExist(toolResultOf(get?.result).content[0], "get.content[0]").text).roles.plan).toEqual([
-      "frontier/a",
-    ]);
+    expect(
+      listIn(recordIn(jsonRecord(mustExist(toolResultOf(get?.result).content[0], "get.content[0]").text), "roles"), "plan"),
+    ).toEqual(["frontier/a"]);
   });
 
   test("the agent can switch its own session model through MCP", async () => {

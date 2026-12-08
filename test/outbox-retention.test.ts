@@ -1,3 +1,4 @@
+import { jsonRecord } from "#test/helpers.ts";
 import { describe, expect, test } from "bun:test";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
@@ -45,7 +46,7 @@ describe("outbox dead-letter retention", () => {
       }>(db.query("SELECT after_json FROM audit_log WHERE action = 'retention.pruned'").get()),
       "row",
     );
-    expect(JSON.parse(marker.after_json).outbox).toBe(1);
+    expect(jsonRecord(marker.after_json).outbox).toBe(1);
   });
 
   test("zero keeps everything", () => {

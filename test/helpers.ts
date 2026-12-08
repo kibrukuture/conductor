@@ -3,10 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { z } from "zod";
 import { Conductor } from "#src/engine/service.ts";
-import { contentOf, decodeMcpReply, decodeToolCall, recordOf } from "#src/runtime/payloads.ts";
+import { contentOf, decodeMcpReply, decodeToolCall, numberOf, recordOf } from "#src/runtime/payloads.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { ConductorError, FixedClock, mustExist } from "#src/shared/core.ts";
+import { ConductorError, FixedClock, mustExist, textOf, unknownList } from "#src/shared/core.ts";
 import { type Database, openDatabase } from "#src/shared/db.ts";
 
 export interface TestCtx {
@@ -130,4 +130,45 @@ export function decoded<T>(input: unknown, schema: z.ZodType<T>): T {
   const parsed = schema.safeParse(input);
   if (!parsed.success) throw new Error(`unexpected shape: ${parsed.error.message}`);
   return parsed.data;
+}
+
+/** JSON text decoded to a record without an assertion. */
+export function jsonRecord(text: string): Record<string, unknown> {
+  const parsed: unknown = JSON.parse(text);
+  return recordOf(parsed);
+}
+
+export function recordIn(record: Record<string, unknown>, key: string): Record<string, unknown> {
+  return recordOf(record[key]);
+}
+
+export function listIn(record: Record<string, unknown>, key: string): unknown[] {
+  return unknownList(record[key]);
+}
+
+export function numberIn(record: Record<string, unknown>, key: string, fallback = 0): number {
+  return numberOf(record[key]) ?? fallback;
+}
+
+export function textIn(record: Record<string, unknown>, key: string): string {
+  return textOf(record[key]);
+}
+
+export function recordsOf(value: unknown): Record<string, unknown>[] {
+  return unknownList(value).map((entry) => recordOf(entry));
+}
+
+/** The rejection a promise produced, or null when it fulfilled. */
+export async function rejectionOf(operation: Promise<unknown>): Promise<unknown> {
+  try {
+    await operation;
+    return null;
+  } catch (error) {
+    return error;
+  }
+}
+
+/** The message of a thrown value, without losing Error messages to JSON. */
+export function messageOf(input: unknown): string {
+  return input instanceof Error ? input.message : textOf(input);
 }

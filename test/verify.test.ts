@@ -1,3 +1,4 @@
+import { rejectionOf } from "#test/helpers.ts";
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -57,9 +58,8 @@ describe("verification runner", () => {
 
   test("path traversal is rejected", async () => {
     const cwd = root();
-    await expect(
-      runAcceptance([{ kind: "file", path: "../outside.txt", exists: true }], { workspaceRoot: cwd }),
-    ).rejects.toBeInstanceOf(ConductorError);
+    const failure = await rejectionOf(runAcceptance([{ kind: "file", path: "../outside.txt", exists: true }], { workspaceRoot: cwd }),);
+    expect(failure).toBeInstanceOf(ConductorError);
   });
 
   test("model acceptance needs a judge and records only the rubric hash", async () => {
@@ -71,7 +71,10 @@ describe("verification runner", () => {
 
     const judged = await runAcceptance([{ kind: "model", rubric: "the diff is correct" }], {
       workspaceRoot: cwd,
-      judge: async () => ({ passed: true, reason: "looks right" }),
+      judge: async () => {
+        await Promise.resolve();
+        return { passed: true, reason: "looks right" };
+      },
     });
     expect(judged.passed).toBe(true);
   });

@@ -1,3 +1,4 @@
+import { rejectionOf } from "#test/helpers.ts";
 import { describe, expect, test } from "bun:test";
 import { copyFileSync, existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -56,7 +57,8 @@ describe("visual assertions", () => {
     await capture("<!doctype html><html><body></body></html>", path);
     const stats = await imageStats(path);
     expect(stats.uniqueColors).toBe(1);
-    await expect(assertNonBlank(path)).rejects.toBeInstanceOf(VisualAssertionError);
+    const failure = await rejectionOf(assertNonBlank(path));
+    expect(failure).toBeInstanceOf(VisualAssertionError);
   }, 30_000);
 
   test("expected regions match their colors, and a wrong color is rejected", async () => {
@@ -65,14 +67,13 @@ describe("visual assertions", () => {
     await capture(BLOCKS, path);
     await assertRegions(path, REGIONS);
     const wrong = [{ ...mustExist(REGIONS[1], "REGIONS[1]"), color: "#ff0000" }];
-    const failure = assertRegions(path, wrong);
-    await expect(failure).rejects.toBeInstanceOf(VisualAssertionError);
-    await failure.catch((error: unknown) => {
-      expect(error instanceof VisualAssertionError ? error.message : "").toContain("green block");
-    });
-    await expect(
+    const failure = await rejectionOf(assertRegions(path, wrong));
+    expect(failure).toBeInstanceOf(VisualAssertionError);
+    expect(failure instanceof VisualAssertionError ? failure.message : "").toContain("green block");
+    const second = await rejectionOf(
       assertRegions(path, [{ ...mustExist(REGIONS[0], "REGIONS[0]"), x: 1200, width: 200 }]),
-    ).rejects.toBeInstanceOf(VisualAssertionError);
+    );
+    expect(second).toBeInstanceOf(VisualAssertionError);
   }, 30_000);
 
   test("an identical render diffs to zero against its baseline", async () => {
@@ -104,7 +105,8 @@ describe("visual assertions", () => {
     const metadata = await sharp(diffPath).metadata();
     expect(metadata.width).toBe(1280);
     expect(metadata.height).toBe(720);
-    await expect(assertAgainstBaseline(actual, baseline)).rejects.toBeInstanceOf(VisualAssertionError);
+    const failure = await rejectionOf(assertAgainstBaseline(actual, baseline));
+    expect(failure).toBeInstanceOf(VisualAssertionError);
   }, 30_000);
 
   test("a size change is a regression, not a scaled comparison", async () => {

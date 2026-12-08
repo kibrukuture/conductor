@@ -3,7 +3,7 @@ import { listPlans } from "#src/capabilities/plans/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
-import { makeCtx, type TestCtx } from "#test/helpers.ts";
+import { makeCtx, type TestCtx, rejectionOf, messageOf } from "#test/helpers.ts";
 
 const PROPOSAL = {
   title: "add a health endpoint",
@@ -110,6 +110,7 @@ describe("planning turn", () => {
   test("a failed send marks the request failed instead of leaving it pending", async () => {
     class BrokenSendRuntime extends FakeRuntime {
       override async sendPrompt(): Promise<never> {
+        await Promise.resolve();
         throw new Error("send failed");
       }
     }
@@ -122,7 +123,8 @@ describe("planning turn", () => {
       ownerId: "daemon-a",
       workspaceRoot: ctx.root,
     });
-    await expect(conductor.proposePlan({ sessionId: ctx.sessionId, goal: "x" })).rejects.toThrow(/send failed/);
+    const failure = await rejectionOf(conductor.proposePlan({ sessionId: ctx.sessionId, goal: "x" }));
+    expect(messageOf(failure)).toMatch(/send failed/);
     const request = mustExistRow(
       rowOf<{
         status: string;
@@ -136,7 +138,8 @@ describe("planning turn", () => {
 
   test("an unattached session cannot start a planning turn", async () => {
     const other = makeCtx();
-    await expect(other.conductor.proposePlan({ sessionId: other.sessionId, goal: "x" })).rejects.toThrow(
+    const failure = await rejectionOf(other.conductor.proposePlan({ sessionId: other.sessionId, goal: "x" }));
+    expect(messageOf(failure)).toMatch(
       /not attached/,
     );
   });

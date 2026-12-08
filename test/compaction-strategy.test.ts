@@ -4,7 +4,7 @@ import { z } from "zod";
 import { Conductor } from "#src/engine/service.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
-import { decoded, makeCtx, type TestCtx } from "#test/helpers.ts";
+import { decoded, jsonRecord, makeCtx, type TestCtx, textIn } from "#test/helpers.ts";
 
 function setup(strategy: "runtime" | "local", nativeCompaction = false) {
   const ctx = makeCtx({ attach: true });
@@ -30,6 +30,7 @@ function setup(strategy: "runtime" | "local", nativeCompaction = false) {
 }
 
 async function underPressure(ctx: TestCtx, conductor: Conductor): Promise<void> {
+  await Promise.resolve();
   for (let n = 0; n < 6; n++) {
     conductor.ingestRuntimeEvent({
       source: "opencode",
@@ -62,26 +63,26 @@ async function run(strategy: "runtime" | "local", native = false) {
     JSON.parse(readFileSync(artifact.path, "utf8")),
     z.object({ entries: z.array(z.object({ id: z.string() })) }),
   );
-  return { ctx, audit: JSON.parse(audit.after_json), projected, plan };
+  return { ctx, audit: jsonRecord(audit.after_json), projected, plan };
 }
 
 describe("compaction strategy", () => {
   test("local never calls the runtime's compact", async () => {
     const { ctx, audit } = await run("local");
     expect(ctx.runtime.compacts).toEqual([]);
-    expect(audit.path).toBe("projected");
+    expect(textIn(audit, "path")).toBe("projected");
   });
 
   test("runtime calls compact and is labelled runtimeCompact", async () => {
     const { ctx, audit } = await run("runtime");
     expect(ctx.runtime.compacts).toContain("rt-1");
-    expect(audit.path).toBe("runtimeCompact");
+    expect(textIn(audit, "path")).toBe("runtimeCompact");
   });
 
   test("a native adapter is preferred and audited", async () => {
     const { ctx, audit } = await run("runtime", true);
     expect(ctx.runtime.compacts).toContain("rt-1");
-    expect(audit.path).toBe("native");
+    expect(textIn(audit, "path")).toBe("native");
     const native = mustExistRow(
       rowOf<{
         n: number;

@@ -104,12 +104,16 @@ describe("tracer and OTLP exporter", () => {
     tracer.startSpan("x").end();
     const failing = new HttpSpanExporter(tracer, {
       endpoint: `http://127.0.0.1:${server.port}/v1/traces`,
-      fetch: fetchDouble(async () => new Response("no", { status: 500 })),
+      fetch: fetchDouble(async () => {
+        await Promise.resolve();
+        return new Response("no", { status: 500 });
+      }),
     });
     expect(await failing.flush()).toBe(false);
     const throwing = new HttpSpanExporter(tracer, {
       endpoint: "http://127.0.0.1:1/nope",
       fetch: fetchDouble(async () => {
+        await Promise.resolve();
         throw new Error("offline");
       }),
     });

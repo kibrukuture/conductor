@@ -20,6 +20,7 @@ class StreamingRuntime extends FakeRuntime {
   }
 
   override async *subscribeEvents(): AsyncIterable<RuntimeEvent> {
+    await Promise.resolve();
     while (this.queued.length > 0) yield mustExist(this.queued.shift(), "queued.shift()");
   }
 
@@ -98,6 +99,7 @@ describe("chaos", () => {
   });
 
   test("attach reclaims an expired lease without a recovery pass", async () => {
+    await Promise.resolve();
     const root = mkdtempSync(join(tmpdir(), "conductor-lease2-"));
     const db = openDatabase(":memory:");
     const clock = new FixedClock(1_000);

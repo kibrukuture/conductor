@@ -50,6 +50,7 @@ async function pressure(
   conductor: Conductor,
   runtime: FakeRuntime,
 ): Promise<void> {
+  await Promise.resolve();
   for (let n = 0; n < 6; n++) {
     conductor.ingestRuntimeEvent({
       source: "opencode",

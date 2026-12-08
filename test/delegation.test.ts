@@ -1,3 +1,4 @@
+import { recordOf } from "#src/runtime/payloads.ts";
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,7 +10,7 @@ import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
-import { toolResultOf } from "#test/helpers.ts";
+import { toolResultOf, jsonRecord, listIn, textIn } from "#test/helpers.ts";
 
 function setup(_options: { childSucceeds?: boolean } = {}) {
   const db = openDatabase(":memory:");
@@ -141,9 +142,9 @@ describe("sub-plan delegation", () => {
       method: "tools/call",
       params: { name: "conductor_plan_get", arguments: { planId: plan.id } },
     });
-    const body = JSON.parse(mustExist(toolResultOf(response?.result).content[0], "response.content[0]").text);
-    expect(body.children.length).toBe(1);
-    expect(body.children[0].parent_step_id).toBe(
+    const body = jsonRecord(mustExist(toolResultOf(response?.result).content[0], "response.content[0]").text);
+    expect(listIn(body, "children").length).toBe(1);
+    expect(textIn(recordOf(listIn(body, "children")[0]), "parent_step_id")).toBe(
       mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]").id,
     );
   });

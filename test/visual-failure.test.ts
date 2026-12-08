@@ -1,3 +1,4 @@
+import { rejectionOf, messageOf } from "#test/helpers.ts";
 import { describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -35,6 +36,7 @@ describe("failure frames", () => {
       includeDom: true,
       render: (): FrameSource => ({ html: state === "healthy" ? HEALTHY : FAILED }),
       run: async () => {
+        await Promise.resolve();
         state = "failed";
         throw new Error("acceptance failed: exit 1");
       },
@@ -90,6 +92,7 @@ describe("failure frames", () => {
       fixedNow: "2026-01-01T00:00:00.000Z",
       render: () => ({ html: HEALTHY }),
       run: async () => {
+        await Promise.resolve();
         throw new Error("boom");
       },
     });
@@ -104,25 +107,23 @@ describe("failure frames", () => {
 
   test("a frame with no source is reported, not silently skipped", async () => {
     const dir = workspace();
-    await expect(
-      runWithFailureFrames({
+    const failure = await rejectionOf(runWithFailureFrames({
         outputDir: dir,
         name: "empty",
         render: () => ({}),
         run: async () => {},
-      }),
-    ).rejects.toThrow("frame empty-before has no html or url");
+      }),);
+    expect(messageOf(failure)).toMatch("frame empty-before has no html or url");
   });
 
   test("an empty name is rejected", async () => {
     const dir = workspace();
-    await expect(
-      runWithFailureFrames({
+    const failure = await rejectionOf(runWithFailureFrames({
         outputDir: dir,
         name: "  ",
         render: () => ({ html: HEALTHY }),
         run: async () => {},
-      }),
-    ).rejects.toThrow("non-empty name");
+      }),);
+    expect(messageOf(failure)).toMatch("non-empty name");
   });
 });

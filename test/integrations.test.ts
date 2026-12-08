@@ -14,7 +14,10 @@ import { fetchDouble } from "#test/helpers.ts";
 type Route = (url: string, init?: RequestInit) => Response | Promise<Response>;
 
 function mockFetch(route: Route): typeof fetch {
-  return fetchDouble(async (input: string | URL | Request, init?: RequestInit) => route(String(input), init));
+  return fetchDouble(async (input: string | URL | Request, init?: RequestInit) => {
+    await Promise.resolve();
+    return route(typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url, init);
+  });
 }
 
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
@@ -143,6 +146,7 @@ describe("integrations", () => {
     let calls = 0;
     const result = await withRetry(
       async () => {
+        await Promise.resolve();
         calls++;
         if (calls === 1) throw new HttpError(429, "rate limited", 1);
         return "ok";

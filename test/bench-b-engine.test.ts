@@ -26,6 +26,7 @@ async function approvedPlan(
 
 describe("bench: plans and runs", () => {
   test("01 a new plan is a draft and its first step is ready", async () => {
+    await Promise.resolve();
     const ctx = makeCtx({ attach: true });
     const plan = ctx.conductor.createPlan({ sessionId: ctx.sessionId, title: "p", goal: "g", steps: THREE_STEPS });
     expect(plan.status).toBe("draft");
@@ -194,6 +195,7 @@ describe("bench: dedupe and outbox", () => {
   });
 
   test("15 an outbox row is deduplicated by key", async () => {
+    await Promise.resolve();
     const ctx = makeCtx();
     ctx.conductor.ingestIntegrationEvent(event);
     expect(mustExistRow(rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM outbox").get()), "row").n).toBe(1);
@@ -210,6 +212,7 @@ describe("bench: dedupe and outbox", () => {
   });
 
   test("17 a stale outbox lock is recovered", async () => {
+    await Promise.resolve();
     const ctx = makeCtx();
     ctx.conductor.ingestIntegrationEvent(event);
     expect(claimOutbox(ctx.db, { now: ctx.clock.now(), lockMs: 1000 })).not.toBeNull();

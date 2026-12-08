@@ -9,7 +9,7 @@ import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
-import { toolResultOf } from "#test/helpers.ts";
+import { toolResultOf, jsonRecord, textIn } from "#test/helpers.ts";
 
 function setup(options: { requireApproachPolicy?: boolean; onPrompt?: (key: string, root: string) => void } = {}) {
   const db = openDatabase(":memory:");
@@ -80,7 +80,7 @@ describe("approach step", () => {
   test("the policy supplies the default", () => {
     const ctx = setup({ requireApproachPolicy: true });
     const plan = ctx.conductor.createPlan({ sessionId: ctx.session.id, title: "p", goal: "g", steps: STEPS });
-    expect(mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]").key).toBe("__approach");
+    expect(mustExist(getPlanSteps(ctx.db, plan.id)[0], "approach step").key).toBe("__approach");
   });
 
   test("nothing else dispatches before the approach is done, and the approach file is in later prompts", async () => {
@@ -143,7 +143,7 @@ describe("approach step", () => {
     });
     const result = toolResultOf(response?.result);
     expect(result.isError).toBe(false);
-    const plan = JSON.parse(mustExist(result.content[0], "result.content[0]").text);
-    expect(mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]").key).toBe("__approach");
+    const plan = jsonRecord(mustExist(result.content[0], "result.content[0]").text);
+    expect(mustExist(getPlanSteps(ctx.db, textIn(plan, "id"))[0], "approach step").key).toBe("__approach");
   });
 });

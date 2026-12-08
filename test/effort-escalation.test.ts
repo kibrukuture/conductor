@@ -1,3 +1,4 @@
+import { jsonRecord, textIn } from "#test/helpers.ts";
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -88,8 +89,8 @@ describe("effort escalation", () => {
       ctx.db.query("SELECT after_json FROM audit_log WHERE action = 'session.effort_escalated' ORDER BY rowid").all(),
     );
     const pairs = escalations.map((row) => {
-      const parsed = JSON.parse(row.after_json);
-      return `${parsed.from}->${parsed.to}`;
+      const parsed = jsonRecord(row.after_json);
+      return `${textIn(parsed, "from")}->${textIn(parsed, "to")}`;
     });
     expect(pairs).toEqual(["low->medium", "medium->high", "high->max"]);
     const step = mustExist(getPlanSteps(ctx.db, ctx.plan.id)[0], "getPlanSteps(ctx.db, ctx.plan.id)[0]");

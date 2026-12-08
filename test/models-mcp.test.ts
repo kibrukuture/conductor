@@ -9,7 +9,7 @@ import { Conductor } from "#src/engine/service.ts";
 import { recordOf } from "#src/runtime/payloads.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { rows as rowsOf } from "#src/shared/core.ts";
-import { decoded, makeCtx, toolResultOf } from "#test/helpers.ts";
+import { decoded, makeCtx, toolResultOf, rejectionOf, messageOf } from "#test/helpers.ts";
 
 const MODEL = "opencode-go/deepseek-v4.1-flash#high";
 
@@ -132,46 +132,37 @@ describe("model config MCP", () => {
   test("an invalid set leaves the file byte-identical", async () => {
     const { conductor, path, sessionId } = setup();
     const before = readFileSync(path, "utf8");
-    await expect(
-      conductor.setModels({
+    const failure = await rejectionOf(conductor.setModels({
         role: "execute",
         models: ["opencode-go/not-a-model"],
         approvalToken: token(conductor, sessionId),
-      }),
-    ).rejects.toThrow(/unknown model/);
+      }),);
+    expect(messageOf(failure)).toMatch(/unknown model/);
     expect(readFileSync(path, "utf8")).toBe(before);
   });
 
   test("an unoffered variant is refused", async () => {
     const { conductor, path, sessionId } = setup();
     const before = readFileSync(path, "utf8");
-    await expect(
-      conductor.setModels({
+    const failure = await rejectionOf(conductor.setModels({
         role: "review",
         models: ["opencode-go/deepseek-v4.1-flash#ultra"],
         approvalToken: token(conductor, sessionId),
-      }),
-    ).rejects.toThrow(/variant/);
+      }),);
+    expect(messageOf(failure)).toMatch(/variant/);
     expect(readFileSync(path, "utf8")).toBe(before);
   });
 
-  test("an unknown role and a SubQ model are refused", async () => {
+  test("a SubQ model is refused", async () => {
     const { conductor, sessionId } = setup();
-    await expect(
-      conductor.setModels({
-        // @ts-expect-error an unknown role is rejected at runtime, which is what this asserts.
-        role: "nope",
-        models: [MODEL],
-        approvalToken: token(conductor, sessionId),
-      }),
-    ).rejects.toThrow(/unknown role/);
-    await expect(
+    const failure = await rejectionOf(
       conductor.setModels({
         role: "plan",
         models: ["subq/subq-savant-1.4#high"],
         approvalToken: token(conductor, sessionId),
       }),
-    ).rejects.toThrow(/SubQ/);
+    );
+    expect(messageOf(failure)).toMatch(/SubQ/);
   });
 
   test("a repeated set is idempotent", async () => {

@@ -13,6 +13,7 @@ function mockClient(threadItems: { type: string; text?: string; runId?: string }
   const calls: { name: string; args: Record<string, unknown> }[] = [];
   const client: McpToolClient = {
     async callTool(name, args) {
+      await Promise.resolve();
       calls.push({ name, args });
       if (name === "t3_thread_read") {
         const view = typeof args.view === "string" ? args.view : undefined;

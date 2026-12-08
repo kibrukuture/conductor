@@ -259,7 +259,10 @@ describe("bench: tracing and metrics", () => {
     tracer.startSpan("x").end();
     const ok = new HttpSpanExporter(tracer, {
       endpoint: "http://x",
-      fetch: fetchDouble(async () => new Response("{}", { status: 200 })),
+      fetch: fetchDouble(async () => {
+        await Promise.resolve();
+        return new Response("{}", { status: 200 });
+      }),
     });
     expect(await ok.flush()).toBe(true);
     expect(tracer.spans.length).toBe(0);
@@ -269,7 +272,10 @@ describe("bench: tracing and metrics", () => {
     tracer.startSpan("x").end();
     const bad = new HttpSpanExporter(tracer, {
       endpoint: "http://x",
-      fetch: fetchDouble(async () => new Response("no", { status: 500 })),
+      fetch: fetchDouble(async () => {
+        await Promise.resolve();
+        return new Response("no", { status: 500 });
+      }),
     });
     expect(await bad.flush()).toBe(false);
     expect(tracer.spans.length).toBe(1);

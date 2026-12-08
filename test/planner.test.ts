@@ -7,7 +7,7 @@ import { handleMcpMessage } from "#src/app/mcp.ts";
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
-import { makeCtx, type TestCtx, toolResultOf } from "#test/helpers.ts";
+import { makeCtx, type TestCtx, toolResultOf, jsonRecord, textIn } from "#test/helpers.ts";
 
 const VALID = {
   title: "ship a feature",
@@ -48,7 +48,7 @@ describe("planner", () => {
       }>(ctx.db.query("SELECT diff_json FROM plan_versions WHERE plan_id = ?").get(plan.id)),
       "row",
     );
-    expect(JSON.parse(version.diff_json).title).toBe("ship a feature");
+    expect(textIn(jsonRecord(version.diff_json), "title")).toBe("ship a feature");
   });
 
   test("a cycle is rejected", () => {
@@ -113,7 +113,7 @@ describe("planner", () => {
     });
     const result = toolResultOf(response?.result);
     expect(result.isError).toBe(false);
-    expect(JSON.parse(mustExist(result.content[0], "result.content[0]").text).status).toBe("draft");
+    expect(textIn(jsonRecord(mustExist(result.content[0], "result.content[0]").text), "status")).toBe("draft");
   });
 
   test("the CLI proposes from a file", async () => {
@@ -129,7 +129,7 @@ describe("planner", () => {
     };
     const code = await runCli(["plan", "propose", "--session", ctx.sessionId, "--file", path], cli);
     expect(code).toBe(0);
-    const plan = JSON.parse(output.join("\n"));
-    expect(mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status).toBe("draft");
+    const plan = jsonRecord(output.join("\n"));
+    expect(mustExist(getPlan(ctx.db, textIn(plan, "id")), "getPlan(ctx.db, plan.id)").status).toBe("draft");
   });
 });

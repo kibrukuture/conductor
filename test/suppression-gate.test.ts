@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { isRecord } from "#src/shared/core.ts";
 
@@ -11,14 +11,13 @@ import { isRecord } from "#src/shared/core.ts";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const SUPPRESSIONS = join(ROOT, "eslint-suppressions.json");
-const SRC = join(ROOT, "src");
+const ROOTS = ["src", "test", "bench", "scripts", "bin", "demo"];
 const INLINE = /eslint-disable|@ts-ignore|@ts-expect-error/;
+const SELF = relative(ROOT, import.meta.path);
 
-/** Every suppression key under src/. */
-export function srcSuppressions(entries: Record<string, unknown>): string[] {
-  return Object.keys(entries)
-    .filter((path) => path.startsWith("src/"))
-    .sort();
+/** Every suppression key in the file. */
+export function suppressions(entries: Record<string, unknown>): string[] {
+  return Object.keys(entries).sort();
 }
 
 /** Files under src that carry an inline disable or a TypeScript escape. */
@@ -42,9 +41,13 @@ function sourceFiles(dir: string): { path: string; source: string }[] {
 }
 
 describe("the suppression scanner", () => {
-  test("counts src entries and ignores the other roots", () => {
-    expect(srcSuppressions({ "src/a.ts": {}, "test/b.ts": {}, "src/c.ts": {} })).toEqual(["src/a.ts", "src/c.ts"]);
-    expect(srcSuppressions({ "test/b.ts": {} })).toEqual([]);
+  test("counts every suppression entry", () => {
+    expect(suppressions({ "src/a.ts": {}, "test/b.ts": {}, "src/c.ts": {} })).toEqual([
+      "src/a.ts",
+      "src/c.ts",
+      "test/b.ts",
+    ]);
+    expect(suppressions({})).toEqual([]);
   });
 
   test("finds inline disables and TypeScript escapes", () => {
@@ -59,10 +62,14 @@ describe("the suppression scanner", () => {
 });
 
 describe("the real tree", () => {
-  test("src has no bulk suppression and no inline escape", () => {
+  test("the tree has no bulk suppression and no inline escape", () => {
     const entries: unknown = JSON.parse(readFileSync(SUPPRESSIONS, "utf8"));
     if (!isRecord(entries)) throw new Error("suppressions file is not an object");
-    expect(srcSuppressions(entries)).toEqual([]);
-    expect(inlineSuppressions(sourceFiles(SRC))).toEqual([]);
+    expect(suppressions(entries)).toEqual([]);
+    const files = ROOTS.flatMap((root) => {
+      const path = join(ROOT, root);
+      return existsSync(path) ? sourceFiles(path) : [];
+    }).filter((file) => file.path !== SELF);
+    expect(inlineSuppressions(files)).toEqual([]);
   });
 });
