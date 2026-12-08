@@ -1,11 +1,15 @@
 import type { Database } from "bun:sqlite";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { type AcceptanceCriterion, runAcceptance } from "#src/agent/verify.ts";
 import type { PlanRow } from "#src/capabilities/plans/domain/plan.ts";
+import { recordCompletionVideo } from "#src/capabilities/visual/index.ts";
 import { audit, evaluatePlan, getWorkspace, setFinalCheckStatus } from "#src/engine/domain.ts";
 import { getPlanSteps, getSession } from "#src/engine/store.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 import { parseJson, rows as rowsOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
+import { resolveInside } from "#src/shared/fs.ts";
 import type { Logger } from "#src/shared/logging.ts";
 
 /** The state a plan-level final check reads. */
@@ -35,6 +39,7 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
       maxOutputBytes: host.config.tuning.verifyOutputBytes,
     });
     ran++;
+    if (acceptance.passed) await recordPlanVideo(host, plan.id, workspace.root_path);
     tx(host.db, () => {
       if (acceptance.passed) {
         setFinalCheckStatus(host.db, plan.id, "passed", now);
@@ -54,4 +59,48 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
     host.logger.info("final gate ran", { planId: plan.id, passed: acceptance.passed });
   }
   return ran;
+}
+
+/**
+ * The completion clip is built from the image artifacts the steps actually
+ * produced. With fewer than two frames there is no clip, and the plan still
+ * closes on its manual proof; the audit records which path was taken.
+ */
+async function recordPlanVideo(host: FinalGateHost, planId: string, root: string): Promise<void> {
+  const frames: string[] = [];
+  const seen = new Set<string>();
+  for (const step of getPlanSteps(host.db, planId)) {
+    for (const criterion of parseJson<AcceptanceCriterion[]>(step.acceptance_json, [])) {
+      if (criterion.kind !== "artifact" || !/\.png$/i.test(criterion.path)) continue;
+      const path = resolveInside(root, criterion.path);
+      if (!existsSync(path) || seen.has(path)) continue;
+      seen.add(path);
+      frames.push(path);
+    }
+  }
+  if (frames.length < 2) {
+    audit(host.db, host.now, "system", "plan.video_skipped", "plan", planId, undefined, {
+      reason: "fewer than two image artifacts",
+    });
+    return;
+  }
+  try {
+    const fps = Math.max(0.1, Math.min(2, frames.length / 20));
+    const video = await recordCompletionVideo({
+      frames,
+      outputPath: join(root, ".conductor", "videos", `${planId}.mp4`),
+      fps,
+      minSeconds: 15,
+      maxSeconds: 45,
+    });
+    audit(host.db, host.now, "system", "plan.video_recorded", "plan", planId, undefined, {
+      path: video.path,
+      bytes: video.bytes,
+      durationMs: video.durationMs,
+    });
+  } catch (error) {
+    audit(host.db, host.now, "system", "plan.video_skipped", "plan", planId, undefined, {
+      reason: String(error),
+    });
+  }
 }

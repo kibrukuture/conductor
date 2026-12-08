@@ -33,6 +33,22 @@ export async function verifyArtifact(
       };
     }
   }
+  if (criterion.baseline) {
+    const baselinePath = resolveInside(ctx.workspaceRoot, criterion.baseline);
+    if (!existsSync(baselinePath)) {
+      return { kind: "artifact", passed: false, detail: `baseline ${criterion.baseline} does not exist` };
+    }
+    const { compareToBaseline } = await import("#src/capabilities/visual/index.ts");
+    const comparison = await compareToBaseline(path, baselinePath, { diffPath: `${path}.diff.png` });
+    if (!comparison.passed) {
+      return {
+        kind: "artifact",
+        passed: false,
+        detail: `visual regression against ${criterion.baseline}: ${comparison.reason ?? "image differs"}`,
+        output: comparison.diffPath,
+      };
+    }
+  }
   return {
     kind: "artifact",
     passed: true,

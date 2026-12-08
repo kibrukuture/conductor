@@ -24,6 +24,8 @@ export interface ArtifactCheck {
   path: string;
   minBytes?: number;
   mustChange?: boolean;
+  /** A committed image the artifact is compared against. */
+  baseline?: string;
 }
 
 export interface ArtifactCheckResult {

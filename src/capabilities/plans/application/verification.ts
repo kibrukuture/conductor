@@ -1,14 +1,16 @@
 import type { Database } from "bun:sqlite";
-import { readFileSync } from "node:fs";
 import { type AcceptanceCriterion, attributeFailure, type JudgeContext, runAcceptance } from "#src/agent/verify.ts";
 import { designReviewSections } from "#src/capabilities/compaction/index.ts";
+import { VERDICT_DIR } from "#src/capabilities/plans/application/verdict-read.ts";
 import { touchesUiSurface } from "#src/capabilities/plans/application/visual-evidence.ts";
+import { verifyWithFrames } from "#src/capabilities/plans/application/visual-frames.ts";
 import {
   assertStepBound,
   getLatestRunForStep,
   mergeRunWorktree,
   recordRunBinding,
 } from "#src/capabilities/runs/index.ts";
+import type { FrameSource } from "#src/capabilities/visual/index.ts";
 import {
   activatePlan,
   audit,
@@ -18,17 +20,14 @@ import {
   submitPlan as submitPlanRow,
 } from "#src/engine/domain.ts";
 import type { PlanRow, SessionRow, StepRow } from "#src/engine/rows.ts";
-import { getPlan, getSession, getStep, markSessionAttached, upsertSession } from "#src/engine/store.ts";
+import { getPlan, getSession, markSessionAttached, upsertSession } from "#src/engine/store.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 import { parseJson, rows as rowsOf, toJson } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
-import { resolveInside } from "#src/shared/fs.ts";
 import type { Logger } from "#src/shared/logging.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";
 import type { Tracer } from "#src/telemetry/tracing.ts";
-
-export const VERDICT_DIR = ".conductor/verdicts";
 
 /** The engine state a verification pass reads. */
 export interface VerificationHost {
@@ -42,6 +41,8 @@ export interface VerificationHost {
   readonly tracer?: Tracer;
   readonly judge?: (rubric: string, context: JudgeContext) => Promise<{ passed: boolean; reason: string }>;
   changedFiles(rootPath: string): string[];
+  /** Renders the surface under test; when absent, artifact proof is the fallback. */
+  readonly renderSurface?: (step: StepRow) => Promise<FrameSource> | FrameSource;
 }
 
 export async function verifyStep(host: VerificationHost, step: StepRow): Promise<boolean> {
@@ -59,14 +60,29 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
     stepKey: step.key,
     ...(run ? { runId: run.id } : {}),
   });
-  const acceptance = await runAcceptance(criteria, {
-    workspaceRoot: workspace.root_path,
-    judge: host.judge,
-    stepTitle: step.title,
-    maxOutputBytes: host.config.tuning.verifyOutputBytes,
-    defaultTimeoutMs: host.config.acceptance.defaultTimeoutMs,
-    db: host.db,
-  });
+  const checkCriteria = () =>
+    runAcceptance(criteria, {
+      workspaceRoot: workspace.root_path,
+      judge: host.judge,
+      stepTitle: step.title,
+      maxOutputBytes: host.config.tuning.verifyOutputBytes,
+      defaultTimeoutMs: host.config.acceptance.defaultTimeoutMs,
+      db: host.db,
+    });
+  const acceptance = host.renderSurface
+    ? (
+        await verifyWithFrames({
+          db: host.db,
+          now: host.now,
+          stepId: step.id,
+          stepKey: step.key,
+          outputDir: `${workspace.root_path}/${VERDICT_DIR}/${step.id}`,
+          render: () => host.renderSurface?.(step) ?? { html: "<html><body></body></html>" },
+          check: checkCriteria,
+          logger: host.logger,
+        })
+      ).acceptance
+    : await checkCriteria();
   span?.end(acceptance.passed ? "ok" : "error", {
     criteria: criteria.length,
     failures: acceptance.results.filter((r) => !r.passed).length,
@@ -262,21 +278,6 @@ async function spawnVerifier(
     verifierPlanId: child.id,
     sessionId: verifierSession.id,
   });
-}
-
-export function readVerdictReasons(host: { readonly db: Database }, stepId: string): string {
-  const step = getStep(host.db, stepId);
-  const plan = step ? getPlan(host.db, step.plan_id) : null;
-  const session = plan ? getSession(host.db, plan.session_id) : null;
-  const workspace = session ? getWorkspace(host.db, session.workspace_id) : null;
-  if (!workspace) return "the independent review failed";
-  try {
-    const path = resolveInside(workspace.root_path, `${VERDICT_DIR}/${stepId}.json`);
-    const verdict = parseJson<{ reasons?: string[] }>(readFileSync(path, "utf8"), {});
-    return (verdict.reasons ?? []).join("; ").slice(0, 1000) || "the independent review returned no reasons";
-  } catch {
-    return "the independent review failed without a readable verdict";
-  }
 }
 
 /**

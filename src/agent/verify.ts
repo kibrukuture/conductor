@@ -14,7 +14,15 @@ export type AcceptanceCriterion =
       expectedStdout?: string;
     }
   | { kind: "file"; path: string; exists?: boolean; contains?: string; sha256?: string }
-  | { kind: "artifact"; path: string; mediaType?: string; minBytes?: number; mustChange?: boolean }
+  | {
+      kind: "artifact";
+      path: string;
+      mediaType?: string;
+      minBytes?: number;
+      mustChange?: boolean;
+      /** A committed image the artifact is compared against. */
+      baseline?: string;
+    }
   | { kind: "model"; rubric: string; maxTokens?: number };
 
 export interface CriterionResult {

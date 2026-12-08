@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { kindRole } from "#src/capabilities/models/index.ts";
-import { readVerdictReasons } from "#src/capabilities/plans/application/verification.ts";
+import { readVerdictReasons } from "#src/capabilities/plans/application/verdict-read.ts";
 import type { StepRow } from "#src/capabilities/plans/domain/plan.ts";
 import { evaluatePlan, refreshReadySteps } from "#src/engine/domain.ts";
 import { getPlan, getStep } from "#src/engine/store.ts";

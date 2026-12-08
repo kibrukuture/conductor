@@ -116,7 +116,21 @@ export function lintAcceptance(input: unknown): AcceptanceLint {
 /** The boundary terms a step's text names, if any. */
 export function boundaryTerms(text: string): string[] {
   const markers: string[] = [];
-  for (const marker of ["http", "https", "webhook", "mcp", "oauth", "cli", "api", "endpoint", "route", "browser", "ui", "runtime", "server"]) {
+  for (const marker of [
+    "http",
+    "https",
+    "webhook",
+    "mcp",
+    "oauth",
+    "cli",
+    "api",
+    "endpoint",
+    "route",
+    "browser",
+    "ui",
+    "runtime",
+    "server",
+  ]) {
     if (new RegExp(`\\b${marker}\\b`, "i").test(text)) markers.push(marker);
   }
   return markers;
