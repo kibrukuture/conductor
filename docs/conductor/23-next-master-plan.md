@@ -418,6 +418,8 @@ Depends: A9.
 
 Backfill old `done` rows to `unverified`; reconciler checks every bound step and no longer
 skips unbound rows; stale blocks dependents; the status response carries `stale_reason`.
+Migration 25 adds the column and performs the backfill; `unbound` is a finding reason, and a
+step with no code change is a valid binding.
 
 Acceptance: `bun test test/truth-strict.test.ts`.
 

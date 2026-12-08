@@ -35,6 +35,9 @@ export function completeVerification(
       nextStatus = "blocked";
     }
     transition(db, "steps", step.id, ["verifying"], nextStatus, {}, input.now);
+    if (nextStatus === "done" || nextStatus === "repairing") {
+      db.query("UPDATE steps SET stale_reason = NULL WHERE id = ? AND status = ?").run(step.id, nextStatus);
+    }
     audit(db, input.now, "system", "step.verified", "step", step.id, undefined, {
       passed: input.passed,
       nextStatus,

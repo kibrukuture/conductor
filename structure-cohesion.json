@@ -27,7 +27,7 @@
     },
     "src/shared/db.ts": {
       "lines": 600,
-      "sha256": "189b72095ac544a5e8bb05776943392b4b50a02b4fc9eaffb0a19268437b66e6",
+      "sha256": "295aa9325ef86ee95d54323272c262269c6129a98b5521ffa39f8c3c1a2efce3",
       "proof": "The database seam: connection pragmas, the ordered migration registry and the transactional migrate runner must stay in one file."
     },
     "src/engine/service.ts": {
@@ -56,8 +56,8 @@
       "proof": "Projection and checkpoint policy for one tape. The pieces share the same token accounting and canary contract."
     },
     "src/capabilities/truth/application/reconcile.ts": {
-      "lines": 312,
-      "sha256": "9ab7b15dfed600ce60cacbf536d41dabcea4b63d24af832577f481db6d181de0",
+      "lines": 355,
+      "sha256": "3922c989441fee9c6940a6a03194133a1a0007a5030644ede7877db89aa9f514",
       "proof": "The truth reconciler: git checks, the stale transition, truth events and dependent blocking are one audit pass over a step."
     },
     "src/capabilities/runs/application/dispatch-diagnostics.ts": {
@@ -141,8 +141,8 @@
       "proof": "Diff chunking: split a large merge diff at hunk boundaries so every changed line reaches a review call."
     },
     "src/engine/row-decoders.ts": {
-      "lines": 367,
-      "sha256": "48de7a3adc99503503d24687b9fff100a339c9ca65d6f75eba285e8b46ad9d59",
+      "lines": 368,
+      "sha256": "29b59af2c697175fcf46aa2a0018a683f12f01473d7aa963787009e76beeabd3",
       "proof": "Row decoders: one schema per core table, one error shape naming table.column, and single-row and list decoders in one boundary."
     },
     "src/runtime/payloads.ts": {

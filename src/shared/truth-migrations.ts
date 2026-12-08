@@ -101,3 +101,17 @@ ALTER TABLE plans ADD COLUMN branch TEXT;
 ALTER TABLE plans ADD COLUMN base_commit TEXT;
 CREATE INDEX ix_plans_branch ON plans(branch) WHERE branch IS NOT NULL;
 `;
+
+// Strict truth: a done step without a bound succeeded run is not proof. The
+// backfill marks the old rows unverified once, and stale_reason says why.
+export const V25_STRICT_TRUTH = `
+ALTER TABLE steps ADD COLUMN stale_reason TEXT;
+UPDATE steps SET status = 'unverified', stale_reason = 'unbound'
+WHERE status = 'done'
+  AND NOT EXISTS (
+    SELECT 1 FROM runs r
+    WHERE r.step_id = steps.id
+      AND r.status = 'succeeded'
+      AND (r.no_code_change = 1 OR r.result_commit IS NOT NULL)
+  );
+`;

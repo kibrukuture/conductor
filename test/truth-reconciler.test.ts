@@ -277,7 +277,7 @@ describe("truth reconciler", () => {
     expect(statusOf(seedData, "replay")).toBe("stale");
   });
 
-  test("a done step with no recorded commit is counted, not guessed at", async () => {
+  test("a done step without a commit binding becomes unverified", async () => {
     const target = repo();
     const seedData = seed([{ key: "unbound", status: "done" }], target.dir);
     bindRun(seedData, { step: "unbound", commit: null, resultCommit: null, resultTree: null, paths: null });
@@ -285,8 +285,9 @@ describe("truth reconciler", () => {
     const report = await reconcileTruth(seedData.db, { now: NOW });
     expect(report.checkedSteps).toBe(0);
     expect(report.unboundSteps).toBe(1);
-    expect(report.findings).toEqual([]);
-    expect(statusOf(seedData, "unbound")).toBe("done");
+    expect(report.unverifiedSteps).toBe(1);
+    expect(report.findings.map((finding) => finding.reason)).toEqual(["unbound"]);
+    expect(statusOf(seedData, "unbound")).toBe("unverified");
   });
 
   test("done and cancelled dependents are untouched; the rest of the chain is blocked", async () => {

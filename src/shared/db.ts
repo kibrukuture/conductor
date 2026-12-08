@@ -307,11 +307,9 @@ ALTER TABLE plans ADD COLUMN final_check_json TEXT CHECK (final_check_json IS NU
 ALTER TABLE plans ADD COLUMN final_check_status TEXT NOT NULL DEFAULT 'none'
   CHECK (final_check_status IN ('none','pending','passed','failed'));
 `;
-
 const V4_STEP_MODEL = `
 ALTER TABLE steps ADD COLUMN model TEXT;
 `;
-
 const V5_MODEL_HEALTH = `
 CREATE TABLE model_health (
   model          TEXT PRIMARY KEY,
@@ -349,6 +347,7 @@ import {
   V22_LIVE_WORKTREE,
   V23_DISPATCH_GATES,
   V24_PLAN_REF,
+  V25_STRICT_TRUTH,
 } from "#src/shared/truth-migrations.ts";
 
 export const MIGRATIONS: Migration[] = [
@@ -506,6 +505,7 @@ WHERE session_id IS NULL
   { version: 22, name: "live_worktree", sql: V22_LIVE_WORKTREE },
   { version: 23, name: "dispatch_diagnostics", sql: V23_DISPATCH_GATES },
   { version: 24, name: "plan_branch", sql: V24_PLAN_REF },
+  { version: 25, name: "strict_truth", sql: V25_STRICT_TRUTH },
 ];
 
 export function openDatabase(

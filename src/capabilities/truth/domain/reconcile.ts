@@ -5,14 +5,15 @@ export type FindingReason =
   | "paths_mismatch"
   | "reverted"
   | "protected_path_changed"
-  | "acceptance_failed";
+  | "acceptance_failed"
+  | "unbound";
 
 /** One done step whose recorded truth no longer holds. */
 export interface TruthFinding {
   readonly stepId: string;
   readonly planId: string;
   readonly key: string;
-  readonly runId: string;
+  readonly runId: string | null;
   readonly reason: FindingReason;
   readonly detail: string;
 }
@@ -20,6 +21,7 @@ export interface TruthFinding {
 export interface TruthReport {
   readonly checkedSteps: number;
   readonly unboundSteps: number;
+  readonly unverifiedSteps: number;
   readonly staleSteps: number;
   readonly blockedSteps: number;
   readonly findings: readonly TruthFinding[];
@@ -47,7 +49,7 @@ export interface TruthCandidate {
   readonly acceptance_json: string;
   readonly depends_on_json: string;
   readonly root_path: string;
-  readonly run_id: string;
+  readonly run_id: string | null;
   readonly base_commit: string | null;
   readonly result_commit: string | null;
   readonly result_tree: string | null;

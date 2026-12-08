@@ -67,7 +67,7 @@ function readCandidates(db: Database): TruthCandidate[] {
          JOIN plans p ON p.id = s.plan_id AND p.version = s.plan_version
          JOIN sessions se ON se.id = p.session_id
          JOIN workspaces w ON w.id = se.workspace_id
-         JOIN runs r ON r.id = (
+         LEFT JOIN runs r ON r.id = (
            SELECT id FROM runs WHERE step_id = s.id AND status = 'succeeded'
            ORDER BY attempt DESC, created_at DESC LIMIT 1
          )
@@ -165,6 +165,32 @@ async function checkStep(
   return null;
 }
 
+/** A bound step has a commit claim or an explicit no-code-change record. */
+function isBound(candidate: TruthCandidate): boolean {
+  if (candidate.run_id === null) return false;
+  if (candidate.no_code_change === 1) return true;
+  return candidate.result_commit !== null;
+}
+
+function unverifyStep(db: Database, candidate: TruthCandidate, now: number): boolean {
+  return tx(db, () => {
+    const changed = db
+      .query(
+        "UPDATE steps SET status = 'unverified', stale_reason = 'unbound', updated_at = ? WHERE id = ? AND status = 'done'",
+      )
+      .run(now, candidate.step_id).changes;
+    if (changed !== 1) return false;
+    appendTruthEvent(db, {
+      stepId: candidate.step_id,
+      runId: candidate.run_id,
+      event: "step.stale",
+      payload: { key: candidate.key, reason: "unbound", detail: "the step has no committed run binding" },
+      now,
+    });
+    return true;
+  });
+}
+
 interface StaleRow {
   readonly id: string;
   readonly plan_id: string;
@@ -179,8 +205,8 @@ function readStaleSteps(db: Database): StaleRow[] {
 function staleStep(db: Database, candidate: TruthCandidate, commit: string, check: CommitCheck, now: number): boolean {
   return tx(db, () => {
     const changed = db
-      .query("UPDATE steps SET status = 'stale', updated_at = ? WHERE id = ? AND status = 'done'")
-      .run(now, candidate.step_id).changes;
+      .query("UPDATE steps SET status = 'stale', stale_reason = ?, updated_at = ? WHERE id = ? AND status = 'done'")
+      .run(check.reason, now, candidate.step_id).changes;
     if (changed !== 1) return false;
     appendTruthEvent(db, {
       stepId: candidate.step_id,
@@ -240,7 +266,9 @@ function blockDependentSteps(
       queue.push(step.key);
       if (!BLOCKABLE_STATES.has(step.status)) continue;
       const changed = db
-        .query("UPDATE steps SET status = 'blocked', updated_at = ? WHERE id = ? AND status = ?")
+        .query(
+          "UPDATE steps SET status = 'blocked', stale_reason = 'dependency_stale', updated_at = ? WHERE id = ? AND status = ?",
+        )
         .run(now, step.id, step.status).changes;
       if (changed !== 1) continue;
       blocked++;
@@ -268,6 +296,7 @@ export async function reconcileTruth(db: Database, options: TruthOptions): Promi
   const findings: TruthFinding[] = [];
   let checkedSteps = 0;
   let unboundSteps = 0;
+  let unverifiedSteps = 0;
   let staleSteps = 0;
 
   const staleByPlan = new Map<string, { version: number; keys: Set<string> }>();
@@ -279,12 +308,26 @@ export async function reconcileTruth(db: Database, options: TruthOptions): Promi
   for (const staleRow of readStaleSteps(db)) addStaleStep(staleRow.plan_id, staleRow.plan_version, staleRow.key);
 
   for (const candidate of readCandidates(db)) {
-    const commit = candidate.result_commit;
-    if (!commit) {
+    if (!isBound(candidate)) {
       unboundSteps++;
+      findings.push({
+        stepId: candidate.step_id,
+        planId: candidate.plan_id,
+        key: candidate.key,
+        runId: candidate.run_id,
+        reason: "unbound",
+        detail: "the step has no committed run binding",
+      });
+      if (unverifyStep(db, candidate, now)) {
+        unverifiedSteps++;
+        addStaleStep(candidate.plan_id, candidate.plan_version, candidate.key);
+      }
       continue;
     }
     checkedSteps++;
+    if (candidate.no_code_change === 1) continue;
+    const commit = candidate.result_commit;
+    if (!commit) continue;
     const root = options.root ?? candidate.root_path;
     const check = await checkStep(candidate, commit, root, ref, options);
     if (!check) continue;
@@ -307,5 +350,5 @@ export async function reconcileTruth(db: Database, options: TruthOptions): Promi
     blockedSteps += blockDependentSteps(db, planId, entry.version, entry.keys, now);
   }
 
-  return { checkedSteps, unboundSteps, staleSteps, blockedSteps, findings };
+  return { checkedSteps, unboundSteps, unverifiedSteps, staleSteps, blockedSteps, findings };
 }
