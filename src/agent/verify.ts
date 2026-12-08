@@ -1,5 +1,7 @@
 import type { Database } from "bun:sqlite";
-import { existsSync } from "node:fs";
+import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { verifyArtifact } from "#src/capabilities/artifacts/index.ts";
 import { hashString } from "#src/shared/core.ts";
 import { resolveInside } from "#src/shared/fs.ts";
@@ -88,15 +90,21 @@ async function runCommand(
   const cwd = criterion.cwd ? resolveInside(ctx.workspaceRoot, criterion.cwd) : ctx.workspaceRoot;
   const timeoutMs = criterion.timeoutMs ?? ctx.defaultTimeoutMs ?? 10 * 60 * 1000;
   const started = Date.now();
+  // Capture to files, not pipes: a fast command can close a pipe before the
+  // reader drains it, and an empty failure loses the file attribution.
+  const captureDir = mkdtempSync(join(tmpdir(), "conductor-acceptance-"));
+  const outputPath = join(captureDir, "stdout");
+  const errorPath = join(captureDir, "stderr");
+  const outputStream = openSync(outputPath, "w");
+  const errorStream = openSync(errorPath, "w");
   const proc = Bun.spawn(["sh", "-c", criterion.command], {
     cwd,
     env: { ...process.env, ...(ctx.env ?? {}) },
     // Never let an acceptance command wait on input.
     stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-    // Own process group, so a timeout can kill grandchildren too. Otherwise a
-    // child holding the pipe open makes the read below never return.
+    stdout: outputStream,
+    stderr: errorStream,
+    // Own process group, so a timeout can kill grandchildren too.
     detached: true,
   });
   let hasTimedOut = false;
@@ -112,13 +120,21 @@ async function runCommand(
       }
     }
   }, timeoutMs);
-  const [stdout, stderr] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
-  const exitCode = await proc.exited;
-  clearTimeout(timer);
-  const output = `${stdout}${stderr}`;
+  let exitCode: number | null = null;
+  try {
+    exitCode = await proc.exited;
+  } finally {
+    clearTimeout(timer);
+    closeSync(outputStream);
+    closeSync(errorStream);
+  }
+  const outputText = readFileSync(outputPath, "utf8");
+  const errorText = readFileSync(errorPath, "utf8");
+  rmSync(captureDir, { recursive: true, force: true });
+  const output = `${outputText}${errorText}`;
   const expectedExit = criterion.expectedExit ?? 0;
   const isExitOk = exitCode === expectedExit;
-  const stdoutOk = !criterion.expectedStdout || stdout.includes(criterion.expectedStdout);
+  const stdoutOk = !criterion.expectedStdout || outputText.includes(criterion.expectedStdout);
   const hasPassed = !hasTimedOut && isExitOk && stdoutOk;
   const detail = hasTimedOut
     ? `command timed out after ${timeoutMs}ms`

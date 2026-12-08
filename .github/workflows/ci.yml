@@ -52,7 +52,7 @@ jobs:
       - name: Full gate
         env:
           CONDUCTOR_SKIP_SANDBOX_TESTS: "1"
-        run: bun run lint:structure && bun run lint:imports && bun run lint:assertions && bun run lint:schemas && bun run lint:naming && bun run lint:strict && bun run typecheck:strict && bun test && bunx tsc --noEmit && bunx biome check .
+        run: bun run lint:structure && bun run lint:imports && bun run lint:assertions && bun run lint:schemas && bun run lint:naming && bun run lint:strict && bun run typecheck:strict && bun test --parallel=1 && bunx tsc --noEmit && bunx biome check .
 
   ai-merge-review:
     name: ai-merge-review
