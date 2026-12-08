@@ -10,13 +10,12 @@ export function ulid(now: number = Date.now()): Ulid {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   let rand = "";
   for (const b of bytes) rand += ENCODING[b % 32];
-  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- ULID text is valid by construction.
-  return (time + rand) as Ulid;
+  return assertUlid(time + rand);
 }
 
 export type { ApprovalId, PlanId, RunId, SessionId, StepId, Ulid, WorkspaceId } from "#src/shared/ids.ts";
 
-import type { Ulid } from "#src/shared/ids.ts";
+import { assertUlid, type Ulid } from "#src/shared/ids.ts";
 
 export interface Clock {
   now(): number;

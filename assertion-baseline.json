@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-08T02:04:05.259Z",
+  "generatedAt": "2026-12-08T02:09:45.114Z",
   "counts": {
     "src/capabilities/artifacts/application/artifact-store.ts": {
       "as-cast": 1
@@ -162,11 +162,8 @@
     "src/agent/planner.ts": {
       "as-cast": 2
     },
-    "src/shared/ids.ts": {
-      "as-cast": 1
-    },
     "src/shared/core.ts": {
-      "as-cast": 5
+      "as-cast": 4
     },
     "src/shared/config.ts": {
       "as-cast": 6

@@ -375,7 +375,8 @@ Depends: C2.
 ### C6 `brand-predicates`
 
 Replace the brand constructor's cast with validating predicates (`isPlanId(text): text is
-PlanId`, ULID/UUID regex). Invalid ids throw; no `as`.
+PlanId`, ULID/UUID regex). Invalid ids throw; no `as`. Each id has `is*` and `assert*`;
+`ulid()` validates its own output with `assertUlid`.
 
 Acceptance: `bun test test/types.test.ts test/brand.test.ts`.
 
