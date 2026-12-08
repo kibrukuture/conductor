@@ -68,7 +68,7 @@ export type {
   OpenPullRequest,
 } from "#src/capabilities/truth/application/plan-finish.ts";
 export { finishPlan } from "#src/capabilities/truth/application/plan-finish.ts";
-export { GitHubPullRequestPort, GitPlanRepo } from "#src/capabilities/truth/application/plan-finish.ts";
+export { GitHubPullRequestPort, GitPlanRepo } from "#src/capabilities/truth/adapters/plan-pr.ts";
 export type {
   CalibrationCase,
   CalibrationCaseReport,
