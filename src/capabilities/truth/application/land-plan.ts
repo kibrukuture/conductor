@@ -2,7 +2,9 @@ import type { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, rmSync, symlinkSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { planBranch } from "#src/capabilities/truth/application/commit-graph.ts";
+import { measureMergeCaps, summarizeMergeCaps } from "#src/capabilities/truth/application/merge-caps.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
+import { MERGE_CAPS_POLICY } from "#src/capabilities/truth/domain/merge-caps.ts";
 import { row as rowOf, rows as rowsOf, ulid } from "#src/shared/core.ts";
 
 export interface LandRequest {
@@ -33,6 +35,7 @@ export type LandFailure =
   | "incomplete"
   | "branch_missing"
   | "foreign_branch"
+  | "merge_caps"
   | "base_not_ancestor"
   | "target_checked_out"
   | "moved"
@@ -258,6 +261,16 @@ export async function landPlan(request: LandRequest): Promise<LandOutcome> {
   }
   if (!targetCommit) return failure("branch_missing", `target ${target} has no local or remote commit`);
 
+  const caps = measureMergeCaps({
+    root: request.root,
+    branchName,
+    baseRef: target,
+    now: request.now,
+  });
+  if (caps.report.level === "hard") {
+    return failure("merge_caps", summarizeMergeCaps(caps.report), "the branch exceeds a hard merge cap");
+  }
+
   const base =
     request.baseCommit ??
     plan.base_commit ??
@@ -303,6 +316,13 @@ export async function landPlan(request: LandRequest): Promise<LandOutcome> {
         "gate_failed",
         gate.hasTimedOut ? `the gate timed out after ${gate.durationMs} ms` : `the gate exited ${gate.code}`,
         gate.output,
+      );
+    }
+    if (gate.durationMs > MERGE_CAPS_POLICY.gateHardMs) {
+      removeWorktree(request.root, worktree, landingRef);
+      return failure(
+        "merge_caps",
+        `the gate took ${gate.durationMs} ms, over the ${MERGE_CAPS_POLICY.gateHardMs} ms hard cap`,
       );
     }
 
