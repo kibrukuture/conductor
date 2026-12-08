@@ -98,7 +98,7 @@ export function recordRunBinding(db: Database, request: BindingRequest): Binding
     return { bound: true, noCodeChange: true, reason: null };
   }
 
-  const head = git(request.root, ["rev-parse", "HEAD"]);
+  const head = run.result_commit ? { code: 0, stdout: run.result_commit } : git(request.root, ["rev-parse", "HEAD"]);
   if (head.code !== 0) {
     updateRun(
       db,

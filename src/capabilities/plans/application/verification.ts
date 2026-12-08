@@ -3,7 +3,12 @@ import { readFileSync } from "node:fs";
 import { type AcceptanceCriterion, attributeFailure, type JudgeContext, runAcceptance } from "#src/agent/verify.ts";
 import { designReviewSections } from "#src/capabilities/compaction/index.ts";
 import { touchesUiSurface } from "#src/capabilities/plans/application/visual-evidence.ts";
-import { assertStepBound, getLatestRunForStep, recordRunBinding } from "#src/capabilities/runs/index.ts";
+import {
+  assertStepBound,
+  getLatestRunForStep,
+  mergeRunWorktree,
+  recordRunBinding,
+} from "#src/capabilities/runs/index.ts";
 import {
   activatePlan,
   audit,
@@ -76,6 +81,24 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
   let passed = acceptance.passed;
   let retryable = acceptance.retryable;
   let failureSummary = acceptance.failureSummary;
+  if (passed && run && host.config.policy.isolateWorktrees && run.worktree_path) {
+    const mergeOutcome = await mergeRunWorktree(host.db, {
+      root: workspace.root_path,
+      planId: plan.id,
+      runId: run.id,
+      now: host.now,
+      verifyAcceptance: false,
+    });
+    if (!mergeOutcome.merged) {
+      passed = false;
+      retryable = false;
+      failureSummary = `worktree merge failed: ${mergeOutcome.kind}: ${mergeOutcome.reason}`;
+      audit(host.db, host.now, "system", "step.worktree_merge_failed", "step", step.id, undefined, {
+        runId: run.id,
+        reason: mergeOutcome.reason,
+      });
+    }
+  }
   if (passed && run) {
     const recorded = recordRunBinding(host.db, {
       runId: run.id,

@@ -12,6 +12,7 @@ import {
 } from "#src/capabilities/runs/application/dispatch-diagnostics.ts";
 import { resolveTarget } from "#src/capabilities/runs/application/dispatch-target.ts";
 import type { RunPort } from "#src/capabilities/runs/application/port.ts";
+import { createRunWorktree } from "#src/capabilities/runs/application/worktree.ts";
 import type { RunRow } from "#src/capabilities/runs/domain/run.ts";
 import {
   appendAttempt,
@@ -115,6 +116,27 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
     return false;
   }
 
+  if (host.config.policy.isolateWorktrees) {
+    if (!adapter.capabilities().worktrees) {
+      const detail = `runtime ${adapter.id} cannot isolate a worktree`;
+      recordDispatchBlocked(host.db, step.plan_id, { ok: false, gate: "worktree_unsupported", detail }, now);
+      blockStep(host.db, step.id, now, detail);
+      evaluatePlan(host.db, step.plan_id, now);
+      return false;
+    }
+    const head = Bun.spawnSync(["git", "-C", host.workspaceRoot, "rev-parse", "--verify", "HEAD"], {
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    if (head.exitCode !== 0) {
+      const detail = `workspace ${host.workspaceRoot} has no git HEAD for a worktree`;
+      recordDispatchBlocked(host.db, step.plan_id, { ok: false, gate: "worktree_failed", detail }, now);
+      blockStep(host.db, step.id, now, detail);
+      evaluatePlan(host.db, step.plan_id, now);
+      return false;
+    }
+  }
+
   let lease = getActiveLease(host.db, target.id);
   if (lease && lease.expires_at <= now) {
     releaseLease(host.db, lease.id, now);
@@ -199,6 +221,26 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
     return false;
   }
   chargeBudget(host.db, budget.id, { attempts: 1 }, now);
+  let workspaceText = "";
+  if (host.config.policy.isolateWorktrees) {
+    try {
+      const worktree = createRunWorktree(host.db, {
+        root: host.workspaceRoot,
+        planId: plan.id,
+        runId: run.id,
+        now,
+      });
+      workspaceText = `\n\n## Workspace\nWork in ${worktree.path} on branch ${worktree.branch}.`;
+    } catch (error) {
+      const detail = `could not create a run worktree: ${String(error)}`;
+      blockStep(host.db, step.id, now, detail);
+      host.db
+        .query("UPDATE steps SET dispatch_blocked_json = ? WHERE id = ?")
+        .run(JSON.stringify({ gate: "worktree_failed", detail, at: now }), step.id);
+      evaluatePlan(host.db, step.plan_id, now);
+      return false;
+    }
+  }
   // The marker is outside the composed budget and identifies this run, so a
   // retried send can be recognized in the thread instead of duplicated.
   const canaryExpected = target.canary_pending_at
@@ -210,7 +252,7 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
       } | null>(target.canary_expected_json, null)
     : null;
   const canary = canaryExpected ? `\n\n## Canary\n${buildCanary(canaryExpected)}` : "";
-  const promptText = `${composed.text}${canary}\n\n<!-- conductor:run:${run.id} -->`;
+  const promptText = `${composed.text}${canary}${workspaceText}\n\n<!-- conductor:run:${run.id} -->`;
   appendAttempt(host.db, { runId: run.id, number: run.attempt, promptHash: hashString(promptText), now });
   try {
     const handle = await adapter.sendPrompt(target.runtime_session_id, promptText, {

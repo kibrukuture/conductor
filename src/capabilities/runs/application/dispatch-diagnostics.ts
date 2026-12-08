@@ -23,7 +23,9 @@ export type DispatchGate =
   | "runtime_unhealthy"
   | "lease_held"
   | "budget_exhausted"
-  | "concurrency_limit";
+  | "concurrency_limit"
+  | "worktree_unsupported"
+  | "worktree_failed";
 
 export interface DispatchCheck {
   readonly gate: DispatchGate;

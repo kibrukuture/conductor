@@ -430,6 +430,8 @@ Depends: D1.
 Dispatch creates a worktree when the runtime supports a worktree session; the run works
 there; verification merges with `mergeRunWorktree` and records the merged commit. If the
 runtime cannot isolate, the step is blocked with a named gate, not silently shared.
+Isolation is `policy.isolateWorktrees` (off by default for synthetic workspaces); when on,
+`worktree_unsupported` and `worktree_failed` are the named gates.
 
 Acceptance: `bun test test/worktree-wiring.test.ts`.
 

@@ -236,8 +236,10 @@ export async function mergeRunWorktree(db: Database, request: MergeRequest): Pro
   if (refCheck.exitCode !== 0) {
     return mergeFailure("moved", `plan branch changed during the merge: ${refCheck.stderr.toString().trim()}`);
   }
-  db.query("UPDATE runs SET result_commit = ?, updated_at = ? WHERE id = ? AND worktree_path = ?").run(
+  const mergedTreeHash = gitText(worktree, ["rev-parse", "HEAD^{tree}"]);
+  db.query("UPDATE runs SET result_commit = ?, result_tree = ?, updated_at = ? WHERE id = ? AND worktree_path = ?").run(
     candidate,
+    mergedTreeHash,
     request.now,
     request.runId,
     worktree,

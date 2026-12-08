@@ -92,6 +92,8 @@ export interface ConductorConfig {
     escalation: { enabled: boolean; extraAttempts: number; role: "plan" | "execute" | "review" };
     /** Sort healthy execute models cheapest first. Plan and review keep their order. */
     preferCheapExecution: boolean;
+    /** Create a worktree per run; a runtime without worktrees is blocked. */
+    isolateWorktrees: boolean;
   };
   logging: { level: string; redactPromptBodies: boolean; file?: string; maxBytes: number; keep: number };
   http: { port: number; token?: string };
@@ -212,6 +214,7 @@ export const DEFAULT_CONFIG: ConductorConfig = {
     autoPlanFromTasks: false,
     escalation: { enabled: false, extraAttempts: 1, role: "plan" },
     preferCheapExecution: false,
+    isolateWorktrees: false,
   },
   logging: { level: "info", redactPromptBodies: true, maxBytes: 10 * 1024 * 1024, keep: 5 },
   http: { port: 7717 },

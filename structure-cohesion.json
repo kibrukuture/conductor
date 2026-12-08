@@ -61,8 +61,8 @@
       "proof": "The truth reconciler: git checks, the stale transition, truth events and dependent blocking are one audit pass over a step."
     },
     "src/capabilities/runs/application/dispatch-diagnostics.ts": {
-      "lines": 431,
-      "sha256": "226be34783a1a060fe4ad0c803b7ee87e663c0c3f89920a3be337f38ba42cc5f",
+      "lines": 433,
+      "sha256": "be7f16220c01a2ec5df29b607c1533d76edb0f94e842fbb50ac7d84f477f2576",
       "proof": "The dispatch diagnosis: every gate, the refusal record and stale-thread reaping describe one question, why a step cannot run."
     },
     "src/capabilities/truth/application/git-policy.ts": {
@@ -71,8 +71,8 @@
       "proof": "The commit and push policy: what may be committed, what may be published and every refusal share one decision surface."
     },
     "src/shared/config.ts": {
-      "lines": 319,
-      "sha256": "538c7c8a8e00035e11355f908d4ee8891b69cada1245cb207754766b5d2840af",
+      "lines": 322,
+      "sha256": "804db086d010e339ae06410a275a1fe14fe57b580bc97517882d56b4955ad184",
       "proof": "The configuration schema and its defaults: every key and its default must be read and changed in one place."
     },
     "src/capabilities/plans/application/plan-lifecycle.ts": {
@@ -149,6 +149,11 @@
       "lines": 307,
       "sha256": "b2520e1ac7190cf104614acd466e5f1c1b4367c75d1848aa146648f0388405da",
       "proof": "Payload decoders: MCP, OAuth, T3 thread and provider webhook schemas are one boundary layer; nothing outside it reads raw external JSON."
+    },
+    "src/capabilities/runs/application/dispatch-step.ts": {
+      "lines": 306,
+      "sha256": "9b40b47376d0cfdf7f654a111a936fd06b1433e40986729098daba428c6225f8",
+      "proof": "Step dispatch: preflight, target, lease, optional worktree, prompt and run start are one guarded attempt."
     }
   }
 }
