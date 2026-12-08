@@ -61,7 +61,7 @@ function fixture(options: FixtureOptions = {}): Fixture {
     merge: () => {
       calls.merged += 1;
       if (options.mergeLands !== false) hasMerged = true;
-      return Promise.resolve("merge-sha");
+      return Promise.resolve(options.mergeLands === false ? "" : "merge-sha");
     },
     deleteBranch: () => {
       calls.deletedRemote += 1;
