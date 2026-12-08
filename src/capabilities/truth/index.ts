@@ -77,14 +77,6 @@ export {
   seededCases,
   writeCalibration,
 } from "#src/capabilities/truth/application/merge-calibration.ts";
-export type {
-  MergeCapsMeasurement,
-  MergeCapsMeasureRequest,
-} from "#src/capabilities/truth/application/merge-caps.ts";
-export {
-  measureMergeCaps,
-  summarizeMergeCaps,
-} from "#src/capabilities/truth/application/merge-caps.ts";
 export type { DiffChunk } from "#src/capabilities/truth/application/merge-diff.ts";
 export { splitMergeDiff } from "#src/capabilities/truth/application/merge-diff.ts";
 export type {
@@ -139,15 +131,6 @@ export type {
   EvidenceOptions,
   EvidenceStream,
 } from "#src/capabilities/truth/domain/evidence.ts";
-export type {
-  MergeCapLevel,
-  MergeCapName,
-  MergeCapReading,
-  MergeCapsFacts,
-  MergeCapsPolicy,
-  MergeCapsReport,
-} from "#src/capabilities/truth/domain/merge-caps.ts";
-export { evaluateMergeCaps, MERGE_CAPS_POLICY } from "#src/capabilities/truth/domain/merge-caps.ts";
 export type {
   FindingReason,
   TruthCandidate,
