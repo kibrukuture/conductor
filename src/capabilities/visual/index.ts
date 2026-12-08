@@ -31,6 +31,16 @@ export {
   runWithFailureFrames,
 } from "#src/capabilities/visual/application/failure-frames.ts";
 export {
+  assertVideoDuration,
+  type CastReplay,
+  castHeader,
+  recordTerminal,
+  replayCast,
+  type TerminalCapture,
+  type TerminalCaptureOptions,
+  terminalEnv,
+} from "#src/capabilities/visual/application/terminal.ts";
+export {
   captureProjectStart,
   type ProjectStartOptions,
   recordCompletionVideo,
