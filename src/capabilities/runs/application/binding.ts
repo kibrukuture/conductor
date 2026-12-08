@@ -155,7 +155,12 @@ export function recordRunBinding(db: Database, request: BindingRequest): Binding
   }
   const dirtyState = git(request.root, ["status", "--porcelain"]);
   const hasDirtyFiles = dirtyState.code === 0 && dirtyState.stdout.length > 0;
-  const noCodeChange = changedPaths.length === 0 && !hasDirtyFiles;
+  // Refuse before writing a result: a dirty tree has no commit to bind, and
+  // pinning HEAD here would hide the commit the next attempt makes.
+  if (hasDirtyFiles) {
+    return { bound: false, noCodeChange: false, reason: "the worktree has uncommitted changes" };
+  }
+  const isNoCodeChange = changedPaths.length === 0;
 
   updateRun(
     db,
@@ -168,18 +173,15 @@ export function recordRunBinding(db: Database, request: BindingRequest): Binding
       evidenceHash: evidence?.hash ?? null,
       evidencePath: evidence?.path ?? null,
       worktreePath: run.worktree_path ?? request.root,
-      noCodeChange: noCodeChange ? 1 : 0,
+      noCodeChange: isNoCodeChange ? 1 : 0,
     },
     request.now,
   );
 
-  if (hasDirtyFiles && !noCodeChange) {
-    return { bound: false, noCodeChange: false, reason: "the worktree has uncommitted changes" };
-  }
   if (!treeHash.stdout) {
-    return { bound: false, noCodeChange, reason: "the run has no result tree" };
+    return { bound: false, noCodeChange: isNoCodeChange, reason: "the run has no result tree" };
   }
-  return { bound: true, noCodeChange, reason: null };
+  return { bound: true, noCodeChange: isNoCodeChange, reason: null };
 }
 
 /** A step is done only with a bound succeeded run or an explicit no-code-change. */

@@ -27,6 +27,7 @@ function repo(): { root: string; base: string } {
   git(root, ["init", "-q"]);
   git(root, ["config", "user.email", "conductor@local"]);
   git(root, ["config", "user.name", "Conductor"]);
+  writeFileSync(join(root, ".gitignore"), ".conductor/\n");
   writeFileSync(join(root, "base.txt"), "base\n");
   git(root, ["add", "."]);
   git(root, ["commit", "-q", "-m", "base"]);
