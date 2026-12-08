@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
+import { evaluatePlan } from "#src/engine/domain.ts";
 import { ConductorError, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { z } from "zod";
 
@@ -159,6 +160,8 @@ export async function finishPlan(request: FinishRequest): Promise<FinishOutcome>
     },
     now: request.now,
   });
+
+  evaluatePlan(request.db, plan.id, request.now);
 
   let isBranchDeleted = true;
   try {

@@ -151,6 +151,10 @@ export abstract class ServicePlans extends ServiceModels {
     return planLifecycle.approvePlan(this, planId, decidedBy, reason);
   }
 
+  abandonPlan(planId: string, reason?: string): PlanRow {
+    return planLifecycle.abandonPlan(this, planId, reason);
+  }
+
   pausePlan(planId: string): PlanRow {
     return planLifecycle.pausePlan(this, planId);
   }

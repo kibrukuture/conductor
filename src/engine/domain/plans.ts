@@ -174,6 +174,7 @@ export function evaluatePlan(
       return mustExist(getPlan(db, planId), "row").status;
     }
     // A plan with an unrun or failed final gate is not done, even when every step is.
+    // Nor is it done before its branch has a recorded merge.
     const isGatePending = plan.final_check_status === "pending";
     const hasGateFailed = plan.final_check_status === "failed";
     if (
@@ -181,13 +182,24 @@ export function evaluatePlan(
       !hasGateFailed &&
       unfinished.length === 0 &&
       blocked.length === 0 &&
-      steps.every((s) => s.status === "done" || s.status === "cancelled")
+      steps.every((s) => s.status === "done" || s.status === "cancelled") &&
+      hasMergeEvent(db, planId)
     ) {
       transition(db, "plans", planId, ["active", "blocked", "paused"], "done", { completed_at: now }, now);
       return mustExist(getPlan(db, planId), "row").status;
     }
     return plan.status;
   });
+}
+
+/** A done plan is proved only by the merge event finish records. */
+export function hasMergeEvent(db: Database, planId: string): boolean {
+  const mergeEvent = db
+    .query(
+      "SELECT id FROM truth_events WHERE event = 'plan.merged' AND json_extract(payload_json, '$.planId') = ? LIMIT 1",
+    )
+    .get(planId);
+  return mergeEvent !== null;
 }
 
 export function setFinalCheckStatus(

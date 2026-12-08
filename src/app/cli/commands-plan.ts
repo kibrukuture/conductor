@@ -125,6 +125,10 @@ export async function handlePlanCommand(
         );
         return 0;
       }
+      if (sub === "abandon") {
+        print(conductor.abandonPlan(String(parsed.positionalArgs[2]), flag(parsed.flags, "reason")), ctx.out);
+        return 0;
+      }
       if (sub === "cancel") {
         print(conductor.cancelPlan(String(parsed.positionalArgs[2]), flag(parsed.flags, "reason")), ctx.out);
         return 0;
