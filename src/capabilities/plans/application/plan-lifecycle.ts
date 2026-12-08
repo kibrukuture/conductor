@@ -76,6 +76,13 @@ export function updatePlan(
     host.db
       .query("UPDATE plans SET version = ?, title = ?, goal = ?, updated_at = ? WHERE id = ?")
       .run(version, input.title ?? plan.title, input.goal ?? plan.goal, now, planId);
+    // A superseded version must not stay dispatchable: the current version is
+    // the only authoritative step chain. Running steps finish first.
+    host.db
+      .query(
+        "UPDATE steps SET status = 'cancelled', updated_at = ? WHERE plan_id = ? AND plan_version < ? AND status IN ('pending','ready','blocked','repairing')",
+      )
+      .run(now, planId, version);
     for (const step of withEvidence) {
       const stepId = ulid();
       host.db

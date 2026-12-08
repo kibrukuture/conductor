@@ -73,7 +73,7 @@ export async function dispatchReadySteps(
     host.db
       .query(
         `SELECT s.* FROM steps s JOIN plans p ON p.id = s.plan_id
-       WHERE p.status = 'active' AND s.status IN ('ready','repairing')
+       WHERE p.status = 'active' AND s.plan_version = p.version AND s.status IN ('ready','repairing')
        ORDER BY s.priority DESC, s.created_at LIMIT ?`,
       )
       .all(limit),

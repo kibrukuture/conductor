@@ -76,8 +76,8 @@
       "proof": "The configuration schema and its defaults: every key and its default must be read and changed in one place."
     },
     "src/capabilities/plans/application/plan-lifecycle.ts": {
-      "lines": 333,
-      "sha256": "1e3729796709ec5a740157ba0fe249f018a8927db602ae1de801fc3ddda6d0f8",
+      "lines": 340,
+      "sha256": "6b119be530666c9a6e1daf8d05e5176d20b07027fd67f1fc5b7d07a8030994d8",
       "proof": "The plan lifecycle: create, update, submit, approve and cancel share one set of transition and approval rules."
     },
     "src/agent/research.ts": {
