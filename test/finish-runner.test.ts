@@ -1,7 +1,12 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { getPlan } from "#src/capabilities/plans/index.ts";
-import { type FinishPullRequestPort, type FinishRepo, finishPlan } from "#src/capabilities/truth/index.ts";
+import {
+  appendTruthEvent,
+  type FinishPullRequestPort,
+  type FinishRepo,
+  finishPlan,
+} from "#src/capabilities/truth/index.ts";
 import { mustExist, rows } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
@@ -134,6 +139,24 @@ describe("finish runner", () => {
     expect(plan.finish_status).toBe("failed");
     expect(plan.status).toBe("blocked");
     expect(mergeEvents(setup.db)).toHaveLength(0);
+  });
+
+  test("a recorded merge completes a plan even if the phase was failed", async () => {
+    const setup = fixture();
+    appendTruthEvent(setup.db, {
+      stepId: null,
+      runId: null,
+      event: "plan.merged",
+      commitSha: "head-sha",
+      payload: { planId: PLAN, mergeCommit: "merge-sha", head: "head-sha", pr: 7, url: "https://example/7" },
+      now: NOW,
+    });
+    setup.db.query("UPDATE plans SET finish_status = 'failed', status = 'blocked' WHERE id = ?").run(PLAN);
+    const outcome = await finishPlan(request(setup));
+    expect(outcome.merged).toBe(true);
+    const plan = planOf(setup.db);
+    expect(plan.finish_status).toBe("merged");
+    expect(plan.status).toBe("done");
   });
 
   test("a failed finish can be retried after the cause is fixed", async () => {

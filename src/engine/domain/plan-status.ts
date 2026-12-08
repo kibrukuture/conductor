@@ -96,7 +96,7 @@ const FROM_STATUS: Record<FinishStatus, readonly FinishStatus[]> = {
   none: [],
   pending: ["none", "failed"],
   waiting: ["pending"],
-  merged: ["pending", "waiting"],
+  merged: ["pending", "waiting", "failed"],
   failed: ["none", "pending", "waiting"],
 };
 
