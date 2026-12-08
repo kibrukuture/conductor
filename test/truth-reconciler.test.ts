@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { reconcileTruth, verifyTruthChain } from "#src/capabilities/truth/index.ts";
+import { evaluatePlan } from "#src/engine/domain/plans.ts";
 import { mustExist, row, rows } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
@@ -275,7 +276,7 @@ describe("truth reconciler", () => {
     const seedData = seed(
       [
         { key: "first", status: "done" },
-        { key: "next", status: "pending" },
+        { key: "next", status: "pending", deps: ["first"] },
       ],
       target.dir,
     );
@@ -284,11 +285,13 @@ describe("truth reconciler", () => {
     commitFile(target, "src/shared/db.ts", "gate", "edit the gate");
     await reconcileTruth(seedData.db, { now: NOW });
     expect(statusOf(seedData, "first")).toBe("stale");
+    expect(statusOf(seedData, "next")).toBe("blocked");
 
     commitFile(target, "src/shared/db.ts", "gate 2", "edit the gate again\n\nConductor-Gate-Work: intentional schema change");
     const report = await reconcileTruth(seedData.db, { now: NOW });
     expect(report.reprovenSteps).toBe(1);
     expect(statusOf(seedData, "first")).toBe("done");
+    expect(statusOf(seedData, "next")).toBe("ready");
     const plan = mustExist(
       row<{ status: string }>(seedData.db.query("SELECT status FROM plans WHERE id = 'pl1'").get()),
       "plan",
@@ -363,6 +366,25 @@ describe("truth reconciler", () => {
     expect(statusOf(seedData, "done-child")).toBe("done");
     expect(statusOf(seedData, "cancelled-child")).toBe("cancelled");
     expect(statusOf(seedData, "leaf")).toBe("blocked");
+  });
+
+  test("a step waiting on a dependency does not block its plan", () => {
+    const target = repo();
+    const seedData = seed(
+      [
+        { key: "first", status: "done" },
+        { key: "waiting", status: "blocked", deps: ["first"] },
+        { key: "free", status: "ready" },
+      ],
+      target.dir,
+    );
+    const step = commitFile(target, "src/a.ts", "a");
+    bindRun(seedData, { step: "first", commit: step });
+    seedData.db
+      .query("UPDATE steps SET stale_reason = 'dependency_stale' WHERE id = ?")
+      .run(mustExist(seedData.steps.get("waiting"), "step"));
+
+    expect(evaluatePlan(seedData.db, "pl1", NOW)).toBe("active");
   });
 
   test("a tampered chain is detected", async () => {

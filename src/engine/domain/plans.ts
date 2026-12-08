@@ -170,7 +170,9 @@ export function evaluatePlan(
     const plan = getPlan(db, planId);
     if (!plan) throw new ConductorError("not_found", `plan ${planId}`);
     const steps = getPlanSteps(db, planId);
-    const blocked = steps.filter((s) => s.status === "blocked");
+    // Waiting on an unfinished dependency is queue state, not a failure; only
+    // a real block (gate, dispatch refusal) may hold the whole plan back.
+    const blocked = steps.filter((s) => s.status === "blocked" && s.stale_reason !== "dependency_stale");
     const driftList = steps.filter((s) => s.status === "unverified" || s.status === "stale");
     const unfinished = steps.filter((s) =>
       ["pending", "ready", "running", "verifying", "repairing"].includes(s.status),

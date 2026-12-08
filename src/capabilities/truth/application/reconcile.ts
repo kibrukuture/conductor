@@ -10,7 +10,7 @@ import type {
 } from "#src/capabilities/truth/domain/reconcile.ts";
 import { PROTECTED_GATE_FILES } from "#src/capabilities/truth/domain/gates.ts";
 import { evaluatePlan } from "#src/engine/domain/plans.ts";
-import { parseJson, rows as rowsOf } from "#src/shared/core.ts";
+import { parseJson, row, rows as rowsOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 
 /** Files whose change after a step's commit invalidates that step's proof. */
@@ -304,6 +304,48 @@ function blockDependentSteps(
 }
 
 /**
+ * Releases steps that were blocked only because a dependency was stale, once
+ * every dependency is done again. Without this a re-proved plan stays blocked
+ * through its dependents forever.
+ */
+function releaseDependentSteps(db: Database, now: number): number {
+  const blocked = rowsOf<{ id: string; plan_id: string; depends_on_json: string }>(
+    db
+      .query("SELECT id, plan_id, depends_on_json FROM steps WHERE status = 'blocked' AND stale_reason = 'dependency_stale'")
+      .all(),
+  );
+  let released = 0;
+  for (const step of blocked) {
+    const staleCount = row<{ n: number }>(
+      db.query("SELECT COUNT(*) AS n FROM steps WHERE plan_id = ? AND status IN ('stale','unverified')").get(step.plan_id),
+    );
+    if ((staleCount?.n ?? 0) > 0) continue;
+    const deps = parseJson<string[]>(step.depends_on_json, []);
+    const done = rowsOf<{ key: string }>(
+      db.query("SELECT key FROM steps WHERE plan_id = ? AND status IN ('done','cancelled')").all(step.plan_id),
+    );
+    const doneKeys = new Set(done.map((entry) => entry.key));
+    if (!deps.every((dep) => doneKeys.has(dep))) continue;
+    const changed = tx(db, () => {
+      const updated = db
+        .query("UPDATE steps SET status = 'ready', stale_reason = NULL, updated_at = ? WHERE id = ? AND status = 'blocked'")
+        .run(now, step.id).changes;
+      if (updated !== 1) return 0;
+      appendTruthEvent(db, {
+        stepId: step.id,
+        runId: null,
+        event: "step.dependent_released",
+        payload: { dependencies: deps },
+        now,
+      });
+      return updated;
+    });
+    released += changed;
+  }
+  return released;
+}
+
+/**
  * Re-proves done steps on tick: the recorded commit must still exist, belong
  * to the plan branch, carry the recorded tree and paths, and survive reverts
  * and protected-file changes. A broken claim becomes `stale`; every dependent
@@ -381,6 +423,7 @@ export async function reconcileTruth(db: Database, options: TruthOptions): Promi
   for (const [planId, entry] of staleByPlan) {
     blockedSteps += blockDependentSteps(db, planId, entry.version, entry.keys, now);
   }
+  releaseDependentSteps(db, now);
   // A plan that was closed while its steps were done must reopen when those
   // steps are unverified, even if there was nothing new to re-check.
   const touchedPlans = rowsOf<{ plan_id: string }>(

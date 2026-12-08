@@ -56,8 +56,8 @@
       "proof": "Projection and checkpoint policy for one tape. The pieces share the same token accounting and canary contract."
     },
     "src/capabilities/truth/application/reconcile.ts": {
-      "lines": 393,
-      "sha256": "703c6ba2b8e30f3d8f83f53ad196c01b2902358090dc9aac187dd8818683f9bb",
+      "lines": 436,
+      "sha256": "67857039db984343ff30b423cfdc159dd291ab1cea0967f3d34421580fc1632b",
       "proof": "Truth reconcile: candidate selection, commit/tree/path/revert/protected checks, stale and unverified transitions, dependent blocking and plan re-evaluation are one audit."
     },
     "src/capabilities/runs/application/dispatch-diagnostics.ts": {
