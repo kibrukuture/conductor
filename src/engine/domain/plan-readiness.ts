@@ -2,18 +2,32 @@ import type { Database } from "bun:sqlite";
 import { getPlanSteps } from "#src/capabilities/plans/adapters/plan-repository.ts";
 import type { StepRow } from "#src/capabilities/plans/domain/plan.ts";
 import { audit, transition } from "#src/engine/domain/audit.ts";
-import { parseJson } from "#src/shared/core.ts";
+import { parseJson, rows as rowsOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 
 export function refreshReadySteps(db: Database, planId: string, now: number): string[] {
   return tx(db, () => {
     const steps = getPlanSteps(db, planId);
     const byKey = new Map(steps.map((s) => [s.key, s]));
+    // A revised version keeps its done work in an earlier version. A new step
+    // may depend on that key, so readiness resolves it across versions.
+    const carriedDone = new Set(
+      rowsOf<{ key: string }>(
+        db
+          .query(
+            `SELECT key FROM steps WHERE plan_id = ? AND plan_version < (SELECT version FROM plans WHERE id = ?) AND status = 'done'`,
+          )
+          .all(planId, planId),
+      ).map((entry) => entry.key),
+    );
     const readySteps: string[] = [];
     for (const step of steps) {
       if (step.status !== "pending") continue;
       const deps = parseJson<string[]>(step.depends_on_json, []);
-      const hasDependenciesDone = deps.every((dep) => byKey.get(dep)?.status === "done");
+      const hasDependenciesDone = deps.every((dep) => {
+        const dependency = byKey.get(dep);
+        return dependency ? dependency.status === "done" : carriedDone.has(dep);
+      });
       if (hasDependenciesDone && transition(db, "steps", step.id, ["pending"], "ready", {}, now))
         readySteps.push(step.id);
     }
@@ -57,6 +71,15 @@ export function releaseDependentSteps(db: Database, planId: string, now: number)
   const doneKeys = new Set(
     steps.filter((step) => step.status === "done" || step.status === "cancelled").map((step) => step.key),
   );
+  for (const key of rowsOf<{ key: string }>(
+    db
+      .query(
+        `SELECT key FROM steps WHERE plan_id = ? AND plan_version < ? AND status = 'done'`,
+      )
+      .all(planId, steps[0]?.plan_version ?? 0),
+  )) {
+    doneKeys.add(key.key);
+  }
   const taintedKeys = collectTaintedKeys(steps);
   let released = 0;
   for (const step of blocked) {

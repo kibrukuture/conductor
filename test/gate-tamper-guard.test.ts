@@ -119,7 +119,7 @@ describe("the approval is the grant", () => {
 });
 
 describe("active acceptance is immutable", () => {
-  test("a draft plan can change its steps, an active one cannot", async () => {
+  test("a draft and an active plan can change their steps, a cancelled one cannot", async () => {
     const ctx = makeCtx({ attach: true });
     const steps = [
       { key: "s", title: "S", description: "d", acceptance: [{ kind: "command" as const, command: "true" }] },
@@ -131,6 +131,9 @@ describe("active acceptance is immutable", () => {
     if (submitted.approval) {
       await ctx.conductor.decide(submitted.approval.id, "approved", "tester");
     }
-    expect(() => ctx.conductor.updatePlan(plan.id, { title: "active", steps }, "tester")).toThrow(/only a draft/);
+    expect(() => ctx.conductor.updatePlan(plan.id, { title: "active", steps }, "tester")).not.toThrow();
+
+    ctx.conductor.cancelPlan(plan.id, "test");
+    expect(() => ctx.conductor.updatePlan(plan.id, { title: "cancelled", steps }, "tester")).toThrow(/can be updated/);
   });
 });
