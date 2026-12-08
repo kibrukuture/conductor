@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { assertNever } from "#src/shared/core.ts";
 import type { NormalizedEvent } from "#src/runtime/integrations.ts";
 import { decodeWebhook, type WebhookPayload } from "#src/runtime/payloads.ts";
 
@@ -225,5 +226,7 @@ export function normalizeWebhook(
       return github(webhookPayload.value, headers, now);
     case "notion":
       return notion(webhookPayload.value, now);
+    default:
+      return assertNever(webhookPayload);
   }
 }

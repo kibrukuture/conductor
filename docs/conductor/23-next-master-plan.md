@@ -395,7 +395,8 @@ Depends: C3, C4, C5, C6.
 ### C8 `exhaustive-switch`
 
 Enable `switch-exhaustiveness-check`; add `assertNever` to every closed union; a type test
-adds a variant and expects a compile failure.
+adds a variant and expects a compile failure. The rule is on with
+`considerDefaultExhaustiveForUnions`, and the webhook switch ends in `assertNever`.
 
 Acceptance: `bun test test/exhaustive-switch.test.ts`.
 
