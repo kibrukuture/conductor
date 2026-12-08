@@ -7,6 +7,7 @@
  */
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { configuredModel } from "#src/app/configured-model.ts";
 import { McpHttpClient } from "#src/app/mcp-http.ts";
 import { OAuthClient } from "#src/runtime/oauth.ts";
 import { decodeT3Thread } from "#src/runtime/payloads.ts";
@@ -21,7 +22,10 @@ const adapter = new T3CodeAdapter(client, {
   projectId: PROJECT_ID,
   runtimeMode: "full-access",
   workspaceStrategy: { type: "root" },
-  modelSelection: { provider: "opencode", model: "subq/subq-savant-latest" },
+  modelSelection: {
+    provider: process.env.T3_PROVIDER ?? "opencode",
+    model: process.env.T3_MODEL ?? configuredModel("execute"),
+  },
 });
 
 const started = Date.now();

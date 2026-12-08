@@ -12,6 +12,7 @@
  */
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { configuredModel } from "#src/app/configured-model.ts";
 import { McpHttpClient } from "#src/app/mcp-http.ts";
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { listRuns } from "#src/capabilities/runs/index.ts";
@@ -26,7 +27,7 @@ import { openDatabase } from "#src/shared/db.ts";
 const MCP_URL = process.env.T3_MCP_URL ?? "http://127.0.0.1:3773/mcp";
 const PROJECT_ID = process.env.T3_PROJECT_ID ?? "48cf90b3-76b9-48b8-9f4c-fe1f6e7b1742";
 const PROVIDER = process.env.T3_PROVIDER ?? "opencode";
-const MODEL = process.env.T3_MODEL ?? "subq/subq-savant-latest";
+const MODEL = process.env.T3_MODEL ?? configuredModel("execute");
 const TURN_TIMEOUT_MS = 5 * 60_000;
 const PLAN_TIMEOUT_MS = 12 * 60_000;
 const stamp = Date.now();

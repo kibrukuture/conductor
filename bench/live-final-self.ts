@@ -7,6 +7,7 @@
  * `bunx tsc --noEmit && bun test`.
  */
 
+import { configuredModel } from "#src/app/configured-model.ts";
 import { McpHttpClient } from "#src/app/mcp-http.ts";
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { listRuns } from "#src/capabilities/runs/index.ts";
@@ -28,7 +29,10 @@ const timed = (what: string) => console.log(`[${new Date().toISOString()}] ${wha
 const client = new McpHttpClient({ url: MCP_URL, oauth: new OAuthClient(MCP_URL) });
 const adapter = new T3CodeAdapter(client, {
   projectId: PROJECT_ID,
-  modelSelection: { provider: "opencode", model: "subq/subq-savant-latest" },
+  modelSelection: {
+    provider: process.env.T3_PROVIDER ?? "opencode",
+    model: process.env.T3_MODEL ?? configuredModel("execute"),
+  },
 });
 
 const cwd = process.cwd();

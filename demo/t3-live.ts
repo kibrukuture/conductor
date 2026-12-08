@@ -8,6 +8,7 @@
  */
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { configuredModel } from "#src/app/configured-model.ts";
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { decodeT3Thread } from "#src/runtime/payloads.ts";
@@ -21,7 +22,7 @@ const projectRoot = process.cwd();
 const adapter = new T3CliAdapter({
   projectPath: projectRoot,
   provider: process.env.T3_PROVIDER ?? "opencode",
-  model: process.env.T3_MODEL ?? "subq/subq-savant-latest",
+  model: process.env.T3_MODEL ?? configuredModel("execute"),
 });
 
 async function waitFor<T>(what: string, fn: () => Promise<T | null>, timeoutMs: number): Promise<T> {

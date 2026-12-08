@@ -161,7 +161,7 @@ export const MCP_TOOLS: McpTool[] = [
     inputSchema: objectSchema(
       {
         sessionId: str("Session id"),
-        model: str("Model id, for example subq/subq-savant-1.4"),
+        model: str("Model id, for example opencode-go/deepseek-v4.1-flash#high"),
         variant: str("Optional variant or effort, for example high, max, low"),
         provider: str("Optional provider instance (T3)"),
         instanceId: str("Optional provider instance id (T3)"),

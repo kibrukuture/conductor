@@ -9,6 +9,7 @@
  */
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { configuredModel } from "#src/app/configured-model.ts";
 import { McpHttpClient } from "#src/app/mcp-http.ts";
 import { getCampaign } from "#src/capabilities/campaigns/index.ts";
 import { getPlanSteps, listPlans } from "#src/capabilities/plans/index.ts";
@@ -57,7 +58,10 @@ const adapter = new T3CodeAdapter(client, {
   projectId: PROJECT_ID,
   runtimeMode: "full-access",
   workspaceStrategy: { type: "root" },
-  modelSelection: { provider: "opencode", model: "subq/subq-savant-latest" },
+  modelSelection: {
+    provider: process.env.T3_PROVIDER ?? "opencode",
+    model: process.env.T3_MODEL ?? configuredModel("execute"),
+  },
 });
 
 // Resume the same chat when a campaign is already stored, otherwise start one.

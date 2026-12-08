@@ -42,7 +42,7 @@
     },
     "src/app/mcp/tools.ts": {
       "lines": 403,
-      "sha256": "a97e14b016c675c6a794e99a548ead984a427625cbd09a6076d41fd3bb182e35",
+      "sha256": "f92656ac5c0b6bf8309c844e3e3865420bea6e2b99ef06fe3925a17db083cea6",
       "proof": "The MCP tool catalog: one table of tool names, schemas and handlers. It is data, not logic."
     },
     "src/app/cli/run.ts": {
