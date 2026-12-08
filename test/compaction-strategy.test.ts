@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { Conductor } from "#src/engine/service.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { mustExist } from "#src/shared/core.ts";
 import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 function setup(strategy: "runtime" | "local", nativeCompaction = false) {
@@ -43,7 +44,7 @@ async function underPressure(ctx: TestCtx, conductor: Conductor): Promise<void> 
 async function run(strategy: "runtime" | "local", native = false) {
   const { ctx, conductor, plan } = setup(strategy, native);
   const submitted = conductor.submitPlan(plan.id);
-  await conductor.decide(submitted.approval!.id, "approved", "tester");
+  await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
   await underPressure(ctx, conductor);
   await conductor.tick();
   const audit = ctx.db.query("SELECT after_json FROM audit_log WHERE action = 'session.compacted'").get() as {

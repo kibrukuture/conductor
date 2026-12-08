@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 const DISCIPLINE = "write a 2-3 line approach before editing";
@@ -32,7 +32,10 @@ function setup(profile: ConductorConfig["prompt"]["profile"]) {
     workspaceRoot: root,
     config: { ...DEFAULT_CONFIG, prompt: { ...DEFAULT_CONFIG.prompt, profile } },
   });
-  const workspace = conductor.registerWorkspace({ name: "p", rootPath: root })!;
+  const workspace = mustExist(
+    conductor.registerWorkspace({ name: "p", rootPath: root }),
+    "conductor.registerWorkspace({ name:  p , rootPath:",
+  );
   const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
   conductor.attachSession(session.id, "tester");
   return { db, clock, conductor, root, session, prompts };
@@ -41,9 +44,9 @@ function setup(profile: ConductorConfig["prompt"]["profile"]) {
 async function run(ctx: ReturnType<typeof setup>, step: Parameters<Conductor["createPlan"]>[0]["steps"][number]) {
   const plan = ctx.conductor.createPlan({ sessionId: ctx.session.id, title: "p", goal: "g", steps: [step] });
   const submitted = ctx.conductor.submitPlan(plan.id);
-  await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
+  await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
   await ctx.conductor.tick();
-  return ctx.prompts[0]!;
+  return mustExist(ctx.prompts[0], "ctx.prompts[0]");
 }
 
 const COMMAND_STEP = {

@@ -7,7 +7,7 @@ import { Conductor } from "#src/engine/service.ts";
 import { SessionPool } from "#src/runtime/pool.ts";
 import { FakeRuntime, type RuntimeSession, type WorkspaceRef } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 class CountingRuntime extends FakeRuntime {
@@ -35,7 +35,10 @@ function setup(maxIdle: number) {
     workspaceRoot: root,
     config: { ...DEFAULT_CONFIG, pool: { maxIdle } },
   });
-  const workspace = conductor.registerWorkspace({ name: "p", rootPath: root })!;
+  const workspace = mustExist(
+    conductor.registerWorkspace({ name: "p", rootPath: root }),
+    "conductor.registerWorkspace({ name:  p , rootPath:",
+  );
   const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
   conductor.attachSession(session.id, "tester");
   return { db, conductor, runtime, session, root };
@@ -96,9 +99,9 @@ describe("SessionPool", () => {
 describe("warm subagent reuse", () => {
   async function runPlan(ctx: ReturnType<typeof setup>, planId: string, ticks = 40) {
     const submitted = ctx.conductor.submitPlan(planId);
-    await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
+    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     for (let i = 0; i < ticks && getPlan(ctx.db, planId)?.status !== "done"; i++) await ctx.conductor.tick();
-    return getPlan(ctx.db, planId)!;
+    return mustExist(getPlan(ctx.db, planId), "getPlan(ctx.db, planId)");
   }
 
   test("two sequential delegates reuse one session", async () => {
@@ -133,7 +136,10 @@ describe("warm subagent reuse", () => {
     const finished = await runPlan(ctx, plan.id);
     expect(finished.status).toBe("done");
     expect(ctx.runtime.created).toBe(0);
-    const child = listPlans(ctx.db).find((p) => p.parent_plan_id === plan.id)!;
+    const child = mustExist(
+      listPlans(ctx.db).find((p) => p.parent_plan_id === plan.id),
+      "listPlans(ctx.db).find((p) => p.parent_plan_id ===",
+    );
     expect(child.session_id).toBe(ctx.session.id);
   });
 
@@ -148,6 +154,6 @@ describe("warm subagent reuse", () => {
     });
     await runPlan(ctx, plan.id);
     expect(pool.size("execute")).toBe(1);
-    expect(getPlanSteps(ctx.db, plan.id)[0]!.status).toBe("done");
+    expect(mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]").status).toBe("done");
   });
 });

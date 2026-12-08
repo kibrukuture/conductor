@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { listApprovals } from "#src/capabilities/approvals/index.ts";
 import { CliNotifier, createNotifiers, HttpNotifier, type Notifier, T3Notifier } from "#src/runtime/notify.ts";
 import type { McpToolClient } from "#src/runtime/runtime.ts";
+import { mustExist } from "#src/shared/core.ts";
 import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 const MESSAGE = { title: "plan_approval", body: '{"title":"p"}', approvalId: "ap_1", url: "https://x/1" };
@@ -11,7 +12,7 @@ describe("notifiers", () => {
     const lines: string[] = [];
     await new CliNotifier((line) => lines.push(line)).send(MESSAGE);
     expect(lines.length).toBe(1);
-    expect(JSON.parse(lines[0]!)).toEqual({ type: "approval", ...MESSAGE });
+    expect(JSON.parse(mustExist(lines[0], "lines[0]"))).toEqual({ type: "approval", ...MESSAGE });
   });
 
   test("http posts the payload with a bearer token", async () => {
@@ -21,9 +22,11 @@ describe("notifiers", () => {
       return new Response("{}", { status: 200 });
     }) as unknown as typeof fetch;
     await new HttpNotifier({ url: "https://hook", token: "secret", fetch: fetchImpl }).send(MESSAGE);
-    expect(calls[0]!.url).toBe("https://hook");
-    expect((calls[0]!.init.headers as Record<string, string>).authorization).toBe("Bearer secret");
-    expect(JSON.parse(String(calls[0]!.init.body))).toEqual(MESSAGE);
+    expect(mustExist(calls[0], "calls[0]").url).toBe("https://hook");
+    expect((mustExist(calls[0], "calls[0]").init.headers as Record<string, string>).authorization).toBe(
+      "Bearer secret",
+    );
+    expect(JSON.parse(String(mustExist(calls[0], "calls[0]").init.body))).toEqual(MESSAGE);
   });
 
   test("http throws on a non-2xx", async () => {
@@ -40,9 +43,9 @@ describe("notifiers", () => {
       },
     };
     await new T3Notifier(client, "thread-1").send(MESSAGE);
-    expect(calls[0]!.name).toBe("t3_thread_send");
-    expect(calls[0]!.args).toMatchObject({ threadId: "thread-1", mode: "queue" });
-    expect(String(calls[0]!.args.message)).toContain("Approval id: ap_1");
+    expect(mustExist(calls[0], "calls[0]").name).toBe("t3_thread_send");
+    expect(mustExist(calls[0], "calls[0]").args).toMatchObject({ threadId: "thread-1", mode: "queue" });
+    expect(String(mustExist(calls[0], "calls[0]").args.message)).toContain("Approval id: ap_1");
   });
 
   test("createNotifiers selects by channel", () => {
@@ -80,8 +83,8 @@ describe("conductor approval routing", () => {
     const result = conductor.requestAttachment(ctx.sessionId, "Build a REST API with auth, tests, and docs");
     await conductor.processOutbox();
     expect(delivered.length).toBe(1);
-    expect(delivered[0]!.approvalId).toBe(result.approval!.id);
-    expect(delivered[0]!.title).toBe("plan_approval");
+    expect(mustExist(delivered[0], "delivered[0]").approvalId).toBe(mustExist(result.approval, "result.approval").id);
+    expect(mustExist(delivered[0], "delivered[0]").title).toBe("plan_approval");
   });
 
   test("a throwing notifier never prevents the approval row", async () => {
@@ -102,6 +105,8 @@ describe("conductor approval routing", () => {
     });
     const result = conductor.requestAttachment(ctx.sessionId, "Build a REST API with auth, tests, and docs");
     await conductor.processOutbox();
-    expect(listApprovals(ctx.db, "pending").find((a) => a.id === result.approval!.id)).toBeDefined();
+    expect(
+      listApprovals(ctx.db, "pending").find((a) => a.id === mustExist(result.approval, "result.approval").id),
+    ).toBeDefined();
   });
 });

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { handleMcpMessage, type JsonRpcRequest, MCP_TOOLS } from "#src/app/mcp.ts";
+import { mustExist } from "#src/shared/core.ts";
 import { makeCtx, type TestCtx, THREE_STEPS } from "#test/helpers.ts";
 
 describe("mcp server", () => {
@@ -47,7 +48,7 @@ describe("mcp server", () => {
     });
     const result = response?.result as { content: { text: string }[]; isError: boolean };
     expect(result.isError).toBe(false);
-    const classification = JSON.parse(result.content[0]!.text);
+    const classification = JSON.parse(mustExist(result.content[0], "result.content[0]").text);
     expect(classification.score).toBeGreaterThanOrEqual(30);
     expect(classification.reasons.length).toBeGreaterThan(0);
   });
@@ -79,7 +80,7 @@ describe("mcp server", () => {
     });
     const firstResult = first?.result as { content: { text: string }[]; isError: boolean };
     expect(firstResult.isError).toBe(true);
-    const error = JSON.parse(firstResult.content[0]!.text).error;
+    const error = JSON.parse(mustExist(firstResult.content[0], "firstResult.content[0]").text).error;
     expect(error.code).toBe("approval_required");
     expect(error.details.approvalId).toBeTruthy();
 
@@ -95,7 +96,11 @@ describe("mcp server", () => {
         arguments: {
           planId: plan.id,
           title: "updated",
-          steps: [{ ...THREE_STEPS[0], title: "first updated" }, THREE_STEPS[1]!, THREE_STEPS[2]!],
+          steps: [
+            { ...THREE_STEPS[0], title: "first updated" },
+            mustExist(THREE_STEPS[1], "THREE_STEPS[1]"),
+            mustExist(THREE_STEPS[2], "THREE_STEPS[2]"),
+          ],
           approvalToken: approved.token,
         },
       },
@@ -116,7 +121,7 @@ describe("mcp server", () => {
     });
     const result = (response?.result ?? {}) as { content: { text: string }[]; isError: boolean };
     expect(result.isError).toBe(false);
-    expect(JSON.parse(result.content[0]!.text).status).toBe("cancelled");
+    expect(JSON.parse(mustExist(result.content[0], "result.content[0]").text).status).toBe("cancelled");
   });
 
   test("conductor_status reports queue state", async () => {
@@ -126,7 +131,12 @@ describe("mcp server", () => {
       method: "tools/call",
       params: { name: "conductor_status", arguments: {} },
     });
-    const status = JSON.parse(((response?.result ?? {}) as { content: { text: string }[] }).content[0]!.text);
+    const status = JSON.parse(
+      mustExist(
+        ((response?.result ?? {}) as { content: { text: string }[] }).content[0],
+        "((response?.result ?? {}) as { content: { text: st",
+      ).text,
+    );
     expect(status.killed).toBe(false);
     expect(status.active_plans).toBe(0);
   });

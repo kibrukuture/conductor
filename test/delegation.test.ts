@@ -7,7 +7,7 @@ import { getPlan, getPlanSteps, listPlans } from "#src/capabilities/plans/index.
 import { listRuns } from "#src/capabilities/runs/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 function setup(_options: { childSucceeds?: boolean } = {}) {
@@ -31,7 +31,10 @@ function harness(options: { childSucceeds?: boolean } = {}) {
   });
   runtime.addSession("rt-1", "ws");
   const conductor = new Conductor({ db, clock, runtime, ownerId: "daemon-a", workspaceRoot: root });
-  const workspace = conductor.registerWorkspace({ name: "d", rootPath: root })!;
+  const workspace = mustExist(
+    conductor.registerWorkspace({ name: "d", rootPath: root }),
+    "conductor.registerWorkspace({ name:  d , rootPath:",
+  );
   const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
   conductor.attachSession(session.id, "tester");
   return { db, clock, conductor, workspace, session, prompts, root };
@@ -71,22 +74,29 @@ describe("sub-plan delegation", () => {
       steps: [delegateStep()],
     });
     const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
+    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
 
     await ctx.conductor.tick(); // expands the delegate
-    const child = listPlans(ctx.db).find((p) => p.parent_plan_id === plan.id)!;
+    const child = mustExist(
+      listPlans(ctx.db).find((p) => p.parent_plan_id === plan.id),
+      "listPlans(ctx.db).find((p) => p.parent_plan_id ===",
+    );
     expect(child).toBeDefined();
-    expect(getPlanSteps(ctx.db, plan.id)[0]!.child_plan_id).toBe(child.id);
-    expect(getPlanSteps(ctx.db, plan.id)[0]!.status).toBe("running");
+    expect(mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]").child_plan_id).toBe(
+      child.id,
+    );
+    expect(mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]").status).toBe("running");
     expect(ctx.prompts.length).toBe(0); // the parent sent nothing
 
     for (let i = 0; i < 12 && getPlan(ctx.db, plan.id)?.status !== "done"; i++) await ctx.conductor.tick();
 
-    expect(getPlan(ctx.db, child.id)!.status).toBe("done");
-    expect(getPlan(ctx.db, plan.id)!.status).toBe("done");
-    expect(getPlanSteps(ctx.db, plan.id)[0]!.status).toBe("done");
+    expect(mustExist(getPlan(ctx.db, child.id), "getPlan(ctx.db, child.id)").status).toBe("done");
+    expect(mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status).toBe("done");
+    expect(mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]").status).toBe("done");
     // Only the child ever produced a run.
-    const parentRuns = listRuns(ctx.db).filter((run) => run.step_id === getPlanSteps(ctx.db, plan.id)[0]!.id);
+    const parentRuns = listRuns(ctx.db).filter(
+      (run) => run.step_id === mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]").id,
+    );
     expect(parentRuns.length).toBe(0);
     expect(ctx.prompts.length).toBe(1);
   });
@@ -100,13 +110,16 @@ describe("sub-plan delegation", () => {
       steps: [delegateStep()],
     });
     const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
+    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     for (let i = 0; i < 10 && getPlan(ctx.db, plan.id)?.status === "active"; i++) await ctx.conductor.tick();
-    const child = listPlans(ctx.db).find((p) => p.parent_plan_id === plan.id)!;
-    expect(getPlan(ctx.db, child.id)!.status).toBe("blocked");
-    const parentStep = getPlanSteps(ctx.db, plan.id)[0]!;
+    const child = mustExist(
+      listPlans(ctx.db).find((p) => p.parent_plan_id === plan.id),
+      "listPlans(ctx.db).find((p) => p.parent_plan_id ===",
+    );
+    expect(mustExist(getPlan(ctx.db, child.id), "getPlan(ctx.db, child.id)").status).toBe("blocked");
+    const parentStep = mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]");
     expect(["blocked", "repairing"]).toContain(parentStep.status);
-    expect(getPlan(ctx.db, plan.id)!.status).toBe("blocked");
+    expect(mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status).toBe("blocked");
   });
 
   test("plan_get exposes children over MCP", async () => {
@@ -118,7 +131,7 @@ describe("sub-plan delegation", () => {
       steps: [delegateStep()],
     });
     const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
+    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     await ctx.conductor.tick();
     const { handleMcpMessage } = await import("#src/app/mcp.ts");
     const response = await handleMcpMessage(ctx.conductor, {
@@ -127,9 +140,16 @@ describe("sub-plan delegation", () => {
       method: "tools/call",
       params: { name: "conductor_plan_get", arguments: { planId: plan.id } },
     });
-    const body = JSON.parse(((response?.result ?? {}) as { content: { text: string }[] }).content[0]!.text);
+    const body = JSON.parse(
+      mustExist(
+        ((response?.result ?? {}) as { content: { text: string }[] }).content[0],
+        "((response?.result ?? {}) as { content: { text: st",
+      ).text,
+    );
     expect(body.children.length).toBe(1);
-    expect(body.children[0].parent_step_id).toBe(getPlanSteps(ctx.db, plan.id)[0]!.id);
+    expect(body.children[0].parent_step_id).toBe(
+      mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]").id,
+    );
   });
 });
 

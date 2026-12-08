@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { indexFor, sanitizeFtsQuery, searchIndex } from "#src/engine/domain.ts";
+import { mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { makeCtx } from "#test/helpers.ts";
 
@@ -20,7 +21,7 @@ describe("search index", () => {
     });
     const hits = ctx.conductor.search("kubernetes");
     expect(hits.length).toBe(1);
-    expect(hits[0]!.kind).toBe("event");
+    expect(mustExist(hits[0], "hits[0]").kind).toBe("event");
   });
 
   test("a step is found by its title and a plan by its goal", () => {

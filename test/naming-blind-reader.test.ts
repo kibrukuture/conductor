@@ -13,6 +13,7 @@ import {
   verifyDeclaration,
   writeLedger,
 } from "#scripts/naming-ledger.ts";
+import { mustExist } from "#src/shared/core.ts";
 
 function declaration(actual: string, type: string): NamingDeclaration {
   return { file: "src/demo.ts", line: 1, actual, signature: { kind: "variable", types: [type] } };
@@ -63,8 +64,8 @@ describe("blind reader", () => {
     const loadPlan = declarations.find((entry) => entry.actual === "loadPlan");
     const handleResult = declarations.find((entry) => entry.actual === "handleResult");
     expect(loadPlan?.signature.kind).toBe("function");
-    expect(verifyDeclaration(loadPlan!).verdict).toBe("match");
-    expect(verifyDeclaration(handleResult!).verdict).toBe("mismatch");
+    expect(verifyDeclaration(mustExist(loadPlan, "loadPlan")).verdict).toBe("match");
+    expect(verifyDeclaration(mustExist(handleResult, "handleResult")).verdict).toBe("mismatch");
   });
 
   test("a declaration with no useful type is unpredictable, not failed", () => {

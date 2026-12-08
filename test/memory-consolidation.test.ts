@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 const DAY = 86_400_000;
@@ -20,7 +20,10 @@ function setup(memory: Partial<ConductorConfig["memory"]> = {}) {
     workspaceRoot: "/tmp",
     config: { ...DEFAULT_CONFIG, memory: { ...DEFAULT_CONFIG.memory, ...memory } },
   });
-  const workspace = conductor.registerWorkspace({ name: "m", rootPath: "/tmp" })!;
+  const workspace = mustExist(
+    conductor.registerWorkspace({ name: "m", rootPath: "/tmp" }),
+    "conductor.registerWorkspace({ name:  m , rootPath:",
+  );
   const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
   return { db, clock, conductor, workspace, session };
 }
@@ -35,7 +38,7 @@ describe("memory consolidation", () => {
     const rows = ctx.db.query("SELECT text FROM memories").all() as { text: string }[];
     expect(rows.length).toBe(1);
     // The newest row (the second insert) survives.
-    expect(rows[0]!.text).toBe("we   USE wal MODE");
+    expect(mustExist(rows[0], "rows[0]").text).toBe("we   USE wal MODE");
   });
 
   test("an old unlinked memory is dropped when the window is set", () => {

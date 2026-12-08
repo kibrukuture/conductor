@@ -3,6 +3,7 @@ import { getCampaign } from "#src/capabilities/campaigns/index.ts";
 import { getPlan } from "#src/capabilities/plans/index.ts";
 import { Conductor, parseCompletion } from "#src/engine/service.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { mustExist } from "#src/shared/core.ts";
 import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 const PROPOSAL = {
@@ -28,7 +29,10 @@ function setup(ctx: TestCtx, options: { maxPlans?: number; durationMs?: number }
     workspaceRoot: ctx.root,
     config: { ...DEFAULT_CONFIG, policy: { ...DEFAULT_CONFIG.policy, autoAcceptPlans: true } },
   });
-  const workspace = conductor.registerWorkspace({ name: "camp", rootPath: ctx.root })!;
+  const workspace = mustExist(
+    conductor.registerWorkspace({ name: "camp", rootPath: ctx.root }),
+    "conductor.registerWorkspace({ name:  camp , rootPa",
+  );
   const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
   conductor.attachSession(session.id, "tester");
   const campaign = conductor.startCampaign({
@@ -57,13 +61,17 @@ describe("campaigns", () => {
     expect(request.status).toBe("pending");
 
     await conductor.tick(); // settles the draft and activates it
-    const afterFirst = getCampaign(ctx.db, campaign.id)!;
+    const afterFirst = mustExist(getCampaign(ctx.db, campaign.id), "getCampaign(ctx.db, campaign.id)");
     expect(afterFirst.plan_count).toBe(1);
-    const plan = getPlan(ctx.db, afterFirst.last_plan_id!)!;
+    const plan = mustExist(
+      getPlan(ctx.db, mustExist(afterFirst.last_plan_id, "afterFirst.last_plan_id")),
+      "getPlan(ctx.db, afterFirst.last_plan_id!)",
+    );
     expect(plan.status).toBe("active");
 
-    for (let i = 0; i < 8 && getPlan(ctx.db, plan.id)!.status !== "done"; i++) await conductor.tick();
-    expect(getPlan(ctx.db, plan.id)!.status).toBe("done");
+    for (let i = 0; i < 8 && mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status !== "done"; i++)
+      await conductor.tick();
+    expect(mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status).toBe("done");
 
     await conductor.tick(); // plans batch two
     expect(
@@ -83,7 +91,7 @@ describe("campaigns", () => {
     ]);
     await conductor.tick();
     await conductor.tick();
-    const settled = getCampaign(ctx.db, campaign.id)!;
+    const settled = mustExist(getCampaign(ctx.db, campaign.id), "getCampaign(ctx.db, campaign.id)");
     expect(settled.status).toBe("done");
     expect(settled.stop_reason).toBe("all done");
     expect(ctx.db.query("SELECT COUNT(*) AS n FROM plans").get()).toEqual({ n: 0 });
@@ -95,10 +103,20 @@ describe("campaigns", () => {
     ctx.runtime.scriptSession("rt-1", [{ outcome: "ok", payload: { summary: fenced(PROPOSAL) } }]);
     await conductor.tick();
     await conductor.tick();
-    const plan = getPlan(ctx.db, getCampaign(ctx.db, campaign.id)!.last_plan_id!)!;
-    for (let i = 0; i < 8 && getPlan(ctx.db, plan.id)!.status !== "done"; i++) await conductor.tick();
+    const plan = mustExist(
+      getPlan(
+        ctx.db,
+        mustExist(
+          mustExist(getCampaign(ctx.db, campaign.id), "getCampaign(ctx.db, campaign.id)").last_plan_id,
+          "getCampaign(ctx.db, campaign.id)!.last_plan_id",
+        ),
+      ),
+      "getPlan(ctx.db, getCampaign(ctx.db, campaign.id)!.",
+    );
+    for (let i = 0; i < 8 && mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status !== "done"; i++)
+      await conductor.tick();
     await conductor.tick();
-    expect(getCampaign(ctx.db, campaign.id)!.status).toBe("exhausted");
+    expect(mustExist(getCampaign(ctx.db, campaign.id), "getCampaign(ctx.db, campaign.id)").status).toBe("exhausted");
   });
 
   test("the deadline ends the campaign", async () => {
@@ -106,8 +124,10 @@ describe("campaigns", () => {
     const { conductor, campaign } = setup(ctx, { durationMs: 1000 });
     ctx.clock.advance(2000);
     await conductor.tick();
-    expect(getCampaign(ctx.db, campaign.id)!.status).toBe("exhausted");
-    expect(getCampaign(ctx.db, campaign.id)!.stop_reason).toContain("deadline");
+    expect(mustExist(getCampaign(ctx.db, campaign.id), "getCampaign(ctx.db, campaign.id)").status).toBe("exhausted");
+    expect(mustExist(getCampaign(ctx.db, campaign.id), "getCampaign(ctx.db, campaign.id)").stop_reason).toContain(
+      "deadline",
+    );
   });
 
   test("a busy chat is not planned into", async () => {
@@ -142,8 +162,8 @@ describe("campaigns", () => {
       .query("SELECT goal FROM planning_requests WHERE campaign_id = ? ORDER BY rowid")
       .all(campaign.id) as { goal: string }[];
     expect(requests.length).toBe(2);
-    expect(requests[1]!.goal).toContain("previous proposal was rejected");
-    expect(requests[1]!.goal).toContain("no fenced json");
+    expect(mustExist(requests[1], "requests[1]").goal).toContain("previous proposal was rejected");
+    expect(mustExist(requests[1], "requests[1]").goal).toContain("no fenced json");
   });
 
   test("a malformed planning reply does not create a plan and the campaign waits", async () => {
@@ -152,7 +172,7 @@ describe("campaigns", () => {
     ctx.runtime.scriptSession("rt-1", [{ outcome: "ok", payload: { summary: "no plan here" } }]);
     await conductor.tick();
     await conductor.tick();
-    expect(getCampaign(ctx.db, campaign.id)!.plan_count).toBe(0);
+    expect(mustExist(getCampaign(ctx.db, campaign.id), "getCampaign(ctx.db, campaign.id)").plan_count).toBe(0);
     expect(ctx.db.query("SELECT COUNT(*) AS n FROM plans").get()).toEqual({ n: 0 });
   });
 
@@ -165,7 +185,16 @@ describe("campaigns", () => {
     ]);
     await conductor.tick();
     await conductor.tick();
-    const plan = getPlan(ctx.db, getCampaign(ctx.db, campaign.id)!.last_plan_id!)!;
+    const plan = mustExist(
+      getPlan(
+        ctx.db,
+        mustExist(
+          mustExist(getCampaign(ctx.db, campaign.id), "getCampaign(ctx.db, campaign.id)").last_plan_id,
+          "getCampaign(ctx.db, campaign.id)!.last_plan_id",
+        ),
+      ),
+      "getPlan(ctx.db, getCampaign(ctx.db, campaign.id)!.",
+    );
     // Block the step and the plan, as a failed verification would.
     ctx.db.query("UPDATE steps SET status = 'blocked' WHERE plan_id = ?").run(plan.id);
     ctx.db.query("UPDATE plans SET status = 'blocked' WHERE id = ?").run(plan.id);

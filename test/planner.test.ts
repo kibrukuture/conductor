@@ -6,6 +6,7 @@ import { type CliContext, runCli } from "#src/app/cli.ts";
 import { handleMcpMessage } from "#src/app/mcp.ts";
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { mustExist } from "#src/shared/core.ts";
 import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 const VALID = {
@@ -51,20 +52,32 @@ describe("planner", () => {
     const cyclic: PlanProposal = {
       ...VALID,
       steps: [
-        { ...VALID.steps[0]!, dependsOn: ["two"] },
-        { ...VALID.steps[1]!, dependsOn: ["one"] },
+        { ...mustExist(VALID.steps[0], "VALID.steps[0]"), dependsOn: ["two"] },
+        { ...mustExist(VALID.steps[1], "VALID.steps[1]"), dependsOn: ["one"] },
       ],
     };
     expect(() => validateProposal(cyclic)).toThrow(/cycle/);
   });
 
   test("a step without acceptance is rejected", () => {
-    const proposal = { ...VALID, steps: [{ ...VALID.steps[0]!, acceptance: [] }, VALID.steps[1]!] };
+    const proposal = {
+      ...VALID,
+      steps: [
+        { ...mustExist(VALID.steps[0], "VALID.steps[0]"), acceptance: [] },
+        mustExist(VALID.steps[1], "VALID.steps[1]"),
+      ],
+    };
     expect(() => validateProposal(proposal)).toThrow(/no acceptance/);
   });
 
   test("duplicate keys are rejected", () => {
-    const proposal = { ...VALID, steps: [VALID.steps[0]!, { ...VALID.steps[1]!, key: "one" }] };
+    const proposal = {
+      ...VALID,
+      steps: [
+        mustExist(VALID.steps[0], "VALID.steps[0]"),
+        { ...mustExist(VALID.steps[1], "VALID.steps[1]"), key: "one" },
+      ],
+    };
     expect(() => validateProposal(proposal)).toThrow(/duplicate step key/);
   });
 
@@ -78,7 +91,13 @@ describe("planner", () => {
     expect(() => validateProposal({ ...VALID, goal: "" })).toThrow(/goal/);
     expect(() => validateProposal({ ...VALID, steps: [] })).toThrow(/at least one step/);
     expect(() =>
-      validateProposal({ ...VALID, steps: [VALID.steps[0]!, { ...VALID.steps[1]!, dependsOn: ["ghost"] }] }),
+      validateProposal({
+        ...VALID,
+        steps: [
+          mustExist(VALID.steps[0], "VALID.steps[0]"),
+          { ...mustExist(VALID.steps[1], "VALID.steps[1]"), dependsOn: ["ghost"] },
+        ],
+      }),
     ).toThrow(/unknown dependency/);
   });
 
@@ -91,7 +110,7 @@ describe("planner", () => {
     });
     const result = response?.result as { content: { text: string }[]; isError: boolean };
     expect(result.isError).toBe(false);
-    expect(JSON.parse(result.content[0]!.text).status).toBe("draft");
+    expect(JSON.parse(mustExist(result.content[0], "result.content[0]").text).status).toBe("draft");
   });
 
   test("the CLI proposes from a file", async () => {
@@ -108,6 +127,6 @@ describe("planner", () => {
     const code = await runCli(["plan", "propose", "--session", ctx.sessionId, "--file", path], cli);
     expect(code).toBe(0);
     const plan = JSON.parse(output.join("\n"));
-    expect(getPlan(ctx.db, plan.id)!.status).toBe("draft");
+    expect(mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status).toBe("draft");
   });
 });

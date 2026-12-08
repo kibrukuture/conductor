@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
 import { captureProjectStart, recordCompletionVideo, VisualAssertionError } from "#src/capabilities/visual/index.ts";
+import { mustExist } from "#src/shared/core.ts";
 
 const WIDTH = 640;
 const HEIGHT = 360;
@@ -81,7 +82,7 @@ describe("completion video", () => {
     const frames = await makeFrames(dir, 30);
     const oddDir = join(dir, "odd");
     const odd = await makeFrames(oddDir, 1, { width: 320, height: 240 });
-    frames[29] = odd[0]!;
+    frames[29] = mustExist(odd[0], "odd[0]");
     await expect(recordCompletionVideo({ frames, outputPath: join(dir, "mixed.mp4") })).rejects.toThrow("same size");
   });
 

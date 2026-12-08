@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 describe("soak (fast)", () => {
@@ -23,7 +23,10 @@ describe("soak (fast)", () => {
         budgets: { workspace: { maxTokens: 1_000_000, maxMinutes: 10_000, maxAttempts: 10_000, maxConcurrent: 4 } },
       },
     });
-    const workspace = conductor.registerWorkspace({ name: "s", rootPath: "/tmp" })!;
+    const workspace = mustExist(
+      conductor.registerWorkspace({ name: "s", rootPath: "/tmp" }),
+      "conductor.registerWorkspace({ name:  s , rootPath:",
+    );
     const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-soak" });
     conductor.attachSession(session.id, "soak");
 

@@ -12,6 +12,7 @@ import {
   imageStats,
   VisualAssertionError,
 } from "#src/capabilities/visual/index.ts";
+import { mustExist } from "#src/shared/core.ts";
 
 const BLOCKS = `<!doctype html>
 <html><head><meta charset="utf-8" /><style>
@@ -63,15 +64,15 @@ describe("visual assertions", () => {
     const path = join(dir, "blocks.png");
     await capture(BLOCKS, path);
     await assertRegions(path, REGIONS);
-    const wrong = [{ ...REGIONS[1]!, color: "#ff0000" }];
+    const wrong = [{ ...mustExist(REGIONS[1], "REGIONS[1]"), color: "#ff0000" }];
     const failure = assertRegions(path, wrong);
     await expect(failure).rejects.toBeInstanceOf(VisualAssertionError);
     await failure.catch((error: unknown) => {
       expect(error instanceof VisualAssertionError ? error.message : "").toContain("green block");
     });
-    await expect(assertRegions(path, [{ ...REGIONS[0]!, x: 1200, width: 200 }])).rejects.toBeInstanceOf(
-      VisualAssertionError,
-    );
+    await expect(
+      assertRegions(path, [{ ...mustExist(REGIONS[0], "REGIONS[0]"), x: 1200, width: 200 }]),
+    ).rejects.toBeInstanceOf(VisualAssertionError);
   }, 30_000);
 
   test("an identical render diffs to zero against its baseline", async () => {

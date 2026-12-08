@@ -3,6 +3,7 @@ import { listPlans } from "#src/capabilities/plans/index.ts";
 import { getTask, upsertTask } from "#src/engine/domain.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { mustExist } from "#src/shared/core.ts";
 import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 const PROPOSAL = {
@@ -69,7 +70,7 @@ describe("task to plan", () => {
       plan_id: string;
     };
     expect(settled.status).toBe("draft_created");
-    const planned = getTask(ctx.db, task.id)!;
+    const planned = mustExist(getTask(ctx.db, task.id), "getTask(ctx.db, task.id)");
     expect(planned.status).toBe("planned");
     expect(planned.plan_id).toBe(settled.plan_id);
     expect(listPlans(ctx.db).length).toBe(1);

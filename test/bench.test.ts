@@ -16,7 +16,7 @@ import { listRuns } from "#src/capabilities/runs/index.ts";
 import { claimOutbox, listTasks, recoverOutbox } from "#src/engine/domain.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { makeCtx, THREE_STEPS } from "#test/helpers.ts";
 
@@ -75,14 +75,34 @@ describe("conductor bench", () => {
     const ctx = makeCtx({ attach: true });
     const plan = ctx.conductor.createPlan({ sessionId: ctx.sessionId, title: "gate", goal: "g", steps: THREE_STEPS });
     const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(submitted.approval!.id, "approved", "bench");
+    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "bench");
     const first = getPlanSteps(ctx.db, plan.id);
-    expect(first.find((s) => s.key === "s1")!.status).toBe("ready");
-    expect(first.find((s) => s.key === "s2")!.status).toBe("pending");
+    expect(
+      mustExist(
+        first.find((s) => s.key === "s1"),
+        "first.find((s) => s.key ===  s1 )",
+      ).status,
+    ).toBe("ready");
+    expect(
+      mustExist(
+        first.find((s) => s.key === "s2"),
+        "first.find((s) => s.key ===  s2 )",
+      ).status,
+    ).toBe("pending");
     await ctx.conductor.tick();
     const after = getPlanSteps(ctx.db, plan.id);
-    expect(after.find((s) => s.key === "s1")!.status).not.toBe("pending");
-    expect(after.find((s) => s.key === "s2")!.status).toBe("pending");
+    expect(
+      mustExist(
+        after.find((s) => s.key === "s1"),
+        "after.find((s) => s.key ===  s1 )",
+      ).status,
+    ).not.toBe("pending");
+    expect(
+      mustExist(
+        after.find((s) => s.key === "s2"),
+        "after.find((s) => s.key ===  s2 )",
+      ).status,
+    ).toBe("pending");
   });
 
   bench("11 a step repairs then blocks after max attempts", async () => {
@@ -102,27 +122,32 @@ describe("conductor bench", () => {
       ],
     });
     const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(submitted.approval!.id, "approved", "bench");
-    for (let i = 0; i < 8 && getPlanSteps(ctx.db, plan.id)[0]!.status !== "blocked"; i++) await ctx.conductor.tick();
-    expect(getPlanSteps(ctx.db, plan.id)[0]!.status).toBe("blocked");
-    expect(getPlan(ctx.db, plan.id)!.status).toBe("blocked");
+    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "bench");
+    for (
+      let i = 0;
+      i < 8 && mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]").status !== "blocked";
+      i++
+    )
+      await ctx.conductor.tick();
+    expect(mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]").status).toBe("blocked");
+    expect(mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status).toBe("blocked");
   });
 
   bench("12 a plan is done only when every step is done", async () => {
     const ctx = makeCtx({ attach: true });
     const plan = ctx.conductor.createPlan({ sessionId: ctx.sessionId, title: "done", goal: "g", steps: THREE_STEPS });
     const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(submitted.approval!.id, "approved", "bench");
-    for (let i = 0; i < 20 && getPlan(ctx.db, plan.id)!.status !== "done"; i++) {
-      if (getPlan(ctx.db, plan.id)!.status === "done") break;
+    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "bench");
+    for (let i = 0; i < 20 && mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status !== "done"; i++) {
+      if (mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status === "done") break;
       expect(
         getPlanSteps(ctx.db, plan.id).some((s) =>
           ["pending", "ready", "running", "verifying", "repairing"].includes(s.status),
-        ) || getPlan(ctx.db, plan.id)!.status === "done",
+        ) || mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status === "done",
       ).toBe(true);
       await ctx.conductor.tick();
     }
-    expect(getPlan(ctx.db, plan.id)!.status).toBe("done");
+    expect(mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status).toBe("done");
     expect(getPlanSteps(ctx.db, plan.id).every((s) => s.status === "done")).toBe(true);
   });
 
@@ -156,11 +181,11 @@ describe("conductor bench", () => {
       steps: [{ key: "s1", title: "one", description: "d", acceptance: [] }],
     });
     const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(submitted.approval!.id, "approved", "bench");
+    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "bench");
     await ctx.conductor.dispatchReadySteps();
-    expect(listRuns(ctx.db)[0]!.status).toBe("running");
+    expect(mustExist(listRuns(ctx.db)[0], "listRuns(ctx.db)[0]").status).toBe("running");
     await ctx.conductor.recover();
-    expect(listRuns(ctx.db)[0]!.status).toBe("uncertain");
+    expect(mustExist(listRuns(ctx.db)[0], "listRuns(ctx.db)[0]").status).toBe("uncertain");
   });
 
   bench("15 a second daemon cannot drive a leased session", () => {
@@ -172,7 +197,9 @@ describe("conductor bench", () => {
       ownerId: "daemon-b",
       workspaceRoot: ctx.root,
     });
-    expect(getActiveLease(ctx.db, ctx.sessionId)!.owner_id).toBe("daemon-a");
+    expect(mustExist(getActiveLease(ctx.db, ctx.sessionId), "getActiveLease(ctx.db, ctx.sessionId)").owner_id).toBe(
+      "daemon-a",
+    );
     expect(() => other.attachSession(ctx.sessionId, "bench")).toThrow();
   });
 
@@ -189,7 +216,9 @@ describe("conductor bench", () => {
     const report = await other.recover();
     expect(report.expiredLeases).toBe(1);
     other.attachSession(ctx.sessionId, "bench");
-    expect(getActiveLease(ctx.db, ctx.sessionId)!.owner_id).toBe("daemon-b");
+    expect(mustExist(getActiveLease(ctx.db, ctx.sessionId), "getActiveLease(ctx.db, ctx.sessionId)").owner_id).toBe(
+      "daemon-b",
+    );
   });
 
   bench("17 a stale outbox lock is recovered", async () => {
@@ -231,7 +260,7 @@ describe("conductor bench", () => {
     const fail = await runAcceptance([{ kind: "command", command: "exit 4" }], { workspaceRoot: process.cwd() });
     expect(pass.passed).toBe(true);
     expect(fail.passed).toBe(false);
-    expect(fail.results[0]!.exitCode).toBe(4);
+    expect(mustExist(fail.results[0], "fail.results[0]").exitCode).toBe(4);
   });
 
   bench("20 replaying an event twice produces the same state", async () => {
@@ -239,7 +268,10 @@ describe("conductor bench", () => {
     const clock = new FixedClock(1_000);
     const runtime = new FakeRuntime();
     const conductor = new Conductor({ db, clock, runtime, ownerId: "bench", workspaceRoot: "/tmp" });
-    const workspace = conductor.registerWorkspace({ name: "replay", rootPath: "/tmp" })!;
+    const workspace = mustExist(
+      conductor.registerWorkspace({ name: "replay", rootPath: "/tmp" }),
+      "conductor.registerWorkspace({ name:  replay , root",
+    );
     conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt" });
     const event = {
       source: "sentry",

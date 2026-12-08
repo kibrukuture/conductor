@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { listPlans } from "#src/capabilities/plans/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
+import { mustExist } from "#src/shared/core.ts";
 import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 const PROPOSAL = {
@@ -44,7 +45,10 @@ describe("planning turn", () => {
     };
     expect(request.status).toBe("draft_created");
     expect(request.error).toBeNull();
-    const plan = listPlans(ctx.db).find((p) => p.id === request.plan_id)!;
+    const plan = mustExist(
+      listPlans(ctx.db).find((p) => p.id === request.plan_id),
+      "listPlans(ctx.db).find((p) => p.id === request.pla",
+    );
     expect(plan.title).toBe("add a health endpoint");
     expect(plan.status).toBe("draft");
     expect(ctx.db.query("SELECT COUNT(*) AS n FROM steps WHERE plan_id = ?").get(plan.id)).toEqual({ n: 2 });

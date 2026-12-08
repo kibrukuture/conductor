@@ -6,7 +6,7 @@ import { Conductor } from "#src/engine/service.ts";
 import { ConnectionHealth } from "#src/runtime/health.ts";
 import { FakeRuntime, type WorkspaceRef } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 describe("ConnectionHealth", () => {
@@ -64,7 +64,10 @@ describe("runtime health probe", () => {
         auth: { autoReauth: false, reauthTimeoutMs: 1000, healthIntervalMs: 1000, maxBackoffMs: 4000 },
       },
     });
-    const workspace = conductor.registerWorkspace({ name: "h", rootPath: root })!;
+    const workspace = mustExist(
+      conductor.registerWorkspace({ name: "h", rootPath: root }),
+      "conductor.registerWorkspace({ name:  h , rootPath:",
+    );
     const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
     conductor.attachSession(session.id, "tester");
     const plan = conductor.createPlan({
@@ -74,7 +77,7 @@ describe("runtime health probe", () => {
       steps: [{ key: "s1", title: "one", description: "d", acceptance: [] }],
     });
     const submitted = conductor.submitPlan(plan.id);
-    await conductor.decide(submitted.approval!.id, "approved", "tester");
+    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
 
     // Probe 1 fails: connection lost, dispatch paused.
     expect(await conductor.probeRuntimeHealth(clock.now())).toBe(1);

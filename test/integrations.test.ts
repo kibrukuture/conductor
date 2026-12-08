@@ -8,6 +8,7 @@ import {
   SlackIntegration,
   withRetry,
 } from "#src/runtime/integrations.ts";
+import { mustExist } from "#src/shared/core.ts";
 
 type Route = (url: string, init?: RequestInit) => Response | Promise<Response>;
 
@@ -45,8 +46,8 @@ describe("integrations", () => {
     });
     const events = await integration.fetchEvents(null);
     expect(events.length).toBe(1);
-    expect(events[0]!.payload.task.dedupeKey).toBe("linear:issue:i1:2026-01-01T00:00:00Z");
-    expect(events[0]!.payload.task.title).toContain("ABC-1");
+    expect(mustExist(events[0], "events[0]").payload.task.dedupeKey).toBe("linear:issue:i1:2026-01-01T00:00:00Z");
+    expect(mustExist(events[0], "events[0]").payload.task.title).toContain("ABC-1");
     await integration.ack("2026-01-01T00:00:00Z");
     expect(await integration.healthCheck()).toEqual({ ok: true });
   });
@@ -73,8 +74,8 @@ describe("integrations", () => {
       now: () => 2,
     });
     const events = await integration.fetchEvents(null);
-    expect(events[0]!.payload.task.dedupeKey).toBe("sentry:issue:s1:t1");
-    expect(events[0]!.payload.task.body).toContain("a.ts");
+    expect(mustExist(events[0], "events[0]").payload.task.dedupeKey).toBe("sentry:issue:s1:t1");
+    expect(mustExist(events[0], "events[0]").payload.task.body).toContain("a.ts");
   });
 
   test("slack creates no tasks unless task creation is enabled", async () => {
@@ -93,7 +94,7 @@ describe("integrations", () => {
       now: () => 3,
     });
     const events = await enabled.fetchEvents(null);
-    expect(events[0]!.payload.task.dedupeKey).toBe("slack:C1:123.4");
+    expect(mustExist(events[0], "events[0]").payload.task.dedupeKey).toBe("slack:C1:123.4");
   });
 
   test("notion reads database rows", async () => {
@@ -115,8 +116,8 @@ describe("integrations", () => {
       now: () => 4,
     });
     const events = await integration.fetchEvents(null);
-    expect(events[0]!.payload.task.title).toBe("Roadmap");
-    expect(events[0]!.payload.task.dedupeKey).toBe("notion:n1:t");
+    expect(mustExist(events[0], "events[0]").payload.task.title).toBe("Roadmap");
+    expect(mustExist(events[0], "events[0]").payload.task.dedupeKey).toBe("notion:n1:t");
     expect(integration.canWrite).toBe(false);
   });
 
@@ -134,8 +135,8 @@ describe("integrations", () => {
       now: () => 5,
     });
     const events = await integration.fetchEvents(null);
-    expect(events[0]!.payload.task.dedupeKey).toContain("issue:1");
-    expect(events[1]!.payload.task.dedupeKey).toContain("pr:2");
+    expect(mustExist(events[0], "events[0]").payload.task.dedupeKey).toContain("issue:1");
+    expect(mustExist(events[1], "events[1]").payload.task.dedupeKey).toContain("pr:2");
   });
 
   test("withRetry backs off on 429 and then succeeds", async () => {

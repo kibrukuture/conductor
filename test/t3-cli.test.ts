@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { type CliResult, type CliRunner, T3CliAdapter } from "#src/runtime/t3-cli.ts";
-import { ConductorError } from "#src/shared/core.ts";
+import { ConductorError, mustExist } from "#src/shared/core.ts";
 
 function runner(handler: (args: string[]) => CliResult): { run: CliRunner; calls: string[][] } {
   const calls: string[][] = [];
@@ -20,8 +20,8 @@ describe("t3 cli adapter", () => {
     const fake = runner(() => ok([{ threadId: "th-1", title: "one", status: "running" }]));
     const adapter = new T3CliAdapter({ projectPath: "/tmp/p", runner: fake.run });
     const sessions = await adapter.listSessions({ id: "ws", rootPath: "/tmp/p" });
-    expect(sessions[0]!.id).toBe("th-1");
-    expect(sessions[0]!.status).toBe("busy");
+    expect(mustExist(sessions[0], "sessions[0]").id).toBe("th-1");
+    expect(mustExist(sessions[0], "sessions[0]").status).toBe("busy");
     expect(fake.calls[0]).toContain("--log-level");
   });
 
@@ -45,9 +45,9 @@ describe("t3 cli adapter", () => {
 
     expect(await adapter.poll()).toEqual([]);
     const events = await adapter.poll();
-    expect(events[0]!.type).toBe("turn_completed");
-    expect(events[0]!.payload.idempotencyKey).toBe("run-1");
-    expect(events[0]!.payload.summary).toBe("done");
+    expect(mustExist(events[0], "events[0]").type).toBe("turn_completed");
+    expect(mustExist(events[0], "events[0]").payload.idempotencyKey).toBe("run-1");
+    expect(mustExist(events[0], "events[0]").payload.summary).toBe("done");
     expect(await adapter.poll()).toEqual([]);
   });
 
@@ -58,7 +58,10 @@ describe("t3 cli adapter", () => {
     });
     const adapter = new T3CliAdapter({ projectPath: "/tmp/p", runner: fake.run });
     await adapter.sendPrompt("22222222-2222-2222-2222-222222222222", "next", { idempotencyKey: "run-2" });
-    const sendCall = fake.calls.find((call) => call.includes("send"))!;
+    const sendCall = mustExist(
+      fake.calls.find((call) => call.includes("send")),
+      "fake.calls.find((call) => call.includes( send ))",
+    );
     expect(sendCall).toBeDefined();
     expect(fake.calls[0]).toContain("show"); // baseline read
     expect(fake.calls[0]).not.toContain("start");
@@ -72,7 +75,7 @@ describe("t3 cli adapter", () => {
     const adapter = new T3CliAdapter({ projectPath: "/tmp/p", runner: fake.run });
     await adapter.sendPrompt("", "work", { idempotencyKey: "run-3" });
     const events = await adapter.poll();
-    expect(events[0]!.type).toBe("run_failed");
+    expect(mustExist(events[0], "events[0]").type).toBe("run_failed");
   });
 
   test("emits a question once when the thread waits for an answer", async () => {
@@ -82,7 +85,7 @@ describe("t3 cli adapter", () => {
     });
     const adapter = new T3CliAdapter({ projectPath: "/tmp/p", runner: fake.run });
     await adapter.sendPrompt("", "work", { idempotencyKey: "run-4" });
-    expect((await adapter.poll())[0]!.type).toBe("question_asked");
+    expect(mustExist((await adapter.poll())[0], "(await adapter.poll())[0]").type).toBe("question_asked");
     expect(await adapter.poll()).toEqual([]);
   });
 

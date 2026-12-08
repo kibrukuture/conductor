@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { expectedCanary } from "#src/capabilities/compaction/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { mustExist } from "#src/shared/core.ts";
 import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 function setup() {
@@ -50,7 +51,7 @@ const correctReply = (expected: ReturnType<typeof expectedCanary>) =>
 describe("canary loop", () => {
   test("a compaction arms the canary and the next prompt asks for it", async () => {
     const { ctx, conductor, plan, submitted } = setup();
-    await conductor.decide(submitted.approval!.id, "approved", "tester");
+    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     await seed(ctx, conductor);
     const expected = expectedCanary(ctx.db, plan.id);
     ctx.runtime.setContextUsage("rt-1", { tokens: 900, limit: 1000 });
@@ -61,14 +62,14 @@ describe("canary loop", () => {
       canary_expected_json: string | null;
     };
     // Armed, then the dispatch in the same tick included it.
-    expect(JSON.parse(session.canary_expected_json!)).toEqual(expected);
+    expect(JSON.parse(mustExist(session.canary_expected_json, "session.canary_expected_json"))).toEqual(expected);
     const prompts = ctx.db.query("SELECT prompt_hash FROM attempts").all() as { prompt_hash: string }[];
     expect(prompts.length).toBeGreaterThan(0);
   });
 
   test("a correct canary reply passes and is recorded", async () => {
     const { ctx, conductor, plan, submitted } = setup();
-    await conductor.decide(submitted.approval!.id, "approved", "tester");
+    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     await seed(ctx, conductor);
     const expected = expectedCanary(ctx.db, plan.id);
     ctx.runtime.setContextUsage("rt-1", { tokens: 900, limit: 1000 });
@@ -86,7 +87,7 @@ describe("canary loop", () => {
 
   test("a wrong canary reply fails and re-injects the handoff", async () => {
     const { ctx, conductor, submitted } = setup();
-    await conductor.decide(submitted.approval!.id, "approved", "tester");
+    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     await seed(ctx, conductor);
     ctx.runtime.setContextUsage("rt-1", { tokens: 900, limit: 1000 });
     ctx.runtime.scriptSession("rt-1", [
@@ -112,7 +113,7 @@ describe("canary loop", () => {
 
   test("the outcome is recorded for tuning", async () => {
     const { ctx, conductor, plan, submitted } = setup();
-    await conductor.decide(submitted.approval!.id, "approved", "tester");
+    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     await seed(ctx, conductor);
     const expected = expectedCanary(ctx.db, plan.id);
     ctx.runtime.setContextUsage("rt-1", { tokens: 900, limit: 1000 });

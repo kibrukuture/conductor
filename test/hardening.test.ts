@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { createRotatingLogger, RotatingFileWriter } from "#src/shared/logging.ts";
 
@@ -77,7 +77,10 @@ describe("disk guard", () => {
       workspaceRoot: root,
       config: { ...DEFAULT_CONFIG, daemon: { ...DEFAULT_CONFIG.daemon, minFreeBytes } },
     });
-    const workspace = conductor.registerWorkspace({ name: "d", rootPath: root })!;
+    const workspace = mustExist(
+      conductor.registerWorkspace({ name: "d", rootPath: root }),
+      "conductor.registerWorkspace({ name:  d , rootPath:",
+    );
     const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
     conductor.attachSession(session.id, "tester");
     const plan = conductor.createPlan({
@@ -92,7 +95,7 @@ describe("disk guard", () => {
 
   test("an impossible free-space threshold blocks dispatch and audits once", async () => {
     const ctx = setup(Number.MAX_SAFE_INTEGER);
-    await ctx.conductor.decide(ctx.submitted.approval!.id, "approved", "tester");
+    await ctx.conductor.decide(mustExist(ctx.submitted.approval, "ctx.submitted.approval").id, "approved", "tester");
     expect(await ctx.conductor.dispatchReadySteps()).toBe(0);
     expect((ctx.db.query("SELECT COUNT(*) AS n FROM runs").get() as { n: number }).n).toBe(0);
     const audits = ctx.db.query("SELECT after_json FROM audit_log WHERE action = 'daemon.disk_low'").all() as {
@@ -108,7 +111,7 @@ describe("disk guard", () => {
 
   test("a zero threshold allows dispatch", async () => {
     const ctx = setup(0);
-    await ctx.conductor.decide(ctx.submitted.approval!.id, "approved", "tester");
+    await ctx.conductor.decide(mustExist(ctx.submitted.approval, "ctx.submitted.approval").id, "approved", "tester");
     expect(await ctx.conductor.dispatchReadySteps()).toBe(1);
   });
 });

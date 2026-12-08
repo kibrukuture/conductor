@@ -14,7 +14,7 @@ import {
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime, type ModelTarget } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 const CATALOG: ModelCatalog = {
@@ -136,7 +136,10 @@ describe("dispatch with a catalog", () => {
         },
       },
     });
-    const workspace = conductor.registerWorkspace({ name: "r", rootPath: root })!;
+    const workspace = mustExist(
+      conductor.registerWorkspace({ name: "r", rootPath: root }),
+      "conductor.registerWorkspace({ name:  r , rootPath:",
+    );
     const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
     conductor.attachSession(session.id, "tester");
     return { db, clock, runtime, conductor, session };
@@ -152,7 +155,7 @@ describe("dispatch with a catalog", () => {
       steps: [{ key: "s1", title: "one", description: "d", acceptance: [] }],
     });
     const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
+    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     await ctx.conductor.tick();
     expect(ctx.runtime.modelSwitches.map((s) => s.model)).toEqual(["up-model"]);
     const actions = (
@@ -175,7 +178,7 @@ describe("dispatch with a catalog", () => {
       steps: [{ key: "research", title: "research it", description: "d", acceptance: [] }],
     });
     const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
+    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     await ctx.conductor.tick();
     expect(ctx.runtime.modelSwitches.map((s) => s.model)).toEqual(["frontier-1"]);
   });
@@ -186,7 +189,10 @@ describe("dispatch with a catalog", () => {
     const runtime = new FlakySwitchRuntime();
     runtime.addSession("rt", "ws");
     const conductor = new Conductor({ db, clock, runtime, ownerId: "d", workspaceRoot: "/tmp" });
-    const workspace = conductor.registerWorkspace({ name: "n", rootPath: "/tmp" })!;
+    const workspace = mustExist(
+      conductor.registerWorkspace({ name: "n", rootPath: "/tmp" }),
+      "conductor.registerWorkspace({ name:  n , rootPath:",
+    );
     const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt" });
     conductor.attachSession(session.id, "t");
     const plan = conductor.createPlan({
@@ -196,7 +202,7 @@ describe("dispatch with a catalog", () => {
       steps: [{ key: "s1", title: "one", description: "d", acceptance: [], model: "explicit-model" }],
     });
     const submitted = conductor.submitPlan(plan.id);
-    await conductor.decide(submitted.approval!.id, "approved", "t");
+    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "t");
     await conductor.tick();
     expect(runtime.modelSwitches.map((s) => s.model)).toEqual(["explicit-model"]);
   });

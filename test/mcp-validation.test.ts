@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { handleMcpMessage, validateAgainstSchema } from "#src/app/mcp.ts";
+import { mustExist } from "#src/shared/core.ts";
 import { makeCtx } from "#test/helpers.ts";
 
 async function call(conductor: ReturnType<typeof makeCtx>["conductor"], name: string, args: Record<string, unknown>) {
@@ -10,7 +11,10 @@ async function call(conductor: ReturnType<typeof makeCtx>["conductor"], name: st
     params: { name, arguments: args },
   });
   const result = (response?.result ?? {}) as { content: { text: string }[]; isError: boolean };
-  return { isError: result.isError, body: result.content ? JSON.parse(result.content[0]!.text) : null };
+  return {
+    isError: result.isError,
+    body: result.content ? JSON.parse(mustExist(result.content[0], "result.content[0]").text) : null,
+  };
 }
 
 describe("MCP argument validation", () => {

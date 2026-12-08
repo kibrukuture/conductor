@@ -3,7 +3,7 @@ import { handleMcpMessage } from "#src/app/mcp.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { InMemoryMetrics } from "#src/telemetry/metrics.ts";
 
@@ -31,7 +31,10 @@ async function setup(withMetrics: boolean) {
     metrics,
     config: { ...DEFAULT_CONFIG, policy: { ...DEFAULT_CONFIG.policy, autoAcceptPlans: true } },
   });
-  const workspace = conductor.registerWorkspace({ name: "o", rootPath: "/tmp" })!;
+  const workspace = mustExist(
+    conductor.registerWorkspace({ name: "o", rootPath: "/tmp" }),
+    "conductor.registerWorkspace({ name:  o , rootPath:",
+  );
   const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
   conductor.attachSession(session.id, "tester");
   const plan = conductor.createPlan({
@@ -55,7 +58,7 @@ async function call(conductor: Conductor, name: string, args: Record<string, unk
   });
   const result = (response?.result ?? {}) as { content: { text: string }[]; isError: boolean };
   expect(result.isError).toBe(false);
-  return JSON.parse(result.content[0]!.text);
+  return JSON.parse(mustExist(result.content[0], "result.content[0]").text);
 }
 
 describe("agent-visible observability", () => {

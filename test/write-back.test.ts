@@ -8,7 +8,7 @@ import { Conductor } from "#src/engine/service.ts";
 import { GitHubIntegration, LinearIntegration } from "#src/runtime/integrations.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 function mockFetch(handler: (url: string, init?: RequestInit) => Response): {
@@ -32,11 +32,11 @@ describe("integration report", () => {
     const mock = mockFetch(() => json({ data: { commentCreate: { success: true } } }));
     const integration = new LinearIntegration({ token: "lin", fetch: mock.fetch });
     await integration.report({ title: "Plan done", body: "3/3 steps", sourceId: "issue-1" });
-    const sent = JSON.parse(mock.calls[0]!.body!);
+    const sent = JSON.parse(mustExist(mustExist(mock.calls[0], "mock.calls[0]").body, "mock.calls[0]!.body"));
     expect(sent.query).toContain("commentCreate");
     expect(sent.variables.issueId).toBe("issue-1");
     expect(sent.variables.body).toContain("Plan done");
-    expect(mock.calls[0]!.url).toContain("/graphql");
+    expect(mustExist(mock.calls[0], "mock.calls[0]").url).toContain("/graphql");
   });
 
   test("linear without a source id refuses", async () => {
@@ -48,8 +48,10 @@ describe("integration report", () => {
     const mock = mockFetch(() => json({ id: 1 }));
     const integration = new GitHubIntegration({ token: "gh", owner: "o", repo: "r", fetch: mock.fetch });
     await integration.report({ title: "Plan done", body: "all good", sourceId: "o/r#7" });
-    expect(mock.calls[0]!.url).toContain("/repos/o/r/issues/7/comments");
-    expect(JSON.parse(mock.calls[0]!.body!).body).toContain("Plan done");
+    expect(mustExist(mock.calls[0], "mock.calls[0]").url).toContain("/repos/o/r/issues/7/comments");
+    expect(JSON.parse(mustExist(mustExist(mock.calls[0], "mock.calls[0]").body, "mock.calls[0]!.body")).body).toContain(
+      "Plan done",
+    );
   });
 });
 
@@ -76,7 +78,10 @@ function setup(options: { writeBack: boolean; failing?: boolean }) {
       integrations: { linear: { enabled: true, writeBack: options.writeBack } },
     },
   });
-  const workspace = conductor.registerWorkspace({ name: "w", rootPath: root })!;
+  const workspace = mustExist(
+    conductor.registerWorkspace({ name: "w", rootPath: root }),
+    "conductor.registerWorkspace({ name:  w , rootPath:",
+  );
   const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
   conductor.attachSession(session.id, "tester");
   return { db, clock, runtime, conductor, session, mock };
@@ -100,7 +105,7 @@ async function donePlan(ctx: ReturnType<typeof setup>) {
   setTaskStatus(ctx.db, task.id, "planned", ctx.clock.now(), plan.id);
   ctx.conductor.submitPlan(plan.id);
   for (let i = 0; i < 10 && getPlan(ctx.db, plan.id)?.status !== "done"; i++) await ctx.conductor.tick();
-  expect(getPlan(ctx.db, plan.id)!.status).toBe("done");
+  expect(mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status).toBe("done");
   return plan;
 }
 
@@ -111,7 +116,9 @@ describe("conductor write-back", () => {
     await ctx.conductor.processOutbox();
     await ctx.conductor.processOutbox();
     expect(ctx.mock.calls.length).toBe(1);
-    const sent = JSON.parse(ctx.mock.calls[0]!.body!);
+    const sent = JSON.parse(
+      mustExist(mustExist(ctx.mock.calls[0], "ctx.mock.calls[0]").body, "ctx.mock.calls[0]!.body"),
+    );
     expect(sent.variables.issueId).toBe("issue-1");
     // The marker makes a duplicate detectable even though Linear cannot dedupe.
     expect(sent.variables.body).toContain("<!-- conductor:writeback:");
@@ -149,7 +156,7 @@ describe("conductor write-back", () => {
     await ctx.conductor.processOutbox();
     // The integration retries the HTTP call, then the outbox keeps the item.
     expect(ctx.mock.calls.length).toBeGreaterThanOrEqual(1);
-    expect(getPlan(ctx.db, plan.id)!.status).toBe("done");
+    expect(mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status).toBe("done");
     const row = ctx.db.query("SELECT status, attempts FROM outbox WHERE topic = 'integration.write_back'").get() as {
       status: string;
       attempts: number;

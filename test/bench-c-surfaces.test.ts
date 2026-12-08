@@ -7,6 +7,7 @@ import { attributeFailure } from "#src/agent/verify.ts";
 import { estimatedCost, modelCost, parseModelSpec, readUsage, resolveModel } from "#src/capabilities/models/index.ts";
 import { indexFor, recall, remember, sanitizeFtsQuery, searchIndex } from "#src/engine/domain.ts";
 import { constantTimeEquals, extractChallenge, normalizeWebhook, verifySignature } from "#src/runtime/webhooks.ts";
+import { mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { InMemoryMetrics, metricKey } from "#src/telemetry/metrics.ts";
 import { HttpSpanExporter, RecordingTracer } from "#src/telemetry/tracing.ts";
@@ -134,24 +135,35 @@ describe("bench: planner and acceptance lint", () => {
     const parsed = parsePlanProposal(
       `\`\`\`json\n${JSON.stringify({ ...proposal, steps: [{ id: "x", title: "x", description: "d", acceptance: [1] }] })}\n\`\`\``,
     );
-    expect(parsed.steps[0]!.key).toBe("x");
+    expect(mustExist(parsed.steps[0], "parsed.steps[0]").key).toBe("x");
   });
   test("49 a missing title defaults instead of throwing", () => {
     const parsed = parsePlanProposal(`\`\`\`json\n${JSON.stringify({ goal: "g", steps: proposal.steps })}\n\`\`\``);
     expect(parsed.title.length).toBeGreaterThan(0);
   });
   test("50 a cycle is rejected", () => {
-    expect(() => validateProposal({ ...proposal, steps: [{ ...proposal.steps[0]!, dependsOn: ["a"] }] })).toThrow(
-      /cycle/,
-    );
+    expect(() =>
+      validateProposal({
+        ...proposal,
+        steps: [{ ...mustExist(proposal.steps[0], "proposal.steps[0]"), dependsOn: ["a"] }],
+      }),
+    ).toThrow(/cycle/);
   });
   test("51 a step without acceptance is rejected", () => {
-    expect(() => validateProposal({ ...proposal, steps: [{ ...proposal.steps[0]!, acceptance: [] }] })).toThrow(
-      /no acceptance/,
-    );
+    expect(() =>
+      validateProposal({
+        ...proposal,
+        steps: [{ ...mustExist(proposal.steps[0], "proposal.steps[0]"), acceptance: [] }],
+      }),
+    ).toThrow(/no acceptance/);
   });
   test("52 the linter flags a grep-only check", () => {
-    expect(lintAcceptance([{ kind: "command", command: "grep -q x y" }]).findings[0]!.code).toBe("weak_command");
+    expect(
+      mustExist(
+        lintAcceptance([{ kind: "command", command: "grep -q x y" }]).findings[0],
+        "lintAcceptance([{ kind:  command , command:  grep",
+      ).code,
+    ).toBe("weak_command");
   });
   test("53 the linter accepts a real runner", () => {
     expect(lintAcceptance([{ kind: "command", command: "bun test" }]).level).toBe("ok");
@@ -182,7 +194,7 @@ describe("bench: webhooks", () => {
       JSON.stringify({ data: { id: "i1", identifier: "A-1", title: "t", updatedAt: "u" } }),
       now,
     );
-    expect(events[0]!.payload.task.dedupeKey).toBe("linear:issue:i1:u");
+    expect(mustExist(events[0], "events[0]").payload.task.dedupeKey).toBe("linear:issue:i1:u");
   });
   test("59 malformed bodies yield no events", () => {
     expect(normalizeWebhook("linear", new Headers(), "{nope", now)).toEqual([]);
@@ -219,8 +231,8 @@ describe("bench: tracing and metrics", () => {
   test("66 spans get hex ids", () => {
     const tracer = new RecordingTracer();
     tracer.startSpan("x").end();
-    expect(tracer.spans[0]!.traceId).toMatch(/^[0-9a-f]{32}$/);
-    expect(tracer.spans[0]!.spanId).toMatch(/^[0-9a-f]{16}$/);
+    expect(mustExist(tracer.spans[0], "tracer.spans[0]").traceId).toMatch(/^[0-9a-f]{32}$/);
+    expect(mustExist(tracer.spans[0], "tracer.spans[0]").spanId).toMatch(/^[0-9a-f]{16}$/);
   });
   test("67 the OTLP payload is valid json with a service name", () => {
     const tracer = new RecordingTracer();

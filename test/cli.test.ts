@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { type CliContext, runCli } from "#src/app/cli.ts";
 import { getPlan } from "#src/capabilities/plans/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { mustExist } from "#src/shared/core.ts";
 import { makeCtx, type TestCtx, THREE_STEPS } from "#test/helpers.ts";
 
 describe("cli", () => {
@@ -72,7 +73,7 @@ describe("cli", () => {
     ctx.conductor.submitPlan(planId);
     const approved = await run("plan", "approve", planId);
     expect(approved.json.status).toBe("approved");
-    expect(getPlan(ctx.db, planId)!.status).toBe("active");
+    expect(mustExist(getPlan(ctx.db, planId), "getPlan(ctx.db, planId)").status).toBe("active");
   });
 
   test("stop engages the kill switch and resume clears it", async () => {

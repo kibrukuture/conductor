@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime, type RuntimeAdapter, type WorkspaceRef } from "#src/runtime/runtime.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 function setup(runtime?: RuntimeAdapter) {
@@ -21,7 +21,10 @@ function setup(runtime?: RuntimeAdapter) {
     ownerId: "daemon-a",
     workspaceRoot: root,
   });
-  const workspace = conductor.registerWorkspace({ name: "m", rootPath: root })!;
+  const workspace = mustExist(
+    conductor.registerWorkspace({ name: "m", rootPath: root }),
+    "conductor.registerWorkspace({ name:  m , rootPath:",
+  );
   const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
   conductor.attachSession(session.id, "tester");
   return { db, clock, fake, conductor, root, session };
@@ -35,7 +38,7 @@ async function runStep(ctx: ReturnType<typeof setup>, model?: string) {
     steps: [{ key: "s1", title: "one", description: "d", acceptance: [], model }],
   });
   const submitted = ctx.conductor.submitPlan(plan.id);
-  await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
+  await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
   await ctx.conductor.tick();
   return plan;
 }
@@ -49,7 +52,9 @@ describe("per-step model routing", () => {
       goal: "g",
       steps: [{ key: "s1", title: "one", description: "d", acceptance: [], model: "openrouter/some-model" }],
     });
-    expect(getPlanSteps(ctx.db, plan.id)[0]!.model).toBe("openrouter/some-model");
+    expect(mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]").model).toBe(
+      "openrouter/some-model",
+    );
   });
 
   test("a step with a model switches the session model", async () => {
@@ -84,7 +89,7 @@ describe("per-step model routing", () => {
     const ctx = setup(noSwitch);
     const plan = await runStep(ctx, "openrouter/some-model");
     const steps = getPlanSteps(ctx.db, plan.id);
-    expect(steps[0]!.status).not.toBe("pending");
+    expect(mustExist(steps[0], "steps[0]").status).not.toBe("pending");
     const audit = ctx.db.query("SELECT action FROM audit_log WHERE action = 'session.model_unsupported'").all() as {
       action: string;
     }[];

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { getIntegrationCursor } from "#src/engine/domain.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime, type RuntimeEvent } from "#src/runtime/runtime.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 class StreamingRuntime extends FakeRuntime {
@@ -58,7 +58,10 @@ describe("persistent runtime event cursor", () => {
     const runtime = new StreamingRuntime([event("e1"), event("e2"), event("e3")]);
     runtime.addSession("rt-1", "ws");
     const conductor = new Conductor({ db, clock, runtime, ownerId: "cursor", workspaceRoot: "/tmp" });
-    const workspace = conductor.registerWorkspace({ name: "c", rootPath: "/tmp" })!;
+    const workspace = mustExist(
+      conductor.registerWorkspace({ name: "c", rootPath: "/tmp" }),
+      "conductor.registerWorkspace({ name:  c , rootPath:",
+    );
     conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
 
     conductor.startEventStream();

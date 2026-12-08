@@ -6,6 +6,7 @@ import { type CliContext, runCli } from "#src/app/cli.ts";
 import { handleMcpMessage } from "#src/app/mcp.ts";
 import { validatePlanSteps } from "#src/capabilities/plans/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { mustExist } from "#src/shared/core.ts";
 import { makeCtx } from "#test/helpers.ts";
 
 const VARS: Record<string, Record<string, string>> = {
@@ -23,7 +24,7 @@ describe("templates", () => {
 
   for (const name of Object.keys(PLAN_TEMPLATES)) {
     test(`${name} instantiates to a valid DAG`, () => {
-      const template = instantiateTemplate(name, VARS[name]!);
+      const template = instantiateTemplate(name, mustExist(VARS[name], "VARS[name]"));
       validatePlanSteps(template.steps);
       expect(template.steps.length).toBeGreaterThanOrEqual(3);
       for (const step of template.steps) {
@@ -38,7 +39,7 @@ describe("templates", () => {
     const template = instantiateTemplate("web-app", { appName: "acme" });
     expect(template.title).toBe("Build acme");
     expect(template.goal).toContain("acme");
-    expect(template.steps[0]!.title).toBe("Scaffold acme");
+    expect(mustExist(template.steps[0], "template.steps[0]").title).toBe("Scaffold acme");
   });
 
   test("an unknown template throws", () => {
@@ -60,7 +61,12 @@ describe("template surfaces", () => {
       method: "tools/call",
       params: { name: "conductor_template_list", arguments: {} },
     });
-    const list = JSON.parse(((listed?.result ?? {}) as { content: { text: string }[] }).content[0]!.text);
+    const list = JSON.parse(
+      mustExist(
+        ((listed?.result ?? {}) as { content: { text: string }[] }).content[0],
+        "((listed?.result ?? {}) as { content: { text: stri",
+      ).text,
+    );
     expect(list.length).toBe(4);
 
     const created = await handleMcpMessage(ctx.conductor, {
@@ -74,7 +80,7 @@ describe("template surfaces", () => {
     });
     const result = created?.result as { content: { text: string }[]; isError: boolean };
     expect(result.isError).toBe(false);
-    const plan = JSON.parse(result.content[0]!.text);
+    const plan = JSON.parse(mustExist(result.content[0], "result.content[0]").text);
     expect(plan.status).toBe("draft");
   });
 

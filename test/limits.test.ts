@@ -4,7 +4,7 @@ import { startHttpServer } from "#src/app/http.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 function conductorWith(overrides: Partial<ConductorConfig> = {}) {
@@ -50,7 +50,10 @@ describe("configurable tuning", () => {
         tuning: { ...DEFAULT_CONFIG.tuning, dispatchBatch: 1 },
       },
     });
-    const workspace = conductor.registerWorkspace({ name: "w", rootPath: "/tmp" })!;
+    const workspace = mustExist(
+      conductor.registerWorkspace({ name: "w", rootPath: "/tmp" }),
+      "conductor.registerWorkspace({ name:  w , rootPath:",
+    );
     for (const id of ["rt-1", "rt-2", "rt-3"]) {
       const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: id });
       conductor.attachSession(session.id, "t");
@@ -84,7 +87,10 @@ describe("configurable limits", () => {
       notifiers: [notifier],
       config: { ...DEFAULT_CONFIG, retry: { baseMs: 1, maxMs: 2, maxAttempts: 2, offlineMs: 1 } },
     });
-    const workspace = conductor.registerWorkspace({ name: "w", rootPath: "/tmp" })!;
+    const workspace = mustExist(
+      conductor.registerWorkspace({ name: "w", rootPath: "/tmp" }),
+      "conductor.registerWorkspace({ name:  w , rootPath:",
+    );
     const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
     conductor.requestAttachment(session.id, "Build a REST API with auth, tests, and docs");
     for (let i = 0; i < 5; i++) {

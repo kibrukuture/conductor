@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { type Database, openDatabase } from "#src/shared/db.ts";
 
 export interface TestCtx {
@@ -52,7 +52,10 @@ export function makeCtx(
     ownerId: options.ownerId ?? "daemon-a",
     workspaceRoot: root,
   });
-  const workspace = conductor.registerWorkspace({ name: "test", rootPath: root })!;
+  const workspace = mustExist(
+    conductor.registerWorkspace({ name: "test", rootPath: root }),
+    "conductor.registerWorkspace({ name:  test , rootPa",
+  );
   const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: sessionRuntimeId });
   if (options.attach) conductor.attachSession(session.id, "tester");
   return { db, clock, runtime, conductor, root, workspaceId: workspace.id, sessionId: session.id };

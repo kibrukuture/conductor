@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { HttpMetricsExporter, InMemoryMetrics, metricKey } from "#src/telemetry/metrics.ts";
 
@@ -52,12 +52,16 @@ describe("metrics exporter", () => {
     });
     expect(await exporter.flush()).toBe(true);
     expect(received.length).toBe(1);
-    expect(received[0]!.headers.get("authorization")).toBe("Bearer phk_test");
-    const events = received[0]!.body as { event: string; properties: Record<string, unknown>; timestamp: string }[];
+    expect(mustExist(received[0], "received[0]").headers.get("authorization")).toBe("Bearer phk_test");
+    const events = mustExist(received[0], "received[0]").body as {
+      event: string;
+      properties: Record<string, unknown>;
+      timestamp: string;
+    }[];
     expect(events.map((e) => e.event)).toEqual(["runs_started", "runs_succeeded", "approvals_pending"]);
-    expect(events[0]!.properties).toEqual({ count: 1, kind: "counter" });
-    expect(events[2]!.properties).toEqual({ value: 2, kind: "gauge" });
-    expect(events[0]!.timestamp).toBe(new Date(1_700_000_000_000).toISOString());
+    expect(mustExist(events[0], "events[0]").properties).toEqual({ count: 1, kind: "counter" });
+    expect(mustExist(events[2], "events[2]").properties).toEqual({ value: 2, kind: "gauge" });
+    expect(mustExist(events[0], "events[0]").timestamp).toBe(new Date(1_700_000_000_000).toISOString());
     expect(metrics.snapshot().counters).toEqual({});
     expect(metrics.snapshot().gauges.approvals_pending).toBe(2);
   });
@@ -98,7 +102,10 @@ describe("conductor metrics", () => {
     runtime.addSession("rt", "ws");
     const metrics = new InMemoryMetrics();
     const conductor = new Conductor({ db, clock, runtime, ownerId: "m", workspaceRoot: "/tmp", metrics });
-    const workspace = conductor.registerWorkspace({ name: "m", rootPath: "/tmp" })!;
+    const workspace = mustExist(
+      conductor.registerWorkspace({ name: "m", rootPath: "/tmp" }),
+      "conductor.registerWorkspace({ name:  m , rootPath:",
+    );
     const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt" });
     conductor.attachSession(session.id, "t");
     const plan = conductor.createPlan({
@@ -109,7 +116,7 @@ describe("conductor metrics", () => {
     });
     const submitted = conductor.submitPlan(plan.id);
     expect(metrics.snapshot().gauges.approvals_pending).toBe(1);
-    await conductor.decide(submitted.approval!.id, "approved", "t");
+    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "t");
     await conductor.tick();
     expect(metrics.snapshot().counters.runs_started).toBe(1);
     expect(metrics.snapshot().counters.steps_dispatched).toBe(1);
@@ -124,7 +131,10 @@ describe("conductor metrics", () => {
     runtime.addSession("rt", "ws");
     const metrics = new InMemoryMetrics();
     const conductor = new Conductor({ db, clock, runtime, ownerId: "m", workspaceRoot: "/tmp", metrics });
-    const workspace = conductor.registerWorkspace({ name: "m", rootPath: "/tmp" })!;
+    const workspace = mustExist(
+      conductor.registerWorkspace({ name: "m", rootPath: "/tmp" }),
+      "conductor.registerWorkspace({ name:  m , rootPath:",
+    );
     const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt" });
     conductor.attachSession(session.id, "t");
     const plan = conductor.createPlan({
@@ -142,7 +152,7 @@ describe("conductor metrics", () => {
       ],
     });
     const submitted = conductor.submitPlan(plan.id);
-    await conductor.decide(submitted.approval!.id, "approved", "t");
+    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "t");
     await conductor.tick();
     await conductor.tick();
     expect(metrics.snapshot().counters.verifications_failed).toBe(1);

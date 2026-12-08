@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { mustExist } from "#src/shared/core.ts";
 import { selfCheck } from "#src/telemetry/selfcheck.ts";
 import { makeCtx } from "#test/helpers.ts";
 
@@ -18,7 +19,7 @@ describe("self check", () => {
       steps: [{ key: "s1", title: "one", description: "d", acceptance: [], maxAttempts: 1 }],
     });
     const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
+    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     ctx.db.query("UPDATE steps SET status = 'ready', attempt_count = max_attempts WHERE plan_id = ?").run(plan.id);
     ctx.db.query("UPDATE plans SET status = 'blocked' WHERE id = ?").run(plan.id);
     // A stale pending planning request.
@@ -43,7 +44,11 @@ describe("self check", () => {
     writeFileSync(join(ctx.root, ".conductor", "daemon.lock"), "999999");
 
     const first = selfCheck(ctx.conductor, { fix: true });
-    const byName = (name: string) => first.find((r) => r.name === name)!;
+    const byName = (name: string) =>
+      mustExist(
+        first.find((r) => r.name === name),
+        "first.find((r) => r.name === name)",
+      );
     expect(byName("database integrity").status).toBe("ok");
     expect(byName("leases").status).toBe("fixed");
     expect(byName("blocked plans with ready work").status).toBe("fixed");
@@ -63,7 +68,12 @@ describe("self check", () => {
     ctx.clock.advance(61_000);
     const before = ctx.db.query("SELECT COUNT(*) AS n FROM leases WHERE released_at IS NULL").get() as { n: number };
     const results = selfCheck(ctx.conductor, { fix: false });
-    expect(results.find((r) => r.name === "leases")!.status).toBe("blocked");
+    expect(
+      mustExist(
+        results.find((r) => r.name === "leases"),
+        "results.find((r) => r.name ===  leases )",
+      ).status,
+    ).toBe("blocked");
     const after = ctx.db.query("SELECT COUNT(*) AS n FROM leases WHERE released_at IS NULL").get() as { n: number };
     expect(after.n).toBe(before.n);
   });

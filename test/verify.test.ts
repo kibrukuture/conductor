@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { attributeFailure, classifyRetryable, runAcceptance } from "#src/agent/verify.ts";
-import { ConductorError } from "#src/shared/core.ts";
+import { ConductorError, mustExist } from "#src/shared/core.ts";
 
 function root(): string {
   return mkdtempSync(join(tmpdir(), "conductor-verify-"));
@@ -19,7 +19,7 @@ describe("verification runner", () => {
 
     const fail = await runAcceptance([{ kind: "command", command: "echo nope >&2; exit 3" }], { workspaceRoot: cwd });
     expect(fail.passed).toBe(false);
-    expect(fail.results[0]!.exitCode).toBe(3);
+    expect(mustExist(fail.results[0], "fail.results[0]").exitCode).toBe(3);
     expect(fail.retryable).toBe(true);
   });
 
@@ -37,7 +37,7 @@ describe("verification runner", () => {
       workspaceRoot: cwd,
     });
     expect(result.passed).toBe(false);
-    expect(result.results[0]!.detail).toContain("timed out");
+    expect(mustExist(result.results[0], "result.results[0]").detail).toContain("timed out");
   });
 
   test("file acceptance checks existence and content", async () => {
@@ -67,7 +67,7 @@ describe("verification runner", () => {
     const noJudge = await runAcceptance([{ kind: "model", rubric: "the diff is correct" }], { workspaceRoot: cwd });
     expect(noJudge.passed).toBe(false);
     expect(noJudge.retryable).toBe(false);
-    expect(noJudge.results[0]!.detail).not.toContain("the diff is correct");
+    expect(mustExist(noJudge.results[0], "noJudge.results[0]").detail).not.toContain("the diff is correct");
 
     const judged = await runAcceptance([{ kind: "model", rubric: "the diff is correct" }], {
       workspaceRoot: cwd,
@@ -85,7 +85,7 @@ describe("verification runner", () => {
     );
     expect(Date.now() - started).toBeLessThan(5_000);
     expect(result.passed).toBe(false);
-    expect(result.results[0]!.detail).toContain("timed out");
+    expect(mustExist(result.results[0], "result.results[0]").detail).toContain("timed out");
   });
 
   test("a command that reads stdin does not hang", async () => {
@@ -96,7 +96,7 @@ describe("verification runner", () => {
     });
     expect(Date.now() - started).toBeLessThan(5_000);
     expect(result.passed).toBe(true);
-    expect(result.results[0]!.output).toContain("got:");
+    expect(mustExist(result.results[0], "result.results[0]").output).toContain("got:");
   });
 
   test("failure attribution: foreign files are not ours", () => {

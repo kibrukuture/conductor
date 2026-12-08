@@ -9,6 +9,7 @@ import {
   type FrameSource,
   runWithFailureFrames,
 } from "#src/capabilities/visual/index.ts";
+import { mustExist } from "#src/shared/core.ts";
 
 const HEALTHY = `<!doctype html><html><head><meta charset="utf-8" /><style>
   html, body { margin: 0; background: #101826; color: #e8eef7; font: 20px sans-serif; }
@@ -95,7 +96,7 @@ describe("failure frames", () => {
     for (const frame of [result.before, result.after]) {
       expect(frame?.width).toBe(640);
       expect(frame?.height).toBe(480);
-      const metadata = await sharp(frame!.path).metadata();
+      const metadata = await sharp(mustExist(frame, "frame").path).metadata();
       expect(metadata.width).toBe(640);
       expect(metadata.height).toBe(480);
     }

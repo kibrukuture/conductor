@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 function setup() {
@@ -26,7 +26,10 @@ function setup() {
     ownerId: "daemon-a",
     workspaceRoot: root,
   });
-  const workspace = conductor.registerWorkspace({ name: "m", rootPath: root })!;
+  const workspace = mustExist(
+    conductor.registerWorkspace({ name: "m", rootPath: root }),
+    "conductor.registerWorkspace({ name:  m , rootPath:",
+  );
   const sessionA = conductor.ensureSession({
     workspaceId: workspace.id,
     runtime: "opencode",
@@ -48,7 +51,7 @@ describe("multi-runtime routing", () => {
     const ctx = setup();
     const plan = ctx.conductor.createPlan({ sessionId: ctx.sessionA.id, title: "p", goal: "g", steps: STEPS });
     const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
+    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     for (let i = 0; i < 10 && ctx.promptsB.length === 0; i++) await ctx.conductor.tick();
 
     expect(ctx.promptsA.length).toBe(1);
@@ -69,9 +72,9 @@ describe("multi-runtime routing", () => {
       steps: [{ key: "x", title: "ghost", description: "d", acceptance: [], runtime: "ghost" }],
     });
     const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
+    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     await ctx.conductor.tick();
-    const step = getPlanSteps(ctx.db, plan.id)[0]!;
+    const step = mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]");
     expect(step.status).toBe("blocked");
     const audit = ctx.db.query("SELECT after_json FROM audit_log WHERE action = 'step.blocked'").get() as {
       after_json: string;
@@ -83,10 +86,15 @@ describe("multi-runtime routing", () => {
     const ctx = setup();
     // Detach B so it is not a candidate.
     ctx.conductor.detachSession(ctx.sessionB.id, "tester");
-    const plan = ctx.conductor.createPlan({ sessionId: ctx.sessionA.id, title: "p", goal: "g", steps: [STEPS[1]!] });
+    const plan = ctx.conductor.createPlan({
+      sessionId: ctx.sessionA.id,
+      title: "p",
+      goal: "g",
+      steps: [mustExist(STEPS[1], "STEPS[1]")],
+    });
     const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
+    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     await ctx.conductor.tick();
-    expect(getPlanSteps(ctx.db, plan.id)[0]!.status).toBe("blocked");
+    expect(mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]").status).toBe("blocked");
   });
 });

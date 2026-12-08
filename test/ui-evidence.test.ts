@@ -3,7 +3,7 @@ import { handleMcpMessage } from "#src/app/mcp.ts";
 import { getPlanSteps, listPlans } from "#src/capabilities/plans/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { ConductorError } from "#src/shared/core.ts";
+import { ConductorError, mustExist } from "#src/shared/core.ts";
 import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 function setup(requireVisualEvidence: boolean): { ctx: TestCtx; conductor: Conductor } {
@@ -155,6 +155,6 @@ describe("UI evidence policy", () => {
     expect(((response?.result ?? {}) as { isError?: boolean }).isError).toBeFalsy();
     const plan = listPlans(conductor.db)[0];
     expect(plan).toBeDefined();
-    expect(criteria(conductor, plan!.id, "ui1")[0]?.mediaType).toBe("image/png");
+    expect(criteria(conductor, mustExist(plan, "plan").id, "ui1")[0]?.mediaType).toBe("image/png");
   });
 });

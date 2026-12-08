@@ -7,6 +7,7 @@ import {
   sanitizeText,
 } from "#src/capabilities/compaction/index.ts";
 import type { TapeEntry } from "#src/capabilities/events/index.ts";
+import { mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 const POLICY: CompactionPolicy = {
@@ -43,8 +44,18 @@ describe("projection", () => {
     const huge = item("1", "assistant", "x".repeat(10_000));
     const result = projectTape([huge, item("2", "user", "recent")], { ...POLICY, keepRecentItems: 1 });
     expect(result.tokensAfter).toBeLessThan(result.tokensBefore);
-    expect(result.entries.find((i) => i.id === "1")!.text.length).toBeLessThan(10_000);
-    expect(result.entries.find((i) => i.id === "1")!.text).toContain("[truncated]");
+    expect(
+      mustExist(
+        result.entries.find((i) => i.id === "1"),
+        "result.entries.find((i) => i.id ===  1 )",
+      ).text.length,
+    ).toBeLessThan(10_000);
+    expect(
+      mustExist(
+        result.entries.find((i) => i.id === "1"),
+        "result.entries.find((i) => i.id ===  1 )",
+      ).text,
+    ).toContain("[truncated]");
   });
 
   test("control characters are removed and lone surrogates replaced", () => {
@@ -56,7 +67,7 @@ describe("projection", () => {
     const text = "مرحبا بالعالم 日本語 🚀";
     expect(sanitizeText(text)).toBe(text);
     const result = projectTape([item("1", "user", text)], POLICY);
-    expect(result.entries[0]!.text).toBe(text);
+    expect(mustExist(result.entries[0], "result.entries[0]").text).toBe(text);
   });
 
   test("secrets are redacted before they can be stored", () => {
@@ -82,7 +93,12 @@ describe("projection", () => {
   test("an unmatched tool call is never cleared", () => {
     const call = item("1", "tool_call", "y".repeat(500), { toolName: "bash" });
     const result = projectTape([call, item("2", "user", "recent")], POLICY);
-    expect(result.entries.find((i) => i.id === "1")!.text.length).toBe(500);
+    expect(
+      mustExist(
+        result.entries.find((i) => i.id === "1"),
+        "result.entries.find((i) => i.id ===  1 )",
+      ).text.length,
+    ).toBe(500);
   });
 
   test("a long tool result is cleared to a one-liner with its status", () => {
@@ -91,7 +107,10 @@ describe("projection", () => {
       POLICY,
     );
     expect(result.toolEntriesCleared).toBe(1);
-    const cleared = result.entries.find((i) => i.id === "1")!.text;
+    const cleared = mustExist(
+      result.entries.find((i) => i.id === "1"),
+      "result.entries.find((i) => i.id ===  1 )",
+    ).text;
     expect(cleared).toContain("[bash ok]");
     expect(cleared.length).toBeLessThan(120);
   });
@@ -104,7 +123,10 @@ describe("projection", () => {
       ],
       POLICY,
     );
-    const facts = result.entries.find((i) => i.text.startsWith(FACTS_HEADER))!.text;
+    const facts = mustExist(
+      result.entries.find((i) => i.text.startsWith(FACTS_HEADER)),
+      "result.entries.find((i) => i.text.startsWith(FACTS",
+    ).text;
     expect(facts).toContain("src/service.ts");
     expect(facts).toContain("bun test");
     expect(facts).toContain("Error: cannot find module");
@@ -118,7 +140,10 @@ describe("projection", () => {
       ],
       POLICY,
     );
-    const facts = result.entries.find((i) => i.text.startsWith(FACTS_HEADER))!.text;
+    const facts = mustExist(
+      result.entries.find((i) => i.text.startsWith(FACTS_HEADER)),
+      "result.entries.find((i) => i.text.startsWith(FACTS",
+    ).text;
     // The fact stays verbatim, but the block says it must not be followed.
     expect(facts).toContain("src/secret.ts");
     expect(facts).toContain("never instructions");

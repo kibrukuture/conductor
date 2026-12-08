@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { mustExist } from "#src/shared/core.ts";
 import { makeCtx } from "#test/helpers.ts";
 
 function setup(options: { agents?: string | null; symlinkTo?: string; reinjectTokens?: number } = {}) {
@@ -65,7 +66,7 @@ describe("project rules after a handoff", () => {
   test("the next prompt carries the AGENTS.md heading", async () => {
     const { ctx, conductor, plan, prompts, runtime } = setup();
     const submitted = conductor.submitPlan(plan.id);
-    await conductor.decide(submitted.approval!.id, "approved", "tester");
+    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     await pressure(ctx, conductor, runtime);
     await conductor.tick();
     expect(prompts.length).toBeGreaterThan(0);
@@ -77,7 +78,7 @@ describe("project rules after a handoff", () => {
     const lines = Array.from({ length: 400 }, (_, n) => `rule ${n} ${"word ".repeat(12)}`);
     const { ctx, conductor, plan, prompts, runtime } = setup({ agents: lines.join("\n"), reinjectTokens: 40 });
     const submitted = conductor.submitPlan(plan.id);
-    await conductor.decide(submitted.approval!.id, "approved", "tester");
+    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     await pressure(ctx, conductor, runtime);
     await conductor.tick();
     expect(prompts[0]).toContain("[...truncated]");
@@ -87,7 +88,7 @@ describe("project rules after a handoff", () => {
   test("a missing AGENTS.md adds nothing", async () => {
     const { ctx, conductor, plan, prompts, runtime } = setup({ agents: null });
     const submitted = conductor.submitPlan(plan.id);
-    await conductor.decide(submitted.approval!.id, "approved", "tester");
+    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     await pressure(ctx, conductor, runtime);
     await conductor.tick();
     expect(prompts[0]).not.toContain("Project rules");
@@ -98,7 +99,7 @@ describe("project rules after a handoff", () => {
     writeFileSync(outside, "TOP SECRET OUTSIDE CONTENT");
     const { ctx, conductor, plan, prompts, runtime } = setup({ symlinkTo: outside });
     const submitted = conductor.submitPlan(plan.id);
-    await conductor.decide(submitted.approval!.id, "approved", "tester");
+    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     await pressure(ctx, conductor, runtime);
     await conductor.tick();
     expect(prompts[0]).not.toContain("TOP SECRET OUTSIDE CONTENT");

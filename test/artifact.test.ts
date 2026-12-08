@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { lintAcceptance } from "#src/agent/acceptance.ts";
 import { acceptanceToCommand, runAcceptance } from "#src/agent/verify.ts";
-import { ConductorError } from "#src/shared/core.ts";
+import { ConductorError, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { resolveInside } from "#src/shared/fs.ts";
 
@@ -23,7 +23,7 @@ describe("artifact criterion", () => {
       },
     );
     expect(result.passed).toBe(true);
-    expect(result.results[0]!.detail).toContain("sha256");
+    expect(mustExist(result.results[0], "result.results[0]").detail).toContain("sha256");
   });
 
   test("a missing artifact fails", async () => {
@@ -32,7 +32,7 @@ describe("artifact criterion", () => {
       workspaceRoot: root,
     });
     expect(result.passed).toBe(false);
-    expect(result.results[0]!.detail).toContain("does not exist");
+    expect(mustExist(result.results[0], "result.results[0]").detail).toContain("does not exist");
   });
 
   test("a tiny artifact fails the minimum size", async () => {
@@ -42,7 +42,7 @@ describe("artifact criterion", () => {
       workspaceRoot: root,
     });
     expect(result.passed).toBe(false);
-    expect(result.results[0]!.detail).toContain("below the 1024 byte minimum");
+    expect(mustExist(result.results[0], "result.results[0]").detail).toContain("below the 1024 byte minimum");
   });
 
   test("mustChange fails on an identical file and passes on a changed one", async () => {
@@ -62,7 +62,7 @@ describe("artifact criterion", () => {
       db,
     });
     expect(identical.passed).toBe(false);
-    expect(identical.results[0]!.detail).toContain("did not change");
+    expect(mustExist(identical.results[0], "identical.results[0]").detail).toContain("did not change");
 
     writeFileSync(path, Buffer.alloc(2048, 4));
     const changed = await runAcceptance([{ kind: "artifact", path: "shot.png", mustChange: true }], {

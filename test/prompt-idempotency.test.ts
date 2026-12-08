@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime, type McpToolClient, T3CodeAdapter } from "#src/runtime/runtime.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 const MARKER = (runId: string) => `<!-- conductor:run:${runId} -->`;
@@ -63,7 +63,10 @@ describe("runtime send idempotency", () => {
     const runtime = new FakeRuntime({ now: () => clock.now(), onPrompt: (_s, p) => prompts.push(p) });
     runtime.addSession("rt-1", "ws");
     const conductor = new Conductor({ db, clock, runtime, ownerId: "d", workspaceRoot: root });
-    const workspace = conductor.registerWorkspace({ name: "m", rootPath: root })!;
+    const workspace = mustExist(
+      conductor.registerWorkspace({ name: "m", rootPath: root }),
+      "conductor.registerWorkspace({ name:  m , rootPath:",
+    );
     const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
     conductor.attachSession(session.id, "tester");
     const plan = conductor.createPlan({
@@ -73,7 +76,7 @@ describe("runtime send idempotency", () => {
       steps: [{ key: "s1", title: "one", description: "d", acceptance: [] }],
     });
     const submitted = conductor.submitPlan(plan.id);
-    await conductor.decide(submitted.approval!.id, "approved", "tester");
+    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     await conductor.tick();
     const run = db.query("SELECT id FROM runs LIMIT 1").get() as { id: string };
     expect(prompts[0]).toContain(MARKER(run.id));
@@ -91,7 +94,10 @@ describe("runtime send idempotency", () => {
       deduplicated: true,
     });
     const conductor = new Conductor({ db, clock, runtime, ownerId: "d", workspaceRoot: root });
-    const workspace = conductor.registerWorkspace({ name: "d", rootPath: root })!;
+    const workspace = mustExist(
+      conductor.registerWorkspace({ name: "d", rootPath: root }),
+      "conductor.registerWorkspace({ name:  d , rootPath:",
+    );
     const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
     conductor.attachSession(session.id, "tester");
     const plan = conductor.createPlan({
@@ -101,7 +107,7 @@ describe("runtime send idempotency", () => {
       steps: [{ key: "s1", title: "one", description: "d", acceptance: [] }],
     });
     const submitted = conductor.submitPlan(plan.id);
-    await conductor.decide(submitted.approval!.id, "approved", "tester");
+    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     await conductor.tick();
     const audit = db.query("SELECT action FROM audit_log WHERE action = 'session.prompt_deduplicated'").all() as {
       action: string;

@@ -6,6 +6,7 @@ import { startHttpServer } from "#src/app/http.ts";
 import { openRegistry, type Registry } from "#src/engine/registry.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { mustExist } from "#src/shared/core.ts";
 
 const TOKEN = "registry-token";
 
@@ -29,7 +30,10 @@ describe("registry HTTP routing", () => {
     registry = openRegistry(config(dir), { workspaceRoot: dir, runtime });
     // Distinguish the databases: alpha has one pending approval, the others none.
     const alpha = registry.get("alpha");
-    const workspace = alpha.registerWorkspace({ name: "A", rootPath: "/tmp/a" })!;
+    const workspace = mustExist(
+      alpha.registerWorkspace({ name: "A", rootPath: "/tmp/a" }),
+      "alpha.registerWorkspace({ name:  A , rootPath:  /t",
+    );
     const session = alpha.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-alpha" });
     alpha.attachSession(session.id, "tester");
     const plan = alpha.createPlan({

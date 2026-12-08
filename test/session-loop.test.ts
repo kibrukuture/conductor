@@ -7,7 +7,7 @@ import { listRuns } from "#src/capabilities/runs/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { MIGRATIONS, migrate, openDatabase } from "#src/shared/db.ts";
 
 function setup() {
@@ -26,7 +26,10 @@ function setup() {
   });
   runtime.addSession("rt-1", "ws");
   const conductor = new Conductor({ db, clock, runtime, ownerId: "daemon-a", workspaceRoot: root });
-  const workspace = conductor.registerWorkspace({ name: "loop", rootPath: root })!;
+  const workspace = mustExist(
+    conductor.registerWorkspace({ name: "loop", rootPath: root }),
+    "conductor.registerWorkspace({ name:  loop , rootPa",
+  );
   const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
   conductor.attachSession(session.id, "tester");
   return { db, clock, runtime, conductor, root, session, prompts };
@@ -35,7 +38,7 @@ function setup() {
 async function startPlan(ctx: ReturnType<typeof setup>, steps: Parameters<Conductor["createPlan"]>[0]["steps"]) {
   const plan = ctx.conductor.createPlan({ sessionId: ctx.session.id, title: "p", goal: "g", steps });
   const submitted = ctx.conductor.submitPlan(plan.id);
-  await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
+  await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
   return plan;
 }
 
@@ -96,13 +99,13 @@ describe("the session loop", () => {
     const runs = listRuns(ctx.db);
     expect(runs.length).toBe(2);
     expect(new Set(runs.map((r) => r.session_id)).size).toBe(1);
-    expect(getPlan(ctx.db, plan.id)!.status).toBe("done");
+    expect(mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status).toBe("done");
   });
 
   test("a run past maxRunMs is interrupted and retried even while the runtime says busy", async () => {
     const ctx = setup();
     const plan = await startPlan(ctx, TWO_STEPS);
-    const step = getPlanSteps(ctx.db, plan.id)[0]!;
+    const step = mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]");
     ctx.db
       .query(
         "INSERT INTO runs (id, step_id, session_id, attempt, status, started_at, created_at, updated_at) VALUES ('r-hung', ?, ?, 1, 'running', ?, 0, 0)",
@@ -112,19 +115,24 @@ describe("the session loop", () => {
     ctx.runtime.setSessionStatus("rt-1", "busy");
     await ctx.conductor.tick();
     expect(ctx.runtime.interrupts).toEqual(["rt-1"]);
-    expect(listRuns(ctx.db).find((r) => r.id === "r-hung")!.status).toBe("failed");
+    expect(
+      mustExist(
+        listRuns(ctx.db).find((r) => r.id === "r-hung"),
+        "listRuns(ctx.db).find((r) => r.id ===  r-hung )",
+      ).status,
+    ).toBe("failed");
     const audit = ctx.db.query("SELECT action FROM audit_log WHERE action = 'run.timed_out'").all() as {
       action: string;
     }[];
     expect(audit.length).toBe(1);
     // The step is queued for repair; it is not dispatched while the runtime is busy.
-    expect(getPlanSteps(ctx.db, plan.id)[0]!.status).toBe("repairing");
+    expect(mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]").status).toBe("repairing");
   });
 
   test("a run with no runtime activity is interrupted as stalled", async () => {
     const ctx = setup();
     const plan = await startPlan(ctx, TWO_STEPS);
-    const step = getPlanSteps(ctx.db, plan.id)[0]!;
+    const step = mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]");
     ctx.db
       .query(
         "INSERT INTO runs (id, step_id, session_id, attempt, status, started_at, created_at, updated_at) VALUES ('r-stall', ?, ?, 1, 'running', ?, 0, 0)",
@@ -136,7 +144,12 @@ describe("the session loop", () => {
     ctx.runtime.setLastActivity("rt-1", ctx.clock.now() - 50 * 60_000);
     await ctx.conductor.tick();
     expect(ctx.runtime.interrupts).toContain("rt-1");
-    expect(listRuns(ctx.db).find((r) => r.id === "r-stall")!.status).toBe("failed");
+    expect(
+      mustExist(
+        listRuns(ctx.db).find((r) => r.id === "r-stall"),
+        "listRuns(ctx.db).find((r) => r.id ===  r-stall )",
+      ).status,
+    ).toBe("failed");
     const audit = ctx.db.query("SELECT action FROM audit_log WHERE action = 'run.stalled'").all() as {
       action: string;
     }[];
@@ -146,7 +159,7 @@ describe("the session loop", () => {
   test("a stalled run's error is carried into the repair prompt", async () => {
     const ctx = setup();
     const plan = await startPlan(ctx, TWO_STEPS);
-    const step = getPlanSteps(ctx.db, plan.id)[0]!;
+    const step = mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]");
     ctx.db
       .query(
         "INSERT INTO runs (id, step_id, session_id, attempt, status, started_at, created_at, updated_at) VALUES ('r-stall2', ?, ?, 1, 'running', ?, 0, 0)",
@@ -159,7 +172,7 @@ describe("the session loop", () => {
     // The step repaired; the next prompt must mention the stall.
     ctx.runtime.setSessionStatus("rt-1", "idle");
     await ctx.conductor.tick();
-    const lastPrompt = ctx.prompts.at(-1)!;
+    const lastPrompt = mustExist(ctx.prompts.at(-1), "ctx.prompts.at(-1)");
     expect(lastPrompt).toContain("## Previous attempt");
     expect(lastPrompt).toContain("no activity for");
   });
@@ -167,7 +180,7 @@ describe("the session loop", () => {
   test("a run with recent activity is left alone", async () => {
     const ctx = setup();
     const plan = await startPlan(ctx, TWO_STEPS);
-    const step = getPlanSteps(ctx.db, plan.id)[0]!;
+    const step = mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]");
     ctx.db
       .query(
         "INSERT INTO runs (id, step_id, session_id, attempt, status, started_at, created_at, updated_at) VALUES ('r-busy', ?, ?, 1, 'running', ?, 0, 0)",
@@ -178,7 +191,12 @@ describe("the session loop", () => {
     ctx.runtime.setLastActivity("rt-1", ctx.clock.now() - 60_000);
     await ctx.conductor.tick();
     expect(ctx.runtime.interrupts).not.toContain("rt-1");
-    expect(listRuns(ctx.db).find((r) => r.id === "r-busy")!.status).toBe("running");
+    expect(
+      mustExist(
+        listRuns(ctx.db).find((r) => r.id === "r-busy"),
+        "listRuns(ctx.db).find((r) => r.id ===  r-busy )",
+      ).status,
+    ).toBe("running");
   });
 
   test("maxRunMs 0 disables the watchdog", async () => {
@@ -200,7 +218,7 @@ describe("the session loop", () => {
   test("a stale running run survives while the runtime is busy", async () => {
     const ctx = setup();
     const plan = await startPlan(ctx, TWO_STEPS);
-    const step = getPlanSteps(ctx.db, plan.id)[0]!;
+    const step = mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]");
     ctx.db
       .query(
         "INSERT INTO runs (id, step_id, session_id, attempt, status, started_at, created_at, updated_at) VALUES ('r-stale', ?, ?, 1, 'running', ?, 0, 0)",
@@ -209,13 +227,18 @@ describe("the session loop", () => {
     ctx.db.query("UPDATE steps SET status = 'running', attempt_count = 1 WHERE id = ?").run(step.id);
     ctx.runtime.setSessionStatus("rt-1", "busy");
     await ctx.conductor.tick();
-    expect(listRuns(ctx.db).find((r) => r.id === "r-stale")!.status).toBe("running");
+    expect(
+      mustExist(
+        listRuns(ctx.db).find((r) => r.id === "r-stale"),
+        "listRuns(ctx.db).find((r) => r.id ===  r-stale )",
+      ).status,
+    ).toBe("running");
   });
 
   test("a stale running run becomes uncertain when the runtime is idle, then retries", async () => {
     const ctx = setup();
     const plan = await startPlan(ctx, TWO_STEPS);
-    const step = getPlanSteps(ctx.db, plan.id)[0]!;
+    const step = mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]");
     ctx.db
       .query(
         "INSERT INTO runs (id, step_id, session_id, attempt, status, started_at, created_at, updated_at) VALUES ('r-stale', ?, ?, 1, 'running', ?, 0, 0)",
@@ -225,14 +248,24 @@ describe("the session loop", () => {
     ctx.runtime.setSessionStatus("rt-1", "idle");
 
     await ctx.conductor.tick();
-    expect(listRuns(ctx.db).find((r) => r.id === "r-stale")!.status).toBe("uncertain");
+    expect(
+      mustExist(
+        listRuns(ctx.db).find((r) => r.id === "r-stale"),
+        "listRuns(ctx.db).find((r) => r.id ===  r-stale )",
+      ).status,
+    ).toBe("uncertain");
 
     ctx.clock.advance(6 * 60_000);
     await ctx.conductor.tick();
-    expect(listRuns(ctx.db).find((r) => r.id === "r-stale")!.status).toBe("cancelled");
+    expect(
+      mustExist(
+        listRuns(ctx.db).find((r) => r.id === "r-stale"),
+        "listRuns(ctx.db).find((r) => r.id ===  r-stale )",
+      ).status,
+    ).toBe("cancelled");
     // The loop immediately dispatches the next attempt in the same chat.
-    expect(getPlanSteps(ctx.db, plan.id)[0]!.attempt_count).toBe(2);
-    expect(getPlanSteps(ctx.db, plan.id)[0]!.status).toBe("running");
+    expect(mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]").attempt_count).toBe(2);
+    expect(mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]").status).toBe("running");
   });
 });
 
@@ -271,13 +304,23 @@ describe("ownership", () => {
     ]);
     for (let i = 0; i < 8; i++) await ctx.conductor.tick();
     const steps = getPlanSteps(ctx.db, plan.id);
-    expect(steps.find((s) => s.key === "s1")!.status).toBe("blocked");
-    expect(steps.find((s) => s.key === "s2")!.status).toBe("pending");
+    expect(
+      mustExist(
+        steps.find((s) => s.key === "s1"),
+        "steps.find((s) => s.key ===  s1 )",
+      ).status,
+    ).toBe("blocked");
+    expect(
+      mustExist(
+        steps.find((s) => s.key === "s2"),
+        "steps.find((s) => s.key ===  s2 )",
+      ).status,
+    ).toBe("pending");
     const dependentRuns = ctx.db
       .query("SELECT COUNT(*) AS n FROM runs r JOIN steps s ON s.id = r.step_id WHERE s.key = 's2'")
       .get() as { n: number };
     expect(dependentRuns.n).toBe(0);
-    expect(getPlan(ctx.db, plan.id)!.status).toBe("blocked");
+    expect(mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status).toBe("blocked");
   });
 });
 
@@ -285,15 +328,15 @@ describe("blocked plans", () => {
   test("unblocking the last blocked step reactivates the plan", async () => {
     const ctx = setup();
     const plan = await startPlan(ctx, TWO_STEPS);
-    const step = getPlanSteps(ctx.db, plan.id)[0]!;
+    const step = mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]");
     ctx.conductor.db.query("UPDATE steps SET status = 'blocked' WHERE id = ?").run(step.id);
     ctx.conductor.db.query("UPDATE plans SET status = 'blocked' WHERE id = ?").run(plan.id);
     const { unblockStep } = await import("#src/engine/domain.ts");
     const { beginStepAttempt } = await import("#src/capabilities/runs/index.ts");
     ctx.db.query("UPDATE steps SET attempt_count = max_attempts WHERE id = ?").run(step.id);
     unblockStep(ctx.db, step.id, ctx.clock.now());
-    expect(getPlan(ctx.db, plan.id)!.status).toBe("active");
-    expect(getPlanSteps(ctx.db, plan.id)[0]!.status).toBe("ready");
+    expect(mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status).toBe("active");
+    expect(mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]").status).toBe("ready");
     // An exhausted step gets one more attempt, or "ready" would be a lie.
     expect(() =>
       beginStepAttempt(ctx.db, { stepId: step.id, sessionId: ctx.session.id, now: ctx.clock.now() }),
@@ -311,7 +354,10 @@ describe("blocked plans", () => {
     const runtime = new SendFails({ now: () => clock.now() });
     runtime.addSession("rt-1", "ws");
     const conductor = new Conductor({ db, clock, runtime, ownerId: "d", workspaceRoot: "/tmp" });
-    const workspace = conductor.registerWorkspace({ name: "w", rootPath: "/tmp" })!;
+    const workspace = mustExist(
+      conductor.registerWorkspace({ name: "w", rootPath: "/tmp" }),
+      "conductor.registerWorkspace({ name:  w , rootPath:",
+    );
     const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
     conductor.attachSession(session.id, "t");
     const plan = conductor.createPlan({
@@ -321,8 +367,8 @@ describe("blocked plans", () => {
       steps: [{ key: "s1", title: "s", description: "d", acceptance: [], maxAttempts: 1 }],
     });
     const submitted = conductor.submitPlan(plan.id);
-    await conductor.decide(submitted.approval!.id, "approved", "t");
+    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "t");
     await conductor.tick();
-    expect(getPlan(db, plan.id)!.status).toBe("blocked");
+    expect(mustExist(getPlan(db, plan.id), "getPlan(db, plan.id)").status).toBe("blocked");
   });
 });

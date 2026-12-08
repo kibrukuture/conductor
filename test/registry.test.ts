@@ -6,7 +6,7 @@ import { upsertSession } from "#src/capabilities/sessions/index.ts";
 import { listWorkspaces } from "#src/engine/domain.ts";
 import { openRegistry } from "#src/engine/registry.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { ConductorError } from "#src/shared/core.ts";
+import { ConductorError, mustExist } from "#src/shared/core.ts";
 
 function config(dir: string): ConductorConfig {
   return {
@@ -30,8 +30,14 @@ describe("named database registry", () => {
     const registry = openRegistry(config(dir));
     const alpha = registry.get("alpha");
     const beta = registry.get("beta");
-    const wsA = alpha.registerWorkspace({ name: "A", rootPath: "/tmp/a" })!;
-    const wsB = beta.registerWorkspace({ name: "B", rootPath: "/tmp/b" })!;
+    const wsA = mustExist(
+      alpha.registerWorkspace({ name: "A", rootPath: "/tmp/a" }),
+      "alpha.registerWorkspace({ name:  A , rootPath:  /t",
+    );
+    const wsB = mustExist(
+      beta.registerWorkspace({ name: "B", rootPath: "/tmp/b" }),
+      "beta.registerWorkspace({ name:  B , rootPath:  /tm",
+    );
     expect(listWorkspaces(alpha.db).map((w) => w.id)).toEqual([wsA.id]);
     expect(listWorkspaces(beta.db).map((w) => w.id)).toEqual([wsB.id]);
     upsertSession(alpha.db, { workspaceId: wsA.id, runtime: "opencode", runtimeSessionId: "rt-a", now: 1 });

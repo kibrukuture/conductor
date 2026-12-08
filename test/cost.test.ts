@@ -7,7 +7,7 @@ import { getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 const PRICES = { "pricey/model": { inputPerMTok: 3, outputPerMTok: 15 } };
@@ -55,7 +55,10 @@ function setup(options: { preferCheap?: boolean } = {}) {
       policy: { ...DEFAULT_CONFIG.policy, preferCheapExecution: options.preferCheap ?? false },
     },
   });
-  const workspace = conductor.registerWorkspace({ name: "c", rootPath: root })!;
+  const workspace = mustExist(
+    conductor.registerWorkspace({ name: "c", rootPath: root }),
+    "conductor.registerWorkspace({ name:  c , rootPath:",
+  );
   const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
   conductor.attachSession(session.id, "tester");
   return { db, clock, runtime, conductor, session };
@@ -71,7 +74,7 @@ describe("cost accounting", () => {
       steps: [{ key: "s1", title: "one", description: "d", acceptance: [], model: "pricey/model" }],
     });
     const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
+    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     ctx.runtime.scriptSession("rt-1", [{ outcome: "ok", payload: { usage: { input: 1_000_000, output: 1_000_000 } } }]);
     await ctx.conductor.tick();
     await ctx.conductor.tick();
@@ -81,8 +84,8 @@ describe("cost accounting", () => {
       cost: number;
     }[];
     expect(ledger.length).toBe(1);
-    expect(ledger[0]!.tokens).toBe(2_000_000);
-    expect(ledger[0]!.cost).toBe(18);
+    expect(mustExist(ledger[0], "ledger[0]").tokens).toBe(2_000_000);
+    expect(mustExist(ledger[0], "ledger[0]").cost).toBe(18);
     const budget = ctx.db.query("SELECT used_tokens FROM budgets LIMIT 1").get() as { used_tokens: number };
     expect(budget.used_tokens).toBeGreaterThanOrEqual(2_000_000);
   });
@@ -96,7 +99,7 @@ describe("cost accounting", () => {
       steps: [{ key: "s1", title: "one", description: "d", acceptance: [], model: "pricey/model" }],
     });
     const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
+    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     await ctx.conductor.tick();
     await ctx.conductor.tick();
     expect((ctx.db.query("SELECT COUNT(*) AS n FROM budget_ledger").get() as { n: number }).n).toBe(0);
@@ -113,7 +116,7 @@ describe("price-aware routing", () => {
       steps: [{ key: "s1", title: "one", description: "d", acceptance: [] }],
     });
     const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
+    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     await ctx.conductor.tick();
     expect(ctx.runtime.modelSwitches.map((s) => s.model)).toEqual(["cheap/model"]);
   });
@@ -127,7 +130,7 @@ describe("price-aware routing", () => {
       steps: [{ key: "s1", title: "one", description: "d", acceptance: [] }],
     });
     const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
+    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     await ctx.conductor.tick();
     expect(ctx.runtime.modelSwitches.map((s) => s.model)).toEqual(["pricey/model"]);
   });
@@ -141,9 +144,11 @@ describe("price-aware routing", () => {
       steps: [{ key: "research", title: "research it", description: "d", acceptance: [] }],
     });
     const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
+    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     await ctx.conductor.tick();
     expect(ctx.runtime.modelSwitches.map((s) => s.model)).toEqual(["frontier/model"]);
-    expect(getPlanSteps(ctx.db, plan.id)[0]!.model).toBe("frontier/model");
+    expect(mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]").model).toBe(
+      "frontier/model",
+    );
   });
 });

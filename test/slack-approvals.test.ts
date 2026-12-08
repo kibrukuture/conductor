@@ -3,6 +3,7 @@ import { createHmac } from "node:crypto";
 import { startHttpServer } from "#src/app/http.ts";
 import { getApproval } from "#src/capabilities/approvals/index.ts";
 import { SlackApprovalNotifier } from "#src/runtime/notify.ts";
+import { mustExist } from "#src/shared/core.ts";
 import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 describe("slack approval notifier", () => {
@@ -21,10 +22,10 @@ describe("slack approval notifier", () => {
       body: '{"title":"p"}',
       approvalId: "ap_1",
     });
-    expect(calls[0]!.url).toContain("chat.postMessage");
-    expect(calls[0]!.auth ?? "").toBe("Bearer xoxb");
-    expect(calls[0]!.body.channel).toBe("C1");
-    const actions = calls[0]!.body.blocks.find((b: any) => b.type === "actions");
+    expect(mustExist(calls[0], "calls[0]").url).toContain("chat.postMessage");
+    expect(mustExist(calls[0], "calls[0]").auth ?? "").toBe("Bearer xoxb");
+    expect(mustExist(calls[0], "calls[0]").body.channel).toBe("C1");
+    const actions = mustExist(calls[0], "calls[0]").body.blocks.find((b: any) => b.type === "actions");
     expect(actions.elements.map((e: any) => [e.action_id, e.value])).toEqual([
       ["conductor_approve", "ap_1"],
       ["conductor_deny", "ap_1"],
@@ -87,7 +88,7 @@ describe("slack interactive endpoint", () => {
 
   async function pendingApproval(): Promise<string> {
     const result = ctx.conductor.requestAttachment(ctx.sessionId, "Build a REST API with auth, tests, and docs");
-    return result.approval!.id;
+    return mustExist(result.approval, "result.approval").id;
   }
 
   test("a signed approve button approves the approval", async () => {
@@ -98,7 +99,7 @@ describe("slack interactive endpoint", () => {
     });
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({});
-    const approval = getApproval(ctx.db, approvalId)!;
+    const approval = mustExist(getApproval(ctx.db, approvalId), "getApproval(ctx.db, approvalId)");
     expect(approval.status).toBe("approved");
     expect(approval.decided_by).toBe("kibru");
     expect(approval.reason).toBe("slack");
@@ -107,7 +108,7 @@ describe("slack interactive endpoint", () => {
   test("a signed deny button denies it", async () => {
     const approvalId = await pendingApproval();
     await post({ user: { username: "kibru" }, actions: [{ action_id: "conductor_deny", value: approvalId }] });
-    expect(getApproval(ctx.db, approvalId)!.status).toBe("denied");
+    expect(mustExist(getApproval(ctx.db, approvalId), "getApproval(ctx.db, approvalId)").status).toBe("denied");
   });
 
   test("a bad signature is a 401 and changes nothing", async () => {
@@ -117,7 +118,7 @@ describe("slack interactive endpoint", () => {
       { signature: `v0=${"0".repeat(64)}` },
     );
     expect(response.status).toBe(401);
-    expect(getApproval(ctx.db, approvalId)!.status).toBe("pending");
+    expect(mustExist(getApproval(ctx.db, approvalId), "getApproval(ctx.db, approvalId)").status).toBe("pending");
   });
 
   test("a stale timestamp is a 401", async () => {
@@ -134,7 +135,7 @@ describe("slack interactive endpoint", () => {
       body,
     });
     expect(response.status).toBe(401);
-    expect(getApproval(ctx.db, approvalId)!.status).toBe("pending");
+    expect(mustExist(getApproval(ctx.db, approvalId), "getApproval(ctx.db, approvalId)").status).toBe("pending");
   });
 
   test("an unknown approval id is reported without throwing", async () => {

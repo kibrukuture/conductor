@@ -6,7 +6,7 @@ import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { getSession } from "#src/capabilities/sessions/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime, type RuntimeAdapter } from "#src/runtime/runtime.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { loadTape, saveTape, TapeRecorder, TapeReplayer } from "#src/telemetry/replay.ts";
 import { THREE_STEPS } from "#test/helpers.ts";
@@ -17,7 +17,10 @@ function drive(runtime: RuntimeAdapter, runtimeId = runtime.id, fixedSessionId?:
   const db = openDatabase(":memory:");
   const clock = new FixedClock(1_700_000_000_000);
   const conductor = new Conductor({ db, clock, runtime, ownerId: "replay", workspaceRoot: "/tmp" });
-  const workspace = conductor.registerWorkspace({ name: "r", rootPath: "/tmp" })!;
+  const workspace = mustExist(
+    conductor.registerWorkspace({ name: "r", rootPath: "/tmp" }),
+    "conductor.registerWorkspace({ name:  r , rootPath:",
+  );
   // Replay keeps the recorded conductor session id so recorded event payloads
   // still resolve to the replayed run.
   let session: ReturnType<typeof getSession>;
@@ -25,7 +28,7 @@ function drive(runtime: RuntimeAdapter, runtimeId = runtime.id, fixedSessionId?:
     db.query(
       "INSERT INTO sessions (id, workspace_id, runtime, runtime_session_id, mode, created_at, updated_at) VALUES (?, ?, ?, 'rt-1', 'auto', 0, 0)",
     ).run(fixedSessionId, workspace.id, runtimeId);
-    session = getSession(db, fixedSessionId)!;
+    session = mustExist(getSession(db, fixedSessionId), "getSession(db, fixedSessionId)");
   } else {
     session = conductor.ensureSession({ workspaceId: workspace.id, runtime: runtimeId, runtimeSessionId: "rt-1" });
   }
@@ -40,10 +43,10 @@ async function runToEnd(ctx: ReturnType<typeof drive>, steps: typeof PLAIN_STEPS
       : { id: planId };
   if (planId === undefined) {
     const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
+    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
   }
   for (let i = 0; i < 20; i++) {
-    const status = getPlan(ctx.db, plan.id)!.status;
+    const status = mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status;
     if (status === "done" || status === "blocked") break;
     await ctx.conductor.tick();
   }
@@ -57,7 +60,7 @@ describe("deterministic replay", () => {
     const recorder = new TapeRecorder(inner);
     const recorded = drive(recorder);
     const planId = await runToEnd(recorded, PLAIN_STEPS);
-    const recordedStatus = getPlan(recorded.db, planId)!.status;
+    const recordedStatus = mustExist(getPlan(recorded.db, planId), "getPlan(recorded.db, planId)").status;
     const recordedSteps = getPlanSteps(recorded.db, planId).map((s) => `${s.key}:${s.status}`);
     expect(recordedStatus).toBe("done");
     expect(recorder.entries.length).toBe(3);
@@ -70,7 +73,9 @@ describe("deterministic replay", () => {
     const replayer = new TapeReplayer(tape, { id: recorder.id });
     const replayed = drive(replayer, recorder.id, recorded.session.id);
     const replayPlanId = await runToEnd(replayed, PLAIN_STEPS);
-    expect(getPlan(replayed.db, replayPlanId)!.status).toBe(recordedStatus);
+    expect(mustExist(getPlan(replayed.db, replayPlanId), "getPlan(replayed.db, replayPlanId)").status).toBe(
+      recordedStatus,
+    );
     expect(getPlanSteps(replayed.db, replayPlanId).map((s) => `${s.key}:${s.status}`)).toEqual(recordedSteps);
     expect(replayer.remaining).toBe(0);
   });
@@ -81,7 +86,7 @@ describe("deterministic replay", () => {
     const recorder = new TapeRecorder(inner);
     const ctx = drive(recorder);
     const planId = await runToEnd(ctx, PLAIN_STEPS);
-    expect(getPlan(ctx.db, planId)!.status).toBe("done");
+    expect(mustExist(getPlan(ctx.db, planId), "getPlan(ctx.db, planId)").status).toBe("done");
 
     const replayer = new TapeReplayer(recorder.entries);
     await expect(

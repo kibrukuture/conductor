@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 function setup(maxTokens = 300) {
@@ -23,7 +23,10 @@ function setup(maxTokens = 300) {
     workspaceRoot: root,
     config: { ...DEFAULT_CONFIG, memory: { ...DEFAULT_CONFIG.memory, maxTokens } },
   });
-  const workspace = conductor.registerWorkspace({ name: "m", rootPath: root })!;
+  const workspace = mustExist(
+    conductor.registerWorkspace({ name: "m", rootPath: root }),
+    "conductor.registerWorkspace({ name:  m , rootPath:",
+  );
   const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
   conductor.attachSession(session.id, "tester");
   return { db, clock, conductor, workspace, session, prompts };
@@ -37,9 +40,9 @@ async function dispatchStep(ctx: ReturnType<typeof setup>, title: string, descri
     steps: [{ key: "s1", title, description, acceptance: [] }],
   });
   const submitted = ctx.conductor.submitPlan(plan.id);
-  await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
+  await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
   await ctx.conductor.tick();
-  return ctx.prompts.at(-1)!;
+  return mustExist(ctx.prompts.at(-1), "ctx.prompts.at(-1)");
 }
 
 describe("memory in prompts", () => {
@@ -64,7 +67,10 @@ describe("memory in prompts", () => {
 
   test("another workspace's memory never appears", async () => {
     const ctx = setup();
-    const other = ctx.conductor.registerWorkspace({ name: "other", rootPath: `${ctx.conductor.workspaceRoot}/other` })!;
+    const other = mustExist(
+      ctx.conductor.registerWorkspace({ name: "other", rootPath: `${ctx.conductor.workspaceRoot}/other` }),
+      "ctx.conductor.registerWorkspace({ name:  other , r",
+    );
     ctx.conductor.remember({ workspaceId: other.id, kind: "note", text: "parser secret from another workspace" });
     const prompt = await dispatchStep(ctx, "fix the parser", "handle a trailing comma");
     expect(prompt).not.toContain("another workspace");
@@ -83,7 +89,10 @@ describe("memory in prompts", () => {
     const included = [...prompt.matchAll(/parser memory number (\d+)/g)].map((m) => m[1]);
     expect(included.length).toBeGreaterThan(0);
     expect(included.length).toBeLessThan(20);
-    const section = prompt.split("Relevant memory:")[1]!.split("##")[0]!;
+    const section = mustExist(
+      mustExist(prompt.split("Relevant memory:")[1], "prompt.split( Relevant memory: )[1]").split("##")[0],
+      "prompt.split( Relevant memory: )[1]!.split( ## )[0",
+    );
     expect(Math.ceil(section.length / 4)).toBeLessThanOrEqual(40 + 5);
   });
 });

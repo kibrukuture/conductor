@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { HttpSpanExporter, RecordingTracer } from "#src/telemetry/tracing.ts";
 
@@ -43,9 +43,9 @@ describe("tracer and OTLP exporter", () => {
     });
     expect(await exporter.flush()).toBe(true);
     expect(received.length).toBe(1);
-    expect(received[0]!.headers.get("authorization")).toBe("Bearer key");
+    expect(mustExist(received[0], "received[0]").headers.get("authorization")).toBe("Bearer key");
 
-    const resourceSpans = received[0]!.body.resourceSpans;
+    const resourceSpans = mustExist(received[0], "received[0]").body.resourceSpans;
     expect(resourceSpans[0].resource.attributes[0]).toEqual({
       key: "service.name",
       value: { stringValue: "conductor-test" },
@@ -101,7 +101,10 @@ describe("conductor spans", () => {
       tracer,
       config: { ...DEFAULT_CONFIG, policy: { ...DEFAULT_CONFIG.policy, autoAcceptPlans: true } },
     });
-    const workspace = conductor.registerWorkspace({ name: "t", rootPath: root })!;
+    const workspace = mustExist(
+      conductor.registerWorkspace({ name: "t", rootPath: root }),
+      "conductor.registerWorkspace({ name:  t , rootPath:",
+    );
     const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
     conductor.attachSession(session.id, "tester");
     const plan = conductor.createPlan({
@@ -115,8 +118,14 @@ describe("conductor spans", () => {
     await conductor.tick();
 
     const spans = tracer.spans;
-    const dispatch = spans.find((s) => s.name === "conductor.dispatch")!;
-    const verify = spans.find((s) => s.name === "conductor.verify")!;
+    const dispatch = mustExist(
+      spans.find((s) => s.name === "conductor.dispatch"),
+      "spans.find((s) => s.name ===  conductor.dispatch )",
+    );
+    const verify = mustExist(
+      spans.find((s) => s.name === "conductor.verify"),
+      "spans.find((s) => s.name ===  conductor.verify )",
+    );
     expect(dispatch).toBeDefined();
     expect(verify).toBeDefined();
     expect(dispatch.attributes.planId).toBe(plan.id);

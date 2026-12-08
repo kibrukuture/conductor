@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { loadSkills, parseSkill, renderSkills, type Skill, scoreSkill, selectSkills } from "#src/agent/skills.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 const skillText = (name: string, description: string, body: string) =>
@@ -41,7 +41,10 @@ describe("skills", () => {
   });
 
   test("parses frontmatter and body", () => {
-    const skill = parseSkill(skillText("a", "does a", "body line"))!;
+    const skill = mustExist(
+      parseSkill(skillText("a", "does a", "body line")),
+      "parseSkill(skillText( a ,  does a ,  body line ))",
+    );
     expect(skill.name).toBe("a");
     expect(skill.description).toBe("does a");
     expect(skill.body).toBe("body line");
@@ -117,7 +120,10 @@ describe("skills", () => {
         skills: { dir: "skills", limit: 2, maxTokens: 800 },
       },
     });
-    const workspace = conductor.registerWorkspace({ name: "s", rootPath: root })!;
+    const workspace = mustExist(
+      conductor.registerWorkspace({ name: "s", rootPath: root }),
+      "conductor.registerWorkspace({ name:  s , rootPath:",
+    );
     const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
     conductor.attachSession(session.id, "tester");
     const plan = conductor.createPlan({
@@ -129,7 +135,7 @@ describe("skills", () => {
       ],
     });
     const submitted = conductor.submitPlan(plan.id);
-    await conductor.decide(submitted.approval!.id, "approved", "tester");
+    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     await conductor.tick();
     expect(prompts[0]).toContain("Skills (apply these):");
     expect(prompts[0]).toContain("NEVER EDIT AN APPLIED MIGRATION");

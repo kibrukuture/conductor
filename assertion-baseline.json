@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-08T02:16:55.205Z",
+  "generatedAt": "2026-12-08T02:53:21.157Z",
   "counts": {
     "src/capabilities/artifacts/application/artifact-store.ts": {
       "as-cast": 1
@@ -195,83 +195,56 @@
     "src/engine/service.ts": {
       "as-cast": 1
     },
-    "test/profile.test.ts": {
-      "non-null": 3
-    },
     "test/campaign.test.ts": {
-      "non-null": 20,
       "as-cast": 6
     },
     "test/design-review.test.ts": {
-      "non-null": 10,
       "as-cast": 2
     },
-    "test/visual-video.test.ts": {
-      "non-null": 1
-    },
     "test/chaos.test.ts": {
-      "non-null": 19,
       "as-cast": 3
     },
     "test/final-gate.test.ts": {
-      "non-null": 10,
       "as-cast": 3
     },
     "test/prompt-idempotency.test.ts": {
-      "as-cast": 3,
-      "non-null": 4
+      "as-cast": 3
     },
     "test/escalation.test.ts": {
-      "non-null": 9,
       "as-cast": 1
     },
     "test/tracing.test.ts": {
       "any": 1,
-      "non-null": 5,
       "as-cast": 4
     },
     "test/compaction-canary-loop.test.ts": {
-      "non-null": 5,
       "as-cast": 6
     },
     "test/fuzz.test.ts": {
       "as-cast": 1
     },
     "test/notify.test.ts": {
-      "non-null": 11,
       "as-cast": 5
     },
     "test/webhooks.test.ts": {
-      "non-null": 10,
       "as-cast": 3
     },
-    "test/helpers.ts": {
-      "non-null": 1
-    },
     "test/planning-turn.test.ts": {
-      "as-cast": 5,
-      "non-null": 1
+      "as-cast": 5
     },
     "test/offline-recovery.test.ts": {
       "as-cast": 5
     },
     "test/mcp.test.ts": {
-      "as-cast": 6,
-      "non-null": 6
+      "as-cast": 6
     },
     "test/approach.test.ts": {
-      "non-null": 9,
       "as-cast": 1
     },
-    "test/artifact.test.ts": {
-      "non-null": 4
-    },
     "test/delegation-kinds.test.ts": {
-      "non-null": 12,
       "as-cast": 3
     },
     "test/model-routing.test.ts": {
-      "non-null": 4,
       "as-cast": 2
     },
     "test/worktree-isolation.test.ts": {
@@ -287,8 +260,7 @@
       "as-cast": 4
     },
     "test/models.test.ts": {
-      "as-cast": 5,
-      "non-null": 3
+      "as-cast": 5
     },
     "test/audit-redaction.test.ts": {
       "as-cast": 1
@@ -297,266 +269,178 @@
       "as-cast": 8
     },
     "test/ui-evidence.test.ts": {
-      "as-cast": 6,
-      "non-null": 1
-    },
-    "test/e2e.test.ts": {
-      "non-null": 6
-    },
-    "test/skills.test.ts": {
-      "non-null": 3
+      "as-cast": 6
     },
     "test/bench-c-surfaces.test.ts": {
-      "non-null": 7,
       "as-cast": 3,
       "any": 1
     },
     "test/metrics.test.ts": {
-      "non-null": 9,
       "as-cast": 5
     },
     "test/service.test.ts": {
-      "non-null": 17,
       "as-cast": 2
     },
     "test/commit-push-policy.test.ts": {
       "as-cast": 1
     },
-    "test/verifier.test.ts": {
-      "non-null": 6
-    },
     "test/planner.test.ts": {
-      "as-cast": 2,
-      "non-null": 10
+      "as-cast": 2
     },
     "test/bench-b-engine.test.ts": {
-      "as-cast": 8,
-      "non-null": 25
+      "as-cast": 8
     },
     "test/mcp-session.test.ts": {
       "as-cast": 4
     },
     "test/templates.test.ts": {
-      "non-null": 4,
       "as-cast": 2
     },
     "test/compaction-t3.test.ts": {
       "as-cast": 5
     },
-    "test/compaction.test.ts": {
-      "non-null": 7
-    },
     "test/outbox-retention.test.ts": {
       "as-cast": 4
     },
     "test/compaction-strategy.test.ts": {
-      "as-cast": 6,
-      "non-null": 1
+      "as-cast": 6
     },
     "test/context-pressure.test.ts": {
-      "non-null": 6,
       "as-cast": 1
     },
     "test/routing.test.ts": {
-      "as-cast": 2,
-      "non-null": 5
+      "as-cast": 2
     },
     "test/soak.test.ts": {
-      "non-null": 1,
       "as-cast": 4
     },
     "test/dispatch-diagnostics.test.ts": {
       "as-cast": 1
     },
     "test/task-to-plan.test.ts": {
-      "as-cast": 6,
-      "non-null": 1
+      "as-cast": 6
     },
     "test/search.test.ts": {
-      "non-null": 1,
       "as-cast": 1
     },
     "test/cost.test.ts": {
-      "non-null": 9,
       "as-cast": 3
     },
-    "test/t3-cli.test.ts": {
-      "non-null": 8
-    },
     "test/oauth.test.ts": {
-      "non-null": 10,
       "as-cast": 2,
       "any": 1
     },
     "test/compaction-trigger.test.ts": {
-      "as-cast": 7,
-      "non-null": 6
+      "as-cast": 7
     },
     "test/truth-reconciler.test.ts": {
       "as-cast": 1
     },
-    "test/eval.test.ts": {
-      "non-null": 6
-    },
     "test/write-back.test.ts": {
-      "as-cast": 5,
-      "non-null": 11
+      "as-cast": 5
     },
     "test/stall-activity.test.ts": {
       "as-cast": 3
     },
-    "test/visual-failure.test.ts": {
-      "non-null": 1
-    },
     "test/registry-http.test.ts": {
-      "non-null": 1,
       "as-cast": 5
     },
     "test/delegation.test.ts": {
-      "non-null": 17,
       "as-cast": 1
     },
-    "test/memory-prompt.test.ts": {
-      "non-null": 6
-    },
     "test/state-machines.test.ts": {
-      "non-null": 5,
       "as-cast": 2
     },
     "test/registry.test.ts": {
-      "non-null": 2,
       "as-cast": 3
     },
     "test/mcp-validation.test.ts": {
-      "as-cast": 7,
-      "non-null": 1
+      "as-cast": 7
     },
     "test/slack-approvals.test.ts": {
       "any": 3,
-      "as-cast": 5,
-      "non-null": 9
+      "as-cast": 5
     },
     "test/rematerialize.test.ts": {
-      "non-null": 8,
       "as-cast": 3
     },
-    "test/naming-blind-reader.test.ts": {
-      "non-null": 2
-    },
     "test/fan-out.test.ts": {
-      "non-null": 1,
       "as-cast": 2
     },
     "test/event-cursor.test.ts": {
-      "non-null": 1,
       "as-cast": 2
-    },
-    "test/replay.test.ts": {
-      "non-null": 7
-    },
-    "test/verify.test.ts": {
-      "non-null": 5
     },
     "test/t3-login.test.ts": {
       "as-cast": 5
     },
     "test/properties-state.test.ts": {
-      "non-null": 4,
       "as-cast": 6
     },
     "test/effort-escalation.test.ts": {
-      "non-null": 4,
       "as-cast": 3
     },
     "test/memory.test.ts": {
-      "non-null": 10,
       "as-cast": 3
     },
     "test/compaction-canary.test.ts": {
       "as-cast": 1
     },
     "test/compaction-reinject.test.ts": {
-      "as-cast": 1,
-      "non-null": 4
-    },
-    "test/hardening.test.ts": {
-      "non-null": 3,
-      "as-cast": 3
-    },
-    "test/multi-session.test.ts": {
-      "non-null": 13
-    },
-    "test/limits.test.ts": {
-      "non-null": 2,
       "as-cast": 1
     },
-    "test/bench.test.ts": {
-      "non-null": 21
+    "test/hardening.test.ts": {
+      "as-cast": 3
+    },
+    "test/limits.test.ts": {
+      "as-cast": 1
     },
     "test/observability-tools.test.ts": {
-      "as-cast": 2,
-      "non-null": 2
+      "as-cast": 2
     },
     "test/pool.test.ts": {
-      "non-null": 5,
       "as-cast": 6
     },
     "test/multi-runtime.test.ts": {
-      "non-null": 7,
       "as-cast": 2
     },
     "test/models-mcp.test.ts": {
       "as-cast": 8
     },
     "test/acceptance.test.ts": {
-      "non-null": 3,
       "as-cast": 1
     },
     "test/workspace-manifest.test.ts": {
-      "non-null": 4,
       "as-cast": 1
     },
     "test/runtime.test.ts": {
-      "non-null": 28,
       "as-cast": 10
     },
     "test/session-loop.test.ts": {
-      "non-null": 28,
       "as-cast": 6
     },
     "test/selfcheck.test.ts": {
-      "non-null": 3,
       "as-cast": 2
     },
-    "test/visual-assert.test.ts": {
-      "non-null": 2
-    },
     "test/registry-isolation.test.ts": {
-      "non-null": 7,
       "as-cast": 1
     },
     "test/auth-recovery.test.ts": {
-      "non-null": 12,
       "as-cast": 3
     },
     "test/cli.test.ts": {
       "any": 1,
-      "non-null": 1,
       "as-cast": 1
     },
     "test/canary-loop-t3.test.ts": {
       "as-cast": 6
     },
     "test/memory-consolidation.test.ts": {
-      "non-null": 2,
       "as-cast": 8
     },
     "test/integrations.test.ts": {
-      "as-cast": 2,
-      "non-null": 9
+      "as-cast": 2
     },
     "test/health.test.ts": {
-      "non-null": 2,
       "as-cast": 1
     },
     "test/truth-schema.test.ts": {

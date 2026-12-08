@@ -616,9 +616,6 @@
     "@typescript-eslint/consistent-type-assertions": {
       "count": 1
     },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 3
-    },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
     },
@@ -629,9 +626,6 @@
   "test/approach.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 1
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 9
     },
     "@typescript-eslint/no-unsafe-argument": {
       "count": 1
@@ -646,9 +640,6 @@
   "test/artifact.test.ts": {
     "@typescript-eslint/await-thenable": {
       "count": 1
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 4
     }
   },
   "test/audit-redaction.test.ts": {
@@ -666,9 +657,6 @@
     "@typescript-eslint/consistent-type-assertions": {
       "count": 3
     },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 12
-    },
     "@typescript-eslint/no-unsafe-member-access": {
       "count": 1
     },
@@ -679,9 +667,6 @@
   "test/bench-b-engine.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 8
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 25
     },
     "@typescript-eslint/require-await": {
       "count": 3
@@ -694,9 +679,6 @@
     "@typescript-eslint/no-explicit-any": {
       "count": 1
     },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 7
-    },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
     },
@@ -707,17 +689,9 @@
       "count": 2
     }
   },
-  "test/bench.test.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 21
-    }
-  },
   "test/campaign.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 6
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 20
     }
   },
   "test/canary-loop-t3.test.ts": {
@@ -728,9 +702,6 @@
   "test/chaos.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 3
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 19
     },
     "@typescript-eslint/require-await": {
       "count": 2
@@ -751,9 +722,6 @@
     "@typescript-eslint/no-explicit-any": {
       "count": 1
     },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
     "@typescript-eslint/no-unsafe-argument": {
       "count": 4
     },
@@ -767,9 +735,6 @@
   "test/compaction-canary-loop.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 6
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 5
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
@@ -793,9 +758,6 @@
     "@typescript-eslint/consistent-type-assertions": {
       "count": 1
     },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 4
-    },
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 1
     },
@@ -806,9 +768,6 @@
   "test/compaction-strategy.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 6
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
     },
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 1
@@ -847,40 +806,23 @@
     "@typescript-eslint/consistent-type-assertions": {
       "count": 7
     },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 6
-    },
     "@typescript-eslint/require-await": {
       "count": 1
-    }
-  },
-  "test/compaction.test.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 7
     }
   },
   "test/context-pressure.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 1
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 6
     }
   },
   "test/cost.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 3
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 9
     }
   },
   "test/delegation-kinds.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 3
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 12
     },
     "@typescript-eslint/no-unsafe-member-access": {
       "count": 1
@@ -889,9 +831,6 @@
   "test/delegation.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 1
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 17
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
@@ -903,22 +842,11 @@
   "test/design-review.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 2
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 10
-    }
-  },
-  "test/e2e.test.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 6
     }
   },
   "test/effort-escalation.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 3
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 4
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
@@ -930,22 +858,11 @@
   "test/escalation.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 1
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 9
-    }
-  },
-  "test/eval.test.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 6
     }
   },
   "test/event-cursor.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 2
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
     },
     "@typescript-eslint/require-await": {
       "count": 1
@@ -954,17 +871,11 @@
   "test/fan-out.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 2
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
     }
   },
   "test/final-gate.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 3
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 10
     }
   },
   "test/fuzz.test.ts": {
@@ -979,9 +890,6 @@
     "@typescript-eslint/consistent-type-assertions": {
       "count": 3
     },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 3
-    },
     "@typescript-eslint/no-unsafe-member-access": {
       "count": 3
     },
@@ -993,15 +901,7 @@
     "@typescript-eslint/consistent-type-assertions": {
       "count": 1
     },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
-    },
     "@typescript-eslint/require-await": {
-      "count": 1
-    }
-  },
-  "test/helpers.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
       "count": 1
     }
   },
@@ -1017,9 +917,6 @@
     "@typescript-eslint/no-base-to-string": {
       "count": 1
     },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 9
-    },
     "@typescript-eslint/require-await": {
       "count": 1
     }
@@ -1027,9 +924,6 @@
   "test/limits.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 1
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
     },
     "@typescript-eslint/require-await": {
       "count": 1
@@ -1050,9 +944,6 @@
     "@typescript-eslint/consistent-type-assertions": {
       "count": 7
     },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
     },
@@ -1062,9 +953,6 @@
   },
   "test/mcp.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 6
-    },
-    "@typescript-eslint/no-non-null-assertion": {
       "count": 6
     },
     "@typescript-eslint/no-unsafe-argument": {
@@ -1080,22 +968,11 @@
   "test/memory-consolidation.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 8
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
-    }
-  },
-  "test/memory-prompt.test.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 6
     }
   },
   "test/memory.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 3
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 10
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
@@ -1108,9 +985,6 @@
     "@typescript-eslint/consistent-type-assertions": {
       "count": 5
     },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 9
-    },
     "@typescript-eslint/require-await": {
       "count": 2
     }
@@ -1118,9 +992,6 @@
   "test/model-routing.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 2
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 4
     }
   },
   "test/models-mcp.test.ts": {
@@ -1138,9 +1009,6 @@
     "@typescript-eslint/consistent-type-assertions": {
       "count": 5
     },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 3
-    },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 2
     },
@@ -1150,19 +1018,6 @@
   },
   "test/multi-runtime.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 7
-    }
-  },
-  "test/multi-session.test.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 13
-    }
-  },
-  "test/naming-blind-reader.test.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
       "count": 2
     }
   },
@@ -1175,9 +1030,6 @@
     },
     "@typescript-eslint/no-base-to-string": {
       "count": 1
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 11
     },
     "@typescript-eslint/require-await": {
       "count": 6
@@ -1193,9 +1045,6 @@
     "@typescript-eslint/no-explicit-any": {
       "count": 1
     },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 10
-    },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 2
     },
@@ -1205,9 +1054,6 @@
   },
   "test/observability-tools.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
-    },
-    "@typescript-eslint/no-non-null-assertion": {
       "count": 2
     },
     "@typescript-eslint/no-unsafe-assignment": {
@@ -1240,9 +1086,6 @@
     "@typescript-eslint/consistent-type-assertions": {
       "count": 2
     },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 10
-    },
     "@typescript-eslint/no-unsafe-argument": {
       "count": 1
     },
@@ -1260,9 +1103,6 @@
     "@typescript-eslint/consistent-type-assertions": {
       "count": 5
     },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
     "@typescript-eslint/require-await": {
       "count": 1
     }
@@ -1270,22 +1110,11 @@
   "test/pool.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 6
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 5
-    }
-  },
-  "test/profile.test.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 3
     }
   },
   "test/prompt-idempotency.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 3
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 4
     },
     "@typescript-eslint/require-await": {
       "count": 1
@@ -1294,9 +1123,6 @@
   "test/properties-state.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 6
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 4
     }
   },
   "test/query-plans.test.ts": {
@@ -1323,33 +1149,21 @@
   "test/registry-http.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 5
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
     }
   },
   "test/registry-isolation.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 1
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 7
     }
   },
   "test/registry.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 3
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
     }
   },
   "test/rematerialize.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 3
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 8
     },
     "@typescript-eslint/require-await": {
       "count": 1
@@ -1358,9 +1172,6 @@
   "test/replay.test.ts": {
     "@typescript-eslint/await-thenable": {
       "count": 2
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 7
     }
   },
   "test/retention.test.ts": {
@@ -1371,9 +1182,6 @@
   "test/routing.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 2
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 5
     }
   },
   "test/runtime.test.ts": {
@@ -1386,9 +1194,6 @@
     "@typescript-eslint/no-base-to-string": {
       "count": 3
     },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 28
-    },
     "@typescript-eslint/require-await": {
       "count": 5
     }
@@ -1396,17 +1201,11 @@
   "test/search.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 1
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
     }
   },
   "test/selfcheck.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 2
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 3
     },
     "@typescript-eslint/require-await": {
       "count": 1
@@ -1419,9 +1218,6 @@
     "@typescript-eslint/consistent-type-assertions": {
       "count": 2
     },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 17
-    },
     "@typescript-eslint/no-unsafe-member-access": {
       "count": 1
     },
@@ -1433,16 +1229,8 @@
     "@typescript-eslint/consistent-type-assertions": {
       "count": 6
     },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 28
-    },
     "@typescript-eslint/require-await": {
       "count": 1
-    }
-  },
-  "test/skills.test.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 3
     }
   },
   "test/slack-approvals.test.ts": {
@@ -1457,9 +1245,6 @@
     },
     "@typescript-eslint/no-explicit-any": {
       "count": 3
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 9
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 2
@@ -1480,9 +1265,6 @@
   "test/soak.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 4
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
     }
   },
   "test/stall-activity.test.ts": {
@@ -1496,17 +1278,11 @@
   "test/state-machines.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 2
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 5
     }
   },
   "test/t3-cli.test.ts": {
     "@typescript-eslint/await-thenable": {
       "count": 1
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 8
     },
     "@typescript-eslint/require-await": {
       "count": 1
@@ -1526,20 +1302,11 @@
   "test/task-to-plan.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 6
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
     }
   },
   "test/templates.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 2
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 4
-    },
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 3
@@ -1555,9 +1322,6 @@
     "@typescript-eslint/no-explicit-any": {
       "count": 1
     },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 5
-    },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 3
     },
@@ -1572,24 +1336,13 @@
     "@typescript-eslint/consistent-type-assertions": {
       "count": 6
     },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 1
-    }
-  },
-  "test/verifier.test.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 6
     }
   },
   "test/verify.test.ts": {
     "@typescript-eslint/await-thenable": {
       "count": 1
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 5
     },
     "@typescript-eslint/require-await": {
       "count": 1
@@ -1598,9 +1351,6 @@
   "test/visual-assert.test.ts": {
     "@typescript-eslint/await-thenable": {
       "count": 4
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
     }
   },
   "test/visual-capture.test.ts": {
@@ -1612,9 +1362,6 @@
     "@typescript-eslint/await-thenable": {
       "count": 2
     },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
     "@typescript-eslint/require-await": {
       "count": 2
     }
@@ -1622,17 +1369,11 @@
   "test/visual-video.test.ts": {
     "@typescript-eslint/await-thenable": {
       "count": 4
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
     }
   },
   "test/webhooks.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 3
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 10
     }
   },
   "test/workspace-manifest.test.ts": {
@@ -1641,12 +1382,6 @@
     },
     "@typescript-eslint/consistent-type-assertions": {
       "count": 1
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 4
-    },
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 3
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
@@ -1667,9 +1402,6 @@
     },
     "@typescript-eslint/no-base-to-string": {
       "count": 2
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 11
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 2

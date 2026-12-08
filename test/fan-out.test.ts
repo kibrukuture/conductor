@@ -6,7 +6,7 @@ import { countRunningRunsForWorkspace } from "#src/capabilities/runs/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 function setup(maxConcurrent: number) {
@@ -31,7 +31,10 @@ function setup(maxConcurrent: number) {
       budgets: { workspace: { maxConcurrent } },
     },
   });
-  const workspace = conductor.registerWorkspace({ name: "fan", rootPath: root })!;
+  const workspace = mustExist(
+    conductor.registerWorkspace({ name: "fan", rootPath: root }),
+    "conductor.registerWorkspace({ name:  fan , rootPat",
+  );
   const sessions = ["rt-1", "rt-2", "rt-3"].map((id) =>
     conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: id }),
   );

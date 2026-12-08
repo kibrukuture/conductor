@@ -6,7 +6,7 @@ import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { listRuns } from "#src/capabilities/runs/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 type Op = "create" | "submit" | "approve" | "dispatch" | "complete" | "crash" | "cancel" | "lease" | "release";
@@ -42,7 +42,10 @@ async function replay(ops: Op[]): Promise<ReplaySummary> {
   const runtime = new FakeRuntime({ now: () => clock.now() });
   runtime.addSession("rt-1", "ws");
   const conductor = new Conductor({ db, clock, runtime, ownerId: "daemon-a", workspaceRoot: "/tmp" });
-  const workspace = conductor.registerWorkspace({ name: "w", rootPath: "/tmp" })!;
+  const workspace = mustExist(
+    conductor.registerWorkspace({ name: "w", rootPath: "/tmp" }),
+    "conductor.registerWorkspace({ name:  w , rootPath:",
+  );
   const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
   conductor.attachSession(session.id, "tester");
 
@@ -160,9 +163,9 @@ describe("state-machine properties", () => {
       ].map((ops) => replay(ops as Op[])),
     );
     // The same harness reaches a done plan, an uncertain run and a cancelled plan.
-    expect(summaries[0]!.donePlans).toBeGreaterThanOrEqual(1);
-    expect(summaries[1]!.uncertainRuns).toBeGreaterThanOrEqual(1);
-    expect(summaries[2]!.plans).toBe(1);
+    expect(mustExist(summaries[0], "summaries[0]").donePlans).toBeGreaterThanOrEqual(1);
+    expect(mustExist(summaries[1], "summaries[1]").uncertainRuns).toBeGreaterThanOrEqual(1);
+    expect(mustExist(summaries[2], "summaries[2]").plans).toBe(1);
   });
 
   test("the invariant check is not vacuous: a wrong invariant fails", async () => {

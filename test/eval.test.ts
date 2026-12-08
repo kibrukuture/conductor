@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type CliContext, runCli } from "#src/app/cli.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { mustExist } from "#src/shared/core.ts";
 import { parseEvalCases, runClassifierEval, runProposalEval, scoreOutcomes } from "#src/telemetry/eval.ts";
 import { makeCtx } from "#test/helpers.ts";
 
@@ -18,12 +19,12 @@ describe("eval harness", () => {
 
   test("a wrong expectation fails and names the case", () => {
     const cases = fixture();
-    cases[6] = { ...cases[6]!, expect: { decision: "propose" } }; // "hi"
+    cases[6] = { ...mustExist(cases[6], "cases[6]"), expect: { decision: "propose" } }; // "hi"
     const results = runClassifierEval(cases);
     const failed = results.filter((result) => !result.passed);
     expect(failed.length).toBe(1);
-    expect(failed[0]!.name).toBe("small talk is ephemeral");
-    expect(failed[0]!.reasons[0]).toContain("ephemeral");
+    expect(mustExist(failed[0], "failed[0]").name).toBe("small talk is ephemeral");
+    expect(mustExist(failed[0], "failed[0]").reasons[0]).toContain("ephemeral");
   });
 
   test("a malformed case file throws", () => {
@@ -48,11 +49,11 @@ describe("eval harness", () => {
       ],
     })}\n\`\`\``;
     const ok = runProposalEval([{ name: "valid", request: reply, expect: { stepKeys: ["a", "b"] } }]);
-    expect(ok[0]!.passed).toBe(true);
+    expect(mustExist(ok[0], "ok[0]").passed).toBe(true);
     const wrong = runProposalEval([{ name: "wrong", request: reply, expect: { stepKeys: ["b"] } }]);
-    expect(wrong[0]!.passed).toBe(false);
+    expect(mustExist(wrong[0], "wrong[0]").passed).toBe(false);
     const garbage = runProposalEval([{ name: "garbage", request: "no plan", expect: {} }]);
-    expect(garbage[0]!.passed).toBe(false);
+    expect(mustExist(garbage[0], "garbage[0]").passed).toBe(false);
   });
 
   test("the CLI exits 0 on a passing fixture and 1 on a failing one", async () => {
