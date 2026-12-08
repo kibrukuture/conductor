@@ -23,6 +23,13 @@ type StructureReport = {
 const SOFT_FILE_LINES = 300;
 const HARD_FILE_LINES = 600;
 const SOFT_FOLDER_FILES = 20;
+
+/** One rule: at most 300 lines, or 600 when the file is one exported concept. */
+export function fileSizeIssue(lines: number, concepts: number): string | null {
+  if (lines > HARD_FILE_LINES) return "over 600 lines";
+  if (lines > SOFT_FILE_LINES && concepts > 1) return `${concepts} exported concepts`;
+  return null;
+}
 const SOFT_DEPTH = 4;
 const BASELINE = "structure-baseline.json";
 const ROOT = process.cwd();
@@ -292,14 +299,13 @@ function main(): number {
   // The file-size rule is one rule: at most 300 lines unless the file is one
   // exported concept, and never more than 600. The concept graph is computed
   // from the file itself, so there is no proof or baseline to game.
-  const sizeIssues = report.files.filter(
-    (file) => file.lines > HARD_FILE_LINES || (file.lines > SOFT_FILE_LINES && file.concepts > 1),
-  );
+  const sizeIssues = report.files
+    .map((file) => ({ file, issue: fileSizeIssue(file.lines, file.concepts) }))
+    .filter((entry) => entry.issue !== null);
   if (sizeIssues.length > 0) {
     console.error(`file-size rule failed: ${sizeIssues.length}`);
-    for (const file of sizeIssues) {
-      const verdict = file.lines > HARD_FILE_LINES ? "over 600" : `${file.concepts} exported concepts`;
-      console.error(`  ${file.path} (${file.lines} lines, ${verdict})`);
+    for (const entry of sizeIssues) {
+      console.error(`  ${entry.file.path} (${entry.file.lines} lines, ${entry.issue ?? ""})`);
     }
     return 1;
   }

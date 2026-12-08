@@ -24,3 +24,18 @@ describe("the exported concept graph", () => {
     expect(exportedConceptCount("export default function main() { return 1; }")).toBe(1);
   });
 });
+
+import { fileSizeIssue } from "#scripts/structure.ts";
+
+describe("the file-size rule", () => {
+  test("300 lines is the ceiling for several concepts", () => {
+    expect(fileSizeIssue(300, 5)).toBeNull();
+    expect(fileSizeIssue(301, 5)).toContain("5 exported concepts");
+  });
+
+  test("one concept may reach 600, never 601", () => {
+    expect(fileSizeIssue(301, 1)).toBeNull();
+    expect(fileSizeIssue(600, 1)).toBeNull();
+    expect(fileSizeIssue(601, 1)).toBe("over 600 lines");
+  });
+});
