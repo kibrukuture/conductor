@@ -60,6 +60,23 @@ export {
 export type { LandFailure, LandOutcome, LandRequest } from "#src/capabilities/truth/application/land-plan.ts";
 export { landPlan } from "#src/capabilities/truth/application/land-plan.ts";
 export type {
+  MergeCapsMeasureRequest,
+  MergeCapsMeasurement,
+} from "#src/capabilities/truth/application/merge-caps.ts";
+export {
+  measureMergeCaps,
+  summarizeMergeCaps,
+} from "#src/capabilities/truth/application/merge-caps.ts";
+export type {
+  MergeCapLevel,
+  MergeCapName,
+  MergeCapReading,
+  MergeCapsFacts,
+  MergeCapsPolicy,
+  MergeCapsReport,
+} from "#src/capabilities/truth/domain/merge-caps.ts";
+export { evaluateMergeCaps, MERGE_CAPS_POLICY } from "#src/capabilities/truth/domain/merge-caps.ts";
+export type {
   CalibrationCase,
   CalibrationCaseReport,
   CalibrationCheck,

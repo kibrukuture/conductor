@@ -7,6 +7,7 @@ import { type CliContext, findSessionId, type parseArgs, print } from "#src/app/
 import { listApprovals } from "#src/capabilities/approvals/index.ts";
 
 import { getPlan, getPlanSteps, listPlans } from "#src/capabilities/plans/index.ts";
+import { measureMergeCaps } from "#src/capabilities/truth/index.ts";
 
 import { blockStep, completeStepManually, listBudgets, listTasks } from "#src/engine/domain.ts";
 
@@ -101,7 +102,20 @@ export async function handlePlanCommand(
       if (sub === "show") {
         const plan = getPlan(conductor.db, String(parsed.positionalArgs[2]));
         if (!plan) throw new ConductorError("not_found", `plan ${parsed.positionalArgs[2]}`);
-        print({ plan, steps: getPlanSteps(conductor.db, plan.id) }, ctx.out);
+        const capsReport = plan.branch
+          ? (() => {
+              try {
+                return measureMergeCaps({
+                  root: conductor.workspaceRoot,
+                  branchName: plan.branch,
+                  now: conductor.clock.now(),
+                }).report;
+              } catch (error) {
+                return { error: String(error) };
+              }
+            })()
+          : null;
+        print({ plan, steps: getPlanSteps(conductor.db, plan.id), merge_caps: capsReport }, ctx.out);
         return 0;
       }
       if (sub === "approve") {

@@ -2,9 +2,10 @@ import { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { parseTrailers } from "#src/capabilities/truth/index.ts";
+import { measureMergeCaps, summarizeMergeCaps } from "#src/capabilities/truth/index.ts";
 import { rows } from "#src/shared/core.ts";
 
-const ROOT = process.cwd();
+const ROOT = process.env["CONDUCTOR_ROOT"]?.trim() || process.cwd();
 const BRANCH = process.env["BRANCH"]?.trim() || "conductor/bootstrap-structure";
 const BASE = process.env["BASE"]?.trim() || "master";
 const REMOTE = process.env["REMOTE"]?.trim() || "origin";
@@ -87,6 +88,7 @@ function truthRows(planId: string): TruthRow[] {
 }
 
 function main(): number {
+  if (process.argv.includes("--caps-only")) return report([capsCheck()]);
   const checks: Check[] = [];
   const branchTip = git(["rev-parse", "--verify", BRANCH]);
   checks.push({
@@ -105,6 +107,8 @@ function main(): number {
     hasPassed: fetched.code === 0,
     detail: fetched.code === 0 ? `${REMOTE}/${BASE}` : fetched.stderr,
   });
+
+  checks.push(capsCheck(`${REMOTE}/${BASE}`));
 
   const remoteBase = git(["rev-parse", "--verify", `${REMOTE}/${BASE}`]);
   const ancestor = git(["merge-base", "--is-ancestor", branchTip.stdout, `${REMOTE}/${BASE}`]);
@@ -172,8 +176,20 @@ function main(): number {
   return report(checks);
 }
 
-function report(checks: readonly Check[]): number {
-  for (const check of checks) {
+function capsCheck(baseRef = BASE): Check {
+  try {
+    const measurement = measureMergeCaps({ root: ROOT, branchName: BRANCH, baseRef, now: Date.now() });
+    return {
+      name: "merge caps",
+      hasPassed: measurement.report.level !== "hard",
+      detail: summarizeMergeCaps(measurement.report),
+    };
+  } catch (error) {
+    return { name: "merge caps", hasPassed: false, detail: String(error) };
+  }
+}
+
+function report(checks: readonly Check[]): number {  for (const check of checks) {
     console.log(`${check.hasPassed ? "ok" : "FAIL"} ${check.name}: ${check.detail}`);
   }
   const failed = checks.filter((check) => !check.hasPassed).length;
