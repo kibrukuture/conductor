@@ -1,7 +1,8 @@
+import type { Server } from "bun";
 import { handleApiRequest } from "#src/app/http-api.ts";
 import { type HttpOptions, json } from "#src/app/http-support.ts";
 import { handleWebhookRequest } from "#src/app/http-webhooks.ts";
-import { serveStatusCard } from "#src/app/status-card.ts";
+import { serveStatusCard, statusBoard } from "#src/app/status-card-server.ts";
 import { DEFAULT_DATABASE, type Registry } from "#src/engine/registry.ts";
 import type { Conductor } from "#src/engine/service.ts";
 import { constantTimeEquals } from "#src/runtime/webhooks.ts";
@@ -12,8 +13,8 @@ export function createHttpHandler(
   conductor: Conductor,
   token: string,
   options: Pick<HttpOptions, "webhookSecrets" | "slackInteractive" | "maxBodyBytes" | "webhookFreshnessSeconds"> = {},
-): (req: Request) => Promise<Response> {
-  return async (req: Request): Promise<Response> => {
+): (req: Request, server?: Server<unknown>) => Promise<Response | undefined> {
+  return async (req: Request, server?: Server<unknown>): Promise<Response | undefined> => {
     const url = new URL(req.url);
     const parts = url.pathname.split("/").filter(Boolean);
     const method = req.method;
@@ -22,8 +23,8 @@ export function createHttpHandler(
     if (webhook) return webhook;
 
     // The live status card is read-only and served on the same localhost daemon.
-    const cardResponse = serveStatusCard(conductor, url);
-    if (cardResponse) return cardResponse;
+    const cardResponse = serveStatusCard(conductor, req, server);
+    if (cardResponse !== undefined) return cardResponse;
 
     const auth = req.headers.get("authorization");
     // Constant-time comparison: a bearer token must not leak through timing.
@@ -58,8 +59,8 @@ export function createRegistryHttpHandler(
   registry: Registry,
   token: string,
   options: Pick<HttpOptions, "webhookSecrets" | "slackInteractive" | "maxBodyBytes" | "webhookFreshnessSeconds"> = {},
-): (req: Request) => Promise<Response> {
-  const handlers = new Map<string, (req: Request) => Promise<Response>>();
+): (req: Request, server?: Server<unknown>) => Promise<Response | undefined> {
+  const handlers = new Map<string, (req: Request, server?: Server<unknown>) => Promise<Response | undefined>>();
   const handlerFor = (name: string) => {
     let serveRequest = handlers.get(name);
     if (!serveRequest) {
@@ -68,12 +69,12 @@ export function createRegistryHttpHandler(
     }
     return serveRequest;
   };
-  return async (req: Request): Promise<Response> => {
+  return async (req: Request, server?: Server<unknown>): Promise<Response | undefined> => {
     const url = new URL(req.url);
     const segments = url.pathname.split("/").filter(Boolean);
     const first = segments[0];
-    const cardResponse = serveStatusCard(registry.get(DEFAULT_DATABASE), url);
-    if (cardResponse) return cardResponse;
+    const cardResponse = serveStatusCard(registry.get(DEFAULT_DATABASE), req, server);
+    if (cardResponse !== undefined) return cardResponse;
     const isWebhook = first === "webhooks";
     if (!isWebhook) {
       const auth = req.headers.get("authorization");
@@ -89,9 +90,9 @@ export function createRegistryHttpHandler(
         ...(req.method === "GET" || req.method === "HEAD" ? {} : { body: req.body, duplex: "half" }),
       };
       const rewritten = new Request(target, init);
-      return handlerFor(first)(rewritten);
+      return handlerFor(first)(rewritten, server);
     }
-    if (!first || KNOWN_ROOTS.has(first)) return handlerFor(DEFAULT_DATABASE)(req);
+    if (!first || KNOWN_ROOTS.has(first)) return handlerFor(DEFAULT_DATABASE)(req, server);
     return json({ error: { code: "not_found", message: `unknown database: ${first}` } }, 404);
   };
 }
@@ -110,9 +111,12 @@ export function startHttpServer(conductor: Conductor, options: HttpOptions) {
         maxBodyBytes: options.maxBodyBytes,
         webhookFreshnessSeconds: options.webhookFreshnessSeconds,
       });
+  const cardServer = statusBoard(options.registry ? options.registry.get(DEFAULT_DATABASE) : conductor);
   return Bun.serve({
     hostname: options.hostname ?? "127.0.0.1",
     port: options.port ?? 7717,
-    fetch: serveRequest,
+    idleTimeout: 0,
+    websocket: cardServer.websocket,
+    fetch: (req: Request, server: Server<unknown>) => serveRequest(req, server),
   });
 }

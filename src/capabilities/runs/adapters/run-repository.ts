@@ -31,7 +31,10 @@ export function listRuns(db: Database, status?: RunStatus): RunRow[] {
   return decodeRunRows(db.query("SELECT * FROM runs ORDER BY created_at").all());
 }
 
-export function startStepAttempt(db: Database, input: { stepId: string; sessionId: string; now: number }): RunRow {
+export function startStepAttempt(
+  db: Database,
+  input: { stepId: string; sessionId: string; now: number; baseCommit?: string | null },
+): RunRow {
   return tx(db, () => {
     const step = getStep(db, input.stepId);
     if (!step) throw new ConductorError("not_found", `step ${input.stepId}`);
@@ -46,9 +49,9 @@ export function startStepAttempt(db: Database, input: { stepId: string; sessionI
     if (!ok) throw new ConductorError("conflict", "lost the step race");
     const runId = ulid();
     db.query(
-      `INSERT INTO runs (id, step_id, session_id, attempt, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, 'queued', ?, ?)`,
-    ).run(runId, step.id, input.sessionId, attempt, input.now, input.now);
+      `INSERT INTO runs (id, step_id, session_id, attempt, status, base_commit, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 'queued', ?, ?, ?)`,
+    ).run(runId, step.id, input.sessionId, attempt, input.baseCommit ?? null, input.now, input.now);
     return mustExist(getRun(db, runId), "row");
   });
 }

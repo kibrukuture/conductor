@@ -1,9 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { readFileSync } from "node:fs";
-import { json } from "#src/app/http-support.ts";
 import type { Conductor } from "#src/engine/service.ts";
 import { isRecord, parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
-import { subscribeStatus } from "#src/shared/status-bus.ts";
 
 /**
  * The compact live status surface. It is part of the daemon: the same process
@@ -19,6 +16,9 @@ interface CardPlan {
   readonly mergeCommit: string | null;
   readonly currentStep: string | null;
   readonly currentStatus: string | null;
+  readonly branch: string | null;
+  readonly doneSteps: number;
+  readonly totalSteps: number;
 }
 
 interface CardCounts {
@@ -53,10 +53,12 @@ interface CardSnapshot {
   readonly now: number;
   readonly daemon: { readonly pid: number; readonly isKilled: boolean; readonly state: CardState };
   readonly counts: CardCounts;
+  readonly mergedCount: number;
   readonly plans: readonly CardPlan[];
   readonly blockers: readonly CardBlocker[];
   readonly errors: readonly CardError[];
   readonly attention: readonly string[];
+  readonly blockedCount: number;
   readonly isAllDone: boolean;
   readonly lastEvent: CardEvent | null;
 }
@@ -120,25 +122,39 @@ export function statusSnapshot(conductor: Conductor): CardSnapshot {
     uncertainRuns: 0,
   };
   const mergeRows = mergeCommits(db);
+  const stepCountByPlan = new Map(
+    rowsOf<{ plan_id: string; done: number; total: number }>(
+      db
+        .query(
+          `SELECT s.plan_id AS plan_id,
+                  SUM(CASE WHEN s.status = 'done' THEN 1 ELSE 0 END) AS done,
+                  COUNT(*) AS total
+           FROM steps s JOIN plans p ON p.id = s.plan_id AND s.plan_version = p.version
+           GROUP BY s.plan_id`,
+        )
+        .all(),
+    ).map((entry) => [entry.plan_id, { done: entry.done, total: entry.total }] as const),
+  );
   const plans = rowsOf<{
     id: string;
     title: string;
     status: string;
     version: number;
     final_check_status: string;
+    branch: string | null;
   }>(
     db
       .query(
-        `SELECT id, title, status, version, final_check_status FROM plans
+        `SELECT id, title, status, version, final_check_status, branch FROM plans
          WHERE status IN ('active','paused')
             OR (status = 'blocked' AND updated_at > ?)
-            OR (status = 'done' AND updated_at > ?)
          ORDER BY CASE status WHEN 'active' THEN 0 WHEN 'paused' THEN 1 WHEN 'blocked' THEN 2 ELSE 3 END,
                   updated_at DESC LIMIT 6`,
       )
-      .all(now - 24 * 60 * 60_000, now - 7 * 24 * 60 * 60_000),
+      .all(now - 24 * 60 * 60_000),
   ).map((plan) => {
     const step = currentStep(db, plan.id, plan.version);
+    const stepCount = stepCountByPlan.get(plan.id);
     return {
       id: plan.id,
       title: plan.title,
@@ -147,6 +163,9 @@ export function statusSnapshot(conductor: Conductor): CardSnapshot {
       mergeCommit: mergeRows.get(plan.id) ?? null,
       currentStep: step?.key ?? null,
       currentStatus: step?.status ?? null,
+      branch: plan.branch,
+      doneSteps: stepCount?.done ?? 0,
+      totalSteps: stepCount?.total ?? 0,
     };
   });
   const lastEvent = rowOf<CardEvent>(db.query("SELECT action, at FROM audit_log ORDER BY at DESC LIMIT 1").get());
@@ -185,14 +204,17 @@ export function statusSnapshot(conductor: Conductor): CardSnapshot {
     return { at: entry.at, action: entry.action, detail: typeof reason === "string" ? reason : "" };
   });
   const attentionList = plans
-    .filter((plan) => plan.status === "blocked" || plan.currentStatus === "blocked")
+    .filter((plan) => plan.status === "blocked" || (plan.status === "active" && plan.currentStatus === "blocked"))
     .map((plan) => `${plan.title}: ${plan.currentStep ?? "blocked"}`);
+  const blockedPlanCount = plans.filter((plan) => plan.status === "blocked").length;
+  const blockedCount =
+    rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM plans WHERE status = 'blocked'").get())?.n ?? 0;
   const state: CardState = isKillSet
     ? "killed"
-    : blockerList.length > 0
-      ? "blocked"
-      : counts.activePlans > 0
-        ? "driving"
+    : counts.activePlans > 0
+      ? "driving"
+      : blockedPlanCount > 0
+        ? "blocked"
         : counts.pendingApprovals > 0
           ? "waiting"
           : "idle";
@@ -202,91 +224,19 @@ export function statusSnapshot(conductor: Conductor): CardSnapshot {
     (rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM plans WHERE status NOT IN ('done','cancelled')").get())
       ?.n ?? 0) === 0;
   const isQuiet = state === "idle";
+  const mergedCount =
+    rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM truth_events WHERE event = 'plan.merged'").get())?.n ?? 0;
   return {
     now,
     daemon: { pid: process.pid, isKilled: isKillSet, state },
     counts,
+    mergedCount,
     plans,
     blockers: blockerList,
     errors: isQuiet ? [] : errors,
     attention: isQuiet ? [] : attentionList,
+    blockedCount,
     isAllDone,
     lastEvent,
   };
-}
-
-const PAGE = readFileSync(new URL("./status-card.html", import.meta.url), "utf8");
-
-function eventStream(conductor: Conductor): Response {
-  const textWriter = new TextEncoder();
-  let detachNotifier: () => void = () => undefined;
-  let isClosed = false;
-  let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
-  let throttleTimer: ReturnType<typeof setTimeout> | null = null;
-  let lastSentAt = 0;
-
-  const stream = new ReadableStream({
-    start(controller) {
-      const sendSnapshot = () => {
-        if (isClosed) return;
-        lastSentAt = Date.now();
-        const snapshot = statusSnapshot(conductor);
-        try {
-          controller.enqueue(textWriter.encode(`data: ${JSON.stringify(snapshot)}\n\n`));
-        } catch {
-          isClosed = true;
-        }
-      };
-      sendSnapshot();
-      detachNotifier = subscribeStatus(() => {
-        if (isClosed) return;
-        const waitMs = 100 - (Date.now() - lastSentAt);
-        if (waitMs <= 0) {
-          sendSnapshot();
-          return;
-        }
-        if (throttleTimer) return;
-        throttleTimer = setTimeout(() => {
-          throttleTimer = null;
-          sendSnapshot();
-        }, waitMs);
-      });
-      heartbeatTimer = setInterval(() => {
-        if (isClosed) return;
-        try {
-          controller.enqueue(textWriter.encode(": ping\n\n"));
-        } catch {
-          isClosed = true;
-        }
-      }, 15_000);
-    },
-    cancel() {
-      isClosed = true;
-      detachNotifier();
-      if (heartbeatTimer) clearInterval(heartbeatTimer);
-      if (throttleTimer) clearTimeout(throttleTimer);
-    },
-  });
-
-  return new Response(stream, {
-    headers: {
-      "content-type": "text/event-stream; charset=utf-8",
-      "cache-control": "no-store",
-      connection: "keep-alive",
-    },
-  });
-}
-
-export function serveStatusCard(conductor: Conductor, url: URL): Response | null {
-  const name = url.pathname.replace(/^\/+/, "");
-  if (name === "status-card" || name === "status-card/") {
-    return new Response(PAGE, {
-      headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
-    });
-  }
-  if (name === "status-card.events") return eventStream(conductor);
-  if (name === "status-card.json") {
-    return json(statusSnapshot(conductor));
-  }
-  return null;
 }

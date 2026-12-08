@@ -1,89 +1,86 @@
-import { describe, expect, test } from "bun:test";
-import { createHttpHandler } from "#src/app/http.ts";
+import { afterEach, describe, expect, test } from "bun:test";
+import { startHttpServer } from "#src/app/http.ts";
 import { audit } from "#src/engine/domain.ts";
-import { isRecord } from "#src/shared/core.ts";
+import type { Conductor } from "#src/engine/service.ts";
 import { jsonRecord, makeCtx } from "#test/helpers.ts";
 
-const ORIGIN = "http://127.0.0.1:7717";
-
-interface Chunk {
-  readonly done: boolean;
-  readonly value?: Uint8Array;
+function nextMessage(socket: WebSocket, predicate: (text: string) => boolean, timeoutMs: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      socket.removeEventListener("message", onMessage);
+      reject(new Error("websocket message timeout"));
+    }, timeoutMs);
+    const onMessage = (event: MessageEvent) => {
+      const text = String(event.data);
+      if (!predicate(text)) return;
+      clearTimeout(timer);
+      socket.removeEventListener("message", onMessage);
+      resolve(text);
+    };
+    socket.addEventListener("message", onMessage);
+  });
 }
 
-interface ChunkReader {
-  read(): Promise<Chunk>;
-  cancel(reason?: unknown): Promise<void>;
+function daemonServer(conductor: Conductor): ReturnType<typeof startHttpServer> {
+  const server = startHttpServer(conductor, { token: "secret", port: 0 });
+  servers.push(server);
+  return server;
 }
 
-function readerOf(response: Response, context: string): ChunkReader {
-  const body = response.body;
-  if (!body) throw new Error(`${context} has no body`);
-  const reader: ChunkReader = body.getReader();
-  return reader;
+async function openSocket(server: ReturnType<typeof startHttpServer>): Promise<{ socket: WebSocket; first: string }> {
+  const socket = new WebSocket(`ws://127.0.0.1:${server.port}/status-card.ws`);
+  const first = nextMessage(socket, () => true, 5_000);
+  await new Promise<void>((resolve, reject) => {
+    socket.onopen = () => resolve();
+    socket.onerror = () => reject(new Error("websocket open failed"));
+  });
+  return { socket, first: await first };
 }
 
-async function readUntil(
-  reader: ChunkReader,
-  decoder: TextDecoder,
-  needle: string,
-  timeoutMs: number,
-): Promise<string> {
-  let buffer = "";
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    const chunk = await Promise.race([reader.read(), Bun.sleep(Math.max(1, deadline - Date.now())).then(() => null)]);
-    if (!chunk || chunk.done) break;
-    buffer += decoder.decode(chunk.value, { stream: true });
-    if (buffer.includes(needle)) return buffer;
-  }
-  return buffer;
-}
+const servers: ReturnType<typeof startHttpServer>[] = [];
+
+afterEach(async () => {
+  for (const server of servers.splice(0)) await server.stop(true);
+});
 
 describe("status card", () => {
   test("the daemon serves the page and the JSON snapshot without a token", async () => {
     const ctx = makeCtx({ attach: true });
-    const handler = createHttpHandler(ctx.conductor, "secret");
+    const server = daemonServer(ctx.conductor);
 
-    const feed = await handler(new Request(`${ORIGIN}/status-card.json`));
+    const feed = await fetch(`http://127.0.0.1:${server.port}/status-card.json`);
     expect(feed.status).toBe(200);
     const body = jsonRecord(await feed.text());
     expect(Array.isArray(body["plans"])).toBe(true);
     expect(typeof body["counts"]).toBe("object");
     expect(Array.isArray(body["blockers"])).toBe(true);
     expect(Array.isArray(body["errors"])).toBe(true);
-    const daemon = body["daemon"];
-    expect(isRecord(daemon) && typeof daemon["state"] === "string").toBe(true);
 
-    const page = await handler(new Request(`${ORIGIN}/status-card`));
+    const page = await fetch(`http://127.0.0.1:${server.port}/status-card`);
     expect(page.status).toBe(200);
     const html = await page.text();
     expect(html).toContain("Conductor");
-    expect(html).toContain("status-card.events");
+    expect(html).toContain("status-card.ws");
   });
 
-  test("a state change is pushed to the open stream without polling", async () => {
+  test("a state change is pushed over the websocket", async () => {
     const ctx = makeCtx({ attach: true });
-    const handler = createHttpHandler(ctx.conductor, "secret");
-    const response = await handler(new Request(`${ORIGIN}/status-card.events`));
-    expect(response.status).toBe(200);
-    expect(response.headers.get("content-type")).toContain("text/event-stream");
+    const server = daemonServer(ctx.conductor);
+    const opened = await openSocket(server);
+    const initial = jsonRecord(opened.first);
+    expect(initial["daemon"]).toBeDefined();
+    expect(initial["counts"]).toBeDefined();
 
-    const reader = readerOf(response, "event stream");
-    const decoder = new TextDecoder();
-    const initial = await readUntil(reader, decoder, '"counts"', 1_000);
-    expect(initial).toContain("data:");
-
+    const pushed = nextMessage(opened.socket, (text) => text.includes("status.test_changed"), 5_000);
     audit(ctx.db, Date.now(), "system", "status.test_changed", "plan", "proof");
-    const pushed = await readUntil(reader, decoder, "status.test_changed", 1_500);
-    expect(pushed).toContain("status.test_changed");
-    await reader.cancel();
+    expect(await pushed).toContain("status.test_changed");
+    opened.socket.close();
   });
 
   test("the card exemption does not open the rest of the API", async () => {
     const ctx = makeCtx({ attach: true });
-    const handler = createHttpHandler(ctx.conductor, "secret");
-    const guarded = await handler(new Request(`${ORIGIN}/status`));
+    const server = daemonServer(ctx.conductor);
+    const guarded = await fetch(`http://127.0.0.1:${server.port}/status`);
     expect(guarded.status).toBe(401);
   });
 });

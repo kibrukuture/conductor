@@ -116,6 +116,15 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
     return false;
   }
 
+  // The attempt's base is a fact of dispatch, not a value inferred later. Read
+  // HEAD once here, in the workspace root, and record it on the run. A
+  // workspace without git records no base and binding never guesses one.
+  const headRun = Bun.spawnSync(["git", "-C", host.workspaceRoot, "rev-parse", "--verify", "HEAD"], {
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const dispatchBase = headRun.exitCode === 0 ? headRun.stdout.toString().trim() : null;
+
   if (host.config.policy.isolateWorktrees) {
     if (!adapter.capabilities().worktrees) {
       const detail = `runtime ${adapter.id} cannot isolate a worktree`;
@@ -124,11 +133,7 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
       evaluatePlan(host.db, step.plan_id, now);
       return false;
     }
-    const head = Bun.spawnSync(["git", "-C", host.workspaceRoot, "rev-parse", "--verify", "HEAD"], {
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    if (head.exitCode !== 0) {
+    if (!dispatchBase) {
       const detail = `workspace ${host.workspaceRoot} has no git HEAD for a worktree`;
       recordDispatchBlocked(host.db, step.plan_id, { ok: false, gate: "worktree_failed", detail }, now);
       blockStep(host.db, step.id, now, detail);
@@ -216,7 +221,7 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
   });
   let run: RunRow;
   try {
-    run = host.runs.beginAttempt({ stepId: step.id, sessionId: target.id, now });
+    run = host.runs.beginAttempt({ stepId: step.id, sessionId: target.id, now, baseCommit: dispatchBase });
   } catch {
     return false;
   }

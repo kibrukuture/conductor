@@ -1,0 +1,139 @@
+import type { Database } from "bun:sqlite";
+import { describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { listRuns, recordRunBinding } from "#src/capabilities/runs/index.ts";
+import { mustExist, row } from "#src/shared/core.ts";
+import { makeCtx } from "#test/helpers.ts";
+
+function git(root: string, args: readonly string[]): string {
+  const run = Bun.spawnSync(["git", "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
+  if (run.exitCode !== 0) throw new Error(`git ${args.join(" ")} failed: ${run.stderr.toString()}`);
+  return run.stdout.toString().trim();
+}
+
+function repo(): string {
+  const root = mkdtempSync(join(tmpdir(), "conductor-dispatch-base-"));
+  git(root, ["init", "-q", "-b", "master"]);
+  git(root, ["config", "user.email", "conductor@local"]);
+  git(root, ["config", "user.name", "Conductor"]);
+  writeFileSync(join(root, ".gitignore"), ".conductor/\n");
+  writeFileSync(join(root, "base.txt"), "base\n");
+  git(root, ["add", "."]);
+  git(root, ["commit", "-q", "-m", "base"]);
+  return root;
+}
+
+function mergeRepo(): string {
+  const root = repo();
+  git(root, ["checkout", "-q", "-b", "side"]);
+  writeFileSync(join(root, "side.txt"), "side\n");
+  git(root, ["add", "."]);
+  git(root, ["commit", "-q", "-m", "side"]);
+  git(root, ["checkout", "-q", "master"]);
+  git(root, ["merge", "-q", "--no-ff", "side", "-m", "merge side"]);
+  return root;
+}
+
+/** A merge commit whose first-parent diff carries a gate file, like the bug. */
+function gateMergeRepo(): { root: string; mergeHead: string; firstParent: string } {
+  const root = repo();
+  const firstParent = git(root, ["rev-parse", "HEAD"]);
+  git(root, ["checkout", "-q", "-b", "side"]);
+  mkdirSync(join(root, ".github/workflows"), { recursive: true });
+  writeFileSync(join(root, ".github/workflows/ci.yml"), "name: ci\n");
+  git(root, ["add", "."]);
+  git(root, ["commit", "-q", "-m", "add ci"]);
+  git(root, ["checkout", "-q", "master"]);
+  git(root, ["merge", "-q", "--no-ff", "side", "-m", "merge side"]);
+  return { root, mergeHead: git(root, ["rev-parse", "HEAD"]), firstParent };
+}
+
+interface RunBinding {
+  readonly base_commit: string | null;
+  readonly result_commit: string | null;
+  readonly changed_paths_json: string | null;
+}
+
+function readBinding(db: Database, runId: string): RunBinding {
+  return mustExist(
+    row<RunBinding>(
+      db.query("SELECT base_commit, result_commit, changed_paths_json FROM runs WHERE id = ?").get(runId),
+    ),
+    "run",
+  );
+}
+
+async function activeStep(root: string, key: string): Promise<ReturnType<typeof makeCtx>> {
+  const ctx = makeCtx({ root, attach: true });
+  const plan = ctx.conductor.createPlan({
+    sessionId: ctx.sessionId,
+    title: "record the dispatch base",
+    goal: "every attempt records the commit it started from",
+    steps: [
+      {
+        key,
+        title: "write a file",
+        description: "write a file",
+        acceptance: [{ kind: "command", command: "true" }],
+      },
+    ],
+  });
+  const submitted = ctx.conductor.submitPlan(plan.id);
+  if (submitted.approval) await ctx.conductor.decide(submitted.approval.id, "approved", "tester");
+  expect(await ctx.conductor.dispatchReadySteps()).toBe(1);
+  return ctx;
+}
+
+async function dispatchOne(root: string): Promise<{ base: string | null; worktree: string | null }> {
+  const ctx = await activeStep(root, "s1");
+  const runs = listRuns(ctx.db);
+  expect(runs).toHaveLength(1);
+  return { base: runs[0]?.base_commit ?? null, worktree: runs[0]?.worktree_path ?? null };
+}
+
+describe("dispatch records the attempt base", () => {
+  test("a plain commit is written as the run base", async () => {
+    const root = repo();
+    const head = git(root, ["rev-parse", "HEAD"]);
+    const recorded = await dispatchOne(root);
+    expect(recorded.base).toBe(head);
+    expect(recorded.worktree).toBeNull();
+  });
+
+  test("a merge commit is the run base, not its first parent", async () => {
+    const root = mergeRepo();
+    const head = git(root, ["rev-parse", "HEAD"]);
+    const firstParent = git(root, ["rev-parse", "HEAD^1"]);
+    expect(head).not.toBe(firstParent);
+    const recorded = await dispatchOne(root);
+    expect(recorded.base).toBe(head);
+    expect(recorded.base).not.toBe(firstParent);
+    expect(recorded.worktree).toBeNull();
+  });
+
+  test("a merge commit does not turn a dirty attempt into a gate refusal", async () => {
+    const { root, mergeHead, firstParent } = gateMergeRepo();
+    const ctx = await activeStep(root, "regression");
+    const run = mustExist(listRuns(ctx.db)[0], "run");
+    expect(run.base_commit).toBe(mergeHead);
+    expect(run.base_commit).not.toBe(firstParent);
+
+    writeFileSync(join(root, "step.ts"), "export const step = 1;\n");
+    const dirty = recordRunBinding(ctx.db, { runId: run.id, root, now: ctx.clock.now() });
+    expect(dirty.bound).toBe(false);
+    expect(dirty.reason).toContain("uncommitted");
+    expect(dirty.reason).not.toContain("gate change refused");
+
+    git(root, ["add", "step.ts"]);
+    git(root, ["commit", "-q", "-m", "step file"]);
+    const resultCommit = git(root, ["rev-parse", "HEAD"]);
+    const clean = recordRunBinding(ctx.db, { runId: run.id, root, now: ctx.clock.now() });
+    expect(clean.bound).toBe(true);
+    const binding = readBinding(ctx.db, run.id);
+    expect(binding.base_commit).toBe(mergeHead);
+    expect(binding.result_commit).toBe(resultCommit);
+    expect(JSON.parse(binding.changed_paths_json ?? "[]")).toEqual(["step.ts"]);
+  });
+});

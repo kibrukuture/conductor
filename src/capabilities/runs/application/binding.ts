@@ -120,14 +120,31 @@ export function recordRunBinding(db: Database, request: BindingRequest): Binding
     return { bound: true, noCodeChange: true, reason: null };
   }
 
-  const treeHash = git(request.root, ["rev-parse", "HEAD^{tree}"]);
-  let base = run.base_commit;
+  // The base is a fact recorded at dispatch. Never infer it from HEAD^: on a
+  // merge commit the first parent is the merged branch, not this attempt's
+  // start, so the diff would be someone else's work.
+  const base = run.base_commit;
   if (!base) {
-    const parent = git(request.root, ["rev-parse", "HEAD^"]);
-    base = parent.code === 0 ? parent.stdout : head.stdout;
+    return {
+      bound: false,
+      noCodeChange: false,
+      reason: "the run has no recorded base commit; commit the work and retry",
+    };
   }
+  const ancestorCheck = git(request.root, ["merge-base", "--is-ancestor", base, "HEAD"]);
+  if (ancestorCheck.code !== 0) {
+    return {
+      bound: false,
+      noCodeChange: false,
+      reason: "the run base is not an ancestor of HEAD; commit the work and retry",
+    };
+  }
+  const treeHash = git(request.root, ["rev-parse", "HEAD^{tree}"]);
   const changed = git(request.root, ["diff", "--name-only", `${base}..HEAD`]);
-  const changedPaths = changed.code === 0 ? changed.stdout.split("\n").filter((entry) => entry.length > 0) : [];
+  if (changed.code !== 0) {
+    return { bound: false, noCodeChange: false, reason: `cannot diff ${base.slice(0, 12)}..HEAD` };
+  }
+  const changedPaths = changed.stdout.split("\n").filter((entry) => entry.length > 0);
   const gatePaths = changedPaths.filter(isGateFile);
   if (gatePaths.length > 0) {
     const message = git(request.root, ["show", "-s", "--format=%B", "HEAD"]);
@@ -138,7 +155,12 @@ export function recordRunBinding(db: Database, request: BindingRequest): Binding
   }
   const dirtyState = git(request.root, ["status", "--porcelain"]);
   const hasDirtyFiles = dirtyState.code === 0 && dirtyState.stdout.length > 0;
-  const noCodeChange = changedPaths.length === 0 && !hasDirtyFiles;
+  // Refuse before writing a result: a dirty tree has no commit to bind, and
+  // pinning HEAD here would hide the commit the next attempt makes.
+  if (hasDirtyFiles) {
+    return { bound: false, noCodeChange: false, reason: "the worktree has uncommitted changes" };
+  }
+  const isNoCodeChange = changedPaths.length === 0;
 
   updateRun(
     db,
@@ -151,18 +173,15 @@ export function recordRunBinding(db: Database, request: BindingRequest): Binding
       evidenceHash: evidence?.hash ?? null,
       evidencePath: evidence?.path ?? null,
       worktreePath: run.worktree_path ?? request.root,
-      noCodeChange: noCodeChange ? 1 : 0,
+      noCodeChange: isNoCodeChange ? 1 : 0,
     },
     request.now,
   );
 
-  if (hasDirtyFiles && !noCodeChange) {
-    return { bound: false, noCodeChange: false, reason: "the worktree has uncommitted changes" };
-  }
   if (!treeHash.stdout) {
-    return { bound: false, noCodeChange, reason: "the run has no result tree" };
+    return { bound: false, noCodeChange: isNoCodeChange, reason: "the run has no result tree" };
   }
-  return { bound: true, noCodeChange, reason: null };
+  return { bound: true, noCodeChange: isNoCodeChange, reason: null };
 }
 
 /** A step is done only with a bound succeeded run or an explicit no-code-change. */
