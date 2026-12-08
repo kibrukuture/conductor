@@ -186,13 +186,22 @@ export async function finishPlan(request: FinishRequest): Promise<FinishOutcome>
     } catch {
       return blockPlanOnCheck(request, plan.id, "push_failed", "push", `cannot push ${plan.branch} to origin`);
     }
-    pullRequest = await request.port.openOrFind({
+    const openInput = {
       branch: plan.branch,
       base,
       headSha: head,
       title: `conductor: ${plan.title}`,
       body: `Plan ${plan.id}\n\n${plan.goal}\n\nHead: ${head}`,
-    });
+    };
+    pullRequest = await request.port.openOrFind(openInput);
+    // GitHub takes a moment to move the PR head after a push. A head that is
+    // merely behind is catching up; only a diverged head is a real move.
+    if (pullRequest.headSha !== head && request.repo.isAncestor(pullRequest.headSha, head)) {
+      for (let attempt = 0; attempt < 20 && pullRequest.headSha !== head; attempt++) {
+        await Bun.sleep(500);
+        pullRequest = await request.port.openOrFind(openInput);
+      }
+    }
     if (pullRequest.headSha !== head) {
       return blockPlanOnCheck(
         request,

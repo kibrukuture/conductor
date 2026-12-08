@@ -15,6 +15,7 @@ interface Options {
   readonly merged?: boolean;
   readonly mergeVisibleAfterFetch?: boolean;
   readonly fetchSeesMerge?: boolean;
+  readonly lagHead?: string;
 }
 
 interface Fixture {
@@ -49,7 +50,8 @@ function fixture(options: Options = {}): Fixture {
   const port: FinishPullRequestPort = {
     openOrFind: (input) => {
       calls.opened += 1;
-      return Promise.resolve({ number: 7, headSha: input.headSha, url: "https://example/7" });
+      const headSha = options.lagHead && calls.opened === 1 ? options.lagHead : input.headSha;
+      return Promise.resolve({ number: 7, headSha, url: "https://example/7" });
     },
     findMerged: () =>
       Promise.resolve(
@@ -73,7 +75,7 @@ function fixture(options: Options = {}): Fixture {
     },
     pushBranch: () => undefined,
     branchHead: () => "head-sha",
-    isAncestor: () => hasMerged,
+    isAncestor: () => hasMerged || options.lagHead !== undefined,
     deleteLocal: () => {
       if (branchDeleteFails) throw new Error("cannot delete local branch");
       calls.deletedLocal += 1;
@@ -152,6 +154,13 @@ describe("finish runner", () => {
     const outcome = await finishPlan(request(setup));
     expect(outcome.merged).toBe(true);
     expect(setup.calls.fetched).toBeGreaterThanOrEqual(1);
+  });
+
+  test("a PR head that is behind catches up instead of reading as moved", async () => {
+    const setup = fixture({ lagHead: "old-head" });
+    const outcome = await finishPlan(request(setup));
+    expect(outcome.merged).toBe(true);
+    expect(setup.calls.opened).toBeGreaterThanOrEqual(2);
   });
 
   test("a merge that never reaches origin is refused", async () => {
