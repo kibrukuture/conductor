@@ -7,7 +7,7 @@ import { type CliContext, findSessionId, type parseArgs, print } from "#src/app/
 import { listApprovals } from "#src/capabilities/approvals/index.ts";
 
 import { getPlan, getPlanSteps, listPlans } from "#src/capabilities/plans/index.ts";
-import { measureMergeCaps } from "#src/capabilities/truth/index.ts";
+import { finishPlan, GitHubPullRequestPort, GitPlanRepo } from "#src/capabilities/truth/index.ts";
 
 import { blockStep, completeStepManually, listBudgets, listTasks } from "#src/engine/domain.ts";
 
@@ -99,23 +99,23 @@ export async function handlePlanCommand(
         );
         return 0;
       }
+      if (sub === "finish") {
+        const planId = String(parsed.positionalArgs[2]);
+        const outcome = await finishPlan({
+          db: conductor.db,
+          planId,
+          now: conductor.clock.now(),
+          port: new GitHubPullRequestPort(conductor.workspaceRoot),
+          repo: new GitPlanRepo(conductor.workspaceRoot),
+          waitMs: 15 * 60_000,
+        });
+        print(outcome, ctx.out);
+        return outcome.merged ? 0 : 1;
+      }
       if (sub === "show") {
         const plan = getPlan(conductor.db, String(parsed.positionalArgs[2]));
         if (!plan) throw new ConductorError("not_found", `plan ${parsed.positionalArgs[2]}`);
-        const capsReport = plan.branch
-          ? (() => {
-              try {
-                return measureMergeCaps({
-                  root: conductor.workspaceRoot,
-                  branchName: plan.branch,
-                  now: conductor.clock.now(),
-                }).report;
-              } catch (error) {
-                return { error: String(error) };
-              }
-            })()
-          : null;
-        print({ plan, steps: getPlanSteps(conductor.db, plan.id), merge_caps: capsReport }, ctx.out);
+        print({ plan, steps: getPlanSteps(conductor.db, plan.id) }, ctx.out);
         return 0;
       }
       if (sub === "approve") {
@@ -123,6 +123,10 @@ export async function handlePlanCommand(
           await conductor.approvePlan(String(parsed.positionalArgs[2]), "cli", flag(parsed.flags, "reason")),
           ctx.out,
         );
+        return 0;
+      }
+      if (sub === "abandon") {
+        print(conductor.abandonPlan(String(parsed.positionalArgs[2]), flag(parsed.flags, "reason")), ctx.out);
         return 0;
       }
       if (sub === "cancel") {

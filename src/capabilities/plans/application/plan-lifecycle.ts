@@ -8,7 +8,7 @@ import { ensureResearchEvidence } from "#src/capabilities/plans/application/rese
 import { ensureRecordingEvidence } from "#src/capabilities/plans/application/step-evidence.ts";
 import { ensureVisualEvidence } from "#src/capabilities/plans/application/visual-evidence.ts";
 import { preflightDispatch, recordDispatchBlocked } from "#src/capabilities/runs/index.ts";
-import { ensurePlanBranch } from "#src/capabilities/truth/index.ts";
+import { appendTruthEvent, ensurePlanBranch } from "#src/capabilities/truth/index.ts";
 import {
   activatePlan,
   audit,
@@ -27,7 +27,16 @@ import type { ApprovalRow, PlanRow, StepInput, StepRow } from "#src/engine/rows.
 import { getPlan, getPlanSteps, getSession, validatePlanSteps } from "#src/engine/store.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { ConductorError, hashString, isRecord, mustExist, parseJson, toJson, ulid } from "#src/shared/core.ts";
+import {
+  ConductorError,
+  hashString,
+  isRecord,
+  mustExist,
+  parseJson,
+  rows as rowsOf,
+  toJson,
+  ulid,
+} from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import type { Logger } from "#src/shared/logging.ts";
 
@@ -215,6 +224,8 @@ export async function decide(
     }
   } else if (payload["scope"] === "plan" && approval.plan_id) {
     if (decision === "approved") {
+      const approvalPlan = getPlan(host.db, approval.plan_id);
+      if (approvalPlan) assertPriorPlansMerged(host, approval.plan_id, approvalPlan.session_id);
       attachPlanBranch(host, approval.plan_id);
       activatePlan(host.db, approval.plan_id, now);
       preflightPlan(host, approval.plan_id);
@@ -346,8 +357,84 @@ function preflightPlan(host: PlanLifecycleHost, planId: string): void {
   if (!decision.ok) recordDispatchBlocked(host.db, planId, decision, host.now, "plan.dispatch_blocked");
 }
 
+interface PriorPlan {
+  readonly id: string;
+  readonly branch: string;
+  readonly has_merged: number;
+  readonly has_abandoned: number;
+}
+
+function branchIsMerged(root: string | undefined, branch: string): boolean {
+  if (!root) return false;
+  const exists = Bun.spawnSync(["git", "-C", root, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}`], {
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  if (exists.exitCode !== 0) return false;
+  const ancestorRun = Bun.spawnSync(["git", "-C", root, "merge-base", "--is-ancestor", branch, "master"], {
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  return ancestorRun.exitCode === 0;
+}
+
+/**
+ * Nothing starts while a prior plan in the same workspace has an unmerged
+ * branch and was not explicitly abandoned. A recorded merge, or a branch that
+ * is already an ancestor of master, is the only pass.
+ */
+function assertPriorPlansMerged(host: PlanLifecycleHost, planId: string, sessionId: string): void {
+  const session = getSession(host.db, sessionId);
+  if (!session) return;
+  const priorPlans = rowsOf<PriorPlan>(
+    host.db
+      .query(
+        `SELECT p.id, p.branch,
+              EXISTS(SELECT 1 FROM truth_events e WHERE e.event = 'plan.merged'
+                     AND json_extract(e.payload_json, '$.planId') = p.id) AS has_merged,
+              EXISTS(SELECT 1 FROM truth_events e WHERE e.event = 'plan.abandoned'
+                     AND json_extract(e.payload_json, '$.planId') = p.id) AS has_abandoned
+       FROM plans p JOIN sessions s ON s.id = p.session_id
+         WHERE s.workspace_id = ? AND p.id != ? AND p.branch IS NOT NULL
+           AND p.base_commit IS NOT NULL
+           AND p.status IN ('active','blocked','paused','done')`,
+      )
+      .all(session.workspace_id, planId),
+  );
+  for (const priorPlan of priorPlans) {
+    if (priorPlan.has_merged === 1 || priorPlan.has_abandoned === 1) continue;
+    if (branchIsMerged(host.workspaceRoot, priorPlan.branch)) continue;
+    throw new ConductorError(
+      "policy_denied",
+      `plan ${priorPlan.id} has unmerged branch ${priorPlan.branch}; finish it or abandon it before starting another plan`,
+    );
+  }
+}
+
+export function abandonPlan(host: PlanLifecycleHost, planId: string, reason?: string): PlanRow {
+  const now = host.now;
+  const plan = getPlan(host.db, planId);
+  if (!plan) throw new ConductorError("not_found", `plan ${planId}`);
+  appendTruthEvent(host.db, {
+    stepId: null,
+    runId: null,
+    event: "plan.abandoned",
+    commitSha: null,
+    payload: { planId, branch: plan.branch, reason: reason ?? "abandoned" },
+    now,
+  });
+  if (plan.status !== "done" && plan.status !== "cancelled") {
+    cancelPlanRow(host.db, planId, now, reason ?? "abandoned");
+  }
+  audit(host.db, now, "owner", "plan.abandoned", "plan", planId, undefined, { reason });
+  return mustExist(getPlan(host.db, planId), "row");
+}
+
 export function submitPlan(host: PlanLifecycleHost, planId: string): { plan: PlanRow; approval: ApprovalRow | null } {
   const now = host.now;
+  const draftPlan = getPlan(host.db, planId);
+  if (!draftPlan) throw new ConductorError("not_found", `plan ${planId}`);
+  assertPriorPlansMerged(host, planId, draftPlan.session_id);
   const plan = submitPlanRow(host.db, planId, now);
   if (host.config.policy.autoAcceptPlans) {
     attachPlanBranch(host, planId);

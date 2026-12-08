@@ -8,6 +8,7 @@ export {
 } from "#src/capabilities/approvals/index.ts";
 export type { GitHubMergePortOptions } from "#src/capabilities/truth/adapters/github-merge-port.ts";
 export { GitHubMergePort } from "#src/capabilities/truth/adapters/github-merge-port.ts";
+export { GitHubPullRequestPort, GitPlanRepo } from "#src/capabilities/truth/adapters/plan-pr.ts";
 export type {
   AutoMergeFailure,
   AutoMergeOutcome,
@@ -77,14 +78,6 @@ export {
   seededCases,
   writeCalibration,
 } from "#src/capabilities/truth/application/merge-calibration.ts";
-export type {
-  MergeCapsMeasurement,
-  MergeCapsMeasureRequest,
-} from "#src/capabilities/truth/application/merge-caps.ts";
-export {
-  measureMergeCaps,
-  summarizeMergeCaps,
-} from "#src/capabilities/truth/application/merge-caps.ts";
 export type { DiffChunk } from "#src/capabilities/truth/application/merge-diff.ts";
 export { splitMergeDiff } from "#src/capabilities/truth/application/merge-diff.ts";
 export type {
@@ -121,6 +114,15 @@ export {
   ensurePlanBranch,
   readPlanBranch,
 } from "#src/capabilities/truth/application/plan-branch.ts";
+export type {
+  FinishFailure,
+  FinishOutcome,
+  FinishPullRequestPort,
+  FinishRepo,
+  FinishRequest,
+  OpenPullRequest,
+} from "#src/capabilities/truth/application/plan-finish.ts";
+export { finishPlan } from "#src/capabilities/truth/application/plan-finish.ts";
 export { reconcileTruth } from "#src/capabilities/truth/application/reconcile.ts";
 export type { TruthChainIssue, TruthEventInput } from "#src/capabilities/truth/application/truth-log.ts";
 export {
@@ -139,15 +141,6 @@ export type {
   EvidenceOptions,
   EvidenceStream,
 } from "#src/capabilities/truth/domain/evidence.ts";
-export type {
-  MergeCapLevel,
-  MergeCapName,
-  MergeCapReading,
-  MergeCapsFacts,
-  MergeCapsPolicy,
-  MergeCapsReport,
-} from "#src/capabilities/truth/domain/merge-caps.ts";
-export { evaluateMergeCaps, MERGE_CAPS_POLICY } from "#src/capabilities/truth/domain/merge-caps.ts";
 export type {
   FindingReason,
   TruthCandidate,
