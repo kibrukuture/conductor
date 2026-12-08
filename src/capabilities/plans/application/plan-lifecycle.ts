@@ -5,6 +5,7 @@ import type { createApproval } from "#src/capabilities/approvals/index.ts";
 import { decideApproval, getApproval, listApprovals } from "#src/capabilities/approvals/index.ts";
 import { ensureDogfoodEvidence } from "#src/capabilities/plans/application/dogfood-evidence.ts";
 import { ensureResearchEvidence } from "#src/capabilities/plans/application/research-evidence.ts";
+import { ensureRecordingEvidence } from "#src/capabilities/plans/application/step-evidence.ts";
 import { ensureVisualEvidence } from "#src/capabilities/plans/application/visual-evidence.ts";
 import { preflightDispatch, recordDispatchBlocked } from "#src/capabilities/runs/index.ts";
 import {
@@ -60,12 +61,15 @@ export function updatePlan(
     if (plan.status !== "draft" && plan.status !== "awaiting_approval") {
       throw new ConductorError("conflict", "only a draft or awaiting plan can be updated");
     }
-    const withEvidence = ensureDogfoodEvidence(
-      ensureResearchEvidence(
-        ensureVisualEvidence(input.steps, host.config.policy.requireVisualEvidence),
-        host.config.policy.requireResearchEvidence,
+    const withEvidence = ensureRecordingEvidence(
+      ensureDogfoodEvidence(
+        ensureResearchEvidence(
+          ensureVisualEvidence(input.steps, host.config.policy.requireVisualEvidence),
+          host.config.policy.requireResearchEvidence,
+        ),
+        host.config.policy.requireDogfood,
       ),
-      host.config.policy.requireDogfood,
+      true,
     );
     validatePlanSteps(withEvidence);
     const version = plan.version + 1;
@@ -207,12 +211,15 @@ export function createPlan(
   if (!session.attached_at || session.detached_at) {
     throw new ConductorError("policy_denied", "session is not attached; accept the plan approval first");
   }
-  const withEvidence = ensureDogfoodEvidence(
-    ensureResearchEvidence(
-      ensureVisualEvidence(input.steps, host.config.policy.requireVisualEvidence),
-      host.config.policy.requireResearchEvidence,
+  const withEvidence = ensureRecordingEvidence(
+    ensureDogfoodEvidence(
+      ensureResearchEvidence(
+        ensureVisualEvidence(input.steps, host.config.policy.requireVisualEvidence),
+        host.config.policy.requireResearchEvidence,
+      ),
+      host.config.policy.requireDogfood,
     ),
-    host.config.policy.requireDogfood,
+    true,
   );
   if (host.config.policy.requireStrongAcceptance) {
     for (const step of withEvidence) {

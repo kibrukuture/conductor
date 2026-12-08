@@ -31,6 +31,16 @@ export {
   runWithFailureFrames,
 } from "#src/capabilities/visual/application/failure-frames.ts";
 export {
+  auditRecordingBundle,
+  type RecordingActions,
+  type RecordingFrame,
+  type RecordingInput,
+  type RecordingManifest,
+  type RecordingResult,
+  type RecordingVideo,
+  writeRecordingBundle,
+} from "#src/capabilities/visual/application/recording.ts";
+export {
   assertVideoDuration,
   type CastReplay,
   castHeader,

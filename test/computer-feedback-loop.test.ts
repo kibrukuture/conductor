@@ -10,7 +10,7 @@ import {
   startComputerSession,
 } from "#src/capabilities/computer/index.ts";
 import { getPlanSteps } from "#src/capabilities/plans/index.ts";
-import { assertRegions } from "#src/capabilities/visual/index.ts";
+import { assertRegions, auditRecordingBundle } from "#src/capabilities/visual/index.ts";
 import { rows } from "#src/shared/core.ts";
 import { makeCtx } from "#test/helpers.ts";
 
@@ -85,6 +85,8 @@ describe("computer feedback loop", () => {
       expect(existsSync(outcome.attempts[0]?.evidence?.before ?? "")).toBe(true);
       expect(outcome.attempts[1]?.passed).toBe(true);
       expect(outcome.actions.join("\n")).toContain("repair");
+      expect(existsSync(outcome.recordingPath)).toBe(true);
+      expect(auditRecordingBundle(outcome.recordingPath)).toEqual([]);
     },
     900_000,
   );
@@ -131,6 +133,7 @@ describe("computer feedback loop", () => {
       expect(existsSync(outcome.bundlePath ?? "")).toBe(true);
       expect(outcome.repairPrompt).toContain("the surface never became ready");
       expect(outcome.evidence).not.toBeNull();
+      expect(auditRecordingBundle(outcome.recordingPath)).toContain("deterministic result did not pass");
 
       const blocked = blockOnExhaustion({ db: ctx.db, now: ctx.clock.now() }, step.id, outcome);
       expect(blocked.status).toBe("blocked");

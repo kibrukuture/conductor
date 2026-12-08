@@ -10,6 +10,7 @@ import {
   runExplorationTask,
 } from "#src/capabilities/browser/index.ts";
 import { type ComputerSession, sandboxSkipReason, startComputerSession } from "#src/capabilities/computer/index.ts";
+import { auditRecordingBundle } from "#src/capabilities/visual/index.ts";
 import { ConductorError, mustExist } from "#src/shared/core.ts";
 
 const PAGE = `<!doctype html>
@@ -85,9 +86,12 @@ describe("deterministic dogfood", () => {
       "goto",
       "expectText",
     ]);
-    const capture = mustExist(run.captures[0], "deterministic capture");
+    const capture = mustExist(run.captures[run.captures.length - 1], "deterministic capture");
     expect(capture).toContain("final.png");
     expect(existsSync(capture)).toBe(true);
+    const recording = join(outputDir, "deterministic-pass", "recording.json");
+    expect(existsSync(recording)).toBe(true);
+    expect(auditRecordingBundle(recording)).toEqual([]);
     const log: unknown = JSON.parse(readFileSync(join(outputDir, "deterministic-pass", "actions.json"), "utf8"));
     expect(log).toMatchObject({ ok: true, failure: null });
   });
@@ -106,9 +110,11 @@ describe("deterministic dogfood", () => {
     expect(run.failure).toContain("never rendered");
     expect(run.actions).toHaveLength(2);
     expect(run.actions[1]?.ok).toBe(false);
-    const capture = mustExist(run.captures[0], "failure capture");
+    const capture = mustExist(run.captures[run.captures.length - 1], "failure capture");
     expect(capture).toContain("failure.png");
     expect(existsSync(capture)).toBe(true);
+    const recording = join(outputDir, "deterministic-failure", "recording.json");
+    expect(auditRecordingBundle(recording)).toContain("deterministic result did not pass");
   });
 
   test("a deterministic pass is the only thing that can pass", async () => {
@@ -120,6 +126,7 @@ describe("deterministic dogfood", () => {
     const outcome = judgeDogfoodOutcome({ deterministic: pass, exploration: null });
     expect(outcome.passed).toBe(true);
     expect(outcome.reason).toBeNull();
+    expect(auditRecordingBundle(join(outputDir, "deterministic-verdict", "recording.json"))).toEqual([]);
   });
 });
 

@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { chromium, type Page } from "playwright";
 import type { ActionRecord, DeterministicRun, DogfoodAction } from "#src/capabilities/browser/domain/dogfood.ts";
-import { assertNonBlank } from "#src/capabilities/visual/index.ts";
+import { assertNonBlank, recordCompletionVideo, writeRecordingBundle } from "#src/capabilities/visual/index.ts";
 import { assertNever, ConductorError } from "#src/shared/core.ts";
 
 /**
@@ -15,7 +15,10 @@ import { assertNever, ConductorError } from "#src/shared/core.ts";
 export interface DeterministicOptions {
   readonly url: string;
   readonly actions: readonly DogfoodAction[];
+  /** The session directory; the recording bundle is written here. */
   readonly outputDir: string;
+  /** Named as the deterministic command in the recording bundle. */
+  readonly command?: string;
   readonly viewport?: { readonly width: number; readonly height: number };
   readonly timeoutMs?: number;
 }
@@ -91,8 +94,12 @@ export async function runDeterministicDogfood(options: DeterministicOptions): Pr
         const detail = messageOf(error);
         records.push({ index, kind: action.kind, detail, ok: false, at });
         failure = `${action.kind}: ${detail}`;
-        break;
       }
+      const frame = join(dir, `step-${index + 1}.png`);
+      await page.screenshot({ path: frame });
+      await assertNonBlank(frame);
+      captures.push(frame);
+      if (failure) break;
     }
 
     const path = join(dir, failure ? "failure.png" : "final.png");
@@ -105,9 +112,21 @@ export async function runDeterministicDogfood(options: DeterministicOptions): Pr
 
   const durationMs = Date.now() - started;
   const ok = failure === null && records.length === options.actions.length && records.every((record) => record.ok);
-  writeFileSync(
-    join(dir, "actions.json"),
-    `${JSON.stringify({ ok, failure, actions: records, captures, durationMs }, null, 2)}\n`,
-  );
+  const actionsPath = join(dir, "actions.json");
+  writeFileSync(actionsPath, `${JSON.stringify({ ok, failure, actions: records, captures, durationMs }, null, 2)}\n`);
+  const video = await recordCompletionVideo({
+    frames: captures,
+    outputPath: join(dir, "session.mp4"),
+    fps: 2,
+    minSeconds: 1,
+    maxSeconds: Math.max(1, Math.ceil(captures.length / 2)),
+  });
+  writeRecordingBundle({
+    dir,
+    video: { path: video.path, durationMs: video.durationMs },
+    actions: actionsPath,
+    screenshots: captures,
+    deterministic: { passed: ok, command: options.command ?? "deterministic browser action sequence" },
+  });
   return { ok, actions: records, captures, failure, durationMs };
 }
