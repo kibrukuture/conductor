@@ -509,4 +509,14 @@ WHERE session_id IS NULL
 CREATE UNIQUE INDEX ux_campaigns_active_session ON campaigns(session_id) WHERE status = 'active';
 `,
   },
+  {
+    version: 27,
+    name: "plan_finish_phase",
+    sql: `
+ALTER TABLE plans ADD COLUMN finish_status TEXT NOT NULL DEFAULT 'none'
+  CHECK (finish_status IN ('none','pending','waiting','merged','failed'));
+ALTER TABLE plans ADD COLUMN finish_error_json TEXT
+  CHECK (finish_error_json IS NULL OR json_valid(finish_error_json));
+`,
+  },
 ];

@@ -24,6 +24,8 @@ const planRowSchema = z.object({
   final_check_status: z.enum(["none", "pending", "passed", "failed"]),
   branch: z.string().nullable(),
   base_commit: z.string().nullable(),
+  finish_status: z.enum(["none", "pending", "waiting", "merged", "failed"]),
+  finish_error_json: z.string().nullable(),
   created_at: z.number().int(),
   updated_at: z.number().int(),
   completed_at: z.number().int().nullable(),

@@ -1,4 +1,5 @@
 export type PlanStatus = "draft" | "awaiting_approval" | "active" | "paused" | "blocked" | "done" | "cancelled";
+export type FinishStatus = "none" | "pending" | "waiting" | "merged" | "failed";
 export type StepStatus =
   | "pending"
   | "ready"
@@ -27,6 +28,10 @@ export interface PlanRow {
   branch: string | null;
   /** The commit the plan branch was created from; the only allowed base. */
   base_commit: string | null;
+  /** The engine-owned finish phase: work is none, done requires merged. */
+  finish_status: FinishStatus;
+  /** The failing check and owner when the finish failed. */
+  finish_error_json: string | null;
   created_at: number;
   updated_at: number;
   completed_at: number | null;
