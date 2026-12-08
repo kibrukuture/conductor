@@ -23,6 +23,10 @@ export interface PlanRow {
   parent_step_id: string | null;
   final_check_json: string | null;
   final_check_status: "none" | "pending" | "passed" | "failed";
+  /** The one branch this plan owns, `conductor/<planId>`, created from master. */
+  branch: string | null;
+  /** The commit the plan branch was created from; the only allowed base. */
+  base_commit: string | null;
   created_at: number;
   updated_at: number;
   completed_at: number | null;

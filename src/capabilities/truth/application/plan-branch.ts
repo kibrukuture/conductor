@@ -32,6 +32,17 @@ export interface PlanBranchDeleteRequest {
   readonly now: number;
 }
 
+export interface PlanBranchEnsureRequest extends PlanBranchRequest {
+  /** Adopt an existing branch only when it descends from the base. */
+  readonly adoptExisting?: boolean | undefined;
+}
+
+export interface PlanBranchState {
+  readonly planId: string;
+  readonly branch: string;
+  readonly baseCommit: string | null;
+}
+
 interface GitRun {
   readonly code: number;
   readonly stdout: string;
@@ -109,6 +120,72 @@ export function createPlanBranch(request: PlanBranchRequest): PlanBranchRecord {
     now: request.now,
   });
   return { planId: request.planId, branch: branchRef, baseCommit };
+}
+
+/**
+ * Records and, when the workspace is a repository with the base branch,
+ * creates the plan branch `conductor/<planId>` from master. A plan created
+ * outside a repository (a planning-only workspace) still records its branch
+ * name; landing later refuses until the recorded base exists.
+ */
+export function ensurePlanBranch(request: PlanBranchEnsureRequest): PlanBranchState {
+  const planId = request.planId;
+  const plan = planRow(request.db, planId);
+  const expectedBranchName = planBranch(planId);
+  if (plan.branch && plan.branch !== expectedBranchName) {
+    throw new ConductorError("conflict", `plan ${planId} recorded foreign branch ${plan.branch}`);
+  }
+  const branchRef = plan.branch ?? expectedBranchName;
+  if (!plan.branch) {
+    request.db
+      .query("UPDATE plans SET branch = ?, updated_at = ? WHERE id = ? AND branch IS NULL")
+      .run(branchRef, request.now, planId);
+  }
+  if (plan.status === "done" || plan.status === "cancelled") {
+    return { planId, branch: branchRef, baseCommit: plan.base_commit };
+  }
+
+  const isRepo = git(request.root, ["rev-parse", "--is-inside-work-tree"]).stdout === "true";
+  if (!isRepo || plan.base_commit) return { planId, branch: branchRef, baseCommit: plan.base_commit };
+
+  const baseRef = request.baseRef ?? "master";
+  const baseRun = git(request.root, ["rev-parse", "--verify", "--quiet", `refs/heads/${baseRef}`]);
+  if (baseRun.code !== 0 || !baseRun.stdout) return { planId, branch: branchRef, baseCommit: null };
+
+  const existing = branchCommit(request.root, branchRef);
+  let baseCommit = baseRun.stdout;
+  if (existing) {
+    if (!request.adoptExisting) {
+      throw new ConductorError("conflict", `branch ${branchRef} already exists at ${existing}`);
+    }
+    const mergeBase = git(request.root, ["merge-base", baseRun.stdout, branchRef]);
+    if (mergeBase.code !== 0 || !mergeBase.stdout) {
+      throw new ConductorError("conflict", `branch ${branchRef} does not descend from ${baseRef}`);
+    }
+    baseCommit = mergeBase.stdout;
+  } else {
+    const created = git(request.root, ["branch", branchRef, baseRun.stdout]);
+    if (created.code !== 0) {
+      throw new ConductorError("internal", `git could not create ${branchRef}: ${created.stderr}`);
+    }
+  }
+
+  const recorded = request.db
+    .query("UPDATE plans SET branch = ?, base_commit = ?, updated_at = ? WHERE id = ? AND base_commit IS NULL")
+    .run(branchRef, baseCommit, request.now, planId).changes;
+  if (recorded !== 1) {
+    if (!existing) git(request.root, ["update-ref", "-d", `refs/heads/${branchRef}`, baseRun.stdout]);
+    throw new ConductorError("conflict", `plan ${planId} recorded a branch while activation ran`);
+  }
+  appendTruthEvent(request.db, {
+    stepId: null,
+    runId: null,
+    event: "plan.branch_created",
+    commitSha: baseCommit,
+    payload: { planId, branch: branchRef, base: baseRef, baseCommit, adopted: existing !== null },
+    now: request.now,
+  });
+  return { planId, branch: branchRef, baseCommit };
 }
 
 /**

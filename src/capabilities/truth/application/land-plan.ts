@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, rmSync, symlinkSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { planBranch } from "#src/capabilities/truth/application/commit-graph.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
 import { row as rowOf, rows as rowsOf, ulid } from "#src/shared/core.ts";
 
@@ -31,6 +32,7 @@ export type LandFailure =
   | "plan_not_done"
   | "incomplete"
   | "branch_missing"
+  | "foreign_branch"
   | "base_not_ancestor"
   | "target_checked_out"
   | "moved"
@@ -62,6 +64,8 @@ interface GitRun {
 interface PlanFacts {
   readonly id: string;
   readonly status: string;
+  readonly branch: string | null;
+  readonly base_commit: string | null;
 }
 
 interface StepFacts {
@@ -171,7 +175,22 @@ export async function landPlan(request: LandRequest): Promise<LandOutcome> {
     return failure("not_repo", `${request.root} is not a git work tree`);
   }
 
-  const plan = rowOf<PlanFacts>(request.db.query("SELECT id, status FROM plans WHERE id = ?").get(request.planId));
+  const migration = rowOf<{ version: number }>(
+    request.db.query("SELECT MAX(version) AS version FROM schema_migrations").get(),
+  );
+  if (!migration || migration.version < 23) {
+    return failure(
+      "schema",
+      `database schema is at ${migration?.version ?? "unknown"}, landing needs 23`,
+      "restart the daemon to apply migrations before landing",
+    );
+  }
+
+  const planFieldList =
+    migration.version >= 24 ? "id, status, branch, base_commit" : "id, status, NULL AS branch, NULL AS base_commit";
+  const plan = rowOf<PlanFacts>(
+    request.db.query(`SELECT ${planFieldList} FROM plans WHERE id = ?`).get(request.planId),
+  );
   if (!plan) return failure("not_found", `plan ${request.planId}`);
   if (plan.status !== "done") {
     return failure("plan_not_done", `plan is ${plan.status}`, "only a done plan may land");
@@ -189,20 +208,20 @@ export async function landPlan(request: LandRequest): Promise<LandOutcome> {
     return failure("incomplete", `steps are not done: ${unfinished.join(", ")}`);
   }
 
-  const migration = rowOf<{ version: number }>(
-    request.db.query("SELECT MAX(version) AS version FROM schema_migrations").get(),
-  );
-  if (!migration || migration.version < 23) {
-    return failure(
-      "schema",
-      `database schema is at ${migration?.version ?? "unknown"}, landing needs 23`,
-      "restart the daemon to apply migrations before landing",
-    );
-  }
-
   const remoteName = request.remote ?? "origin";
   const target = (request.target ?? "master").replace(/^refs\/heads\//, "");
   const branchName = request.branch.replace(/^refs\/heads\//, "");
+  const expected = planBranch(request.planId);
+  if (branchName !== expected) {
+    return failure(
+      "foreign_branch",
+      `branch ${branchName} does not carry plan ${request.planId}`,
+      `expected ${expected}`,
+    );
+  }
+  if (plan.branch !== null && plan.branch !== branchName) {
+    return failure("foreign_branch", `plan ${request.planId} recorded branch ${plan.branch}`, branchName);
+  }
   const branchHead = gitText(request.root, ["rev-parse", "--verify", `refs/heads/${branchName}`]);
   if (!branchHead) return failure("branch_missing", `branch ${branchName} does not exist`);
 
@@ -241,6 +260,7 @@ export async function landPlan(request: LandRequest): Promise<LandOutcome> {
 
   const base =
     request.baseCommit ??
+    plan.base_commit ??
     rowOf<{ base_commit: string }>(
       request.db
         .query(

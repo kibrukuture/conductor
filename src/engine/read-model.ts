@@ -49,6 +49,13 @@ export function status(host: ReadModelHost): Record<string, unknown> {
   const workspace = rowOf<{ id: string }>(
     host.db.query("SELECT id FROM workspaces WHERE root_path = ?").get(host.workspaceRoot),
   );
+  const activeBranchList = rowsOf<{ plan_id: string; branch: string; base_commit: string | null }>(
+    host.db
+      .query(
+        "SELECT id AS plan_id, branch, base_commit FROM plans WHERE status = 'active' AND branch IS NOT NULL ORDER BY created_at",
+      )
+      .all(),
+  );
   const period = new Date(host.now).toISOString().slice(0, 10);
   const budget = workspace ? getBudgetByScope(host.db, "day", workspace.id, period) : null;
   const thread = rowOf<{ thread_busy_since: number | null }>(
@@ -67,6 +74,7 @@ export function status(host: ReadModelHost): Record<string, unknown> {
     workspaceRoot: host.workspaceRoot,
     killed: host.isKilled(),
     ...counts,
+    active_plan_branches: activeBranchList,
     budget_period: period,
     budget_attempts_used: budget?.used_attempts ?? null,
     budget_attempts_max: budget?.max_attempts ?? null,

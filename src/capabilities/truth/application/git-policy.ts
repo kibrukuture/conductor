@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { commitMessage } from "#src/capabilities/truth/application/commit-graph.ts";
+import { commitMessage, planBranch } from "#src/capabilities/truth/application/commit-graph.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 
@@ -234,6 +234,8 @@ export interface PushRequest {
   readonly root: string;
   readonly branch: string;
   readonly commit: string;
+  /** When present, the branch must be exactly `conductor/<planId>`. */
+  readonly planId?: string | undefined;
   readonly remote?: string;
   readonly policy: GitPolicy;
   /** The full suite passed on this exact commit. */
@@ -297,6 +299,9 @@ export function pushPlanBranch(request: PushRequest): PushOutcome {
   }
   if (!name.startsWith(request.policy.branchPrefix)) {
     return pushFailure("prefix", `${name} does not start with ${request.policy.branchPrefix}`);
+  }
+  if (request.planId !== undefined && name !== planBranch(request.planId)) {
+    return pushFailure("prefix", `${name} does not carry plan ${request.planId}`);
   }
 
   const remoteName = request.remote ?? "origin";
