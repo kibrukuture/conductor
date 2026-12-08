@@ -215,10 +215,10 @@ export function statusSnapshot(conductor: Conductor): CardSnapshot {
     rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM plans WHERE status = 'blocked'").get())?.n ?? 0;
   const state: CardState = isKillSet
     ? "killed"
-    : blockedPlanCount > 0
-      ? "blocked"
-      : counts.activePlans > 0
-        ? "driving"
+    : counts.activePlans > 0
+      ? "driving"
+      : blockedPlanCount > 0
+        ? "blocked"
         : counts.pendingApprovals > 0
           ? "waiting"
           : "idle";

@@ -202,6 +202,11 @@ const focus = () => {
   if (current.isKilled) {
     return { title: "Halted by the kill switch", sub: "Nothing moves until Conductor is resumed." };
   }
+  const active = activePlan();
+  if (active) {
+    const step = [active.currentStep, active.currentStatus].filter(Boolean).join(" · ");
+    return { title: active.title, sub: step || active.branch || "Driving." };
+  }
   if (blockedCount() > 0) {
     const total = blockedCount();
     const first = blockers()[0] ?? null;
@@ -210,11 +215,6 @@ const focus = () => {
       title: total === 1 ? "1 plan blocked" : `${total} plans blocked`,
       sub: first ? `${lead} needs you. Conductor is not driving it.` : `${lead} need you. Conductor is not driving them.`,
     };
-  }
-  const active = activePlan();
-  if (active) {
-    const step = [active.currentStep, active.currentStatus].filter(Boolean).join(" · ");
-    return { title: active.title, sub: step || active.branch || "Driving." };
   }
   if ((counts().pendingApprovals ?? 0) > 0) {
     return { title: "Waiting for approval", sub: `${counts().pendingApprovals} approval(s) pending.` };
