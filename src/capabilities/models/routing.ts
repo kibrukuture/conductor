@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { readFileSync, writeFileSync } from "node:fs";
+import { decodeModelHealthRow } from "#src/engine/row-decoders.ts";
 import { ConductorError } from "#src/shared/core.ts";
 
 export type ModelRole = "plan" | "execute" | "review";
@@ -136,10 +137,10 @@ export class SqliteModelHealth implements ModelHealth {
   constructor(private db: Database) {}
 
   isDown(model: string, now: number): boolean {
-    const row = this.db.query("SELECT cooldown_until FROM model_health WHERE model = ?").get(model) as {
-      cooldown_until: number | null;
-    } | null;
-    return !!row?.cooldown_until && row.cooldown_until > now;
+    const raw = this.db.query("SELECT * FROM model_health WHERE model = ?").get(model);
+    if (raw === null) return false;
+    const healthRow = decodeModelHealthRow(raw);
+    return healthRow.cooldown_until !== null && healthRow.cooldown_until > now;
   }
 }
 

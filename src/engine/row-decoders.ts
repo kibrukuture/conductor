@@ -1,8 +1,12 @@
 import { z } from "zod";
+import type { ArtifactRow } from "#src/capabilities/artifacts/domain/artifact.ts";
+import type { CampaignRow } from "#src/capabilities/campaigns/domain/campaign.ts";
+import type { EventRow } from "#src/capabilities/events/domain/event.ts";
+import type { LeaseRow } from "#src/capabilities/leases/domain/workspace-lease.ts";
 import type { PlanRow, StepRow } from "#src/capabilities/plans/domain/plan.ts";
 import type { RunRow } from "#src/capabilities/runs/domain/run.ts";
 import type { SessionRow } from "#src/capabilities/sessions/domain/session.ts";
-import type { WorkspaceRow } from "#src/engine/domain/types.ts";
+import type { ApprovalRow, BudgetRow, MemoryRow, ModelHealthRow, WorkspaceRow } from "#src/engine/domain/types.ts";
 import { ConductorError } from "#src/shared/core.ts";
 import { decode } from "#src/shared/schema.ts";
 
@@ -111,6 +115,122 @@ const sessionRowSchema = z.object({
   updated_at: z.number().int(),
 }) satisfies z.ZodType<SessionRow>;
 
+const budgetRowSchema = z.object({
+  id: z.string(),
+  scope: z.enum(["workspace", "plan", "day"]),
+  scope_id: z.string(),
+  period: z.string(),
+  max_tokens: z.number().int().nullable(),
+  max_minutes: z.number().int().nullable(),
+  max_attempts: z.number().int().nullable(),
+  max_concurrent: z.number().int().nullable(),
+  used_tokens: z.number().int(),
+  used_minutes: z.number().int(),
+  used_attempts: z.number().int(),
+  created_at: z.number().int(),
+  updated_at: z.number().int(),
+}) satisfies z.ZodType<BudgetRow>;
+
+const approvalRowSchema = z.object({
+  id: z.string(),
+  session_id: z.string().nullable(),
+  plan_id: z.string().nullable(),
+  step_id: z.string().nullable(),
+  run_id: z.string().nullable(),
+  kind: z.enum([
+    "plan_approval",
+    "step_approval",
+    "permission_reply",
+    "merge_approval",
+    "budget_increase",
+    "destructive_action",
+  ]),
+  payload_json: z.string(),
+  status: z.enum(["pending", "approved", "denied", "expired", "cancelled"]),
+  channel: z.enum(["cli", "slack", "t3code", "mcp", "http"]),
+  token_hash: z.string().nullable(),
+  requested_at: z.number().int(),
+  expires_at: z.number().int(),
+  decided_at: z.number().int().nullable(),
+  decided_by: z.string().nullable(),
+  reason: z.string().nullable(),
+  created_at: z.number().int(),
+  updated_at: z.number().int(),
+}) satisfies z.ZodType<ApprovalRow>;
+
+const campaignRowSchema = z.object({
+  id: z.string(),
+  workspace_id: z.string(),
+  session_id: z.string(),
+  goal: z.string(),
+  status: z.enum(["active", "paused", "done", "cancelled", "exhausted"]),
+  max_plans: z.number().int(),
+  plan_count: z.number().int(),
+  started_at: z.number().int(),
+  deadline_at: z.number().int().nullable(),
+  last_plan_id: z.string().nullable(),
+  stop_reason: z.string().nullable(),
+  created_at: z.number().int(),
+  updated_at: z.number().int(),
+}) satisfies z.ZodType<CampaignRow>;
+
+const eventRowSchema = z.object({
+  id: z.string(),
+  source: z.string(),
+  source_event_id: z.string(),
+  type: z.string(),
+  payload_json: z.string(),
+  received_at: z.number().int(),
+  processed_at: z.number().int().nullable(),
+  dedupe_key: z.string(),
+  status: z.enum(["pending", "processing", "processed", "failed"]),
+  attempts: z.number().int(),
+  last_error: z.string().nullable(),
+  created_at: z.number().int(),
+  updated_at: z.number().int(),
+}) satisfies z.ZodType<EventRow>;
+
+const artifactRowSchema = z.object({
+  id: z.string(),
+  run_id: z.string().nullable(),
+  kind: z.string(),
+  path: z.string(),
+  bytes: z.number().int(),
+  sha256: z.string(),
+  created_at: z.number().int(),
+  updated_at: z.number().int(),
+}) satisfies z.ZodType<ArtifactRow>;
+
+const leaseRowSchema = z.object({
+  id: z.string(),
+  session_id: z.string(),
+  owner_id: z.string(),
+  acquired_at: z.number().int(),
+  heartbeat_at: z.number().int(),
+  expires_at: z.number().int(),
+  released_at: z.number().int().nullable(),
+  created_at: z.number().int(),
+  updated_at: z.number().int(),
+}) satisfies z.ZodType<LeaseRow>;
+
+const memoryRowSchema = z.object({
+  id: z.string(),
+  workspace_id: z.string(),
+  plan_id: z.string().nullable(),
+  kind: z.string(),
+  text: z.string(),
+  tags_json: z.string(),
+  created_at: z.number().int(),
+  updated_at: z.number().int(),
+}) satisfies z.ZodType<MemoryRow>;
+
+const modelHealthRowSchema = z.object({
+  model: z.string(),
+  failures: z.number().int(),
+  cooldown_until: z.number().int().nullable(),
+  updated_at: z.number().int(),
+}) satisfies z.ZodType<ModelHealthRow>;
+
 const workspaceRowSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -171,4 +291,76 @@ export function decodeWorkspaceRow(input: unknown): WorkspaceRow {
 export function decodeWorkspaceRows(input: unknown): WorkspaceRow[] {
   if (!Array.isArray(input)) throw new ConductorError("internal", "workspaces.(rows): expected an array");
   return input.map((entry) => decodeWorkspaceRow(entry));
+}
+
+export function decodeBudgetRow(input: unknown): BudgetRow {
+  return decodeRow("budgets", budgetRowSchema, input);
+}
+
+export function decodeBudgetRows(input: unknown): BudgetRow[] {
+  if (!Array.isArray(input)) throw new ConductorError("internal", "budgets.(rows): expected an array");
+  return input.map((entry) => decodeBudgetRow(entry));
+}
+
+export function decodeApprovalRow(input: unknown): ApprovalRow {
+  return decodeRow("approvals", approvalRowSchema, input);
+}
+
+export function decodeApprovalRows(input: unknown): ApprovalRow[] {
+  if (!Array.isArray(input)) throw new ConductorError("internal", "approvals.(rows): expected an array");
+  return input.map((entry) => decodeApprovalRow(entry));
+}
+
+export function decodeCampaignRow(input: unknown): CampaignRow {
+  return decodeRow("campaigns", campaignRowSchema, input);
+}
+
+export function decodeCampaignRows(input: unknown): CampaignRow[] {
+  if (!Array.isArray(input)) throw new ConductorError("internal", "campaigns.(rows): expected an array");
+  return input.map((entry) => decodeCampaignRow(entry));
+}
+
+export function decodeEventRow(input: unknown): EventRow {
+  return decodeRow("events", eventRowSchema, input);
+}
+
+export function decodeEventRows(input: unknown): EventRow[] {
+  if (!Array.isArray(input)) throw new ConductorError("internal", "events.(rows): expected an array");
+  return input.map((entry) => decodeEventRow(entry));
+}
+
+export function decodeArtifactRow(input: unknown): ArtifactRow {
+  return decodeRow("artifacts", artifactRowSchema, input);
+}
+
+export function decodeArtifactRows(input: unknown): ArtifactRow[] {
+  if (!Array.isArray(input)) throw new ConductorError("internal", "artifacts.(rows): expected an array");
+  return input.map((entry) => decodeArtifactRow(entry));
+}
+
+export function decodeLeaseRow(input: unknown): LeaseRow {
+  return decodeRow("leases", leaseRowSchema, input);
+}
+
+export function decodeLeaseRows(input: unknown): LeaseRow[] {
+  if (!Array.isArray(input)) throw new ConductorError("internal", "leases.(rows): expected an array");
+  return input.map((entry) => decodeLeaseRow(entry));
+}
+
+export function decodeMemoryRow(input: unknown): MemoryRow {
+  return decodeRow("memories", memoryRowSchema, input);
+}
+
+export function decodeMemoryRows(input: unknown): MemoryRow[] {
+  if (!Array.isArray(input)) throw new ConductorError("internal", "memories.(rows): expected an array");
+  return input.map((entry) => decodeMemoryRow(entry));
+}
+
+export function decodeModelHealthRow(input: unknown): ModelHealthRow {
+  return decodeRow("model_health", modelHealthRowSchema, input);
+}
+
+export function decodeModelHealthRows(input: unknown): ModelHealthRow[] {
+  if (!Array.isArray(input)) throw new ConductorError("internal", "model_health.(rows): expected an array");
+  return input.map((entry) => decodeModelHealthRow(entry));
 }

@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { ArtifactInput, ArtifactRow } from "#src/capabilities/artifacts/domain/artifact.ts";
+import { decodeArtifactRow, decodeArtifactRows } from "#src/engine/row-decoders.ts";
 import { ulid } from "#src/shared/core.ts";
 
 export function insertArtifact(db: Database, input: ArtifactInput): ArtifactRow {
@@ -7,13 +8,13 @@ export function insertArtifact(db: Database, input: ArtifactInput): ArtifactRow 
   db.query(
     `INSERT INTO artifacts (id, run_id, kind, path, bytes, sha256, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(id, input.runId ?? null, input.kind, input.path, input.bytes, input.sha256, input.now, input.now);
-  return db.query("SELECT * FROM artifacts WHERE id = ?").get(id) as ArtifactRow;
+  return decodeArtifactRow(db.query("SELECT * FROM artifacts WHERE id = ?").get(id));
 }
 
 export function selectArtifacts(db: Database, runId?: string): ArtifactRow[] {
   if (runId)
-    return db.query("SELECT * FROM artifacts WHERE run_id = ? ORDER BY created_at").all(runId) as ArtifactRow[];
-  return db.query("SELECT * FROM artifacts ORDER BY created_at").all() as ArtifactRow[];
+    return decodeArtifactRows(db.query("SELECT * FROM artifacts WHERE run_id = ? ORDER BY created_at").all(runId));
+  return decodeArtifactRows(db.query("SELECT * FROM artifacts ORDER BY created_at").all());
 }
 
 /** The digest of the most recent artifact stored at either path. */

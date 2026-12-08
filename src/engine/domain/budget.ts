@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { audit } from "#src/engine/domain/audit.ts";
 import type { BudgetRow } from "#src/engine/domain/types.ts";
+import { decodeBudgetRow, decodeBudgetRows } from "#src/engine/row-decoders.ts";
 import { ConductorError, mustExist, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 
@@ -15,10 +16,10 @@ export function ensureBudget(
   },
 ): BudgetRow {
   return tx(db, () => {
-    const existing = db
+    const existingRaw = db
       .query("SELECT * FROM budgets WHERE scope = ? AND scope_id = ? AND period = ?")
-      .get(input.scope, input.scopeId, input.period) as BudgetRow | null;
-    if (existing) return existing;
+      .get(input.scope, input.scopeId, input.period);
+    if (existingRaw !== null) return decodeBudgetRow(existingRaw);
     const id = ulid();
     db.query(
       `INSERT INTO budgets (id, scope, scope_id, period, max_tokens, max_minutes, max_attempts, max_concurrent, created_at, updated_at)
@@ -35,20 +36,20 @@ export function ensureBudget(
       input.now,
       input.now,
     );
-    return db.query("SELECT * FROM budgets WHERE id = ?").get(id) as BudgetRow;
+    return decodeBudgetRow(db.query("SELECT * FROM budgets WHERE id = ?").get(id));
   });
 }
 
 export function getBudget(db: Database, id: string): BudgetRow | null {
-  return (db.query("SELECT * FROM budgets WHERE id = ?").get(id) as BudgetRow | null) ?? null;
+  const raw = db.query("SELECT * FROM budgets WHERE id = ?").get(id);
+  return raw === null ? null : decodeBudgetRow(raw);
 }
 
 export function getBudgetByScope(db: Database, scope: string, scopeId: string, period: string): BudgetRow | null {
-  return (
-    (db
-      .query("SELECT * FROM budgets WHERE scope = ? AND scope_id = ? AND period = ?")
-      .get(scope, scopeId, period) as BudgetRow | null) ?? null
-  );
+  const raw = db
+    .query("SELECT * FROM budgets WHERE scope = ? AND scope_id = ? AND period = ?")
+    .get(scope, scopeId, period);
+  return raw === null ? null : decodeBudgetRow(raw);
 }
 
 export function checkBudget(
@@ -106,7 +107,7 @@ export function recordBudgetLedger(
 }
 
 export function listBudgets(db: Database): BudgetRow[] {
-  return db.query("SELECT * FROM budgets ORDER BY created_at").all() as BudgetRow[];
+  return decodeBudgetRows(db.query("SELECT * FROM budgets ORDER BY created_at").all());
 }
 
 // --------------------------------------------------------------------- outbox

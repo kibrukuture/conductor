@@ -1,16 +1,25 @@
 import type { Database } from "bun:sqlite";
 import type { EventRow } from "#src/capabilities/events/domain/event.ts";
+import { decodeEventRow, decodeEventRows } from "#src/engine/row-decoders.ts";
+import { mustExist } from "#src/shared/core.ts";
 
 export function selectEvent(db: Database, id: string): EventRow | null {
-  return (db.query("SELECT * FROM events WHERE id = ?").get(id) as EventRow | null) ?? null;
+  const raw = db.query("SELECT * FROM events WHERE id = ?").get(id);
+  return raw === null ? null : decodeEventRow(raw);
 }
 
 export function selectEvents(db: Database, limit = 100): EventRow[] {
-  return db.query("SELECT * FROM events ORDER BY received_at DESC LIMIT ?").all(limit) as EventRow[];
+  return decodeEventRows(db.query("SELECT * FROM events ORDER BY received_at DESC LIMIT ?").all(limit));
 }
 
 export function selectEventByDedupeKey(db: Database, dedupeKey: string): EventRow {
-  return db.query("SELECT * FROM events WHERE dedupe_key = ?").get(dedupeKey) as EventRow;
+  return mustExist(
+    (() => {
+      const raw = db.query("SELECT * FROM events WHERE dedupe_key = ?").get(dedupeKey);
+      return raw === null ? null : decodeEventRow(raw);
+    })(),
+    "event",
+  );
 }
 
 export function insertEventIfAbsent(

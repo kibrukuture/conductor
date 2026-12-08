@@ -8,6 +8,7 @@ import {
 } from "#src/capabilities/models/model-catalog.ts";
 import { type ModelRole, type ModelSpecInput, parseModelSpec } from "#src/capabilities/models/routing.ts";
 import { audit } from "#src/engine/domain.ts";
+import { decodeModelHealthRows } from "#src/engine/row-decoders.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 import { ConductorError } from "#src/shared/core.ts";
 
@@ -67,11 +68,7 @@ export interface ModelAdminHost {
 export function modelCatalog(host: ModelAdminHost): ModelCatalogView {
   return {
     roles: host.config.models.roles,
-    health: host.db.query("SELECT model, failures, cooldown_until FROM model_health ORDER BY model").all() as {
-      model: string;
-      failures: number;
-      cooldown_until: number | null;
-    }[],
+    health: decodeModelHealthRows(host.db.query("SELECT * FROM model_health ORDER BY model").all()),
   };
 }
 

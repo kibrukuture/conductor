@@ -1,17 +1,10 @@
 import type { Database } from "bun:sqlite";
 import { sanitizeFtsQuery } from "#src/engine/domain/search.ts";
+import { decodeMemoryRow } from "#src/engine/row-decoders.ts";
+import type { MemoryRow } from "#src/engine/domain/types.ts";
 import { toJson, ulid } from "#src/shared/core.ts";
 
-export interface MemoryRow {
-  id: string;
-  workspace_id: string;
-  plan_id: string | null;
-  kind: string;
-  text: string;
-  tags_json: string;
-  created_at: number;
-  updated_at: number;
-}
+export type { MemoryRow } from "#src/engine/domain/types.ts";
 
 export interface MemoryHit {
   id: string;
@@ -39,7 +32,7 @@ export function remember(
     input.now,
     input.now,
   );
-  return db.query("SELECT * FROM memories WHERE id = ?").get(id) as MemoryRow;
+  return decodeMemoryRow(db.query("SELECT * FROM memories WHERE id = ?").get(id));
 }
 
 const RECALL_STOPWORDS = new Set([

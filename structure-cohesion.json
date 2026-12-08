@@ -139,6 +139,11 @@
       "lines": 89,
       "sha256": "db3c9c92d9380e138d8d642bc5f7c4312e973a5cb00c2b711d26566135bd55ba",
       "proof": "Diff chunking: split a large merge diff at hunk boundaries so every changed line reaches a review call."
+    },
+    "src/engine/row-decoders.ts": {
+      "lines": 367,
+      "sha256": "48de7a3adc99503503d24687b9fff100a339c9ca65d6f75eba285e8b46ad9d59",
+      "proof": "Row decoders: one schema per core table, one error shape naming table.column, and single-row and list decoders in one boundary."
     }
   }
 }

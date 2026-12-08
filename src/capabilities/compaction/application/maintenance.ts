@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { audit, remember } from "#src/engine/domain.ts";
-import type { MemoryRow, PlanRow } from "#src/engine/rows.ts";
+import { decodeMemoryRows } from "#src/engine/row-decoders.ts";
+import type { PlanRow } from "#src/engine/rows.ts";
 import { getPlan, getPlanSteps, getSession } from "#src/engine/store.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 import { parseJson } from "#src/shared/core.ts";
@@ -73,7 +74,9 @@ export class EngineMaintenance {
    */
   consolidateMemories(now = this.host.now): { duplicates: number; stale: number; overflow: number } {
     const counts = { duplicates: 0, stale: 0, overflow: 0 };
-    const rows = this.host.db.query("SELECT * FROM memories ORDER BY created_at DESC, rowid DESC").all() as MemoryRow[];
+    const rows = decodeMemoryRows(
+      this.host.db.query("SELECT * FROM memories ORDER BY created_at DESC, rowid DESC").all(),
+    );
     const normalize = (text: string) => text.toLowerCase().replace(/\s+/g, " ").trim();
     const seen = new Set<string>();
     const perWorkspace = new Map<string, number>();

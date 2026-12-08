@@ -259,7 +259,7 @@
   },
   "src/capabilities/approvals/application/approval-store.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 4
+      "count": 1
     }
   },
   "src/capabilities/approvals/application/auto-decide.ts": {
@@ -269,12 +269,7 @@
   },
   "src/capabilities/artifacts/application/artifact-store.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 4
-    }
-  },
-  "src/capabilities/campaigns/adapters/campaign-repository.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 3
+      "count": 1
     }
   },
   "src/capabilities/campaigns/application/campaign-lifecycle.ts": {
@@ -294,17 +289,12 @@
   },
   "src/capabilities/compaction/application/maintenance.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 3
+      "count": 2
     }
   },
   "src/capabilities/compaction/application/pressure.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 6
-    }
-  },
-  "src/capabilities/events/application/event-store.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 3
     }
   },
   "src/capabilities/events/application/integration-poll.ts": {
@@ -330,14 +320,9 @@
       "count": 1
     }
   },
-  "src/capabilities/leases/application/lease-store.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 3
-    }
-  },
   "src/capabilities/models/application/model-admin.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
+      "count": 1
     }
   },
   "src/capabilities/models/model-catalog.ts": {
@@ -350,7 +335,7 @@
   },
   "src/capabilities/models/routing.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/no-explicit-any": {
       "count": 1
@@ -465,14 +450,9 @@
       "count": 1
     }
   },
-  "src/engine/domain/budget.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 5
-    }
-  },
   "src/engine/domain/memory.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
+      "count": 1
     }
   },
   "src/engine/domain/outbox.ts": {

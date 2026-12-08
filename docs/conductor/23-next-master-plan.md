@@ -354,7 +354,8 @@ Depends: C2.
 ### C4 `row-decoders-rest`
 
 Decoders for budgets, approvals, campaigns, events, artifacts, leases, memories and
-models; replace the remaining row casts.
+models; replace the remaining row casts. `src/**/adapters` contains no row casts and the
+assertion ratchet is down to 1,238 sites.
 
 Acceptance: `bun test test/row-decoders-rest.test.ts`; `as` count in `src/**/adapters` is
 zero.

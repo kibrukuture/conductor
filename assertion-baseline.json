@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-08T01:48:37.348Z",
+  "generatedAt": "2026-12-08T01:54:15.933Z",
   "counts": {
     "src/capabilities/artifacts/application/artifact-store.ts": {
-      "as-cast": 4
+      "as-cast": 1
     },
     "src/capabilities/plans/adapters/plan-repository.ts": {
       "as-cast": 1
@@ -41,26 +41,23 @@
       "as-cast": 2
     },
     "src/capabilities/compaction/application/maintenance.ts": {
-      "as-cast": 3
+      "as-cast": 2
     },
     "src/capabilities/compaction/application/pressure.ts": {
       "as-cast": 6
     },
     "src/capabilities/models/routing.ts": {
       "any": 1,
-      "as-cast": 3
+      "as-cast": 2
     },
     "src/capabilities/models/model-catalog.ts": {
       "as-cast": 6
     },
     "src/capabilities/models/application/model-admin.ts": {
-      "as-cast": 2
+      "as-cast": 1
     },
     "src/capabilities/leases/application/heartbeat.ts": {
       "as-cast": 1
-    },
-    "src/capabilities/leases/application/lease-store.ts": {
-      "as-cast": 3
     },
     "src/capabilities/sessions/application/health-probe.ts": {
       "as-cast": 1
@@ -83,9 +80,6 @@
     "src/capabilities/truth/application/auto-merge.ts": {
       "as-cast": 1
     },
-    "src/capabilities/campaigns/adapters/campaign-repository.ts": {
-      "as-cast": 3
-    },
     "src/capabilities/campaigns/application/campaign-lifecycle.ts": {
       "as-cast": 3
     },
@@ -98,9 +92,6 @@
     "src/capabilities/events/application/integration-poll.ts": {
       "as-cast": 1
     },
-    "src/capabilities/events/application/event-store.ts": {
-      "as-cast": 3
-    },
     "src/capabilities/approvals/application/auto-decide.ts": {
       "as-cast": 1
     },
@@ -108,7 +99,7 @@
       "as-cast": 1
     },
     "src/capabilities/approvals/application/approval-store.ts": {
-      "as-cast": 4
+      "as-cast": 1
     },
     "src/capabilities/runs/adapters/run-repository.ts": {
       "as-cast": 3
@@ -231,11 +222,8 @@
     "src/engine/domain/attempts.ts": {
       "as-cast": 1
     },
-    "src/engine/domain/budget.ts": {
-      "as-cast": 5
-    },
     "src/engine/domain/memory.ts": {
-      "as-cast": 2
+      "as-cast": 1
     },
     "src/engine/domain/tasks.ts": {
       "as-cast": 4
