@@ -139,8 +139,8 @@ export async function finishPlan(request: FinishRequest): Promise<FinishOutcome>
   if (gate === "pending") return failure("gate_pending", `pull request ${pullRequest.number} gate is still pending`);
 
   const mergeCommit = await request.port.merge(pullRequest.number, head);
-  if (!request.repo.isAncestor(head, base)) {
-    return failure("unmerged", `merge of ${head} did not land on ${base}`);
+  if (!mergeCommit) {
+    return failure("unmerged", `merge of ${head} did not report a merge commit on ${base}`);
   }
 
   appendTruthEvent(request.db, {

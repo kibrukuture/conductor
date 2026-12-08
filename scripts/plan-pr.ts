@@ -32,7 +32,7 @@ async function unmergedFixture(): Promise<number> {
     port: {
       openOrFind: (input) => Promise.resolve({ number: 1, headSha: input.headSha, url: "https://example/1" }),
       gateState: () => Promise.resolve("success"),
-      merge: () => Promise.resolve("merge-sha"),
+      merge: () => Promise.resolve(""),
       deleteBranch: () => Promise.resolve(),
     },
     repo: {
