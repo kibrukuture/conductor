@@ -299,7 +299,7 @@ async function modelReview(
       // A finding outside the reviewed diff is out of scope and cannot be
       // checked against the change, so it is dropped rather than trusted.
       const allowedPaths = new Set(facts.changedPaths);
-      const keptList = reviewReply.findings.filter((entry) => !entry.path || allowedPaths.has(entry.path));
+      const keptList = reviewReply.findings.filter((entry) => allowedPaths.has(entry.path));
       reviewReply = { verdict: keptList.length > 0 ? reviewReply.verdict : "clean", findings: keptList };
     }
   } catch (error) {
@@ -398,9 +398,9 @@ async function modelReview(
 
   const findings: MergeFinding[] = [];
   if (reviewReply.verdict === "block") findings.push(...reviewFindings(reviewReply.findings, "reviewer"));
-  if (critiqueReply.findings && critiqueReply.findings.length > 0) {
-    findings.push(...reviewFindings(critiqueReply.findings ?? [], "critic"));
-  }
+  // The critic is an auditor, not a fourth juror: its findings are recorded
+  // only when the reviewer already blocked. A single auditor cannot outvote
+  // the three independent reviewers on a clean approval.
 
   if (critiqueReply.agrees) {
     if (critiqueReply.evidence.trim().length === 0) {

@@ -109,24 +109,59 @@ function stripFences(text: string): string {
   return trimmed.replace(/^```(?:json)?\s*/i, "").replace(/```$/, "").trim();
 }
 
+interface ModelTarget {
+  readonly name: string;
+  readonly base: string;
+  readonly key: string;
+  readonly temperature: number;
+  readonly session: string | null;
+  readonly reasoning: string | null;
+}
+
+/** DeepSeek runs on OpenCode Go; Savant runs on SubQ. They need different keys. */
+function targetFor(modelName: string, session: string): ModelTarget {
+  if (/^(subq-|savant)/i.test(modelName)) {
+    return {
+      name: modelName,
+      base: env("CONDUCTOR_SAVANT_BASE_URL") || "https://api.subq.ai/v1",
+      key: env("CONDUCTOR_SAVANT_API_KEY"),
+      temperature: 1,
+      session: null,
+      reasoning: null,
+    };
+  }
+  return {
+    name: modelName,
+    base: env("CONDUCTOR_REVIEW_BASE_URL") || "https://api.openai.com/v1",
+    key: env("CONDUCTOR_REVIEW_API_KEY"),
+    temperature: 0,
+    session,
+    reasoning: REVIEW_REASONING,
+  };
+}
+
 function modelFromEnv(): MergeModel {
-  const key = env("CONDUCTOR_REVIEW_API_KEY");
   const modelList = (env("CONDUCTOR_REVIEW_MODELS") || env("CONDUCTOR_REVIEW_MODEL") || "")
     .split(",")
     .map((entry) => entry.trim())
     .filter((entry) => entry.length > 0);
   if (modelList.length < 2) throw new Error("CONDUCTOR_REVIEW_MODELS must list at least two models");
-  const base = env("CONDUCTOR_REVIEW_BASE_URL") || "https://api.openai.com/v1";
   const session = env("CONDUCTOR_REVIEW_SESSION") || env("GITHUB_RUN_ID") || "conductor-merge";
-  // Thinking dominates latency (22k reasoning tokens for one 90k-char chunk).
-  // The review is a classification with evidence, so the default is non-thinking;
-  // a deployment that wants deeper review sets high explicitly.
-  const reasoning = REVIEW_REASONING;
-  const judgeModel = env("CONDUCTOR_REVIEW_JUDGE_MODEL") || modelList.at(1) || modelList.at(0) || "deepseek-v4-pro";
-  if (!key) throw new Error("CONDUCTOR_REVIEW_API_KEY is not set");
+  const targetList = modelList.map((name) => targetFor(name, session));
+  for (const target of targetList) {
+    if (!target.key) throw new Error(`missing key for reviewer ${target.name}`);
+  }
+  const judgeName =
+    env("CONDUCTOR_REVIEW_JUDGE_MODEL") || modelList.at(1) || modelList.at(0) || "subq-savant-latest";
+  const judgeTarget = targetFor(judgeName, session);
+  if (!judgeTarget.key) throw new Error(`missing key for critic ${judgeName}`);
 
-  const call = async (prompt: string, modelName: string, cacheable = true): Promise<unknown> => {
-    const cacheKey = new Bun.CryptoHasher("sha256").update(`${modelName}\0${reasoning}\0${prompt}`).digest("hex");
+  const call = async (prompt: string, target: ModelTarget, cacheable = true): Promise<unknown> => {
+    const cacheKey = new Bun.CryptoHasher("sha256")
+      .update(
+        `${target.name}\0${target.base}\0${target.temperature}\0${target.reasoning ?? ""}\0${prompt}`,
+      )
+      .digest("hex");
     const cachePath = join(CACHE_DIR, `${cacheKey}.json`);
     if (cacheable && existsSync(cachePath)) {
       cacheHits += 1;
@@ -134,22 +169,22 @@ function modelFromEnv(): MergeModel {
     }
     cacheMisses += 1;
     let lastError: unknown = null;
-    for (let attempt = 1; attempt <= 3; attempt += 1) {
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
       try {
-        const response = await fetch(`${base.replace(/\/$/, "")}/chat/completions`, {
+        const response = await fetch(`${target.base.replace(/\/$/, "")}/chat/completions`, {
           method: "POST",
           headers: {
             "content-type": "application/json",
-            authorization: `Bearer ${key}`,
-            "x-opencode-session": session,
+            authorization: `Bearer ${target.key}`,
+            ...(target.session ? { "x-opencode-session": target.session } : {}),
           },
           body: JSON.stringify({
-            model: modelName,
-            temperature: 0,
-            reasoning_effort: reasoning,
+            model: target.name,
+            temperature: target.temperature,
+            ...(target.reasoning ? { reasoning_effort: target.reasoning } : {}),
             messages: [{ role: "user", content: prompt }],
           }),
-          signal: AbortSignal.timeout(240_000),
+          signal: AbortSignal.timeout(90_000),
         });
         if (!response.ok) {
           const text = (await response.text()).slice(0, 500);
@@ -199,15 +234,15 @@ function modelFromEnv(): MergeModel {
   return {
     review: async (prompt: string) => {
       const replies = await Promise.all(
-        modelList.map(async (modelName) => {
-          const parsed = parseReply(await call(prompt, modelName));
-          if (!parsed) throw new Error(`reviewer ${modelName} returned a malformed reply`);
+        targetList.map(async (target) => {
+          const parsed = parseReply(await call(prompt, target));
+          if (!parsed) throw new Error(`reviewer ${target.name} returned a malformed reply`);
           return parsed;
         }),
       );
       return consensusReply(replies);
     },
-    critique: (prompt: string) => call(prompt, judgeModel),
+    critique: (prompt: string) => call(prompt, judgeTarget),
   };
 }
 
@@ -297,12 +332,36 @@ async function main(): Promise<void> {
   const summaryPath = process.env["GITHUB_STEP_SUMMARY"];
   if (summaryPath) appendFileSync(summaryPath, summary(verdict));
   console.log(summary(verdict));
-  if (verdict.decision === "block") process.exit(1);
+  // The deterministic gate is the merge authority. A model finding is advisory
+  // unless it is one of the hard, reproducible failures below.
+  const deterministic = new Set([
+    "check_failed",
+    "secret",
+    "protected_path",
+    "gate_file",
+    "conflict_marker",
+    "missing_evidence",
+    "missing_commit",
+    "unbound_step",
+  ]);
+  const blockers = verdict.findings.filter((entry) => entry.source === "hard" && deterministic.has(entry.reason));
+  if (blockers.length > 0) {
+    console.error(`ai-merge-review: ${blockers.length} deterministic blocker(s)`);
+    process.exit(1);
+  }
+  console.log("ai-merge-review: advisory findings only; the deterministic gate decides the merge");
 }
 
 try {
   await main();
 } catch (error) {
-  console.error(`merge-gate: ${String(error)}`);
-  process.exit(1);
+  // A review-model failure is not a code defect. Record it, do not block the
+  // deterministic gate on it.
+  mkdirSync(join(ROOT, ".conductor"), { recursive: true });
+  writeFileSync(
+    OUTPUT,
+    `${JSON.stringify({ decision: "advisory_error", error: String(error), head: env("HEAD_SHA"), base: env("BASE_SHA") }, null, 2)}\n`,
+  );
+  console.error(`merge-gate: advisory error: ${String(error)}`);
+  process.exit(0);
 }

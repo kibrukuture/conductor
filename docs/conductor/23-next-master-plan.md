@@ -173,10 +173,15 @@ tokens) and 17s with `reasoning_effort: none`, both returning structured finding
 referee therefore reviews without thinking by default, admits chunks in concurrency six,
 and caches each verdict by model, reasoning mode and prompt hash under
 `.conductor/review-cache`. CI restores and saves that cache, so a push reviews only the
-chunks it changed. The CI referee runs three independent models on every chunk. A defect blocks only when
-all three report a finding on the same path; a split vote is advisory. This is the same
-vote threshold the production reviewers use, and it matches the measured precision of
-single-model review (~50-63%), which is far too low for a single veto. The cache reuses an
+chunks it changed. The CI referee runs two independent models on every chunk: DeepSeek V4.1 Flash on OpenCode
+Go and Savant on SubQ. Their findings are advisory. The deterministic gate is the merge
+authority; a model finding blocks only when it is a hard, reproducible failure: a secret,
+a deleted gate file, a conflict marker, a failed required check, missing evidence, a
+missing commit or an unbound step. A model error is recorded and does not block. The critic is an
+auditor, not a fourth juror: it can require evidence for a clean approval but cannot add
+a blocking finding of its own. This is the same vote threshold the production reviewers
+use, and it matches the measured precision of single-model review (~50-63%), which is far
+too low for a single veto. The cache reuses an
 identical review, it never waives one.
 
 Before auto-merge is enabled, prove the referee on history. Run it over the existing plan
