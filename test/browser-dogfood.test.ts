@@ -12,6 +12,7 @@ import {
 import { type ComputerSession, sandboxSkipReason, startComputerSession } from "#src/capabilities/computer/index.ts";
 import { auditRecordingBundle } from "#src/capabilities/visual/index.ts";
 import { ConductorError, mustExist } from "#src/shared/core.ts";
+import { browserProofSkipReason } from "#test/browser-proof-gate.ts";
 
 const PAGE = `<!doctype html>
 <html><head><meta charset="utf-8"><style>
@@ -31,8 +32,9 @@ const PAGE = `<!doctype html>
   </script>
 </body></html>`;
 
-const skipReason = sandboxSkipReason();
+const skipReason = browserProofSkipReason() ?? sandboxSkipReason();
 const explorationTest = skipReason ? test.skip : test;
+const deterministicTest = skipReason ? test.skip : test;
 const suffix = skipReason ? ` (skipped: ${skipReason})` : "";
 
 let server: ReturnType<typeof Bun.serve>;
@@ -40,6 +42,7 @@ let session: ComputerSession | null = null;
 let outputDir = "";
 
 beforeAll(() => {
+  if (skipReason) return;
   outputDir = mkdtempSync(join(tmpdir(), "browser-dogfood-"));
   server = Bun.serve({
     port: 0,
@@ -63,76 +66,88 @@ async function sandboxSession(): Promise<ComputerSession> {
 }
 
 describe("deterministic dogfood", () => {
-  test("fixed actions pass without a model and leave an action log", async () => {
-    const run = await runDeterministicDogfood({
-      url: pageUrl(),
-      outputDir: join(outputDir, "deterministic-pass"),
-      actions: [
-        { kind: "expectVisible", target: "#banner" },
-        { kind: "fill", target: "#name", text: "wedge" },
-        { kind: "click", target: "#apply" },
-        { kind: "expectText", text: "applied wedge" },
-        { kind: "expectValue", target: "#name", text: "wedge" },
-        { kind: "goto", url: pageUrl() },
-        { kind: "expectText", text: "idle" },
-      ],
-    });
+  deterministicTest(
+    "fixed actions pass without a model and leave an action log",
+    async () => {
+      const run = await runDeterministicDogfood({
+        url: pageUrl(),
+        outputDir: join(outputDir, "deterministic-pass"),
+        actions: [
+          { kind: "expectVisible", target: "#banner" },
+          { kind: "fill", target: "#name", text: "wedge" },
+          { kind: "click", target: "#apply" },
+          { kind: "expectText", text: "applied wedge" },
+          { kind: "expectValue", target: "#name", text: "wedge" },
+          { kind: "goto", url: pageUrl() },
+          { kind: "expectText", text: "idle" },
+        ],
+      });
 
-    expect(run.ok).toBe(true);
-    expect(run.failure).toBeNull();
-    expect(run.actions).toHaveLength(7);
-    expect(run.actions.every((record) => record.ok)).toBe(true);
-    expect(run.actions.map((record) => record.kind)).toEqual([
-      "expectVisible",
-      "fill",
-      "click",
-      "expectText",
-      "expectValue",
-      "goto",
-      "expectText",
-    ]);
-    const capture = mustExist(run.captures[run.captures.length - 1], "deterministic capture");
-    expect(capture).toContain("final.png");
-    expect(existsSync(capture)).toBe(true);
-    const recording = join(outputDir, "deterministic-pass", "recording.json");
-    expect(existsSync(recording)).toBe(true);
-    expect(auditRecordingBundle(recording)).toEqual([]);
-    const log: unknown = JSON.parse(readFileSync(join(outputDir, "deterministic-pass", "actions.json"), "utf8"));
-    expect(log).toMatchObject({ ok: true, failure: null });
-  }, 120_000);
+      expect(run.ok).toBe(true);
+      expect(run.failure).toBeNull();
+      expect(run.actions).toHaveLength(7);
+      expect(run.actions.every((record) => record.ok)).toBe(true);
+      expect(run.actions.map((record) => record.kind)).toEqual([
+        "expectVisible",
+        "fill",
+        "click",
+        "expectText",
+        "expectValue",
+        "goto",
+        "expectText",
+      ]);
+      const capture = mustExist(run.captures[run.captures.length - 1], "deterministic capture");
+      expect(capture).toContain("final.png");
+      expect(existsSync(capture)).toBe(true);
+      const recording = join(outputDir, "deterministic-pass", "recording.json");
+      expect(existsSync(recording)).toBe(true);
+      expect(auditRecordingBundle(recording)).toEqual([]);
+      const log: unknown = JSON.parse(readFileSync(join(outputDir, "deterministic-pass", "actions.json"), "utf8"));
+      expect(log).toMatchObject({ ok: true, failure: null });
+    },
+    120_000,
+  );
 
-  test("the first failed action names the failure and leaves a failure frame", async () => {
-    const run = await runDeterministicDogfood({
-      url: pageUrl(),
-      outputDir: join(outputDir, "deterministic-failure"),
-      actions: [
-        { kind: "click", target: "#apply" },
-        { kind: "expectText", text: "never rendered" },
-      ],
-    });
+  deterministicTest(
+    "the first failed action names the failure and leaves a failure frame",
+    async () => {
+      const run = await runDeterministicDogfood({
+        url: pageUrl(),
+        outputDir: join(outputDir, "deterministic-failure"),
+        actions: [
+          { kind: "click", target: "#apply" },
+          { kind: "expectText", text: "never rendered" },
+        ],
+      });
 
-    expect(run.ok).toBe(false);
-    expect(run.failure).toContain("never rendered");
-    expect(run.actions).toHaveLength(2);
-    expect(run.actions[1]?.ok).toBe(false);
-    const capture = mustExist(run.captures[run.captures.length - 1], "failure capture");
-    expect(capture).toContain("failure.png");
-    expect(existsSync(capture)).toBe(true);
-    const recording = join(outputDir, "deterministic-failure", "recording.json");
-    expect(auditRecordingBundle(recording)).toContain("deterministic result did not pass");
-  }, 120_000);
+      expect(run.ok).toBe(false);
+      expect(run.failure).toContain("never rendered");
+      expect(run.actions).toHaveLength(2);
+      expect(run.actions[1]?.ok).toBe(false);
+      const capture = mustExist(run.captures[run.captures.length - 1], "failure capture");
+      expect(capture).toContain("failure.png");
+      expect(existsSync(capture)).toBe(true);
+      const recording = join(outputDir, "deterministic-failure", "recording.json");
+      expect(auditRecordingBundle(recording)).toContain("deterministic result did not pass");
+    },
+    120_000,
+  );
 
-  test("a deterministic pass is the only thing that can pass", async () => {
-    const pass = await runDeterministicDogfood({
-      url: pageUrl(),
-      outputDir: join(outputDir, "deterministic-verdict"),
-      actions: [{ kind: "expectText", text: "Conductor dogfood" }],
-    });
-    const outcome = judgeDogfoodOutcome({ deterministic: pass, exploration: null });
-    expect(outcome.hasPassed).toBe(true);
-    expect(outcome.reason).toBeNull();
-    expect(auditRecordingBundle(join(outputDir, "deterministic-verdict", "recording.json"))).toEqual([]);
-  }, 120_000);
+  deterministicTest(
+    "a deterministic pass is the only thing that can pass",
+    async () => {
+      const pass = await runDeterministicDogfood({
+        url: pageUrl(),
+        outputDir: join(outputDir, "deterministic-verdict"),
+        actions: [{ kind: "expectText", text: "Conductor dogfood" }],
+      });
+      const outcome = judgeDogfoodOutcome({ deterministic: pass, exploration: null });
+      expect(outcome.hasPassed).toBe(true);
+      expect(outcome.reason).toBeNull();
+      expect(auditRecordingBundle(join(outputDir, "deterministic-verdict", "recording.json"))).toEqual([]);
+    },
+    120_000,
+  );
 });
 
 const RECORDED: ExplorationRecord = {

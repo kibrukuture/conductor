@@ -4,8 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sandboxSkipReason, startComputerSession } from "#src/capabilities/computer/index.ts";
 import { assertNonBlank, assertRegions } from "#src/capabilities/visual/index.ts";
+import { browserProofSkipReason } from "#test/browser-proof-gate.ts";
 
-const skipReason = sandboxSkipReason();
+const skipReason = browserProofSkipReason() ?? sandboxSkipReason();
 const caseName = "starts, runs a command, screenshots, clicks, types and stops";
 const labelled = skipReason ? `${caseName} (skipped: ${skipReason})` : caseName;
 const sandboxTest = skipReason ? test.skip : test;

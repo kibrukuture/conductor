@@ -1,4 +1,7 @@
 export {
+  type BrowserActionPage,
+  type BrowserPort,
+  type BrowserSessionPort,
   type DeterministicOptions,
   runDeterministicDogfood,
 } from "#src/capabilities/browser/application/deterministic.ts";

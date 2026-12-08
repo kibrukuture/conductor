@@ -52,7 +52,7 @@ jobs:
       - name: Full gate
         env:
           CONDUCTOR_SKIP_SANDBOX_TESTS: "1"
-        run: bun run lint:structure && bun run lint:imports && bun run lint:assertions && bun run lint:schemas && bun run lint:naming && bun run lint:strict && bun run typecheck:strict && CONDUCTOR_SKIP_SANDBOX_TESTS=1 bun test test/browser-dogfood.test.ts && CONDUCTOR_SKIP_SANDBOX_TESTS=1 bun test --parallel=1 $(find test -name '*.test.ts' ! -name 'browser-dogfood.test.ts' -print) && bunx tsc --noEmit && bunx biome check .
+        run: bun run lint:structure && bun run lint:imports && bun run lint:assertions && bun run lint:schemas && bun run lint:naming && bun run lint:strict && bun run typecheck:strict && bun run scripts/default-suite.ts --check && bunx tsc --noEmit && bunx biome check .
 
   ai-merge-review:
     name: ai-merge-review

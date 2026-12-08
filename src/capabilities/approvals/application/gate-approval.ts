@@ -44,7 +44,7 @@ export function requestGateApproval(
     stepId: input.stepId ?? null,
     kind: "destructive_action",
     payload: { scope: "gate", paths, reason: input.reason },
-    channel: "gate",
+    channel: "cli",
     expiresAt: host.now + host.config.approvals.mergeExpiryMinutes * 60_000,
     now: host.now,
   });
