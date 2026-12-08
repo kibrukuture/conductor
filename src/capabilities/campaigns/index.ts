@@ -1,4 +1,5 @@
 export {
+  activeCampaignForSession,
   createCampaign,
   getCampaign,
   listCampaigns,

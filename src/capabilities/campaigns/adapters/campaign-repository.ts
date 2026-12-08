@@ -32,6 +32,12 @@ export function createCampaign(
   return mustExist(getCampaign(db, id), "row");
 }
 
+/** The one active campaign on a session, if any. The database enforces one. */
+export function activeCampaignForSession(db: Database, sessionId: string): CampaignRow | null {
+  const raw = db.query("SELECT * FROM campaigns WHERE session_id = ? AND status = 'active'").get(sessionId);
+  return raw === null ? null : decodeCampaignRow(raw);
+}
+
 export function getCampaign(db: Database, id: string): CampaignRow | null {
   const raw = db.query("SELECT * FROM campaigns WHERE id = ?").get(id);
   return raw === null ? null : decodeCampaignRow(raw);

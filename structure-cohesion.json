@@ -154,6 +154,11 @@
       "lines": 306,
       "sha256": "9b40b47376d0cfdf7f654a111a936fd06b1433e40986729098daba428c6225f8",
       "proof": "Step dispatch: preflight, target, lease, optional worktree, prompt and run start are one guarded attempt."
+    },
+    "src/shared/migrations.ts": {
+      "lines": 513,
+      "sha256": "96e3bad6a343978f3c51a390675c48bedad9c204105de9f5522230a95e5671f0",
+      "proof": "Schema history: every migration in order, one block per version; this array is the source of truth for the database shape."
     }
   }
 }

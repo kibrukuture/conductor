@@ -3,6 +3,7 @@ import { decide, type PlanLifecycleHost, proposePlan, submitPlan } from "#src/ca
 import { audit } from "#src/engine/domain.ts";
 import type { PlanRow } from "#src/engine/rows.ts";
 import {
+  activeCampaignForSession,
   createCampaign,
   getPlan,
   getPlanSteps,
@@ -10,7 +11,8 @@ import {
   listCampaigns as listCampaignsRow,
   updateCampaign,
 } from "#src/engine/store.ts";
-import { mustExist, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { ConductorError, mustExist, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { tx } from "#src/shared/db.ts";
 
 export function startCampaign(
   host: PlanLifecycleHost,
@@ -23,20 +25,32 @@ export function startCampaign(
   },
 ): CampaignRow {
   const now = host.now;
-  const campaign = createCampaign(host.db, {
-    workspaceId: input.workspaceId,
-    sessionId: input.sessionId,
-    goal: input.goal,
-    maxPlans: input.maxPlans ?? 12,
-    deadlineAt: input.durationMs ? now + input.durationMs : null,
-    now,
+  // BEGIN IMMEDIATE serializes the check with the insert across processes, and
+  // the partial unique index is the backstop for any writer that skips this.
+  return tx(host.db, () => {
+    const owner = activeCampaignForSession(host.db, input.sessionId);
+    if (owner) {
+      throw new ConductorError(
+        "conflict",
+        `session ${input.sessionId} already has an active campaign ${owner.id}`,
+        { ownerCampaignId: owner.id, sessionId: input.sessionId },
+      );
+    }
+    const campaign = createCampaign(host.db, {
+      workspaceId: input.workspaceId,
+      sessionId: input.sessionId,
+      goal: input.goal,
+      maxPlans: input.maxPlans ?? 12,
+      deadlineAt: input.durationMs ? now + input.durationMs : null,
+      now,
+    });
+    audit(host.db, now, "system", "campaign.started", "campaign", campaign.id, undefined, {
+      goal: input.goal,
+      maxPlans: campaign.max_plans,
+      deadlineAt: campaign.deadline_at,
+    });
+    return campaign;
   });
-  audit(host.db, now, "system", "campaign.started", "campaign", campaign.id, undefined, {
-    goal: input.goal,
-    maxPlans: campaign.max_plans,
-    deadlineAt: campaign.deadline_at,
-  });
-  return campaign;
 }
 
 /**
