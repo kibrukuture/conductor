@@ -2,7 +2,8 @@ import type { Database } from "bun:sqlite";
 import { getStep } from "#src/capabilities/plans/adapters/plan-repository.ts";
 import type { StepRow, StepStatus } from "#src/capabilities/plans/domain/plan.ts";
 import { audit, transition } from "#src/engine/domain/audit.ts";
-import { evaluatePlan, refreshReadySteps } from "#src/engine/domain/plans.ts";
+import { advancePlanReadiness } from "#src/engine/domain/plan-readiness.ts";
+import { evaluatePlan } from "#src/engine/domain/plans.ts";
 import type { AttemptRow } from "#src/engine/domain/types.ts";
 import { ConductorError, mustExist, row as rowOf, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
@@ -44,7 +45,7 @@ export function completeVerification(
       failure: input.failure,
     });
     if (nextStatus === "done") {
-      refreshReadySteps(db, step.plan_id, input.now);
+      advancePlanReadiness(db, step.plan_id, input.now);
       evaluatePlan(db, step.plan_id, input.now);
     } else if (nextStatus === "blocked") {
       evaluatePlan(db, step.plan_id, input.now);

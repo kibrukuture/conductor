@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { statfsSync } from "node:fs";
 import { dispatchStep, type RunStepHost } from "#src/capabilities/runs/application/dispatch-step.ts";
 import type { RunPort } from "#src/capabilities/runs/application/port.ts";
-import { audit } from "#src/engine/domain.ts";
+import { advancePlanReadiness, audit } from "#src/engine/domain.ts";
 import type { StepRow } from "#src/engine/rows.ts";
 import { getStep } from "#src/engine/store.ts";
 import type { ConnectionHealth } from "#src/runtime/health.ts";
@@ -64,6 +64,11 @@ export async function dispatchReadySteps(
   limit = host.config.tuning.dispatchBatch,
 ): Promise<number> {
   if (!diskGuard(host)) return 0;
+  // Readiness follows state, not the event that changed it. Deriving it before
+  // selection means no completion path can leave a runnable step parked.
+  for (const plan of rowsOf<{ id: string }>(host.db.query("SELECT id FROM plans WHERE status = 'active'").all())) {
+    advancePlanReadiness(host.db, plan.id, host.now);
+  }
   const candidates = rowsOf<StepRow>(
     host.db
       .query(

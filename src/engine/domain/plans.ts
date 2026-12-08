@@ -3,8 +3,9 @@ import { getPlan, getPlanSteps, getStep } from "#src/capabilities/plans/adapters
 import { validatePlanSteps } from "#src/capabilities/plans/application/validate-plan.ts";
 import type { PlanRow, PlanStatus, StepInput, StepRow } from "#src/capabilities/plans/domain/plan.ts";
 import { audit, transition } from "#src/engine/domain/audit.ts";
+import { advancePlanReadiness, refreshReadySteps } from "#src/engine/domain/plan-readiness.ts";
 import { indexFor } from "#src/engine/domain/search.ts";
-import { ConductorError, mustExist, parseJson, row as rowOf, toJson, ulid } from "#src/shared/core.ts";
+import { ConductorError, mustExist, row as rowOf, toJson, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 
 export function createPlan(
@@ -145,21 +146,6 @@ export function cancelPlan(db: Database, planId: string, now: number, reason?: s
   });
 }
 
-export function refreshReadySteps(db: Database, planId: string, now: number): string[] {
-  return tx(db, () => {
-    const steps = getPlanSteps(db, planId);
-    const byKey = new Map(steps.map((s) => [s.key, s]));
-    const ready: string[] = [];
-    for (const step of steps) {
-      if (step.status !== "pending") continue;
-      const deps = parseJson<string[]>(step.depends_on_json, []);
-      const depsDone = deps.every((dep) => byKey.get(dep)?.status === "done");
-      if (depsDone && transition(db, "steps", step.id, ["pending"], "ready", {}, now)) ready.push(step.id);
-    }
-    return ready;
-  });
-}
-
 export function evaluatePlan(
   db: Database,
   planId: string,
@@ -289,7 +275,7 @@ export function completeStepManually(db: Database, stepId: string, now: number):
   db.query(
     "UPDATE runs SET status = 'cancelled', ended_at = ?, updated_at = ? WHERE step_id = ? AND status IN ('queued','running','uncertain')",
   ).run(now, now, stepId);
-  refreshReadySteps(db, step.plan_id, now);
+  advancePlanReadiness(db, step.plan_id, now);
   evaluatePlan(db, step.plan_id, now);
   audit(db, now, "system", "step.done_manually", "step", stepId);
   return mustExist(getStep(db, stepId), "row");
