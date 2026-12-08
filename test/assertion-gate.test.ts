@@ -21,6 +21,23 @@ describe("assertion gate", () => {
     expect(rules("const a = value as any;")).toEqual(["as-cast", "any"]);
   });
 
+  test("every any position is detected, including nested type arguments", () => {
+    expect(rules("type T = any;")).toEqual(["any"]);
+    expect(rules("const xs: any[] = [];")).toEqual(["any"]);
+    expect(rules("async function f(): Promise<any> { return 1; }")).toEqual(["any"]);
+    expect(rules("function g(cb: (x: any) => void) { cb(1); }")).toEqual(["any"]);
+    expect(rules("const m: Record<string, any> = {};")).toEqual(["any"]);
+    expect(rules("function h<T extends any>(x: T) { return x; }")).toEqual(["any"]);
+  });
+
+  test("a single any site in any root is enough to fail an empty baseline", () => {
+    const report = scanSource("const a: any = 1;", "bench/probe.ts");
+    const current = countByFile(report);
+    const result = ratchet({}, current, report);
+    expect(result.addedFiles).toEqual(["bench/probe.ts"]);
+    expect(result.increased.map((entry) => entry.rule)).toEqual(["any"]);
+  });
+
   test("ordinary typed code has no assertions", () => {
     expect(rules("const a: number = 1; function f(x: string): string { return x; }")).toEqual([]);
   });
