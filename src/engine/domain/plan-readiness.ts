@@ -73,9 +73,7 @@ export function releaseDependentSteps(db: Database, planId: string, now: number)
   );
   for (const key of rowsOf<{ key: string }>(
     db
-      .query(
-        `SELECT key FROM steps WHERE plan_id = ? AND plan_version < ? AND status = 'done'`,
-      )
+      .query(`SELECT key FROM steps WHERE plan_id = ? AND plan_version < ? AND status = 'done'`)
       .all(planId, steps[0]?.plan_version ?? 0),
   )) {
     doneKeys.add(key.key);

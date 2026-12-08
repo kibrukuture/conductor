@@ -1,6 +1,8 @@
 import type { Database } from "bun:sqlite";
 import { listPlans as listPlanRows } from "#src/capabilities/plans/index.ts";
 import { readDispatchBlocked } from "#src/capabilities/runs/index.ts";
+import type { MergeCapsReport } from "#src/capabilities/truth/index.ts";
+import { measureMergeCaps } from "#src/capabilities/truth/index.ts";
 import type { SearchHit } from "#src/engine/domain.ts";
 import {
   getBudgetByScope,
@@ -12,8 +14,6 @@ import {
   setTaskStatus,
 } from "#src/engine/domain.ts";
 import type { PlanRow, TaskRow } from "#src/engine/rows.ts";
-import type { MergeCapsReport } from "#src/capabilities/truth/index.ts";
-import { measureMergeCaps } from "#src/capabilities/truth/index.ts";
 import type { ConnectionHealth } from "#src/runtime/health.ts";
 import { mustExist, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";

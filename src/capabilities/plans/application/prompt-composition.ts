@@ -43,9 +43,7 @@ export function writePlanDocument(
   const steps = getPlanSteps(host.db, plan.id);
   const carriedKeys = rowsOf<{ key: string }>(
     host.db
-      .query(
-        "SELECT key FROM steps WHERE plan_id = ? AND plan_version < ? AND status = 'done' ORDER BY created_at",
-      )
+      .query("SELECT key FROM steps WHERE plan_id = ? AND plan_version < ? AND status = 'done' ORDER BY created_at")
       .all(plan.id, plan.version),
   ).map((entry) => entry.key);
   const box = (status: string) => (status === "done" ? "[x]" : status === "cancelled" ? "[-]" : "[ ]");

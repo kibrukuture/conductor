@@ -69,9 +69,7 @@ export function measureMergeCaps(request: MergeCapsMeasureRequest): MergeCapsMea
   const logRun = git(request.root, ["log", "--format=%ct", `${baseRef}..${branchName}`]);
   const commitTimes = logRun.code === 0 ? logRun.stdout.split("\n").filter((line) => /^\d+$/.test(line)) : [];
   const oldestCommitAt =
-    commitTimes.length > 0
-      ? Math.min(...commitTimes.map((seconds) => Number.parseInt(seconds, 10) * 1000))
-      : null;
+    commitTimes.length > 0 ? Math.min(...commitTimes.map((seconds) => Number.parseInt(seconds, 10) * 1000)) : null;
 
   const diffRun = git(request.root, ["diff", "--numstat", mergeBase, branchHead]);
   let sliceLineCount = 0;
@@ -96,11 +94,7 @@ export function measureMergeCaps(request: MergeCapsMeasureRequest): MergeCapsMea
   return { branchName, baseCommit, mergeBase, report };
 }
 
-function readingText(
-  reading: MergeCapsReport["readings"][number],
-  ms: number | null,
-  count: number | null,
-): string {
+function readingText(reading: MergeCapsReport["readings"][number], ms: number | null, count: number | null): string {
   if (reading.name === "age" || reading.name === "gate") {
     return ms === null ? "not run" : `${Math.round(ms / 60_000)}m`;
   }
