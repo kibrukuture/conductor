@@ -26,7 +26,8 @@
     "lint:imports": "bun run scripts/imports.ts --mode=error",
     "lint:assertions": "bun run scripts/assertions.ts",
     "lint:schemas": "bun run scripts/schemas.ts --check",
-    "tools:install": "bun install --cwd tools/typecheck"
+    "tools:install": "bun install --cwd tools/typecheck",
+    "proof:browser": "bun run scripts/proof-browser.ts"
   },
   "devDependencies": {
     "@babel/parser": "^8.1.5",
