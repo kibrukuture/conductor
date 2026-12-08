@@ -132,7 +132,7 @@ export class Conductor {
     // Each instance owns its config: a model switch or an MCP update in one
     // Conductor must not leak into another instance or the exported default.
     this.config = structuredClone(options.config ?? DEFAULT_CONFIG);
-    this.runtime = options.runtime ?? (missingRuntime() as RuntimeAdapter);
+    this.runtime = options.runtime ?? missingRuntime();
     this.runtimes = { [this.runtime.id]: this.runtime, ...(options.runtimes ?? {}) };
     this.integrations = options.integrations ?? [];
     this.ownerId = options.ownerId ?? `conductor:${process.pid}:${Date.now()}`;

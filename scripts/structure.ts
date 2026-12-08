@@ -1,4 +1,5 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { isRecord, stringList } from "#src/shared/core.ts";
 import { join, relative, resolve } from "node:path";
 
 type Mode = "report" | "error";
@@ -75,7 +76,7 @@ function collectFolders(): StructureReport["folders"] {
 }
 
 function record(value: unknown): Record<string, unknown> | null {
-  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : null;
+  return isRecord(value) ? value : null;
 }
 
 const IMPORT_RE = /(?:from\s+"([^"]+)"|import\s+"([^"]+)"|import\("([^"]+)"\))/g;
@@ -220,7 +221,7 @@ function digest(path: string): string {
 
 function readCohesion(): Record<string, CohesionEntry> {
   try {
-    const raw = JSON.parse(readFileSync(join(ROOT, COHESION), "utf8")) as unknown;
+    const raw: unknown = JSON.parse(readFileSync(join(ROOT, COHESION), "utf8"));
     const body = record(raw);
     const files = body ? record(body.files) : null;
     if (!files) return {};
@@ -241,10 +242,10 @@ function readCohesion(): Record<string, CohesionEntry> {
 
 function readBaseline(): string[] | null {
   try {
-    const raw = JSON.parse(readFileSync(join(ROOT, BASELINE), "utf8")) as unknown;
+    const raw: unknown = JSON.parse(readFileSync(join(ROOT, BASELINE), "utf8"));
     const body = record(raw);
     const keys = body?.keys;
-    return Array.isArray(keys) && keys.every((key) => typeof key === "string") ? (keys as string[]) : null;
+    return stringList(keys);
   } catch {
     return null;
   }

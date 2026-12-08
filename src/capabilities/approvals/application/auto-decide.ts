@@ -3,7 +3,7 @@ import { requestFromPayload, resolvePermission } from "#src/agent/policy.ts";
 import { listApprovals } from "#src/capabilities/approvals/application/decide-approval.ts";
 import type { ApprovalRow } from "#src/engine/rows.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { parseJson } from "#src/shared/core.ts";
+import { isRecord, parseJson } from "#src/shared/core.ts";
 import type { Logger } from "#src/shared/logging.ts";
 
 /** The state an automatic permission decision reads. */
@@ -30,7 +30,7 @@ export async function autoDecideApprovals(host: AutoDecideHost, limit = 50): Pro
   let decided = 0;
   for (const approval of pending) {
     const payload = parseJson<Record<string, unknown>>(approval.payload_json, {});
-    const request = requestFromPayload((payload.request as Record<string, unknown> | undefined) ?? payload);
+    const request = requestFromPayload(isRecord(payload.request) ? payload.request : payload);
     const verdict = resolvePermission(request, mode);
     if (verdict.action === "approve" || verdict.action === "deny") {
       try {

@@ -9,6 +9,7 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { McpHttpClient } from "#src/app/mcp-http.ts";
 import { OAuthClient } from "#src/runtime/oauth.ts";
+import { decodeT3Thread } from "#src/runtime/payloads.ts";
 import { T3CodeAdapter } from "#src/runtime/runtime.ts";
 import { sleep } from "#src/shared/core.ts";
 
@@ -47,7 +48,7 @@ while (Date.now() - started < 5 * 60_000) {
 }
 
 const session = await adapter.getSession(threadId);
-const raw = session.raw as { worktreePath?: string | null; pendingRequestCount?: number };
+const raw = decodeT3Thread(session.raw) ?? {};
 const root = raw.worktreePath ?? process.cwd();
 const file = join(root, "conductor-smoke.txt");
 const content = existsSync(file) ? readFileSync(file, "utf8").trim() : "(missing)";

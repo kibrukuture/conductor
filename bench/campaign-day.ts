@@ -15,9 +15,10 @@ import { getPlanSteps, listPlans } from "#src/capabilities/plans/index.ts";
 import { getSession } from "#src/capabilities/sessions/index.ts";
 import { Conductor, jsonLogger } from "#src/engine/service.ts";
 import { OAuthClient } from "#src/runtime/oauth.ts";
+import { decodeT3Thread } from "#src/runtime/payloads.ts";
 import { T3CodeAdapter } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { sleep } from "#src/shared/core.ts";
+import { mustExist, row as rowOf, sleep } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 function arg(name: string, fallback: number): number {
@@ -61,9 +62,9 @@ const adapter = new T3CodeAdapter(client, {
 
 // Resume the same chat when a campaign is already stored, otherwise start one.
 let threadId = process.env.T3_THREAD_ID ?? "";
-const existingThread = db.query("SELECT runtime_session_id FROM sessions ORDER BY created_at DESC LIMIT 1").get() as {
-  runtime_session_id: string;
-} | null;
+const existingThread = rowOf<{ runtime_session_id: string }>(
+  db.query("SELECT runtime_session_id FROM sessions ORDER BY created_at DESC LIMIT 1").get(),
+);
 if (!threadId && existingThread) threadId = existingThread.runtime_session_id;
 
 // A stored chat may have been deleted; fall back to a new one.
@@ -94,7 +95,7 @@ if (!threadId) {
 timed(`chat ${threadId}`);
 
 const info = await adapter.getSession(threadId);
-const root = (info.raw as { worktreePath?: string | null } | undefined)?.worktreePath ?? process.cwd();
+const root = decodeT3Thread(info.raw)?.worktreePath ?? process.cwd();
 timed(`workspace ${root}`);
 
 const conductor = new Conductor({
@@ -112,7 +113,10 @@ const conductor = new Conductor({
     logging: { ...DEFAULT_CONFIG.logging, file: join(process.cwd(), ".conductor", "logs", "campaign.log") },
   },
 });
-const workspace = conductor.registerWorkspace({ name: "campaign", rootPath: root })!;
+const workspace = mustExist(
+  conductor.registerWorkspace({ name: "campaign", rootPath: root }),
+  "conductor.registerWorkspace({ name:  campaign , ro",
+);
 let session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: threadId });
 if (session.runtime_session_id !== threadId) {
   // The stored chat was replaced: point the same conductor session at the new one.
@@ -121,7 +125,7 @@ if (session.runtime_session_id !== threadId) {
     Date.now(),
     session.id,
   );
-  session = getSession(db, session.id)!;
+  session = mustExist(getSession(db, session.id), "getSession(db, session.id)");
 }
 // A previous campaign process may have died holding its lease. Wait for expiry.
 for (let attempt = 0; ; attempt++) {
@@ -129,9 +133,9 @@ for (let attempt = 0; ; attempt++) {
     conductor.attachSession(session.id, "campaign");
     break;
   } catch (error) {
-    const lease = db
-      .query("SELECT expires_at FROM leases WHERE session_id = ? AND released_at IS NULL")
-      .get(session.id) as { expires_at: number } | null;
+    const lease = rowOf<{ expires_at: number }>(
+      db.query("SELECT expires_at FROM leases WHERE session_id = ? AND released_at IS NULL").get(session.id),
+    );
     if (attempt >= 40 || !lease) throw error;
     const waitMs = Math.min(10_000, Math.max(1000, lease.expires_at - Date.now() + 500));
     timed(`lease held by another process, waiting ${waitMs}ms`);
@@ -162,7 +166,7 @@ await conductor.reconcileUncertain(0);
 let lastReport = "";
 let lastStatusAt = 0;
 while (true) {
-  const current = getCampaign(db, campaign.id)!;
+  const current = mustExist(getCampaign(db, campaign.id), "getCampaign(db, campaign.id)");
   if (current.status !== "active") {
     timed(`campaign ${current.status}: ${current.stop_reason ?? ""}`);
     break;

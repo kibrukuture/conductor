@@ -8,7 +8,7 @@ import type { SessionRow } from "#src/engine/rows.ts";
 import type { Integration, NormalizedEvent } from "#src/runtime/integrations.ts";
 import type { RuntimeEvent } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { isNetworkError, parseJson, row as rowOf } from "#src/shared/core.ts";
+import { isNetworkError, isRecord, parseJson, row as rowOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import type { Logger } from "#src/shared/logging.ts";
 
@@ -47,9 +47,9 @@ function extractSessionId(payload: Record<string, unknown>): string | null {
   if (typeof runtimeId === "string") return runtimeId;
   const direct = payload.sessionId ?? payload.sessionID ?? payload.threadId;
   if (typeof direct === "string") return direct;
-  const nested = payload.session as Record<string, unknown> | undefined;
+  const nested = isRecord(payload.session) ? payload.session : undefined;
   if (nested && typeof nested.id === "string") return nested.id;
-  const properties = payload.properties as Record<string, unknown> | undefined;
+  const properties = isRecord(payload.properties) ? payload.properties : undefined;
   if (properties && typeof properties.sessionID === "string") return properties.sessionID;
   return null;
 }

@@ -1,4 +1,5 @@
 import { parse } from "@babel/parser";
+import { mustExist } from "#src/shared/core.ts";
 import * as t from "@babel/types";
 
 export type Rule = "banned-name" | "unknown-head" | "specificity" | "sibling" | "case" | "filename";
@@ -491,7 +492,7 @@ function elementWords(typeText: string): string[] {
   if (!element || BUILTINS.has(element.toLowerCase()) || element.length === 1) return [];
   if (element.startsWith("{") || element.startsWith("(") || element.startsWith('"') || element.includes("[")) return [];
   let words = tokenize(element);
-  while (words.length > 1 && TYPE_SUFFIXES.has(words[words.length - 1]!)) words = words.slice(0, -1);
+  while (words.length > 1 && TYPE_SUFFIXES.has(mustExist(words[words.length - 1], "words[words.length - 1]"))) words = words.slice(0, -1);
   return words;
 }
 

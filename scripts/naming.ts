@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { isRecord, stringList } from "#src/shared/core.ts";
 import { join, relative, resolve } from "node:path";
 import {
   checkCoChange,
@@ -63,9 +64,9 @@ function readCommits(limit = 300): Commit[] {
 
 function readBaseline(): string[] | null {
   try {
-    const parsed = JSON.parse(readFileSync(resolve(ROOT, BASELINE), "utf8")) as { keys?: unknown };
-    if (!Array.isArray(parsed.keys) || !parsed.keys.every((entry) => typeof entry === "string")) return null;
-    return parsed.keys as string[];
+    const parsed: unknown = JSON.parse(readFileSync(resolve(ROOT, BASELINE), "utf8"));
+    if (!isRecord(parsed)) return null;
+    return stringList(parsed.keys);
   } catch {
     return null;
   }
@@ -73,10 +74,9 @@ function readBaseline(): string[] | null {
 
 function readVocabulary(): Set<string> {
   try {
-    const parsed = JSON.parse(readFileSync(resolve(ROOT, "naming-vocabulary.json"), "utf8")) as { heads?: unknown };
-    if (Array.isArray(parsed.heads) && parsed.heads.every((head) => typeof head === "string")) {
-      return new Set(parsed.heads);
-    }
+    const parsed: unknown = JSON.parse(readFileSync(resolve(ROOT, "naming-vocabulary.json"), "utf8"));
+    const heads = isRecord(parsed) ? stringList(parsed.heads) : null;
+    if (heads) return new Set(heads);
   } catch {
     // no vocabulary yet
   }

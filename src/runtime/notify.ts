@@ -1,3 +1,4 @@
+import { recordOf } from "#src/runtime/payloads.ts";
 import type { McpToolClient } from "#src/runtime/runtime.ts";
 import { ConductorError } from "#src/shared/core.ts";
 
@@ -130,9 +131,10 @@ export class SlackApprovalNotifier implements Notifier {
     if (!response.ok) {
       throw new ConductorError("internal", `slack notification failed: ${response.status}`, undefined, true);
     }
-    const body = (await response.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+    const body = recordOf(await response.json().catch(() => ({})));
     if (body.ok === false) {
-      throw new ConductorError("internal", `slack error: ${body.error ?? "unknown"}`, undefined, true);
+      const detail = typeof body.error === "string" ? body.error : "unknown";
+      throw new ConductorError("internal", `slack error: ${detail}`, undefined, true);
     }
   }
 }

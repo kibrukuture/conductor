@@ -152,6 +152,7 @@ export interface T3ThreadPayload {
   readonly projectId?: string;
   readonly latestRunId?: string;
   readonly activeRunId?: string | null;
+  readonly worktreePath?: string | null;
   readonly messages?: readonly { readonly role?: string; readonly text?: string }[];
 }
 
@@ -165,6 +166,7 @@ const t3ThreadSchema = z.object({
   projectId: z.string().optional(),
   latestRunId: z.string().optional(),
   activeRunId: z.string().nullable().optional(),
+  worktreePath: z.string().nullable().optional(),
   messages: z.array(z.object({ role: z.string().optional(), text: z.string().optional() })).optional(),
 });
 
@@ -325,4 +327,131 @@ const recordSchema = z.record(z.string(), jsonShape);
 export function recordOf(input: unknown): Record<string, unknown> {
   const parsed = decode(recordSchema, input);
   return parsed.ok ? parsed.value : {};
+}
+
+const runtimeSessionSchema = z.object({
+  id: z.string(),
+  runtime: z.string().default("generic"),
+  workspaceId: z.string().default(""),
+  title: z.string().optional(),
+  status: z.enum(["idle", "busy", "unknown"]).default("unknown"),
+  raw: jsonShape.optional(),
+});
+
+export type RuntimeSessionPayload = z.infer<typeof runtimeSessionSchema>;
+
+export function decodeRuntimeSessions(input: unknown): RuntimeSessionPayload[] {
+  const parsed = decode(z.array(runtimeSessionSchema), input);
+  return parsed.ok ? parsed.value : [];
+}
+
+export function decodeRuntimeSession(input: unknown): RuntimeSessionPayload | null {
+  const parsed = decode(runtimeSessionSchema, input);
+  return parsed.ok ? parsed.value : null;
+}
+
+const runtimeEventSchema = z.object({
+  source: z.string(),
+  sourceEventId: z.string(),
+  type: z.string(),
+  payload: z.record(z.string(), jsonShape),
+  receivedAt: z.number(),
+});
+
+export function decodeRuntimeEvent(input: unknown): z.infer<typeof runtimeEventSchema> | null {
+  const parsed = decode(runtimeEventSchema, input);
+  return parsed.ok ? parsed.value : null;
+}
+
+const openCodeSessionSchema = z.object({
+  id: z.string().optional(),
+  sessionID: z.string().optional(),
+  title: z.string().optional(),
+  status: z.string().optional(),
+  directory: z.string().optional(),
+  updatedAt: z.string().optional(),
+});
+
+export type OpenCodeSessionPayload = z.infer<typeof openCodeSessionSchema>;
+
+export function decodeOpenCodeSession(input: unknown): OpenCodeSessionPayload | null {
+  const parsed = decode(openCodeSessionSchema, input);
+  return parsed.ok ? parsed.value : null;
+}
+
+export function decodeOpenCodeSessionList(input: unknown): OpenCodeSessionPayload[] {
+  if (Array.isArray(input)) return input.map(decodeOpenCodeSession).filter((entry) => entry !== null);
+  const body = recordOf(input);
+  const list = body.data ?? body.eventChunk;
+  return Array.isArray(list) ? list.map(decodeOpenCodeSession).filter((entry) => entry !== null) : [];
+}
+
+export function decodeOpenCodeRun(input: unknown): { id?: string; messageID?: string } {
+  const parsed = decode(z.object({ id: z.string().optional(), messageID: z.string().optional() }), input);
+  return parsed.ok ? parsed.value : {};
+}
+
+/** A T3 thread reply, either bare or wrapped in `thread`. */
+export function decodeT3ThreadReply(input: unknown): T3ThreadPayload | null {
+  const body = recordOf(input);
+  return decodeT3Thread(body.thread ?? input);
+}
+
+export function decodeT3ThreadReplyList(input: unknown): T3ThreadPayload[] {
+  if (Array.isArray(input)) return decodeT3ThreadList(input) ?? [];
+  const body = recordOf(input);
+  return decodeT3ThreadList(body.threads ?? []) ?? [];
+}
+
+const t3MessageSchema = z.object({
+  type: z.string().optional(),
+  text: z.string().optional(),
+  runId: z.string().optional(),
+  status: z.string().optional(),
+});
+
+export type T3MessagePayload = z.infer<typeof t3MessageSchema>;
+
+export function decodeT3Messages(input: unknown): T3MessagePayload[] {
+  const body = recordOf(input);
+  const parsed = decode(z.array(t3MessageSchema), body.items ?? []);
+  return parsed.ok ? parsed.value : [];
+}
+
+export interface T3PollPayload {
+  readonly thread?: T3ThreadPayload;
+  readonly recentRuns: readonly { readonly runId?: string; readonly status?: string }[];
+}
+
+export function decodeT3Poll(input: unknown): T3PollPayload {
+  const body = recordOf(input);
+  const runs = decode(
+    z.array(z.object({ runId: z.string().optional(), status: z.string().optional() })),
+    body.recentRuns ?? [],
+  );
+  return {
+    ...(body.thread === undefined ? {} : { thread: decodeT3Thread(body.thread) ?? undefined }),
+    recentRuns: runs.ok ? runs.value : [],
+  };
+}
+
+export interface T3RefPayload {
+  readonly threadId?: string;
+  readonly runId?: string;
+}
+
+export function decodeT3Ref(input: unknown): T3RefPayload {
+  const parsed = decode(z.object({ threadId: z.string().optional(), runId: z.string().optional() }), input);
+  return parsed.ok ? parsed.value : {};
+}
+
+/** A numeric JSON field, or undefined when it is not a number. */
+export function numberOf(input: unknown): number | undefined {
+  return typeof input === "number" && Number.isFinite(input) ? input : undefined;
+}
+
+/** Request headers from any HeadersInit form, so no spread of a Headers object. */
+export function headersRecord(init?: ConstructorParameters<typeof Headers>[0]): Record<string, string> {
+  if (init === undefined) return {};
+  return Object.fromEntries(new Headers(init).entries());
 }

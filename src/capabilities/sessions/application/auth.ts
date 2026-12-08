@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { audit } from "#src/engine/domain.ts";
 import { OAuthClient, type OAuthSession } from "#src/runtime/oauth.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { ConductorError, rows as rowsOf } from "#src/shared/core.ts";
+import { ConductorError, isRecord, rows as rowsOf } from "#src/shared/core.ts";
 import type { Logger } from "#src/shared/logging.ts";
 
 interface PendingLogin {
@@ -45,6 +45,11 @@ export class SessionAuth {
 
   constructor(private readonly host: SessionAuthHost) {}
 
+  /** The in-flight login, read through a method so a guard cannot narrow it. */
+  private currentLogin(): PendingLogin | null {
+    return this.pendingLogin;
+  }
+
   /**
    * Reconnects without a human command: starts the consent flow, waits for it,
    * then releases the steps that were blocked only because of the credential.
@@ -69,7 +74,7 @@ export class SessionAuth {
     }
     // Wait for the callback, but no longer than the configured budget: on a
     // timeout the approval stays pending and the login keeps running.
-    const login = this.pendingLogin as { done: Promise<void> } | null;
+    const login = this.currentLogin();
     if (!login) return false;
     const timeout = new Promise<"timeout">((resolve) =>
       setTimeout(() => resolve("timeout"), this.host.config.auth.reauthTimeoutMs),
@@ -190,8 +195,12 @@ export function mintPairingCode(): { code: string; expiresAt: string } {
       { stdout: "pipe", stderr: "ignore", stdin: "ignore" },
     );
     if (spawn.exitCode !== 0) return { code: "", expiresAt: "" };
-    const parsed = JSON.parse(spawn.stdout.toString()) as { credential?: string; expiresAt?: string };
-    return { code: parsed.credential ?? "", expiresAt: parsed.expiresAt ?? "" };
+    const parsed: unknown = JSON.parse(spawn.stdout.toString());
+    const minted = isRecord(parsed) ? parsed : {};
+    return {
+      code: typeof minted.credential === "string" ? minted.credential : "",
+      expiresAt: typeof minted.expiresAt === "string" ? minted.expiresAt : "",
+    };
   } catch {
     return { code: "", expiresAt: "" };
   }

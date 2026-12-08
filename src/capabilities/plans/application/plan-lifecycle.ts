@@ -1,6 +1,5 @@
 import type { Database } from "bun:sqlite";
 import { lintAcceptance } from "#src/agent/acceptance.ts";
-import type { Classification } from "#src/agent/classifier.ts";
 import type { AcceptanceCriterion } from "#src/agent/verify.ts";
 import type { createApproval } from "#src/capabilities/approvals/index.ts";
 import { decideApproval, getApproval, listApprovals } from "#src/capabilities/approvals/index.ts";
@@ -24,7 +23,7 @@ import type { ApprovalRow, PlanRow, StepInput, StepRow } from "#src/engine/rows.
 import { getPlan, getPlanSteps, getSession, validatePlanSteps } from "#src/engine/store.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { ConductorError, hashString, mustExist, parseJson, toJson, ulid } from "#src/shared/core.ts";
+import { ConductorError, hashString, isRecord, mustExist, parseJson, toJson, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import type { Logger } from "#src/shared/logging.ts";
 
@@ -107,6 +106,22 @@ export function updatePlan(
   });
 }
 
+interface StoredClassification {
+  score: number;
+  reasons: unknown;
+  requestHash: string;
+  classifierVersion: string;
+}
+
+function storedClassification(input: unknown): StoredClassification | null {
+  if (!isRecord(input)) return null;
+  const { score, requestHash, classifierVersion } = input;
+  if (typeof score !== "number" || typeof requestHash !== "string" || typeof classifierVersion !== "string") {
+    return null;
+  }
+  return { score, reasons: input.reasons, requestHash, classifierVersion };
+}
+
 export async function decide(
   host: PlanLifecycleHost,
   approvalId: string,
@@ -118,7 +133,7 @@ export async function decide(
   const approval = decideApproval(host.db, { id: approvalId, decision, decidedBy, reason, now });
   const payload = parseJson<Record<string, unknown>>(approval.payload_json, {});
   if (payload.scope === "attachment" && approval.session_id) {
-    const classification = payload.classification as Classification | undefined;
+    const classification = storedClassification(payload.classification);
     if (decision === "approved") {
       host.attachSession(approval.session_id, decidedBy);
       if (classification) {

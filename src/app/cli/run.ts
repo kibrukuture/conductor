@@ -19,14 +19,17 @@ import { McpHttpClient } from "#src/app/mcp-http.ts";
 import { listApprovals } from "#src/capabilities/approvals/index.ts";
 import { listEvents } from "#src/capabilities/events/index.ts";
 import { writeRoleModels } from "#src/capabilities/models/index.ts";
-import { getPlan, getPlanSteps, listPlans, type PlanStatus } from "#src/capabilities/plans/index.ts";
+import { getPlan, getPlanSteps, listPlans } from "#src/capabilities/plans/index.ts";
 import { getSession, listSessions, upsertSession } from "#src/capabilities/sessions/index.ts";
-import { type ApprovalStatus, blockStep, completeStepManually, listBudgets, listTasks } from "#src/engine/domain.ts";
+import { blockStep, completeStepManually, listBudgets, listTasks } from "#src/engine/domain.ts";
 import { OAuthClient } from "#src/runtime/oauth.ts";
 import { loadConfig } from "#src/shared/config.ts";
 import { ConductorError, flag, isOneOf, mustExist, parseJson, row as rowOf } from "#src/shared/core.ts";
 import { parseEvalCases, runClassifierEval, runProposalEval, scoreOutcomes } from "#src/telemetry/eval.ts";
 import { HttpMetricsExporter } from "#src/telemetry/metrics.ts";
+
+const PLAN_STATUSES = ["draft", "awaiting_approval", "active", "paused", "blocked", "done", "cancelled"] as const;
+const APPROVAL_STATUSES = ["pending", "approved", "denied", "expired", "cancelled"] as const;
 
 export async function runCli(argv: string[], context?: Partial<CliContext>): Promise<number> {
   const parsed = parseArgs(argv);
@@ -85,7 +88,15 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
     return 0;
   }
   const ctx: CliContext = context?.conductor
-    ? (context as CliContext)
+    ? {
+        conductor: context.conductor,
+        config: context.config ?? loadConfig(),
+        db: context.db ?? context.conductor.db,
+        registry: context.registry,
+        metrics: context.metrics,
+        out: context.out ?? ((text) => process.stdout.write(`${text}\n`)),
+        err: context.err ?? ((text) => process.stderr.write(`${text}\n`)),
+      }
     : buildConductor({
         configPath: flag(parsed.flags, "config"),
         dbPath: flag(parsed.flags, "db"),
@@ -231,7 +242,8 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
         return 0;
       }
       if (sub === "list") {
-        print(listPlans(conductor.db, parsed.flags.status as PlanStatus | undefined), ctx.out);
+        const status = flag(parsed.flags, "status");
+        print(listPlans(conductor.db, isOneOf(status, PLAN_STATUSES) ? status : undefined), ctx.out);
         return 0;
       }
       break;
@@ -295,7 +307,10 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
       break;
     }
     case "approvals":
-      print(listApprovals(conductor.db, parsed.flags.status as ApprovalStatus | undefined), ctx.out);
+      {
+        const status = flag(parsed.flags, "status");
+        print(listApprovals(conductor.db, isOneOf(status, APPROVAL_STATUSES) ? status : undefined), ctx.out);
+      }
       return 0;
     case "approve":
       print(await conductor.decide(String(sub), "approved", "cli", flag(parsed.flags, "reason")), ctx.out);

@@ -1,4 +1,5 @@
 import type { Conductor } from "#src/engine/service.ts";
+import { ConductorError, isRecord, stringList } from "#src/shared/core.ts";
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -55,18 +56,19 @@ export function validateAgainstSchema(
   candidate: unknown,
   path = "$",
 ): ValidationIssue | null {
-  const type = schema.type as string | undefined;
+  const type = typeof schema.type === "string" ? schema.type : undefined;
   if (type === "object") {
-    if (candidate === null || typeof candidate !== "object" || Array.isArray(candidate)) {
+    if (!isRecord(candidate)) {
       return { path, message: "expected object" };
     }
-    const object = candidate as Record<string, unknown>;
-    for (const key of (schema.required as string[] | undefined) ?? []) {
+    const object = candidate;
+    for (const key of stringList(schema.required) ?? []) {
       if (object[key] === undefined) return { path: `${path}.${key}`, message: "is required" };
     }
-    const properties = (schema.properties as Record<string, Record<string, unknown>> | undefined) ?? {};
+    const properties = isRecord(schema.properties) ? schema.properties : {};
     for (const [key, child] of Object.entries(properties)) {
       if (object[key] === undefined) continue;
+      if (!isRecord(child)) continue;
       const issue = validateAgainstSchema(child, object[key], `${path}.${key}`);
       if (issue) return issue;
     }
@@ -74,7 +76,7 @@ export function validateAgainstSchema(
   }
   if (type === "array") {
     if (!Array.isArray(candidate)) return { path, message: "expected array" };
-    const schemaEntry = schema.items as Record<string, unknown> | undefined;
+    const schemaEntry = isRecord(schema.items) ? schema.items : undefined;
     if (schemaEntry) {
       for (let i = 0; i < candidate.length; i++) {
         const issue = validateAgainstSchema(schemaEntry, candidate[i], `${path}[${i}]`);
@@ -91,4 +93,15 @@ export function validateAgainstSchema(
     return { path, message: `must be one of ${schema.enum.join(", ")}` };
   }
   return null;
+}
+
+/** A JSON-RPC request line, narrowed before it reaches the dispatcher. */
+export function parseJsonRpcRequest(line: string): JsonRpcRequest {
+  const parsed: unknown = JSON.parse(line);
+  if (!isRecord(parsed) || typeof parsed.method !== "string") {
+    throw new ConductorError("invalid_input", "not a JSON-RPC request");
+  }
+  const params = isRecord(parsed.params) ? parsed.params : undefined;
+  const id = typeof parsed.id === "string" || typeof parsed.id === "number" ? parsed.id : null;
+  return { jsonrpc: "2.0", id, method: parsed.method, ...(params ? { params } : {}) };
 }

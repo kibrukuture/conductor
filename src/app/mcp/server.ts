@@ -1,6 +1,12 @@
-import { type JsonRpcRequest, type JsonRpcResponse, validateAgainstSchema } from "#src/app/mcp/schema.ts";
+import {
+  type JsonRpcRequest,
+  type JsonRpcResponse,
+  parseJsonRpcRequest,
+  validateAgainstSchema,
+} from "#src/app/mcp/schema.ts";
 import { MCP_TOOLS, toolByName } from "#src/app/mcp/tools.ts";
 import type { Conductor } from "#src/engine/service.ts";
+import { recordOf } from "#src/runtime/payloads.ts";
 import { ConductorError } from "#src/shared/core.ts";
 
 export async function handleMcpMessage(conductor: Conductor, message: JsonRpcRequest): Promise<JsonRpcResponse | null> {
@@ -34,7 +40,7 @@ export async function handleMcpMessage(conductor: Conductor, message: JsonRpcReq
   }
   if (message.method === "tools/call") {
     const name = message.params?.name;
-    const args = (message.params?.arguments ?? {}) as Record<string, unknown>;
+    const args = recordOf(message.params?.arguments ?? {});
     const tool = typeof name === "string" ? toolByName(name) : undefined;
     if (!tool) {
       return { jsonrpc: "2.0", id, error: { code: -32602, message: `unknown tool: ${String(name)}` } };
@@ -87,7 +93,7 @@ export async function serveMcpStdio(conductor: Conductor): Promise<void> {
       buffer = buffer.slice(index + 1);
       if (line) {
         try {
-          const message = JSON.parse(line) as JsonRpcRequest;
+          const message = parseJsonRpcRequest(line);
           const response = await handleMcpMessage(conductor, message);
           if (response) process.stdout.write(`${JSON.stringify(response)}\n`);
         } catch (error) {

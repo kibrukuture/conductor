@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { type PlanRow, type StepInput, validatePlanSteps } from "#src/engine/store.ts";
-import { ConductorError } from "#src/shared/core.ts";
+import { ConductorError, isRecord } from "#src/shared/core.ts";
 
 export interface ProposedStep extends StepInput {
   acceptance: unknown[];
@@ -32,19 +32,28 @@ export function parsePlanProposal(text: string): PlanProposal {
       `malformed JSON: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+  if (!isRecord(parsed)) {
     throw new ConductorError("invalid_input", "the proposal must be a JSON object");
   }
-  const proposal = parsed as PlanProposal;
   // Tolerate the common near-misses: `id` for `key`, and a missing title.
-  proposal.steps = (proposal.steps ?? []).map((step) => {
-    const raw = step as ProposedStep & { id?: string };
-    return { ...raw, key: raw.key ?? raw.id ?? "", title: raw.title ?? raw.key ?? raw.id ?? "step" };
-  });
-  if (typeof proposal.title !== "string" || !proposal.title.trim()) {
-    proposal.title = (proposal.goal ?? proposal.steps[0]?.title ?? "Untitled plan").slice(0, 80);
+  const rawSteps = Array.isArray(parsed.steps) ? parsed.steps : [];
+  const steps: ProposedStep[] = [];
+  for (const entry of rawSteps) {
+    if (!isRecord(entry)) continue;
+    const id = typeof entry.id === "string" ? entry.id : undefined;
+    const key = typeof entry.key === "string" ? entry.key : (id ?? "");
+    const title = typeof entry.title === "string" ? entry.title : key || id || "step";
+    const description = typeof entry.description === "string" ? entry.description : "";
+    const acceptance = Array.isArray(entry.acceptance) ? entry.acceptance : [];
+    steps.push({ ...entry, key, title, description, acceptance });
   }
-  return proposal;
+  const rawSummary = typeof parsed.goal === "string" ? parsed.goal : "";
+  const rawTitle = typeof parsed.title === "string" ? parsed.title : "";
+  return {
+    title: rawTitle.trim() ? rawTitle : (rawSummary || steps[0]?.title || "Untitled plan").slice(0, 80),
+    goal: rawSummary,
+    steps,
+  };
 }
 
 /** A campaign ends when the planner replies with {"complete": true}. */

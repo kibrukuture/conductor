@@ -9,7 +9,7 @@ import type {
   RuntimeSession,
   WorkspaceRef,
 } from "#src/runtime/runtime.ts";
-import { ConductorError, hashString } from "#src/shared/core.ts";
+import { ConductorError, hashString, rows } from "#src/shared/core.ts";
 
 export interface TapeEntry {
   seq: number;
@@ -179,7 +179,7 @@ export function saveTape(entries: TapeEntry[], path: string): void {
 }
 
 export function loadTape(path: string): TapeEntry[] {
-  const parsed = JSON.parse(readFileSync(path, "utf8")) as TapeEntry[];
+  const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
   if (!Array.isArray(parsed)) throw new ConductorError("invalid_input", "tape must be an array");
-  return parsed;
+  return rows<TapeEntry>(parsed);
 }

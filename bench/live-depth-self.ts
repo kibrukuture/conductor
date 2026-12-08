@@ -12,9 +12,10 @@ import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { listRuns } from "#src/capabilities/runs/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { OAuthClient } from "#src/runtime/oauth.ts";
+import { decodeT3Thread } from "#src/runtime/payloads.ts";
 import { T3CodeAdapter } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { sleep } from "#src/shared/core.ts";
+import { mustExist, sleep } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 const MCP_URL = process.env.T3_MCP_URL ?? "http://127.0.0.1:3773/mcp";
@@ -38,7 +39,7 @@ if (!threadId) {
     if (candidate.status === "unknown") continue;
     try {
       const info = await adapter.getSession(candidate.id);
-      const path = (info.raw as { worktreePath?: string | null } | undefined)?.worktreePath;
+      const path = decodeT3Thread(info.raw)?.worktreePath;
       if (path && (cwd === path || cwd.startsWith(`${path}/`))) {
         threadId = candidate.id;
         break;
@@ -62,7 +63,10 @@ const conductor = new Conductor({
     prompt: { tokenBudget: 16_000, profile: "deliberate" },
   },
 });
-const workspace = conductor.registerWorkspace({ name: "depth", rootPath: cwd })!;
+const workspace = mustExist(
+  conductor.registerWorkspace({ name: "depth", rootPath: cwd }),
+  "conductor.registerWorkspace({ name:  depth , rootP",
+);
 const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: threadId });
 conductor.attachSession(session.id, "depth");
 
@@ -126,7 +130,7 @@ const seen = new Set<string>();
 let last = "";
 while (Date.now() - started < PLAN_TIMEOUT_MS) {
   const result = await conductor.tick();
-  const status = getPlan(db, plan.id)!.status;
+  const status = mustExist(getPlan(db, plan.id), "getPlan(db, plan.id)").status;
   const state = `${status} ${getPlanSteps(db, plan.id)
     .map((s) => `${s.key}:${s.status}:${s.attempt_count}`)
     .join(" ")}`;
@@ -147,7 +151,7 @@ while (Date.now() - started < PLAN_TIMEOUT_MS) {
   await sleep(1000);
 }
 
-const finalStatus = getPlan(db, plan.id)!.status;
+const finalStatus = mustExist(getPlan(db, plan.id), "getPlan(db, plan.id)").status;
 const runs = listRuns(db);
 timed(
   `plan ${finalStatus}: ${runs.length} runs, ${new Set(runs.map((r) => r.session_id)).size} session(s), ${((Date.now() - started) / 1000).toFixed(1)}s wall`,

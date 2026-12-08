@@ -1,12 +1,17 @@
+import { stepInputsArg, stringArg } from "#src/app/mcp/args.ts";
 import { listApprovals } from "#src/capabilities/approvals/index.ts";
 import { listEvents } from "#src/capabilities/events/index.ts";
-import { getPlan, getPlanSteps, getStep, listPlans, type PlanStatus } from "#src/capabilities/plans/index.ts";
+import { getPlan, getPlanSteps, getStep, listPlans } from "#src/capabilities/plans/index.ts";
 import { getSession, listSessions } from "#src/capabilities/sessions/index.ts";
-import { type ApprovalStatus, blockStep, completeStepManually, listBudgets, listTasks } from "#src/engine/domain.ts";
+import { blockStep, completeStepManually, listBudgets, listTasks } from "#src/engine/domain.ts";
 import { DEFAULT_DATABASE, type Registry } from "#src/engine/registry.ts";
 import type { Conductor } from "#src/engine/service.ts";
+import { recordOf } from "#src/runtime/payloads.ts";
 import { constantTimeEquals, extractChallenge, normalizeWebhook, verifySignature } from "#src/runtime/webhooks.ts";
-import { ConductorError, mustExist, parseJson, row as rowOf } from "#src/shared/core.ts";
+import { ConductorError, isOneOf, mustExist, parseJson, row as rowOf } from "#src/shared/core.ts";
+
+const PLAN_STATUSES = ["draft", "awaiting_approval", "active", "paused", "blocked", "done", "cancelled"] as const;
+const APPROVAL_STATUSES = ["pending", "approved", "denied", "expired", "cancelled"] as const;
 
 export interface HttpOptions {
   token: string;
@@ -61,7 +66,7 @@ async function readLimited(req: Request, maxBytes = DEFAULT_MAX_BODY_BYTES): Pro
 async function body(req: Request, maxBytes?: number): Promise<Record<string, unknown>> {
   if (!req.body) return {};
   try {
-    return JSON.parse(await readLimited(req, maxBytes)) as Record<string, unknown>;
+    return recordOf(JSON.parse(await readLimited(req, maxBytes)));
   } catch {
     return {};
   }
@@ -187,7 +192,8 @@ export function createHttpHandler(
       }
       if (parts[0] === "plans") {
         if (parts.length === 1 && method === "GET") {
-          return json(listPlans(conductor.db, url.searchParams.get("status") as PlanStatus | undefined));
+          const planStatus = url.searchParams.get("status");
+          return json(listPlans(conductor.db, isOneOf(planStatus, PLAN_STATUSES) ? planStatus : undefined));
         }
         if (parts.length === 1 && method === "POST") {
           const payload = await body(req, options.maxBodyBytes);
@@ -196,7 +202,7 @@ export function createHttpHandler(
               sessionId: String(payload.sessionId),
               title: String(payload.title),
               goal: String(payload.goal),
-              steps: payload.steps as never,
+              steps: stepInputsArg({ steps: payload.steps }, "steps") ?? [],
             }),
             201,
           );
@@ -229,7 +235,7 @@ export function createHttpHandler(
           if (!step) throw new ConductorError("not_found", `step ${parts[1]}`);
           if (parts[2] === "done") return json(completeStepManually(conductor.db, step.id, conductor.clock.now()));
           if (parts[2] === "block") {
-            return json(blockStep(conductor.db, step.id, conductor.clock.now(), payload.reason as string | undefined));
+            return json(blockStep(conductor.db, step.id, conductor.clock.now(), stringArg(payload, "reason")));
           }
           if (parts[2] === "start") return json({ started: await conductor.startStep(step.id) });
           if (parts[2] === "unblock") return json(conductor.unblockStep(step.id));
@@ -237,7 +243,10 @@ export function createHttpHandler(
       }
       if (parts[0] === "approvals") {
         if (parts.length === 1 && method === "GET") {
-          return json(listApprovals(conductor.db, url.searchParams.get("status") as ApprovalStatus | undefined));
+          const approvalStatus = url.searchParams.get("status");
+          return json(
+            listApprovals(conductor.db, isOneOf(approvalStatus, APPROVAL_STATUSES) ? approvalStatus : undefined),
+          );
         }
         if (parts.length === 3 && method === "POST") {
           const payload = await body(req, options.maxBodyBytes);
@@ -248,7 +257,7 @@ export function createHttpHandler(
               parts[1] ?? "",
               decision,
               String(payload.decidedBy ?? "http"),
-              payload.reason as string | undefined,
+              stringArg(payload, "reason"),
             ),
           );
         }
@@ -316,11 +325,11 @@ export function createRegistryHttpHandler(
     }
     if (first && registry.has(first)) {
       const target = new URL(`/${segments.slice(1).join("/")}${url.search}`, url.origin).toString();
-      const init = {
+      const init: RequestInit & { duplex?: "half" } = {
         method: req.method,
         headers: req.headers,
-        ...(req.method === "GET" || req.method === "HEAD" ? {} : { body: req.body, duplex: "half" as const }),
-      } as RequestInit;
+        ...(req.method === "GET" || req.method === "HEAD" ? {} : { body: req.body, duplex: "half" }),
+      };
       const rewritten = new Request(target, init);
       return handlerFor(first)(rewritten);
     }

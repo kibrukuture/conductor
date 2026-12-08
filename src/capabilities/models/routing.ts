@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { readFileSync, writeFileSync } from "node:fs";
 import { decodeModelHealthRow } from "#src/engine/row-decoders.ts";
-import { ConductorError } from "#src/shared/core.ts";
+import { ConductorError, isOneOf, isRecord } from "#src/shared/core.ts";
 
 export type ModelRole = "plan" | "execute" | "review";
 
@@ -117,7 +117,7 @@ export function resolveModel(
 
 /** Persists a role's model list into a conductor.json, leaving other keys alone. */
 export function writeRoleModels(configPath: string, role: ModelRole, models: ModelSpecInput[]): void {
-  let config: Record<string, any>;
+  let config: Record<string, unknown>;
   try {
     config = JSON.parse(readFileSync(configPath, "utf8"));
   } catch (error) {
@@ -126,9 +126,9 @@ export function writeRoleModels(configPath: string, role: ModelRole, models: Mod
       `cannot read ${configPath}: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
-  config.models = config.models ?? {};
-  config.models.roles = config.models.roles ?? {};
-  config.models.roles[role] = models;
+  const modelsConfig = isRecord(config.models) ? config.models : {};
+  const roles = isRecord(modelsConfig.roles) ? modelsConfig.roles : {};
+  config.models = { ...modelsConfig, roles: { ...roles, [role]: models } };
   writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
 }
 
@@ -149,7 +149,8 @@ export const EFFORT_LEVELS = ["low", "medium", "high", "max"] as const;
 
 export function nextEffort(current: string | null | undefined): string | null {
   if (!current) return null;
-  const index = EFFORT_LEVELS.indexOf(current as (typeof EFFORT_LEVELS)[number]);
+  if (!isOneOf(current, EFFORT_LEVELS)) return null;
+  const index = EFFORT_LEVELS.indexOf(current);
   if (index < 0 || index >= EFFORT_LEVELS.length - 1) return null;
   return EFFORT_LEVELS[index + 1] ?? null;
 }

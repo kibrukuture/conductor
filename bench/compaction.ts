@@ -14,6 +14,7 @@ import {
  * numbers. Exits non-zero when a required threshold fails.
  */
 import type { TapeEntry } from "#src/capabilities/events/index.ts";
+import { mustExist } from "#src/shared/core.ts";
 
 export interface CaseSpec {
   id: number;
@@ -65,8 +66,8 @@ export function randomSpecs(count: number, seed = 7): CaseSpec[] {
   for (let n = 0; n < count; n++) {
     specs.push({
       id: 10_000 + n,
-      size: sizes[Math.floor(rand() * sizes.length)]!,
-      mix: MIXES[Math.floor(rand() * MIXES.length)]!,
+      size: mustExist(sizes[Math.floor(rand() * sizes.length)], "sizes[Math.floor(rand() * sizes.length)]"),
+      mix: mustExist(MIXES[Math.floor(rand() * MIXES.length)], "MIXES[Math.floor(rand() * MIXES.length)]"),
       needles: Math.min(200, Math.floor(rand() * 200)),
       keepRecent: Math.floor(rand() * 20),
       toolResultMaxChars: 50 + Math.floor(rand() * 2000),
@@ -104,7 +105,8 @@ function kindAt(mix: CaseSpec["mix"], index: number): TapeEntry["kind"] {
   if (mix === "tool-heavy") return index % 3 === 0 ? "tool_call" : index % 3 === 1 ? "tool_result" : "assistant";
   if (mix === "code") return "assistant";
   if (mix === "error-logs") return index % 4 === 0 ? "user" : index % 2 === 0 ? "tool_result" : "assistant";
-  return ["user", "assistant", "tool_call", "tool_result"][index % 4]! as TapeEntry["kind"];
+  const kinds = ["user", "assistant", "tool_call", "tool_result"] as const;
+  return mustExist(kinds[index % 4], "kinds[index % 4]");
 }
 
 function textAt(mix: CaseSpec["mix"], index: number, rand: () => number): string {
@@ -137,16 +139,23 @@ export function makeTape(spec: CaseSpec): { items: TapeEntry[]; needles: string[
   });
   const needles: string[] = [];
   for (let k = 0; k < spec.needles; k++) {
-    const needle = NEEDLE_SHAPES[k % NEEDLE_SHAPES.length]!(k);
+    const needle = mustExist(NEEDLE_SHAPES[k % NEEDLE_SHAPES.length], "NEEDLE_SHAPES[k % NEEDLE_SHAPES.length]")(k);
     needles.push(needle);
     const where =
       k % 3 === 0 ? 1 + (k % 3) : k % 3 === 1 ? Math.floor(spec.size / 2) + (k % 5) : spec.size - 2 - (k % 5);
-    const target = items[Math.min(spec.size - 1, Math.max(0, where))]!;
+    const target = mustExist(
+      items[Math.min(spec.size - 1, Math.max(0, where))],
+      "items[Math.min(spec.size - 1, Math.max(0, where))]",
+    );
     target.text = `${target.text} ${needle}`;
   }
   // The four canary facts, planted where a real plan would put them.
-  items[0] = { ...items[0]!, kind: "user", text: `Goal: survive compaction. ${items[0]!.text}` };
-  const last = items[items.length - 1]!;
+  items[0] = {
+    ...mustExist(items[0], "items[0]"),
+    kind: "user",
+    text: `Goal: survive compaction. ${mustExist(items[0], "items[0]").text}`,
+  };
+  const last = mustExist(items[items.length - 1], "items[items.length - 1]");
   items[items.length - 1] = {
     ...last,
     text: `${last.text} Current step: s1. Acceptance: bun test. Next: dispatch s1.`,
@@ -216,9 +225,10 @@ export function runCase(spec: CaseSpec): CaseResult {
   const anchorIndex = items.findIndex((item) => item.kind === "user");
   const rest = anchorIndex >= 0 ? items.slice(anchorIndex + 1) : items;
   const protectedIds = new Set(
-    [...(anchorIndex >= 0 ? [items[anchorIndex]!] : []), ...rest.slice(Math.max(0, rest.length - spec.keepRecent))].map(
-      (item) => item.id,
-    ),
+    [
+      ...(anchorIndex >= 0 ? [mustExist(items[anchorIndex], "items[anchorIndex]")] : []),
+      ...rest.slice(Math.max(0, rest.length - spec.keepRecent)),
+    ].map((item) => item.id),
   );
   const protectedToolBytes = items
     .filter((item) => item.kind === "tool_result" && protectedIds.has(item.id))

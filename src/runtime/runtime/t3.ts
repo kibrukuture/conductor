@@ -1,4 +1,13 @@
 import { resolve, sep } from "node:path";
+import {
+  decodeT3Messages,
+  decodeT3Poll,
+  decodeT3Ref,
+  decodeT3Thread,
+  decodeT3ThreadReply,
+  decodeT3ThreadReplyList,
+  type T3ThreadPayload,
+} from "#src/runtime/payloads.ts";
 import type {
   ModelTarget,
   PermissionDecision,
@@ -29,18 +38,7 @@ export interface T3CodeOptions {
   sendMode?: "auto" | "queue" | "steer" | "restart";
 }
 
-interface T3Thread {
-  id?: string;
-  threadId?: string;
-  title?: string;
-  status?: string;
-  projectId?: string;
-  worktreePath?: string | null;
-  pendingRequestCount?: number;
-  updatedAt?: string;
-  latestRunId?: string;
-  activeRunId?: string | null;
-}
+type T3Thread = T3ThreadPayload;
 
 function threadId(thread: T3Thread): string {
   const id = thread.id ?? thread.threadId;
@@ -113,25 +111,23 @@ export class T3CodeAdapter implements RuntimeAdapter {
   }
 
   async listSessions(workspace: WorkspaceRef): Promise<RuntimeSession[]> {
-    const reply = (await this.client.callTool("t3_thread_list", {
+    const reply = await this.client.callTool("t3_thread_list", {
       ...(this.projectId ? { projectId: this.projectId } : { allProjects: true }),
-    })) as { threads?: T3Thread[] } | T3Thread[];
-    const threads = Array.isArray(reply) ? reply : (reply?.threads ?? []);
+    });
+    const threads = decodeT3ThreadReplyList(reply);
     return threads.map((thread) => this.toSession(thread, workspace.id));
   }
 
   async getSession(id: string): Promise<RuntimeSession> {
-    const reply = (await this.client.callTool("t3_thread_read", { threadId: id, limit: 1, runLimit: 1 })) as
-      | { thread?: T3Thread }
-      | T3Thread;
-    const thread = "thread" in reply && reply.thread ? reply.thread : (reply as T3Thread);
+    const reply = await this.client.callTool("t3_thread_read", { threadId: id, limit: 1, runLimit: 1 });
+    const thread = decodeT3ThreadReply(reply) ?? {};
     return this.toSession({ ...thread, threadId: id }, "");
   }
 
   /** Last real activity from the MCP thread payload. Null when unreadable. */
   async activity(sessionId: string): Promise<number | null> {
     try {
-      const thread = (await this.getSession(sessionId)).raw as T3Thread | undefined;
+      const thread = decodeT3Thread((await this.getSession(sessionId)).raw);
       const parsed = thread?.updatedAt ? Date.parse(thread.updatedAt) : Number.NaN;
       return Number.isFinite(parsed) ? parsed : null;
     } catch {
@@ -144,13 +140,13 @@ export class T3CodeAdapter implements RuntimeAdapter {
     // Record the pre-send run id. Completion is only accepted for a different run.
     let baselineRunId: string | undefined;
     if (existing) {
-      const before = (await this.client.callTool("t3_thread_read", { threadId: sessionId, limit: 1, runLimit: 1 })) as {
-        thread?: T3Thread;
-      };
-      baselineRunId = before?.thread?.latestRunId;
+      const before = decodeT3Poll(
+        await this.client.callTool("t3_thread_read", { threadId: sessionId, limit: 1, runLimit: 1 }),
+      );
+      baselineRunId = before.thread?.latestRunId;
       // Never stack a prompt on a running turn unless queuing was asked for.
       if (
-        threadStatus(before?.thread?.status) === "busy" &&
+        threadStatus(before.thread?.status) === "busy" &&
         this.launchOptions.sendMode !== "queue" &&
         options.mode !== "queue"
       ) {
@@ -164,14 +160,16 @@ export class T3CodeAdapter implements RuntimeAdapter {
       // A retried run must not send its prompt twice. The marker at the end of
       // the prompt is the proof that this exact run was already delivered.
       const marker = `<!-- conductor:run:${options.idempotencyKey} -->`;
-      const history = (await this.client.callTool("t3_thread_read", {
-        threadId: sessionId,
-        view: "messages",
-        limit: 20,
-        runLimit: 1,
-        maxCharsPerItem: 20_000,
-      })) as { items?: { type?: string; text?: string; runId?: string }[] };
-      const delivered = (history?.items ?? []).find(
+      const history = decodeT3Messages(
+        await this.client.callTool("t3_thread_read", {
+          threadId: sessionId,
+          view: "messages",
+          limit: 20,
+          runLimit: 1,
+          maxCharsPerItem: 20_000,
+        }),
+      );
+      const delivered = history.find(
         (item) => item.type === "user_message" && typeof item.text === "string" && item.text.includes(marker),
       );
       if (delivered) {
@@ -185,21 +183,27 @@ export class T3CodeAdapter implements RuntimeAdapter {
       }
     }
     const reply = existing
-      ? ((await this.client.callTool("t3_thread_send", {
-          threadId: sessionId,
-          message: prompt,
-          mode: options.mode ?? this.launchOptions.sendMode ?? "auto",
-          clientRequestId: options.idempotencyKey,
-        })) as { threadId?: string; runId?: string })
-      : ((await this.client.callTool("t3_thread_launch", {
-          ...(this.projectId ? { projectId: this.projectId } : { scratch: true }),
-          title: (options.metadata?.title as string | undefined) ?? firstLine(prompt),
-          message: prompt,
-          clientRequestId: options.idempotencyKey,
-          ...(this.launchOptions.runtimeMode ? { runtimeMode: this.launchOptions.runtimeMode } : {}),
-          ...(this.launchOptions.workspaceStrategy ? { workspaceStrategy: this.launchOptions.workspaceStrategy } : {}),
-          ...(this.launchOptions.modelSelection ? { modelSelection: this.launchOptions.modelSelection } : {}),
-        })) as { threadId?: string; runId?: string });
+      ? decodeT3Ref(
+          await this.client.callTool("t3_thread_send", {
+            threadId: sessionId,
+            message: prompt,
+            mode: options.mode ?? this.launchOptions.sendMode ?? "auto",
+            clientRequestId: options.idempotencyKey,
+          }),
+        )
+      : decodeT3Ref(
+          await this.client.callTool("t3_thread_launch", {
+            ...(this.projectId ? { projectId: this.projectId } : { scratch: true }),
+            title: typeof options.metadata?.title === "string" ? options.metadata.title : firstLine(prompt),
+            message: prompt,
+            clientRequestId: options.idempotencyKey,
+            ...(this.launchOptions.runtimeMode ? { runtimeMode: this.launchOptions.runtimeMode } : {}),
+            ...(this.launchOptions.workspaceStrategy
+              ? { workspaceStrategy: this.launchOptions.workspaceStrategy }
+              : {}),
+            ...(this.launchOptions.modelSelection ? { modelSelection: this.launchOptions.modelSelection } : {}),
+          }),
+        );
     const resolvedThread = reply?.threadId ?? sessionId;
     if (!resolvedThread) throw new ConductorError("internal", "T3 returned no thread id");
     this.pending.set(resolvedThread, { idempotencyKey: options.idempotencyKey, asked: false, baselineRunId });
@@ -245,15 +249,16 @@ export class T3CodeAdapter implements RuntimeAdapter {
   /** The last assistant reply for a run, so turn events carry real text. */
   private async lastAssistantText(threadId: string, runId?: string): Promise<string | undefined> {
     try {
-      const body = (await this.client.callTool("t3_thread_read", {
-        threadId,
-        view: "messages",
-        limit: 10,
-        runLimit: 1,
-        // The default per-item cap truncates long replies, losing the closing fence.
-        maxCharsPerItem: 20_000,
-      })) as { items?: { type?: string; text?: string; runId?: string; status?: string }[] };
-      const entries = body?.items ?? [];
+      const entries = decodeT3Messages(
+        await this.client.callTool("t3_thread_read", {
+          threadId,
+          view: "messages",
+          limit: 10,
+          runLimit: 1,
+          // The default per-item cap truncates long replies, losing the closing fence.
+          maxCharsPerItem: 20_000,
+        }),
+      );
       const assistant = [...entries].reverse().find(
         (item) =>
           item.type === "assistant_message" &&
@@ -279,9 +284,9 @@ export class T3CodeAdapter implements RuntimeAdapter {
       }
     }
     for (const [id, pending] of [...work]) {
-      let body: { thread?: T3Thread; recentRuns?: { runId?: string; status?: string }[] };
+      let body: ReturnType<typeof decodeT3Poll>;
       try {
-        body = (await this.client.callTool("t3_thread_read", { threadId: id, limit: 1, runLimit: 1 })) as typeof body;
+        body = decodeT3Poll(await this.client.callTool("t3_thread_read", { threadId: id, limit: 1, runLimit: 1 }));
         pending.failures = 0;
       } catch (error) {
         pending.failures = (pending.failures ?? 0) + 1;
@@ -303,7 +308,7 @@ export class T3CodeAdapter implements RuntimeAdapter {
         }
         continue;
       }
-      const thread = body?.thread;
+      const thread = body.thread;
       if (!thread) continue;
       const status = thread.status;
       const run = body.recentRuns?.[0];
@@ -360,7 +365,7 @@ export class T3CodeAdapter implements RuntimeAdapter {
 
   async dispatch(manifest: WorkspaceManifest, sessionId: string): Promise<{ rootPath: string; sessionId?: string }> {
     const session = await this.getSession(sessionId);
-    const worktree = (session.raw as { worktreePath?: string | null } | undefined)?.worktreePath;
+    const worktree = decodeT3Thread(session.raw)?.worktreePath;
     if (!worktree) throw new ConductorError("policy_denied", "the thread has no workspace");
     const base = resolve(worktree);
     const root = resolve(manifest.rootPath);
@@ -389,15 +394,17 @@ export class T3CodeAdapter implements RuntimeAdapter {
   }
 
   async createSession(workspace: WorkspaceRef, seed?: { title?: string; message?: string }): Promise<RuntimeSession> {
-    const reply = (await this.client.callTool("t3_thread_launch", {
-      ...(this.projectId ? { projectId: this.projectId } : { scratch: true }),
-      title: seed?.title ?? "Conductor reattach",
-      message: seed?.message ?? "Continue the plan.",
-      clientRequestId: `rematerialize-${crypto.randomUUID()}`,
-      ...(this.launchOptions.runtimeMode ? { runtimeMode: this.launchOptions.runtimeMode } : {}),
-      ...(this.launchOptions.modelSelection ? { modelSelection: this.launchOptions.modelSelection } : {}),
-    })) as { threadId?: string };
-    if (!reply?.threadId) throw new ConductorError("internal", "T3 did not return a thread id");
+    const reply = decodeT3Ref(
+      await this.client.callTool("t3_thread_launch", {
+        ...(this.projectId ? { projectId: this.projectId } : { scratch: true }),
+        title: seed?.title ?? "Conductor reattach",
+        message: seed?.message ?? "Continue the plan.",
+        clientRequestId: `rematerialize-${crypto.randomUUID()}`,
+        ...(this.launchOptions.runtimeMode ? { runtimeMode: this.launchOptions.runtimeMode } : {}),
+        ...(this.launchOptions.modelSelection ? { modelSelection: this.launchOptions.modelSelection } : {}),
+      }),
+    );
+    if (!reply.threadId) throw new ConductorError("internal", "T3 did not return a thread id");
     return { id: reply.threadId, runtime: this.id, workspaceId: workspace.id, status: "busy", raw: reply };
   }
 

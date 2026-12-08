@@ -5,7 +5,7 @@ import type {
   SentryOptions,
   SlackOptions,
 } from "#src/runtime/integration-types.ts";
-import { ConductorError } from "#src/shared/core.ts";
+import { ConductorError, isRecord, unknownList } from "#src/shared/core.ts";
 
 export type {
   GitHubOptions,
@@ -102,6 +102,18 @@ export async function withRetry<T>(fn: () => Promise<T>, options: RetryOptions =
   throw lastError;
 }
 
+function recordOf(input: unknown): Record<string, unknown> {
+  return isRecord(input) ? input : {};
+}
+
+function stringOrNull(input: unknown): string | null {
+  return typeof input === "string" ? input : null;
+}
+
+function recordList(input: unknown): Record<string, unknown>[] {
+  return Array.isArray(input) ? input.filter(isRecord) : [];
+}
+
 async function requestJson(fetchImpl: typeof fetch, url: string, init: RequestInit): Promise<unknown> {
   const response = await fetchImpl(url, init);
   if (!response.ok) {
@@ -139,15 +151,17 @@ export class LinearIntegration implements Integration {
         nodes { id identifier title description url updatedAt priority }
       }
     }`;
-    const body = (await withRetry(() =>
-      requestJson(this.fetchImpl, `${this.baseUrl}/graphql`, {
-        method: "POST",
-        headers: { Authorization: this.token, "content-type": "application/json" },
-        body: JSON.stringify({ query, variables: { after, teamId: this.teamId } }),
-      }),
-    )) as { data?: { issues?: { nodes?: Record<string, unknown>[] } }; errors?: unknown };
+    const body = recordOf(
+      await withRetry(() =>
+        requestJson(this.fetchImpl, `${this.baseUrl}/graphql`, {
+          method: "POST",
+          headers: { Authorization: this.token, "content-type": "application/json" },
+          body: JSON.stringify({ query, variables: { after, teamId: this.teamId } }),
+        }),
+      ),
+    );
     if (body.errors) throw new ConductorError("internal", "Linear GraphQL error", body.errors);
-    const nodes = body.data?.issues?.nodes ?? [];
+    const nodes = recordList(recordOf(recordOf(body.data).issues).nodes);
     return nodes.map((node) => {
       const id = String(node.id);
       const updatedAt = String(node.updatedAt);
@@ -160,8 +174,8 @@ export class LinearIntegration implements Integration {
             source: this.id,
             sourceId: id,
             title: `${node.identifier ?? id}: ${node.title ?? "(untitled)"}`,
-            body: (node.description as string | null) ?? null,
-            url: (node.url as string | null) ?? null,
+            body: stringOrNull(node.description),
+            url: stringOrNull(node.url),
             priority: Number(node.priority ?? 0),
             dedupeKey: `linear:issue:${id}:${updatedAt}`,
           },
@@ -237,13 +251,13 @@ export class SentryIntegration implements Integration {
     const url = `${this.baseUrl}/api/0/projects/${this.org}/${this.project}/issues/?query=${encodeURIComponent(
       `is:unresolved${after ? ` lastSeen:>${after}` : ""}`,
     )}`;
-    const body = (await withRetry(() =>
-      requestJson(this.fetchImpl, url, { headers: { Authorization: `Bearer ${this.token}` } }),
-    )) as Record<string, unknown>[];
-    return (Array.isArray(body) ? body : []).map((issue) => {
+    const body = recordList(
+      await withRetry(() => requestJson(this.fetchImpl, url, { headers: { Authorization: `Bearer ${this.token}` } })),
+    );
+    return body.map((issue) => {
       const id = String(issue.id);
       const firstSeen = String(issue.firstSeen ?? issue.lastSeen ?? "");
-      const metadata = (issue.metadata ?? {}) as Record<string, unknown>;
+      const metadata = recordOf(issue.metadata);
       return {
         source: this.id,
         sourceEventId: `issue:${id}:${firstSeen}`,
@@ -260,7 +274,7 @@ export class SentryIntegration implements Integration {
             ]
               .filter(Boolean)
               .join("\n"),
-            url: (issue.permalink as string | null) ?? null,
+            url: stringOrNull(issue.permalink),
             priority: Number(issue.count ?? 0),
             dedupeKey: `sentry:issue:${id}:${firstSeen}`,
           },
@@ -312,11 +326,11 @@ export class SlackIntegration implements Integration {
     const url = `${this.baseUrl}/api/conversations.history?channel=${encodeURIComponent(this.channel)}${
       oldest ? `&oldest=${encodeURIComponent(oldest)}` : ""
     }`;
-    const body = (await withRetry(() =>
-      requestJson(this.fetchImpl, url, { headers: { Authorization: `Bearer ${this.token}` } }),
-    )) as { ok?: boolean; error?: string; messages?: Record<string, unknown>[] };
-    if (body.ok === false) throw new ConductorError("internal", `Slack error: ${body.error}`);
-    return (body.messages ?? []).map((message) => {
+    const body = recordOf(
+      await withRetry(() => requestJson(this.fetchImpl, url, { headers: { Authorization: `Bearer ${this.token}` } })),
+    );
+    if (body.ok === false) throw new ConductorError("internal", `Slack error: ${String(body.error)}`);
+    return recordList(body.messages).map((message) => {
       const ts = String(message.ts);
       return {
         source: this.id,
@@ -387,31 +401,36 @@ export class NotionIntegration implements Integration {
 
   async fetchEvents(cursor: string | null): Promise<NormalizedEvent[]> {
     const since = cursor ?? this.cursor;
-    const body = (await withRetry(() =>
-      requestJson(this.fetchImpl, `${this.baseUrl}/v1/databases/${this.databaseId}/query`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${this.token}`,
-          "content-type": "application/json",
-          "Notion-Version": "2022-06-28",
-        },
-        body: JSON.stringify(
-          since
-            ? { filter: { timestamp: "last_edited_time", last_edited_time: { after: since } }, page_size: 50 }
-            : { page_size: 50 },
-        ),
-      }),
-    )) as { results?: Record<string, unknown>[] };
-    return (body.results ?? []).map((page) => {
+    const body = recordOf(
+      await withRetry(() =>
+        requestJson(this.fetchImpl, `${this.baseUrl}/v1/databases/${this.databaseId}/query`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${this.token}`,
+            "content-type": "application/json",
+            "Notion-Version": "2022-06-28",
+          },
+          body: JSON.stringify(
+            since
+              ? { filter: { timestamp: "last_edited_time", last_edited_time: { after: since } }, page_size: 50 }
+              : { page_size: 50 },
+          ),
+        }),
+      ),
+    );
+    return recordList(body.results).map((page) => {
       const id = String(page.id);
       const edited = String(page.last_edited_time ?? "");
-      const properties = (page.properties ?? {}) as Record<string, { title?: { plain_text?: string }[] }>;
-      const title =
-        Object.values(properties)
-          .flatMap((property) => property.title ?? [])
-          .map((t) => t.plain_text ?? "")
-          .join("")
-          .trim() || `Notion page ${id}`;
+      const properties = recordOf(page.properties);
+      const titleParts: string[] = [];
+      for (const property of unknownList(Object.values(properties))) {
+        if (!isRecord(property)) continue;
+        for (const entry of unknownList(property.title)) {
+          const text = isRecord(entry) ? entry.plain_text : undefined;
+          if (typeof text === "string") titleParts.push(text);
+        }
+      }
+      const title = titleParts.join("").trim() || `Notion page ${id}`;
       return {
         source: this.id,
         sourceEventId: `${id}:${edited}`,
@@ -422,7 +441,7 @@ export class NotionIntegration implements Integration {
             sourceId: id,
             title,
             body: null,
-            url: (page.url as string | null) ?? null,
+            url: stringOrNull(page.url),
             priority: 0,
             dedupeKey: `notion:${id}:${edited}`,
           },
@@ -477,12 +496,14 @@ export class GitHubIntegration implements Integration {
     const url = `${this.baseUrl}/repos/${this.owner}/${this.repo}/issues?state=all&per_page=50${
       since ? `&since=${encodeURIComponent(since)}` : ""
     }`;
-    const body = (await withRetry(() =>
-      requestJson(this.fetchImpl, url, {
-        headers: { Authorization: `Bearer ${this.token}`, Accept: "application/vnd.github+json" },
-      }),
-    )) as Record<string, unknown>[];
-    return (Array.isArray(body) ? body : []).map((issue) => {
+    const body = recordList(
+      await withRetry(() =>
+        requestJson(this.fetchImpl, url, {
+          headers: { Authorization: `Bearer ${this.token}`, Accept: "application/vnd.github+json" },
+        }),
+      ),
+    );
+    return body.map((issue) => {
       const number = Number(issue.number);
       const updated = String(issue.updated_at ?? "");
       const isPr = !!issue.pull_request;
@@ -495,8 +516,8 @@ export class GitHubIntegration implements Integration {
             source: this.id,
             sourceId: `${this.repo}#${number}`,
             title: `${isPr ? "PR" : "Issue"} #${number}: ${issue.title ?? ""}`,
-            body: (issue.body as string | null) ?? null,
-            url: (issue.html_url as string | null) ?? null,
+            body: stringOrNull(issue.body),
+            url: stringOrNull(issue.html_url),
             priority: 0,
             dedupeKey: `github:${this.owner}/${this.repo}:${isPr ? "pr" : "issue"}:${number}:${updated}`,
           },

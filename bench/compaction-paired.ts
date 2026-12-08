@@ -16,7 +16,7 @@ import { type CompactionPolicy, projectSession } from "#src/capabilities/compact
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist, rows as rowsOf } from "#src/shared/core.ts";
 import { type Database, openDatabase } from "#src/shared/db.ts";
 
 export interface Scenario {
@@ -59,7 +59,7 @@ export interface Outcome {
 }
 
 function tapeText(db: Database): string {
-  return (db.query("SELECT payload_json FROM events").all() as { payload_json: string }[])
+  return rowsOf<{ payload_json: string }>(db.query("SELECT payload_json FROM events").all())
     .map((row) => row.payload_json)
     .join("\n");
 }
@@ -90,7 +90,10 @@ export async function runScenario(scenario: Scenario, policy: CompactionPolicy):
   const make = (database: Database) =>
     new Conductor({ db: database, clock, runtime, ownerId: "paired", workspaceRoot: dir });
   let conductor = make(db);
-  const workspace = conductor.registerWorkspace({ name: "paired", rootPath: dir })!;
+  const workspace = mustExist(
+    conductor.registerWorkspace({ name: "paired", rootPath: dir }),
+    "conductor.registerWorkspace({ name:  paired , root",
+  );
   const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
   conductor.attachSession(session.id, "paired");
 
@@ -135,15 +138,15 @@ export async function runScenario(scenario: Scenario, policy: CompactionPolicy):
     ],
   });
   const submitted = conductor.submitPlan(plan.id);
-  await conductor.decide(submitted.approval!.id, "approved", "paired");
+  await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "paired");
 
   const drive = async (target: Conductor) => {
     for (let i = 0; i < 40; i++) {
-      const status = getPlan(target.db, plan.id)!.status;
+      const status = mustExist(getPlan(target.db, plan.id), "getPlan(target.db, plan.id)").status;
       if (["done", "blocked", "cancelled"].includes(status)) return status;
       await target.tick();
     }
-    return getPlan(target.db, plan.id)!.status;
+    return mustExist(getPlan(target.db, plan.id), "getPlan(target.db, plan.id)").status;
   };
 
   // Midpoint: stop the moment the first step is done, a few steps before the end.
@@ -151,7 +154,7 @@ export async function runScenario(scenario: Scenario, policy: CompactionPolicy):
     if (getPlanSteps(db, plan.id).find((step) => step.key === "s1")?.status === "done") break;
     await conductor.tick();
   }
-  const midpoint = getPlan(db, plan.id)!.status;
+  const midpoint = mustExist(getPlan(db, plan.id), "getPlan(db, plan.id)").status;
   db.exec(`VACUUM INTO '${snapshotPath}'`);
 
   const baseline = await drive(conductor);

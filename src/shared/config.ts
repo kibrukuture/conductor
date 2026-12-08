@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { ConductorError, parseJson } from "#src/shared/core.ts";
+import { assertType, ConductorError, isRecord, parseJson } from "#src/shared/core.ts";
 
 export interface BudgetLimits {
   maxTokens?: number;
@@ -280,15 +280,20 @@ export const DEFAULT_CONFIG: ConductorConfig = {
 
 function merge<T>(conductorConfig: T, override: unknown): T {
   if (override === undefined || override === null) return conductorConfig;
-  if (Array.isArray(conductorConfig) || Array.isArray(override)) return override as T;
-  if (typeof conductorConfig === "object" && typeof override === "object") {
-    const out: Record<string, unknown> = { ...(conductorConfig as Record<string, unknown>) };
-    for (const [key, value] of Object.entries(override as Record<string, unknown>)) {
-      out[key] = key in out ? merge(out[key], value) : value;
-    }
-    return out as T;
+  if (Array.isArray(conductorConfig) || Array.isArray(override)) {
+    assertType<T>(override);
+    return override;
   }
-  return override as T;
+  if (isRecord(conductorConfig) && isRecord(override)) {
+    const out: Record<string, unknown> = { ...conductorConfig };
+    for (const [key, entry] of Object.entries(override)) {
+      out[key] = key in out ? merge(out[key], entry) : entry;
+    }
+    assertType<T>(out);
+    return out;
+  }
+  assertType<T>(override);
+  return override;
 }
 
 export function mergeConfig(conductorConfig: ConductorConfig, override: unknown): ConductorConfig {
@@ -311,7 +316,8 @@ export function loadConfig(path?: string, env: Record<string, string | undefined
   if (env.CONDUCTOR_DATABASE) envOverride.databasePath = env.CONDUCTOR_DATABASE;
   if (env.CONDUCTOR_WORKSPACE) envOverride.workspaceRoot = env.CONDUCTOR_WORKSPACE;
   if (env.CONDUCTOR_HTTP_PORT) envOverride.http = { port: Number(env.CONDUCTOR_HTTP_PORT) };
-  if (env.CONDUCTOR_HTTP_TOKEN) envOverride.http = { ...(envOverride.http as object), token: env.CONDUCTOR_HTTP_TOKEN };
+  if (env.CONDUCTOR_HTTP_TOKEN)
+    envOverride.http = { ...(isRecord(envOverride.http) ? envOverride.http : {}), token: env.CONDUCTOR_HTTP_TOKEN };
   if (env.CONDUCTOR_LOG_LEVEL) envOverride.logging = { level: env.CONDUCTOR_LOG_LEVEL };
   if (env.CONDUCTOR_ASK_THRESHOLD) envOverride.classifier = { askThreshold: Number(env.CONDUCTOR_ASK_THRESHOLD) };
   if (env.CONDUCTOR_PROPOSE_THRESHOLD)

@@ -1,5 +1,5 @@
 import type { StepInput } from "#src/capabilities/plans/domain/plan.ts";
-import { ConductorError } from "#src/shared/core.ts";
+import { ConductorError, isRecord } from "#src/shared/core.ts";
 
 interface ArtifactCriterion {
   kind: "artifact";
@@ -10,7 +10,7 @@ interface ArtifactCriterion {
 }
 
 function isArtifact(candidate: unknown): candidate is ArtifactCriterion {
-  return typeof candidate === "object" && candidate !== null && (candidate as { kind?: unknown }).kind === "artifact";
+  return isRecord(candidate) && candidate.kind === "artifact";
 }
 
 function isScreenshot(criterion: ArtifactCriterion): boolean {

@@ -1,8 +1,8 @@
 {
   "files": {
     "src/app/http.ts": {
-      "lines": 352,
-      "sha256": "9f4de42b013b40ad3a86309a54b7972c410cd0b766b3c28e2349ead4f333ed19",
+      "lines": 361,
+      "sha256": "ddeac3a83c1b89d4f352c8fa34797b06c17883e924a0699c7e511f7501c580dc",
       "proof": "The HTTP route table. Routes share the auth check and JSON helpers, and change when the API changes."
     },
     "src/runtime/oauth.ts": {
@@ -11,8 +11,8 @@
       "proof": "OAuth discovery, registration, PKCE login, token refresh and the OAuthSession contract are one protocol implementation."
     },
     "src/runtime/integrations.ts": {
-      "lines": 573,
-      "sha256": "b81d50c06c5da01e698370d13e96aa1903e0638c11bf1f0248e875bc85304088",
+      "lines": 594,
+      "sha256": "c47c535ea9684e77c75b0a3f2d1f0e15d5a3a50dcc2712423fa856c66ea2c85b",
       "proof": "One adapter per external task source behind a single Integration contract, with option decoding split into integration-options.ts."
     },
     "src/runtime/t3-cli.ts": {
@@ -27,17 +27,17 @@
     },
     "src/shared/db.ts": {
       "lines": 600,
-      "sha256": "ea414992bf7df3511518735f1f2cdfff14b2b0e321153493f680017106570999",
+      "sha256": "f6ae47497dda2fa7a83e10d4156e1cfa6e081fbc347ec3fcf475280f3c344882",
       "proof": "The database seam: connection pragmas, the ordered migration registry and the transactional migrate runner must stay in one file."
     },
     "src/engine/service.ts": {
       "lines": 583,
-      "sha256": "c3a9c4ae80ca1dacd022a57b72fbbd47725a3440472d323975e18fad398dae4f",
+      "sha256": "f7ae5db3546c30238f87c11788c211cea083953d2c6fa9e48bdbea2bc77551b0",
       "proof": "The Conductor facade: construction, options, capability wiring and the public operations are one object; splitting it would scatter invariants."
     },
     "src/runtime/runtime/t3.ts": {
-      "lines": 417,
-      "sha256": "d823a5da659bbeabdff0651e06f69906a647061e5a6cad638c1b7c53aeb98f4b",
+      "lines": 424,
+      "sha256": "65038a1d901ed206da964905f2cf13caf41d8188004667ed1f7fc4ded5adb06f",
       "proof": "The T3 transport adapter: one protocol, one session model, one retry and permission path."
     },
     "src/app/mcp/tools.ts": {
@@ -46,13 +46,13 @@
       "proof": "The MCP tool catalog: one table of tool names, schemas and handlers. It is data, not logic."
     },
     "src/app/cli/run.ts": {
-      "lines": 463,
-      "sha256": "b429cce8423a660190665e4d03d5df9b904e543ee2e8ca23edbd3b401c622d7d",
+      "lines": 478,
+      "sha256": "e62fdf3f0e8abe75a707226cdf4735b8cf56a62f3e94b181e80b99b282749619",
       "proof": "The CLI command dispatcher: one switch over the command tree, with each branch delegating immediately."
     },
     "src/capabilities/compaction/application/compaction.ts": {
-      "lines": 468,
-      "sha256": "ca1ab30eab449482b7412993593c55b8cb6749ed0ec5686f44008d6aed1f37b8",
+      "lines": 470,
+      "sha256": "9d57202461335ff91c38a08073bb60f189b75b55c05e3833fd8fa8234349bb47",
       "proof": "Projection and checkpoint policy for one tape. The pieces share the same token accounting and canary contract."
     },
     "src/capabilities/truth/application/reconcile.ts": {
@@ -71,13 +71,13 @@
       "proof": "The commit and push policy: what may be committed, what may be published and every refusal share one decision surface."
     },
     "src/shared/config.ts": {
-      "lines": 322,
-      "sha256": "804db086d010e339ae06410a275a1fe14fe57b580bc97517882d56b4955ad184",
+      "lines": 328,
+      "sha256": "e531d4763e0f262296445dff2cededbe6dfb210d1609e11be0978a269908e11f",
       "proof": "The configuration schema and its defaults: every key and its default must be read and changed in one place."
     },
     "src/capabilities/plans/application/plan-lifecycle.ts": {
-      "lines": 301,
-      "sha256": "c37f18a805dfbd16f2944dd59d1307eff368cd96937c95c276c7a916aa756136",
+      "lines": 316,
+      "sha256": "ca032c2a1aad5b9ef5341f2e34953844cb38f647bb9d53ac09a021c82a4d1ba3",
       "proof": "The plan lifecycle: create, update, submit, approve and cancel share one set of transition and approval rules."
     },
     "src/agent/research.ts": {
@@ -146,8 +146,8 @@
       "proof": "Row decoders: one schema per core table, one error shape naming table.column, and single-row and list decoders in one boundary."
     },
     "src/runtime/payloads.ts": {
-      "lines": 329,
-      "sha256": "1137f9a34902921e7ff994eb3e6797af67d1f62de9da209424a426d32e1b7cf1",
+      "lines": 458,
+      "sha256": "ba4cf18dc62998c47512aa828ac71a1333750784d20ebf2718b0cd6da785fa44",
       "proof": "Boundary schemas: MCP replies, tool lists and calls, OAuth metadata/token payloads, T3 threads, webhooks and the record/content decoders are one boundary vocabulary."
     },
     "src/capabilities/runs/application/dispatch-step.ts": {

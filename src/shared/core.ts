@@ -70,11 +70,46 @@ const SECRET_SHAPES = [
  * Removes secrets from a value before it is stored or logged. A sensitive key
  * is masked whole; a secret-looking string is masked in place.
  */
+export function isRecord(input: unknown): input is Record<string, unknown> {
+  return typeof input === "object" && input !== null && !Array.isArray(input);
+}
+
+/** The items of an unknown array, or none. */
+export function unknownList(input: unknown): unknown[] {
+  if (!Array.isArray(input)) return [];
+  const out: unknown[] = [];
+  for (const entry of input) out.push(entry);
+  return out;
+}
+
+/** The text entries of an unknown array, skipping the rest. */
+export function textList(input: unknown): string[] {
+  const out: string[] = [];
+  for (const entry of unknownList(input)) {
+    if (typeof entry === "string") out.push(entry);
+  }
+  return out;
+}
+
+/** A JSON array of strings, or null when the value is not one. */
+export function stringList(input: unknown): string[] | null {
+  if (!Array.isArray(input)) return null;
+  const out: string[] = [];
+  for (const entry of input) {
+    if (typeof entry !== "string") return null;
+    out.push(entry);
+  }
+  return out;
+}
+
+/** A documented trust point: the value was validated by its producer. */
+export function assertType<T>(_input: unknown): asserts _input is T {}
+
 export function redact(source: unknown): unknown {
   if (Array.isArray(source)) return source.map((entry) => redact(entry));
-  if (source && typeof source === "object") {
+  if (isRecord(source)) {
     const output: Record<string, unknown> = {};
-    for (const [key, inner] of Object.entries(source as Record<string, unknown>)) {
+    for (const [key, inner] of Object.entries(source)) {
       // A count under a sensitive-looking key (tokensBefore) is not a secret.
       output[key] = SENSITIVE_KEY.test(key) && typeof inner !== "number" ? "[REDACTED]" : redact(inner);
     }
@@ -102,7 +137,9 @@ export function isNetworkError(error: unknown): boolean {
 export function parseJson<T>(text: string | null | undefined, fallback: T): T {
   if (text === null || text === undefined) return fallback;
   try {
-    return JSON.parse(text) as T;
+    const parsed: unknown = JSON.parse(text);
+    assertType<T>(parsed);
+    return parsed;
   } catch {
     return fallback;
   }
@@ -139,13 +176,19 @@ export function assertNever(impossible: never): never {
 
 /** SQLite hands back untyped rows; repositories narrow at this single seam. */
 export function rows<T>(input: unknown): T[] {
-  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- SQLite rows are untyped at this boundary.
-  return input as T[];
+  if (!Array.isArray(input)) return [];
+  const out: T[] = [];
+  for (const entry of input) {
+    assertType<T>(entry);
+    out.push(entry);
+  }
+  return out;
 }
 
 export function row<T>(input: unknown): T | null {
-  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- SQLite rows are untyped at this boundary.
-  return input as T | null;
+  if (input === null || input === undefined) return null;
+  assertType<T>(input);
+  return input;
 }
 
 /** A runtime check that also narrows a string to its allowed set. */

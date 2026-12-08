@@ -10,9 +10,10 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { Conductor } from "#src/engine/service.ts";
+import { decodeT3Thread } from "#src/runtime/payloads.ts";
 import { T3CliAdapter } from "#src/runtime/t3-cli.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { sleep } from "#src/shared/core.ts";
+import { mustExist, sleep } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 const projectRoot = process.cwd();
@@ -53,8 +54,7 @@ console.log("thread:", threadId);
 // workspace root has to be that same directory or verification checks the
 // wrong filesystem.
 const threadInfo = await adapter.getSession(threadId);
-const root =
-  ((threadInfo.raw as Record<string, unknown> | undefined)?.worktreePath as string | undefined) ?? projectRoot;
+const root = decodeT3Thread(threadInfo.raw)?.worktreePath ?? projectRoot;
 const target = join(root, "t3-e2e.txt");
 if (existsSync(target)) rmSync(target);
 console.log("workspace:", root);
@@ -74,7 +74,10 @@ const conductor = new Conductor({
     },
   },
 });
-const workspace = conductor.registerWorkspace({ name: "t3-live", rootPath: root })!;
+const workspace = mustExist(
+  conductor.registerWorkspace({ name: "t3-live", rootPath: root }),
+  "conductor.registerWorkspace({ name:  t3-live , roo",
+);
 const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: threadId });
 conductor.attachSession(session.id, "live");
 
@@ -110,7 +113,7 @@ for (let i = 0; i < 300 && getPlan(db, plan.id)?.status !== "done"; i++) {
   await sleep(2000);
 }
 
-const status = getPlan(db, plan.id)!.status;
+const status = mustExist(getPlan(db, plan.id), "getPlan(db, plan.id)").status;
 const content = existsSync(target) ? readFileSync(target, "utf8") : "(missing)";
 console.log("plan:", status, "file:", JSON.stringify(content.trim()));
 if (status !== "done") {

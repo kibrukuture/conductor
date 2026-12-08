@@ -267,6 +267,8 @@ function normalizeText(text: string): string {
     .toLowerCase();
 }
 
+const LABEL_KEYS = ["goal", "stepKey", "acceptance", "nextAction"] as const;
+
 const LABELS: Record<keyof CanaryExpected, RegExp> = {
   goal: /(?:^|\n)\s*[-*\s]*\**\s*goal\s*\**\s*[:=]\s*(.+)/i,
   stepKey: /(?:^|\n)\s*[-*\s]*\**\s*(?:current step|step)\s*(?:key)?\s*\**\s*[:=]\s*(.+)/i,
@@ -280,7 +282,7 @@ const LABELS: Record<keyof CanaryExpected, RegExp> = {
  */
 export function checkCanary(reply: string, expected: CanaryExpected): { ok: boolean; wrong: string[] } {
   const wrong: string[] = [];
-  for (const key of Object.keys(LABELS) as (keyof CanaryExpected)[]) {
+  for (const key of LABEL_KEYS) {
     const match = LABELS[key].exec(reply ?? "");
     const got = match ? normalizeText(match[1] ?? "") : "";
     if (!got || got !== normalizeText(expected[key])) wrong.push(key);
