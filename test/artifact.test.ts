@@ -1,4 +1,3 @@
-import { rejectionOf } from "#test/helpers.ts";
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,6 +7,7 @@ import { acceptanceToCommand, runAcceptance } from "#src/agent/verify.ts";
 import { ConductorError, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { resolveInside } from "#src/shared/fs.ts";
+import { rejectionOf } from "#test/helpers.ts";
 
 function workspace(): string {
   return mkdtempSync(join(tmpdir(), "conductor-artifact-"));
@@ -75,7 +75,9 @@ describe("artifact criterion", () => {
 
   test("a path outside the root is rejected", async () => {
     const root = workspace();
-    const failure = await rejectionOf(runAcceptance([{ kind: "artifact", path: "../escape.png" }], { workspaceRoot: root }),);
+    const failure = await rejectionOf(
+      runAcceptance([{ kind: "artifact", path: "../escape.png" }], { workspaceRoot: root }),
+    );
     expect(failure).toBeInstanceOf(ConductorError);
   });
 

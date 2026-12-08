@@ -16,7 +16,6 @@ import { PROTECTED_GATE_FILES } from "#src/shared/gates.ts";
 
 /** Files whose change after a step's commit invalidates that step's proof. */
 
-
 interface GitOutcome {
   readonly code: number;
   readonly stdout: string;
@@ -189,11 +188,8 @@ function reproveStep(db: Database, candidate: TruthCandidate, now: number): bool
     return true;
   });
 }
-import {
-  blockDependentSteps,
-  readStaleSteps,
-  staleStep,
-} from "#src/capabilities/truth/application/reconcile-stale.ts";
+
+import { blockDependentSteps, readStaleSteps, staleStep } from "#src/capabilities/truth/application/reconcile-stale.ts";
 
 function gateWorkPaths(root: string, ref: string): Set<string> {
   const paths = new Set<string>();

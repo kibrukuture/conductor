@@ -8,18 +8,17 @@ import {
   decodeT3ThreadReply,
   decodeT3ThreadReplyList,
 } from "#src/runtime/payloads.ts";
-import { ConductorError } from "#src/shared/core.ts";
-
-import { pollT3 } from "#src/runtime/runtime/t3-poll.ts";
 import {
+  firstLine,
   type McpToolClient,
   type PendingThreadTurn,
   type T3CodeOptions,
   type T3Thread,
-  firstLine,
   threadId,
   threadStatus,
 } from "#src/runtime/runtime/t3-contract.ts";
+
+import { pollT3 } from "#src/runtime/runtime/t3-poll.ts";
 import type {
   ModelTarget,
   PermissionDecision,
@@ -33,6 +32,8 @@ import type {
   WorkspaceManifest,
   WorkspaceRef,
 } from "#src/runtime/runtime/types.ts";
+import { ConductorError } from "#src/shared/core.ts";
+
 export type { McpToolClient, T3CodeOptions } from "#src/runtime/runtime/t3-contract.ts";
 
 export class T3CodeAdapter implements RuntimeAdapter {
@@ -274,4 +275,3 @@ export class T3CodeAdapter implements RuntimeAdapter {
 }
 
 // ------------------------------------------------------------- generic-http
-

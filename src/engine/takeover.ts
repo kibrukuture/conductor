@@ -128,7 +128,15 @@ export function decideTakeover(input: TakeoverInput): TakeoverDecision {
     return decide("wait", "cooldown", score, urgency, cost, version, input.cooldownDeadlineMs);
   }
   if (input.irreversibleUnapproved) {
-    return decide("ask", "irreversible_action_without_approval", score, urgency, cost, version, input.cooldownDeadlineMs);
+    return decide(
+      "ask",
+      "irreversible_action_without_approval",
+      score,
+      urgency,
+      cost,
+      version,
+      input.cooldownDeadlineMs,
+    );
   }
 
   // Ladder 3: a production error or security event outranks our own step.

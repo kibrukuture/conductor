@@ -1,7 +1,7 @@
-import { rejectionOf } from "#test/helpers.ts";
 import { describe, expect, test } from "bun:test";
 import { type CliResult, type CliRunner, T3CliAdapter } from "#src/runtime/t3-cli.ts";
 import { ConductorError, mustExist } from "#src/shared/core.ts";
+import { rejectionOf } from "#test/helpers.ts";
 
 function runner(handler: (args: string[]) => CliResult): { run: CliRunner; calls: string[][] } {
   const calls: string[][] = [];

@@ -1,3 +1,11 @@
+import {
+  MAX_CHUNKS,
+  MAX_TOTAL_DIFF_CHARS,
+  REVIEW_LIMIT,
+  splitMergeDiff,
+} from "#src/capabilities/truth/application/merge-diff.ts";
+import { finding } from "#src/capabilities/truth/application/merge-findings.ts";
+import { buildReviewPrompt } from "#src/capabilities/truth/application/merge-referee-prompt.ts";
 import type {
   MergeFacts,
   MergeFinding,
@@ -5,17 +13,15 @@ import type {
   MergeVerdict,
 } from "#src/capabilities/truth/application/merge-referee-types.ts";
 import { hardFindings, modelReview } from "#src/capabilities/truth/application/merge-review.ts";
-import { buildReviewPrompt } from "#src/capabilities/truth/application/merge-referee-prompt.ts";
-import { finding } from "#src/capabilities/truth/application/merge-findings.ts";
-import { MAX_CHUNKS, MAX_TOTAL_DIFF_CHARS, REVIEW_LIMIT, splitMergeDiff } from "#src/capabilities/truth/application/merge-diff.ts";
 import { recordReview } from "#src/capabilities/truth/application/merge-review-log.ts";
+
 function sha256(text: string): string {
   return new Bun.CryptoHasher("sha256").update(text).digest("hex");
 }
 
-export { hardFindings } from "#src/capabilities/truth/application/merge-review.ts";
-export * from "#src/capabilities/truth/application/merge-referee-types.ts";
 export * from "#src/capabilities/truth/application/merge-referee-prompt.ts";
+export * from "#src/capabilities/truth/application/merge-referee-types.ts";
+export { hardFindings } from "#src/capabilities/truth/application/merge-review.ts";
 
 export async function reviewMerge(facts: MergeFacts, options: MergeReviewOptions): Promise<MergeVerdict> {
   const diffHash = sha256(facts.diff);

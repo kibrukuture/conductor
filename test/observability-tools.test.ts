@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { handleMcpMessage } from "#src/app/mcp.ts";
 import { Conductor } from "#src/engine/service.ts";
+import { recordOf } from "#src/runtime/payloads.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { InMemoryMetrics } from "#src/telemetry/metrics.ts";
-import { recordOf } from "#src/runtime/payloads.ts";
 import { numberIn, recordIn, recordsOf, textIn, toolResultOf } from "#test/helpers.ts";
 
 const TABLES = ["events", "runs", "steps", "plans", "outbox", "approvals", "budgets", "budget_ledger", "memories"];

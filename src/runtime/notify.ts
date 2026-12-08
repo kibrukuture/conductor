@@ -154,7 +154,11 @@ export function createNotifiers(
     slackToken?: string | undefined;
     slackChannel?: string | undefined;
   },
-  deps: { mcpClient?: McpToolClient | undefined; write?: ((line: string) => void) | undefined; fetch?: typeof fetch | undefined } = {},
+  deps: {
+    mcpClient?: McpToolClient | undefined;
+    write?: ((line: string) => void) | undefined;
+    fetch?: typeof fetch | undefined;
+  } = {},
 ): Notifier[] {
   const notifiers: Notifier[] = [];
   for (const channel of config.channels) {

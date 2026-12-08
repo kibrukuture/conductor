@@ -1,7 +1,7 @@
-import { textOf } from "#src/shared/core.ts";
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
 import { McpHttpClient } from "#src/app/mcp-http.ts";
+import { textOf } from "#src/shared/core.ts";
 import { decoded, fetchDouble, headersOf, jsonRecord } from "#test/helpers.ts";
 
 interface Call {

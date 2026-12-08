@@ -1,6 +1,6 @@
+import { z } from "zod";
 import { jsonShape } from "#src/runtime/payloads-support.ts";
 import { decode } from "#src/shared/schema.ts";
-import { z } from "zod";
 
 const slackSchema = z.object({
   type: z.string().optional(),
@@ -123,4 +123,3 @@ export function decodeWebhook(provider: string, input: unknown): WebhookPayload 
       return null;
   }
 }
-

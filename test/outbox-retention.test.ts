@@ -1,10 +1,10 @@
-import { jsonRecord } from "#test/helpers.ts";
 import { describe, expect, test } from "bun:test";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { jsonRecord } from "#test/helpers.ts";
 
 const DAY = 86_400_000;
 

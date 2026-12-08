@@ -5,7 +5,16 @@ import { startHttpServer } from "#src/app/http.ts";
 import { getApproval } from "#src/capabilities/approvals/index.ts";
 import { SlackApprovalNotifier } from "#src/runtime/notify.ts";
 import { mustExist, textOf } from "#src/shared/core.ts";
-import { decoded, fetchDouble, headersOf, jsonRecord, makeCtx, rejectionOf, type TestCtx, messageOf } from "#test/helpers.ts";
+import {
+  decoded,
+  fetchDouble,
+  headersOf,
+  jsonRecord,
+  makeCtx,
+  messageOf,
+  rejectionOf,
+  type TestCtx,
+} from "#test/helpers.ts";
 
 describe("slack approval notifier", () => {
   test("posts Block Kit buttons carrying the approval id", async () => {

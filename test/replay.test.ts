@@ -9,7 +9,7 @@ import { FakeRuntime, type RuntimeAdapter } from "#src/runtime/runtime.ts";
 import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { loadTape, saveTape, TapeRecorder, TapeReplayer } from "#src/telemetry/replay.ts";
-import { THREE_STEPS, rejectionOf } from "#test/helpers.ts";
+import { rejectionOf, THREE_STEPS } from "#test/helpers.ts";
 
 const PLAIN_STEPS = THREE_STEPS.map((step) => ({ ...step, acceptance: [] }));
 
@@ -89,7 +89,9 @@ describe("deterministic replay", () => {
     expect(mustExist(getPlan(ctx.db, planId), "getPlan(ctx.db, planId)").status).toBe("done");
 
     const replayer = new TapeReplayer(recorder.entries);
-    const failure = await rejectionOf(replayer.sendPrompt("rt-1", "a completely different prompt", { idempotencyKey: "k" }),);
+    const failure = await rejectionOf(
+      replayer.sendPrompt("rt-1", "a completely different prompt", { idempotencyKey: "k" }),
+    );
     expect(failure).toMatchObject({ code: "conflict" });
   });
 

@@ -1,10 +1,5 @@
 import { statfsSync } from "node:fs";
 import { getActiveLease } from "#src/capabilities/leases/index.ts";
-import { resolveTarget } from "#src/capabilities/runs/application/dispatch-target.ts";
-import { checkBudget } from "#src/engine/domain.ts";
-import type { StepRow } from "#src/engine/rows.ts";
-import { getPlan, getSession } from "#src/engine/store.ts";
-import { mustExist, row as rowOf } from "#src/shared/core.ts";
 import {
   budgetGate,
   type DispatchCheck,
@@ -13,11 +8,15 @@ import {
   type DispatchFacts,
   dayPeriod,
   failed,
-  type LocalInput,
   hasPassed,
+  type LocalInput,
   type PreflightFacts,
 } from "#src/capabilities/runs/application/dispatch-diagnostics-types.ts";
-
+import { resolveTarget } from "#src/capabilities/runs/application/dispatch-target.ts";
+import { checkBudget } from "#src/engine/domain.ts";
+import type { StepRow } from "#src/engine/rows.ts";
+import { getPlan, getSession } from "#src/engine/store.ts";
+import { mustExist, row as rowOf } from "#src/shared/core.ts";
 
 function localChecks(input: LocalInput, step: StepRow): DispatchCheck[] {
   const checks: DispatchCheck[] = [];
@@ -234,4 +233,3 @@ export function preflightDispatch(facts: PreflightFacts, step: StepRow): Dispatc
     ),
   );
 }
-

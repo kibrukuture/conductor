@@ -1,4 +1,3 @@
-import { rejectionOf, jsonRecord, textIn, messageOf } from "#test/helpers.ts";
 import { beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,6 +12,7 @@ import type { NormalizedEvent } from "#src/runtime/integrations.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { type Database, openDatabase } from "#src/shared/db.ts";
+import { jsonRecord, messageOf, rejectionOf, textIn } from "#test/helpers.ts";
 
 interface Ctx {
   db: Database;
@@ -278,7 +278,9 @@ describe("service flows", () => {
     expect(listApprovals(ctx.db, "pending").length).toBe(1);
     ctx.conductor.cancelPlan(plan.id, "superseded");
     expect(listApprovals(ctx.db, "pending").length).toBe(0);
-    const failure = await rejectionOf(ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "late"),);
+    const failure = await rejectionOf(
+      ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "late"),
+    );
     expect(messageOf(failure).length).toBeGreaterThan(0);
   });
 

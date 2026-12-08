@@ -157,18 +157,21 @@ export class TapeReplayer implements RuntimeAdapter {
   async *subscribeEvents(): AsyncIterable<RuntimeEvent> {
     await Promise.resolve();
     // Poll-based, like the recorded runtime.
+    yield* [];
   }
 
   poll(): Promise<RuntimeEvent[]> {
     const group = this.pending;
     this.pending = [];
-    return Promise.resolve(group.map((entry) => ({
-      source: this.id,
-      sourceEventId: `replay-${entry.seq}`,
-      type: entry.eventType,
-      payload: entry.payload,
-      receivedAt: Date.now(),
-    })));
+    return Promise.resolve(
+      group.map((entry) => ({
+        source: this.id,
+        sourceEventId: `replay-${entry.seq}`,
+        type: entry.eventType,
+        payload: entry.payload,
+        receivedAt: Date.now(),
+      })),
+    );
   }
 
   capabilities(): RuntimeCapabilities {

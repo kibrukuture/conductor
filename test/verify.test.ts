@@ -1,10 +1,10 @@
-import { rejectionOf } from "#test/helpers.ts";
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { attributeFailure, classifyRetryable, runAcceptance } from "#src/agent/verify.ts";
 import { ConductorError, mustExist } from "#src/shared/core.ts";
+import { rejectionOf } from "#test/helpers.ts";
 
 function root(): string {
   return mkdtempSync(join(tmpdir(), "conductor-verify-"));
@@ -58,7 +58,9 @@ describe("verification runner", () => {
 
   test("path traversal is rejected", async () => {
     const cwd = root();
-    const failure = await rejectionOf(runAcceptance([{ kind: "file", path: "../outside.txt", exists: true }], { workspaceRoot: cwd }),);
+    const failure = await rejectionOf(
+      runAcceptance([{ kind: "file", path: "../outside.txt", exists: true }], { workspaceRoot: cwd }),
+    );
     expect(failure).toBeInstanceOf(ConductorError);
   });
 

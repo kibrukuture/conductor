@@ -1,10 +1,10 @@
-import { rejectionOf, messageOf } from "#test/helpers.ts";
 import { describe, expect, test } from "bun:test";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, rows as rowsOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { messageOf, rejectionOf } from "#test/helpers.ts";
 
 function setup() {
   const db = openDatabase(":memory:");
@@ -63,11 +63,13 @@ describe("startT3Login", () => {
       save: () => {},
     });
     const started = Date.now();
-    const failure = await rejectionOf(conductor.startT3Login({
+    const failure = await rejectionOf(
+      conductor.startT3Login({
         mcpUrl: "http://127.0.0.1:1/mcp",
         oauth,
         mintCode: () => ({ code: "A", expiresAt: "t" }),
-      }),);
+      }),
+    );
     expect(messageOf(failure)).toMatch(/before it produced a URL/);
     expect(Date.now() - started).toBeLessThan(2000);
   });

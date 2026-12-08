@@ -1,17 +1,14 @@
 import { readFileSync } from "node:fs";
-
-import { buildConductor, type CliContext, defaultConfigPath, parseArgs, print } from "#src/app/cli/setup.ts";
-
 import { handlePlanCommand } from "#src/app/cli/commands-plan.ts";
 import { handleSessionCommand } from "#src/app/cli/commands-session.ts";
 import { handleSystemCommand } from "#src/app/cli/commands-system.ts";
+import { buildConductor, type CliContext, defaultConfigPath, parseArgs, print } from "#src/app/cli/setup.ts";
 import { McpHttpClient } from "#src/app/mcp-http.ts";
 
 import { OAuthClient } from "#src/runtime/oauth.ts";
 import { loadConfig } from "#src/shared/config.ts";
 import { ConductorError, flag } from "#src/shared/core.ts";
 import { parseEvalCases, runClassifierEval, runProposalEval, scoreOutcomes } from "#src/telemetry/eval.ts";
-
 
 export async function runCli(argv: string[], context?: Partial<CliContext>): Promise<number> {
   const parsed = parseArgs(argv);

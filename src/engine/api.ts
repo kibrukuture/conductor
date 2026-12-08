@@ -132,7 +132,13 @@ export abstract class EngineApi {
 
   remember(
     this: ConductorHost,
-    input: { workspaceId: string; planId?: string | null | undefined; kind: string; text: string; tags?: string[] | undefined },
+    input: {
+      workspaceId: string;
+      planId?: string | null | undefined;
+      kind: string;
+      text: string;
+      tags?: string[] | undefined;
+    },
   ) {
     return readModel.remember(this, input);
   }

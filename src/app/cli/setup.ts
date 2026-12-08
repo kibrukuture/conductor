@@ -125,7 +125,12 @@ export function defaultConfigPath(explicit?: string): string | undefined {
 }
 
 export function buildConductor(
-  options: { configPath?: string | undefined; dbPath?: string | undefined; ownerId?: string | undefined; database?: string | undefined } = {},
+  options: {
+    configPath?: string | undefined;
+    dbPath?: string | undefined;
+    ownerId?: string | undefined;
+    database?: string | undefined;
+  } = {},
 ): CliContext {
   const configPath = defaultConfigPath(options.configPath);
   const config = loadConfig(configPath, process.env);

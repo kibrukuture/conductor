@@ -24,6 +24,7 @@ export function missingRuntime(): RuntimeAdapter {
     },
     async *subscribeEvents() {
       await Promise.resolve();
+      yield* [];
     },
     capabilities() {
       return { approvals: false, questions: false, mcp: false, worktrees: false, streaming: false };

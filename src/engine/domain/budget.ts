@@ -12,7 +12,12 @@ export function ensureBudget(
     scopeId: string;
     period: string;
     limits?:
-      | { maxTokens?: number | undefined; maxMinutes?: number | undefined; maxAttempts?: number | undefined; maxConcurrent?: number | undefined }
+      | {
+          maxTokens?: number | undefined;
+          maxMinutes?: number | undefined;
+          maxAttempts?: number | undefined;
+          maxConcurrent?: number | undefined;
+        }
       | undefined;
     now: number;
   },
@@ -46,7 +51,12 @@ export function ensureBudget(
 export function alignBudgetLimits(
   db: Database,
   budgetId: string,
-  limits: { maxTokens?: number | undefined; maxMinutes?: number | undefined; maxAttempts?: number | undefined; maxConcurrent?: number | undefined },
+  limits: {
+    maxTokens?: number | undefined;
+    maxMinutes?: number | undefined;
+    maxAttempts?: number | undefined;
+    maxConcurrent?: number | undefined;
+  },
   now: number,
 ): BudgetRow {
   db.query(

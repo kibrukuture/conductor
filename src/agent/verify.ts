@@ -15,7 +15,13 @@ export type AcceptanceCriterion =
       /** Record the run with asciinema and keep a cast and clip as evidence. */
       record?: boolean | undefined;
     }
-  | { kind: "file"; path: string; exists?: boolean | undefined; contains?: string | undefined; sha256?: string | undefined }
+  | {
+      kind: "file";
+      path: string;
+      exists?: boolean | undefined;
+      contains?: string | undefined;
+      sha256?: string | undefined;
+    }
   | {
       kind: "artifact";
       path: string;

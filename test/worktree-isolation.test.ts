@@ -6,9 +6,9 @@ import { dirname, join } from "node:path";
 import {
   claimWorktree,
   createRunWorktree,
+  deleteRunWorktree,
   listWorktrees,
   mergeRunWorktree,
-  deleteRunWorktree,
 } from "#src/capabilities/runs/index.ts";
 import { mustExist, row } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";

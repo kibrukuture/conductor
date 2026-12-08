@@ -1,19 +1,19 @@
-import { type EventRow, EventStream } from "#src/capabilities/events/index.ts";
-import type { Notifier } from "#src/runtime/notify.ts";
 import type { Classification } from "#src/agent/classifier.ts";
 import * as approvalFlow from "#src/capabilities/approvals/index.ts";
 import type { CampaignRow, CampaignStatus } from "#src/capabilities/campaigns/index.ts";
 import * as campaignLifecycle from "#src/capabilities/campaigns/index.ts";
+import type { EventRow, EventStream } from "#src/capabilities/events/index.ts";
 import * as eventLifecycle from "#src/capabilities/events/index.ts";
+import type { PlanRow, StepInput, StepRow } from "#src/capabilities/plans/index.ts";
 import * as planLifecycle from "#src/capabilities/plans/index.ts";
-import { type PlanRow, type StepInput, type StepRow } from "#src/capabilities/plans/index.ts";
 import { pollRuntime } from "#src/capabilities/runs/index.ts";
+import type { SessionMode, SessionRow } from "#src/capabilities/sessions/index.ts";
 import * as sessionAttachment from "#src/capabilities/sessions/index.ts";
-import { type SessionMode, type SessionRow } from "#src/capabilities/sessions/index.ts";
-import { type ApprovalRow, type getWorkspace } from "#src/engine/domain.ts";
-import type { NormalizedEvent } from "#src/runtime/integrations.ts";
-import type { RuntimeEvent } from "#src/runtime/runtime.ts";
+import type { ApprovalRow, getWorkspace } from "#src/engine/domain.ts";
 import { ServiceModels } from "#src/engine/service-models.ts";
+import type { NormalizedEvent } from "#src/runtime/integrations.ts";
+import type { Notifier } from "#src/runtime/notify.ts";
+import type { RuntimeEvent } from "#src/runtime/runtime.ts";
 
 export abstract class ServicePlans extends ServiceModels {
   declare readonly notifiers: Notifier[];
@@ -78,7 +78,10 @@ export abstract class ServicePlans extends ServiceModels {
 
   // ------------------------------------------------------- classification
 
-  classifyRequest(request: string, options: { mode?: SessionMode | undefined; autoAccept?: boolean | undefined } = {}): Classification {
+  classifyRequest(
+    request: string,
+    options: { mode?: SessionMode | undefined; autoAccept?: boolean | undefined } = {},
+  ): Classification {
     return sessionAttachment.classifyRequest(this, request, options);
   }
 
@@ -117,7 +120,11 @@ export abstract class ServicePlans extends ServiceModels {
     return approvalFlow.requireDestructive(this, token, kinds, request);
   }
 
-  updatePlan(planId: string, input: { title?: string | undefined; goal?: string | undefined; steps: StepInput[] }, actor: string): PlanRow {
+  updatePlan(
+    planId: string,
+    input: { title?: string | undefined; goal?: string | undefined; steps: StepInput[] },
+    actor: string,
+  ): PlanRow {
     return planLifecycle.updatePlan(this, planId, input, actor);
   }
 

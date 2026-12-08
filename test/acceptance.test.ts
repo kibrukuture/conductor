@@ -1,4 +1,3 @@
-import { recordOf } from "#src/runtime/payloads.ts";
 import { beforeEach, describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -6,9 +5,10 @@ import { lintAcceptance } from "#src/agent/acceptance.ts";
 import { type CliContext, runCli } from "#src/app/cli.ts";
 import { handleMcpMessage } from "#src/app/mcp.ts";
 import { Conductor } from "#src/engine/service.ts";
+import { recordOf } from "#src/runtime/payloads.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist } from "#src/shared/core.ts";
-import { makeCtx, type TestCtx, toolResultOf, listIn, recordsOf, textIn } from "#test/helpers.ts";
+import { listIn, makeCtx, recordsOf, type TestCtx, textIn, toolResultOf } from "#test/helpers.ts";
 
 describe("acceptance linter", () => {
   test("no criteria warns", () => {
@@ -142,6 +142,8 @@ describe("lint surfaces", () => {
       err: (text) => output.push(text),
     };
     expect(await runCli(["plan", "lint", "--file", path], cli)).toBe(0);
-    expect(textIn(recordOf(listIn(mustExist(recordsOf(JSON.parse(output.join("\n")))[0], "report"), "findings")[0]), "code")).toBe("weak_file");
+    expect(
+      textIn(recordOf(listIn(mustExist(recordsOf(JSON.parse(output.join("\n")))[0], "report"), "findings")[0]), "code"),
+    ).toBe("weak_file");
   });
 });

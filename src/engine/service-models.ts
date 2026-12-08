@@ -1,9 +1,23 @@
-import { EngineMaintenance } from "#src/capabilities/compaction/index.ts";
-import { applyModelRouting, type ModelCatalogView, type ModelCatalogWithLiveView, type ModelSpecInput, type ModelValidationView, modelCatalog, modelCatalogWithLive, recordModelFailure, recordModelSuccess, setModels, setRoleModels, switchSessionModel, validateModel } from "#src/capabilities/models/index.ts";
-import { type StepRow } from "#src/capabilities/plans/index.ts";
+import type { EngineMaintenance } from "#src/capabilities/compaction/index.ts";
+import {
+  applyModelRouting,
+  type ModelCatalogView,
+  type ModelCatalogWithLiveView,
+  type ModelSpecInput,
+  type ModelValidationView,
+  modelCatalog,
+  modelCatalogWithLive,
+  recordModelFailure,
+  recordModelSuccess,
+  setModels,
+  setRoleModels,
+  switchSessionModel,
+  validateModel,
+} from "#src/capabilities/models/index.ts";
+import type { StepRow } from "#src/capabilities/plans/index.ts";
 import { getActiveRunForSession, type RunRow } from "#src/capabilities/runs/index.ts";
-import * as sessionAttachment from "#src/capabilities/sessions/index.ts";
-import { SessionAuth, type SessionRow } from "#src/capabilities/sessions/index.ts";
+import type * as sessionAttachment from "#src/capabilities/sessions/index.ts";
+import type { SessionAuth, SessionRow } from "#src/capabilities/sessions/index.ts";
 import { EngineApi } from "#src/engine/api.ts";
 import type { ModelTarget } from "#src/runtime/runtime.ts";
 

@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { z } from "zod";
 import { boundaryTerms, isNegativeCriterion, lintStepAcceptance } from "#src/agent/acceptance.ts";
 import { handleMcpMessage } from "#src/app/mcp.ts";
 import { getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { isRecord, mustExist } from "#src/shared/core.ts";
 import { decoded, makeCtx, toolResultOf } from "#test/helpers.ts";
-import { z } from "zod";
 
 const STRONG: ConductorConfig = {
   ...DEFAULT_CONFIG,
@@ -85,9 +85,7 @@ describe("plan creation under the strong policy", () => {
   test("a boundary step with a negative criterion is accepted", () => {
     const ctx = makeCtx({ attach: true, config: STRONG });
     const created = ctx.conductor.createPlan({
-      ...plan([
-        { key: "http", title: "HTTP", description: "Add the HTTP endpoint", acceptance: [positive, negative] },
-      ]),
+      ...plan([{ key: "http", title: "HTTP", description: "Add the HTTP endpoint", acceptance: [positive, negative] }]),
       sessionId: ctx.sessionId,
     });
     expect(getPlanSteps(ctx.db, created.id).length).toBe(1);

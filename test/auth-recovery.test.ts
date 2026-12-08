@@ -1,4 +1,3 @@
-import { jsonRecord } from "#test/helpers.ts";
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,6 +9,7 @@ import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { ConductorError, FixedClock, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { jsonRecord } from "#test/helpers.ts";
 
 function setup(runtime: FakeRuntime) {
   const db = openDatabase(":memory:");

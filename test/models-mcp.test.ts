@@ -9,7 +9,7 @@ import { Conductor } from "#src/engine/service.ts";
 import { recordOf } from "#src/runtime/payloads.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { rows as rowsOf } from "#src/shared/core.ts";
-import { decoded, makeCtx, toolResultOf, rejectionOf, messageOf } from "#test/helpers.ts";
+import { decoded, makeCtx, messageOf, rejectionOf, toolResultOf } from "#test/helpers.ts";
 
 const MODEL = "opencode-go/deepseek-v4.1-flash#high";
 
@@ -132,11 +132,13 @@ describe("model config MCP", () => {
   test("an invalid set leaves the file byte-identical", async () => {
     const { conductor, path, sessionId } = setup();
     const before = readFileSync(path, "utf8");
-    const failure = await rejectionOf(conductor.setModels({
+    const failure = await rejectionOf(
+      conductor.setModels({
         role: "execute",
         models: ["opencode-go/not-a-model"],
         approvalToken: token(conductor, sessionId),
-      }),);
+      }),
+    );
     expect(messageOf(failure)).toMatch(/unknown model/);
     expect(readFileSync(path, "utf8")).toBe(before);
   });
@@ -144,11 +146,13 @@ describe("model config MCP", () => {
   test("an unoffered variant is refused", async () => {
     const { conductor, path, sessionId } = setup();
     const before = readFileSync(path, "utf8");
-    const failure = await rejectionOf(conductor.setModels({
+    const failure = await rejectionOf(
+      conductor.setModels({
         role: "review",
         models: ["opencode-go/deepseek-v4.1-flash#ultra"],
         approvalToken: token(conductor, sessionId),
-      }),);
+      }),
+    );
     expect(messageOf(failure)).toMatch(/variant/);
     expect(readFileSync(path, "utf8")).toBe(before);
   });

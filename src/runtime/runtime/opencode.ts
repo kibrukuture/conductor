@@ -126,28 +126,28 @@ export class OpenCodeAdapter implements RuntimeAdapter {
     const decoder = new TextDecoder();
     let buffer = "";
     for await (const part of response.body) {
-        if (!(part instanceof Uint8Array)) continue;
-        buffer += decoder.decode(part, { stream: true });
-        let boundary = buffer.indexOf("\n\n");
-        while (boundary >= 0) {
-          const chunk = buffer.slice(0, boundary);
-          buffer = buffer.slice(boundary + 2);
-          for (const line of chunk.split("\n")) {
-            if (!line.startsWith("data:")) continue;
-            const eventBody = line.slice(5).trim();
-            if (!eventBody) continue;
-            const raw: unknown = JSON.parse(eventBody);
-            const parsed = recordOf(raw);
-            yield {
-              source: "opencode",
-              sourceEventId: textOf(parsed["id"] ?? parsed["eventID"] ?? `${this.now()}-${Math.random()}`),
-              type: textOf(parsed["type"] ?? "unknown"),
-              payload: parsed,
-              receivedAt: this.now(),
-            };
-          }
-          boundary = buffer.indexOf("\n\n");
+      if (!(part instanceof Uint8Array)) continue;
+      buffer += decoder.decode(part, { stream: true });
+      let boundary = buffer.indexOf("\n\n");
+      while (boundary >= 0) {
+        const chunk = buffer.slice(0, boundary);
+        buffer = buffer.slice(boundary + 2);
+        for (const line of chunk.split("\n")) {
+          if (!line.startsWith("data:")) continue;
+          const eventBody = line.slice(5).trim();
+          if (!eventBody) continue;
+          const raw: unknown = JSON.parse(eventBody);
+          const parsed = recordOf(raw);
+          yield {
+            source: "opencode",
+            sourceEventId: textOf(parsed["id"] ?? parsed["eventID"] ?? `${this.now()}-${Math.random()}`),
+            type: textOf(parsed["type"] ?? "unknown"),
+            payload: parsed,
+            receivedAt: this.now(),
+          };
         }
+        boundary = buffer.indexOf("\n\n");
+      }
     }
   }
 
@@ -178,9 +178,17 @@ export class OpenCodeAdapter implements RuntimeAdapter {
     const usage = recordOf(body["usage"]);
     const context = recordOf(body["context"]);
     const tokens =
-      numberOf(body["tokens"]) ?? numberOf(body["usedTokens"]) ?? numberOf(usage["tokens"]) ?? numberOf(context["tokens"]) ?? 0;
+      numberOf(body["tokens"]) ??
+      numberOf(body["usedTokens"]) ??
+      numberOf(usage["tokens"]) ??
+      numberOf(context["tokens"]) ??
+      0;
     const limit =
-      numberOf(body["limit"]) ?? numberOf(body["contextLimit"]) ?? numberOf(usage["limit"]) ?? numberOf(context["limit"]) ?? 0;
+      numberOf(body["limit"]) ??
+      numberOf(body["contextLimit"]) ??
+      numberOf(usage["limit"]) ??
+      numberOf(context["limit"]) ??
+      0;
     if (!tokens) return null;
     return { tokens, ...(limit > 0 ? { limit } : {}) };
   }

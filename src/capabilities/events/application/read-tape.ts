@@ -18,7 +18,9 @@ export function readTape(db: Database, sessionId: string): TapeEntry[] {
           ? "assistant"
           : "other";
     const text =
-      typeof payload["summary"] === "string" ? payload["summary"] : `${row.type} ${JSON.stringify(payload).slice(0, 2000)}`;
+      typeof payload["summary"] === "string"
+        ? payload["summary"]
+        : `${row.type} ${JSON.stringify(payload).slice(0, 2000)}`;
     return {
       id: row.id,
       kind,

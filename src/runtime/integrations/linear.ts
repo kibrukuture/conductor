@@ -1,6 +1,17 @@
-import { ConductorError, textOf } from "#src/shared/core.ts";
 import type { LinearOptions } from "#src/runtime/integration-types.ts";
-import { type Health, type Integration, type NormalizedEvent, type ReportInput, recordList, recordOf, requestJson, stringOrNull, withMarker, withRetry } from "#src/runtime/integrations/support.ts";
+import {
+  type Health,
+  type Integration,
+  type NormalizedEvent,
+  type ReportInput,
+  recordList,
+  recordOf,
+  requestJson,
+  stringOrNull,
+  withMarker,
+  withRetry,
+} from "#src/runtime/integrations/support.ts";
+import { ConductorError, textOf } from "#src/shared/core.ts";
 
 export class LinearIntegration implements Integration {
   readonly id = "linear";

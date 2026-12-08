@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
+import type { DispatchDecision, DispatchGate } from "#src/capabilities/runs/application/dispatch-diagnostics-types.ts";
 import { audit } from "#src/engine/domain.ts";
 import { parseJson, row as rowOf, rows as rowsOf, toJson } from "#src/shared/core.ts";
-import type { DispatchDecision, DispatchGate } from "#src/capabilities/runs/application/dispatch-diagnostics-types.ts";
 
 export interface BlockedRecord {
   readonly gate: DispatchGate;
@@ -126,4 +126,3 @@ export function reapStaleThreads(db: Database, now: number, stallMs: number): nu
   }
   return reaped;
 }
-

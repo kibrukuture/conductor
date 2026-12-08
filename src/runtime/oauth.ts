@@ -1,8 +1,26 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { decodeRegistration, decodeResourceMetadata, decodeServerMetadata, decodeToken } from "#src/runtime/payloads.ts";
-import { type AuthorizationServerMetadata, challengeFor, fetchJson, formBody, normalizeBase, type OAuthClientRegistration, type OAuthOptions, type OAuthTokenSet, type ProtectedResourceMetadata, randomVerifier, type StoredOAuth } from "#src/runtime/oauth/support.ts";
+import {
+  type AuthorizationServerMetadata,
+  challengeFor,
+  fetchJson,
+  formBody,
+  normalizeBase,
+  type OAuthClientRegistration,
+  type OAuthOptions,
+  type OAuthTokenSet,
+  type ProtectedResourceMetadata,
+  randomVerifier,
+  type StoredOAuth,
+} from "#src/runtime/oauth/support.ts";
+import {
+  decodeRegistration,
+  decodeResourceMetadata,
+  decodeServerMetadata,
+  decodeToken,
+} from "#src/runtime/payloads.ts";
 import { ConductorError, hashString, parseJson } from "#src/shared/core.ts";
+
 export type {
   AuthorizationServerMetadata,
   OAuthClientRegistration,
@@ -256,4 +274,3 @@ export class OAuthClient {
     return refreshed.accessToken;
   }
 }
-

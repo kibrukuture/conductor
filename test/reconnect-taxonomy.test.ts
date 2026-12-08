@@ -5,7 +5,7 @@ import { Conductor } from "#src/engine/service.ts";
 import { T3CliAdapter } from "#src/runtime/t3-cli.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { ConductorError, mustExist as mustExistRow, row as rowOf, textOf } from "#src/shared/core.ts";
-import { decoded, errorOf, fetchDouble, makeCtx, jsonRecord } from "#test/helpers.ts";
+import { decoded, errorOf, fetchDouble, jsonRecord, makeCtx } from "#test/helpers.ts";
 
 describe("reconnect taxonomy", () => {
   test("a dead CLI thread maps to not_found", async () => {

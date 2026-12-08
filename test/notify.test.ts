@@ -3,7 +3,7 @@ import { listApprovals } from "#src/capabilities/approvals/index.ts";
 import { CliNotifier, createNotifiers, HttpNotifier, type Notifier, T3Notifier } from "#src/runtime/notify.ts";
 import type { McpToolClient } from "#src/runtime/runtime.ts";
 import { mustExist, textOf } from "#src/shared/core.ts";
-import { fetchDouble, headersOf, jsonRecord, makeCtx, rejectionOf, type TestCtx, messageOf } from "#test/helpers.ts";
+import { fetchDouble, headersOf, jsonRecord, makeCtx, messageOf, rejectionOf, type TestCtx } from "#test/helpers.ts";
 
 const MESSAGE = { title: "plan_approval", body: '{"title":"p"}', approvalId: "ap_1", url: "https://x/1" };
 
@@ -56,7 +56,14 @@ describe("notifiers", () => {
   test("createNotifiers selects by channel", () => {
     const ids = createNotifiers(
       { channels: ["cli", "http", "t3"], httpUrl: "https://hook", t3ThreadId: "th" },
-      { mcpClient: { callTool: async () => { await Promise.resolve(); return {}; } } },
+      {
+        mcpClient: {
+          callTool: async () => {
+            await Promise.resolve();
+            return {};
+          },
+        },
+      },
     ).map((n) => n.id);
     expect(ids).toEqual(["cli", "http", "t3"]);
     expect(createNotifiers({ channels: ["http"] }).length).toBe(0);

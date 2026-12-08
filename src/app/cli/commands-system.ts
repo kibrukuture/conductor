@@ -1,6 +1,12 @@
-
-
-import { type CliContext, defaultConfigPath, doctor, findSessionId, parseArgs, print, resolveHttpToken } from "#src/app/cli/setup.ts";
+import {
+  type CliContext,
+  defaultConfigPath,
+  doctor,
+  findSessionId,
+  type parseArgs,
+  print,
+  resolveHttpToken,
+} from "#src/app/cli/setup.ts";
 import { Daemon } from "#src/app/daemon.ts";
 import { startHttpServer } from "#src/app/http.ts";
 import { serveMcpStdio } from "#src/app/mcp.ts";

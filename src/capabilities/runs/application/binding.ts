@@ -1,10 +1,10 @@
 import type { Database } from "bun:sqlite";
 import { existsSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import type { RunRow } from "#src/capabilities/runs/domain/run.ts";
 import { authorizeGateChange } from "#src/capabilities/approvals/index.ts";
-import { isGateFile } from "#src/shared/gates.ts";
+import type { RunRow } from "#src/capabilities/runs/domain/run.ts";
 import { ConductorError, row as rowOf, toJson } from "#src/shared/core.ts";
+import { isGateFile } from "#src/shared/gates.ts";
 
 export interface BindingRequest {
   readonly runId: string;

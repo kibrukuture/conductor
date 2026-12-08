@@ -1,12 +1,23 @@
-import type { MergeFacts, MergeFinding, MergeReviewOptions } from "#src/capabilities/truth/application/merge-referee-types.ts";
-import { GATE_PATHS } from "#src/capabilities/truth/application/merge-referee-types.ts";
-import type { CritiqueReply, ReviewReply } from "#src/capabilities/truth/application/merge-referee-prompt.ts";
-import { MAX_DIFF_CHARS } from "#src/capabilities/truth/application/merge-diff.ts";
-import { buildAdjudicationPrompt } from "#src/capabilities/truth/application/merge-adjudication.ts";
-import { hunkAt } from "#src/capabilities/truth/application/merge-diff.ts";
+import {
+  type AdjudicationReply,
+  buildAdjudicationPrompt,
+  parseAdjudicationReply,
+} from "#src/capabilities/truth/application/merge-adjudication.ts";
+import { hunkAt, MAX_DIFF_CHARS } from "#src/capabilities/truth/application/merge-diff.ts";
 import { finding, type ReviewFinding, reviewFindings } from "#src/capabilities/truth/application/merge-findings.ts";
-import { type AdjudicationReply, parseAdjudicationReply } from "#src/capabilities/truth/application/merge-adjudication.ts";
-import { buildCritiquePrompt, buildReviewPrompt, parseCritiqueReply, parseReviewReply } from "#src/capabilities/truth/application/merge-referee-prompt.ts";
+import type { CritiqueReply, ReviewReply } from "#src/capabilities/truth/application/merge-referee-prompt.ts";
+import {
+  buildCritiquePrompt,
+  buildReviewPrompt,
+  parseCritiqueReply,
+  parseReviewReply,
+} from "#src/capabilities/truth/application/merge-referee-prompt.ts";
+import type {
+  MergeFacts,
+  MergeFinding,
+  MergeReviewOptions,
+} from "#src/capabilities/truth/application/merge-referee-types.ts";
+import { GATE_PATHS } from "#src/capabilities/truth/application/merge-referee-types.ts";
 
 export function hardFindings(facts: MergeFacts): MergeFinding[] {
   const findings: MergeFinding[] = [];
@@ -225,4 +236,3 @@ export async function modelReview(
  * reviewer and the critic produce grounded evidence. A model can only add a
  * block; it can never remove one.
  */
-

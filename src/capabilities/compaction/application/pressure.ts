@@ -19,9 +19,12 @@ interface RunSample {
   summary: string | null;
 }
 
-import { expectedCanary } from "#src/capabilities/compaction/application/compaction-canary.ts";
-import { decideCompaction, type PressureSignals } from "#src/capabilities/compaction/application/compaction-decision.ts";
 import { projectSession } from "#src/capabilities/compaction/application/compaction.ts";
+import { expectedCanary } from "#src/capabilities/compaction/application/compaction-canary.ts";
+import {
+  decideCompaction,
+  type PressureSignals,
+} from "#src/capabilities/compaction/application/compaction-decision.ts";
 
 /** The state a context-pressure pass reads. */
 export interface PressureHost {

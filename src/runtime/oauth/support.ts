@@ -1,6 +1,4 @@
-
-
-import { type OAuthResourceMetadata } from "#src/runtime/payloads.ts";
+import type { OAuthResourceMetadata } from "#src/runtime/payloads.ts";
 import { ConductorError } from "#src/shared/core.ts";
 
 export interface OAuthTokenSet {

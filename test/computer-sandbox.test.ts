@@ -13,7 +13,7 @@ const sandboxTest = skipReason ? test.skip : test;
 const WINDOW = [
   "export DISPLAY=:1",
   "setsid -f xfce4-terminal --title=conductor-sandbox --geometry=60x20+100+100 --color-bg=#d32f2f --color-text=#ffffff " +
-    "-x sh -c 'read line; printf \"%s\" \"$line\" > /tmp/conductor-typed.txt; sleep 60'",
+    '-x sh -c \'read line; printf "%s" "$line" > /tmp/conductor-typed.txt; sleep 60\'',
   "for i in $(seq 1 100); do xdotool search --onlyvisible --name conductor-sandbox >/dev/null 2>&1 && exit 0; sleep 0.2; done",
   "exit 1",
 ].join("; ");

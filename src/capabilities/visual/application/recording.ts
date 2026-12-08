@@ -198,7 +198,10 @@ export function auditRecordingBundle(bundlePath: string): string[] {
     errors.push("deterministic result is missing");
   } else {
     if (parsed["deterministic"]["hasPassed"] !== true) errors.push("deterministic result did not pass");
-    if (typeof parsed["deterministic"]["command"] !== "string" || parsed["deterministic"]["command"].trim().length === 0) {
+    if (
+      typeof parsed["deterministic"]["command"] !== "string" ||
+      parsed["deterministic"]["command"].trim().length === 0
+    ) {
       errors.push("deterministic result has no command");
     }
   }

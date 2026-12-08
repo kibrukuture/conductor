@@ -11,7 +11,7 @@ import {
   type WorkspaceManifest,
 } from "#src/runtime/runtime.ts";
 import { ConductorError, mustExist } from "#src/shared/core.ts";
-import { makeCtx, toolResultOf, rejectionOf, jsonRecord, textIn } from "#test/helpers.ts";
+import { jsonRecord, makeCtx, rejectionOf, textIn, toolResultOf } from "#test/helpers.ts";
 
 function base(): string {
   return mkdtempSync(join(tmpdir(), "conductor-manifest-"));

@@ -1,7 +1,6 @@
 import type { T3ThreadPayload } from "#src/runtime/payloads.ts";
 import type { RuntimeSession } from "#src/runtime/runtime/types.ts";
 
-
 import { ConductorError } from "#src/shared/core.ts";
 
 export interface McpToolClient {
@@ -13,8 +12,12 @@ export interface T3CodeOptions {
   now?: (() => number) | undefined;
   /** Passed to t3_thread_launch when Conductor creates a thread. */
   runtimeMode?: "approval-required" | "auto-accept-edits" | "auto" | "full-access" | undefined;
-  workspaceStrategy?: { type: "root" | "existing_worktree" | "worktree"; branch?: string; baseRef?: string } | undefined;
-  modelSelection?: { provider?: string; instanceId?: string; model: string; options?: Record<string, unknown> } | undefined;
+  workspaceStrategy?:
+    | { type: "root" | "existing_worktree" | "worktree"; branch?: string; baseRef?: string }
+    | undefined;
+  modelSelection?:
+    | { provider?: string; instanceId?: string; model: string; options?: Record<string, unknown> }
+    | undefined;
   /** How a prompt reaches an existing thread. `queue` never steers a running turn. */
   sendMode?: "auto" | "queue" | "steer" | "restart" | undefined;
 }

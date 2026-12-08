@@ -2,7 +2,17 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { handleMcpMessage, type JsonRpcRequest, MCP_TOOLS } from "#src/app/mcp.ts";
 import { decodeToolList } from "#src/runtime/payloads.ts";
 import { mustExist } from "#src/shared/core.ts";
-import { jsonRecord, listIn, makeCtx, numberIn, recordIn, type TestCtx, textIn, THREE_STEPS, toolResultOf } from "#test/helpers.ts";
+import {
+  jsonRecord,
+  listIn,
+  makeCtx,
+  numberIn,
+  recordIn,
+  type TestCtx,
+  THREE_STEPS,
+  textIn,
+  toolResultOf,
+} from "#test/helpers.ts";
 
 describe("mcp server", () => {
   let ctx: TestCtx;

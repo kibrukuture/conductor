@@ -16,7 +16,14 @@ export interface MemoryHit {
 
 export function remember(
   db: Database,
-  input: { workspaceId: string; planId?: string | null | undefined; kind: string; text: string; tags?: string[] | undefined; now: number },
+  input: {
+    workspaceId: string;
+    planId?: string | null | undefined;
+    kind: string;
+    text: string;
+    tags?: string[] | undefined;
+    now: number;
+  },
 ): MemoryRow {
   const id = ulid();
   db.query(
@@ -93,7 +100,11 @@ export function recallQuery(text: string): string {
   return sanitizeFtsQuery([...new Set(tokens)].join(" "), "OR");
 }
 
-export function recall(db: Database, query: string, options: { workspaceId: string; limit?: number | undefined }): MemoryHit[] {
+export function recall(
+  db: Database,
+  query: string,
+  options: { workspaceId: string; limit?: number | undefined },
+): MemoryHit[] {
   const match = recallQuery(query);
   if (!match) return [];
   const rows = rowsOf<{

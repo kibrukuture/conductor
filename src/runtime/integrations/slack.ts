@@ -1,6 +1,14 @@
-import { ConductorError, textOf } from "#src/shared/core.ts";
 import type { SlackOptions } from "#src/runtime/integration-types.ts";
-import { type Health, type Integration, type NormalizedEvent, recordList, recordOf, requestJson, withRetry } from "#src/runtime/integrations/support.ts";
+import {
+  type Health,
+  type Integration,
+  type NormalizedEvent,
+  recordList,
+  recordOf,
+  requestJson,
+  withRetry,
+} from "#src/runtime/integrations/support.ts";
+import { ConductorError, textOf } from "#src/shared/core.ts";
 
 export class SlackIntegration implements Integration {
   readonly id = "slack";

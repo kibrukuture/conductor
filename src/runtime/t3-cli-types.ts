@@ -1,5 +1,3 @@
-
-
 export interface CliResult {
   stdout: string;
   stderr: string;

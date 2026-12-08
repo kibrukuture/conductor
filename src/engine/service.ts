@@ -10,6 +10,8 @@ import { SessionAuth } from "#src/capabilities/sessions/index.ts";
 import { audit } from "#src/engine/domain.ts";
 import { buildHandlers } from "#src/engine/handlers.ts";
 import { createRunPort } from "#src/engine/run-port.ts";
+import type { ConductorOptions } from "#src/engine/service-options.ts";
+import { ServiceRuntime } from "#src/engine/service-runtime.ts";
 import { ConnectionHealth } from "#src/runtime/health.ts";
 import type { Integration } from "#src/runtime/integrations.ts";
 import type { Notifier } from "#src/runtime/notify.ts";
@@ -24,8 +26,6 @@ import { jsonLogger, type Logger, silentLogger } from "#src/shared/logging.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";
 import { type SoundPlayer, silentSound } from "#src/telemetry/sound.ts";
 import type { Tracer } from "#src/telemetry/tracing.ts";
-import type { ConductorOptions } from "#src/engine/service-options.ts";
-import { ServiceRuntime } from "#src/engine/service-runtime.ts";
 
 export type { Logger };
 export { jsonLogger, silentLogger };

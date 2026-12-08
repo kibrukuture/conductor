@@ -120,7 +120,7 @@ export async function runBrowserDoctor(options: {
   const secondPath = join(outputDir, "doctor-2.png");
   const videoPath = join(outputDir, "doctor.mp4");
 
-  let capture;
+  let capture: Awaited<ReturnType<typeof captureScreenshot>>;
   try {
     capture = await captureScreenshot({
       html: doctorHtml("#ffffff"),

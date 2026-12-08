@@ -10,7 +10,7 @@ import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
-import { fetchDouble, jsonRecord, recordIn, rejectionOf, textIn, messageOf } from "#test/helpers.ts";
+import { fetchDouble, jsonRecord, messageOf, recordIn, rejectionOf, textIn } from "#test/helpers.ts";
 
 function mockFetch(handler: (url: string, init?: RequestInit) => Response): {
   fetch: typeof fetch;

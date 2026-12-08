@@ -1,6 +1,4 @@
-
-
-import { type CliContext, findSessionId, parseArgs, print } from "#src/app/cli/setup.ts";
+import { type CliContext, findSessionId, type parseArgs, print } from "#src/app/cli/setup.ts";
 
 import { getSession, listSessions, upsertSession } from "#src/capabilities/sessions/index.ts";
 

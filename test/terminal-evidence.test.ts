@@ -69,9 +69,9 @@ describe("terminal recording", () => {
 
 describe("capture failures", () => {
   test("a cast with no terminal output is an error, not an empty clip", () => {
-    expect(
-      recordTerminal({ command: ":", outputDir: mkdtempSync(join(tmpdir(), "terminal-empty-")) }),
-    ).rejects.toThrow(/no terminal output/);
+    expect(recordTerminal({ command: ":", outputDir: mkdtempSync(join(tmpdir(), "terminal-empty-")) })).rejects.toThrow(
+      /no terminal output/,
+    );
   }, 60_000);
 
   test("a failing command still records, with its exit status", async () => {

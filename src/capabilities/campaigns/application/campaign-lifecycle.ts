@@ -136,7 +136,9 @@ function campaignGoalPrompt(host: PlanLifecycleHost, campaign: CampaignRow): str
   return [
     `Campaign goal: ${campaign.goal}`,
     "",
-    completedSteps.length ? `Already completedSteps:\n${completedSteps.map((c) => `- ${c}`).join("\n")}` : "Nothing is completed yet.",
+    completedSteps.length
+      ? `Already completedSteps:\n${completedSteps.map((c) => `- ${c}`).join("\n")}`
+      : "Nothing is completed yet.",
     "",
     ...(blockedSteps.length
       ? [

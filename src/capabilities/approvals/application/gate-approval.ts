@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { getApproval } from "#src/capabilities/approvals/application/decide-approval.ts";
-import type { ApprovalRow } from "#src/engine/rows.ts";
 import { audit } from "#src/engine/domain.ts";
+import type { ApprovalRow } from "#src/engine/rows.ts";
 import { isRecord, parseJson } from "#src/shared/core.ts";
 import { isGateFile } from "#src/shared/gates.ts";
 
@@ -62,7 +62,11 @@ export interface GateApprovalCheck {
 }
 
 /** The approval must be granted, a destructive action, and cover every path. */
-export function checkGateApproval(db: Database, approvalId: string | null, changedPaths: readonly string[]): GateApprovalCheck {
+export function checkGateApproval(
+  db: Database,
+  approvalId: string | null,
+  changedPaths: readonly string[],
+): GateApprovalCheck {
   const gatePaths = changedPaths.filter(isGateFile);
   if (gatePaths.length === 0) return { ok: true, reason: null, approvalId };
   if (!approvalId) return { ok: false, reason: "a gate change needs a Conductor-Approval id", approvalId: null };
@@ -94,10 +98,18 @@ export function authorizeGateChange(
   now: number,
 ): GateApprovalCheck {
   const check = checkGateApproval(db, gateApprovalId(message), changedPaths);
-  audit(db, now, "system", check.ok ? "gate.change_approved" : "gate.change_refused", "gate", check.approvalId ?? "none", undefined, {
-    paths: changedPaths.filter(isGateFile),
-    reason: check.reason,
-  });
+  audit(
+    db,
+    now,
+    "system",
+    check.ok ? "gate.change_approved" : "gate.change_refused",
+    "gate",
+    check.approvalId ?? "none",
+    undefined,
+    {
+      paths: changedPaths.filter(isGateFile),
+      reason: check.reason,
+    },
+  );
   return check;
 }
-

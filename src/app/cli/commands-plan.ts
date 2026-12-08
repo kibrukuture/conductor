@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { lintStepAcceptance } from "#src/agent/acceptance.ts";
 import { createDraftPlan, parsePlanProposal } from "#src/agent/planner.ts";
 import { instantiateTemplate } from "#src/agent/templates.ts";
-import { type CliContext, findSessionId, parseArgs, print } from "#src/app/cli/setup.ts";
+import { type CliContext, findSessionId, type parseArgs, print } from "#src/app/cli/setup.ts";
 
 import { listApprovals } from "#src/capabilities/approvals/index.ts";
 
@@ -105,7 +105,10 @@ export async function handlePlanCommand(
         return 0;
       }
       if (sub === "approve") {
-        print(await conductor.approvePlan(String(parsed.positionalArgs[2]), "cli", flag(parsed.flags, "reason")), ctx.out);
+        print(
+          await conductor.approvePlan(String(parsed.positionalArgs[2]), "cli", flag(parsed.flags, "reason")),
+          ctx.out,
+        );
         return 0;
       }
       if (sub === "cancel") {
@@ -129,7 +132,9 @@ export async function handlePlanCommand(
     }
     case "step": {
       if (sub === "next") {
-        const plans = parsed.flags["plan"] ? [getPlan(conductor.db, String(parsed.flags["plan"]))] : listPlans(conductor.db);
+        const plans = parsed.flags["plan"]
+          ? [getPlan(conductor.db, String(parsed.flags["plan"]))]
+          : listPlans(conductor.db);
         for (const plan of plans) {
           if (!plan) continue;
           const step = getPlanSteps(conductor.db, plan.id).find(
@@ -149,7 +154,12 @@ export async function handlePlanCommand(
       }
       if (sub === "block") {
         print(
-          blockStep(conductor.db, String(parsed.positionalArgs[2]), conductor.clock.now(), flag(parsed.flags, "reason")),
+          blockStep(
+            conductor.db,
+            String(parsed.positionalArgs[2]),
+            conductor.clock.now(),
+            flag(parsed.flags, "reason"),
+          ),
           ctx.out,
         );
         return 0;

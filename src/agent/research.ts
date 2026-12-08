@@ -224,6 +224,10 @@ export function researchInstruction(stepKey: string, triggers: readonly Research
   ].join("\n");
 }
 
-export function researchText(input: { title: string; description: string; acceptance?: unknown[] | undefined }): string {
+export function researchText(input: {
+  title: string;
+  description: string;
+  acceptance?: unknown[] | undefined;
+}): string {
   return `${input.title}\n${input.description}\n${toJson(input.acceptance ?? [])}`;
 }

@@ -10,9 +10,9 @@ export {
   projectTape,
   sanitizeText,
 } from "#src/capabilities/compaction/application/compaction.ts";
-export { EngineMaintenance, type MaintenanceHost } from "#src/capabilities/compaction/application/maintenance.ts";
 export * from "#src/capabilities/compaction/application/compaction-canary.ts";
 export * from "#src/capabilities/compaction/application/compaction-decision.ts";
+export { EngineMaintenance, type MaintenanceHost } from "#src/capabilities/compaction/application/maintenance.ts";
 export {
   checkContextPressure,
   compactSession,

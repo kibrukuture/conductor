@@ -3,7 +3,7 @@ import { listPlans } from "#src/capabilities/plans/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
-import { makeCtx, type TestCtx, rejectionOf, messageOf } from "#test/helpers.ts";
+import { makeCtx, messageOf, rejectionOf, type TestCtx } from "#test/helpers.ts";
 
 const PROPOSAL = {
   title: "add a health endpoint",
@@ -139,8 +139,6 @@ describe("planning turn", () => {
   test("an unattached session cannot start a planning turn", async () => {
     const other = makeCtx();
     const failure = await rejectionOf(other.conductor.proposePlan({ sessionId: other.sessionId, goal: "x" }));
-    expect(messageOf(failure)).toMatch(
-      /not attached/,
-    );
+    expect(messageOf(failure)).toMatch(/not attached/);
   });
 });

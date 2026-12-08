@@ -117,12 +117,22 @@ export function getTask(host: ReadModelHost, id: string): TaskRow | null {
 
 export function remember(
   host: ReadModelHost,
-  input: { workspaceId: string; planId?: string | null | undefined; kind: string; text: string; tags?: string[] | undefined },
+  input: {
+    workspaceId: string;
+    planId?: string | null | undefined;
+    kind: string;
+    text: string;
+    tags?: string[] | undefined;
+  },
 ) {
   return rememberRow(host.db, { ...input, now: host.now });
 }
 
-export function recall(host: ReadModelHost, query: string, options: { workspaceId: string; limit?: number | undefined }) {
+export function recall(
+  host: ReadModelHost,
+  query: string,
+  options: { workspaceId: string; limit?: number | undefined },
+) {
   return recallRows(host.db, query, options);
 }
 

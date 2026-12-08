@@ -1,6 +1,6 @@
-import type { MergeFacts } from "#src/capabilities/truth/application/merge-referee-types.ts";
-import type { ReviewFinding } from "#src/capabilities/truth/application/merge-findings.ts";
 import { MAX_PROMPT_DIFF_CHARS } from "#src/capabilities/truth/application/merge-diff.ts";
+import type { ReviewFinding } from "#src/capabilities/truth/application/merge-findings.ts";
+import type { MergeFacts } from "#src/capabilities/truth/application/merge-referee-types.ts";
 
 function isRecord(input: unknown): input is Record<string, unknown> {
   return typeof input === "object" && input !== null;

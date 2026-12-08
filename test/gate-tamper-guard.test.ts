@@ -96,7 +96,12 @@ describe("the approval is the grant", () => {
 
   test("the audit records the refusal and the approval", () => {
     const ctx = makeCtx({ attach: true });
-    const refused = authorizeGateChange(ctx.db, "feat: gate\n\nConductor-Gate-Work: scripts/naming.ts", ["scripts/naming.ts"], NOW);
+    const refused = authorizeGateChange(
+      ctx.db,
+      "feat: gate\n\nConductor-Gate-Work: scripts/naming.ts",
+      ["scripts/naming.ts"],
+      NOW,
+    );
     expect(refused.ok).toBe(false);
     expect(audits(ctx, "gate.change_refused")).toHaveLength(1);
 
@@ -116,7 +121,9 @@ describe("the approval is the grant", () => {
 describe("active acceptance is immutable", () => {
   test("a draft plan can change its steps, an active one cannot", async () => {
     const ctx = makeCtx({ attach: true });
-    const steps = [{ key: "s", title: "S", description: "d", acceptance: [{ kind: "command" as const, command: "true" }] }];
+    const steps = [
+      { key: "s", title: "S", description: "d", acceptance: [{ kind: "command" as const, command: "true" }] },
+    ];
     const plan = ctx.conductor.createPlan({ sessionId: ctx.sessionId, title: "p", goal: "g", steps });
     expect(() => ctx.conductor.updatePlan(plan.id, { title: "draft", steps }, "tester")).not.toThrow();
 

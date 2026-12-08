@@ -1,7 +1,8 @@
 import { callTool } from "#src/app/mcp/call-tool.ts";
 import { type McpTool, num, objectSchema, str } from "#src/app/mcp/schema.ts";
 
-export const PLAN_TOOLS: McpTool[] = [  {
+export const PLAN_TOOLS: McpTool[] = [
+  {
     name: "conductor_template_list",
     description: "List the built-in plan templates and the variables each one needs.",
     inputSchema: objectSchema({}),

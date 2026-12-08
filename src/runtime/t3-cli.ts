@@ -1,7 +1,19 @@
 import { decodeT3Thread, decodeT3ThreadList, type T3ThreadPayload } from "#src/runtime/payloads.ts";
-import type { PermissionDecision, PromptOptions, RunHandle, RuntimeAdapter, RuntimeCapabilities, RuntimeEvent, RuntimeSession, TrackedRun, WorkspaceRef } from "#src/runtime/runtime.ts";
+import type {
+  PermissionDecision,
+  PromptOptions,
+  RunHandle,
+  RuntimeAdapter,
+  RuntimeCapabilities,
+  RuntimeEvent,
+  RuntimeSession,
+  TrackedRun,
+  WorkspaceRef,
+} from "#src/runtime/runtime.ts";
 import { bunCliRunner, type CliRunner, type PendingTurn, type T3CliOptions } from "#src/runtime/t3-cli-types.ts";
+
 export type { CliResult, CliRunner, T3CliOptions } from "#src/runtime/t3-cli-types.ts";
+
 import { ConductorError } from "#src/shared/core.ts";
 
 /**
@@ -275,4 +287,3 @@ export class T3CliAdapter implements RuntimeAdapter {
     return { approvals: true, questions: true, mcp: true, worktrees: true, streaming: false };
   }
 }
-

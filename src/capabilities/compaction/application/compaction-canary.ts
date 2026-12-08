@@ -84,4 +84,3 @@ export function checkCanary(reply: string, expected: CanaryExpected): { isOk: bo
 }
 
 // ---------------------------------------------------------------- pressure
-

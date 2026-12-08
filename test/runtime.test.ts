@@ -269,7 +269,8 @@ describe("t3code adapter", () => {
     ];
     const { client } = mockClient((name, args) => {
       if (name === "t3_thread_send") return { threadId: "th_1", runId: "run_new" };
-      if (args["view"] === "messages") return { items: [{ type: "assistant_message", runId: "run_new", text: "done" }] };
+      if (args["view"] === "messages")
+        return { items: [{ type: "assistant_message", runId: "run_new", text: "done" }] };
       const next = mustExist(states.shift(), "states.shift()");
       return {
         thread: { threadId: "th_1", status: next.status, latestRunId: next.runId, pendingRequestCount: 0 },

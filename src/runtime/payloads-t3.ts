@@ -1,6 +1,6 @@
+import { z } from "zod";
 import { isRecord } from "#src/shared/core.ts";
 import { decode } from "#src/shared/schema.ts";
-import { z } from "zod";
 
 export interface T3ThreadPayload {
   readonly threadId?: string | undefined;
@@ -44,8 +44,6 @@ export function decodeT3ThreadList(input: unknown): T3ThreadPayload[] | null {
   }
   return null;
 }
-
-
 
 const openCodeSessionSchema = z.object({
   id: z.string().optional(),

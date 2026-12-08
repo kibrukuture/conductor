@@ -3,7 +3,7 @@ import { expectedCanary } from "#src/capabilities/compaction/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
-import { makeCtx, type TestCtx, jsonRecord, listIn } from "#test/helpers.ts";
+import { jsonRecord, listIn, makeCtx, type TestCtx } from "#test/helpers.ts";
 
 function setup() {
   const ctx = makeCtx({ attach: true });

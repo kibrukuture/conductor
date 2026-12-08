@@ -10,120 +10,117 @@ export interface T3PollHost {
   nextCounter(): number;
 }
 
-  export async function lastAssistantText(client: McpToolClient, threadId: string, runId?: string): Promise<string | undefined> {
+export async function lastAssistantText(
+  client: McpToolClient,
+  threadId: string,
+  runId?: string,
+): Promise<string | undefined> {
+  try {
+    const entries = decodeT3Messages(
+      await client.callTool("t3_thread_read", {
+        threadId,
+        view: "messages",
+        limit: 10,
+        runLimit: 1,
+        // The default per-item cap truncates long replies, losing the closing fence.
+        maxCharsPerItem: 20_000,
+      }),
+    );
+    const assistant = [...entries].reverse().find(
+      (item) =>
+        item.type === "assistant_message" &&
+        typeof item.text === "string" &&
+        // A streaming item is incomplete: its closing fence may not exist yet.
+        (item.status === undefined || item.status === "completed") &&
+        (!runId || item.runId === runId),
+    );
+    return assistant?.text?.slice(0, 8000);
+  } catch {
+    return undefined;
+  }
+}
+
+export async function pollT3(host: T3PollHost, trackedRuns?: TrackedRun[]): Promise<RuntimeEvent[]> {
+  const events: RuntimeEvent[] = [];
+  // Process memory plus the database: a restarted process still watches
+  // runs that another process dispatched.
+  const work = new Map<string, PendingThreadTurn & { trackedRuns?: boolean }>(host.pending);
+  for (const entry of trackedRuns ?? []) {
+    if (!work.has(entry.sessionId)) {
+      work.set(entry.sessionId, { idempotencyKey: entry.runId, asked: false, trackedRuns: true });
+    }
+  }
+  for (const [id, pending] of [...work]) {
+    let body: ReturnType<typeof decodeT3Poll>;
     try {
-      const entries = decodeT3Messages(
-        await client.callTool("t3_thread_read", {
-          threadId,
-          view: "messages",
-          limit: 10,
-          runLimit: 1,
-          // The default per-item cap truncates long replies, losing the closing fence.
-          maxCharsPerItem: 20_000,
-        }),
-      );
-      const assistant = [...entries].reverse().find(
-        (item) =>
-          item.type === "assistant_message" &&
-          typeof item.text === "string" &&
-          // A streaming item is incomplete: its closing fence may not exist yet.
-          (item.status === undefined || item.status === "completed") &&
-          (!runId || item.runId === runId),
-      );
-      return assistant?.text?.slice(0, 8000);
-    } catch {
-      return undefined;
-    }
-  }
-
-
-  export async function pollT3(host: T3PollHost, trackedRuns?: TrackedRun[]): Promise<RuntimeEvent[]> {
-    const events: RuntimeEvent[] = [];
-    // Process memory plus the database: a restarted process still watches
-    // runs that another process dispatched.
-    const work = new Map<string, PendingThreadTurn & { trackedRuns?: boolean }>(host.pending);
-    for (const entry of trackedRuns ?? []) {
-      if (!work.has(entry.sessionId)) {
-        work.set(entry.sessionId, { idempotencyKey: entry.runId, asked: false, trackedRuns: true });
-      }
-    }
-    for (const [id, pending] of [...work]) {
-      let body: ReturnType<typeof decodeT3Poll>;
-      try {
-        body = decodeT3Poll(await host.client.callTool("t3_thread_read", { threadId: id, limit: 1, runLimit: 1 }));
-        pending.failures = 0;
-      } catch (error) {
-        pending.failures = (pending.failures ?? 0) + 1;
-        if (pending.failures >= 3) {
-          events.push({
-            source: host.id,
-            sourceEventId: `${id}:unreadable:${host.nextCounter()}`,
-            type: "run_failed",
-            payload: {
-              sessionId: id,
-              runtimeSessionId: id,
-              idempotencyKey: pending.idempotencyKey,
-              error: `thread is unreadable: ${String(error)}`,
-              isRetryable: true,
-            },
-            receivedAt: host.now(),
-          });
-          host.pending.delete(id);
-        }
-        continue;
-      }
-      const thread = body.thread;
-      if (!thread) continue;
-      const status = thread.status;
-      const run = body.recentRuns?.[0];
-      const runId = run?.runId ?? thread.latestRunId;
-      const base = { sessionId: id, runtimeSessionId: id, idempotencyKey: pending.idempotencyKey };
-      const dedupe = `${id}:${status}:${runId ?? thread.updatedAt ?? host.nextCounter()}`;
-      // Ignore the state the thread was already in when we sent the prompt.
-      // A tracked run has no baseline: it is already running in the database.
-      if (!pending.trackedRuns && runId === pending.baselineRunId) continue;
-      if (status === "completed" && (!run || TERMINAL_RUN.has(run.status ?? ""))) {
-        // T3 can report a run complete a moment before its reply is readable.
-        // Wait a few polls rather than emitting a summary with no content.
-        let summary = await lastAssistantText(host.client, id, run?.runId);
-        if (!summary) {
-          pending.misses = (pending.misses ?? 0) + 1;
-          if (pending.misses < 3) continue;
-          summary = await lastAssistantText(host.client, id, undefined);
-        }
+      body = decodeT3Poll(await host.client.callTool("t3_thread_read", { threadId: id, limit: 1, runLimit: 1 }));
+      pending.failures = 0;
+    } catch (error) {
+      pending.failures = (pending.failures ?? 0) + 1;
+      if (pending.failures >= 3) {
         events.push({
           source: host.id,
-          sourceEventId: dedupe,
-          type: "turn_completed",
-          payload: { ...base, summary: summary ?? "thread completed" },
-          receivedAt: host.now(),
-        });
-        host.pending.delete(id);
-      } else if (
-        status === "failed" ||
-        status === "interrupted" ||
-        status === "cancelled" ||
-        run?.status === "failed"
-      ) {
-        events.push({
-          source: host.id,
-          sourceEventId: dedupe,
+          sourceEventId: `${id}:unreadable:${host.nextCounter()}`,
           type: "run_failed",
-          payload: { ...base, error: `thread ${status}` },
+          payload: {
+            sessionId: id,
+            runtimeSessionId: id,
+            idempotencyKey: pending.idempotencyKey,
+            error: `thread is unreadable: ${String(error)}`,
+            isRetryable: true,
+          },
           receivedAt: host.now(),
         });
         host.pending.delete(id);
-      } else if ((thread.pendingRequestCount ?? 0) > 0 && !pending.asked) {
-        pending.asked = true;
-        events.push({
-          source: host.id,
-          sourceEventId: `${id}:question:${thread.pendingRequestCount}:${host.nextCounter()}`,
-          type: "question_asked",
-          payload: { ...base, question: "T3 thread is waiting for an answer" },
-          receivedAt: host.now(),
-        });
       }
+      continue;
     }
-    return events;
+    const thread = body.thread;
+    if (!thread) continue;
+    const status = thread.status;
+    const run = body.recentRuns?.[0];
+    const runId = run?.runId ?? thread.latestRunId;
+    const base = { sessionId: id, runtimeSessionId: id, idempotencyKey: pending.idempotencyKey };
+    const dedupe = `${id}:${status}:${runId ?? thread.updatedAt ?? host.nextCounter()}`;
+    // Ignore the state the thread was already in when we sent the prompt.
+    // A tracked run has no baseline: it is already running in the database.
+    if (!pending.trackedRuns && runId === pending.baselineRunId) continue;
+    if (status === "completed" && (!run || TERMINAL_RUN.has(run.status ?? ""))) {
+      // T3 can report a run complete a moment before its reply is readable.
+      // Wait a few polls rather than emitting a summary with no content.
+      let summary = await lastAssistantText(host.client, id, run?.runId);
+      if (!summary) {
+        pending.misses = (pending.misses ?? 0) + 1;
+        if (pending.misses < 3) continue;
+        summary = await lastAssistantText(host.client, id, undefined);
+      }
+      events.push({
+        source: host.id,
+        sourceEventId: dedupe,
+        type: "turn_completed",
+        payload: { ...base, summary: summary ?? "thread completed" },
+        receivedAt: host.now(),
+      });
+      host.pending.delete(id);
+    } else if (status === "failed" || status === "interrupted" || status === "cancelled" || run?.status === "failed") {
+      events.push({
+        source: host.id,
+        sourceEventId: dedupe,
+        type: "run_failed",
+        payload: { ...base, error: `thread ${status}` },
+        receivedAt: host.now(),
+      });
+      host.pending.delete(id);
+    } else if ((thread.pendingRequestCount ?? 0) > 0 && !pending.asked) {
+      pending.asked = true;
+      events.push({
+        source: host.id,
+        sourceEventId: `${id}:question:${thread.pendingRequestCount}:${host.nextCounter()}`,
+        type: "question_asked",
+        payload: { ...base, question: "T3 thread is waiting for an answer" },
+        receivedAt: host.now(),
+      });
+    }
   }
-
+  return events;
+}

@@ -136,7 +136,10 @@ export async function callTool(conductor: Conductor, name: string, args: Record<
     case "conductor_models_catalog":
       return conductor.modelCatalogWithLive();
     case "conductor_models_validate":
-      return conductor.validateModel(textOf(args["model"]), args["variant"] === undefined ? undefined : textOf(args["variant"]));
+      return conductor.validateModel(
+        textOf(args["model"]),
+        args["variant"] === undefined ? undefined : textOf(args["variant"]),
+      );
     case "conductor_models_set": {
       const role = args["role"] === undefined ? undefined : textOf(args["role"]);
       if (role && !["plan", "execute", "review"].includes(role)) {
@@ -209,9 +212,16 @@ export async function callTool(conductor: Conductor, name: string, args: Record<
       );
     }
     case "conductor_plan_cancel":
-      return conductor.cancelPlan(textOf(args["planId"]), args["reason"] ? textOf(args["reason"]) : "cancelled via mcp");
+      return conductor.cancelPlan(
+        textOf(args["planId"]),
+        args["reason"] ? textOf(args["reason"]) : "cancelled via mcp",
+      );
     case "conductor_plan_approve":
-      return conductor.approvePlan(textOf(args["planId"]), textOf(args["decidedBy"] ?? "mcp"), stringArg(args, "reason"));
+      return conductor.approvePlan(
+        textOf(args["planId"]),
+        textOf(args["decidedBy"] ?? "mcp"),
+        stringArg(args, "reason"),
+      );
     case "conductor_next_step": {
       const plans = args["planId"] ? [getPlan(conductor.db, textOf(args["planId"]))] : conductor.listPlans();
       for (const plan of plans) {

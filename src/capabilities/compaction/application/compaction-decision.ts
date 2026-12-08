@@ -1,10 +1,10 @@
 import type { Database } from "bun:sqlite";
 import { estimateTokens } from "#src/agent/prompt.ts";
 import { type AcceptanceCriterion, acceptanceToCommand } from "#src/agent/verify.ts";
-import { getPlan, getPlanSteps } from "#src/engine/store.ts";
-import { getSession } from "#src/capabilities/sessions/index.ts";
-import { parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import type { CompactionPolicy } from "#src/capabilities/compaction/application/compaction.ts";
+import { getSession } from "#src/capabilities/sessions/index.ts";
+import { getPlan, getPlanSteps } from "#src/engine/store.ts";
+import { parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 
 export interface PressureSignals {
   fillRatio: number;
@@ -181,4 +181,3 @@ export function renderCheckpoint(checkpoint: Checkpoint, maxTokens = 500): strin
   }
   return lines.join("\n");
 }
-

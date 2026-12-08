@@ -1,4 +1,3 @@
-import { rejectionOf, messageOf } from "#test/helpers.ts";
 import { describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,6 +10,7 @@ import {
   runWithFailureFrames,
 } from "#src/capabilities/visual/index.ts";
 import { mustExist } from "#src/shared/core.ts";
+import { messageOf, rejectionOf } from "#test/helpers.ts";
 
 const HEALTHY = `<!doctype html><html><head><meta charset="utf-8" /><style>
   html, body { margin: 0; background: #101826; color: #e8eef7; font: 20px sans-serif; }
@@ -107,23 +107,27 @@ describe("failure frames", () => {
 
   test("a frame with no source is reported, not silently skipped", async () => {
     const dir = workspace();
-    const failure = await rejectionOf(runWithFailureFrames({
+    const failure = await rejectionOf(
+      runWithFailureFrames({
         outputDir: dir,
         name: "empty",
         render: () => ({}),
         run: async () => {},
-      }),);
+      }),
+    );
     expect(messageOf(failure)).toMatch("frame empty-before has no html or url");
   });
 
   test("an empty name is rejected", async () => {
     const dir = workspace();
-    const failure = await rejectionOf(runWithFailureFrames({
+    const failure = await rejectionOf(
+      runWithFailureFrames({
         outputDir: dir,
         name: "  ",
         render: () => ({ html: HEALTHY }),
         run: async () => {},
-      }),);
+      }),
+    );
     expect(messageOf(failure)).toMatch("non-empty name");
   });
 });

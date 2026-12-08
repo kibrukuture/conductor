@@ -1,4 +1,5 @@
 import type { Integration } from "#src/runtime/integrations/support.ts";
+
 export type {
   GitHubOptions,
   IntegrationContext,
@@ -7,19 +8,13 @@ export type {
   SentryOptions,
   SlackOptions,
 } from "#src/runtime/integration-types.ts";
-export * from "#src/runtime/integrations/support.ts";
+export { GitHubIntegration } from "#src/runtime/integrations/github.ts";
 export { LinearIntegration } from "#src/runtime/integrations/linear.ts";
+export { NotionIntegration } from "#src/runtime/integrations/notion.ts";
 export { SentryIntegration } from "#src/runtime/integrations/sentry.ts";
 export { SlackIntegration } from "#src/runtime/integrations/slack.ts";
-export { NotionIntegration } from "#src/runtime/integrations/notion.ts";
-export { GitHubIntegration } from "#src/runtime/integrations/github.ts";
+export * from "#src/runtime/integrations/support.ts";
 
-import { GitHubIntegration } from "#src/runtime/integrations/github.ts";
-import { LinearIntegration } from "#src/runtime/integrations/linear.ts";
-import { NotionIntegration } from "#src/runtime/integrations/notion.ts";
-import { SentryIntegration } from "#src/runtime/integrations/sentry.ts";
-import { SlackIntegration } from "#src/runtime/integrations/slack.ts";
-import { ConductorError } from "#src/shared/core.ts";
 import {
   decodeGitHubOptions,
   decodeLinearOptions,
@@ -27,6 +22,12 @@ import {
   decodeSentryOptions,
   decodeSlackOptions,
 } from "#src/runtime/integration-options.ts";
+import { GitHubIntegration } from "#src/runtime/integrations/github.ts";
+import { LinearIntegration } from "#src/runtime/integrations/linear.ts";
+import { NotionIntegration } from "#src/runtime/integrations/notion.ts";
+import { SentryIntegration } from "#src/runtime/integrations/sentry.ts";
+import { SlackIntegration } from "#src/runtime/integrations/slack.ts";
+import { ConductorError } from "#src/shared/core.ts";
 
 export function createIntegration(id: string, options: Record<string, unknown>): Integration {
   switch (id) {

@@ -1,7 +1,7 @@
-import type { CommitRecord, HistoryIssue, StepCommitInput } from "#src/capabilities/truth/domain/commit-graph.ts";
 import { gateApprovalId } from "#src/capabilities/approvals/index.ts";
-import { PROTECTED_GATE_FILES } from "#src/shared/gates.ts";
+import type { CommitRecord, HistoryIssue, StepCommitInput } from "#src/capabilities/truth/domain/commit-graph.ts";
 import { ConductorError } from "#src/shared/core.ts";
+import { PROTECTED_GATE_FILES } from "#src/shared/gates.ts";
 
 const REQUIRED_TRAILERS = [
   "Conductor-Plan",

@@ -119,4 +119,3 @@ export async function requestJson(fetchImpl: typeof fetch, url: string, init: Re
   }
   return response.json();
 }
-

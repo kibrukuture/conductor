@@ -1,4 +1,3 @@
-import { rejectionOf } from "#test/helpers.ts";
 import { describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,6 +5,7 @@ import { join } from "node:path";
 import sharp from "sharp";
 import { captureScreenshot } from "#src/capabilities/visual/index.ts";
 import { ConductorError } from "#src/shared/core.ts";
+import { rejectionOf } from "#test/helpers.ts";
 
 const FIXTURE = `<!doctype html>
 <html>

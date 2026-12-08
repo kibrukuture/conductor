@@ -74,9 +74,7 @@ export interface RuntimeAdapter {
   /** Optional: switch the model (and variant) of an existing session. Not every runtime allows it. */
   switchModel?: ((sessionId: string, spec: ModelTarget) => Promise<void>) | undefined;
   /** Optional: how full the session's context is, for pre-compaction handoffs. */
-  contextUsage?:
-    | ((sessionId: string) => Promise<{ tokens: number; limit?: number | undefined } | null>)
-    | undefined;
+  contextUsage?: ((sessionId: string) => Promise<{ tokens: number; limit?: number | undefined } | null>) | undefined;
   /** Optional: epoch ms of the session's last real activity, to detect hung turns. */
   activity?: ((sessionId: string) => Promise<number | null>) | undefined;
   /** Optional: ask the runtime to compact its own conversation. */

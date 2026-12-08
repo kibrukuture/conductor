@@ -1,10 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import {
-  activeCampaignForSession,
-  createCampaign,
-  updateCampaign,
-} from "#src/capabilities/campaigns/index.ts";
 import type { CampaignRow } from "#src/capabilities/campaigns/index.ts";
+import { activeCampaignForSession, createCampaign, updateCampaign } from "#src/capabilities/campaigns/index.ts";
 import { ConductorError, isRecord } from "#src/shared/core.ts";
 import { makeCtx, type TestCtx } from "#test/helpers.ts";
 

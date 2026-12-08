@@ -9,7 +9,10 @@ const PLAN = {
 };
 
 function stepOf(ctx: ReturnType<typeof makeCtx>, planId: string, key: string) {
-  return mustExist(getPlanSteps(ctx.db, planId).find((step) => step.key === key), `step ${key}`);
+  return mustExist(
+    getPlanSteps(ctx.db, planId).find((step) => step.key === key),
+    `step ${key}`,
+  );
 }
 
 describe("plan versions", () => {
@@ -27,7 +30,12 @@ describe("plan versions", () => {
       plan.id,
       {
         steps: [
-          { key: "current", title: "Current", description: "second", acceptance: [{ kind: "command", command: "true" }] },
+          {
+            key: "current",
+            title: "Current",
+            description: "second",
+            acceptance: [{ kind: "command", command: "true" }],
+          },
         ],
       },
       "tester",
@@ -50,7 +58,12 @@ describe("plan versions", () => {
       plan.id,
       {
         steps: [
-          { key: "current", title: "Current", description: "second", acceptance: [{ kind: "command", command: "true" }] },
+          {
+            key: "current",
+            title: "Current",
+            description: "second",
+            acceptance: [{ kind: "command", command: "true" }],
+          },
         ],
       },
       "tester",

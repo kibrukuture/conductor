@@ -244,7 +244,6 @@ describe("truth reconciler", () => {
     expect(statusOf(seedData, "paths")).toBe("done");
   });
 
-
   test("a later declaration can approve the path a step tripped over", async () => {
     const target = repo();
     const seedData = seed([{ key: "first", status: "done" }], target.dir);
@@ -254,7 +253,12 @@ describe("truth reconciler", () => {
     await reconcileTruth(seedData.db, { now: NOW });
     expect(statusOf(seedData, "first")).toBe("stale");
 
-    commitFile(target, "docs/note.md", "policy note", "record the policy intent\n\nConductor-Gate-Work: conductor.json approval");
+    commitFile(
+      target,
+      "docs/note.md",
+      "policy note",
+      "record the policy intent\n\nConductor-Gate-Work: conductor.json approval",
+    );
     const report = await reconcileTruth(seedData.db, { now: NOW + 1 });
     expect(report.reprovenSteps).toBe(1);
     expect(statusOf(seedData, "first")).toBe("done");
@@ -276,7 +280,12 @@ describe("truth reconciler", () => {
     expect(statusOf(seedData, "first")).toBe("stale");
     expect(statusOf(seedData, "next")).toBe("blocked");
 
-    commitFile(target, "src/shared/db.ts", "gate 2", "edit the gate again\n\nConductor-Gate-Work: intentional schema change");
+    commitFile(
+      target,
+      "src/shared/db.ts",
+      "gate 2",
+      "edit the gate again\n\nConductor-Gate-Work: intentional schema change",
+    );
     const report = await reconcileTruth(seedData.db, { now: NOW });
     expect(report.reprovenSteps).toBe(1);
     expect(statusOf(seedData, "first")).toBe("done");

@@ -42,10 +42,24 @@ describe("skills", () => {
 
   test("the added skills carry their required content", () => {
     const loaded = loadSkills(join(process.cwd(), "skills"));
-    const bodyOf = (name: string) => mustExist(loaded.find((entry) => entry.name === name), name).body;
+    const bodyOf = (name: string) =>
+      mustExist(
+        loaded.find((entry) => entry.name === name),
+        name,
+      ).body;
 
     const design = bodyOf("design-review");
-    for (const section of ["hierarchy", "spacing", "typography", "contrast", "empty", "loading", "error", "accessibility", "motion"]) {
+    for (const section of [
+      "hierarchy",
+      "spacing",
+      "typography",
+      "contrast",
+      "empty",
+      "loading",
+      "error",
+      "accessibility",
+      "motion",
+    ]) {
       expect(design).toContain(section);
     }
     expect(design).toContain("WCAG");
@@ -66,7 +80,15 @@ describe("skills", () => {
     expect(dogfood).toContain(".conductor/dogfood/<step>.json");
 
     const types = bodyOf("type-safety");
-    for (const rule of ["as const", "non-null", "noUncheckedIndexedAccess", "z.unknown", "assertNever", "decode", "row"]) {
+    for (const rule of [
+      "as const",
+      "non-null",
+      "noUncheckedIndexedAccess",
+      "z.unknown",
+      "assertNever",
+      "decode",
+      "row",
+    ]) {
       expect(types).toContain(rule);
     }
     // Every gate the skill names must exist in package.json; a skill that

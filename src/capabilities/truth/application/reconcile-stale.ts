@@ -25,7 +25,13 @@ export function readStaleSteps(db: Database): StaleRow[] {
   return rowsOf<StaleRow>(db.query("SELECT id, plan_id, plan_version, key FROM steps WHERE status = 'stale'").all());
 }
 
-export function staleStep(db: Database, candidate: TruthCandidate, commit: string, check: CommitCheck, now: number): boolean {
+export function staleStep(
+  db: Database,
+  candidate: TruthCandidate,
+  commit: string,
+  check: CommitCheck,
+  now: number,
+): boolean {
   return tx(db, () => {
     const changed = db
       .query("UPDATE steps SET status = 'stale', stale_reason = ?, updated_at = ? WHERE id = ? AND status = 'done'")

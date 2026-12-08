@@ -1,4 +1,3 @@
-import { rejectionOf } from "#test/helpers.ts";
 import { describe, expect, test } from "bun:test";
 import { copyFileSync, existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,6 +13,7 @@ import {
   VisualAssertionError,
 } from "#src/capabilities/visual/index.ts";
 import { mustExist } from "#src/shared/core.ts";
+import { rejectionOf } from "#test/helpers.ts";
 
 const BLOCKS = `<!doctype html>
 <html><head><meta charset="utf-8" /><style>

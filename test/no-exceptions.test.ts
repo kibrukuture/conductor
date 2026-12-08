@@ -16,11 +16,7 @@ const ROOT = resolve(import.meta.dirname, "..");
 const SOURCE_ROOTS = ["src", "test", "bench", "scripts", "bin", "demo"];
 const WORKFLOW = /^\.github\/workflows\/[^/]+\.ya?ml$/;
 const ESLINT_CONFIG = /(?:^|\/)eslint\.config\.(?:mjs|cjs|js|ts)$/;
-const BASELINES = new Set([
-  "naming-baseline.json",
-  "structure-baseline.json",
-  "tsconfig.strict-baseline.json",
-]);
+const BASELINES = new Set(["naming-baseline.json", "structure-baseline.json", "tsconfig.strict-baseline.json"]);
 const SUPPRESSIONS = "eslint-suppressions.json";
 const SOFT_PROOFS = new Set(["structure-cohesion.json"]);
 const CONFIG_FILES = ["package.json", "tools/typecheck/eslint.config.mjs"];
@@ -181,10 +177,7 @@ describe("the no-exceptions scanner", () => {
   });
 
   test("a soft proof fails", () => {
-    const findings = scanTree([
-      CLEAN,
-      { path: "structure-cohesion.json", source: '{"src/a.ts":{"proof":true}}' },
-    ]);
+    const findings = scanTree([CLEAN, { path: "structure-cohesion.json", source: '{"src/a.ts":{"proof":true}}' }]);
     expect(findings.map((finding) => finding.kind)).toContain("soft-proof");
   });
 

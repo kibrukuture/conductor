@@ -15,9 +15,7 @@ describe("the exported concept graph", () => {
   });
 
   test("two exports that call each other are one concept", () => {
-    expect(
-      exportedConceptCount("export function a() { return b(); }\nexport function b() { return 1; }"),
-    ).toBe(1);
+    expect(exportedConceptCount("export function a() { return b(); }\nexport function b() { return 1; }")).toBe(1);
   });
 
   test("a default export is a concept", () => {

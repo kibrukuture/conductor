@@ -1,6 +1,15 @@
-import { isRecord, textOf, unknownList } from "#src/shared/core.ts";
 import type { NotionOptions } from "#src/runtime/integration-types.ts";
-import { type Health, type Integration, type NormalizedEvent, recordList, recordOf, requestJson, stringOrNull, withRetry } from "#src/runtime/integrations/support.ts";
+import {
+  type Health,
+  type Integration,
+  type NormalizedEvent,
+  recordList,
+  recordOf,
+  requestJson,
+  stringOrNull,
+  withRetry,
+} from "#src/runtime/integrations/support.ts";
+import { isRecord, textOf, unknownList } from "#src/shared/core.ts";
 
 export class NotionIntegration implements Integration {
   readonly id = "notion";

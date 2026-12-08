@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { handleMcpMessage, validateAgainstSchema } from "#src/app/mcp.ts";
+import { recordOf } from "#src/runtime/payloads.ts";
 import { mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
 import { jsonRecord, makeCtx, recordIn, textIn, toolResultOf } from "#test/helpers.ts";
-import { recordOf } from "#src/runtime/payloads.ts";
 
 function failureOf(body: unknown): { code: string; path: string } {
   const error = recordIn(recordOf(body), "error");

@@ -6,7 +6,16 @@ import { type CliContext, runCli } from "#src/app/cli.ts";
 import { handleMcpMessage } from "#src/app/mcp.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist, rows as rowsOf } from "#src/shared/core.ts";
-import { jsonRecord, listIn, makeCtx, numberIn, recordIn, rejectionOf, toolResultOf, messageOf } from "#test/helpers.ts";
+import {
+  jsonRecord,
+  listIn,
+  makeCtx,
+  messageOf,
+  numberIn,
+  recordIn,
+  rejectionOf,
+  toolResultOf,
+} from "#test/helpers.ts";
 
 function cliFor(_cwdConfig: string): { cli: CliContext; output: string[] } {
   const ctx = makeCtx();
@@ -65,7 +74,9 @@ describe("model selection surfaces", () => {
     });
     const result = toolResultOf(set?.result);
     expect(result.isError).toBe(false);
-    expect(listIn(recordIn(jsonRecord(mustExist(result.content[0], "result.content[0]").text), "roles"), "plan")).toEqual(["frontier/a"]);
+    expect(
+      listIn(recordIn(jsonRecord(mustExist(result.content[0], "result.content[0]").text), "roles"), "plan"),
+    ).toEqual(["frontier/a"]);
 
     const get = await handleMcpMessage(ctx.conductor, {
       jsonrpc: "2.0",
@@ -74,7 +85,10 @@ describe("model selection surfaces", () => {
       params: { name: "conductor_models_get", arguments: {} },
     });
     expect(
-      listIn(recordIn(jsonRecord(mustExist(toolResultOf(get?.result).content[0], "get.content[0]").text), "roles"), "plan"),
+      listIn(
+        recordIn(jsonRecord(mustExist(toolResultOf(get?.result).content[0], "get.content[0]").text), "roles"),
+        "plan",
+      ),
     ).toEqual(["frontier/a"]);
   });
 

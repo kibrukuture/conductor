@@ -18,7 +18,8 @@ export async function pollIntegration(host: IntegrationPollHost, integration: In
   for (const event of events) {
     host.ingestIntegrationEvent(event);
     const raw = isRecord(event.payload.raw) ? event.payload.raw : {};
-    const candidate = raw["updatedAt"] ?? raw["lastSeen"] ?? raw["ts"] ?? raw["last_edited_time"] ?? raw["updated_at"] ?? null;
+    const candidate =
+      raw["updatedAt"] ?? raw["lastSeen"] ?? raw["ts"] ?? raw["last_edited_time"] ?? raw["updated_at"] ?? null;
     const cursorCandidate = textOf(candidate);
     if (cursorCandidate.length > 0 && (newest === null || cursorCandidate > newest)) newest = cursorCandidate;
   }

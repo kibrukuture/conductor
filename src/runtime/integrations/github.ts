@@ -1,6 +1,16 @@
-import { ConductorError, textOf } from "#src/shared/core.ts";
 import type { GitHubOptions } from "#src/runtime/integration-types.ts";
-import { type Health, type Integration, type NormalizedEvent, type ReportInput, recordList, requestJson, stringOrNull, withMarker, withRetry } from "#src/runtime/integrations/support.ts";
+import {
+  type Health,
+  type Integration,
+  type NormalizedEvent,
+  type ReportInput,
+  recordList,
+  requestJson,
+  stringOrNull,
+  withMarker,
+  withRetry,
+} from "#src/runtime/integrations/support.ts";
+import { ConductorError, textOf } from "#src/shared/core.ts";
 
 export class GitHubIntegration implements Integration {
   readonly id = "github";
@@ -97,4 +107,3 @@ export class GitHubIntegration implements Integration {
     }
   }
 }
-

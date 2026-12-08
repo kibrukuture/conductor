@@ -7,7 +7,7 @@ import { handleMcpMessage } from "#src/app/mcp.ts";
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
-import { makeCtx, type TestCtx, toolResultOf, jsonRecord, textIn } from "#test/helpers.ts";
+import { jsonRecord, makeCtx, type TestCtx, textIn, toolResultOf } from "#test/helpers.ts";
 
 const VALID = {
   title: "ship a feature",

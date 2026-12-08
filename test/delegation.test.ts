@@ -1,4 +1,3 @@
-import { recordOf } from "#src/runtime/payloads.ts";
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,10 +6,11 @@ import type { StepInput } from "#src/capabilities/plans/index.ts";
 import { getPlan, getPlanSteps, listPlans } from "#src/capabilities/plans/index.ts";
 import { listRuns } from "#src/capabilities/runs/index.ts";
 import { Conductor } from "#src/engine/service.ts";
+import { recordOf } from "#src/runtime/payloads.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
-import { toolResultOf, jsonRecord, listIn, textIn } from "#test/helpers.ts";
+import { jsonRecord, listIn, textIn, toolResultOf } from "#test/helpers.ts";
 
 function setup(_options: { childSucceeds?: boolean } = {}) {
   const db = openDatabase(":memory:");

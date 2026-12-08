@@ -1,3 +1,11 @@
+export {
+  authorizeGateChange,
+  checkGateApproval,
+  type GateApprovalCheck,
+  type GateApprovalRequest,
+  gateApprovalId,
+  requestGateApproval,
+} from "#src/capabilities/approvals/index.ts";
 export type { GitHubMergePortOptions } from "#src/capabilities/truth/adapters/github-merge-port.ts";
 export { GitHubMergePort } from "#src/capabilities/truth/adapters/github-merge-port.ts";
 export type {
@@ -24,16 +32,6 @@ export {
   validateGateChanges,
   validateHistory,
 } from "#src/capabilities/truth/application/commit-graph.ts";
-export {
-  type GateApprovalCheck,
-  type GateApprovalRequest,
-  authorizeGateChange,
-  checkGateApproval,
-  gateApprovalId,
-  requestGateApproval,
-} from "#src/capabilities/approvals/index.ts";
-export { PROTECTED_GATE_FILES, isGateFile } from "#src/shared/gates.ts";
-
 export type {
   ConflictFailure,
   ConflictModel,
@@ -137,3 +135,4 @@ export type {
   TruthOptions,
   TruthReport,
 } from "#src/capabilities/truth/domain/reconcile.ts";
+export { isGateFile, PROTECTED_GATE_FILES } from "#src/shared/gates.ts";

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { handleMcpMessage } from "#src/app/mcp.ts";
 import { getPlan } from "#src/capabilities/plans/index.ts";
 import { mustExist, rows as rowsOf } from "#src/shared/core.ts";
-import { makeCtx, type TestCtx, toolResultOf, recordsOf } from "#test/helpers.ts";
+import { makeCtx, recordsOf, type TestCtx, toolResultOf } from "#test/helpers.ts";
 
 async function runPlanToDone(ctx: TestCtx): Promise<string> {
   const plan = ctx.conductor.createPlan({

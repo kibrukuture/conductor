@@ -1,22 +1,41 @@
-import type { Skill } from "#src/agent/skills.ts";
-import type { RunPort } from "#src/capabilities/runs/application/port.ts";
-import { TickLoop } from "#src/capabilities/runs/index.ts";
-import { ConnectionHealth } from "#src/runtime/health.ts";
-import { SessionPool } from "#src/runtime/pool.ts";
-import type { Metrics } from "#src/telemetry/metrics.ts";
-import { type SoundPlayer } from "#src/telemetry/sound.ts";
-import type { Tracer } from "#src/telemetry/tracing.ts";
 import type { ComposedPrompt } from "#src/agent/prompt.ts";
+import type { Skill } from "#src/agent/skills.ts";
 import * as approvalFlow from "#src/capabilities/approvals/index.ts";
 import * as compactionLifecycle from "#src/capabilities/compaction/index.ts";
 import * as planLifecycle from "#src/capabilities/plans/index.ts";
 import * as promptComposition from "#src/capabilities/plans/index.ts";
-import { advanceDelegations, type PlanRow, reconcileOrphanedSteps, runFinalGates, type StepRow, verifyPendingSteps, verifyStep } from "#src/capabilities/plans/index.ts";
-import { dispatchReadySteps, type RecoveryReport, type RunRow, reapStalledRuns, reapTimedOutRuns, reconcileStaleRuns, reconcileUncertain, recover, startStep, type TickResult } from "#src/capabilities/runs/index.ts";
+import {
+  advanceDelegations,
+  type PlanRow,
+  reconcileOrphanedSteps,
+  runFinalGates,
+  type StepRow,
+  verifyPendingSteps,
+  verifyStep,
+} from "#src/capabilities/plans/index.ts";
+import type { RunPort } from "#src/capabilities/runs/application/port.ts";
+import {
+  dispatchReadySteps,
+  type RecoveryReport,
+  type RunRow,
+  reapStalledRuns,
+  reapTimedOutRuns,
+  reconcileStaleRuns,
+  reconcileUncertain,
+  recover,
+  startStep,
+  type TickLoop,
+  type TickResult,
+} from "#src/capabilities/runs/index.ts";
 import * as sessionAttachment from "#src/capabilities/sessions/index.ts";
 import { rematerializeLostSessions } from "#src/capabilities/sessions/index.ts";
 import { reconcileTruth } from "#src/capabilities/truth/index.ts";
 import { ServicePlans } from "#src/engine/service-plans.ts";
+import type { ConnectionHealth } from "#src/runtime/health.ts";
+import type { SessionPool } from "#src/runtime/pool.ts";
+import type { Metrics } from "#src/telemetry/metrics.ts";
+import type { SoundPlayer } from "#src/telemetry/sound.ts";
+import type { Tracer } from "#src/telemetry/tracing.ts";
 
 export abstract class ServiceRuntime extends ServicePlans {
   declare readonly pool: SessionPool;
@@ -149,5 +168,4 @@ export abstract class ServiceRuntime extends ServicePlans {
     }
     return report.staleSteps;
   }
-
 }
