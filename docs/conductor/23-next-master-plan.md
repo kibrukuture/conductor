@@ -173,8 +173,8 @@ tokens) and 17s with `reasoning_effort: none`, both returning structured finding
 referee therefore reviews without thinking by default, admits chunks in concurrency six,
 and caches each verdict by model, reasoning mode and prompt hash under
 `.conductor/review-cache`. CI restores and saves that cache, so a push reviews only the
-chunks it changed. The CI referee runs two independent models on every chunk: DeepSeek V4.1 Flash on OpenCode
-Go and Savant on SubQ. Their findings are advisory. The deterministic gate is the merge
+chunks it changed. The CI referee runs DeepSeek V4.1 Flash on OpenCode Go on every chunk. Its findings are
+advisory. The deterministic gate is the merge
 authority; a model finding blocks only when it is a hard, reproducible failure: a secret,
 a deleted gate file, a conflict marker, a failed required check, missing evidence, a
 missing commit or an unbound step. A commit that changes a gate file must carry a
