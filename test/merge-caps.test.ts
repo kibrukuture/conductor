@@ -4,12 +4,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { runCli } from "#src/app/cli/run.ts";
-import {
-  evaluateMergeCaps,
-  landPlan,
-  measureMergeCaps,
-  MERGE_CAPS_POLICY,
-} from "#src/capabilities/truth/index.ts";
+import { evaluateMergeCaps, landPlan, MERGE_CAPS_POLICY, measureMergeCaps } from "#src/capabilities/truth/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, isRecord } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
