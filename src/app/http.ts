@@ -1,6 +1,7 @@
 import { handleApiRequest } from "#src/app/http-api.ts";
 import { type HttpOptions, json } from "#src/app/http-support.ts";
 import { handleWebhookRequest } from "#src/app/http-webhooks.ts";
+import { serveStatusCard } from "#src/app/status-card.ts";
 import { DEFAULT_DATABASE, type Registry } from "#src/engine/registry.ts";
 import type { Conductor } from "#src/engine/service.ts";
 import { constantTimeEquals } from "#src/runtime/webhooks.ts";
@@ -19,6 +20,10 @@ export function createHttpHandler(
 
     const webhook = await handleWebhookRequest(conductor, req, parts, method, options);
     if (webhook) return webhook;
+
+    // The live status card is read-only and served on the same localhost daemon.
+    const cardResponse = serveStatusCard(conductor, url);
+    if (cardResponse) return cardResponse;
 
     const auth = req.headers.get("authorization");
     // Constant-time comparison: a bearer token must not leak through timing.
@@ -67,6 +72,8 @@ export function createRegistryHttpHandler(
     const url = new URL(req.url);
     const segments = url.pathname.split("/").filter(Boolean);
     const first = segments[0];
+    const cardResponse = serveStatusCard(registry.get(DEFAULT_DATABASE), url);
+    if (cardResponse) return cardResponse;
     const isWebhook = first === "webhooks";
     if (!isWebhook) {
       const auth = req.headers.get("authorization");

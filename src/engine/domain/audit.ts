@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { redact, toJson, ulid } from "#src/shared/core.ts";
+import { publishStatus } from "#src/shared/status-bus.ts";
 
 export function transition(
   db: Database,
@@ -47,6 +48,7 @@ export function audit(
     now,
     now,
   );
+  publishStatus();
 }
 
 // ---------------------------------------------------------------- workspaces
