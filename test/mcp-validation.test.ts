@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { handleMcpMessage, validateAgainstSchema } from "#src/app/mcp.ts";
-import { mustExist } from "#src/shared/core.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
+import { makeCtx, toolResultOf } from "#test/helpers.ts";
 
 async function call(conductor: ReturnType<typeof makeCtx>["conductor"], name: string, args: Record<string, unknown>) {
   const response = await handleMcpMessage(conductor, {
@@ -10,7 +10,7 @@ async function call(conductor: ReturnType<typeof makeCtx>["conductor"], name: st
     method: "tools/call",
     params: { name, arguments: args },
   });
-  const result = (response?.result ?? {}) as { content: { text: string }[]; isError: boolean };
+  const result = toolResultOf(response?.result);
   return {
     isError: result.isError,
     body: result.content ? JSON.parse(mustExist(result.content[0], "result.content[0]").text) : null,
@@ -66,17 +66,17 @@ describe("MCP argument validation", () => {
   test("invalid calls never reach the handler", async () => {
     const ctx = makeCtx({ attach: true });
     const before = {
-      plans: (ctx.db.query("SELECT COUNT(*) AS n FROM plans").get() as { n: number }).n,
-      tasks: (ctx.db.query("SELECT COUNT(*) AS n FROM tasks").get() as { n: number }).n,
-      audit: (ctx.db.query("SELECT COUNT(*) AS n FROM audit_log").get() as { n: number }).n,
+      plans: mustExistRow(rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM plans").get()), "row").n,
+      tasks: mustExistRow(rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM tasks").get()), "row").n,
+      audit: mustExistRow(rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM audit_log").get()), "row").n,
     };
     await call(ctx.conductor, "conductor_plan_create", { sessionId: ctx.sessionId, title: 5, goal: "g", steps: [] });
     await call(ctx.conductor, "conductor_task_create", { title: 42 });
     await call(ctx.conductor, "conductor_models_set", { role: "plan", models: "not-an-array" });
     const after = {
-      plans: (ctx.db.query("SELECT COUNT(*) AS n FROM plans").get() as { n: number }).n,
-      tasks: (ctx.db.query("SELECT COUNT(*) AS n FROM tasks").get() as { n: number }).n,
-      audit: (ctx.db.query("SELECT COUNT(*) AS n FROM audit_log").get() as { n: number }).n,
+      plans: mustExistRow(rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM plans").get()), "row").n,
+      tasks: mustExistRow(rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM tasks").get()), "row").n,
+      audit: mustExistRow(rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM audit_log").get()), "row").n,
     };
     expect(after).toEqual(before);
   });

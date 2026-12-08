@@ -613,9 +613,6 @@
     }
   },
   "test/acceptance.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
     },
@@ -624,9 +621,6 @@
     }
   },
   "test/approach.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    },
     "@typescript-eslint/no-unsafe-argument": {
       "count": 1
     },
@@ -643,9 +637,6 @@
     }
   },
   "test/audit-redaction.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
     },
@@ -654,9 +645,6 @@
     }
   },
   "test/auth-recovery.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 3
-    },
     "@typescript-eslint/no-unsafe-member-access": {
       "count": 1
     },
@@ -665,44 +653,16 @@
     }
   },
   "test/bench-b-engine.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 8
-    },
     "@typescript-eslint/require-await": {
       "count": 3
     }
   },
   "test/bench-c-surfaces.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 3
-    },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 2
-    },
     "@typescript-eslint/require-await": {
       "count": 2
     }
   },
-  "test/campaign.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 6
-    }
-  },
-  "test/canary-loop-t3.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 6
-    }
-  },
   "test/chaos.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 3
-    },
     "@typescript-eslint/require-await": {
       "count": 2
     }
@@ -715,27 +675,7 @@
       "count": 3
     }
   },
-  "test/cli.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 4
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 6
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 11
-    }
-  },
   "test/compaction-canary-loop.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 6
-    },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
     },
@@ -746,32 +686,12 @@
       "count": 1
     }
   },
-  "test/compaction-canary.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    }
-  },
   "test/compaction-reinject.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    },
     "@typescript-eslint/require-await": {
       "count": 1
     }
   },
   "test/compaction-strategy.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 6
-    },
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 4
     },
@@ -783,12 +703,6 @@
     }
   },
   "test/compaction-t3.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 5
-    },
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
     },
@@ -803,51 +717,24 @@
     }
   },
   "test/compaction-trigger.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 7
-    },
     "@typescript-eslint/require-await": {
       "count": 1
     }
   },
-  "test/context-pressure.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    }
-  },
-  "test/cost.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 3
-    }
-  },
   "test/delegation-kinds.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 3
-    },
     "@typescript-eslint/no-unsafe-member-access": {
       "count": 1
     }
   },
   "test/delegation.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
     },
     "@typescript-eslint/no-unsafe-member-access": {
-      "count": 2
-    }
-  },
-  "test/design-review.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
       "count": 2
     }
   },
   "test/effort-escalation.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 3
-    },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
     },
@@ -855,41 +742,12 @@
       "count": 2
     }
   },
-  "test/escalation.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    }
-  },
   "test/event-cursor.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
-    },
     "@typescript-eslint/require-await": {
       "count": 1
     }
   },
-  "test/fan-out.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
-    }
-  },
-  "test/final-gate.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 3
-    }
-  },
-  "test/fuzz.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    }
-  },
   "test/hardening.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 3
-    },
     "@typescript-eslint/no-unsafe-member-access": {
       "count": 3
     },
@@ -898,22 +756,11 @@
     }
   },
   "test/health.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    },
     "@typescript-eslint/require-await": {
       "count": 1
     }
   },
-  "test/http.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 8
-    }
-  },
   "test/integrations.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
-    },
     "@typescript-eslint/no-base-to-string": {
       "count": 1
     },
@@ -922,17 +769,11 @@
     }
   },
   "test/limits.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    },
     "@typescript-eslint/require-await": {
       "count": 1
     }
   },
   "test/mcp-session.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 4
-    },
     "@typescript-eslint/no-base-to-string": {
       "count": 1
     },
@@ -941,9 +782,6 @@
     }
   },
   "test/mcp-validation.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 7
-    },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
     },
@@ -952,9 +790,6 @@
     }
   },
   "test/mcp.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 6
-    },
     "@typescript-eslint/no-unsafe-argument": {
       "count": 1
     },
@@ -965,15 +800,7 @@
       "count": 9
     }
   },
-  "test/memory-consolidation.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 8
-    }
-  },
   "test/memory.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 3
-    },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
     },
@@ -982,32 +809,18 @@
     }
   },
   "test/metrics.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 5
-    },
     "@typescript-eslint/require-await": {
-      "count": 2
-    }
-  },
-  "test/model-routing.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
       "count": 2
     }
   },
   "test/models-mcp.test.ts": {
     "@typescript-eslint/await-thenable": {
       "count": 4
-    },
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 8
     }
   },
   "test/models.test.ts": {
     "@typescript-eslint/await-thenable": {
       "count": 1
-    },
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 5
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 2
@@ -1016,17 +829,9 @@
       "count": 8
     }
   },
-  "test/multi-runtime.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
-    }
-  },
   "test/notify.test.ts": {
     "@typescript-eslint/await-thenable": {
       "count": 1
-    },
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 5
     },
     "@typescript-eslint/no-base-to-string": {
       "count": 1
@@ -1038,24 +843,9 @@
   "test/oauth.test.ts": {
     "@typescript-eslint/await-thenable": {
       "count": 1
-    },
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
-    },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 2
     }
   },
   "test/observability-tools.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
-    },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 6
     },
@@ -1067,25 +857,16 @@
     }
   },
   "test/offline-recovery.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 5
-    },
     "@typescript-eslint/require-await": {
       "count": 2
     }
   },
   "test/outbox-retention.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 4
-    },
     "@typescript-eslint/no-unsafe-member-access": {
       "count": 1
     }
   },
   "test/planner.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
-    },
     "@typescript-eslint/no-unsafe-argument": {
       "count": 1
     },
@@ -1100,40 +881,16 @@
     "@typescript-eslint/await-thenable": {
       "count": 2
     },
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 5
-    },
     "@typescript-eslint/require-await": {
       "count": 1
-    }
-  },
-  "test/pool.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 6
     }
   },
   "test/prompt-idempotency.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 3
-    },
     "@typescript-eslint/require-await": {
-      "count": 1
-    }
-  },
-  "test/properties-state.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 6
-    }
-  },
-  "test/query-plans.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
       "count": 1
     }
   },
   "test/reconnect-taxonomy.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 6
-    },
     "@typescript-eslint/no-base-to-string": {
       "count": 1
     },
@@ -1146,25 +903,7 @@
       "count": 1
     }
   },
-  "test/registry-http.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 5
-    }
-  },
-  "test/registry-isolation.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    }
-  },
-  "test/registry.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 3
-    }
-  },
   "test/rematerialize.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 3
-    },
     "@typescript-eslint/require-await": {
       "count": 1
     }
@@ -1174,22 +913,9 @@
       "count": 2
     }
   },
-  "test/retention.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 4
-    }
-  },
-  "test/routing.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
-    }
-  },
   "test/runtime.test.ts": {
     "@typescript-eslint/await-thenable": {
       "count": 2
-    },
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 10
     },
     "@typescript-eslint/no-base-to-string": {
       "count": 3
@@ -1198,24 +924,13 @@
       "count": 5
     }
   },
-  "test/search.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    }
-  },
   "test/selfcheck.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
-    },
     "@typescript-eslint/require-await": {
       "count": 1
     }
   },
   "test/service.test.ts": {
     "@typescript-eslint/await-thenable": {
-      "count": 2
-    },
-    "@typescript-eslint/consistent-type-assertions": {
       "count": 2
     },
     "@typescript-eslint/no-unsafe-member-access": {
@@ -1226,9 +941,6 @@
     }
   },
   "test/session-loop.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 6
-    },
     "@typescript-eslint/require-await": {
       "count": 1
     }
@@ -1237,47 +949,16 @@
     "@typescript-eslint/await-thenable": {
       "count": 1
     },
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 5
-    },
     "@typescript-eslint/no-base-to-string": {
       "count": 2
     },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 6
-    },
-    "@typescript-eslint/no-unsafe-return": {
-      "count": 1
-    },
     "@typescript-eslint/require-await": {
       "count": 3
-    }
-  },
-  "test/soak.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 4
     }
   },
   "test/stall-activity.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 3
-    },
     "@typescript-eslint/require-await": {
       "count": 1
-    }
-  },
-  "test/state-machines.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
     }
   },
   "test/t3-cli.test.ts": {
@@ -1292,22 +973,11 @@
     "@typescript-eslint/await-thenable": {
       "count": 1
     },
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 5
-    },
     "@typescript-eslint/require-await": {
       "count": 1
     }
   },
-  "test/task-to-plan.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 6
-    }
-  },
   "test/templates.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
-    },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 3
     },
@@ -1316,28 +986,8 @@
     }
   },
   "test/tracing.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 4
-    },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 3
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 13
-    },
     "@typescript-eslint/require-await": {
       "count": 2
-    }
-  },
-  "test/ui-evidence.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 6
-    },
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
     }
   },
   "test/verify.test.ts": {
@@ -1371,16 +1021,8 @@
       "count": 4
     }
   },
-  "test/webhooks.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 3
-    }
-  },
   "test/workspace-manifest.test.ts": {
     "@typescript-eslint/await-thenable": {
-      "count": 1
-    },
-    "@typescript-eslint/consistent-type-assertions": {
       "count": 1
     },
     "@typescript-eslint/no-unsafe-assignment": {
@@ -1396,9 +1038,6 @@
   "test/write-back.test.ts": {
     "@typescript-eslint/await-thenable": {
       "count": 1
-    },
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 5
     },
     "@typescript-eslint/no-base-to-string": {
       "count": 2

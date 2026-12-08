@@ -14,7 +14,7 @@ import {
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime, type ModelTarget } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock, mustExist } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 const CATALOG: ModelCatalog = {
@@ -109,7 +109,10 @@ describe("model health", () => {
     expect(health.isDown("m1", clock.now() + 60_001)).toBe(false);
     conductor.recordModelSuccess("m1", clock.now());
     expect(health.isDown("m1", clock.now())).toBe(false);
-    const row = db.query("SELECT failures FROM model_health WHERE model = 'm1'").get() as { failures: number };
+    const row = mustExistRow(
+      rowOf<{ failures: number }>(db.query("SELECT failures FROM model_health WHERE model = 'm1'").get()),
+      "row",
+    );
     expect(row.failures).toBe(0);
   });
 });
@@ -158,11 +161,9 @@ describe("dispatch with a catalog", () => {
     await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     await ctx.conductor.tick();
     expect(ctx.runtime.modelSwitches.map((s) => s.model)).toEqual(["up-model"]);
-    const actions = (
-      ctx.db.query("SELECT action FROM audit_log WHERE action LIKE 'session.model_%'").all() as {
-        action: string;
-      }[]
-    ).map((a) => a.action);
+    const actions = rowsOf<{
+      action: string;
+    }>(ctx.db.query("SELECT action FROM audit_log WHERE action LIKE 'session.model_%'").all()).map((a) => a.action);
     expect(actions).toContain("session.model_failed");
     expect(actions).toContain("session.model_selected");
     const health = new SqliteModelHealth(ctx.db);

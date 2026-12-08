@@ -7,7 +7,7 @@ import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { ConductorError, FixedClock, mustExist } from "#src/shared/core.ts";
+import { ConductorError, FixedClock, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 function setup(runtime: FakeRuntime) {
@@ -53,11 +53,12 @@ describe("auth recovery", () => {
     const step = mustExist(getPlanSteps(ctx.db, ctx.plan.id)[0], "getPlanSteps(ctx.db, ctx.plan.id)[0]");
     expect(step.status).toBe("blocked");
     expect(step.attempt_count).toBe(1);
-    const audit = ctx.db
-      .query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'session.reauth_required'")
-      .get() as {
-      n: number;
-    };
+    const audit = mustExistRow(
+      rowOf<{
+        n: number;
+      }>(ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'session.reauth_required'").get()),
+      "row",
+    );
     expect(audit.n).toBe(1);
     const pending = listApprovals(ctx.db, "pending");
     expect(pending.length).toBe(1);
@@ -82,16 +83,15 @@ describe("auth recovery", () => {
         auth: { autoReauth: true, reauthTimeoutMs: 1000, healthIntervalMs: 60_000, maxBackoffMs: 300_000 },
         runtime: { id: "t3code", t3code: { enabled: true, mcpUrl: "http://127.0.0.1:1/mcp" } },
       },
-      reauthOAuth: (capture) =>
-        ({
-          login: async () => {
-            captured = "http://consent.example/authorize";
-            capture(captured);
-            return { accessToken: "x", tokenType: "Bearer" };
-          },
-          load: () => null,
-          save: () => {},
-        }) as never,
+      reauthOAuth: (capture) => ({
+        login: async () => {
+          captured = "http://consent.example/authorize";
+          capture(captured);
+          return { accessToken: "x", tokenType: "Bearer" };
+        },
+        load: () => null,
+        save: () => {},
+      }),
       reauthMintCode: () => ({ code: "TEST", expiresAt: "t" }),
     });
     const workspace = mustExist(
@@ -143,11 +143,11 @@ describe("auth recovery", () => {
         return {
           login: async () => {
             capture("http://consent.example/authorize");
-            return new Promise(() => {});
+            return new Promise<never>(() => {});
           },
           load: () => null,
           save: () => {},
-        } as never;
+        };
       },
       reauthMintCode: () => ({ code: "T", expiresAt: "t" }),
     });

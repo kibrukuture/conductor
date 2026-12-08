@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
-import { FixedClock, mustExist } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 function setup() {
@@ -59,7 +59,7 @@ describe("multi-runtime routing", () => {
     expect(ctx.promptsB.length).toBe(1);
     expect(ctx.promptsB[0]).toContain("b1: on B");
 
-    const runs = ctx.db.query("SELECT session_id FROM runs ORDER BY created_at").all() as { session_id: string }[];
+    const runs = rowsOf<{ session_id: string }>(ctx.db.query("SELECT session_id FROM runs ORDER BY created_at").all());
     expect(runs.map((r) => r.session_id)).toEqual([ctx.sessionA.id, ctx.sessionB.id]);
   });
 
@@ -76,9 +76,12 @@ describe("multi-runtime routing", () => {
     await ctx.conductor.tick();
     const step = mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]");
     expect(step.status).toBe("blocked");
-    const audit = ctx.db.query("SELECT after_json FROM audit_log WHERE action = 'step.blocked'").get() as {
-      after_json: string;
-    };
+    const audit = mustExistRow(
+      rowOf<{
+        after_json: string;
+      }>(ctx.db.query("SELECT after_json FROM audit_log WHERE action = 'step.blocked'").get()),
+      "row",
+    );
     expect(audit.after_json).toContain("unknown runtime");
   });
 

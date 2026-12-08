@@ -34,7 +34,7 @@ function setup(options: { agents?: string | null; symlinkTo?: string; reinjectTo
         keepRecentItems: 2,
         contextReinjectTokens: options.reinjectTokens ?? 300,
       },
-    } as ConductorConfig,
+    } satisfies ConductorConfig,
   });
   const plan = conductor.createPlan({
     sessionId: ctx.sessionId,

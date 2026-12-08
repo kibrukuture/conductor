@@ -6,7 +6,7 @@ import { Conductor } from "#src/engine/service.ts";
 import { ConnectionHealth } from "#src/runtime/health.ts";
 import { FakeRuntime, type WorkspaceRef } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock, mustExist } from "#src/shared/core.ts";
+import { FixedClock, mustExist, rows as rowsOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 describe("ConnectionHealth", () => {
@@ -88,12 +88,12 @@ describe("runtime health probe", () => {
     // Probe 3 after the doubled backoff succeeds: reconnected, dispatch resumes.
     clock.advance(2000);
     expect(await conductor.probeRuntimeHealth(clock.now())).toBe(1);
-    const audits = (
+    const audits = rowsOf<{ action: string }>(
       db
         .query(
           "SELECT action FROM audit_log WHERE action IN ('session.connection_lost','session.reconnected') ORDER BY at",
         )
-        .all() as { action: string }[]
+        .all(),
     ).map((r) => r.action);
     expect(audits).toEqual(["session.connection_lost", "session.reconnected"]);
     expect(await conductor.dispatchReadySteps()).toBe(1);

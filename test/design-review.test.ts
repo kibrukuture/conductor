@@ -6,7 +6,7 @@ import { DESIGN_SECTIONS, designReviewSections } from "#src/capabilities/compact
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
-import { FixedClock, mustExist } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 function harness(verdict: (sections: readonly string[]) => Record<string, unknown>) {
@@ -83,7 +83,7 @@ describe("design review in the verifier", () => {
 
   test("a verdict missing a section fails", async () => {
     const { conductor, plan, db } = harness(() => {
-      const findings = complete(DESIGN_SECTIONS) as Record<string, string>;
+      const findings = complete(DESIGN_SECTIONS);
       delete findings.motion;
       return { pass: true, reasons: [], findings };
     });
@@ -91,7 +91,10 @@ describe("design review in the verifier", () => {
     await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     for (let i = 0; i < 10; i++) await conductor.tick();
     const child = mustExist(
-      db.query("SELECT id FROM plans WHERE parent_plan_id = ?").get(plan.id) as { id: string } | null,
+      mustExistRow(
+        rowOf<{ id: string }>(db.query("SELECT id FROM plans WHERE parent_plan_id = ?").get(plan.id)),
+        "row",
+      ),
       "db.query( SELECT id FROM plans WHERE parent_plan_i",
     );
     expect(mustExist(getPlanSteps(db, child.id)[0], "getPlanSteps(db, child.id)[0]").status).toBe("blocked");

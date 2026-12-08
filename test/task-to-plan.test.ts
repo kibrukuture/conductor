@@ -3,7 +3,7 @@ import { listPlans } from "#src/capabilities/plans/index.ts";
 import { getTask, upsertTask } from "#src/engine/domain.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { mustExist } from "#src/shared/core.ts";
+import { mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
 import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 const PROPOSAL = {
@@ -55,28 +55,37 @@ describe("task to plan", () => {
     ctx.runtime.scriptSession("rt-1", [{ outcome: "ok", payload: { summary: fenced(PROPOSAL) } }]);
 
     await conductor.tick(); // creates the request and sends the planning prompt
-    const request = ctx.db.query("SELECT * FROM planning_requests WHERE task_id = ?").get(task.id) as {
-      id: string;
-      status: string;
-      goal: string;
-    };
+    const request = mustExistRow(
+      rowOf<{
+        id: string;
+        status: string;
+        goal: string;
+      }>(ctx.db.query("SELECT * FROM planning_requests WHERE task_id = ?").get(task.id)),
+      "row",
+    );
     expect(request.status).toBe("pending");
     expect(request.goal).toContain("crash on empty input");
     expect(request.goal).toContain("TypeError");
 
     await conductor.tick(); // polls the reply, settles the draft
-    const settled = ctx.db.query("SELECT status, plan_id FROM planning_requests WHERE id = ?").get(request.id) as {
-      status: string;
-      plan_id: string;
-    };
+    const settled = mustExistRow(
+      rowOf<{
+        status: string;
+        plan_id: string;
+      }>(ctx.db.query("SELECT status, plan_id FROM planning_requests WHERE id = ?").get(request.id)),
+      "row",
+    );
     expect(settled.status).toBe("draft_created");
     const planned = mustExist(getTask(ctx.db, task.id), "getTask(ctx.db, task.id)");
     expect(planned.status).toBe("planned");
     expect(planned.plan_id).toBe(settled.plan_id);
     expect(listPlans(ctx.db).length).toBe(1);
-    const notification = ctx.db.query("SELECT * FROM outbox WHERE topic = 'task.planned'").get() as {
-      status: string;
-    } | null;
+    const notification = mustExistRow(
+      rowOf<{
+        status: string;
+      }>(ctx.db.query("SELECT * FROM outbox WHERE topic = 'task.planned'").get()),
+      "row",
+    );
     expect(notification).not.toBeNull();
   });
 
@@ -90,9 +99,12 @@ describe("task to plan", () => {
     await conductor.tick();
     await conductor.tick();
     expect(await conductor.planNewTasks()).toBe(0);
-    const requests = ctx.db.query("SELECT COUNT(*) AS n FROM planning_requests WHERE task_id = ?").get(task.id) as {
-      n: number;
-    };
+    const requests = mustExistRow(
+      rowOf<{
+        n: number;
+      }>(ctx.db.query("SELECT COUNT(*) AS n FROM planning_requests WHERE task_id = ?").get(task.id)),
+      "row",
+    );
     expect(requests.n).toBe(1);
   });
 
@@ -100,7 +112,10 @@ describe("task to plan", () => {
     const conductor = conductorWith(ctx, false);
     addTask(ctx);
     await conductor.tick();
-    const requests = ctx.db.query("SELECT COUNT(*) AS n FROM planning_requests").get() as { n: number };
+    const requests = mustExistRow(
+      rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM planning_requests").get()),
+      "row",
+    );
     expect(requests.n).toBe(0);
   });
 
@@ -109,6 +124,9 @@ describe("task to plan", () => {
     const conductor = conductorWith(detached, true);
     addTask(detached);
     expect(await conductor.planNewTasks()).toBe(0);
-    expect((detached.db.query("SELECT COUNT(*) AS n FROM planning_requests").get() as { n: number }).n).toBe(0);
+    expect(
+      mustExistRow(rowOf<{ n: number }>(detached.db.query("SELECT COUNT(*) AS n FROM planning_requests").get()), "row")
+        .n,
+    ).toBe(0);
   });
 });

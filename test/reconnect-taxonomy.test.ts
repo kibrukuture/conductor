@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { McpHttpClient } from "#src/app/mcp-http.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { T3CliAdapter } from "#src/runtime/t3-cli.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { ConductorError } from "#src/shared/core.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { ConductorError, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
+import { decoded, errorOf, fetchDouble, makeCtx } from "#test/helpers.ts";
 
 describe("reconnect taxonomy", () => {
   test("a dead CLI thread maps to not_found", async () => {
@@ -18,13 +19,16 @@ describe("reconnect taxonomy", () => {
       expect.unreachable("expected a not_found error");
     } catch (error) {
       expect(error).toBeInstanceOf(ConductorError);
-      expect((error as ConductorError).code).toBe("not_found");
+      expect(errorOf(error).code).toBe("not_found");
     }
   });
 
   test("an MCP tool not-found error maps to not_found", async () => {
     const fetchImpl = async (_url: string | URL | Request, init?: RequestInit) => {
-      const body = JSON.parse(String(init?.body ?? "{}")) as { id?: number; method?: string };
+      const body = decoded(
+        JSON.parse(String(init?.body ?? "{}")),
+        z.object({ id: z.number().optional(), method: z.string().optional() }),
+      );
       switch (body.method) {
         case "initialize":
           return Response.json({
@@ -46,13 +50,13 @@ describe("reconnect taxonomy", () => {
           return Response.json({ jsonrpc: "2.0", id: body.id, error: { code: -32601, message: "unknown method" } });
       }
     };
-    const client = new McpHttpClient({ url: "http://fake/mcp", fetch: fetchImpl as typeof fetch });
+    const client = new McpHttpClient({ url: "http://fake/mcp", fetch: fetchDouble(fetchImpl) });
     try {
       await client.callTool("t3_thread_read", { threadId: "x" });
       expect.unreachable("expected a not_found error");
     } catch (error) {
       expect(error).toBeInstanceOf(ConductorError);
-      expect((error as ConductorError).code).toBe("not_found");
+      expect(errorOf(error).code).toBe("not_found");
     }
   });
 
@@ -89,13 +93,19 @@ describe("reconnect taxonomy", () => {
 
     const result = await conductor.rematerializeLostSessions();
     expect(result.replaced).toBe(1);
-    const row = ctx.db.query("SELECT runtime_session_id FROM sessions WHERE id = ?").get(ctx.sessionId) as {
-      runtime_session_id: string;
-    };
+    const row = mustExistRow(
+      rowOf<{
+        runtime_session_id: string;
+      }>(ctx.db.query("SELECT runtime_session_id FROM sessions WHERE id = ?").get(ctx.sessionId)),
+      "row",
+    );
     expect(row.runtime_session_id).toBe("rt-new");
-    const audit = ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'session.rematerialized'").get() as {
-      n: number;
-    };
+    const audit = mustExistRow(
+      rowOf<{
+        n: number;
+      }>(ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'session.rematerialized'").get()),
+      "row",
+    );
     expect(audit.n).toBe(1);
   });
 });

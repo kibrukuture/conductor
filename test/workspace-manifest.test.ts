@@ -11,7 +11,7 @@ import {
   type WorkspaceManifest,
 } from "#src/runtime/runtime.ts";
 import { ConductorError, mustExist } from "#src/shared/core.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { makeCtx, toolResultOf } from "#test/helpers.ts";
 
 function base(): string {
   return mkdtempSync(join(tmpdir(), "conductor-manifest-"));
@@ -98,7 +98,7 @@ describe("MCP visibility", () => {
         arguments: { sessionId: ctx.sessionId, rootPath: "run-x", files: ["a/b.txt"] },
       },
     });
-    const result = (response?.result ?? {}) as { content: { text: string }[]; isError: boolean };
+    const result = toolResultOf(response?.result);
     expect(result.isError).toBe(false);
     const manifest = JSON.parse(mustExist(result.content[0], "result.content[0]").text);
     expect(manifest.rootPath).toBe(join(realpathSync(ctx.root), "run-x"));

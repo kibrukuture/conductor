@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 const DAY = 86_400_000;
@@ -37,11 +37,14 @@ describe("outbox dead-letter retention", () => {
     insertOutbox(db, "recent-failed", "failed", now - 1000);
     const pruned = conductor.pruneHistory(now);
     expect(pruned.outbox).toBe(1);
-    const ids = (db.query("SELECT id FROM outbox ORDER BY id").all() as { id: string }[]).map((row) => row.id);
+    const ids = rowsOf<{ id: string }>(db.query("SELECT id FROM outbox ORDER BY id").all()).map((row) => row.id);
     expect(ids).toEqual(["old-pending", "recent-failed"]);
-    const marker = db.query("SELECT after_json FROM audit_log WHERE action = 'retention.pruned'").get() as {
-      after_json: string;
-    };
+    const marker = mustExistRow(
+      rowOf<{
+        after_json: string;
+      }>(db.query("SELECT after_json FROM audit_log WHERE action = 'retention.pruned'").get()),
+      "row",
+    );
     expect(JSON.parse(marker.after_json).outbox).toBe(1);
   });
 
@@ -49,13 +52,13 @@ describe("outbox dead-letter retention", () => {
     const { db, clock, conductor } = setup({ outboxDays: 0 });
     insertOutbox(db, "old-failed", "failed", clock.now() - 365 * DAY);
     expect(conductor.pruneHistory(clock.now()).outbox).toBe(0);
-    expect((db.query("SELECT COUNT(*) AS n FROM outbox").get() as { n: number }).n).toBe(1);
+    expect(mustExistRow(rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM outbox").get()), "row").n).toBe(1);
   });
 
   test("a processing row is never pruned", () => {
     const { db, clock, conductor } = setup({ outboxDays: 1 });
     insertOutbox(db, "stuck-processing", "processing", clock.now() - 2 * DAY);
     conductor.pruneHistory(clock.now());
-    expect((db.query("SELECT COUNT(*) AS n FROM outbox").get() as { n: number }).n).toBe(1);
+    expect(mustExistRow(rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM outbox").get()), "row").n).toBe(1);
   });
 });

@@ -90,7 +90,7 @@ describe("fuzz: MCP", () => {
     const ctx = makeCtx({ attach: true });
     await fc.assert(
       fc.asyncProperty(message, async (raw) => {
-        const response: JsonRpcResponse | null = await handleMcpMessage(ctx.conductor, raw as never);
+        const response: JsonRpcResponse | null = await handleMcpMessage(ctx.conductor, raw);
         if (response !== null) {
           expect(response.jsonrpc).toBe("2.0");
           const hasResult = response.result !== undefined;

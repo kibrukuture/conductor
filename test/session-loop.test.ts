@@ -7,7 +7,7 @@ import { listRuns } from "#src/capabilities/runs/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock, mustExist } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { MIGRATIONS, migrate, openDatabase } from "#src/shared/db.ts";
 
 function setup() {
@@ -121,9 +121,9 @@ describe("the session loop", () => {
         "listRuns(ctx.db).find((r) => r.id ===  r-hung )",
       ).status,
     ).toBe("failed");
-    const audit = ctx.db.query("SELECT action FROM audit_log WHERE action = 'run.timed_out'").all() as {
+    const audit = rowsOf<{
       action: string;
-    }[];
+    }>(ctx.db.query("SELECT action FROM audit_log WHERE action = 'run.timed_out'").all());
     expect(audit.length).toBe(1);
     // The step is queued for repair; it is not dispatched while the runtime is busy.
     expect(mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]").status).toBe("repairing");
@@ -150,9 +150,9 @@ describe("the session loop", () => {
         "listRuns(ctx.db).find((r) => r.id ===  r-stall )",
       ).status,
     ).toBe("failed");
-    const audit = ctx.db.query("SELECT action FROM audit_log WHERE action = 'run.stalled'").all() as {
+    const audit = rowsOf<{
       action: string;
-    }[];
+    }>(ctx.db.query("SELECT action FROM audit_log WHERE action = 'run.stalled'").all());
     expect(audit.length).toBe(1);
   });
 
@@ -272,10 +272,10 @@ describe("the session loop", () => {
 describe("migrations", () => {
   test("all migrations apply and the sessions table is up to date", () => {
     const db = openDatabase(":memory:");
-    const columns = (db.query("PRAGMA table_info(sessions)").all() as { name: string }[]).map((c) => c.name);
+    const columns = rowsOf<{ name: string }>(db.query("PRAGMA table_info(sessions)").all()).map((c) => c.name);
     expect(columns).toContain("classification_score");
-    const versions = (
-      db.query("SELECT version FROM schema_migrations ORDER BY version").all() as { version: number }[]
+    const versions = rowsOf<{ version: number }>(
+      db.query("SELECT version FROM schema_migrations ORDER BY version").all(),
     ).map((v) => v.version);
     expect(versions).toEqual(MIGRATIONS.map((m) => m.version));
     db.close();
@@ -284,7 +284,9 @@ describe("migrations", () => {
   test("migrating is idempotent", () => {
     const db = openDatabase(":memory:");
     expect(() => migrate(db, MIGRATIONS)).not.toThrow();
-    expect((db.query("SELECT COUNT(*) AS n FROM schema_migrations").get() as { n: number }).n).toBe(MIGRATIONS.length);
+    expect(
+      mustExistRow(rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM schema_migrations").get()), "row").n,
+    ).toBe(MIGRATIONS.length);
     db.close();
   });
 });
@@ -316,9 +318,12 @@ describe("ownership", () => {
         "steps.find((s) => s.key ===  s2 )",
       ).status,
     ).toBe("pending");
-    const dependentRuns = ctx.db
-      .query("SELECT COUNT(*) AS n FROM runs r JOIN steps s ON s.id = r.step_id WHERE s.key = 's2'")
-      .get() as { n: number };
+    const dependentRuns = mustExistRow(
+      rowOf<{ n: number }>(
+        ctx.db.query("SELECT COUNT(*) AS n FROM runs r JOIN steps s ON s.id = r.step_id WHERE s.key = 's2'").get(),
+      ),
+      "row",
+    );
     expect(dependentRuns.n).toBe(0);
     expect(mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status).toBe("blocked");
   });

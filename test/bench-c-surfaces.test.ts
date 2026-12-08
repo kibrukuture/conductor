@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createHmac } from "node:crypto";
+import { z } from "zod";
 import { lintAcceptance } from "#src/agent/acceptance.ts";
 import { parsePlanProposal, validateProposal } from "#src/agent/planner.ts";
 import { composePrompt } from "#src/agent/prompt.ts";
@@ -11,6 +12,7 @@ import { mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { InMemoryMetrics, metricKey } from "#src/telemetry/metrics.ts";
 import { HttpSpanExporter, RecordingTracer } from "#src/telemetry/tracing.ts";
+import { decoded, fetchDouble } from "#test/helpers.ts";
 
 const now = 1_700_000_000_000;
 
@@ -238,8 +240,18 @@ describe("bench: tracing and metrics", () => {
     const tracer = new RecordingTracer();
     tracer.startSpan("x", { a: 1 }).end();
     const payload = new HttpSpanExporter(tracer, { endpoint: "http://x", serviceName: "svc" }).buildPayload();
-    const resource = (payload.resourceSpans as any[])[0].resource.attributes[0];
-    expect(resource.value.stringValue).toBe("svc");
+    const spans = decoded(
+      payload.resourceSpans,
+      z.array(
+        z.object({
+          resource: z.object({
+            attributes: z.array(z.object({ value: z.object({ stringValue: z.string().optional() }) })),
+          }),
+        }),
+      ),
+    );
+    const resource = mustExist(spans[0], "spans[0]").resource.attributes[0];
+    expect(mustExist(resource, "resource").value.stringValue).toBe("svc");
     expect(JSON.parse(JSON.stringify(payload))).toBeTruthy();
   });
   test("68 a successful export drains the buffer", async () => {
@@ -247,7 +259,7 @@ describe("bench: tracing and metrics", () => {
     tracer.startSpan("x").end();
     const ok = new HttpSpanExporter(tracer, {
       endpoint: "http://x",
-      fetch: (async () => new Response("{}", { status: 200 })) as never,
+      fetch: fetchDouble(async () => new Response("{}", { status: 200 })),
     });
     expect(await ok.flush()).toBe(true);
     expect(tracer.spans.length).toBe(0);
@@ -257,7 +269,7 @@ describe("bench: tracing and metrics", () => {
     tracer.startSpan("x").end();
     const bad = new HttpSpanExporter(tracer, {
       endpoint: "http://x",
-      fetch: (async () => new Response("no", { status: 500 })) as never,
+      fetch: fetchDouble(async () => new Response("no", { status: 500 })),
     });
     expect(await bad.flush()).toBe(false);
     expect(tracer.spans.length).toBe(1);

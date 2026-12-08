@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { mustExist } from "#src/shared/core.ts";
+import { mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
 import { selfCheck } from "#src/telemetry/selfcheck.ts";
 import { makeCtx } from "#test/helpers.ts";
 
@@ -66,7 +66,10 @@ describe("self check", () => {
   test("dry run reports without changing anything", async () => {
     const ctx = makeCtx({ attach: true });
     ctx.clock.advance(61_000);
-    const before = ctx.db.query("SELECT COUNT(*) AS n FROM leases WHERE released_at IS NULL").get() as { n: number };
+    const before = mustExistRow(
+      rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM leases WHERE released_at IS NULL").get()),
+      "row",
+    );
     const results = selfCheck(ctx.conductor, { fix: false });
     expect(
       mustExist(
@@ -74,7 +77,10 @@ describe("self check", () => {
         "results.find((r) => r.name ===  leases )",
       ).status,
     ).toBe("blocked");
-    const after = ctx.db.query("SELECT COUNT(*) AS n FROM leases WHERE released_at IS NULL").get() as { n: number };
+    const after = mustExistRow(
+      rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM leases WHERE released_at IS NULL").get()),
+      "row",
+    );
     expect(after.n).toBe(before.n);
   });
 });

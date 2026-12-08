@@ -7,7 +7,7 @@ import { handleMcpMessage } from "#src/app/mcp.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist } from "#src/shared/core.ts";
-import { makeCtx, type TestCtx } from "#test/helpers.ts";
+import { makeCtx, type TestCtx, toolResultOf } from "#test/helpers.ts";
 
 describe("acceptance linter", () => {
   test("no criteria warns", () => {
@@ -113,7 +113,7 @@ describe("lint surfaces", () => {
         },
       },
     });
-    const result = response?.result as { content: { text: string }[] };
+    const result = toolResultOf(response?.result);
     const parsed = JSON.parse(mustExist(result.content[0], "result.content[0]").text);
     expect(parsed[0].level).toBe("warn");
     expect(parsed[0].findings[0].code).toBe("weak_command");

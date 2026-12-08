@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { audit } from "#src/engine/domain.ts";
-import { OAuthClient } from "#src/runtime/oauth.ts";
+import { OAuthClient, type OAuthSession } from "#src/runtime/oauth.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 import { ConductorError } from "#src/shared/core.ts";
 import type { Logger } from "#src/shared/logging.ts";
@@ -15,7 +15,7 @@ interface PendingLogin {
 export interface T3LoginInput {
   mcpUrl: string;
   /** Test seam: builds the client with the URL capture callback. */
-  oauth?: (capture: (url: string) => void) => OAuthClient;
+  oauth?: (capture: (url: string) => void) => OAuthSession;
   mintCode?: () => { code: string; expiresAt: string };
   timeoutMs?: number;
   /** Runs once the credential is stored, before the pending login clears. */
@@ -36,7 +36,7 @@ export interface SessionAuthHost {
   readonly now: number;
   readonly logger: Logger;
   readonly ownerId: string;
-  readonly reauthOAuth?: (capture: (url: string) => void) => OAuthClient;
+  readonly reauthOAuth?: (capture: (url: string) => void) => OAuthSession;
   readonly reauthMintCode?: () => { code: string; expiresAt: string };
 }
 
@@ -108,7 +108,7 @@ export class SessionAuth {
   async startT3Login(input: {
     mcpUrl: string;
     /** Test seam: builds the client with the URL capture callback. */
-    oauth?: (capture: (url: string) => void) => OAuthClient;
+    oauth?: (capture: (url: string) => void) => OAuthSession;
     mintCode?: () => { code: string; expiresAt: string };
     timeoutMs?: number;
     /** Runs once the credential is stored, before the pending login clears. */

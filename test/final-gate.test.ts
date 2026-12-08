@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { getPlan } from "#src/capabilities/plans/index.ts";
-import { mustExist } from "#src/shared/core.ts";
+import { mustExist, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { makeCtx, type TestCtx, THREE_STEPS } from "#test/helpers.ts";
 
 async function runPlan(ctx: TestCtx, planId: string, ticks = 20): Promise<void> {
@@ -41,9 +41,9 @@ describe("plan-level final gate", () => {
     const plan = await start([{ kind: "command", command: "true" }]);
     // Run until all steps are done.
     for (let i = 0; i < 20; i++) {
-      const steps = ctx.conductor.db
-        .query("SELECT status FROM steps WHERE plan_id = ? AND plan_version = 1")
-        .all(plan.id) as { status: string }[];
+      const steps = rowsOf<{ status: string }>(
+        ctx.conductor.db.query("SELECT status FROM steps WHERE plan_id = ? AND plan_version = 1").all(plan.id),
+      );
       if (steps.every((s) => s.status === "done")) break;
       await ctx.conductor.tick();
     }
@@ -66,18 +66,21 @@ describe("plan-level final gate", () => {
     // A failed final gate never counts as done, even when every step is.
     await ctx.conductor.tick();
     expect(getPlan(ctx.db, plan.id)?.status).not.toBe("done");
-    const audit = ctx.db.query("SELECT after_json FROM audit_log WHERE action = 'plan.final_check_failed'").get() as {
-      after_json: string;
-    };
+    const audit = mustExistRow(
+      rowOf<{
+        after_json: string;
+      }>(ctx.db.query("SELECT after_json FROM audit_log WHERE action = 'plan.final_check_failed'").get()),
+      "row",
+    );
     expect(audit.after_json).toContain("gate broke");
   });
 
   test("steps still gate each other before the final check runs", async () => {
     const plan = await start([{ kind: "command", command: "true" }]);
     await ctx.conductor.tick();
-    const steps = ctx.db
-      .query("SELECT key, status FROM steps WHERE plan_id = ? AND plan_version = 1 ORDER BY key")
-      .all(plan.id) as { key: string; status: string }[];
+    const steps = rowsOf<{ key: string; status: string }>(
+      ctx.db.query("SELECT key, status FROM steps WHERE plan_id = ? AND plan_version = 1 ORDER BY key").all(plan.id),
+    );
     expect(steps.filter((s) => s.status !== "pending").length).toBeLessThanOrEqual(1);
   });
 });

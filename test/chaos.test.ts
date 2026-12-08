@@ -8,9 +8,25 @@ import { listRuns } from "#src/capabilities/runs/index.ts";
 import { claimOutbox, listTasks, recoverOutbox } from "#src/engine/domain.ts";
 import { Conductor } from "#src/engine/service.ts";
 import type { NormalizedEvent } from "#src/runtime/integrations.ts";
-import { FakeRuntime, type RuntimeAdapter, type RuntimeEvent } from "#src/runtime/runtime.ts";
-import { FixedClock, mustExist } from "#src/shared/core.ts";
+import { FakeRuntime, type RuntimeCapabilities, type RuntimeEvent } from "#src/runtime/runtime.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+
+class StreamingRuntime extends FakeRuntime {
+  private queued: RuntimeEvent[] = [];
+
+  override capabilities(): RuntimeCapabilities {
+    return { ...super.capabilities(), streaming: true };
+  }
+
+  override async *subscribeEvents(): AsyncIterable<RuntimeEvent> {
+    while (this.queued.length > 0) yield mustExist(this.queued.shift(), "queued.shift()");
+  }
+
+  push(event: RuntimeEvent): void {
+    this.queued.push(event);
+  }
+}
 
 function event(id: string): NormalizedEvent {
   return {
@@ -164,26 +180,17 @@ describe("chaos", () => {
   test("a push event stream is consumed and drives the outbox without polling", async () => {
     const db = openDatabase(":memory:");
     const clock = new FixedClock(1_000);
-    const runtime = new FakeRuntime({ now: () => clock.now() });
-    runtime.addSession("rt", "ws");
-    const conductor = new Conductor({ db, clock, runtime, ownerId: "a", workspaceRoot: "/tmp" });
+    const streaming = new StreamingRuntime({ now: () => clock.now() });
+    streaming.addSession("rt", "ws");
+    const conductor = new Conductor({ db, clock, runtime: streaming, ownerId: "a", workspaceRoot: "/tmp" });
     const workspace = mustExist(
       conductor.registerWorkspace({ name: "stream", rootPath: "/tmp" }),
       "conductor.registerWorkspace({ name:  stream , root",
     );
     conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt" });
-
-    const queued: RuntimeEvent[] = [];
-    const streaming = {
-      ...runtime,
-      capabilities: () => ({ ...runtime.capabilities(), streaming: true }),
-      subscribeEvents: async function* () {
-        while (queued.length > 0) yield mustExist(queued.shift(), "queued.shift()");
-      },
-    } as unknown as RuntimeAdapter;
     const push = new Conductor({ db, clock, runtime: streaming, ownerId: "a", workspaceRoot: "/tmp" });
 
-    queued.push({
+    streaming.push({
       source: "opencode",
       sourceEventId: "ev-stream-1",
       type: "session.idle",
@@ -194,10 +201,13 @@ describe("chaos", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     push.stopEventStream();
 
-    const stored = db.query("SELECT type, status FROM events WHERE source_event_id = 'ev-stream-1'").get() as {
-      type: string;
-      status: string;
-    } | null;
+    const stored = mustExistRow(
+      rowOf<{
+        type: string;
+        status: string;
+      }>(db.query("SELECT type, status FROM events WHERE source_event_id = 'ev-stream-1'").get()),
+      "row",
+    );
     expect(stored?.type).toBe("session_idle");
     expect(stored?.status).toBe("processed");
   });

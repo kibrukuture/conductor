@@ -1,9 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { Conductor } from "#src/engine/service.ts";
-import type { OAuthClient } from "#src/runtime/oauth.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, rows as rowsOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 function setup() {
@@ -26,17 +25,16 @@ describe("startT3Login", () => {
     // A fake OAuth client: login resolves after the URL is captured, so the
     // method can return it without touching the real T3 server.
     let captured = "";
-    const oauth = (capture: (url: string) => void) =>
-      ({
-        login: async () => {
-          captured = "http://consent.example/authorize?client_id=test";
-          capture(captured);
-          await new Promise((resolve) => setTimeout(resolve, 10));
-          return { accessToken: "x", tokenType: "Bearer" };
-        },
-        load: () => null,
-        save: () => {},
-      }) as unknown as OAuthClient;
+    const oauth = (capture: (url: string) => void) => ({
+      login: async () => {
+        captured = "http://consent.example/authorize?client_id=test";
+        capture(captured);
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        return { accessToken: "x", tokenType: "Bearer" };
+      },
+      load: () => null,
+      save: () => {},
+    });
     const result = await conductor.startT3Login({
       mcpUrl: "http://127.0.0.1:1/mcp",
       oauth,
@@ -46,23 +44,22 @@ describe("startT3Login", () => {
     expect(result.code).toBe("TESTCODE");
     expect(result.alreadyRunning).toBe(false);
     await new Promise((resolve) => setTimeout(resolve, 40));
-    const audit = db.query("SELECT action FROM audit_log WHERE action = 'session.reauthorized'").all() as {
+    const audit = rowsOf<{
       action: string;
-    }[];
+    }>(db.query("SELECT action FROM audit_log WHERE action = 'session.reauthorized'").all());
     expect(audit.length).toBe(1);
     expect(captured).toContain("authorize");
   });
 
   test("a login that ends without a URL rejects quickly", async () => {
     const { conductor } = setup();
-    const oauth = () =>
-      ({
-        login: async () => {
-          throw new Error("consent server unreachable");
-        },
-        load: () => null,
-        save: () => {},
-      }) as unknown as OAuthClient;
+    const oauth = () => ({
+      login: async () => {
+        throw new Error("consent server unreachable");
+      },
+      load: () => null,
+      save: () => {},
+    });
     const started = Date.now();
     await expect(
       conductor.startT3Login({

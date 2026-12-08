@@ -1,13 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
+import { z } from "zod";
 import { acquireLease, expireLeases, getActiveLease, releaseLease } from "#src/capabilities/leases/index.ts";
 import { getPlan, getPlanSteps, validatePlanSteps } from "#src/capabilities/plans/index.ts";
 import { getSession, upsertSession } from "#src/capabilities/sessions/index.ts";
 import { createPlan } from "#src/engine/domain.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
-import { FixedClock, mustExist } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { decoded } from "#test/helpers.ts";
 
 describe("state machines", () => {
   test("plan validation rejects duplicate keys, unknown deps and cycles", () => {
@@ -53,7 +55,7 @@ describe("state machines", () => {
         for (let tick = 0; tick < length * 6 && getPlan(db, plan.id)?.status !== "done"; tick++) {
           const before = getPlanSteps(db, plan.id).filter((s) => s.status === "ready");
           for (const ready of before) {
-            const deps = JSON.parse(ready.depends_on_json) as string[];
+            const deps = decoded(JSON.parse(ready.depends_on_json), z.array(z.string()));
             const all = getPlanSteps(db, plan.id);
             for (const dep of deps)
               expect(
@@ -105,9 +107,14 @@ describe("state machines", () => {
               const owner = op.slice("acquire-".length);
               acquireLease(db, { sessionId: session.id, ownerId: owner, ttlMs: 60_000, now: clock.now() });
             }
-            const active = db
-              .query("SELECT COUNT(*) AS n FROM leases WHERE session_id = ? AND released_at IS NULL")
-              .get(session.id) as { n: number };
+            const active = mustExistRow(
+              rowOf<{ n: number }>(
+                db
+                  .query("SELECT COUNT(*) AS n FROM leases WHERE session_id = ? AND released_at IS NULL")
+                  .get(session.id),
+              ),
+              "row",
+            );
             expect(active.n).toBeLessThanOrEqual(1);
           }
           db.close();

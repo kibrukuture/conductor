@@ -7,7 +7,7 @@ import { getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock, mustExist } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 const PRICES = { "pricey/model": { inputPerMTok: 3, outputPerMTok: 15 } };
@@ -79,14 +79,17 @@ describe("cost accounting", () => {
     await ctx.conductor.tick();
     await ctx.conductor.tick();
 
-    const ledger = ctx.db.query("SELECT * FROM budget_ledger").all() as {
+    const ledger = rowsOf<{
       tokens: number;
       cost: number;
-    }[];
+    }>(ctx.db.query("SELECT * FROM budget_ledger").all());
     expect(ledger.length).toBe(1);
     expect(mustExist(ledger[0], "ledger[0]").tokens).toBe(2_000_000);
     expect(mustExist(ledger[0], "ledger[0]").cost).toBe(18);
-    const budget = ctx.db.query("SELECT used_tokens FROM budgets LIMIT 1").get() as { used_tokens: number };
+    const budget = mustExistRow(
+      rowOf<{ used_tokens: number }>(ctx.db.query("SELECT used_tokens FROM budgets LIMIT 1").get()),
+      "row",
+    );
     expect(budget.used_tokens).toBeGreaterThanOrEqual(2_000_000);
   });
 
@@ -102,7 +105,9 @@ describe("cost accounting", () => {
     await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     await ctx.conductor.tick();
     await ctx.conductor.tick();
-    expect((ctx.db.query("SELECT COUNT(*) AS n FROM budget_ledger").get() as { n: number }).n).toBe(0);
+    expect(
+      mustExistRow(rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM budget_ledger").get()), "row").n,
+    ).toBe(0);
   });
 });
 

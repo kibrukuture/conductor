@@ -6,7 +6,7 @@ import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock, mustExist } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 function setup(options: { enabled: boolean }) {
@@ -93,9 +93,12 @@ describe("self-healing escalation", () => {
     expect(again.escalated_at).not.toBeNull();
     expect(again.max_attempts).toBe(2);
     expect(mustExist(getPlan(ctx.db, ctx.plan.id), "getPlan(ctx.db, ctx.plan.id)").status).toBe("blocked");
-    const audit = ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'step.escalated'").get() as {
-      n: number;
-    };
+    const audit = mustExistRow(
+      rowOf<{
+        n: number;
+      }>(ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'step.escalated'").get()),
+      "row",
+    );
     expect(audit.n).toBe(1);
   });
 

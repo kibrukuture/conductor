@@ -2,11 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { handleMcpMessage, type JsonRpcResponse } from "#src/app/mcp.ts";
 import { StaticModelCatalog } from "#src/capabilities/models/index.ts";
 import { Conductor } from "#src/engine/service.ts";
+import { recordOf } from "#src/runtime/payloads.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { rows as rowsOf } from "#src/shared/core.ts";
+import { decoded, makeCtx, toolResultOf } from "#test/helpers.ts";
 
 const MODEL = "opencode-go/deepseek-v4.1-flash#high";
 
@@ -65,9 +68,8 @@ function token(conductor: Conductor, sessionId: string): string {
 }
 
 function body(response: JsonRpcResponse | null): Record<string, unknown> {
-  const result = response?.result as { content?: { text?: string }[]; isError?: boolean } | undefined;
-  const text = result?.content?.[0]?.text ?? "{}";
-  return JSON.parse(text) as Record<string, unknown>;
+  const text = toolResultOf(response?.result).content[0]?.text ?? "{}";
+  return recordOf(JSON.parse(text));
 }
 
 function call(conductor: Conductor, id: number, name: string, args: Record<string, unknown>) {
@@ -105,19 +107,25 @@ describe("model config MCP", () => {
       approvalToken: token(conductor, sessionId),
       actor: "tester",
     });
-    const written = JSON.parse(readFileSync(path, "utf8")) as {
-      models: { roles: { plan: string[]; execute: string[] }; cooldownMs: number };
-      runtime: { t3code: { model: string } };
-      http: { port: number };
-    };
+    const written = decoded(
+      JSON.parse(readFileSync(path, "utf8")),
+      z.object({
+        models: z.object({
+          roles: z.object({ plan: z.array(z.string()), execute: z.array(z.string()) }),
+          cooldownMs: z.number(),
+        }),
+        runtime: z.object({ t3code: z.object({ model: z.string() }) }),
+        http: z.object({ port: z.number() }),
+      }),
+    );
     expect(written.models.roles.plan).toEqual([MODEL]);
     expect(written.models.roles.execute).toEqual([MODEL]);
     expect(written.models.cooldownMs).toBe(DEFAULT_CONFIG.models.cooldownMs);
     expect(written.runtime.t3code.model).toBe(MODEL);
     expect(written.http.port).toBe(DEFAULT_CONFIG.http.port);
-    const audit = conductor.db.query("SELECT action FROM audit_log WHERE action = 'models.changed'").all() as {
+    const audit = rowsOf<{
       action: string;
-    }[];
+    }>(conductor.db.query("SELECT action FROM audit_log WHERE action = 'models.changed'").all());
     expect(audit.length).toBe(1);
   });
 
@@ -151,7 +159,8 @@ describe("model config MCP", () => {
     const { conductor, sessionId } = setup();
     await expect(
       conductor.setModels({
-        role: "nope" as never,
+        // @ts-expect-error an unknown role is rejected at runtime, which is what this asserts.
+        role: "nope",
         models: [MODEL],
         approvalToken: token(conductor, sessionId),
       }),
@@ -195,7 +204,10 @@ describe("model config MCP", () => {
     expect(validate.variants).toEqual(["low", "high", "max"]);
 
     const catalogBody = body(await call(conductor, 2, "conductor_models_catalog", {}));
-    const live = catalogBody.live as { available: boolean; models: { label: string }[] };
+    const live = decoded(
+      catalogBody.live,
+      z.object({ available: z.boolean(), models: z.array(z.object({ label: z.string() })) }),
+    );
     expect(live.available).toBe(true);
     expect(live.models.some((model) => model.label === "DeepSeek V4.1 Flash 1017")).toBe(true);
 
@@ -207,9 +219,12 @@ describe("model config MCP", () => {
       models: [MODEL],
       approvalToken: token(conductor, sessionId),
     });
-    const setResult = set?.result as { isError?: boolean } | undefined;
+    const setResult = toolResultOf(set?.result);
     expect(setResult?.isError).toBe(false);
-    const written = JSON.parse(readFileSync(path, "utf8")) as { models: { roles: { execute: string[] } } };
+    const written = decoded(
+      JSON.parse(readFileSync(path, "utf8")),
+      z.object({ models: z.object({ roles: z.object({ execute: z.array(z.string()) }) }) }),
+    );
     expect(written.models.roles.execute).toEqual([MODEL]);
   });
 });

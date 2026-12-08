@@ -7,6 +7,7 @@ import {
   T3CodeAdapter,
 } from "#src/runtime/runtime.ts";
 import { ConductorError, mustExist } from "#src/shared/core.ts";
+import { errorOf, fetchDouble } from "#test/helpers.ts";
 
 function sseResponse(events: string[]): Response {
   const encoder = new TextEncoder();
@@ -37,9 +38,9 @@ describe("fake runtime", () => {
 describe("opencode adapter", () => {
   test("maps documented routes and normalizes sessions", async () => {
     const calls: { url: string; method: string; body?: string }[] = [];
-    const mockFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const mockFetch = fetchDouble(async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input);
-      calls.push({ url, method: init?.method ?? "GET", body: init?.body as string | undefined });
+      calls.push({ url, method: init?.method ?? "GET", body: typeof init?.body === "string" ? init.body : undefined });
       if (url.endsWith("/api/session")) {
         return new Response(JSON.stringify([{ id: "ses_1", title: "one", status: "active" }]), { status: 200 });
       }
@@ -47,7 +48,7 @@ describe("opencode adapter", () => {
       if (url.includes("/permission/")) return new Response("{}", { status: 200 });
       if (url.includes("/api/event")) return sseResponse(['{"id":"ev_1","type":"session.idle"}']);
       return new Response("{}", { status: 200 });
-    }) as unknown as typeof fetch;
+    });
 
     const adapter = new OpenCodeAdapter({ baseUrl: "http://localhost:1/", token: "t", fetch: mockFetch });
     const sessions = await adapter.listSessions({ id: "ws", rootPath: "/tmp" });
@@ -74,24 +75,24 @@ describe("opencode adapter", () => {
 
   test("switchModel keeps the #variant suffix OpenCode uses", async () => {
     const bodies: string[] = [];
-    const mockFetch = (async (_input: string | URL | Request, init?: RequestInit) => {
+    const mockFetch = fetchDouble(async (_input: string | URL | Request, init?: RequestInit) => {
       bodies.push(String(init?.body ?? ""));
       return new Response("{}", { status: 200 });
-    }) as unknown as typeof fetch;
+    });
     const adapter = new OpenCodeAdapter({ baseUrl: "http://localhost:1", token: "t", fetch: mockFetch });
     await adapter.switchModel("ses_1", { model: "openai/gpt-6.1-sol", variant: "high" });
     expect(JSON.parse(mustExist(bodies[0], "bodies[0]"))).toEqual({ model: "openai/gpt-6.1-sol#high" });
   });
 
   test("a 500 is a retryable conductor error", async () => {
-    const mockFetch = (async () => new Response("nope", { status: 500 })) as unknown as typeof fetch;
+    const mockFetch = fetchDouble(async () => new Response("nope", { status: 500 }));
     const adapter = new OpenCodeAdapter({ baseUrl: "http://localhost:1", token: "t", fetch: mockFetch });
     try {
       await adapter.listSessions({ id: "ws", rootPath: "/tmp" });
       throw new Error("should have thrown");
     } catch (error) {
       expect(error).toBeInstanceOf(ConductorError);
-      expect((error as ConductorError).retryable).toBe(true);
+      expect(errorOf(error).retryable).toBe(true);
     }
   });
 });
@@ -359,13 +360,13 @@ describe("t3code adapter", () => {
 });
 describe("generic http adapter", () => {
   test("implements the stub contract", async () => {
-    const mockFetch = (async (input: string | URL | Request) => {
+    const mockFetch = fetchDouble(async (input: string | URL | Request) => {
       const url = String(input);
       if (url.endsWith("/sessions"))
         return new Response(JSON.stringify([{ id: "g1", status: "idle" }]), { status: 200 });
       if (url.includes("/prompt")) return new Response(JSON.stringify({ id: "grun" }), { status: 200 });
       return new Response("{}", { status: 200 });
-    }) as unknown as typeof fetch;
+    });
     const adapter = new GenericHttpAdapter({ baseUrl: "http://localhost:2", fetch: mockFetch });
     const sessions = await adapter.listSessions({ id: "ws", rootPath: "/tmp" });
     expect(mustExist(sessions[0], "sessions[0]").runtime).toBe("generic-http");

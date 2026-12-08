@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { z } from "zod";
 import { Conductor } from "#src/engine/service.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { mustExist } from "#src/shared/core.ts";
-import { makeCtx, type TestCtx } from "#test/helpers.ts";
+import { mustExist, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { decoded, makeCtx, type TestCtx } from "#test/helpers.ts";
 
 function setup(strategy: "runtime" | "local", nativeCompaction = false) {
   const ctx = makeCtx({ attach: true });
@@ -17,7 +18,7 @@ function setup(strategy: "runtime" | "local", nativeCompaction = false) {
     config: {
       ...DEFAULT_CONFIG,
       compaction: { ...DEFAULT_CONFIG.compaction, enabled: true, pressureRatio: 0.8, keepRecentItems: 2, strategy },
-    } as ConductorConfig,
+    } satisfies ConductorConfig,
   });
   const plan = conductor.createPlan({
     sessionId: ctx.sessionId,
@@ -47,13 +48,20 @@ async function run(strategy: "runtime" | "local", native = false) {
   await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
   await underPressure(ctx, conductor);
   await conductor.tick();
-  const audit = ctx.db.query("SELECT after_json FROM audit_log WHERE action = 'session.compacted'").get() as {
-    after_json: string;
-  };
-  const artifact = ctx.db.query("SELECT path FROM artifacts WHERE kind = 'compaction'").get() as { path: string };
-  const projected = JSON.parse(readFileSync(artifact.path, "utf8")) as {
-    entries: { id: string }[];
-  };
+  const audit = mustExistRow(
+    rowOf<{
+      after_json: string;
+    }>(ctx.db.query("SELECT after_json FROM audit_log WHERE action = 'session.compacted'").get()),
+    "row",
+  );
+  const artifact = mustExistRow(
+    rowOf<{ path: string }>(ctx.db.query("SELECT path FROM artifacts WHERE kind = 'compaction'").get()),
+    "row",
+  );
+  const projected = decoded(
+    JSON.parse(readFileSync(artifact.path, "utf8")),
+    z.object({ entries: z.array(z.object({ id: z.string() })) }),
+  );
   return { ctx, audit: JSON.parse(audit.after_json), projected, plan };
 }
 
@@ -74,20 +82,21 @@ describe("compaction strategy", () => {
     const { ctx, audit } = await run("runtime", true);
     expect(ctx.runtime.compacts).toContain("rt-1");
     expect(audit.path).toBe("native");
-    const native = ctx.db
-      .query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'session.native_compaction'")
-      .get() as {
-      n: number;
-    };
+    const native = mustExistRow(
+      rowOf<{
+        n: number;
+      }>(ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'session.native_compaction'").get()),
+      "row",
+    );
     expect(native.n).toBe(1);
   });
 
   test("the retained recent window is unchanged in every path", async () => {
     const runs = [await run("local"), await run("runtime"), await run("runtime", true)];
     const tails = runs.map(({ ctx, projected }) => {
-      const tape = ctx.db.query("SELECT id FROM events ORDER BY received_at DESC, rowid DESC LIMIT 2").all() as {
+      const tape = rowsOf<{
         id: string;
-      }[];
+      }>(ctx.db.query("SELECT id FROM events ORDER BY received_at DESC, rowid DESC LIMIT 2").all());
       const tapeIds = new Set(tape.map((row) => row.id));
       const projectedIds = projected.entries.map((item) => item.id);
       return [...tapeIds].every((id) => projectedIds.includes(id));

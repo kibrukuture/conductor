@@ -3,15 +3,16 @@ import { handleMcpMessage } from "#src/app/mcp.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock, mustExist } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { InMemoryMetrics } from "#src/telemetry/metrics.ts";
+import { toolResultOf } from "#test/helpers.ts";
 
 const TABLES = ["events", "runs", "steps", "plans", "outbox", "approvals", "budgets", "budget_ledger", "memories"];
 
 function fingerprint(db: ReturnType<typeof openDatabase>): string {
   return TABLES.map((table) => {
-    const row = db.query(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number };
+    const row = mustExistRow(rowOf<{ n: number }>(db.query(`SELECT COUNT(*) AS n FROM ${table}`).get()), "row");
     return `${table}:${row.n}`;
   }).join(",");
 }
@@ -56,7 +57,7 @@ async function call(conductor: Conductor, name: string, args: Record<string, unk
     method: "tools/call",
     params: { name, arguments: args },
   });
-  const result = (response?.result ?? {}) as { content: { text: string }[]; isError: boolean };
+  const result = toolResultOf(response?.result);
   expect(result.isError).toBe(false);
   return JSON.parse(mustExist(result.content[0], "result.content[0]").text);
 }

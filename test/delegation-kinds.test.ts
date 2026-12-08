@@ -6,7 +6,7 @@ import { getPlanSteps, listPlans, type StepInput } from "#src/capabilities/plans
 import { Conductor, kindRole } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock, mustExist } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 function harness() {
@@ -124,9 +124,12 @@ describe("delegation kinds and tiers", () => {
         "steps.find((s) => s.key ===  c1 )",
       ).model,
     ).toBeNull();
-    const audit = ctx.db.query("SELECT after_json FROM audit_log WHERE action = 'step.delegated'").get() as {
-      after_json: string;
-    };
+    const audit = mustExistRow(
+      rowOf<{
+        after_json: string;
+      }>(ctx.db.query("SELECT after_json FROM audit_log WHERE action = 'step.delegated'").get()),
+      "row",
+    );
     expect(JSON.parse(audit.after_json).kind).toBeNull();
     expect(child.id).toBeTruthy();
   });
@@ -148,8 +151,7 @@ describe("delegation kinds and tiers", () => {
       ],
     });
     // Empty the review catalog after plan creation.
-    (ctx.conductor as unknown as { config: { models: { roles: { review: string[] } } } }).config.models.roles.review =
-      [];
+    ctx.conductor.config.models.roles.review = [];
     const submitted = ctx.conductor.submitPlan(plan.id);
     await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     await ctx.conductor.tick();

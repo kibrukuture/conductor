@@ -12,7 +12,7 @@ function plan(ctx: TestCtx, acceptance: unknown[] = [{ kind: "command", command:
         key: "s1",
         title: "fix the parser",
         description: "d",
-        acceptance: acceptance as never,
+        acceptance: acceptance,
       },
     ],
   });

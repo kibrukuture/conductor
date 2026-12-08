@@ -3,7 +3,7 @@ import { getCampaign } from "#src/capabilities/campaigns/index.ts";
 import { getPlan } from "#src/capabilities/plans/index.ts";
 import { Conductor, parseCompletion } from "#src/engine/service.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { mustExist } from "#src/shared/core.ts";
+import { mustExist, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 const PROPOSAL = {
@@ -55,9 +55,12 @@ describe("campaigns", () => {
     ]);
 
     await conductor.tick(); // proposes batch one
-    const request = ctx.db.query("SELECT * FROM planning_requests WHERE campaign_id = ?").get(campaign.id) as {
-      status: string;
-    };
+    const request = mustExistRow(
+      rowOf<{
+        status: string;
+      }>(ctx.db.query("SELECT * FROM planning_requests WHERE campaign_id = ?").get(campaign.id)),
+      "row",
+    );
     expect(request.status).toBe("pending");
 
     await conductor.tick(); // settles the draft and activates it
@@ -75,10 +78,11 @@ describe("campaigns", () => {
 
     await conductor.tick(); // plans batch two
     expect(
-      (
-        ctx.db.query("SELECT COUNT(*) AS n FROM planning_requests WHERE campaign_id = ?").get(campaign.id) as {
+      mustExistRow(
+        rowOf<{
           n: number;
-        }
+        }>(ctx.db.query("SELECT COUNT(*) AS n FROM planning_requests WHERE campaign_id = ?").get(campaign.id)),
+        "row",
       ).n,
     ).toBe(2);
   });
@@ -135,19 +139,21 @@ describe("campaigns", () => {
     const { conductor, campaign } = setup(ctx);
     ctx.runtime.setSessionStatus("rt-1", "busy");
     await conductor.tick();
-    const requests = ctx.db
-      .query("SELECT COUNT(*) AS n FROM planning_requests WHERE campaign_id = ?")
-      .get(campaign.id) as {
-      n: number;
-    };
+    const requests = mustExistRow(
+      rowOf<{
+        n: number;
+      }>(ctx.db.query("SELECT COUNT(*) AS n FROM planning_requests WHERE campaign_id = ?").get(campaign.id)),
+      "row",
+    );
     expect(requests.n).toBe(0);
     ctx.runtime.setSessionStatus("rt-1", "idle");
     await conductor.tick();
     expect(
-      (
-        ctx.db.query("SELECT COUNT(*) AS n FROM planning_requests WHERE campaign_id = ?").get(campaign.id) as {
+      mustExistRow(
+        rowOf<{
           n: number;
-        }
+        }>(ctx.db.query("SELECT COUNT(*) AS n FROM planning_requests WHERE campaign_id = ?").get(campaign.id)),
+        "row",
       ).n,
     ).toBe(1);
   });
@@ -158,9 +164,9 @@ describe("campaigns", () => {
     ctx.runtime.scriptSession("rt-1", [{ outcome: "ok", payload: { summary: "no plan here" } }]);
     await conductor.tick(); // creates the first request
     await conductor.tick(); // fails it, then immediately plans again
-    const requests = ctx.db
-      .query("SELECT goal FROM planning_requests WHERE campaign_id = ? ORDER BY rowid")
-      .all(campaign.id) as { goal: string }[];
+    const requests = rowsOf<{ goal: string }>(
+      ctx.db.query("SELECT goal FROM planning_requests WHERE campaign_id = ? ORDER BY rowid").all(campaign.id),
+    );
     expect(requests.length).toBe(2);
     expect(mustExist(requests[1], "requests[1]").goal).toContain("previous proposal was rejected");
     expect(mustExist(requests[1], "requests[1]").goal).toContain("no fenced json");
@@ -200,9 +206,14 @@ describe("campaigns", () => {
     ctx.db.query("UPDATE plans SET status = 'blocked' WHERE id = ?").run(plan.id);
     await conductor.tick();
     // A fixed clock gives identical timestamps, so order by insertion order.
-    const latest = ctx.db
-      .query("SELECT goal FROM planning_requests WHERE campaign_id = ? ORDER BY rowid DESC LIMIT 1")
-      .get(campaign.id) as { goal: string };
+    const latest = mustExistRow(
+      rowOf<{ goal: string }>(
+        ctx.db
+          .query("SELECT goal FROM planning_requests WHERE campaign_id = ? ORDER BY rowid DESC LIMIT 1")
+          .get(campaign.id),
+      ),
+      "row",
+    );
     expect(latest.goal).toContain("Blocked and unresolved");
     expect(latest.goal).toContain("write the lexer");
   });

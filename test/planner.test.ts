@@ -6,8 +6,8 @@ import { type CliContext, runCli } from "#src/app/cli.ts";
 import { handleMcpMessage } from "#src/app/mcp.ts";
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { mustExist } from "#src/shared/core.ts";
-import { makeCtx, type TestCtx } from "#test/helpers.ts";
+import { mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
+import { makeCtx, type TestCtx, toolResultOf } from "#test/helpers.ts";
 
 const VALID = {
   title: "ship a feature",
@@ -42,9 +42,12 @@ describe("planner", () => {
     const plan = createDraftPlan(ctx.conductor.db, (input) => ctx.conductor.createPlan(input), ctx.sessionId, proposal);
     expect(plan.status).toBe("draft");
     expect(getPlanSteps(ctx.db, plan.id).length).toBe(2);
-    const version = ctx.db.query("SELECT diff_json FROM plan_versions WHERE plan_id = ?").get(plan.id) as {
-      diff_json: string;
-    };
+    const version = mustExistRow(
+      rowOf<{
+        diff_json: string;
+      }>(ctx.db.query("SELECT diff_json FROM plan_versions WHERE plan_id = ?").get(plan.id)),
+      "row",
+    );
     expect(JSON.parse(version.diff_json).title).toBe("ship a feature");
   });
 
@@ -108,7 +111,7 @@ describe("planner", () => {
       method: "tools/call",
       params: { name: "conductor_plan_propose", arguments: { sessionId: ctx.sessionId, text: fenced(VALID) } },
     });
-    const result = response?.result as { content: { text: string }[]; isError: boolean };
+    const result = toolResultOf(response?.result);
     expect(result.isError).toBe(false);
     expect(JSON.parse(mustExist(result.content[0], "result.content[0]").text).status).toBe("draft");
   });

@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { handleMcpMessage } from "#src/app/mcp.ts";
 import { getPlan } from "#src/capabilities/plans/index.ts";
-import { mustExist } from "#src/shared/core.ts";
-import { makeCtx, type TestCtx } from "#test/helpers.ts";
+import { mustExist, rows as rowsOf } from "#src/shared/core.ts";
+import { makeCtx, type TestCtx, toolResultOf } from "#test/helpers.ts";
 
 async function runPlanToDone(ctx: TestCtx): Promise<string> {
   const plan = ctx.conductor.createPlan({
@@ -58,9 +58,9 @@ describe("cross-plan memory", () => {
     const planId = await runPlanToDone(ctx);
     await ctx.conductor.tick();
     await ctx.conductor.tick();
-    const rows = ctx.db.query("SELECT * FROM memories WHERE kind = 'plan_outcome' AND plan_id = ?").all(planId) as {
+    const rows = rowsOf<{
       text: string;
-    }[];
+    }>(ctx.db.query("SELECT * FROM memories WHERE kind = 'plan_outcome' AND plan_id = ?").all(planId));
     expect(rows.length).toBe(1);
     expect(mustExist(rows[0], "rows[0]").text).toContain("Migrate the billing schema");
     expect(mustExist(rows[0], "rows[0]").text).toContain("s1:done");
@@ -79,19 +79,14 @@ describe("cross-plan memory", () => {
         arguments: { sessionId: ctx.sessionId, kind: "note", text: "the docker daemon must run" },
       },
     });
-    expect(((add?.result ?? {}) as { isError: boolean }).isError).toBe(false);
+    expect(toolResultOf(add?.result).isError).toBe(false);
     const search = await handleMcpMessage(ctx.conductor, {
       jsonrpc: "2.0",
       id: 2,
       method: "tools/call",
       params: { name: "conductor_memory_search", arguments: { sessionId: ctx.sessionId, query: "docker daemon" } },
     });
-    const hits = JSON.parse(
-      mustExist(
-        ((search?.result ?? {}) as { content: { text: string }[] }).content[0],
-        "((search?.result ?? {}) as { content: { text: stri",
-      ).text,
-    );
+    const hits = JSON.parse(mustExist(toolResultOf(search?.result).content[0], "search.content[0]").text);
     expect(hits.length).toBe(1);
   });
 });

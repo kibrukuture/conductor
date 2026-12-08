@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { audit } from "#src/engine/domain.ts";
-import { redact } from "#src/shared/core.ts";
+import { mustExist as mustExistRow, redact, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 describe("redact", () => {
@@ -78,10 +78,13 @@ describe("audit redaction", () => {
         raw: "xoxb-9999-8888",
       },
     );
-    const row = db.query("SELECT before_json, after_json FROM audit_log LIMIT 1").get() as {
-      before_json: string;
-      after_json: string;
-    };
+    const row = mustExistRow(
+      rowOf<{
+        before_json: string;
+        after_json: string;
+      }>(db.query("SELECT before_json, after_json FROM audit_log LIMIT 1").get()),
+      "row",
+    );
     expect(row.before_json).not.toContain("Bearer abc");
     expect(row.before_json).not.toContain('"p"');
     expect(row.before_json).not.toContain('"k"');

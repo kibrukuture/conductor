@@ -4,7 +4,7 @@ import { startHttpServer } from "#src/app/http.ts";
 import { listTasks } from "#src/engine/domain.ts";
 import { constantTimeEquals, extractChallenge, normalizeWebhook, verifySignature } from "#src/runtime/webhooks.ts";
 import { mustExist } from "#src/shared/core.ts";
-import { makeCtx, type TestCtx } from "#test/helpers.ts";
+import { jsonObject, makeCtx, type TestCtx } from "#test/helpers.ts";
 
 const headers = (init: Record<string, string> = {}) => new Headers(init);
 
@@ -178,7 +178,7 @@ describe("webhook HTTP route", () => {
       body,
     });
     expect(response.status).toBe(202);
-    expect(((await response.json()) as { accepted: number }).accepted).toBe(1);
+    expect((await jsonObject(response)).accepted).toBe(1);
   });
 
   test("a duplicate delivery inserts nothing", async () => {
@@ -192,8 +192,8 @@ describe("webhook HTTP route", () => {
         headers: { "x-hub-signature-256": sign(body), "x-github-event": "issues" },
         body,
       });
-    expect(((await (await send()).json()) as { inserted: number }).inserted).toBe(1);
-    expect(((await (await send()).json()) as { inserted: number }).inserted).toBe(0);
+    expect((await jsonObject(await send())).inserted).toBe(1);
+    expect((await jsonObject(await send())).inserted).toBe(0);
     await ctx.conductor.processOutbox();
     expect(listTasks(ctx.db).filter((t) => t.dedupe_key.includes(":issue:2:"))).toHaveLength(1);
   });

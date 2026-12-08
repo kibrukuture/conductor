@@ -9,6 +9,7 @@ import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { toolResultOf } from "#test/helpers.ts";
 
 function setup(options: { requireApproachPolicy?: boolean; onPrompt?: (key: string, root: string) => void } = {}) {
   const db = openDatabase(":memory:");
@@ -140,7 +141,7 @@ describe("approach step", () => {
         },
       },
     });
-    const result = response?.result as { content: { text: string }[]; isError: boolean };
+    const result = toolResultOf(response?.result);
     expect(result.isError).toBe(false);
     const plan = JSON.parse(mustExist(result.content[0], "result.content[0]").text);
     expect(mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]").key).toBe("__approach");

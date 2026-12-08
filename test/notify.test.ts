@@ -3,7 +3,7 @@ import { listApprovals } from "#src/capabilities/approvals/index.ts";
 import { CliNotifier, createNotifiers, HttpNotifier, type Notifier, T3Notifier } from "#src/runtime/notify.ts";
 import type { McpToolClient } from "#src/runtime/runtime.ts";
 import { mustExist } from "#src/shared/core.ts";
-import { makeCtx, type TestCtx } from "#test/helpers.ts";
+import { fetchDouble, headersOf, makeCtx, type TestCtx } from "#test/helpers.ts";
 
 const MESSAGE = { title: "plan_approval", body: '{"title":"p"}', approvalId: "ap_1", url: "https://x/1" };
 
@@ -17,20 +17,19 @@ describe("notifiers", () => {
 
   test("http posts the payload with a bearer token", async () => {
     const calls: { url: string; init: RequestInit }[] = [];
-    const fetchImpl = (async (url: string, init: RequestInit) => {
-      calls.push({ url, init });
+    const fetchImpl = fetchDouble(async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      calls.push({ url, init: init ?? {} });
       return new Response("{}", { status: 200 });
-    }) as unknown as typeof fetch;
+    });
     await new HttpNotifier({ url: "https://hook", token: "secret", fetch: fetchImpl }).send(MESSAGE);
     expect(mustExist(calls[0], "calls[0]").url).toBe("https://hook");
-    expect((mustExist(calls[0], "calls[0]").init.headers as Record<string, string>).authorization).toBe(
-      "Bearer secret",
-    );
+    expect(headersOf(mustExist(calls[0], "calls[0]").init).authorization).toBe("Bearer secret");
     expect(JSON.parse(String(mustExist(calls[0], "calls[0]").init.body))).toEqual(MESSAGE);
   });
 
   test("http throws on a non-2xx", async () => {
-    const fetchImpl = (async () => new Response("no", { status: 500 })) as unknown as typeof fetch;
+    const fetchImpl = fetchDouble(async () => new Response("no", { status: 500 }));
     await expect(new HttpNotifier({ url: "https://hook", fetch: fetchImpl }).send(MESSAGE)).rejects.toThrow(/500/);
   });
 

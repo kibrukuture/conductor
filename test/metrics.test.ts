@@ -1,9 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { HttpMetricsExporter, InMemoryMetrics, metricKey } from "#src/telemetry/metrics.ts";
+import { decoded, fetchDouble } from "#test/helpers.ts";
 
 describe("in-memory metrics", () => {
   test("counters and gauges with sorted tags", () => {
@@ -53,11 +55,10 @@ describe("metrics exporter", () => {
     expect(await exporter.flush()).toBe(true);
     expect(received.length).toBe(1);
     expect(mustExist(received[0], "received[0]").headers.get("authorization")).toBe("Bearer phk_test");
-    const events = mustExist(received[0], "received[0]").body as {
-      event: string;
-      properties: Record<string, unknown>;
-      timestamp: string;
-    }[];
+    const events = decoded(
+      mustExist(received[0], "received[0]").body,
+      z.array(z.object({ event: z.string(), properties: z.record(z.string(), z.unknown()), timestamp: z.string() })),
+    );
     expect(events.map((e) => e.event)).toEqual(["runs_started", "runs_succeeded", "approvals_pending"]);
     expect(mustExist(events[0], "events[0]").properties).toEqual({ count: 1, kind: "counter" });
     expect(mustExist(events[2], "events[2]").properties).toEqual({ value: 2, kind: "gauge" });
@@ -71,14 +72,14 @@ describe("metrics exporter", () => {
     metrics.increment("runs_started");
     const failing = new HttpMetricsExporter(metrics, {
       endpoint: `http://127.0.0.1:${server.port}/capture`,
-      fetch: (async () => new Response("no", { status: 500 })) as unknown as typeof fetch,
+      fetch: fetchDouble(async () => new Response("no", { status: 500 })),
     });
     expect(await failing.flush()).toBe(false);
     const throwing = new HttpMetricsExporter(metrics, {
       endpoint: "http://127.0.0.1:1/nope",
-      fetch: (async () => {
+      fetch: fetchDouble(async () => {
         throw new Error("offline");
-      }) as unknown as typeof fetch,
+      }),
     });
     expect(await throwing.flush()).toBe(false);
     expect(metrics.snapshot().counters.runs_started).toBe(1);

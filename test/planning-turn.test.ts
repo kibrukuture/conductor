@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { listPlans } from "#src/capabilities/plans/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
-import { mustExist } from "#src/shared/core.ts";
+import { mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
 import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 const PROPOSAL = {
@@ -38,11 +38,14 @@ describe("planning turn", () => {
     const { requestId } = await ctx.conductor.proposePlan({ sessionId: ctx.sessionId, goal: "add /health" });
     await ctx.conductor.tick();
 
-    const request = ctx.db.query("SELECT * FROM planning_requests WHERE id = ?").get(requestId) as {
-      status: string;
-      plan_id: string;
-      error: string | null;
-    };
+    const request = mustExistRow(
+      rowOf<{
+        status: string;
+        plan_id: string;
+        error: string | null;
+      }>(ctx.db.query("SELECT * FROM planning_requests WHERE id = ?").get(requestId)),
+      "row",
+    );
     expect(request.status).toBe("draft_created");
     expect(request.error).toBeNull();
     const plan = mustExist(
@@ -59,10 +62,13 @@ describe("planning turn", () => {
     const { requestId } = await ctx.conductor.proposePlan({ sessionId: ctx.sessionId, goal: "add /health" });
     await ctx.conductor.tick();
 
-    const request = ctx.db.query("SELECT * FROM planning_requests WHERE id = ?").get(requestId) as {
-      status: string;
-      error: string | null;
-    };
+    const request = mustExistRow(
+      rowOf<{
+        status: string;
+        error: string | null;
+      }>(ctx.db.query("SELECT * FROM planning_requests WHERE id = ?").get(requestId)),
+      "row",
+    );
     expect(request.status).toBe("failed");
     expect(request.error).toContain("fenced json");
     expect(listPlans(ctx.db).length).toBe(0);
@@ -77,10 +83,13 @@ describe("planning turn", () => {
     ]);
     const { requestId } = await ctx.conductor.proposePlan({ sessionId: ctx.sessionId, goal: "add /health" });
     await ctx.conductor.tick();
-    const request = ctx.db.query("SELECT * FROM planning_requests WHERE id = ?").get(requestId) as {
-      status: string;
-      error: string;
-    };
+    const request = mustExistRow(
+      rowOf<{
+        status: string;
+        error: string;
+      }>(ctx.db.query("SELECT * FROM planning_requests WHERE id = ?").get(requestId)),
+      "row",
+    );
     expect(request.status).toBe("failed");
     expect(request.error).toContain("acceptance");
   });
@@ -89,9 +98,12 @@ describe("planning turn", () => {
     ctx.runtime.scriptSession("rt-1", [{ outcome: "ok", payload: {} }]);
     const { requestId } = await ctx.conductor.proposePlan({ sessionId: ctx.sessionId, goal: "add /health" });
     // A turn with no summary settles as failed only if turn_completed fires.
-    const before = ctx.db.query("SELECT status FROM planning_requests WHERE id = ?").get(requestId) as {
-      status: string;
-    };
+    const before = mustExistRow(
+      rowOf<{
+        status: string;
+      }>(ctx.db.query("SELECT status FROM planning_requests WHERE id = ?").get(requestId)),
+      "row",
+    );
     expect(before.status).toBe("pending");
   });
 
@@ -111,10 +123,13 @@ describe("planning turn", () => {
       workspaceRoot: ctx.root,
     });
     await expect(conductor.proposePlan({ sessionId: ctx.sessionId, goal: "x" })).rejects.toThrow(/send failed/);
-    const request = ctx.db.query("SELECT status, error FROM planning_requests ORDER BY rowid DESC LIMIT 1").get() as {
-      status: string;
-      error: string;
-    };
+    const request = mustExistRow(
+      rowOf<{
+        status: string;
+        error: string;
+      }>(ctx.db.query("SELECT status, error FROM planning_requests ORDER BY rowid DESC LIMIT 1").get()),
+      "row",
+    );
     expect(request.status).toBe("failed");
     expect(request.error).toContain("send failed");
   });

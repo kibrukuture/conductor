@@ -8,8 +8,9 @@ import { Conductor } from "#src/engine/service.ts";
 import { GitHubIntegration, LinearIntegration } from "#src/runtime/integrations.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock, mustExist } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { fetchDouble } from "#test/helpers.ts";
 
 function mockFetch(handler: (url: string, init?: RequestInit) => Response): {
   fetch: typeof fetch;
@@ -18,10 +19,10 @@ function mockFetch(handler: (url: string, init?: RequestInit) => Response): {
   const calls: { url: string; body?: string }[] = [];
   return {
     calls,
-    fetch: (async (input: string | URL | Request, init?: RequestInit) => {
-      calls.push({ url: String(input), body: init?.body as string | undefined });
+    fetch: fetchDouble(async (input: string | URL | Request, init?: RequestInit) => {
+      calls.push({ url: String(input), body: typeof init?.body === "string" ? init.body : undefined });
       return handler(String(input), init);
-    }) as unknown as typeof fetch,
+    }),
   };
 }
 
@@ -140,7 +141,7 @@ describe("conductor write-back", () => {
     expect(ctx.conductor.ingestIntegrationEvent(event)).toBe(false);
     await ctx.conductor.processOutbox();
     await ctx.conductor.processOutbox();
-    expect((ctx.db.query("SELECT COUNT(*) AS n FROM tasks").get() as { n: number }).n).toBe(1);
+    expect(mustExistRow(rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM tasks").get()), "row").n).toBe(1);
   });
 
   test("write-back disabled sends nothing", async () => {
@@ -157,10 +158,13 @@ describe("conductor write-back", () => {
     // The integration retries the HTTP call, then the outbox keeps the item.
     expect(ctx.mock.calls.length).toBeGreaterThanOrEqual(1);
     expect(mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status).toBe("done");
-    const row = ctx.db.query("SELECT status, attempts FROM outbox WHERE topic = 'integration.write_back'").get() as {
-      status: string;
-      attempts: number;
-    };
+    const row = mustExistRow(
+      rowOf<{
+        status: string;
+        attempts: number;
+      }>(ctx.db.query("SELECT status, attempts FROM outbox WHERE topic = 'integration.write_back'").get()),
+      "row",
+    );
     expect(row.status).toBe("pending");
     expect(row.attempts).toBe(1);
   });

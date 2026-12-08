@@ -3,19 +3,20 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { acquireLease, getActiveLease, heartbeatLease, releaseLease } from "#src/capabilities/leases/index.ts";
+import type { StepInput } from "#src/capabilities/plans/domain/plan.ts";
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { countRunningRunsForWorkspace, listRuns } from "#src/capabilities/runs/index.ts";
 import { claimOutbox, listTasks, recoverOutbox } from "#src/engine/domain.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock, mustExist } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { makeCtx, type TestCtx, THREE_STEPS } from "#test/helpers.ts";
 
 async function approvedPlan(
   ctx: TestCtx,
-  steps = [{ key: "s1", title: "one", description: "d", acceptance: [] as never[] }],
+  steps: StepInput[] = [{ key: "s1", title: "one", description: "d", acceptance: [] }],
 ) {
   const plan = ctx.conductor.createPlan({ sessionId: ctx.sessionId, title: "bench", goal: "g", steps });
   const submitted = ctx.conductor.submitPlan(plan.id);
@@ -33,7 +34,7 @@ describe("bench: plans and runs", () => {
 
   test("02 dependencies gate the next step", async () => {
     const ctx = makeCtx({ attach: true });
-    const plan = await approvedPlan(ctx, THREE_STEPS as never);
+    const plan = await approvedPlan(ctx, THREE_STEPS);
     const steps = getPlanSteps(ctx.db, plan.id);
     expect(
       mustExist(
@@ -88,7 +89,7 @@ describe("bench: plans and runs", () => {
         acceptance: [{ kind: "file", path: "nope.txt", contains: "x" }],
         maxAttempts: 1,
       },
-    ] as never);
+    ]);
     for (let i = 0; i < 5; i++) await ctx.conductor.tick();
     expect(mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]").status).toBe("blocked");
     expect(mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status).toBe("blocked");
@@ -149,7 +150,7 @@ describe("bench: plans and runs", () => {
         acceptance: [{ kind: "file", path: "missing.txt", contains: "x" }],
         maxAttempts: 3,
       },
-    ] as never);
+    ]);
     await ctx.conductor.tick();
     await ctx.conductor.tick();
     // The repair is dispatched in the same tick, so the attempt count is the proof.
@@ -180,7 +181,7 @@ describe("bench: dedupe and outbox", () => {
     const ctx = makeCtx();
     expect(ctx.conductor.ingestIntegrationEvent(event)).toBe(true);
     expect(ctx.conductor.ingestIntegrationEvent(event)).toBe(false);
-    expect((ctx.db.query("SELECT COUNT(*) AS n FROM events").get() as { n: number }).n).toBe(1);
+    expect(mustExistRow(rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM events").get()), "row").n).toBe(1);
   });
 
   test("14 a duplicate event creates one task", async () => {
@@ -195,7 +196,7 @@ describe("bench: dedupe and outbox", () => {
   test("15 an outbox row is deduplicated by key", async () => {
     const ctx = makeCtx();
     ctx.conductor.ingestIntegrationEvent(event);
-    expect((ctx.db.query("SELECT COUNT(*) AS n FROM outbox").get() as { n: number }).n).toBe(1);
+    expect(mustExistRow(rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM outbox").get()), "row").n).toBe(1);
   });
 
   test("16 replaying a processed event changes nothing", async () => {
@@ -232,10 +233,13 @@ describe("bench: dedupe and outbox", () => {
         maxAttempts: 3,
       }),
     ).toBe("pending");
-    const after = ctx.db.query("SELECT status, attempts FROM outbox WHERE id = ?").get(row.id) as {
-      status: string;
-      attempts: number;
-    };
+    const after = mustExistRow(
+      rowOf<{
+        status: string;
+        attempts: number;
+      }>(ctx.db.query("SELECT status, attempts FROM outbox WHERE id = ?").get(row.id)),
+      "row",
+    );
     expect(after.status).toBe("pending");
     expect(after.attempts).toBe(1);
   });
@@ -358,7 +362,10 @@ describe("bench: budgets and safety", () => {
   test("27 a normal budget dispatches and charges one attempt", async () => {
     const ctx = budgetCtx({ maxAttempts: 5, maxConcurrent: 3 });
     expect(await ctx.conductor.dispatchReadySteps()).toBe(1);
-    const budget = ctx.db.query("SELECT used_attempts FROM budgets LIMIT 1").get() as { used_attempts: number };
+    const budget = mustExistRow(
+      rowOf<{ used_attempts: number }>(ctx.db.query("SELECT used_attempts FROM budgets LIMIT 1").get()),
+      "row",
+    );
     expect(budget.used_attempts).toBe(1);
   });
 

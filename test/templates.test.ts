@@ -7,7 +7,7 @@ import { handleMcpMessage } from "#src/app/mcp.ts";
 import { validatePlanSteps } from "#src/capabilities/plans/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist } from "#src/shared/core.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { makeCtx, toolResultOf } from "#test/helpers.ts";
 
 const VARS: Record<string, Record<string, string>> = {
   "web-app": { appName: "acme" },
@@ -61,12 +61,7 @@ describe("template surfaces", () => {
       method: "tools/call",
       params: { name: "conductor_template_list", arguments: {} },
     });
-    const list = JSON.parse(
-      mustExist(
-        ((listed?.result ?? {}) as { content: { text: string }[] }).content[0],
-        "((listed?.result ?? {}) as { content: { text: stri",
-      ).text,
-    );
+    const list = JSON.parse(mustExist(toolResultOf(listed?.result).content[0], "listed.content[0]").text);
     expect(list.length).toBe(4);
 
     const created = await handleMcpMessage(ctx.conductor, {
@@ -78,7 +73,7 @@ describe("template surfaces", () => {
         arguments: { sessionId: ctx.sessionId, template: "bugfix", vars: { bug: "x is null" } },
       },
     });
-    const result = created?.result as { content: { text: string }[]; isError: boolean };
+    const result = toolResultOf(created?.result);
     expect(result.isError).toBe(false);
     const plan = JSON.parse(mustExist(result.content[0], "result.content[0]").text);
     expect(plan.status).toBe("draft");

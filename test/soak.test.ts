@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock, mustExist } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 describe("soak (fast)", () => {
@@ -47,14 +47,17 @@ describe("soak (fast)", () => {
     let ticks = 0;
     for (; ticks < 200; ticks++) {
       await conductor.tick();
-      const pages = (db.query("PRAGMA page_count").get() as { page_count: number }).page_count;
+      const pages = mustExistRow(rowOf<{ page_count: number }>(db.query("PRAGMA page_count").get()), "row").page_count;
       peakPages = Math.max(peakPages, pages);
-      const active = (db.query("SELECT COUNT(*) AS n FROM plans WHERE status = 'active'").get() as { n: number }).n;
+      const active = mustExistRow(
+        rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM plans WHERE status = 'active'").get()),
+        "row",
+      ).n;
       if (active === 0) break;
     }
     expect(ticks).toBeLessThanOrEqual(200);
 
-    const count = (sql: string) => (db.query(sql).get() as { n: number }).n;
+    const count = (sql: string) => mustExistRow(rowOf<{ n: number }>(db.query(sql).get()), "row").n;
     expect(count("SELECT COUNT(*) AS n FROM plans WHERE status = 'done'")).toBe(20);
     expect(count("SELECT COUNT(*) AS n FROM outbox WHERE status IN ('pending','processing')")).toBe(0);
     expect(count("SELECT COUNT(*) AS n FROM runs WHERE status = 'running'")).toBe(0);
@@ -65,7 +68,10 @@ describe("soak (fast)", () => {
     conductor.detachSession(session.id, "soak");
     expect(count("SELECT COUNT(*) AS n FROM leases WHERE released_at IS NULL")).toBe(0);
 
-    const finalPages = (db.query("PRAGMA page_count").get() as { page_count: number }).page_count;
+    const finalPages = mustExistRow(
+      rowOf<{ page_count: number }>(db.query("PRAGMA page_count").get()),
+      "row",
+    ).page_count;
     expect(finalPages).toBeLessThanOrEqual(peakPages + 20);
     expect(count("SELECT COUNT(*) AS n FROM runs")).toBe(40);
   });

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime, type McpToolClient, T3CodeAdapter } from "#src/runtime/runtime.ts";
-import { FixedClock, mustExist } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 const MARKER = (runId: string) => `<!-- conductor:run:${runId} -->`;
@@ -15,7 +15,7 @@ function mockClient(threadItems: { type: string; text?: string; runId?: string }
     async callTool(name, args) {
       calls.push({ name, args });
       if (name === "t3_thread_read") {
-        const view = (args as { view?: string }).view;
+        const view = typeof args.view === "string" ? args.view : undefined;
         if (view === "messages") return { items: threadItems };
         return { thread: { threadId: "th_1", status: "idle", latestRunId: "run_old" }, recentRuns: [] };
       }
@@ -78,7 +78,7 @@ describe("runtime send idempotency", () => {
     const submitted = conductor.submitPlan(plan.id);
     await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     await conductor.tick();
-    const run = db.query("SELECT id FROM runs LIMIT 1").get() as { id: string };
+    const run = mustExistRow(rowOf<{ id: string }>(db.query("SELECT id FROM runs LIMIT 1").get()), "row");
     expect(prompts[0]).toContain(MARKER(run.id));
   });
 
@@ -109,9 +109,9 @@ describe("runtime send idempotency", () => {
     const submitted = conductor.submitPlan(plan.id);
     await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     await conductor.tick();
-    const audit = db.query("SELECT action FROM audit_log WHERE action = 'session.prompt_deduplicated'").all() as {
+    const audit = rowsOf<{
       action: string;
-    }[];
+    }>(db.query("SELECT action FROM audit_log WHERE action = 'session.prompt_deduplicated'").all());
     expect(audit.length).toBe(1);
   });
 });

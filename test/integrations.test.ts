@@ -9,12 +9,12 @@ import {
   withRetry,
 } from "#src/runtime/integrations.ts";
 import { mustExist } from "#src/shared/core.ts";
+import { fetchDouble } from "#test/helpers.ts";
 
 type Route = (url: string, init?: RequestInit) => Response | Promise<Response>;
 
 function mockFetch(route: Route): typeof fetch {
-  return (async (input: string | URL | Request, init?: RequestInit) =>
-    route(String(input), init)) as unknown as typeof fetch;
+  return fetchDouble(async (input: string | URL | Request, init?: RequestInit) => route(String(input), init));
 }
 
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });

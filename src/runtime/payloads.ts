@@ -304,3 +304,25 @@ export function decodeWebhook(provider: string, input: unknown): WebhookPayload 
       return null;
   }
 }
+
+const contentSchema = z.array(z.object({ type: z.string().optional(), text: z.string().optional() }));
+
+/** MCP tool content, decoded rather than cast; only entries with text are returned. */
+export function contentOf(input: unknown): { type?: string; text: string }[] {
+  const parsed = decode(contentSchema, input);
+  if (!parsed.ok) return [];
+  const entries: { type?: string; text: string }[] = [];
+  for (const entry of parsed.value) {
+    if (typeof entry.text !== "string") continue;
+    entries.push({ ...(entry.type === undefined ? {} : { type: entry.type }), text: entry.text });
+  }
+  return entries;
+}
+
+const recordSchema = z.record(z.string(), jsonShape);
+
+/** Any JSON object, decoded at the boundary rather than cast. */
+export function recordOf(input: unknown): Record<string, unknown> {
+  const parsed = decode(recordSchema, input);
+  return parsed.ok ? parsed.value : {};
+}

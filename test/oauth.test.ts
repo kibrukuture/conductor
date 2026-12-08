@@ -2,9 +2,11 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { McpHttpClient } from "#src/app/mcp-http.ts";
 import { OAuthClient } from "#src/runtime/oauth.ts";
 import { ConductorError, mustExist } from "#src/shared/core.ts";
+import { decoded, errorOf } from "#test/helpers.ts";
 
 interface MockState {
   clients: Set<string>;
@@ -114,7 +116,10 @@ beforeAll(() => {
             "www-authenticate": `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource"`,
           });
         }
-        const message = (await req.json()) as { id?: number; method: string; params?: any };
+        const message = decoded(
+          await req.json(),
+          z.object({ id: z.number().optional(), method: z.string(), params: z.unknown().optional() }),
+        );
         if (message.method === "notifications/initialized") return new Response(null, { status: 202 });
         const headers: Record<string, string> = {};
         if (message.method === "initialize") headers["mcp-session-id"] = state.sessionId;
@@ -133,7 +138,11 @@ beforeAll(() => {
           );
         }
         if (message.method === "tools/call") {
-          state.toolCalls.push({ name: message.params.name, args: message.params.arguments });
+          const params = decoded(
+            message.params,
+            z.object({ name: z.string(), arguments: z.record(z.string(), z.unknown()) }),
+          );
+          state.toolCalls.push({ name: params.name, args: params.arguments });
           return json(
             {
               jsonrpc: "2.0",
@@ -270,7 +279,7 @@ describe("oauth mcp client", () => {
       await client.listTools();
       throw new Error("should have thrown");
     } catch (error) {
-      expect((error as { details?: { reauth?: boolean } }).details?.reauth).toBe(true);
+      expect(decoded(errorOf(error).details, z.object({ reauth: z.boolean().optional() })).reauth).toBe(true);
     } finally {
       state.revokeRefresh = false;
     }

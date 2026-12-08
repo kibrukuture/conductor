@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, rows as rowsOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 const NOW = 1_700_000_000_000;
@@ -59,7 +59,7 @@ function seeded() {
 }
 
 function plan(db: ReturnType<typeof openDatabase>, sql: string, ...params: never[]): string[] {
-  return ((db.query(`EXPLAIN QUERY PLAN ${sql}`).all(...params) as { detail: string }[]) ?? []).map(
+  return (rowsOf<{ detail: string }>(db.query(`EXPLAIN QUERY PLAN ${sql}`).all(...params)) ?? []).map(
     (row) => row.detail,
   );
 }

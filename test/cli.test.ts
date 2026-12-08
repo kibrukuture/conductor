@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { type CliContext, runCli } from "#src/app/cli.ts";
 import { getPlan } from "#src/capabilities/plans/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist } from "#src/shared/core.ts";
-import { makeCtx, type TestCtx, THREE_STEPS } from "#test/helpers.ts";
+import { decoded, makeCtx, type TestCtx, THREE_STEPS } from "#test/helpers.ts";
 
 describe("cli", () => {
   let ctx: TestCtx;
@@ -24,7 +25,7 @@ describe("cli", () => {
   const run = async (...argv: string[]) => {
     output = [];
     const code = await runCli(argv, cli);
-    let json: any = null;
+    let json: unknown = null;
     if (output.length) {
       try {
         json = JSON.parse(output.join("\n"));
@@ -38,14 +39,16 @@ describe("cli", () => {
   test("status reports daemon state", async () => {
     const { code, json } = await run("status");
     expect(code).toBe(0);
-    expect(json.daemon).toBe("daemon-a");
-    expect(json.killed).toBe(false);
+    const status = decoded(json, z.object({ daemon: z.string(), killed: z.boolean() }));
+    expect(status.daemon).toBe("daemon-a");
+    expect(status.killed).toBe(false);
   });
 
   test("classify explains a request", async () => {
     const { json } = await run("classify", "Check", "Sentry", "for", "new", "errors", "and", "fix", "them");
-    expect(json.score).toBeGreaterThanOrEqual(30);
-    expect(json.reasons.length).toBeGreaterThan(0);
+    const classification = decoded(json, z.object({ score: z.number(), reasons: z.array(z.unknown()) }));
+    expect(classification.score).toBeGreaterThanOrEqual(30);
+    expect(classification.reasons.length).toBeGreaterThan(0);
   });
 
   test("attach, plan create, show and approve", async () => {
@@ -64,32 +67,35 @@ describe("cli", () => {
       "--steps",
       JSON.stringify(THREE_STEPS),
     );
-    const planId = created.json.id;
+    const planId = decoded(created.json, z.object({ id: z.string() })).id;
     expect(planId).toBeTruthy();
 
     const shown = await run("plan", "show", planId);
-    expect(shown.json.steps.length).toBe(3);
+    expect(decoded(shown.json, z.object({ steps: z.array(z.unknown()) })).steps.length).toBe(3);
 
     ctx.conductor.submitPlan(planId);
     const approved = await run("plan", "approve", planId);
-    expect(approved.json.status).toBe("approved");
+    expect(decoded(approved.json, z.object({ status: z.string() })).status).toBe("approved");
     expect(mustExist(getPlan(ctx.db, planId), "getPlan(ctx.db, planId)").status).toBe("active");
   });
 
   test("stop engages the kill switch and resume clears it", async () => {
     const stopped = await run("stop", "--reason", "testing");
-    expect(stopped.json.stopped).toBe(true);
+    expect(decoded(stopped.json, z.object({ stopped: z.boolean() })).stopped).toBe(true);
     expect(ctx.conductor.isKilled()).toBe(true);
     const resumed = await run("resume");
-    expect(resumed.json.resumed).toBe(true);
+    expect(decoded(resumed.json, z.object({ resumed: z.boolean() })).resumed).toBe(true);
     expect(ctx.conductor.isKilled()).toBe(false);
   });
 
   test("doctor checks the database and environment", async () => {
     const { json } = await run("doctor");
-    expect(json.ok).toBe(true);
-    const checks = json.checks as { check: string; ok: boolean }[];
-    expect(checks.find((c) => c.check === "database_integrity")?.ok).toBe(true);
+    const doctor = decoded(
+      json,
+      z.object({ ok: z.boolean(), checks: z.array(z.object({ check: z.string(), ok: z.boolean() })) }),
+    );
+    expect(doctor.ok).toBe(true);
+    expect(doctor.checks.find((c) => c.check === "database_integrity")?.ok).toBe(true);
   });
 
   test("an unknown command exits 2", async () => {

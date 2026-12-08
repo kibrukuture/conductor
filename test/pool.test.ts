@@ -7,7 +7,7 @@ import { Conductor } from "#src/engine/service.ts";
 import { SessionPool } from "#src/runtime/pool.ts";
 import { FakeRuntime, type RuntimeSession, type WorkspaceRef } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock, mustExist } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 class CountingRuntime extends FakeRuntime {
@@ -49,13 +49,13 @@ function delegate(key: string, dependsOn: string[] = []) {
     key,
     title: `delegate ${key}`,
     description: "d",
-    acceptance: [] as never[],
+    acceptance: [],
     dependsOn,
     delegate: {
       title: `child ${key}`,
       goal: "g",
       kind: "implement" as const,
-      steps: [{ key: "w", title: "work", description: "d", acceptance: [] as never[] }],
+      steps: [{ key: "w", title: "work", description: "d", acceptance: [] }],
     },
   };
 }
@@ -115,13 +115,19 @@ describe("warm subagent reuse", () => {
     const finished = await runPlan(ctx, plan.id);
     expect(finished.status).toBe("done");
     expect(ctx.runtime.created).toBe(1);
-    const reused = ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'session.reused'").get() as {
-      n: number;
-    };
+    const reused = mustExistRow(
+      rowOf<{
+        n: number;
+      }>(ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'session.reused'").get()),
+      "row",
+    );
     expect(reused.n).toBe(1);
-    const created = ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'session.pool_created'").get() as {
-      n: number;
-    };
+    const created = mustExistRow(
+      rowOf<{
+        n: number;
+      }>(ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'session.pool_created'").get()),
+      "row",
+    );
     expect(created.n).toBe(1);
   });
 
@@ -145,7 +151,7 @@ describe("warm subagent reuse", () => {
 
   test("a released session is returned to the pool", async () => {
     const ctx = setup(2);
-    const pool = (ctx.conductor as unknown as { pool: SessionPool }).pool;
+    const pool = ctx.conductor.pool;
     const plan = ctx.conductor.createPlan({
       sessionId: ctx.session.id,
       title: "pooled",

@@ -69,7 +69,7 @@ import { createRunPort } from "#src/engine/run-port.ts";
 import { ConnectionHealth } from "#src/runtime/health.ts";
 import type { Integration, NormalizedEvent } from "#src/runtime/integrations.ts";
 import type { Notifier } from "#src/runtime/notify.ts";
-import type { OAuthClient } from "#src/runtime/oauth.ts";
+import type { OAuthSession } from "#src/runtime/oauth.ts";
 import { SessionPool } from "#src/runtime/pool.ts";
 import type { ModelTarget, RuntimeAdapter, RuntimeEvent } from "#src/runtime/runtime.ts";
 import { missingRuntime } from "#src/runtime/runtime.ts";
@@ -117,7 +117,7 @@ export class Conductor {
   readonly metrics?: Metrics;
   readonly sound: SoundPlayer;
   readonly tracer?: Tracer;
-  readonly reauthOAuth?: (capture: (url: string) => void) => OAuthClient;
+  readonly reauthOAuth?: (capture: (url: string) => void) => OAuthSession;
   readonly reauthMintCode?: () => { code: string; expiresAt: string };
   readonly handlers: Record<string, (event: EventRow, now: number) => void> = {};
   readonly runs: RunPort;

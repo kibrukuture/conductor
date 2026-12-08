@@ -41,6 +41,13 @@ export interface StoredOAuth {
   token?: OAuthTokenSet;
 }
 
+/** The slice of an OAuth client the reauthorization seam needs, so a double is typed. */
+export interface OAuthSession {
+  login(): Promise<OAuthTokenSet>;
+  load(): StoredOAuth | null;
+  save(stored: StoredOAuth): void;
+}
+
 export interface OAuthOptions {
   fetch?: typeof fetch;
   storageDir?: string;

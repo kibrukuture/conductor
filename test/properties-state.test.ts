@@ -6,7 +6,7 @@ import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { listRuns } from "#src/capabilities/runs/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
-import { FixedClock, mustExist } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf, rows } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 type Op = "create" | "submit" | "approve" | "dispatch" | "complete" | "crash" | "cancel" | "lease" | "release";
@@ -55,9 +55,12 @@ async function replay(ops: Op[]): Promise<ReplaySummary> {
 
   const check = (op: Op) => {
     // 1. at most one active lease per session
-    const activeLeases = db
-      .query("SELECT COUNT(*) AS n FROM leases WHERE session_id = ? AND released_at IS NULL")
-      .get(session.id) as { n: number };
+    const activeLeases = mustExistRow(
+      rowOf<{ n: number }>(
+        db.query("SELECT COUNT(*) AS n FROM leases WHERE session_id = ? AND released_at IS NULL").get(session.id),
+      ),
+      "row",
+    );
     expect({ op, leases: activeLeases.n }).toEqual({ op, leases: 1 });
 
     // 2. a done plan has no open step
@@ -137,10 +140,16 @@ async function replay(ops: Op[]): Promise<ReplaySummary> {
     check(op);
   }
 
-  const plans = db.query("SELECT COUNT(*) AS n FROM plans").get() as { n: number };
-  const done = db.query("SELECT COUNT(*) AS n FROM plans WHERE status = 'done'").get() as { n: number };
-  const uncertain = db.query("SELECT COUNT(*) AS n FROM runs WHERE status = 'uncertain'").get() as { n: number };
-  const runs = db.query("SELECT COUNT(*) AS n FROM runs").get() as { n: number };
+  const plans = mustExistRow(rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM plans").get()), "row");
+  const done = mustExistRow(
+    rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM plans WHERE status = 'done'").get()),
+    "row",
+  );
+  const uncertain = mustExistRow(
+    rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM runs WHERE status = 'uncertain'").get()),
+    "row",
+  );
+  const runs = mustExistRow(rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM runs").get()), "row");
   return { plans: plans.n, donePlans: done.n, uncertainRuns: uncertain.n, runs: runs.n };
 }
 
@@ -160,7 +169,7 @@ describe("state-machine properties", () => {
         ["create", "submit", "approve", "dispatch", "complete", "complete", "complete"],
         ["create", "submit", "approve", "dispatch", "crash"],
         ["create", "cancel"],
-      ].map((ops) => replay(ops as Op[])),
+      ].map((ops) => replay(rows<Op>(ops))),
     );
     // The same harness reaches a done plan, an uncertain run and a cancelled plan.
     expect(mustExist(summaries[0], "summaries[0]").donePlans).toBeGreaterThanOrEqual(1);

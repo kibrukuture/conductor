@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Conductor } from "#src/engine/service.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { mustExist } from "#src/shared/core.ts";
+import { mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
 import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 function setup(compaction: Partial<ConductorConfig["compaction"]> = {}) {
@@ -34,8 +34,10 @@ function setup(compaction: Partial<ConductorConfig["compaction"]> = {}) {
 }
 
 function compactedAudits(ctx: TestCtx): number {
-  return (ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'session.compacted'").get() as { n: number })
-    .n;
+  return mustExistRow(
+    rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'session.compacted'").get()),
+    "row",
+  ).n;
 }
 
 async function seedTape(ctx: TestCtx, conductor: Conductor): Promise<void> {
@@ -60,21 +62,25 @@ describe("compaction trigger", () => {
     expect(compactedAudits(ctx)).toBe(1);
     // The handoff flag is set and then consumed by the dispatch in the same
     // tick, so the audit entries are the durable evidence.
-    const pressure = ctx.db
-      .query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'session.context_pressure'")
-      .get() as {
-      n: number;
-    };
+    const pressure = mustExistRow(
+      rowOf<{
+        n: number;
+      }>(ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'session.context_pressure'").get()),
+      "row",
+    );
     expect(pressure.n).toBe(1);
-    const artifact = ctx.db.query("SELECT kind, sha256 FROM artifacts WHERE kind = 'compaction'").get() as {
-      kind: string;
-      sha256: string;
-    };
+    const artifact = mustExistRow(
+      rowOf<{
+        kind: string;
+        sha256: string;
+      }>(ctx.db.query("SELECT kind, sha256 FROM artifacts WHERE kind = 'compaction'").get()),
+      "row",
+    );
     expect(artifact.sha256.length).toBe(64);
     // The runtime's own compact command is invoked after the projection.
     expect(ctx.runtime.compacts).toContain("rt-1");
     // The original tape is intact.
-    expect((ctx.db.query("SELECT COUNT(*) AS n FROM events").get() as { n: number }).n).toBe(6);
+    expect(mustExistRow(rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM events").get()), "row").n).toBe(6);
   });
 
   test("it does not compact twice in a row (cooldown)", async () => {
@@ -105,7 +111,9 @@ describe("compaction trigger", () => {
     ctx.runtime.setContextUsage("rt-1", { tokens: 100, limit: 1000 });
     await conductor.tick();
     expect(compactedAudits(ctx)).toBe(0);
-    expect((ctx.db.query("SELECT COUNT(*) AS n FROM artifacts").get() as { n: number }).n).toBe(0);
+    expect(mustExistRow(rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM artifacts").get()), "row").n).toBe(
+      0,
+    );
   });
 
   test("a projection with nothing to gain is a no-op", async () => {
@@ -115,7 +123,9 @@ describe("compaction trigger", () => {
     ctx.runtime.setContextUsage("rt-1", { tokens: 990, limit: 1000 });
     await conductor.tick();
     expect(compactedAudits(ctx)).toBe(0);
-    expect((ctx.db.query("SELECT COUNT(*) AS n FROM artifacts").get() as { n: number }).n).toBe(0);
+    expect(mustExistRow(rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM artifacts").get()), "row").n).toBe(
+      0,
+    );
     expect(ctx.runtime.compacts).toEqual([]);
   });
 
@@ -126,11 +136,12 @@ describe("compaction trigger", () => {
     ctx.runtime.setContextUsage("rt-1", { tokens: 900, limit: 1000 });
     await conductor.tick();
     expect(compactedAudits(ctx)).toBe(0);
-    const pressure = ctx.db
-      .query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'session.context_pressure'")
-      .get() as {
-      n: number;
-    };
+    const pressure = mustExistRow(
+      rowOf<{
+        n: number;
+      }>(ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'session.context_pressure'").get()),
+      "row",
+    );
     expect(pressure.n).toBe(1);
   });
 });

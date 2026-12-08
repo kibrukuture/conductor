@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { startHttpServer } from "#src/app/http.ts";
-import { makeCtx, type TestCtx, THREE_STEPS } from "#test/helpers.ts";
+import { rows } from "#src/shared/core.ts";
+import { decoded, headersOf, jsonObject, makeCtx, type TestCtx, THREE_STEPS } from "#test/helpers.ts";
 
 const TOKEN = "test-token";
 
@@ -25,7 +27,7 @@ describe("http api", () => {
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         "content-type": "application/json",
-        ...(init.headers as Record<string, string> | undefined),
+        ...headersOf(init),
       },
     });
 
@@ -37,16 +39,16 @@ describe("http api", () => {
   test("health and status", async () => {
     const health = await call("/health");
     expect(health.status).toBe(200);
-    expect(((await health.json()) as { ok: boolean }).ok).toBe(true);
+    expect((await jsonObject(health)).ok).toBe(true);
     const status = await call("/status");
-    expect(((await status.json()) as { daemon: string }).daemon).toBe("daemon-a");
+    expect((await jsonObject(status)).daemon).toBe("daemon-a");
   });
 
   test("sessions list and get", async () => {
-    const list = (await (await call("/sessions")).json()) as unknown[];
+    const list = rows<unknown>(await (await call("/sessions")).json());
     expect(list.length).toBe(1);
     const one = await call(`/sessions/${ctx.sessionId}`);
-    expect(((await one.json()) as { id: string }).id).toBe(ctx.sessionId);
+    expect((await jsonObject(one)).id).toBe(ctx.sessionId);
   });
 
   test("classify is a POST that stores the decision", async () => {
@@ -54,7 +56,10 @@ describe("http api", () => {
       method: "POST",
       body: JSON.stringify({ request: "Build a REST API with auth, tests, and docs" }),
     });
-    const body = (await response.json()) as { classification: { decision: string }; approval: { id: string } };
+    const body = decoded(
+      await response.json(),
+      z.object({ classification: z.object({ decision: z.string() }), approval: z.object({ id: z.string() }) }),
+    );
     expect(body.classification.decision).toBe("ask");
     expect(body.approval.id).toBeTruthy();
   });
@@ -71,8 +76,8 @@ describe("http api", () => {
       }),
     });
     expect(created.status).toBe(201);
-    const plan = (await created.json()) as { id: string };
-    const read = (await (await call(`/plans/${plan.id}`)).json()) as { steps: unknown[] };
+    const plan = decoded(await created.json(), z.object({ id: z.string() }));
+    const read = decoded(await (await call(`/plans/${plan.id}`)).json(), z.object({ steps: z.array(z.unknown()) }));
     expect(read.steps.length).toBe(3);
   });
 

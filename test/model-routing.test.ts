@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime, type RuntimeAdapter, type WorkspaceRef } from "#src/runtime/runtime.ts";
-import { FixedClock, mustExist } from "#src/shared/core.ts";
+import { FixedClock, mustExist, rows as rowsOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 function setup(runtime?: RuntimeAdapter) {
@@ -61,9 +61,9 @@ describe("per-step model routing", () => {
     const ctx = setup();
     await runStep(ctx, "openrouter/some-model");
     expect(ctx.fake.modelSwitches).toEqual([{ sessionId: "rt-1", model: "openrouter/some-model" }]);
-    const audit = ctx.db.query("SELECT action FROM audit_log WHERE action = 'session.model_switched'").all() as {
+    const audit = rowsOf<{
       action: string;
-    }[];
+    }>(ctx.db.query("SELECT action FROM audit_log WHERE action = 'session.model_switched'").all());
     expect(audit.length).toBe(1);
   });
 
@@ -90,9 +90,9 @@ describe("per-step model routing", () => {
     const plan = await runStep(ctx, "openrouter/some-model");
     const steps = getPlanSteps(ctx.db, plan.id);
     expect(mustExist(steps[0], "steps[0]").status).not.toBe("pending");
-    const audit = ctx.db.query("SELECT action FROM audit_log WHERE action = 'session.model_unsupported'").all() as {
+    const audit = rowsOf<{
       action: string;
-    }[];
+    }>(ctx.db.query("SELECT action FROM audit_log WHERE action = 'session.model_unsupported'").all());
     expect(audit.length).toBe(1);
   });
 });

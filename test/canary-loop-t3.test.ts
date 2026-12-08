@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { expectedCanary } from "#src/capabilities/compaction/index.ts";
 import type { RunRow } from "#src/capabilities/runs/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { makeCtx, type TestCtx } from "#test/helpers.ts";
+import { mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
+import { decoded, makeCtx, type TestCtx } from "#test/helpers.ts";
 
 function setup(): { ctx: TestCtx; conductor: Conductor; planId: string } {
   const ctx = makeCtx({ attach: true });
@@ -41,7 +43,7 @@ function insertRun(
   ctx: TestCtx,
   options: { id: string; status: string; attempt: number; startedAt: number; endedAt?: number },
 ): RunRow {
-  const step = ctx.db.query("SELECT id FROM steps LIMIT 1").get() as { id: string };
+  const step = mustExistRow(rowOf<{ id: string }>(ctx.db.query("SELECT id FROM steps LIMIT 1").get()), "row");
   const now = ctx.clock.now();
   ctx.db
     .query(
@@ -59,18 +61,24 @@ function insertRun(
       now,
       now,
     );
-  return ctx.db.query("SELECT * FROM runs WHERE id = ?").get(options.id) as RunRow;
+  return mustExistRow(rowOf<RunRow>(ctx.db.query("SELECT * FROM runs WHERE id = ?").get(options.id)), "row");
 }
 
 function sessionFlags(ctx: TestCtx): { force_handoff_at: number | null; canary_pending_at: number | null } {
-  return ctx.db.query("SELECT force_handoff_at, canary_pending_at FROM sessions WHERE id = ?").get(ctx.sessionId) as {
-    force_handoff_at: number | null;
-    canary_pending_at: number | null;
-  };
+  return mustExistRow(
+    rowOf<{
+      force_handoff_at: number | null;
+      canary_pending_at: number | null;
+    }>(ctx.db.query("SELECT force_handoff_at, canary_pending_at FROM sessions WHERE id = ?").get(ctx.sessionId)),
+    "row",
+  );
 }
 
 function audits(ctx: TestCtx, action: string): number {
-  return (ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = ?").get(action) as { n: number }).n;
+  return mustExistRow(
+    rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = ?").get(action)),
+    "row",
+  ).n;
 }
 
 describe("canary loop on the T3 runtime", () => {
@@ -128,15 +136,21 @@ describe("canary loop on the T3 runtime", () => {
 
     conductor.checkCanaryOutcome(run, { summary: reply }, now);
 
-    const outcome = ctx.db
-      .query("SELECT after_json FROM audit_log WHERE action = 'session.compaction_outcome'")
-      .get() as { after_json: string };
-    const parsed = JSON.parse(outcome.after_json) as {
-      canaryPassed: boolean;
-      runDurationMs: number | null;
-      baselineAvgMs: number | null;
-      improved: boolean | null;
-    };
+    const outcome = mustExistRow(
+      rowOf<{ after_json: string }>(
+        ctx.db.query("SELECT after_json FROM audit_log WHERE action = 'session.compaction_outcome'").get(),
+      ),
+      "row",
+    );
+    const parsed = decoded(
+      JSON.parse(outcome.after_json),
+      z.object({
+        canaryPassed: z.boolean(),
+        runDurationMs: z.number().nullable(),
+        baselineAvgMs: z.number().nullable(),
+        improved: z.boolean().nullable(),
+      }),
+    );
     expect(parsed.canaryPassed).toBe(true);
     expect(parsed.runDurationMs).toBe(1000);
     expect(parsed.baselineAvgMs).toBe(4000);

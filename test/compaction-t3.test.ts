@@ -3,6 +3,7 @@ import { decideCompaction } from "#src/capabilities/compaction/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import type { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
 import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 /**
@@ -21,7 +22,7 @@ function withoutUsage(runtime: FakeRuntime): FakeRuntime {
       if (property === "contextUsage" || property === "compact") return false;
       return Reflect.has(target, property);
     },
-  }) as FakeRuntime;
+  });
 }
 
 function setup(): { ctx: TestCtx; conductor: Conductor } {
@@ -66,7 +67,7 @@ function seedTape(ctx: TestCtx, conductor: Conductor): void {
 }
 
 function seedFailures(ctx: TestCtx): void {
-  const step = ctx.db.query("SELECT id FROM steps LIMIT 1").get() as { id: string } | null;
+  const step = mustExistRow(rowOf<{ id: string }>(ctx.db.query("SELECT id FROM steps LIMIT 1").get()), "row");
   if (!step) throw new Error("expected a step");
   const now = ctx.clock.now();
   for (let i = 0; i < 2; i++) {
@@ -80,7 +81,10 @@ function seedFailures(ctx: TestCtx): void {
 }
 
 function auditCount(ctx: TestCtx, action: string): number {
-  return (ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = ?").get(action) as { n: number }).n;
+  return mustExistRow(
+    rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = ?").get(action)),
+    "row",
+  ).n;
 }
 
 describe("compaction on a runtime without context usage", () => {
@@ -127,13 +131,16 @@ describe("compaction on a runtime without context usage", () => {
     await conductor.tick();
     expect(auditCount(ctx, "session.compacted")).toBe(1);
     expect(
-      (ctx.db.query("SELECT COUNT(*) AS n FROM artifacts WHERE kind = 'compaction'").get() as { n: number }).n,
+      mustExistRow(
+        rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM artifacts WHERE kind = 'compaction'").get()),
+        "row",
+      ).n,
     ).toBe(1);
     // No fill source means no context-pressure handoff, only the projection.
     expect(auditCount(ctx, "session.context_pressure")).toBe(0);
     // The runtime compact must not be called when the adapter has no compact.
     expect(ctx.runtime.compacts).toEqual([]);
     // The tape is never destroyed.
-    expect((ctx.db.query("SELECT COUNT(*) AS n FROM events").get() as { n: number }).n).toBe(6);
+    expect(mustExistRow(rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM events").get()), "row").n).toBe(6);
   });
 });

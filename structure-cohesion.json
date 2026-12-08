@@ -6,9 +6,9 @@
       "proof": "The HTTP route table. Routes share the auth check and JSON helpers, and change when the API changes."
     },
     "src/runtime/oauth.ts": {
-      "lines": 334,
-      "sha256": "d753320f026ed818124f06e5c497827708f86bce344e2ca293ee1aa3663889c6",
-      "proof": "The OAuth consent flow: PKCE, callback capture and token exchange are one sequence."
+      "lines": 341,
+      "sha256": "3b335a9ee361fc6da0f0f7ad4e44c28ec18156b3336c095917164ac8d483df36",
+      "proof": "OAuth discovery, registration, PKCE login, token refresh and the OAuthSession contract are one protocol implementation."
     },
     "src/runtime/integrations.ts": {
       "lines": 584,
@@ -32,8 +32,8 @@
     },
     "src/engine/service.ts": {
       "lines": 583,
-      "sha256": "a8bea034313010e3d5de48087c8f68bd3014994b4dacb7c71f9b7e230e3aad7d",
-      "proof": "The composition root: fields, constructor wiring, daemon control and the ports the extracted capabilities call back through. Every earlier service split moved responsibility out; what remains is the object those collaborators are built from."
+      "sha256": "c3a9c4ae80ca1dacd022a57b72fbbd47725a3440472d323975e18fad398dae4f",
+      "proof": "The Conductor facade: construction, options, capability wiring and the public operations are one object; splitting it would scatter invariants."
     },
     "src/runtime/runtime/t3.ts": {
       "lines": 417,
@@ -146,9 +146,9 @@
       "proof": "Row decoders: one schema per core table, one error shape naming table.column, and single-row and list decoders in one boundary."
     },
     "src/runtime/payloads.ts": {
-      "lines": 307,
-      "sha256": "b2520e1ac7190cf104614acd466e5f1c1b4367c75d1848aa146648f0388405da",
-      "proof": "Payload decoders: MCP, OAuth, T3 thread and provider webhook schemas are one boundary layer; nothing outside it reads raw external JSON."
+      "lines": 329,
+      "sha256": "1137f9a34902921e7ff994eb3e6797af67d1f62de9da209424a426d32e1b7cf1",
+      "proof": "Boundary schemas: MCP replies, tool lists and calls, OAuth metadata/token payloads, T3 threads, webhooks and the record/content decoders are one boundary vocabulary."
     },
     "src/capabilities/runs/application/dispatch-step.ts": {
       "lines": 306,

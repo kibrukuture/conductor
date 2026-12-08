@@ -4,7 +4,7 @@ import { startHttpServer } from "#src/app/http.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock, mustExist } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 function conductorWith(overrides: Partial<ConductorConfig> = {}) {
@@ -97,10 +97,13 @@ describe("configurable limits", () => {
       ctx.db.query("UPDATE outbox SET available_at = 0 WHERE status = 'pending'").run();
       await conductor.processOutbox();
     }
-    const row = ctx.db.query("SELECT status, attempts FROM outbox LIMIT 1").get() as {
-      status: string;
-      attempts: number;
-    };
+    const row = mustExistRow(
+      rowOf<{
+        status: string;
+        attempts: number;
+      }>(ctx.db.query("SELECT status, attempts FROM outbox LIMIT 1").get()),
+      "row",
+    );
     expect(row.status).toBe("failed");
     expect(row.attempts).toBe(2);
   });

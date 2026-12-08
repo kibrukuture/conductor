@@ -1,16 +1,12 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
+import { mustExist, row, rows } from "#src/shared/core.ts";
 import { MIGRATIONS, migrate, openDatabase } from "#src/shared/db.ts";
 
 const NOW = 1_700_000_000_000;
 
-function asRow<T>(value: unknown): T {
-  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- SQLite rows are untyped at this boundary.
-  return value as T;
-}
-
 function columnNames(db: Database, table: string): string[] {
-  return asRow<{ name: string }[]>(db.query(`PRAGMA table_info(${table})`).all()).map((column) => column.name);
+  return rows<{ name: string }>(db.query(`PRAGMA table_info(${table})`).all()).map((column) => column.name);
 }
 
 function seed(db: Database): void {
@@ -48,7 +44,7 @@ describe("truth schema", () => {
       expect(columns).toContain(name);
     }
     seed(db);
-    const run = asRow<Record<string, unknown>>(db.query("SELECT * FROM runs WHERE id = 'rn1'").get());
+    const run = mustExist(row<Record<string, unknown>>(db.query("SELECT * FROM runs WHERE id = 'rn1'").get()), "row");
     expect(run["result_commit"]).toBeNull();
     expect(run["no_code_change"]).toBe(0);
     expect(() => db.query("UPDATE runs SET changed_paths_json = 'not json' WHERE id = 'rn1'").run()).toThrow();
@@ -60,12 +56,16 @@ describe("truth schema", () => {
     seed(db);
     for (const status of ["stale", "unverified"]) {
       db.query("UPDATE steps SET status = ? WHERE id = 'st1'").run(status);
-      const row = asRow<{ status: string }>(db.query("SELECT status FROM steps WHERE id = 'st1'").get());
-      expect(row.status).toBe(status);
+      const stored = mustExist(
+        row<{ status: string }>(db.query("SELECT status FROM steps WHERE id = 'st1'").get()),
+        "row",
+      );
+      expect(stored.status).toBe(status);
     }
     expect(() => db.query("UPDATE steps SET status = 'nonsense' WHERE id = 'st1'").run()).toThrow();
-    const sql = asRow<{ sql: string }>(
-      db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'steps'").get(),
+    const sql = mustExist(
+      row<{ sql: string }>(db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'steps'").get()),
+      "row",
     ).sql;
     expect(sql).toContain("'stale'");
     expect(sql).toContain("'unverified'");
@@ -120,7 +120,7 @@ describe("truth schema", () => {
         )
         .run(NOW, NOW),
     ).toThrow();
-    const indexes = asRow<{ name: string }[]>(
+    const indexes = rows<{ name: string }>(
       db.query("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'truth_events'").all(),
     ).map((index) => index.name);
     expect(indexes).toContain("ux_truth_events_hash");
@@ -132,14 +132,16 @@ describe("truth schema", () => {
     const db = openDatabase(":memory:", { migrations: MIGRATIONS.filter((migration) => migration.version <= 18) });
     seed(db);
     migrate(db, MIGRATIONS);
-    const step = asRow<Record<string, unknown>>(db.query("SELECT * FROM steps WHERE id = 'st1'").get());
+    const step = mustExist(row<Record<string, unknown>>(db.query("SELECT * FROM steps WHERE id = 'st1'").get()), "row");
     expect(step["key"]).toBe("s1");
     expect(step["status"]).toBe("ready");
-    const run = asRow<Record<string, unknown>>(db.query("SELECT * FROM runs WHERE id = 'rn1'").get());
+    const run = mustExist(row<Record<string, unknown>>(db.query("SELECT * FROM runs WHERE id = 'rn1'").get()), "row");
     expect(run["result_commit"]).toBeNull();
     expect(db.query("PRAGMA foreign_key_check").all()).toEqual([]);
     db.query("UPDATE steps SET status = 'stale' WHERE id = 'st1'").run();
-    expect(asRow<{ status: string }>(db.query("SELECT status FROM steps WHERE id = 'st1'").get()).status).toBe("stale");
+    expect(
+      mustExist(row<{ status: string }>(db.query("SELECT status FROM steps WHERE id = 'st1'").get()), "row").status,
+    ).toBe("stale");
   });
 
   test("the migration set stays append-only and ordered", () => {

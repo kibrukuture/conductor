@@ -9,6 +9,7 @@ import { openRegistry } from "#src/engine/registry.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { ConductorError, mustExist } from "#src/shared/core.ts";
+import { errorOf } from "#test/helpers.ts";
 
 function config(dir: string): ConductorConfig {
   return {
@@ -72,7 +73,7 @@ describe("registry isolation", () => {
       throw new Error("should have thrown");
     } catch (error) {
       expect(error).toBeInstanceOf(ConductorError);
-      expect((error as ConductorError).code).toBe("not_found");
+      expect(errorOf(error).code).toBe("not_found");
     }
 
     // The configured names are exposed.

@@ -4,15 +4,10 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { reconcileTruth, verifyTruthChain } from "#src/capabilities/truth/index.ts";
-import { mustExist } from "#src/shared/core.ts";
+import { mustExist, row, rows } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 const NOW = 1_700_000_000_000;
-
-function asRow<T>(input: unknown): T {
-  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- SQLite rows are untyped at this boundary.
-  return input as T;
-}
 
 function git(dir: string, args: string[]): string {
   const outcome = Bun.spawnSync(["git", "-C", dir, ...args], { stdout: "pipe", stderr: "pipe" });
@@ -143,7 +138,8 @@ function bindRun(target: Seed, seedRun: RunSeed): void {
 
 function statusOf(target: Seed, key: string): string {
   const id = mustExist(target.steps.get(key), "step");
-  return asRow<{ status: string }>(target.db.query("SELECT status FROM steps WHERE id = ?").get(id)).status;
+  return mustExist(row<{ status: string }>(target.db.query("SELECT status FROM steps WHERE id = ?").get(id)), "row")
+    .status;
 }
 
 describe("truth reconciler", () => {
@@ -187,7 +183,7 @@ describe("truth reconciler", () => {
     expect(statusOf(seedData, "third")).toBe("blocked");
 
     const stepId = seedData.steps.get("first") ?? null;
-    const events = asRow<{ event: string; prev_hash: string | null; hash: string }[]>(
+    const events = rows<{ event: string; prev_hash: string | null; hash: string }>(
       seedData.db
         .query("SELECT event, prev_hash, hash FROM truth_events WHERE step_id = ? ORDER BY created_at, rowid")
         .all(stepId),

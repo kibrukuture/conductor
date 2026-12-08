@@ -10,7 +10,7 @@ import { listTasks } from "#src/engine/domain.ts";
 import { Conductor } from "#src/engine/service.ts";
 import type { NormalizedEvent } from "#src/runtime/integrations.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
-import { FixedClock, mustExist } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { type Database, openDatabase } from "#src/shared/db.ts";
 
 interface Ctx {
@@ -118,15 +118,18 @@ describe("service flows", () => {
     await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     await ctx.conductor.tick();
     await ctx.conductor.tick();
-    const step = ctx.conductor.db.query("SELECT status, attempt_count FROM steps WHERE plan_id = ?").get(plan.id) as {
-      status: string;
-      attempt_count: number;
-    };
+    const step = mustExistRow(
+      rowOf<{
+        status: string;
+        attempt_count: number;
+      }>(ctx.conductor.db.query("SELECT status, attempt_count FROM steps WHERE plan_id = ?").get(plan.id)),
+      "row",
+    );
     expect(step.status).toBe("blocked");
     expect(step.attempt_count).toBe(1);
-    const audit = ctx.db.query("SELECT action FROM audit_log WHERE action = 'step.failure_unrelated'").all() as {
+    const audit = rowsOf<{
       action: string;
-    }[];
+    }>(ctx.db.query("SELECT action FROM audit_log WHERE action = 'step.failure_unrelated'").all());
     expect(audit.length).toBe(1);
   });
 

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock, mustExist } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { createRotatingLogger, RotatingFileWriter } from "#src/shared/logging.ts";
 
@@ -97,15 +97,20 @@ describe("disk guard", () => {
     const ctx = setup(Number.MAX_SAFE_INTEGER);
     await ctx.conductor.decide(mustExist(ctx.submitted.approval, "ctx.submitted.approval").id, "approved", "tester");
     expect(await ctx.conductor.dispatchReadySteps()).toBe(0);
-    expect((ctx.db.query("SELECT COUNT(*) AS n FROM runs").get() as { n: number }).n).toBe(0);
-    const audits = ctx.db.query("SELECT after_json FROM audit_log WHERE action = 'daemon.disk_low'").all() as {
+    expect(mustExistRow(rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM runs").get()), "row").n).toBe(0);
+    const audits = rowsOf<{
       after_json: string;
-    }[];
+    }>(ctx.db.query("SELECT after_json FROM audit_log WHERE action = 'daemon.disk_low'").all());
     expect(audits.length).toBe(1);
     // Within the same minute it is not audited again.
     await ctx.conductor.dispatchReadySteps();
     expect(
-      (ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'daemon.disk_low'").get() as { n: number }).n,
+      mustExistRow(
+        rowOf<{ n: number }>(
+          ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'daemon.disk_low'").get(),
+        ),
+        "row",
+      ).n,
     ).toBe(1);
   });
 
