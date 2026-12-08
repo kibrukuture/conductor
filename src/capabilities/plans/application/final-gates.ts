@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { type AcceptanceCriterion, runAcceptance } from "#src/agent/verify.ts";
 import type { PlanRow } from "#src/capabilities/plans/domain/plan.ts";
+import { captureEvidence } from "#src/capabilities/truth/index.ts";
 import { recordCompletionVideo } from "#src/capabilities/visual/index.ts";
 import { audit, evaluatePlan, getWorkspace, setFinalCheckStatus } from "#src/engine/domain.ts";
 import { getPlanSteps, getSession } from "#src/engine/store.ts";
@@ -34,14 +35,46 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
     const workspace = session ? getWorkspace(host.db, session.workspace_id) : null;
     if (!workspace) continue;
     const criteria = parseJson<AcceptanceCriterion[]>(plan.final_check_json, []);
-    const acceptance = await runAcceptance(criteria, {
+    const recordedCriteria = criteria.filter(
+      (criterion): criterion is Extract<AcceptanceCriterion, { kind: "command" }> =>
+        criterion.kind === "command" && criterion.record === true,
+    );
+    const rest = criteria.filter((criterion) => !(criterion.kind === "command" && criterion.record === true));
+    let recordedFailure: string | null = null;
+    if (recordedCriteria.length > 0) {
+      const evidence = await captureEvidence({
+        outputRoot: join(workspace.root_path, ".conductor", "evidence", "plans"),
+        stepId: plan.id,
+        runId: "final",
+        cwd: workspace.root_path,
+        now,
+        commands: recordedCriteria.map((criterion) => ({
+          command: criterion.command,
+          ...(criterion.cwd ? { cwd: criterion.cwd } : {}),
+          ...(criterion.timeoutMs ? { timeoutMs: criterion.timeoutMs } : {}),
+          record: true,
+        })),
+      });
+      recordedCriteria.forEach((criterion, index) => {
+        const exitCode = evidence.manifest.commands[index]?.exitCode ?? null;
+        if (exitCode !== (criterion.expectedExit ?? 0)) {
+          recordedFailure = `recorded command exited ${String(exitCode)}: ${criterion.command}`;
+        }
+      });
+    }
+    if (recordedCriteria.length === 0) {
+      const tapePath = terminalDemoClaim(criteria);
+      if (tapePath) recordedFailure = `terminal demo claims a cast that is missing: ${tapePath}`;
+    }
+    const acceptance = await runAcceptance(rest, {
       workspaceRoot: workspace.root_path,
       maxOutputBytes: host.config.tuning.verifyOutputBytes,
     });
+    const passed = acceptance.passed && recordedFailure === null;
     ran++;
-    if (acceptance.passed) await recordPlanVideo(host, plan.id, workspace.root_path);
+    if (passed) await recordPlanVideo(host, plan.id, workspace.root_path);
     tx(host.db, () => {
-      if (acceptance.passed) {
+      if (passed) {
         setFinalCheckStatus(host.db, plan.id, "passed", now);
         evaluatePlan(host.db, plan.id, now);
         audit(host.db, now, "system", "plan.final_check_passed", "plan", plan.id);
@@ -51,12 +84,12 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
           .query("UPDATE plans SET status = 'blocked', updated_at = ? WHERE id = ? AND status = 'active'")
           .run(now, plan.id);
         audit(host.db, now, "system", "plan.final_check_failed", "plan", plan.id, undefined, {
-          summary: acceptance.failureSummary,
+          summary: recordedFailure ?? acceptance.failureSummary,
           output: acceptance.outputTail,
         });
       }
     });
-    host.logger.info("final gate ran", { planId: plan.id, passed: acceptance.passed });
+    host.logger.info("final gate ran", { planId: plan.id, passed });
   }
   return ran;
 }
@@ -103,4 +136,15 @@ async function recordPlanVideo(host: FinalGateHost, planId: string, root: string
       reason: String(error),
     });
   }
+}
+
+/** A .tape file or a vhs command is a terminal demo claim that needs a cast. */
+function terminalDemoClaim(criteria: readonly AcceptanceCriterion[]): string | null {
+  for (const criterion of criteria) {
+    if ((criterion.kind === "file" || criterion.kind === "artifact") && criterion.path.endsWith(".tape")) {
+      return criterion.path;
+    }
+    if (criterion.kind === "command" && /\bvhs\b/.test(criterion.command)) return criterion.command;
+  }
+  return null;
 }

@@ -29,6 +29,9 @@ export interface TerminalCapture {
   readonly videoPath: string;
   readonly videoSha256: string;
   readonly videoBytes: number;
+  /** How long asciinema ran the command. */
+  readonly commandDurationMs: number;
+  /** How long the encoded clip lasts. */
   readonly durationMs: number;
   readonly events: number;
   readonly outputEvents: number;
@@ -189,6 +192,7 @@ export async function recordTerminal(options: TerminalCaptureOptions): Promise<T
   const ffmpegPath = executable("ffmpeg");
   const env = terminalEnv(options.env);
   const timeoutMs = options.timeoutMs ?? 120_000;
+  const commandStarted = performance.now();
 
   const asciinemaRun = await spawnText(
     [
@@ -209,6 +213,7 @@ export async function recordTerminal(options: TerminalCaptureOptions): Promise<T
   if (asciinemaRun.exitCode !== 0 || !existsSync(castPath)) {
     throw new ConductorError("internal", `asciinema failed: ${asciinemaRun.stderr.slice(0, 600)}`);
   }
+  const commandDurationMs = Math.round(performance.now() - commandStarted);
 
   const session = replayCast(castPath);
   if (session.outputEvents === 0) {
@@ -258,6 +263,7 @@ export async function recordTerminal(options: TerminalCaptureOptions): Promise<T
     videoPath,
     videoSha256: await digest(videoPath),
     videoBytes,
+    commandDurationMs,
     durationMs,
     events: session.events,
     outputEvents: session.outputEvents,

@@ -12,6 +12,8 @@ export type AcceptanceCriterion =
       timeoutMs?: number;
       expectedExit?: number;
       expectedStdout?: string;
+      /** Record the run with asciinema and keep a cast and clip as evidence. */
+      record?: boolean;
     }
   | { kind: "file"; path: string; exists?: boolean; contains?: string; sha256?: string }
   | {
