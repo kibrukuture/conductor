@@ -36,7 +36,8 @@ const GATE_COMMANDS = [
   "bun run lint:naming",
   "bun run lint:strict",
   "bun run typecheck:strict",
-  "CONDUCTOR_SKIP_SANDBOX_TESTS=1 bun test --parallel=1",
+  "CONDUCTOR_SKIP_SANDBOX_TESTS=1 bun test test/browser-dogfood.test.ts",
+  "CONDUCTOR_SKIP_SANDBOX_TESTS=1 bun test --parallel=1 $(find test -name '*.test.ts' ! -name 'browser-dogfood.test.ts' -print)",
   "bunx tsc --noEmit",
   "bunx biome check .",
 ] as const;
