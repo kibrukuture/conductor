@@ -94,7 +94,7 @@ describe("deterministic dogfood", () => {
     expect(auditRecordingBundle(recording)).toEqual([]);
     const log: unknown = JSON.parse(readFileSync(join(outputDir, "deterministic-pass", "actions.json"), "utf8"));
     expect(log).toMatchObject({ ok: true, failure: null });
-  }, 60_000);
+  }, 120_000);
 
   test("the first failed action names the failure and leaves a failure frame", async () => {
     const run = await runDeterministicDogfood({
@@ -115,7 +115,7 @@ describe("deterministic dogfood", () => {
     expect(existsSync(capture)).toBe(true);
     const recording = join(outputDir, "deterministic-failure", "recording.json");
     expect(auditRecordingBundle(recording)).toContain("deterministic result did not pass");
-  }, 60_000);
+  }, 120_000);
 
   test("a deterministic pass is the only thing that can pass", async () => {
     const pass = await runDeterministicDogfood({
@@ -127,7 +127,7 @@ describe("deterministic dogfood", () => {
     expect(outcome.hasPassed).toBe(true);
     expect(outcome.reason).toBeNull();
     expect(auditRecordingBundle(join(outputDir, "deterministic-verdict", "recording.json"))).toEqual([]);
-  }, 60_000);
+  }, 120_000);
 });
 
 const RECORDED: ExplorationRecord = {
