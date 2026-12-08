@@ -7,6 +7,7 @@ import { type CliContext, findSessionId, type parseArgs, print } from "#src/app/
 import { listApprovals } from "#src/capabilities/approvals/index.ts";
 
 import { getPlan, getPlanSteps, listPlans } from "#src/capabilities/plans/index.ts";
+import { finishPlan, GitHubPullRequestPort, GitPlanRepo } from "#src/capabilities/truth/index.ts";
 
 import { blockStep, completeStepManually, listBudgets, listTasks } from "#src/engine/domain.ts";
 
@@ -97,6 +98,19 @@ export async function handlePlanCommand(
           ctx.out,
         );
         return 0;
+      }
+      if (sub === "finish") {
+        const planId = String(parsed.positionalArgs[2]);
+        const outcome = await finishPlan({
+          db: conductor.db,
+          planId,
+          now: conductor.clock.now(),
+          port: new GitHubPullRequestPort(conductor.workspaceRoot),
+          repo: new GitPlanRepo(conductor.workspaceRoot),
+          waitMs: 15 * 60_000,
+        });
+        print(outcome, ctx.out);
+        return outcome.merged ? 0 : 1;
       }
       if (sub === "show") {
         const plan = getPlan(conductor.db, String(parsed.positionalArgs[2]));

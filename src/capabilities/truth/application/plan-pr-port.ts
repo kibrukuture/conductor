@@ -1,0 +1,143 @@
+import { z } from "zod";
+import type {
+  FinishPullRequestPort,
+  FinishRepo,
+  OpenPullRequest,
+} from "#src/capabilities/truth/application/plan-finish.ts";
+import { ConductorError } from "#src/shared/core.ts";
+
+function run(command: string, args: readonly string[], root: string): string {
+  const outcome = Bun.spawnSync([command, ...args], { cwd: root, stdout: "pipe", stderr: "pipe" });
+  if (outcome.exitCode !== 0) {
+    throw new ConductorError(
+      "internal",
+      `${command} ${args.join(" ")} failed: ${outcome.stderr.toString().trim()} ${outcome.stdout.toString().trim()}`,
+    );
+  }
+  return outcome.stdout.toString().trim();
+}
+
+function git(root: string, args: readonly string[]): { code: number; stdout: string } {
+  const outcome = Bun.spawnSync(["git", "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
+  return { code: outcome.exitCode, stdout: outcome.stdout.toString().trim() };
+}
+
+function gh(root: string, args: readonly string[]): string {
+  return run("gh", args, root);
+}
+
+function decoded<T>(text: string, schema: z.ZodType<T>): T {
+  const raw: unknown = JSON.parse(text);
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) throw new ConductorError("internal", `unexpected gh response: ${parsed.error.message}`);
+  return parsed.data;
+}
+
+const PR_LIST = z.array(z.object({ number: z.number(), headRefOid: z.string(), url: z.string() }));
+const CHECK = z.object({
+  name: z.string().optional(),
+  context: z.string().optional(),
+  conclusion: z.string().nullable().optional(),
+  state: z.string().optional(),
+});
+const PR_JSON = z.object({ statusCheckRollup: z.array(CHECK).default([]) });
+const MERGE_JSON = z.object({ mergeCommit: z.object({ oid: z.string() }).nullable() });
+
+/** The real pull request surface: gh for the PR and its gate, git for refs. */
+export class GitHubPullRequestPort implements FinishPullRequestPort {
+  constructor(private readonly root: string) {}
+
+  openOrFind(input: {
+    readonly branch: string;
+    readonly base: string;
+    readonly headSha: string;
+    readonly title: string;
+    readonly body: string;
+  }): Promise<OpenPullRequest> {
+    const list = decoded(
+      gh(this.root, ["pr", "list", "--head", input.branch, "--state", "open", "--json", "number,headRefOid,url"]),
+      PR_LIST,
+    );
+    const existing = list[0];
+    if (existing) {
+      return Promise.resolve({ number: existing.number, headSha: existing.headRefOid, url: existing.url });
+    }
+    const url = gh(this.root, [
+      "pr",
+      "create",
+      "--base",
+      input.base,
+      "--head",
+      input.branch,
+      "--title",
+      input.title,
+      "--body",
+      input.body,
+    ]);
+    const number = Number.parseInt(url.split("/").pop() ?? "", 10);
+    if (!Number.isFinite(number)) throw new ConductorError("internal", `cannot read the pull request from ${url}`);
+    return Promise.resolve({ number, headSha: input.headSha, url });
+  }
+
+  gateState(prNumber: number): Promise<"pending" | "success" | "failure"> {
+    const pullJson = decoded(gh(this.root, ["pr", "view", String(prNumber), "--json", "statusCheckRollup"]), PR_JSON);
+    const gate = pullJson.statusCheckRollup.filter(
+      (entry) =>
+        entry.name === "gate" ||
+        entry.context === "gate" ||
+        (typeof entry.name === "string" && entry.name.endsWith("/gate")),
+    );
+    if (gate.length === 0) return Promise.resolve("pending");
+    if (
+      gate.some(
+        (entry) =>
+          entry.conclusion === "FAILURE" ||
+          entry.conclusion === "CANCELLED" ||
+          entry.conclusion === "TIMED_OUT" ||
+          entry.state === "FAILURE" ||
+          entry.state === "ERROR",
+      )
+    ) {
+      return Promise.resolve("failure");
+    }
+    if (gate.every((entry) => entry.conclusion === "SUCCESS" || entry.state === "SUCCESS")) {
+      return Promise.resolve("success");
+    }
+    return Promise.resolve("pending");
+  }
+
+  merge(prNumber: number, headSha: string): Promise<string> {
+    gh(this.root, ["pr", "merge", String(prNumber), "--merge", "--match-head-commit", headSha]);
+    const mergeCommit = decoded(gh(this.root, ["pr", "view", String(prNumber), "--json", "mergeCommit"]), MERGE_JSON);
+    const mergeCommitId = mergeCommit.mergeCommit?.oid ?? "";
+    if (!mergeCommitId) throw new ConductorError("internal", `pull request ${prNumber} has no merge commit`);
+    return Promise.resolve(mergeCommitId);
+  }
+
+  deleteBranch(branch: string): Promise<void> {
+    const remoteRun = git(this.root, ["push", "origin", "--delete", branch]);
+    if (remoteRun.code !== 0) {
+      throw new ConductorError("internal", `cannot delete origin/${branch}`);
+    }
+    git(this.root, ["branch", "-D", branch]);
+    return Promise.resolve();
+  }
+}
+
+/** The local ref surface finish needs. */
+export class GitPlanRepo implements FinishRepo {
+  constructor(private readonly root: string) {}
+
+  branchHead(branch: string): string | null {
+    const outcome = git(this.root, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]);
+    return outcome.code === 0 && outcome.stdout ? outcome.stdout : null;
+  }
+
+  isAncestor(commit: string, base: string): boolean {
+    return git(this.root, ["merge-base", "--is-ancestor", commit, base]).code === 0;
+  }
+
+  deleteLocal(branch: string): void {
+    git(this.root, ["branch", "-D", branch]);
+  }
+}

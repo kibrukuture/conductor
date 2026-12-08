@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { type AcceptanceCriterion, attributeFailure, type JudgeContext, runAcceptance } from "#src/agent/verify.ts";
 import { designReviewSections } from "#src/capabilities/compaction/index.ts";
 import { stepEvidenceGap } from "#src/capabilities/plans/application/step-evidence.ts";
+import { acceptancePaths } from "#src/capabilities/plans/application/verification-paths.ts";
 import { VERDICT_DIR } from "#src/capabilities/plans/application/verdict-read.ts";
 import { touchesUiSurface } from "#src/capabilities/plans/application/visual-evidence.ts";
 import { verifyWithFrames } from "#src/capabilities/plans/application/visual-frames.ts";
@@ -144,9 +145,14 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
   }
   if (!acceptance.hasPassed && isRetryable) {
     const changed = host.changedFiles(workspace.root_path);
+    // The step's own test files are related by definition: a failure there is
+    // this step's to repair, even when only the imported source changed.
+    const relatedPaths = acceptancePaths(criteria);
     // Attribution needs a known change set; without git there is nothing to compare.
     const attribution =
-      changed.length > 0 ? attributeFailure(`${acceptance.failureSummary}\n${acceptance.outputTail}`, changed) : null;
+      changed.length > 0
+        ? attributeFailure(`${acceptance.failureSummary}\n${acceptance.outputTail}`, changed, relatedPaths)
+        : null;
     if (attribution && !attribution.related) {
       isRetryable = false;
       failureSummary = `unrelated failure (no changed file in the output; saw ${attribution.foreignFiles

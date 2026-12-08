@@ -60,6 +60,16 @@ export {
 export type { LandFailure, LandOutcome, LandRequest } from "#src/capabilities/truth/application/land-plan.ts";
 export { landPlan } from "#src/capabilities/truth/application/land-plan.ts";
 export type {
+  FinishFailure,
+  FinishOutcome,
+  FinishPullRequestPort,
+  FinishRepo,
+  FinishRequest,
+  OpenPullRequest,
+} from "#src/capabilities/truth/application/plan-finish.ts";
+export { finishPlan } from "#src/capabilities/truth/application/plan-finish.ts";
+export { GitHubPullRequestPort, GitPlanRepo } from "#src/capabilities/truth/application/plan-pr-port.ts";
+export type {
   CalibrationCase,
   CalibrationCaseReport,
   CalibrationCheck,
