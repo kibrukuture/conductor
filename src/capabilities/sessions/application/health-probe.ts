@@ -3,6 +3,7 @@ import { audit } from "#src/engine/domain.ts";
 import type { ConnectionHealth } from "#src/runtime/health.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
+import { row as rowOf } from "#src/shared/core.ts";
 
 /** The runtime registry a health probe walks. */
 export interface HealthProbeHost {
@@ -38,11 +39,13 @@ export async function probeRuntimeHealth(host: HealthProbeHost, now = host.now):
         });
       }
       if (failures >= 3) {
-        const session = host.db
-          .query(
-            "SELECT id FROM sessions WHERE attached_at IS NOT NULL AND detached_at IS NULL AND runtime = ? LIMIT 1",
-          )
-          .get(name) as { id: string } | null;
+        const session = rowOf<{ id: string }>(
+          host.db
+            .query(
+              "SELECT id FROM sessions WHERE attached_at IS NOT NULL AND detached_at IS NULL AND runtime = ? LIMIT 1",
+            )
+            .get(name),
+        );
         if (session) void host.autoReauthorize(session.id);
       }
     }

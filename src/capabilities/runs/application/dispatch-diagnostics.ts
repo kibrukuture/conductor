@@ -8,7 +8,7 @@ import { getPlan, getSession } from "#src/engine/store.ts";
 import type { ConnectionHealth } from "#src/runtime/health.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { mustExist, parseJson, row, rows, toJson } from "#src/shared/core.ts";
+import { mustExist, parseJson, row as rowOf, rows as rowsOf, toJson } from "#src/shared/core.ts";
 
 /** Every gate that can stop a dispatch. A refusal names one of these. */
 export type DispatchGate =
@@ -153,14 +153,14 @@ function localChecks(input: LocalInput, step: StepRow): DispatchCheck[] {
     checks.push(passed("lease_held", lease ? `owned by ${lease.owner_id}` : "free"));
   }
 
-  const workspace = row<{ id: string }>(
+  const workspace = rowOf<{ id: string }>(
     input.db.query("SELECT id FROM workspaces WHERE id = ?").get(session.workspace_id),
   );
   if (!workspace) {
     checks.push(failed("budget_exhausted", `workspace ${session.workspace_id} is missing`));
     return checks;
   }
-  const budget = row<{ id: string }>(
+  const budget = rowOf<{ id: string }>(
     input.db
       .query("SELECT id FROM budgets WHERE scope = 'day' AND scope_id = ? AND period = ?")
       .get(workspace.id, dayPeriod(input.now)),
@@ -170,7 +170,7 @@ function localChecks(input: LocalInput, step: StepRow): DispatchCheck[] {
     checks.push(passed("concurrency_limit", "no cap recorded yet"));
     return checks;
   }
-  const runningRuns = row<{ n: number }>(
+  const runningRuns = rowOf<{ n: number }>(
     input.db
       .query(
         `SELECT COUNT(*) AS n FROM runs WHERE status IN ('running','uncertain')
@@ -232,7 +232,7 @@ export async function dispatchTrace(facts: DispatchFacts, step: StepRow): Promis
   if ("error" in resolved) return { decision: localDecision, checks };
   const { adapter, target } = resolved;
 
-  const activeRun = row<{ id: string; started_at: number | null; status: string }>(
+  const activeRun = rowOf<{ id: string; started_at: number | null; status: string }>(
     facts.db
       .query(
         "SELECT id, started_at, status FROM runs WHERE session_id = ? AND status IN ('queued','running','uncertain') ORDER BY id DESC LIMIT 1",
@@ -263,7 +263,7 @@ export async function dispatchTrace(facts: DispatchFacts, step: StepRow): Promis
   try {
     const status = await adapter.getSession(target.runtime_session_id);
     if (status.status === "busy") {
-      const fresh = row<{ thread_busy_since: number | null }>(
+      const fresh = rowOf<{ thread_busy_since: number | null }>(
         facts.db.query("SELECT thread_busy_since FROM sessions WHERE id = ?").get(target.id),
       );
       checks.push(
@@ -342,7 +342,7 @@ export function recordDispatchBlocked(
   ).run(payloadJson, now, planId);
   // One row per action per minute: the tick repeats every second, a refusal
   // does not need a row every second.
-  const last = row<{ at: number | null }>(
+  const last = rowOf<{ at: number | null }>(
     db.query("SELECT MAX(at) AS at FROM audit_log WHERE action = ? AND entity_id = ?").get(action, planId),
   );
   if (last?.at && now - last.at < 60_000) return;
@@ -363,7 +363,7 @@ export function clearDispatchBlocked(db: Database, planId: string, now: number):
 export function readDispatchBlocked(
   db: Database,
 ): { stepKey: string; planId: string; gate: DispatchGate; detail: string; at: number } | null {
-  const entry = row<{ key: string; plan_id: string; dispatch_blocked_json: string | null }>(
+  const entry = rowOf<{ key: string; plan_id: string; dispatch_blocked_json: string | null }>(
     db
       .query(
         `SELECT s.key, s.plan_id, s.dispatch_blocked_json FROM steps s
@@ -393,7 +393,7 @@ export function readDispatchBlocked(
  * since, is stale. Record it once and let the run reaper reconcile it.
  */
 export function reapStaleThreads(db: Database, now: number, stallMs: number): number {
-  const staleSessions = rows<{ id: string; thread_busy_since: number }>(
+  const staleSessions = rowsOf<{ id: string; thread_busy_since: number }>(
     db
       .query(
         "SELECT id, thread_busy_since FROM sessions WHERE thread_busy_since IS NOT NULL AND thread_busy_since <= ?",
@@ -402,7 +402,7 @@ export function reapStaleThreads(db: Database, now: number, stallMs: number): nu
   );
   let reaped = 0;
   for (const session of staleSessions) {
-    const run = row<{ id: string; updated_at: number }>(
+    const run = rowOf<{ id: string; updated_at: number }>(
       db
         .query(
           "SELECT id, updated_at FROM runs WHERE session_id = ? AND status IN ('running','queued') ORDER BY id DESC LIMIT 1",
@@ -410,7 +410,7 @@ export function reapStaleThreads(db: Database, now: number, stallMs: number): nu
         .get(session.id),
     );
     if (run && run.updated_at > session.thread_busy_since) continue;
-    const seen = row<{ at: number }>(
+    const seen = rowOf<{ at: number }>(
       db
         .query("SELECT MAX(at) AS at FROM audit_log WHERE action = 'thread.stale_running' AND entity_id = ? AND at > ?")
         .get(session.id, now - 60_000),

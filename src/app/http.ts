@@ -6,7 +6,7 @@ import { type ApprovalStatus, blockStep, completeStepManually, listBudgets, list
 import { DEFAULT_DATABASE, type Registry } from "#src/engine/registry.ts";
 import type { Conductor } from "#src/engine/service.ts";
 import { constantTimeEquals, extractChallenge, normalizeWebhook, verifySignature } from "#src/runtime/webhooks.ts";
-import { ConductorError, parseJson } from "#src/shared/core.ts";
+import { ConductorError, mustExist, parseJson, row as rowOf } from "#src/shared/core.ts";
 
 export interface HttpOptions {
   token: string;
@@ -160,7 +160,10 @@ export function createHttpHandler(
     }
     try {
       if (parts.length === 0 || (parts[0] === "health" && parts.length === 1 && method === "GET")) {
-        const integrity = conductor.db.query("PRAGMA integrity_check").get() as { integrity_check: string };
+        const integrity = mustExist(
+          rowOf<{ integrity_check: string }>(conductor.db.query("PRAGMA integrity_check").get()),
+          "row",
+        );
         return json({ ok: integrity.integrity_check === "ok", version: "0.1.0", daemon: conductor.ownerId });
       }
       if (parts[0] === "status" && parts.length === 1 && method === "GET") return json(conductor.status());

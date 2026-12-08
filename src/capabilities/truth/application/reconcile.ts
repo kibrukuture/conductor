@@ -9,7 +9,7 @@ import type {
   TruthReport,
 } from "#src/capabilities/truth/domain/reconcile.ts";
 import { evaluatePlan } from "#src/engine/domain/plans.ts";
-import { parseJson, rows } from "#src/shared/core.ts";
+import { parseJson, rows as rowsOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 
 /** Files whose change after a step's commit invalidates that step's proof. */
@@ -58,7 +58,7 @@ function pathList(text: string): string[] {
 
 /** Every done step that has a succeeded run to prove it. */
 function readCandidates(db: Database): TruthCandidate[] {
-  return rows<TruthCandidate>(
+  return rowsOf<TruthCandidate>(
     db
       .query(
         `SELECT s.id AS step_id, s.plan_id, s.plan_version, s.key, s.acceptance_json, s.depends_on_json,
@@ -212,7 +212,7 @@ function gateWorkPaths(root: string, ref: string): Set<string> {
 }
 
 function readStaleSteps(db: Database): StaleRow[] {
-  return rows<StaleRow>(db.query("SELECT id, plan_id, plan_version, key FROM steps WHERE status = 'stale'").all());
+  return rowsOf<StaleRow>(db.query("SELECT id, plan_id, plan_version, key FROM steps WHERE status = 'stale'").all());
 }
 
 function staleStep(db: Database, candidate: TruthCandidate, commit: string, check: CommitCheck, now: number): boolean {
@@ -253,7 +253,7 @@ function blockDependentSteps(
   now: number,
 ): number {
   if (staleKeys.size === 0) return 0;
-  const planSteps = rows<{ id: string; key: string; status: string; depends_on_json: string }>(
+  const planSteps = rowsOf<{ id: string; key: string; status: string; depends_on_json: string }>(
     db
       .query("SELECT id, key, status, depends_on_json FROM steps WHERE plan_id = ? AND plan_version = ?")
       .all(planId, planVersion),
@@ -370,7 +370,7 @@ export async function reconcileTruth(db: Database, options: TruthOptions): Promi
   }
   // A plan that was closed while its steps were done must reopen when those
   // steps are unverified, even if there was nothing new to re-check.
-  const driftPlans = rows<{ plan_id: string }>(
+  const driftPlans = rowsOf<{ plan_id: string }>(
     db.query("SELECT DISTINCT plan_id FROM steps WHERE status IN ('unverified','stale')").all(),
   );
   for (const entry of driftPlans) evaluatePlan(db, entry.plan_id, now);

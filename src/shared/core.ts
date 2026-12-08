@@ -148,6 +148,17 @@ export function row<T>(input: unknown): T | null {
   return input as T | null;
 }
 
+/** A runtime check that also narrows a string to its allowed set. */
+export function isOneOf<T extends string>(candidate: unknown, allowed: readonly T[]): candidate is T {
+  return typeof candidate === "string" && allowed.some((entry) => entry === candidate);
+}
+
+/** A flag value that is a string, never a bare boolean switch. */
+export function flag(flags: Record<string, string | boolean>, name: string): string | undefined {
+  const stringFlag = flags[name];
+  return typeof stringFlag === "string" ? stringFlag : undefined;
+}
+
 /** A row just written must read back; if it did not, the write is broken. */
 export function mustExist<T>(input: T | null | undefined, what: string): T {
   if (input === null || input === undefined) {

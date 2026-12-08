@@ -4,7 +4,7 @@ import { decodeMemoryRows } from "#src/engine/row-decoders.ts";
 import type { PlanRow } from "#src/engine/rows.ts";
 import { getPlan, getPlanSteps, getSession } from "#src/engine/store.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { parseJson } from "#src/shared/core.ts";
+import { parseJson, rows as rowsOf } from "#src/shared/core.ts";
 
 /** The state periodic maintenance reads. */
 export interface MaintenanceHost {
@@ -33,13 +33,15 @@ export class EngineMaintenance {
    * Idempotent: a plan that already has an outcome memory is skipped.
    */
   recordPlanOutcomes(now = this.host.now): number {
-    const plans = this.host.db
-      .query(
-        `SELECT p.* FROM plans p
+    const plans = rowsOf<PlanRow>(
+      this.host.db
+        .query(
+          `SELECT p.* FROM plans p
          WHERE p.status IN ('done','blocked')
            AND NOT EXISTS (SELECT 1 FROM memories m WHERE m.plan_id = p.id AND m.kind = 'plan_outcome')`,
-      )
-      .all() as PlanRow[];
+        )
+        .all(),
+    );
     let recorded = 0;
     for (const plan of plans) {
       const session = getSession(this.host.db, plan.session_id);
@@ -175,11 +177,13 @@ export class EngineMaintenance {
     reason: string;
   } {
     const since = now - days * 86_400_000;
-    const rows = this.host.db
-      .query(
-        "SELECT action, after_json FROM audit_log WHERE at >= ? AND action IN ('session.compacted','session.canary_passed','session.canary_failed','session.compaction_outcome')",
-      )
-      .all(since) as { action: string; after_json: string | null }[];
+    const rows = rowsOf<{ action: string; after_json: string | null }>(
+      this.host.db
+        .query(
+          "SELECT action, after_json FROM audit_log WHERE at >= ? AND action IN ('session.compacted','session.canary_passed','session.canary_failed','session.compaction_outcome')",
+        )
+        .all(since),
+    );
     let compactions = 0;
     let canaryPassed = 0;
     let canaryFailed = 0;

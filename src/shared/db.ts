@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-
+import { row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 export { Database };
 
 export interface Migration {
@@ -539,12 +539,12 @@ export function migrate(db: Database, migrations: Migration[] = MIGRATIONS): voi
 }
 
 function migrateWithForeignKeysOff(db: Database, migrations: Migration[]): void {
-  const hasTable = db
-    .query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'")
-    .get() as { name: string } | null;
+  const hasTable = rowOf<{ name: string }>(
+    db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'").get(),
+  );
   const applied = new Set<number>();
   if (hasTable) {
-    for (const row of db.query("SELECT version FROM schema_migrations").all() as { version: number }[]) {
+    for (const row of rowsOf<{ version: number }>(db.query("SELECT version FROM schema_migrations").all())) {
       applied.add(row.version);
     }
   }

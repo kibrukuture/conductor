@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { rows as rowsOf } from "#src/shared/core.ts";
 
 export function indexFor(
   db: Database,
@@ -37,22 +38,26 @@ export function searchIndex(db: Database, query: string, options: { kind?: strin
   if (!match) return [];
   const limit = options.limit ?? 20;
   const rows = options.kind
-    ? (db
-        .query(
-          `SELECT s.kind, s.entity_id, snippet(search_fts, 0, '[', ']', '...', 12) AS snippet
+    ? rowsOf<{ kind: string; entity_id: string; snippet: string }>(
+        db
+          .query(
+            `SELECT s.kind, s.entity_id, snippet(search_fts, 0, '[', ']', '...', 12) AS snippet
            FROM search_fts JOIN search_index s ON s.id = search_fts.rowid
            WHERE search_fts MATCH ? AND s.kind = ?
            ORDER BY bm25(search_fts) LIMIT ?`,
-        )
-        .all(match, options.kind, limit) as { kind: string; entity_id: string; snippet: string }[])
-    : (db
-        .query(
-          `SELECT s.kind, s.entity_id, snippet(search_fts, 0, '[', ']', '...', 12) AS snippet
+          )
+          .all(match, options.kind, limit),
+      )
+    : rowsOf<{ kind: string; entity_id: string; snippet: string }>(
+        db
+          .query(
+            `SELECT s.kind, s.entity_id, snippet(search_fts, 0, '[', ']', '...', 12) AS snippet
            FROM search_fts JOIN search_index s ON s.id = search_fts.rowid
            WHERE search_fts MATCH ?
            ORDER BY bm25(search_fts) LIMIT ?`,
-        )
-        .all(match, limit) as { kind: string; entity_id: string; snippet: string }[]);
+          )
+          .all(match, limit),
+      );
   return rows.map((row) => ({ kind: row.kind, entityId: row.entity_id, snippet: row.snippet }));
 }
 

@@ -13,7 +13,7 @@ import {
 } from "#src/engine/domain.ts";
 import type { PlanRow, TaskRow } from "#src/engine/rows.ts";
 import type { ConnectionHealth } from "#src/runtime/health.ts";
-import { row } from "#src/shared/core.ts";
+import { mustExist, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";
 
 /** Read-only views for the agent and the status command. */
@@ -29,9 +29,11 @@ export interface ReadModelHost {
 }
 
 export function status(host: ReadModelHost): Record<string, unknown> {
-  const counts = host.db
-    .query(
-      `SELECT
+  const counts = mustExist(
+    rowOf<Record<string, number>>(
+      host.db
+        .query(
+          `SELECT
          (SELECT COUNT(*) FROM plans WHERE status = 'active') AS active_plans,
          (SELECT COUNT(*) FROM steps WHERE status = 'ready') AS ready_steps,
          (SELECT COUNT(*) FROM steps WHERE status = 'running') AS running_steps,
@@ -39,17 +41,20 @@ export function status(host: ReadModelHost): Record<string, unknown> {
          (SELECT COUNT(*) FROM runs WHERE status = 'uncertain') AS uncertain_runs,
          (SELECT COUNT(*) FROM approvals WHERE status = 'pending') AS pending_approvals,
          (SELECT COUNT(*) FROM outbox WHERE status = 'pending') AS outbox_pending`,
-    )
-    .get() as Record<string, number>;
-  const workspace = row<{ id: string }>(
+        )
+        .get(),
+    ),
+    "row",
+  );
+  const workspace = rowOf<{ id: string }>(
     host.db.query("SELECT id FROM workspaces WHERE root_path = ?").get(host.workspaceRoot),
   );
   const period = new Date(host.now).toISOString().slice(0, 10);
   const budget = workspace ? getBudgetByScope(host.db, "day", workspace.id, period) : null;
-  const thread = row<{ thread_busy_since: number | null }>(
+  const thread = rowOf<{ thread_busy_since: number | null }>(
     host.db.query("SELECT thread_busy_since FROM sessions ORDER BY updated_at DESC, created_at DESC LIMIT 1").get(),
   );
-  const lease = row<{ owner_id: string }>(
+  const lease = rowOf<{ owner_id: string }>(
     host.db
       .query(
         "SELECT owner_id FROM leases WHERE released_at IS NULL AND expires_at > ? ORDER BY created_at DESC LIMIT 1",
@@ -123,24 +128,28 @@ export function recall(host: ReadModelHost, query: string, options: { workspaceI
 
 export function recentRuns(host: ReadModelHost, limit = 20): Record<string, unknown>[] {
   const capped = Math.min(Math.max(1, Math.floor(limit)), 100);
-  return host.db
-    .query(
-      `SELECT r.id, r.status, r.attempt, r.started_at AS startedAt, r.ended_at AS endedAt,
+  return rowsOf<Record<string, unknown>>(
+    host.db
+      .query(
+        `SELECT r.id, r.status, r.attempt, r.started_at AS startedAt, r.ended_at AS endedAt,
          s.key AS stepKey, s.title AS stepTitle, p.id AS planId, p.title AS planTitle
        FROM runs r JOIN steps s ON s.id = r.step_id JOIN plans p ON p.id = s.plan_id
        ORDER BY r.rowid DESC LIMIT ?`,
-    )
-    .all(capped) as Record<string, unknown>[];
+      )
+      .all(capped),
+  );
 }
 
 export function recentEvents(host: ReadModelHost, limit = 20): Record<string, unknown>[] {
   const capped = Math.min(Math.max(1, Math.floor(limit)), 100);
-  return host.db
-    .query(
-      `SELECT id, source, type, status, received_at AS receivedAt, processed_at AS processedAt, last_error AS lastError
+  return rowsOf<Record<string, unknown>>(
+    host.db
+      .query(
+        `SELECT id, source, type, status, received_at AS receivedAt, processed_at AS processedAt, last_error AS lastError
        FROM events ORDER BY rowid DESC LIMIT ?`,
-    )
-    .all(capped) as Record<string, unknown>[];
+      )
+      .all(capped),
+  );
 }
 
 export function metricsSnapshot(host: ReadModelHost): {

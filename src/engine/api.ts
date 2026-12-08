@@ -20,7 +20,7 @@ import type { ConnectionHealth } from "#src/runtime/health.ts";
 import type { Integration, NormalizedEvent } from "#src/runtime/integrations.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { ConductorError, row } from "#src/shared/core.ts";
+import { ConductorError, row as rowOf } from "#src/shared/core.ts";
 import { changedFiles as gitChangedFiles } from "#src/shared/fs.ts";
 import type { Logger } from "#src/shared/logging.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";
@@ -154,8 +154,8 @@ export const engineApi = {
     explanation: runLifecycle.DispatchExplanation;
   }> {
     const step = planId
-      ? row<StepRow>(this.db.query("SELECT * FROM steps WHERE key = ? AND plan_id = ?").get(key, planId))
-      : row<StepRow>(this.db.query("SELECT * FROM steps WHERE key = ? ORDER BY created_at DESC LIMIT 1").get(key));
+      ? rowOf<StepRow>(this.db.query("SELECT * FROM steps WHERE key = ? AND plan_id = ?").get(key, planId))
+      : rowOf<StepRow>(this.db.query("SELECT * FROM steps WHERE key = ? ORDER BY created_at DESC LIMIT 1").get(key));
     if (!step) throw new ConductorError("not_found", `step ${key}`);
     const plan = getPlan(this.db, step.plan_id);
     const dispatchReport = await runLifecycle.dispatchTrace(this, step);
@@ -184,7 +184,7 @@ export const engineApi = {
     if (!input.reason || input.reason.trim().length === 0) {
       throw new ConductorError("invalid_input", "a budget change needs a reason");
     }
-    const workspace = row<{ id: string }>(
+    const workspace = rowOf<{ id: string }>(
       this.db.query("SELECT id FROM workspaces WHERE root_path = ?").get(this.workspaceRoot),
     );
     const scope = input.scope ?? "day";

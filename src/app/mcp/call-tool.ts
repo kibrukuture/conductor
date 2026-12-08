@@ -1,23 +1,34 @@
 import { resolve } from "node:path";
 import { lintAcceptance } from "#src/agent/acceptance.ts";
-import { createDraftPlan, type PlanProposal, parsePlanProposal } from "#src/agent/planner.ts";
+import { createDraftPlan, parsePlanProposal } from "#src/agent/planner.ts";
 import { instantiateTemplate, listTemplates } from "#src/agent/templates.ts";
+import {
+  acceptanceArg,
+  lintStepsArg,
+  mountsArg,
+  oneOfArg,
+  proposalArg,
+  stepInputsArg,
+  stringArg,
+  stringRecordArg,
+} from "#src/app/mcp/args.ts";
 import { listApprovals } from "#src/capabilities/approvals/index.ts";
 import { getPlan, getPlanSteps, getStep, listPlans } from "#src/capabilities/plans/index.ts";
 import { getSession, listSessions } from "#src/capabilities/sessions/index.ts";
 import {
-  type ApprovalStatus,
   blockStep,
   completeStepManually,
   getWorkspace,
   listBudgets,
   listTasks,
-  type TaskStatus,
   upsertTask,
 } from "#src/engine/domain.ts";
 import type { Conductor } from "#src/engine/service.ts";
 import { materializeManifest } from "#src/runtime/runtime.ts";
-import { ConductorError, parseJson } from "#src/shared/core.ts";
+import { ConductorError, parseJson, row as rowOf } from "#src/shared/core.ts";
+
+const TASK_STATUSES = ["new", "planned", "in_progress", "done", "dropped"] as const;
+const APPROVAL_STATUSES = ["pending", "approved", "denied", "expired", "cancelled"] as const;
 
 export function resolveWorkspaceId(conductor: Conductor, args: Record<string, unknown>): string {
   if (args.workspaceId) return String(args.workspaceId);
@@ -25,9 +36,9 @@ export function resolveWorkspaceId(conductor: Conductor, args: Record<string, un
     const session = getSession(conductor.db, String(args.sessionId));
     if (session) return session.workspace_id;
   }
-  const first = conductor.db.query("SELECT id FROM workspaces ORDER BY created_at LIMIT 1").get() as {
+  const first = rowOf<{
     id: string;
-  } | null;
+  }>(conductor.db.query("SELECT id FROM workspaces ORDER BY created_at LIMIT 1").get());
   if (!first) throw new ConductorError("invalid_input", "no workspace exists");
   return first.id;
 }
@@ -73,8 +84,8 @@ export async function callTool(conductor: Conductor, name: string, args: Record<
         {
           rootPath: String(args.rootPath),
           files: Array.isArray(args.files) ? args.files.map(String) : undefined,
-          env: (args.env as Record<string, string> | undefined) ?? undefined,
-          mounts: Array.isArray(args.mounts) ? (args.mounts as { source: string; target: string }[]) : undefined,
+          env: stringRecordArg(args, "env"),
+          mounts: mountsArg(args, "mounts"),
         },
         baseDir,
       );
@@ -85,7 +96,7 @@ export async function callTool(conductor: Conductor, name: string, args: Record<
         limit: args.limit ? Number(args.limit) : undefined,
       });
     case "conductor_sessions_list":
-      return listSessions(conductor.db, args.workspaceId as string | undefined).map((s) => ({
+      return listSessions(conductor.db, stringArg(args, "workspaceId")).map((s) => ({
         ...s,
         classification_reasons: parseJson(s.classification_reasons_json, []),
       }));
@@ -96,14 +107,16 @@ export async function callTool(conductor: Conductor, name: string, args: Record<
       return { session, reasons: parseJson(session.classification_reasons_json, []), plans };
     }
     case "conductor_classify":
-      return conductor.classifyRequest(String(args.request), { mode: args.mode as "off" | "auto" | "on" | undefined });
+      return conductor.classifyRequest(String(args.request), {
+        mode: oneOfArg(args, "mode", ["off", "auto", "on"]),
+      });
     case "conductor_plan_create":
       return conductor.createPlan({
         sessionId: String(args.sessionId),
         title: String(args.title),
         goal: String(args.goal),
-        steps: args.steps as never,
-        finalCheck: args.finalCheck as never,
+        steps: stepInputsArg(args, "steps") ?? [],
+        finalCheck: acceptanceArg(args, "finalCheck"),
         requireApproach: args.requireApproach === true,
         author: args.author ? String(args.author) : "mcp",
       });
@@ -137,7 +150,7 @@ export async function callTool(conductor: Conductor, name: string, args: Record<
         throw new ConductorError("invalid_input", "models must be a non-empty array");
       }
       return conductor.setModels({
-        role: role as "plan" | "execute" | "review" | undefined,
+        role: oneOfArg(args, "role", ["plan", "execute", "review"]),
         models,
         runtimeModel: args.runtimeModel === undefined ? undefined : String(args.runtimeModel),
         allowSubq: args.allowSubq === true,
@@ -148,7 +161,7 @@ export async function callTool(conductor: Conductor, name: string, args: Record<
     case "conductor_template_list":
       return listTemplates();
     case "conductor_plan_from_template": {
-      const vars = (args.vars ?? {}) as Record<string, string>;
+      const vars = stringRecordArg(args, "vars") ?? {};
       const template = instantiateTemplate(String(args.template), vars);
       return conductor.createPlan({
         sessionId: String(args.sessionId),
@@ -159,18 +172,15 @@ export async function callTool(conductor: Conductor, name: string, args: Record<
       });
     }
     case "conductor_plan_lint": {
-      const steps = (args.steps ?? []) as { key?: string; acceptance?: unknown[] }[];
+      const steps = lintStepsArg(args, "steps");
       return steps.map((step) => ({
         key: step.key ?? null,
-        ...lintAcceptance(step.acceptance as never),
+        ...lintAcceptance(step.acceptance),
       }));
     }
     case "conductor_plan_propose": {
       const sessionId = String(args.sessionId ?? "");
-      const proposal =
-        args.proposal && typeof args.proposal === "object"
-          ? (args.proposal as PlanProposal)
-          : parsePlanProposal(String(args.text ?? ""));
+      const proposal = proposalArg(args, "proposal") ?? parsePlanProposal(String(args.text ?? ""));
       return createDraftPlan(conductor.db, (input) => conductor.createPlan(input), sessionId, proposal);
     }
     case "conductor_plan_get": {
@@ -180,16 +190,16 @@ export async function callTool(conductor: Conductor, name: string, args: Record<
       return { plan, steps: getPlanSteps(conductor.db, plan.id), children };
     }
     case "conductor_plan_update": {
-      conductor.requireDestructiveToken(args.approvalToken as string | undefined, ["destructive_action"], {
+      conductor.requireDestructiveToken(stringArg(args, "approvalToken"), ["destructive_action"], {
         planId: String(args.planId),
         payload: { action: "plan_update", planId: args.planId },
       });
       return conductor.updatePlan(
         String(args.planId),
         {
-          title: args.title as string | undefined,
-          goal: args.goal as string | undefined,
-          steps: args.steps as never,
+          title: stringArg(args, "title"),
+          goal: stringArg(args, "goal"),
+          steps: stepInputsArg(args, "steps") ?? [],
         },
         args.actor ? String(args.actor) : "mcp",
       );
@@ -197,11 +207,7 @@ export async function callTool(conductor: Conductor, name: string, args: Record<
     case "conductor_plan_cancel":
       return conductor.cancelPlan(String(args.planId), args.reason ? String(args.reason) : "cancelled via mcp");
     case "conductor_plan_approve":
-      return conductor.approvePlan(
-        String(args.planId),
-        String(args.decidedBy ?? "mcp"),
-        args.reason as string | undefined,
-      );
+      return conductor.approvePlan(String(args.planId), String(args.decidedBy ?? "mcp"), stringArg(args, "reason"));
     case "conductor_next_step": {
       const plans = args.planId ? [getPlan(conductor.db, String(args.planId))] : conductor.listPlans();
       for (const plan of plans) {
@@ -216,7 +222,7 @@ export async function callTool(conductor: Conductor, name: string, args: Record<
     case "conductor_step_done": {
       const step = getStep(conductor.db, String(args.stepId));
       if (!step) throw new ConductorError("not_found", `step ${args.stepId}`);
-      conductor.requireDestructiveToken(args.approvalToken as string | undefined, ["destructive_action"], {
+      conductor.requireDestructiveToken(stringArg(args, "approvalToken"), ["destructive_action"], {
         planId: step.plan_id,
         stepId: step.id,
         payload: { action: "step_done", stepId: step.id },
@@ -226,28 +232,28 @@ export async function callTool(conductor: Conductor, name: string, args: Record<
     case "conductor_step_block": {
       const step = getStep(conductor.db, String(args.stepId));
       if (!step) throw new ConductorError("not_found", `step ${args.stepId}`);
-      conductor.requireDestructiveToken(args.approvalToken as string | undefined, ["destructive_action"], {
+      conductor.requireDestructiveToken(stringArg(args, "approvalToken"), ["destructive_action"], {
         planId: step.plan_id,
         stepId: step.id,
         payload: { action: "step_block", stepId: step.id, reason: args.reason },
       });
-      return blockStep(conductor.db, step.id, conductor.clock.now(), args.reason as string | undefined);
+      return blockStep(conductor.db, step.id, conductor.clock.now(), stringArg(args, "reason"));
     }
     case "conductor_task_create":
       return upsertTask(conductor.db, {
         source: "manual",
         sourceId: String(args.sourceId ?? crypto.randomUUID()),
         title: String(args.title),
-        body: args.body as string | undefined,
-        url: args.url as string | undefined,
+        body: stringArg(args, "body"),
+        url: stringArg(args, "url"),
         priority: Number(args.priority ?? 0),
         dedupeKey: String(args.dedupeKey ?? `manual:${crypto.randomUUID()}`),
         now: conductor.clock.now(),
       }).task;
     case "conductor_task_list":
-      return listTasks(conductor.db, args.status as TaskStatus | undefined);
+      return listTasks(conductor.db, oneOfArg(args, "status", TASK_STATUSES));
     case "conductor_approval_list":
-      return listApprovals(conductor.db, args.status as ApprovalStatus | undefined);
+      return listApprovals(conductor.db, oneOfArg(args, "status", APPROVAL_STATUSES));
     case "conductor_approve": {
       const approvalId = String(args.approvalId);
       const approval = listApprovals(conductor.db).find((a) => a.id === approvalId);
@@ -260,24 +266,19 @@ export async function callTool(conductor: Conductor, name: string, args: Record<
           throw new ConductorError("policy_denied", "the approval token belongs to a different approval");
         }
       }
-      return conductor.decide(
-        approvalId,
-        "approved",
-        String(args.decidedBy ?? "mcp"),
-        args.reason as string | undefined,
-      );
+      return conductor.decide(approvalId, "approved", String(args.decidedBy ?? "mcp"), stringArg(args, "reason"));
     }
     case "conductor_deny":
       return conductor.decide(
         String(args.approvalId),
         "denied",
         String(args.decidedBy ?? "mcp"),
-        args.reason as string | undefined,
+        stringArg(args, "reason"),
       );
     case "conductor_budget_get":
       return listBudgets(conductor.db);
     case "conductor_stop":
-      conductor.requireDestructiveToken(args.approvalToken as string | undefined, ["destructive_action"], {
+      conductor.requireDestructiveToken(stringArg(args, "approvalToken"), ["destructive_action"], {
         payload: { action: "stop", reason: args.reason },
       });
       conductor.stop(String(args.reason ?? "stopped via mcp"), "mcp");

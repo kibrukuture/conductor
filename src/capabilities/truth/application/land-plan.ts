@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, rmSync, symlinkSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
-import { row, rows, ulid } from "#src/shared/core.ts";
+import { row as rowOf, rows as rowsOf, ulid } from "#src/shared/core.ts";
 
 export interface LandRequest {
   readonly root: string;
@@ -173,12 +173,12 @@ export async function landPlan(request: LandRequest): Promise<LandOutcome> {
     return failure("not_repo", `${request.root} is not a git work tree`);
   }
 
-  const plan = row<PlanFacts>(request.db.query("SELECT id, status FROM plans WHERE id = ?").get(request.planId));
+  const plan = rowOf<PlanFacts>(request.db.query("SELECT id, status FROM plans WHERE id = ?").get(request.planId));
   if (!plan) return failure("not_found", `plan ${request.planId}`);
   if (plan.status !== "done") {
     return failure("plan_not_done", `plan is ${plan.status}`, "only a done plan may land");
   }
-  const steps = rows<StepFacts>(
+  const steps = rowsOf<StepFacts>(
     request.db
       .query(
         "SELECT key, status FROM steps WHERE plan_id = ? AND plan_version = (SELECT version FROM plans WHERE id = ?)",
@@ -191,7 +191,7 @@ export async function landPlan(request: LandRequest): Promise<LandOutcome> {
     return failure("incomplete", `steps are not done: ${unfinished.join(", ")}`);
   }
 
-  const migration = row<{ version: number }>(
+  const migration = rowOf<{ version: number }>(
     request.db.query("SELECT MAX(version) AS version FROM schema_migrations").get(),
   );
   if (!migration || migration.version < 23) {
@@ -243,7 +243,7 @@ export async function landPlan(request: LandRequest): Promise<LandOutcome> {
 
   const base =
     request.baseCommit ??
-    row<{ base_commit: string }>(
+    rowOf<{ base_commit: string }>(
       request.db
         .query(
           `SELECT r.base_commit FROM runs r JOIN steps s ON s.id = r.step_id

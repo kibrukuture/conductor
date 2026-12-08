@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { planBranch } from "#src/capabilities/truth/application/commit-graph.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
-import { ConductorError, row } from "#src/shared/core.ts";
+import { ConductorError, row as rowOf } from "#src/shared/core.ts";
 
 interface PlanBranchRow {
   readonly id: string;
@@ -48,7 +48,7 @@ function git(root: string, args: readonly string[]): GitRun {
 }
 
 function planRow(db: Database, planId: string): PlanBranchRow {
-  const planState = row<PlanBranchRow>(
+  const planState = rowOf<PlanBranchRow>(
     db.query("SELECT id, status, branch, base_commit FROM plans WHERE id = ?").get(planId),
   );
   if (!planState) throw new ConductorError("not_found", `plan ${planId}`);
@@ -136,7 +136,7 @@ export function checkPlanBranch(request: PlanBranchRequest): PlanBranchRecord {
 }
 
 function hasLandedEvent(db: Database, planId: string): boolean {
-  const landedEvent = row<{ id: string }>(
+  const landedEvent = rowOf<{ id: string }>(
     db
       .query(
         `SELECT id FROM truth_events

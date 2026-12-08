@@ -12,7 +12,7 @@ import { getWorkspace, recall } from "#src/engine/domain.ts";
 import type { PlanRow, SessionRow, StepRow } from "#src/engine/rows.ts";
 import { getPlanSteps, getSession } from "#src/engine/store.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { parseJson } from "#src/shared/core.ts";
+import { parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { resolveInside } from "#src/shared/fs.ts";
 
 /** The state prompt composition reads. */
@@ -145,9 +145,9 @@ export function composeForStep(
   const verification = acceptanceToCommand(acceptance);
   const previousRun = getLatestRunForStep(host.db, step.id);
   const previousAttempt = previousRun
-    ? (host.db.query("SELECT * FROM attempts WHERE run_id = ? ORDER BY number DESC LIMIT 1").get(previousRun.id) as {
+    ? rowOf<{
         failure_json: string | null;
-      } | null)
+      }>(host.db.query("SELECT * FROM attempts WHERE run_id = ? ORDER BY number DESC LIMIT 1").get(previousRun.id))
     : null;
   // A verification failure writes failure_json. A failed or stalled turn only
   // writes the run summary, so fall back to it: the repair prompt must carry
@@ -158,7 +158,7 @@ export function composeForStep(
       ? { summary: previousRun.summary, output: "" }
       : undefined;
   const artifactPaths = previousRun
-    ? (host.db.query("SELECT path FROM artifacts WHERE run_id = ?").all(previousRun.id) as { path: string }[]).map(
+    ? rowsOf<{ path: string }>(host.db.query("SELECT path FROM artifacts WHERE run_id = ?").all(previousRun.id)).map(
         (a) => a.path,
       )
     : [];

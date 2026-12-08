@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { ApprovalRow, ApprovalStatus } from "#src/engine/domain.ts";
 import { decodeApprovalRow, decodeApprovalRows } from "#src/engine/row-decoders.ts";
-import { mustExist } from "#src/shared/core.ts";
+import { mustExist, row as rowOf } from "#src/shared/core.ts";
 
 export function insertApproval(
   db: Database,
@@ -75,9 +75,11 @@ export function updateExpired(db: Database, now: number): number {
 
 export function selectByTokenHash(db: Database, tokenHash: string, now: number): ApprovalRow | null {
   return (
-    (db
-      .query("SELECT * FROM approvals WHERE token_hash = ? AND status IN ('pending','approved') AND expires_at > ?")
-      .get(tokenHash, now) as ApprovalRow | null) ?? null
+    rowOf<ApprovalRow>(
+      db
+        .query("SELECT * FROM approvals WHERE token_hash = ? AND status IN ('pending','approved') AND expires_at > ?")
+        .get(tokenHash, now),
+    ) ?? null
   );
 }
 

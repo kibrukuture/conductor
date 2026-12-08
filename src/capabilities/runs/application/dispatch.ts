@@ -9,7 +9,7 @@ import type { ConnectionHealth } from "#src/runtime/health.ts";
 import type { SessionPool } from "#src/runtime/pool.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { ConductorError } from "#src/shared/core.ts";
+import { ConductorError, mustExist, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import type { Logger } from "#src/shared/logging.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";
 
@@ -44,9 +44,12 @@ export function diskGuard(host: RunDispatchHost): boolean {
   }
   if (free >= host.config.daemon.minFreeBytes) return true;
   const now = host.now;
-  const last = host.db.query("SELECT MAX(at) AS at FROM audit_log WHERE action = 'daemon.disk_low'").get() as {
-    at: number | null;
-  };
+  const last = mustExist(
+    rowOf<{
+      at: number | null;
+    }>(host.db.query("SELECT MAX(at) AS at FROM audit_log WHERE action = 'daemon.disk_low'").get()),
+    "row",
+  );
   if (!last.at || now - last.at >= 60_000) {
     audit(host.db, now, "system", "daemon.disk_low", "workspace", host.workspaceRoot, undefined, {
       freeBytes: free,
@@ -61,13 +64,15 @@ export async function dispatchReadySteps(
   limit = host.config.tuning.dispatchBatch,
 ): Promise<number> {
   if (!diskGuard(host)) return 0;
-  const candidates = host.db
-    .query(
-      `SELECT s.* FROM steps s JOIN plans p ON p.id = s.plan_id
+  const candidates = rowsOf<StepRow>(
+    host.db
+      .query(
+        `SELECT s.* FROM steps s JOIN plans p ON p.id = s.plan_id
        WHERE p.status = 'active' AND s.status IN ('ready','repairing')
        ORDER BY s.priority DESC, s.created_at LIMIT ?`,
-    )
-    .all(limit) as StepRow[];
+      )
+      .all(limit),
+  );
   let dispatched = 0;
   for (const step of candidates) {
     if (await dispatchStep(host, step)) dispatched++;

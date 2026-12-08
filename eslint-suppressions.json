@@ -184,13 +184,10 @@
   },
   "src/app/cli/run.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 19
+      "count": 3
     }
   },
   "src/app/cli/setup.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 4
-    },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 1
     }
@@ -202,7 +199,7 @@
   },
   "src/app/http.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 8
+      "count": 7
     },
     "@typescript-eslint/no-base-to-string": {
       "count": 4
@@ -217,9 +214,6 @@
     }
   },
   "src/app/mcp/call-tool.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 27
-    },
     "@typescript-eslint/no-base-to-string": {
       "count": 27
     },
@@ -240,49 +234,19 @@
       "count": 2
     }
   },
-  "src/capabilities/approvals/application/approval-flow.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    }
-  },
-  "src/capabilities/approvals/application/approval-store.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    }
-  },
   "src/capabilities/approvals/application/auto-decide.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 1
     }
   },
-  "src/capabilities/artifacts/application/artifact-store.ts": {
+  "src/capabilities/compaction/application/canary.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 1
     }
   },
-  "src/capabilities/campaigns/application/campaign-lifecycle.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 3
-    }
-  },
-  "src/capabilities/compaction/application/canary.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
-    }
-  },
   "src/capabilities/compaction/application/compaction.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 4
-    }
-  },
-  "src/capabilities/compaction/application/maintenance.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
-    }
-  },
-  "src/capabilities/compaction/application/pressure.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 6
+      "count": 1
     }
   },
   "src/capabilities/events/application/integration-poll.ts": {
@@ -295,17 +259,7 @@
   },
   "src/capabilities/events/application/outbox.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 3
-    }
-  },
-  "src/capabilities/events/application/read-tape.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    }
-  },
-  "src/capabilities/leases/application/heartbeat.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
+      "count": 2
     }
   },
   "src/capabilities/models/application/model-admin.ts": {
@@ -335,45 +289,12 @@
       "count": 3
     }
   },
-  "src/capabilities/plans/adapters/plan-repository.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    }
-  },
-  "src/capabilities/plans/application/delegation.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 3
-    }
-  },
   "src/capabilities/plans/application/escalation.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    },
     "@typescript-eslint/require-await": {
       "count": 1
     }
   },
-  "src/capabilities/plans/application/final-gates.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    }
-  },
-  "src/capabilities/plans/application/plan-draft.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
-    }
-  },
   "src/capabilities/plans/application/plan-lifecycle.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
-    }
-  },
-  "src/capabilities/plans/application/prompt-composition.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
-    }
-  },
-  "src/capabilities/plans/application/verification.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 1
     }
@@ -383,104 +304,14 @@
       "count": 1
     }
   },
-  "src/capabilities/plans/application/write-back.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    }
-  },
-  "src/capabilities/runs/adapters/run-repository.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 3
-    }
-  },
-  "src/capabilities/runs/application/dispatch-target.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    }
-  },
-  "src/capabilities/runs/application/dispatch.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
-    }
-  },
-  "src/capabilities/runs/application/poll.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    }
-  },
-  "src/capabilities/runs/application/recovery.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 4
-    }
-  },
-  "src/capabilities/runs/application/sound.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
-    }
-  },
-  "src/capabilities/sessions/application/attachment.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    }
-  },
   "src/capabilities/sessions/application/auth.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 3
-    }
-  },
-  "src/capabilities/sessions/application/health-probe.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    }
-  },
-  "src/engine/domain/attempts.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    }
-  },
-  "src/engine/domain/memory.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    }
-  },
-  "src/engine/domain/outbox.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 8
-    }
-  },
-  "src/engine/domain/planning.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 3
-    }
-  },
-  "src/engine/domain/plans.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    }
-  },
-  "src/engine/domain/search.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
       "count": 2
-    }
-  },
-  "src/engine/domain/tasks.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 4
-    }
-  },
-  "src/engine/domain/workspace.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
     }
   },
   "src/engine/handlers.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 2
-    }
-  },
-  "src/engine/read-model.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 3
     }
   },
   "src/engine/service.ts": {
@@ -499,7 +330,7 @@
   },
   "src/runtime/integrations.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 23
+      "count": 13
     },
     "@typescript-eslint/no-base-to-string": {
       "count": 12
@@ -586,11 +417,6 @@
       "count": 2
     }
   },
-  "src/shared/db.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
-    }
-  },
   "src/telemetry/eval.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 2
@@ -605,11 +431,6 @@
     },
     "@typescript-eslint/require-await": {
       "count": 4
-    }
-  },
-  "src/telemetry/selfcheck.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 10
     }
   },
   "test/acceptance.test.ts": {

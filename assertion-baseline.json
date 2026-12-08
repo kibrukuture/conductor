@@ -1,50 +1,17 @@
 {
-  "generatedAt": "2026-12-08T03:14:52.522Z",
+  "generatedAt": "2026-12-08T03:26:48.013Z",
   "counts": {
-    "src/capabilities/artifacts/application/artifact-store.ts": {
-      "as-cast": 1
-    },
-    "src/capabilities/plans/adapters/plan-repository.ts": {
-      "as-cast": 1
-    },
-    "src/capabilities/plans/application/delegation.ts": {
-      "as-cast": 3
-    },
-    "src/capabilities/plans/application/write-back.ts": {
-      "as-cast": 1
-    },
-    "src/capabilities/plans/application/final-gates.ts": {
-      "as-cast": 1
-    },
     "src/capabilities/plans/application/plan-lifecycle.ts": {
-      "as-cast": 2
-    },
-    "src/capabilities/plans/application/escalation.ts": {
       "as-cast": 1
-    },
-    "src/capabilities/plans/application/plan-draft.ts": {
-      "as-cast": 2
     },
     "src/capabilities/plans/application/visual-evidence.ts": {
       "as-cast": 1
     },
-    "src/capabilities/plans/application/prompt-composition.ts": {
-      "as-cast": 2
-    },
-    "src/capabilities/plans/application/verification.ts": {
+    "src/capabilities/compaction/application/compaction.ts": {
       "as-cast": 1
     },
-    "src/capabilities/compaction/application/compaction.ts": {
-      "as-cast": 4
-    },
     "src/capabilities/compaction/application/canary.ts": {
-      "as-cast": 2
-    },
-    "src/capabilities/compaction/application/maintenance.ts": {
-      "as-cast": 2
-    },
-    "src/capabilities/compaction/application/pressure.ts": {
-      "as-cast": 6
+      "as-cast": 1
     },
     "src/capabilities/models/routing.ts": {
       "any": 1,
@@ -56,26 +23,11 @@
     "src/capabilities/models/application/model-admin.ts": {
       "as-cast": 1
     },
-    "src/capabilities/leases/application/heartbeat.ts": {
-      "as-cast": 1
-    },
-    "src/capabilities/sessions/application/health-probe.ts": {
-      "as-cast": 1
-    },
-    "src/capabilities/sessions/application/attachment.ts": {
-      "as-cast": 1
-    },
     "src/capabilities/sessions/application/auth.ts": {
-      "as-cast": 3
-    },
-    "src/capabilities/campaigns/application/campaign-lifecycle.ts": {
-      "as-cast": 3
+      "as-cast": 2
     },
     "src/capabilities/events/application/outbox.ts": {
-      "as-cast": 3
-    },
-    "src/capabilities/events/application/read-tape.ts": {
-      "as-cast": 1
+      "as-cast": 2
     },
     "src/capabilities/events/application/integration-poll.ts": {
       "as-cast": 1
@@ -83,50 +35,20 @@
     "src/capabilities/approvals/application/auto-decide.ts": {
       "as-cast": 1
     },
-    "src/capabilities/approvals/application/approval-flow.ts": {
-      "as-cast": 1
-    },
-    "src/capabilities/approvals/application/approval-store.ts": {
-      "as-cast": 1
-    },
-    "src/capabilities/runs/adapters/run-repository.ts": {
-      "as-cast": 3
-    },
-    "src/capabilities/runs/application/dispatch-target.ts": {
-      "as-cast": 1
-    },
-    "src/capabilities/runs/application/poll.ts": {
-      "as-cast": 1
-    },
-    "src/capabilities/runs/application/dispatch.ts": {
-      "as-cast": 2
-    },
-    "src/capabilities/runs/application/recovery.ts": {
-      "as-cast": 4
-    },
-    "src/capabilities/runs/application/sound.ts": {
-      "as-cast": 2
-    },
     "src/app/http.ts": {
-      "as-cast": 8
+      "as-cast": 7
     },
     "src/app/mcp/schema.ts": {
       "as-cast": 5
     },
-    "src/app/mcp/call-tool.ts": {
-      "as-cast": 27
-    },
     "src/app/mcp/server.ts": {
       "as-cast": 2
     },
-    "src/app/cli/setup.ts": {
-      "as-cast": 4
-    },
     "src/app/cli/run.ts": {
-      "as-cast": 19
+      "as-cast": 3
     },
     "src/runtime/integrations.ts": {
-      "as-cast": 23
+      "as-cast": 13
     },
     "src/runtime/runtime/t3.ts": {
       "as-cast": 13
@@ -159,38 +81,8 @@
     "src/telemetry/replay.ts": {
       "as-cast": 1
     },
-    "src/telemetry/selfcheck.ts": {
-      "as-cast": 10
-    },
     "src/engine/handlers.ts": {
       "as-cast": 2
-    },
-    "src/engine/read-model.ts": {
-      "as-cast": 3
-    },
-    "src/engine/domain/outbox.ts": {
-      "as-cast": 8
-    },
-    "src/engine/domain/workspace.ts": {
-      "as-cast": 1
-    },
-    "src/engine/domain/search.ts": {
-      "as-cast": 2
-    },
-    "src/engine/domain/plans.ts": {
-      "as-cast": 1
-    },
-    "src/engine/domain/planning.ts": {
-      "as-cast": 3
-    },
-    "src/engine/domain/attempts.ts": {
-      "as-cast": 1
-    },
-    "src/engine/domain/memory.ts": {
-      "as-cast": 1
-    },
-    "src/engine/domain/tasks.ts": {
-      "as-cast": 4
     },
     "src/engine/service.ts": {
       "as-cast": 1

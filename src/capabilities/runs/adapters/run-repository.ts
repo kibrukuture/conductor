@@ -4,7 +4,7 @@ import { audit, evaluatePlan, transition } from "#src/engine/domain.ts";
 import { decodeRunRow, decodeRunRows } from "#src/engine/row-decoders.ts";
 import type { StepRow } from "#src/engine/rows.ts";
 import { getStep } from "#src/engine/store.ts";
-import { ConductorError, mustExist, toJson, ulid } from "#src/shared/core.ts";
+import { ConductorError, mustExist, row as rowOf, toJson, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 
 export function getRun(db: Database, id: string): RunRow | null {
@@ -142,26 +142,39 @@ export function finishRun(
 
 export function countRunningRuns(db: Database, planId?: string): number {
   if (planId) {
-    const row = db
-      .query(
-        "SELECT COUNT(*) AS n FROM runs r JOIN steps s ON s.id = r.step_id WHERE r.status = 'running' AND s.plan_id = ?",
-      )
-      .get(planId) as { n: number };
+    const row = mustExist(
+      rowOf<{ n: number }>(
+        db
+          .query(
+            "SELECT COUNT(*) AS n FROM runs r JOIN steps s ON s.id = r.step_id WHERE r.status = 'running' AND s.plan_id = ?",
+          )
+          .get(planId),
+      ),
+      "row",
+    );
     return row.n;
   }
-  return (db.query("SELECT COUNT(*) AS n FROM runs WHERE status = 'running'").get() as { n: number }).n;
+  return mustExist(
+    rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM runs WHERE status = 'running'").get()),
+    "row",
+  ).n;
 }
 
 export function countRunningRunsForWorkspace(db: Database, workspaceId: string): number {
-  const row = db
-    .query(
-      `SELECT COUNT(*) AS n FROM runs r
+  const row = mustExist(
+    rowOf<{ n: number }>(
+      db
+        .query(
+          `SELECT COUNT(*) AS n FROM runs r
        JOIN steps s ON s.id = r.step_id
        JOIN plans p ON p.id = s.plan_id
        JOIN sessions se ON se.id = p.session_id
        WHERE r.status = 'running' AND se.workspace_id = ?`,
-    )
-    .get(workspaceId) as { n: number };
+        )
+        .get(workspaceId),
+    ),
+    "row",
+  );
   return row.n;
 }
 

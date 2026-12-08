@@ -6,7 +6,7 @@ import { enqueueOutbox } from "#src/engine/domain.ts";
 import type { ApprovalRow } from "#src/engine/rows.ts";
 import type { Notifier } from "#src/runtime/notify.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { ConductorError, hashString, parseJson } from "#src/shared/core.ts";
+import { ConductorError, hashString, mustExist, parseJson, row as rowOf } from "#src/shared/core.ts";
 import type { Logger } from "#src/shared/logging.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";
 
@@ -28,8 +28,10 @@ export interface ApprovalHost {
  */
 export function requestApproval(host: ApprovalHost, input: ApprovalInput): ApprovalRow {
   const approval = createApproval(host.db, input);
-  const pending = (host.db.query("SELECT COUNT(*) AS n FROM approvals WHERE status = 'pending'").get() as { n: number })
-    .n;
+  const pending = mustExist(
+    rowOf<{ n: number }>(host.db.query("SELECT COUNT(*) AS n FROM approvals WHERE status = 'pending'").get()),
+    "row",
+  ).n;
   host.metrics?.gauge("approvals_pending", pending);
   enqueueOutbox(host.db, {
     topic: "approval.created",

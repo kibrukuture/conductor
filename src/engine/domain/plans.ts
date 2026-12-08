@@ -4,7 +4,7 @@ import { validatePlanSteps } from "#src/capabilities/plans/application/validate-
 import type { PlanRow, PlanStatus, StepInput, StepRow } from "#src/capabilities/plans/domain/plan.ts";
 import { audit, transition } from "#src/engine/domain/audit.ts";
 import { indexFor } from "#src/engine/domain/search.ts";
-import { ConductorError, mustExist, parseJson, row, toJson, ulid } from "#src/shared/core.ts";
+import { ConductorError, mustExist, parseJson, row as rowOf, toJson, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 
 export function createPlan(
@@ -236,9 +236,14 @@ export function unblockStep(db: Database, stepId: string, now: number): StepRow 
   ).run(stepId);
   // A plan blocked only by this step must come back to life, or the ready step
   // can never dispatch.
-  const stillBlocked = db
-    .query("SELECT COUNT(*) AS n FROM steps WHERE plan_id = ? AND plan_version = ? AND status = 'blocked'")
-    .get(step.plan_id, step.plan_version) as { n: number };
+  const stillBlocked = mustExist(
+    rowOf<{ n: number }>(
+      db
+        .query("SELECT COUNT(*) AS n FROM steps WHERE plan_id = ? AND plan_version = ? AND status = 'blocked'")
+        .get(step.plan_id, step.plan_version),
+    ),
+    "row",
+  );
   if (stillBlocked.n === 0) {
     transition(db, "plans", step.plan_id, ["blocked"], "active", {}, now);
   }
@@ -249,7 +254,7 @@ export function unblockStep(db: Database, stepId: string, now: number): StepRow 
 export function completeStepManually(db: Database, stepId: string, now: number): StepRow {
   const step = getStep(db, stepId);
   if (!step) throw new ConductorError("not_found", `step ${stepId}`);
-  const run = row<{
+  const run = rowOf<{
     no_code_change: number;
     result_commit: string | null;
     result_tree: string | null;

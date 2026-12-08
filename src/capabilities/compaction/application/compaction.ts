@@ -3,7 +3,7 @@ import { estimateTokens } from "#src/agent/prompt.ts";
 import { type AcceptanceCriterion, acceptanceToCommand } from "#src/agent/verify.ts";
 import { readTape, type TapeEntry } from "#src/capabilities/events/index.ts";
 import { getPlan, getPlanSteps, getSession } from "#src/engine/store.ts";
-import { parseJson, redact } from "#src/shared/core.ts";
+import { parseJson, redact, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 
 export interface CompactionPolicy {
   keepRecentItems: number;
@@ -396,25 +396,31 @@ export function buildCheckpoint(db: Database, planId: string): Checkpoint {
   const steps = getPlanSteps(db, planId);
   const session = getSession(db, plan.session_id);
   const decisions = session
-    ? (db
-        .query(
-          "SELECT text FROM memories WHERE workspace_id = ? AND kind = 'decision' ORDER BY created_at DESC LIMIT 5",
-        )
-        .all(session.workspace_id) as { text: string }[])
+    ? rowsOf<{ text: string }>(
+        db
+          .query(
+            "SELECT text FROM memories WHERE workspace_id = ? AND kind = 'decision' ORDER BY created_at DESC LIMIT 5",
+          )
+          .all(session.workspace_id),
+      )
     : [];
   const open = steps.find((step) => ["ready", "running", "verifying", "repairing", "blocked"].includes(step.status));
-  const lastFailure = db
-    .query(
-      `SELECT r.summary FROM runs r JOIN steps s ON s.id = r.step_id
+  const lastFailure = rowOf<{ summary: string | null }>(
+    db
+      .query(
+        `SELECT r.summary FROM runs r JOIN steps s ON s.id = r.step_id
        WHERE s.plan_id = ? AND r.status = 'failed' ORDER BY r.created_at DESC LIMIT 1`,
-    )
-    .get(planId) as { summary: string | null } | null;
-  const artifacts = db
-    .query(
-      `SELECT a.path FROM artifacts a JOIN runs r ON r.id = a.run_id JOIN steps s ON s.id = r.step_id
+      )
+      .get(planId),
+  );
+  const artifacts = rowsOf<{ path: string }>(
+    db
+      .query(
+        `SELECT a.path FROM artifacts a JOIN runs r ON r.id = a.run_id JOIN steps s ON s.id = r.step_id
        WHERE s.plan_id = ? ORDER BY a.created_at DESC LIMIT 5`,
-    )
-    .all(planId) as { path: string }[];
+      )
+      .all(planId),
+  );
   const files = new Set(artifacts.map((artifact) => artifact.path));
   for (const step of steps) {
     for (const criterion of parseJson<AcceptanceCriterion[]>(step.acceptance_json, [])) {

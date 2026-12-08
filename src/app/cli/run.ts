@@ -24,7 +24,7 @@ import { getSession, listSessions, upsertSession } from "#src/capabilities/sessi
 import { type ApprovalStatus, blockStep, completeStepManually, listBudgets, listTasks } from "#src/engine/domain.ts";
 import { OAuthClient } from "#src/runtime/oauth.ts";
 import { loadConfig } from "#src/shared/config.ts";
-import { ConductorError, mustExist, parseJson } from "#src/shared/core.ts";
+import { ConductorError, flag, isOneOf, mustExist, parseJson, row as rowOf } from "#src/shared/core.ts";
 import { parseEvalCases, runClassifierEval, runProposalEval, scoreOutcomes } from "#src/telemetry/eval.ts";
 import { HttpMetricsExporter } from "#src/telemetry/metrics.ts";
 
@@ -68,9 +68,7 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
   // database and runtime so they work from any directory.
   if (command === "t3" && (sub === "login" || sub === "status" || sub === "tools")) {
     const url = String(
-      parsed.flags.url ??
-        loadConfig(defaultConfigPath(parsed.flags.config as string | undefined)).runtime.t3code?.mcpUrl ??
-        "",
+      parsed.flags.url ?? loadConfig(defaultConfigPath(flag(parsed.flags, "config"))).runtime.t3code?.mcpUrl ?? "",
     );
     if (!url) throw new ConductorError("invalid_input", "pass --url <mcp url>");
     const out = context?.out ?? ((t: string) => process.stdout.write(`${t}\n`));
@@ -89,9 +87,9 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
   const ctx: CliContext = context?.conductor
     ? (context as CliContext)
     : buildConductor({
-        configPath: parsed.flags.config as string | undefined,
-        dbPath: parsed.flags.db as string | undefined,
-        database: parsed.flags.database as string | undefined,
+        configPath: flag(parsed.flags, "config"),
+        dbPath: flag(parsed.flags, "db"),
+        database: flag(parsed.flags, "database"),
       });
   const { conductor } = ctx;
 
@@ -116,11 +114,9 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
         const runtimeId = String(parsed.flags.runtime ?? conductor.runtime.id);
         const runtimeSessionId = String(parsed.flags["runtime-session"] ?? parsed.positional[2] ?? "");
         if (!runtimeSessionId) throw new ConductorError("invalid_input", "pass --runtime-session <id>");
-        const workspace = ctx.db
-          .query("SELECT id FROM workspaces WHERE root_path = ?")
-          .get(conductor.workspaceRoot) as {
+        const workspace = rowOf<{
           id: string;
-        } | null;
+        }>(ctx.db.query("SELECT id FROM workspaces WHERE root_path = ?").get(conductor.workspaceRoot));
         if (!workspace) throw new ConductorError("not_found", "workspace is not registered");
         const session = upsertSession(ctx.db, {
           workspaceId: workspace.id,
@@ -192,7 +188,7 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
         if (!file) throw new ConductorError("invalid_input", "pass --file <proposal>");
         const proposal = parsePlanProposal(readFileSync(String(file), "utf8"));
         print(
-          proposal.steps.map((step) => ({ key: step.key, ...lintAcceptance(step.acceptance as never) })),
+          proposal.steps.map((step) => ({ key: step.key, ...lintAcceptance(step.acceptance) })),
           ctx.out,
         );
         return 0;
@@ -219,14 +215,11 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
         return 0;
       }
       if (sub === "approve") {
-        print(
-          await conductor.approvePlan(String(parsed.positional[2]), "cli", parsed.flags.reason as string | undefined),
-          ctx.out,
-        );
+        print(await conductor.approvePlan(String(parsed.positional[2]), "cli", flag(parsed.flags, "reason")), ctx.out);
         return 0;
       }
       if (sub === "cancel") {
-        print(conductor.cancelPlan(String(parsed.positional[2]), parsed.flags.reason as string | undefined), ctx.out);
+        print(conductor.cancelPlan(String(parsed.positional[2]), flag(parsed.flags, "reason")), ctx.out);
         return 0;
       }
       if (sub === "pause") {
@@ -265,12 +258,7 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
       }
       if (sub === "block") {
         print(
-          blockStep(
-            conductor.db,
-            String(parsed.positional[2]),
-            conductor.clock.now(),
-            parsed.flags.reason as string | undefined,
-          ),
+          blockStep(conductor.db, String(parsed.positional[2]), conductor.clock.now(), flag(parsed.flags, "reason")),
           ctx.out,
         );
         return 0;
@@ -296,7 +284,7 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
             crypto.randomUUID(),
             String(parsed.flags.id ?? crypto.randomUUID()),
             String(parsed.flags.title ?? "Manual task"),
-            (parsed.flags.body as string | undefined) ?? null,
+            flag(parsed.flags, "body") ?? null,
             `manual:${crypto.randomUUID()}`,
             conductor.clock.now(),
             conductor.clock.now(),
@@ -310,10 +298,10 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
       print(listApprovals(conductor.db, parsed.flags.status as ApprovalStatus | undefined), ctx.out);
       return 0;
     case "approve":
-      print(await conductor.decide(String(sub), "approved", "cli", parsed.flags.reason as string | undefined), ctx.out);
+      print(await conductor.decide(String(sub), "approved", "cli", flag(parsed.flags, "reason")), ctx.out);
       return 0;
     case "deny":
-      print(await conductor.decide(String(sub), "denied", "cli", parsed.flags.reason as string | undefined), ctx.out);
+      print(await conductor.decide(String(sub), "denied", "cli", flag(parsed.flags, "reason")), ctx.out);
       return 0;
     case "why": {
       const key = String(parsed.positional[1] ?? "");
@@ -365,7 +353,13 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
         print(conductor.stopCampaign(String(parsed.positional[2] ?? "")), ctx.out);
         return 0;
       }
-      print(conductor.listCampaigns(parsed.positional[2] as never), ctx.out);
+      const campaignStatus = parsed.positional[2];
+      print(
+        conductor.listCampaigns(
+          isOneOf(campaignStatus, ["active", "paused", "done", "cancelled", "exhausted"]) ? campaignStatus : undefined,
+        ),
+        ctx.out,
+      );
       return 0;
     }
     case "compaction-stats":
@@ -373,12 +367,12 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
       return 0;
     case "models": {
       if (sub === "set") {
-        const role = parsed.positional[2] as "plan" | "execute" | "review" | undefined;
+        const role = parsed.positional[2];
         const models = parsed.positional.slice(3);
-        if (!role || !["plan", "execute", "review"].includes(role) || models.length === 0) {
+        if (!isOneOf(role, ["plan", "execute", "review"]) || models.length === 0) {
           throw new ConductorError("invalid_input", "usage: conductor models set <plan|execute|review> <model...>");
         }
-        const configPath = defaultConfigPath(parsed.flags.config as string | undefined);
+        const configPath = defaultConfigPath(flag(parsed.flags, "config"));
         if (!configPath) throw new ConductorError("invalid_input", "no conductor.json in this directory");
         writeRoleModels(configPath, role, models);
         conductor.setRoleModels(role, models);
@@ -391,7 +385,7 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
     case "search":
       print(
         conductor.search(parsed.positional.slice(1).join(" "), {
-          kind: parsed.flags.kind as string | undefined,
+          kind: flag(parsed.flags, "kind"),
           limit: parsed.flags.limit ? Number(parsed.flags.limit) : undefined,
         }),
         ctx.out,

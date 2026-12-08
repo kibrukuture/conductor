@@ -1,8 +1,8 @@
 {
   "files": {
     "src/app/http.ts": {
-      "lines": 349,
-      "sha256": "5f1904688e96c07dd0abf64df4eff3becfc919873159a79a1508fa62627c49d2",
+      "lines": 352,
+      "sha256": "9f4de42b013b40ad3a86309a54b7972c410cd0b766b3c28e2349ead4f333ed19",
       "proof": "The HTTP route table. Routes share the auth check and JSON helpers, and change when the API changes."
     },
     "src/runtime/oauth.ts": {
@@ -11,9 +11,9 @@
       "proof": "OAuth discovery, registration, PKCE login, token refresh and the OAuthSession contract are one protocol implementation."
     },
     "src/runtime/integrations.ts": {
-      "lines": 584,
-      "sha256": "f27d0319ebc5a60e1c79cac474b84a1cf5e0750ad335f513b0c980b0e50f2bee",
-      "proof": "One adapter per external task source behind a single Integration contract. The shared normalization is what keeps vendors comparable; splitting by vendor would duplicate the contract."
+      "lines": 573,
+      "sha256": "b81d50c06c5da01e698370d13e96aa1903e0638c11bf1f0248e875bc85304088",
+      "proof": "One adapter per external task source behind a single Integration contract, with option decoding split into integration-options.ts."
     },
     "src/runtime/t3-cli.ts": {
       "lines": 319,
@@ -27,7 +27,7 @@
     },
     "src/shared/db.ts": {
       "lines": 600,
-      "sha256": "295aa9325ef86ee95d54323272c262269c6129a98b5521ffa39f8c3c1a2efce3",
+      "sha256": "ea414992bf7df3511518735f1f2cdfff14b2b0e321153493f680017106570999",
       "proof": "The database seam: connection pragmas, the ordered migration registry and the transactional migrate runner must stay in one file."
     },
     "src/engine/service.ts": {
@@ -46,23 +46,23 @@
       "proof": "The MCP tool catalog: one table of tool names, schemas and handlers. It is data, not logic."
     },
     "src/app/cli/run.ts": {
-      "lines": 469,
-      "sha256": "d8120a376cf13a2091ba3f65fdfd36e85ce05cacf738e5bd1c8f7576b85da312",
+      "lines": 463,
+      "sha256": "b429cce8423a660190665e4d03d5df9b904e543ee2e8ca23edbd3b401c622d7d",
       "proof": "The CLI command dispatcher: one switch over the command tree, with each branch delegating immediately."
     },
     "src/capabilities/compaction/application/compaction.ts": {
-      "lines": 462,
-      "sha256": "0fcb181397c9e43fd8889cb0a61870785d41cdc3ea06182aeec5b24a4d8e1ebd",
+      "lines": 468,
+      "sha256": "ca1ab30eab449482b7412993593c55b8cb6749ed0ec5686f44008d6aed1f37b8",
       "proof": "Projection and checkpoint policy for one tape. The pieces share the same token accounting and canary contract."
     },
     "src/capabilities/truth/application/reconcile.ts": {
       "lines": 380,
-      "sha256": "13c7e96e7b1d514752446aa57990ec98ee1fde9c94a44db31c22247655a81c92",
+      "sha256": "3d20710bcfbdbddce81b4c3471eaf3fca49e0c3253a1b7f25113ce88d032dd4d",
       "proof": "Truth reconcile: candidate selection, commit/tree/path/revert/protected checks, stale and unverified transitions, dependent blocking and plan re-evaluation are one audit."
     },
     "src/capabilities/runs/application/dispatch-diagnostics.ts": {
       "lines": 433,
-      "sha256": "be7f16220c01a2ec5df29b607c1533d76edb0f94e842fbb50ac7d84f477f2576",
+      "sha256": "1b3af57ff69607a8ad53ec11f6b163d17d207176173cff54ec56f9cff731d1ce",
       "proof": "The dispatch diagnosis: every gate, the refusal record and stale-thread reaping describe one question, why a step cannot run."
     },
     "src/capabilities/truth/application/git-policy.ts": {
@@ -77,7 +77,7 @@
     },
     "src/capabilities/plans/application/plan-lifecycle.ts": {
       "lines": 301,
-      "sha256": "a2439eec9f6e4b700a59ba734ea368ca6893143d5638ca3d42e79f9abac77b35",
+      "sha256": "c37f18a805dfbd16f2944dd59d1307eff368cd96937c95c276c7a916aa756136",
       "proof": "The plan lifecycle: create, update, submit, approve and cancel share one set of transition and approval rules."
     },
     "src/agent/research.ts": {
@@ -92,7 +92,7 @@
     },
     "src/capabilities/truth/application/land-plan.ts": {
       "lines": 349,
-      "sha256": "aad3b00cfa30235a40dfe4ccb08a8e5c119f3d49c05f106a2e5d939f4358b396",
+      "sha256": "8bd69f5f3312784d4096ee5b00b9480b3932e4a8420e02092dfa52bd97b7921c",
       "proof": "The landing operation: completeness, ancestry, rebase, gate, compare-and-swap push and the truth event are one transaction."
     },
     "src/capabilities/truth/application/merge-referee.ts": {
@@ -122,7 +122,7 @@
     },
     "src/capabilities/truth/application/plan-branch.ts": {
       "lines": 192,
-      "sha256": "502d8cb28b53b7dc79fe49b0a589fa767ba66eeadafe462fd017462690764d5e",
+      "sha256": "0ff384940670d8b5de664c778c43684c354ab5f4d404a8b8c78eb7a4bdbeb40b",
       "proof": "Plan branch lifecycle: create from master, record base, verify the branch descends from it, and delete only after plan.landed."
     },
     "scripts/imports.ts": {

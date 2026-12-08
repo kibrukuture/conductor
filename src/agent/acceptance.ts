@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { AcceptanceCriterion } from "#src/agent/verify.ts";
 
 export interface AcceptanceFinding {
@@ -9,6 +10,40 @@ export interface AcceptanceFinding {
 export interface AcceptanceLint {
   level: "ok" | "warn";
   findings: AcceptanceFinding[];
+}
+
+/** Raw acceptance JSON from a proposal or a tool call, decoded, never asserted. */
+export const acceptanceSchema: z.ZodType<AcceptanceCriterion> = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("command"),
+    command: z.string(),
+    cwd: z.string().optional(),
+    timeoutMs: z.number().optional(),
+    expectedExit: z.number().optional(),
+    expectedStdout: z.string().optional(),
+  }),
+  z.object({
+    kind: z.literal("file"),
+    path: z.string(),
+    exists: z.boolean().optional(),
+    contains: z.string().optional(),
+    sha256: z.string().optional(),
+  }),
+  z.object({
+    kind: z.literal("artifact"),
+    path: z.string(),
+    mediaType: z.string().optional(),
+    minBytes: z.number().optional(),
+    mustChange: z.boolean().optional(),
+  }),
+  z.object({ kind: z.literal("model"), rubric: z.string(), maxTokens: z.number().optional() }),
+]);
+
+export type AcceptanceCriterionShape = z.infer<typeof acceptanceSchema>;
+
+export function decodeAcceptance(input: unknown): AcceptanceCriterion[] | null {
+  const parsed = z.array(acceptanceSchema).safeParse(input ?? []);
+  return parsed.success ? parsed.data : null;
 }
 
 const STRONG_RUNNERS = ["bun", "npm", "node", "docker", "tsc", "pytest", "go", "cargo", "make", "bash", "sh"];
@@ -29,8 +64,18 @@ function startsWithRunner(segment: string, runner: string): boolean {
  * the right words instead of working code, and a file check with no assertion
  * proves nothing.
  */
-export function lintAcceptance(criteria: AcceptanceCriterion[] | undefined | null): AcceptanceLint {
-  if (!criteria || criteria.length === 0) {
+export function lintAcceptance(input: unknown): AcceptanceLint {
+  if (input === undefined || input === null) {
+    return { level: "warn", findings: [{ code: "no_criteria", message: "no acceptance criteria" }] };
+  }
+  const criteria = decodeAcceptance(input);
+  if (criteria === null) {
+    return {
+      level: "warn",
+      findings: [{ code: "invalid_criteria", message: "acceptance criteria are not valid" }],
+    };
+  }
+  if (criteria.length === 0) {
     return { level: "warn", findings: [{ code: "no_criteria", message: "no acceptance criteria" }] };
   }
   const findings: AcceptanceFinding[] = [];

@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { existsSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { RunRow } from "#src/capabilities/runs/domain/run.ts";
-import { ConductorError, row, toJson } from "#src/shared/core.ts";
+import { ConductorError, row as rowOf, toJson } from "#src/shared/core.ts";
 
 export interface BindingRequest {
   readonly runId: string;
@@ -72,7 +72,7 @@ function updateRun(db: Database, runId: string, fields: BindingFields, now: numb
  * must say so explicitly; it cannot silently leave the columns empty.
  */
 export function recordRunBinding(db: Database, request: BindingRequest): BindingResult {
-  const run = row<RunRow>(db.query("SELECT * FROM runs WHERE id = ?").get(request.runId));
+  const run = rowOf<RunRow>(db.query("SELECT * FROM runs WHERE id = ?").get(request.runId));
   if (!run) throw new ConductorError("not_found", `run ${request.runId}`);
   const stepId = run.step_id;
   const evidence = evidenceFor(request.root, stepId, request.runId);
@@ -157,7 +157,7 @@ export function recordRunBinding(db: Database, request: BindingRequest): Binding
 
 /** A step is done only with a bound succeeded run or an explicit no-code-change. */
 export function assertStepBound(db: Database, stepId: string): BindingResult {
-  const run = row<RunRow>(db.query("SELECT * FROM runs WHERE step_id = ? ORDER BY attempt DESC LIMIT 1").get(stepId));
+  const run = rowOf<RunRow>(db.query("SELECT * FROM runs WHERE step_id = ? ORDER BY attempt DESC LIMIT 1").get(stepId));
   if (!run) return { bound: false, noCodeChange: false, reason: "the step has no run" };
   if (run.no_code_change === 1) return { bound: true, noCodeChange: true, reason: null };
   if (run.result_commit && run.result_tree && run.changed_paths_json !== null) {

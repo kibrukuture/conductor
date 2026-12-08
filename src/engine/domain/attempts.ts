@@ -4,7 +4,7 @@ import type { StepRow, StepStatus } from "#src/capabilities/plans/domain/plan.ts
 import { audit, transition } from "#src/engine/domain/audit.ts";
 import { evaluatePlan, refreshReadySteps } from "#src/engine/domain/plans.ts";
 import type { AttemptRow } from "#src/engine/domain/types.ts";
-import { ConductorError, mustExist, ulid } from "#src/shared/core.ts";
+import { ConductorError, mustExist, row as rowOf, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 
 export function appendAttempt(
@@ -15,7 +15,7 @@ export function appendAttempt(
   db.query(
     `INSERT INTO attempts (id, run_id, number, prompt_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
   ).run(id, input.runId, input.number, input.promptHash, input.now, input.now);
-  return db.query("SELECT * FROM attempts WHERE id = ?").get(id) as AttemptRow;
+  return mustExist(rowOf<AttemptRow>(db.query("SELECT * FROM attempts WHERE id = ?").get(id)), "row");
 }
 
 export function completeVerification(

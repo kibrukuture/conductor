@@ -10,6 +10,7 @@ import {
   listCampaigns as listCampaignsRow,
   updateCampaign,
 } from "#src/engine/store.ts";
+import { mustExist, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 
 export function startCampaign(
   host: PlanLifecycleHost,
@@ -60,9 +61,14 @@ export async function advanceCampaigns(host: PlanLifecycleHost): Promise<number>
       .get(campaign.id);
     if (pending) continue;
     // A planner that keeps failing must not spin forever.
-    const failed = host.db
-      .query("SELECT COUNT(*) AS n FROM planning_requests WHERE campaign_id = ? AND status = 'failed'")
-      .get(campaign.id) as { n: number };
+    const failed = mustExist(
+      rowOf<{ n: number }>(
+        host.db
+          .query("SELECT COUNT(*) AS n FROM planning_requests WHERE campaign_id = ? AND status = 'failed'")
+          .get(campaign.id),
+      ),
+      "row",
+    );
     if (failed.n >= 3) {
       updateCampaign(host.db, campaign.id, { status: "exhausted", stopReason: "planning failed 3 times" }, now);
       continue;
@@ -96,9 +102,9 @@ export async function advanceCampaigns(host: PlanLifecycleHost): Promise<number>
 }
 
 function campaignGoalPrompt(host: PlanLifecycleHost, campaign: CampaignRow): string {
-  const plans = host.db
-    .query("SELECT * FROM plans WHERE campaign_id = ? ORDER BY created_at")
-    .all(campaign.id) as PlanRow[];
+  const plans = rowsOf<PlanRow>(
+    host.db.query("SELECT * FROM plans WHERE campaign_id = ? ORDER BY created_at").all(campaign.id),
+  );
   const completed: string[] = [];
   const blocked: string[] = [];
   for (const plan of plans) {
@@ -107,11 +113,13 @@ function campaignGoalPrompt(host: PlanLifecycleHost, campaign: CampaignRow): str
       if (step.status === "blocked") blocked.push(`${step.key}: ${step.title} (${plan.title})`);
     }
   }
-  const lastFailure = host.db
-    .query(
-      "SELECT error FROM planning_requests WHERE campaign_id = ? AND status = 'failed' ORDER BY created_at DESC LIMIT 1",
-    )
-    .get(campaign.id) as { error: string | null } | null;
+  const lastFailure = rowOf<{ error: string | null }>(
+    host.db
+      .query(
+        "SELECT error FROM planning_requests WHERE campaign_id = ? AND status = 'failed' ORDER BY created_at DESC LIMIT 1",
+      )
+      .get(campaign.id),
+  );
   return [
     `Campaign goal: ${campaign.goal}`,
     "",

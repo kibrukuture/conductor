@@ -1,4 +1,20 @@
+import type {
+  GitHubOptions,
+  LinearOptions,
+  NotionOptions,
+  SentryOptions,
+  SlackOptions,
+} from "#src/runtime/integration-types.ts";
 import { ConductorError } from "#src/shared/core.ts";
+
+export type {
+  GitHubOptions,
+  IntegrationContext,
+  LinearOptions,
+  NotionOptions,
+  SentryOptions,
+  SlackOptions,
+} from "#src/runtime/integration-types.ts";
 
 export interface Health {
   ok: boolean;
@@ -45,12 +61,6 @@ export interface Integration {
   healthCheck(): Promise<Health>;
   /** Optional: write a status back to the external system. */
   report?(input: ReportInput): Promise<void>;
-}
-
-export interface IntegrationContext {
-  fetch?: typeof fetch;
-  now?: () => number;
-  baseUrl?: string;
 }
 
 export class HttpError extends Error {
@@ -103,11 +113,6 @@ async function requestJson(fetchImpl: typeof fetch, url: string, init: RequestIn
     );
   }
   return response.json();
-}
-
-export interface LinearOptions extends IntegrationContext {
-  token: string;
-  teamId?: string;
 }
 
 export class LinearIntegration implements Integration {
@@ -208,12 +213,6 @@ export class LinearIntegration implements Integration {
   }
 }
 
-export interface SentryOptions extends IntegrationContext {
-  token: string;
-  org: string;
-  project: string;
-}
-
 export class SentryIntegration implements Integration {
   readonly id = "sentry";
   private fetchImpl: typeof fetch;
@@ -286,12 +285,6 @@ export class SentryIntegration implements Integration {
       return { ok: false, detail: error instanceof Error ? error.message : String(error) };
     }
   }
-}
-
-export interface SlackOptions extends IntegrationContext {
-  token: string;
-  channel: string;
-  taskCreation?: boolean;
 }
 
 export class SlackIntegration implements Integration {
@@ -371,12 +364,6 @@ export class SlackIntegration implements Integration {
       return { ok: false, detail: error instanceof Error ? error.message : String(error) };
     }
   }
-}
-
-export interface NotionOptions extends IntegrationContext {
-  token: string;
-  databaseId: string;
-  writeEnabled?: boolean;
 }
 
 export class NotionIntegration implements Integration {
@@ -464,12 +451,6 @@ export class NotionIntegration implements Integration {
   get canWrite(): boolean {
     return this.writeEnabled;
   }
-}
-
-export interface GitHubOptions extends IntegrationContext {
-  token: string;
-  owner: string;
-  repo: string;
 }
 
 export class GitHubIntegration implements Integration {
@@ -565,18 +546,26 @@ export class GitHubIntegration implements Integration {
   }
 }
 
+import {
+  decodeGitHubOptions,
+  decodeLinearOptions,
+  decodeNotionOptions,
+  decodeSentryOptions,
+  decodeSlackOptions,
+} from "#src/runtime/integration-options.ts";
+
 export function createIntegration(id: string, options: Record<string, unknown>): Integration {
   switch (id) {
     case "linear":
-      return new LinearIntegration(options as unknown as LinearOptions);
+      return new LinearIntegration(decodeLinearOptions(options));
     case "sentry":
-      return new SentryIntegration(options as unknown as SentryOptions);
+      return new SentryIntegration(decodeSentryOptions(options));
     case "slack":
-      return new SlackIntegration(options as unknown as SlackOptions);
+      return new SlackIntegration(decodeSlackOptions(options));
     case "notion":
-      return new NotionIntegration(options as unknown as NotionOptions);
+      return new NotionIntegration(decodeNotionOptions(options));
     case "github":
-      return new GitHubIntegration(options as unknown as GitHubOptions);
+      return new GitHubIntegration(decodeGitHubOptions(options));
     default:
       throw new ConductorError("invalid_input", `unknown integration: ${id}`);
   }

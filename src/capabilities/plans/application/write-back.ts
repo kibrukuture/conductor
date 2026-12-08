@@ -3,6 +3,7 @@ import { enqueueOutbox, getTask } from "#src/engine/domain.ts";
 import { getPlan, getPlanSteps } from "#src/engine/store.ts";
 import type { Integration } from "#src/runtime/integrations.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
+import { rows as rowsOf } from "#src/shared/core.ts";
 
 /** Where a finished plan reports back. */
 export interface WriteBackHost {
@@ -13,13 +14,15 @@ export interface WriteBackHost {
 }
 
 export function enqueueWriteBacks(host: WriteBackHost, now = host.now): number {
-  const rows = host.db
-    .query(
-      `SELECT p.id AS plan_id, t.id AS task_id FROM plans p
+  const rows = rowsOf<{ plan_id: string; task_id: string }>(
+    host.db
+      .query(
+        `SELECT p.id AS plan_id, t.id AS task_id FROM plans p
        JOIN tasks t ON t.plan_id = p.id
        WHERE p.status IN ('done','blocked')`,
-    )
-    .all() as { plan_id: string; task_id: string }[];
+      )
+      .all(),
+  );
   let queued = 0;
   for (const row of rows) {
     const inserted = enqueueOutbox(host.db, {

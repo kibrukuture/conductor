@@ -10,7 +10,7 @@ import { createNotifiers } from "#src/runtime/notify.ts";
 import { GenericHttpAdapter, OpenCodeAdapter, type RuntimeAdapter, T3CodeAdapter } from "#src/runtime/runtime.ts";
 import { T3CliAdapter } from "#src/runtime/t3-cli.ts";
 import { type ConductorConfig, loadConfig } from "#src/shared/config.ts";
-import { ConductorError } from "#src/shared/core.ts";
+import { ConductorError, mustExist, row as rowOf } from "#src/shared/core.ts";
 import type { Database } from "#src/shared/db.ts";
 import { createRotatingLogger } from "#src/shared/logging.ts";
 import { InMemoryMetrics } from "#src/telemetry/metrics.ts";
@@ -160,9 +160,9 @@ export function buildConductor(
   });
   const conductor = registry.get(options.database);
   const db = conductor.db;
-  const existing = db.query("SELECT id FROM workspaces WHERE root_path = ?").get(workspaceRoot) as {
+  const existing = rowOf<{
     id: string;
-  } | null;
+  }>(db.query("SELECT id FROM workspaces WHERE root_path = ?").get(workspaceRoot));
   if (!existing) {
     conductor.registerWorkspace({ name: workspaceRoot.split("/").pop() ?? "workspace", rootPath: workspaceRoot });
   }
@@ -180,16 +180,16 @@ export function buildConductor(
 export function findSessionId(conductor: Conductor, sessionRef: string): string {
   const byId = getSession(conductor.db, sessionRef);
   if (byId) return byId.id;
-  const byRuntime = conductor.db.query("SELECT id FROM sessions WHERE runtime_session_id = ?").get(sessionRef) as {
+  const byRuntime = rowOf<{
     id: string;
-  } | null;
+  }>(conductor.db.query("SELECT id FROM sessions WHERE runtime_session_id = ?").get(sessionRef));
   if (byRuntime) return byRuntime.id;
   throw new ConductorError("not_found", `session ${sessionRef}`);
 }
 
 export async function doctor(ctx: CliContext): Promise<Record<string, unknown>> {
   const checks: Record<string, unknown>[] = [];
-  const integrity = ctx.db.query("PRAGMA integrity_check").get() as { integrity_check: string };
+  const integrity = mustExist(rowOf<{ integrity_check: string }>(ctx.db.query("PRAGMA integrity_check").get()), "row");
   checks.push({
     check: "database_integrity",
     ok: integrity.integrity_check === "ok",
@@ -197,9 +197,14 @@ export async function doctor(ctx: CliContext): Promise<Record<string, unknown>> 
   });
   const migrations = ctx.db.query("SELECT version, name FROM schema_migrations ORDER BY version").all();
   checks.push({ check: "migrations", ok: true, detail: migrations });
-  const leases = ctx.db
-    .query("SELECT COUNT(*) AS n FROM leases WHERE released_at IS NULL AND expires_at <= ?")
-    .get(ctx.conductor.clock.now()) as { n: number };
+  const leases = mustExist(
+    rowOf<{ n: number }>(
+      ctx.db
+        .query("SELECT COUNT(*) AS n FROM leases WHERE released_at IS NULL AND expires_at <= ?")
+        .get(ctx.conductor.clock.now()),
+    ),
+    "row",
+  );
   checks.push({ check: "expired_leases", ok: leases.n === 0, detail: `${leases.n} expired but unreleased` });
   checks.push({ check: "runtime", ok: true, detail: ctx.conductor.runtime.capabilities() });
   for (const integration of ctx.conductor.integrations) {

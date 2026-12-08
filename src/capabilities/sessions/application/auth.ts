@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { audit } from "#src/engine/domain.ts";
 import { OAuthClient, type OAuthSession } from "#src/runtime/oauth.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { ConductorError } from "#src/shared/core.ts";
+import { ConductorError, rows as rowsOf } from "#src/shared/core.ts";
 import type { Logger } from "#src/shared/logging.ts";
 
 interface PendingLogin {
@@ -79,11 +79,9 @@ export class SessionAuth {
   }
 
   clearReauthBlocks(sessionId: string, now = this.host.now): number {
-    const plans = this.host.db
-      .query("SELECT id FROM plans WHERE session_id = ? AND status = 'blocked'")
-      .all(sessionId) as {
+    const plans = rowsOf<{
       id: string;
-    }[];
+    }>(this.host.db.query("SELECT id FROM plans WHERE session_id = ? AND status = 'blocked'").all(sessionId));
     for (const plan of plans) {
       this.host.db
         .query(

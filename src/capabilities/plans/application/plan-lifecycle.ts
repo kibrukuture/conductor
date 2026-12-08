@@ -194,7 +194,7 @@ export function createPlan(
   );
   if (host.config.policy.requireStrongAcceptance) {
     for (const step of withEvidence) {
-      const lint = lintAcceptance(step.acceptance as AcceptanceCriterion[] | undefined);
+      const lint = lintAcceptance(step.acceptance);
       if (lint.level === "warn") {
         throw new ConductorError("invalid_input", `step ${step.key} has weak acceptance criteria`, lint.findings);
       }

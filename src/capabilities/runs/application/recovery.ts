@@ -7,6 +7,7 @@ import { audit, recoverOutbox, refreshReadySteps } from "#src/engine/domain.ts";
 import { getSession, listPlans } from "#src/engine/store.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
+import { rows as rowsOf } from "#src/shared/core.ts";
 import type { Logger } from "#src/shared/logging.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";
 
@@ -77,9 +78,9 @@ export async function reconcileUncertain(
   maxAgeMs = host.config.tuning.uncertainReconcileMs,
 ): Promise<number> {
   const now = host.now;
-  const rows = host.db
-    .query("SELECT * FROM runs WHERE status = 'uncertain' AND updated_at <= ?")
-    .all(now - maxAgeMs) as RunRow[];
+  const rows = rowsOf<RunRow>(
+    host.db.query("SELECT * FROM runs WHERE status = 'uncertain' AND updated_at <= ?").all(now - maxAgeMs),
+  );
   let reconciled = 0;
   for (const run of rows) {
     const session = getSession(host.db, run.session_id);
@@ -107,9 +108,11 @@ export async function reconcileStaleRuns(
   maxIdleMs = host.config.daemon.staleRunMs,
 ): Promise<number> {
   const now = host.now;
-  const rows = host.db
-    .query(`SELECT r.* FROM runs r WHERE r.status = 'running' AND r.started_at IS NOT NULL AND r.started_at <= ?`)
-    .all(now - maxIdleMs) as RunRow[];
+  const rows = rowsOf<RunRow>(
+    host.db
+      .query(`SELECT r.* FROM runs r WHERE r.status = 'running' AND r.started_at IS NOT NULL AND r.started_at <= ?`)
+      .all(now - maxIdleMs),
+  );
   let reconciled = 0;
   for (const run of rows) {
     const session = getSession(host.db, run.session_id);
@@ -136,9 +139,11 @@ export async function reconcileStaleRuns(
 export async function reapTimedOutRuns(host: RunRecoveryHost, maxRunMs = host.config.daemon.maxRunMs): Promise<number> {
   if (!maxRunMs) return 0;
   const now = host.now;
-  const rows = host.db
-    .query("SELECT * FROM runs WHERE status = 'running' AND started_at IS NOT NULL AND started_at <= ?")
-    .all(now - maxRunMs) as RunRow[];
+  const rows = rowsOf<RunRow>(
+    host.db
+      .query("SELECT * FROM runs WHERE status = 'running' AND started_at IS NOT NULL AND started_at <= ?")
+      .all(now - maxRunMs),
+  );
   let reaped = 0;
   for (const run of rows) {
     const session = getSession(host.db, run.session_id);
@@ -165,9 +170,11 @@ export async function reapTimedOutRuns(host: RunRecoveryHost, maxRunMs = host.co
 export async function reapStalledRuns(host: RunRecoveryHost, stallMs = host.config.daemon.stallMs): Promise<number> {
   if (!stallMs) return 0;
   const now = host.now;
-  const rows = host.db
-    .query("SELECT * FROM runs WHERE status = 'running' AND started_at IS NOT NULL AND started_at <= ?")
-    .all(now - stallMs) as RunRow[];
+  const rows = rowsOf<RunRow>(
+    host.db
+      .query("SELECT * FROM runs WHERE status = 'running' AND started_at IS NOT NULL AND started_at <= ?")
+      .all(now - stallMs),
+  );
   let reaped = 0;
   for (const run of rows) {
     const session = getSession(host.db, run.session_id);

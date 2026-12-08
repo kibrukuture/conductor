@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import type { ClassificationDecision, SessionRow } from "#src/capabilities/sessions/domain/session.ts";
 import type { WorkspaceRow } from "#src/engine/domain/types.ts";
 import { decodeWorkspaceRow, decodeWorkspaceRows } from "#src/engine/row-decoders.ts";
-import { mustExist, toJson, ulid } from "#src/shared/core.ts";
+import { mustExist, row as rowOf, toJson, ulid } from "#src/shared/core.ts";
 
 export function createWorkspace(
   db: Database,
@@ -57,7 +57,7 @@ export function recordClassification(
     input.now,
     sessionId,
   );
-  return mustExist(db.query("SELECT * FROM sessions WHERE id = ?").get(sessionId) as SessionRow | null, "session");
+  return mustExist(rowOf<SessionRow>(db.query("SELECT * FROM sessions WHERE id = ?").get(sessionId)), "session");
 }
 
 export function recordContinuation(db: Database, sessionId: string, now: number): void {

@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { PlanRow, PlanStatus, StepRow } from "#src/capabilities/plans/domain/plan.ts";
 import { decodePlanRow, decodePlanRows, decodeStepRow, decodeStepRows } from "#src/engine/row-decoders.ts";
+import { rows as rowsOf } from "#src/shared/core.ts";
 
 export function getPlan(db: Database, id: string): PlanRow | null {
   const raw = db.query("SELECT * FROM plans WHERE id = ?").get(id);
@@ -37,10 +38,12 @@ export function getStepByKey(db: Database, planId: string, key: string): StepRow
 }
 
 export function countStepsByStatus(db: Database, planId: string): Record<string, number> {
-  const rows = db
-    .query(
-      "SELECT status, COUNT(*) AS n FROM steps WHERE plan_id = ? AND plan_version = (SELECT version FROM plans WHERE id = ?) GROUP BY status",
-    )
-    .all(planId, planId) as { status: string; n: number }[];
+  const rows = rowsOf<{ status: string; n: number }>(
+    db
+      .query(
+        "SELECT status, COUNT(*) AS n FROM steps WHERE plan_id = ? AND plan_version = (SELECT version FROM plans WHERE id = ?) GROUP BY status",
+      )
+      .all(planId, planId),
+  );
   return Object.fromEntries(rows.map((r) => [r.status, r.n]));
 }

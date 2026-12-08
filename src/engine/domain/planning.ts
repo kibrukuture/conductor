@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { PlanningRequestRow, PlanningStatus } from "#src/engine/domain/types.ts";
-import { mustExist } from "#src/shared/core.ts";
+import { mustExist, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 
 export function createPlanningRequest(
   db: Database,
@@ -21,16 +21,16 @@ export function createPlanningRequest(
 }
 
 export function getPlanningRequest(db: Database, id: string): PlanningRequestRow | null {
-  return (db.query("SELECT * FROM planning_requests WHERE id = ?").get(id) as PlanningRequestRow | null) ?? null;
+  return rowOf<PlanningRequestRow>(db.query("SELECT * FROM planning_requests WHERE id = ?").get(id)) ?? null;
 }
 
 export function listPlanningRequests(db: Database, status?: PlanningStatus): PlanningRequestRow[] {
   if (status) {
-    return db
-      .query("SELECT * FROM planning_requests WHERE status = ? ORDER BY created_at")
-      .all(status) as PlanningRequestRow[];
+    return rowsOf<PlanningRequestRow>(
+      db.query("SELECT * FROM planning_requests WHERE status = ? ORDER BY created_at").all(status),
+    );
   }
-  return db.query("SELECT * FROM planning_requests ORDER BY created_at").all() as PlanningRequestRow[];
+  return rowsOf<PlanningRequestRow>(db.query("SELECT * FROM planning_requests ORDER BY created_at").all());
 }
 
 export function updatePlanningRequest(

@@ -21,7 +21,7 @@ import type { PlanRow, SessionRow, StepRow } from "#src/engine/rows.ts";
 import { getPlan, getSession, getStep, markSessionAttached, upsertSession } from "#src/engine/store.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { parseJson, toJson } from "#src/shared/core.ts";
+import { parseJson, rows as rowsOf, toJson } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { resolveInside } from "#src/shared/fs.ts";
 import type { Logger } from "#src/shared/logging.ts";
@@ -164,9 +164,9 @@ export async function verifyPendingSteps(
   host: VerificationHost,
   limit = host.config.tuning.verifyBatch,
 ): Promise<number> {
-  const steps = host.db
-    .query("SELECT * FROM steps WHERE status = 'verifying' ORDER BY updated_at LIMIT ?")
-    .all(limit) as StepRow[];
+  const steps = rowsOf<StepRow>(
+    host.db.query("SELECT * FROM steps WHERE status = 'verifying' ORDER BY updated_at LIMIT ?").all(limit),
+  );
   let verified = 0;
   for (const step of steps) {
     if (await verifyStep(host, step)) verified++;

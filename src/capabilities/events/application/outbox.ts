@@ -8,7 +8,7 @@ import type { SessionRow } from "#src/engine/rows.ts";
 import type { Integration, NormalizedEvent } from "#src/runtime/integrations.ts";
 import type { RuntimeEvent } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { isNetworkError, parseJson } from "#src/shared/core.ts";
+import { isNetworkError, parseJson, row as rowOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import type { Logger } from "#src/shared/logging.ts";
 
@@ -57,9 +57,9 @@ function extractSessionId(payload: Record<string, unknown>): string | null {
 export function ingestRuntimeEvent(db: Database, event: RuntimeEvent, now: number): boolean {
   const runtimeSessionId = extractSessionId(event.payload);
   if (!runtimeSessionId) return false;
-  const session = db
-    .query("SELECT * FROM sessions WHERE runtime = ? AND runtime_session_id = ?")
-    .get(event.source, runtimeSessionId) as SessionRow | null;
+  const session = rowOf<SessionRow>(
+    db.query("SELECT * FROM sessions WHERE runtime = ? AND runtime_session_id = ?").get(event.source, runtimeSessionId),
+  );
   if (!session) return false;
   const type = normalizeRuntimeType(event.type);
   ingestEvent(db, {

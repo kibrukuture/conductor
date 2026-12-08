@@ -4,7 +4,7 @@ import type { PlanRow } from "#src/capabilities/plans/domain/plan.ts";
 import { audit, evaluatePlan, getWorkspace, setFinalCheckStatus } from "#src/engine/domain.ts";
 import { getPlanSteps, getSession } from "#src/engine/store.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { parseJson } from "#src/shared/core.ts";
+import { parseJson, rows as rowsOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import type { Logger } from "#src/shared/logging.ts";
 
@@ -18,9 +18,9 @@ export interface FinalGateHost {
 
 export async function runFinalGates(host: FinalGateHost): Promise<number> {
   const now = host.now;
-  const plans = host.db
-    .query("SELECT * FROM plans WHERE status = 'active' AND final_check_status = 'pending'")
-    .all() as PlanRow[];
+  const plans = rowsOf<PlanRow>(
+    host.db.query("SELECT * FROM plans WHERE status = 'active' AND final_check_status = 'pending'").all(),
+  );
   let ran = 0;
   for (const plan of plans) {
     const steps = getPlanSteps(host.db, plan.id);
