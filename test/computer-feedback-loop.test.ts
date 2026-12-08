@@ -12,9 +12,10 @@ import {
 import { getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { assertRegions, auditRecordingBundle } from "#src/capabilities/visual/index.ts";
 import { rows } from "#src/shared/core.ts";
+import { browserProofSkipReason } from "#test/browser-proof-gate.ts";
 import { makeCtx } from "#test/helpers.ts";
 
-const skipReason = sandboxSkipReason();
+const skipReason = browserProofSkipReason() ?? sandboxSkipReason();
 const loopTest = skipReason ? test.skip : test;
 const suffix = skipReason ? ` (skipped: ${skipReason})` : "";
 

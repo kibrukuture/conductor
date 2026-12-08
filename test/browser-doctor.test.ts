@@ -10,15 +10,19 @@ import {
   runBrowserDoctor,
 } from "#src/capabilities/visual/index.ts";
 import { ConductorError } from "#src/shared/core.ts";
+import { browserProofSkipReason } from "#test/browser-proof-gate.ts";
 
 let doctor: BrowserDoctorResult;
+const skipReason = browserProofSkipReason();
+const doctorTest = skipReason ? test.skip : test;
 
 beforeAll(async () => {
+  if (skipReason) return;
   doctor = await runBrowserDoctor({ outputDir: mkdtempSync(join(tmpdir(), "browser-doctor-")) });
 }, 60_000);
 
 describe("browser doctor", () => {
-  test("launches a real browser and records its exact command and version", () => {
+  doctorTest("launches a real browser and records its exact command and version", () => {
     expect(doctor.launch.executable.length).toBeGreaterThan(0);
     expect(existsSync(doctor.launch.executable)).toBe(true);
     expect(doctor.launch.kind === "playwright" || doctor.launch.kind === "system").toBe(true);
@@ -28,7 +32,7 @@ describe("browser doctor", () => {
     expect(doctor.launch.command.some((arg) => arg.startsWith("--screenshot="))).toBe(true);
   });
 
-  test("renders a page and captures a non-blank screenshot", () => {
+  doctorTest("renders a page and captures a non-blank screenshot", () => {
     expect(existsSync(doctor.screenshot.path)).toBe(true);
     expect(doctor.screenshot.bytes).toBeGreaterThan(5_000);
     expect(doctor.screenshot.sha256).toMatch(/^[0-9a-f]{64}$/);
@@ -37,7 +41,7 @@ describe("browser doctor", () => {
     expect(doctor.dom).toContain("Conductor browser doctor");
   });
 
-  test("encodes a short video from the captured frames", () => {
+  doctorTest("encodes a short video from the captured frames", () => {
     expect(existsSync(doctor.video.path)).toBe(true);
     expect(doctor.video.bytes).toBeGreaterThan(1_000);
     expect(doctor.video.frames).toBe(2);
