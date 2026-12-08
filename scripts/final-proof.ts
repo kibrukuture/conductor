@@ -28,7 +28,7 @@ const OUT = join(ROOT, ".conductor", "proof");
 const DB_PATH = join(ROOT, ".conductor", "conductor.db");
 const REMOTE = "origin";
 const BASE = "master";
-const GATE = [
+const GATE_COMMANDS = [
   "bun run lint:structure",
   "bun run lint:imports",
   "bun run lint:assertions",
@@ -39,7 +39,7 @@ const GATE = [
   "bun test",
   "bunx tsc --noEmit",
   "bunx biome check .",
-].join(" && ");
+] as const;
 
 interface PlanRow {
   readonly id: string;
@@ -294,12 +294,22 @@ function readProof(): Proof {
 
 async function check(): Promise<boolean> {
   const checks: { name: string; ok: boolean; detail: string }[] = [];
-  const gate = Bun.spawnSync(["sh", "-c", GATE], { cwd: ROOT, stdout: "inherit", stderr: "inherit", timeout: 30 * 60_000 });
-  checks.push({
-    name: "full gate",
-    ok: gate.exitCode === 0,
-    detail: gate.exitCode === 0 ? "exit 0" : `exit ${gate.exitCode}`,
-  });
+  let gateOk = true;
+  let gateDetail = "every command exited 0";
+  for (const command of GATE_COMMANDS) {
+    const run = Bun.spawnSync(["sh", "-c", command], {
+      cwd: ROOT,
+      stdout: "inherit",
+      stderr: "inherit",
+      timeout: 30 * 60_000,
+    });
+    if (run.exitCode !== 0) {
+      gateOk = false;
+      gateDetail = `${command} exited ${run.exitCode}`;
+      break;
+    }
+  }
+  checks.push({ name: "full gate", ok: gateOk, detail: gateDetail });
 
   const proof = readProof();
   const db = new Database(DB_PATH, { readonly: true });

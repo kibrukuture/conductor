@@ -111,15 +111,24 @@ describe("merge referee bootstrap and chunking", () => {
     expect(model.reviewCalls).toBe(1);
   });
 
-  test("deleting a gate file always blocks", async () => {
+  test("deleting a gate file needs the gate-work allowance", async () => {
     const model = fakeModel(CLEAN_REVIEW, GROUNDED_CRITIQUE);
-    const verdict = await reviewMerge(
+    const blocked = await reviewMerge(
       facts({ changedPaths: ["scripts/structure.ts"], deletedPaths: ["scripts/structure.ts"] }),
       { now: NOW, model },
     );
-    expect(verdict.decision).toBe("block");
-    expect(verdict.findings.map((entry) => entry.reason)).toContain("gate_file");
+    expect(blocked.decision).toBe("block");
+    expect(blocked.findings.map((entry) => entry.reason)).toContain("gate_file");
     expect(model.reviewCalls).toBe(0);
+
+    const allowedModel = fakeModel(CLEAN_REVIEW, GROUNDED_CRITIQUE);
+    const allowed = await reviewMerge(
+      facts({ changedPaths: ["scripts/structure.ts"], deletedPaths: ["scripts/structure.ts"], gateWork: true }),
+      { now: NOW, model: allowedModel },
+    );
+    expect(allowed.decision).toBe("pass");
+    expect(allowed.findings.map((entry) => entry.reason)).not.toContain("gate_file");
+    expect(allowedModel.reviewCalls).toBe(1);
   });
 
   test("editing an existing gate file is reviewed under a gate-work allowance", async () => {

@@ -52,9 +52,11 @@ export function hardFindings(facts: MergeFacts): MergeFinding[] {
       findings.push(finding("hard", "gate_file", `${path} is a gate file`, { path }));
     }
   }
-  for (const path of deletedList) {
-    if (GATE_PATHS.includes(path)) {
-      findings.push(finding("hard", "gate_file", `${path} is a deleted gate file`, { path }));
+  if (facts.gateWork !== true) {
+    for (const path of deletedList) {
+      if (GATE_PATHS.includes(path)) {
+        findings.push(finding("hard", "gate_file", `${path} is a deleted gate file`, { path }));
+      }
     }
   }
   for (const path of facts.conflictPaths ?? []) {
