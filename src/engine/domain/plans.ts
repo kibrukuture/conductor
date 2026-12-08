@@ -4,7 +4,7 @@ import { validatePlanSteps } from "#src/capabilities/plans/application/validate-
 import type { PlanRow, PlanStatus, StepInput, StepRow } from "#src/capabilities/plans/domain/plan.ts";
 import { audit, transition } from "#src/engine/domain/audit.ts";
 import { indexFor } from "#src/engine/domain/search.ts";
-import { ConductorError, mustExist, parseJson, toJson, ulid } from "#src/shared/core.ts";
+import { ConductorError, mustExist, parseJson, row, toJson, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 
 export function createPlan(
@@ -247,6 +247,21 @@ export function unblockStep(db: Database, stepId: string, now: number): StepRow 
 export function completeStepManually(db: Database, stepId: string, now: number): StepRow {
   const step = getStep(db, stepId);
   if (!step) throw new ConductorError("not_found", `step ${stepId}`);
+  const run = row<{
+    no_code_change: number;
+    result_commit: string | null;
+    result_tree: string | null;
+    changed_paths_json: string | null;
+  }>(
+    db
+      .query(
+        "SELECT no_code_change, result_commit, result_tree, changed_paths_json FROM runs WHERE step_id = ? ORDER BY attempt DESC LIMIT 1",
+      )
+      .get(stepId),
+  );
+  if (run && !(run.no_code_change === 1 || (run.result_commit && run.result_tree && run.changed_paths_json !== null))) {
+    throw new ConductorError("conflict", `step ${stepId} has a run with no commit binding`);
+  }
   const ok = transition(
     db,
     "steps",

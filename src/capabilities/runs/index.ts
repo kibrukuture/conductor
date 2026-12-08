@@ -13,6 +13,8 @@ export {
   listRuns,
   markRunRunning,
 } from "#src/capabilities/runs/adapters/run-repository.ts";
+export type { BindingRequest, BindingResult } from "#src/capabilities/runs/application/binding.ts";
+export { assertStepBound, recordRunBinding } from "#src/capabilities/runs/application/binding.ts";
 export { ensureDayBudget } from "#src/capabilities/runs/application/budget.ts";
 export { dispatchReadySteps, startStep } from "#src/capabilities/runs/application/dispatch.ts";
 export type {

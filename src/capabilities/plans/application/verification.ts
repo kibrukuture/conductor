@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { type AcceptanceCriterion, attributeFailure, type JudgeContext, runAcceptance } from "#src/agent/verify.ts";
 import { designReviewSections } from "#src/capabilities/compaction/index.ts";
 import { touchesUiSurface } from "#src/capabilities/plans/application/visual-evidence.ts";
-import { getLatestRunForStep } from "#src/capabilities/runs/index.ts";
+import { assertStepBound, getLatestRunForStep, recordRunBinding } from "#src/capabilities/runs/index.ts";
 import {
   activatePlan,
   audit,
@@ -73,8 +73,26 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
   }
   // If the failure only names files this step never touched, it is not ours
   // to retry: block once instead of burning every attempt.
+  let passed = acceptance.passed;
   let retryable = acceptance.retryable;
   let failureSummary = acceptance.failureSummary;
+  if (passed && run) {
+    const recorded = recordRunBinding(host.db, {
+      runId: run.id,
+      root: workspace.root_path,
+      now: host.now,
+    });
+    const bindingCheck = assertStepBound(host.db, step.id);
+    if (!recorded.bound || !bindingCheck.bound) {
+      passed = false;
+      retryable = false;
+      failureSummary = `run binding missing: ${recorded.reason ?? bindingCheck.reason ?? "unknown"}`;
+      audit(host.db, host.now, "system", "step.binding_missing", "step", step.id, undefined, {
+        runId: run.id,
+        reason: failureSummary,
+      });
+    }
+  }
   if (!acceptance.passed && retryable) {
     const changed = host.changedFiles(workspace.root_path);
     // Attribution needs a known change set; without git there is nothing to compare.
@@ -93,7 +111,7 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
   }
   const now = host.now;
   tx(host.db, () => {
-    if (!acceptance.passed && run) {
+    if (!passed && run) {
       const failure = {
         summary: failureSummary,
         output: acceptance.outputTail,
@@ -108,15 +126,15 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
     }
     completeVerification(host.db, {
       stepId: step.id,
-      passed: acceptance.passed,
+      passed,
       retryable,
       now,
       failure: failureSummary,
     });
   });
-  if (!acceptance.passed) host.metrics?.increment("verifications_failed");
-  host.logger.info("step verified", { stepId: step.id, passed: acceptance.passed, retryable });
-  return acceptance.passed;
+  if (!passed) host.metrics?.increment("verifications_failed");
+  host.logger.info("step verified", { stepId: step.id, passed, retryable });
+  return passed;
 }
 
 export async function verifyPendingSteps(
