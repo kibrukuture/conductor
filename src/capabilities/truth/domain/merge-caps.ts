@@ -8,8 +8,6 @@ export interface MergeCapsPolicy {
   readonly ageHardMs: number;
   readonly commitTarget: number;
   readonly commitHard: number;
-  readonly sliceTargetLines: number;
-  readonly sliceHardLines: number;
   readonly gateHardMs: number;
 }
 
@@ -18,12 +16,10 @@ export const MERGE_CAPS_POLICY: MergeCapsPolicy = {
   ageHardMs: 4 * 60 * 60_000,
   commitTarget: 8,
   commitHard: 20,
-  sliceTargetLines: 400,
-  sliceHardLines: 800,
   gateHardMs: 10 * 60_000,
 };
 
-export type MergeCapName = "age" | "commits" | "slice" | "gate";
+export type MergeCapName = "age" | "commits" | "gate";
 export type MergeCapLevel = "ok" | "target" | "hard";
 
 export interface MergeCapReading {
@@ -50,8 +46,6 @@ export interface MergeCapsFacts {
   readonly oldestCommitAt: number | null;
   /** Commits the base branch does not contain. */
   readonly aheadCount: number;
-  /** Added plus deleted lines since the last merge or rebase onto the base. */
-  readonly sliceLineCount: number;
   /** The last gate duration, when one is known. */
   readonly gateDurationMs: number | null;
 }
@@ -102,12 +96,6 @@ export function evaluateMergeCaps(facts: MergeCapsFacts, policy: MergeCapsPolicy
       measuredCount: facts.aheadCount,
       targetCount: policy.commitTarget,
       hardCount: policy.commitHard,
-    }),
-    reading({
-      name: "slice",
-      measuredCount: facts.sliceLineCount,
-      targetCount: policy.sliceTargetLines,
-      hardCount: policy.sliceHardLines,
     }),
     reading({
       name: "gate",

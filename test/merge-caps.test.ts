@@ -4,12 +4,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { runCli } from "#src/app/cli/run.ts";
-import {
-  evaluateMergeCaps,
-  landPlan,
-  measureMergeCaps,
-  MERGE_CAPS_POLICY,
-} from "#src/capabilities/truth/index.ts";
+import { evaluateMergeCaps, landPlan, measureMergeCaps, MERGE_CAPS_POLICY } from "#src/capabilities/truth/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, isRecord } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
@@ -64,17 +59,15 @@ describe("merge caps evaluator", () => {
       now: NOW,
       oldestCommitAt: NOW - 60 * 60_000,
       aheadCount: 3,
-      sliceLineCount: 100,
       gateDurationMs: 5 * 60_000,
     });
     expect(under.level).toBe("ok");
-    expect(under.readings).toHaveLength(4);
+    expect(under.readings).toHaveLength(3);
 
     const atTarget = evaluateMergeCaps({
       now: NOW,
       oldestCommitAt: NOW - MERGE_CAPS_POLICY.ageTargetMs,
       aheadCount: MERGE_CAPS_POLICY.commitTarget,
-      sliceLineCount: MERGE_CAPS_POLICY.sliceTargetLines,
       gateDurationMs: MERGE_CAPS_POLICY.gateHardMs,
     });
     expect(atTarget.level).toBe("ok");
@@ -83,32 +76,28 @@ describe("merge caps evaluator", () => {
       now: NOW,
       oldestCommitAt: NOW - MERGE_CAPS_POLICY.ageTargetMs - 1,
       aheadCount: MERGE_CAPS_POLICY.commitTarget + 1,
-      sliceLineCount: MERGE_CAPS_POLICY.sliceTargetLines + 1,
       gateDurationMs: null,
     });
     expect(target.level).toBe("target");
     expect(readingOf(target, "age")?.level).toBe("target");
     expect(readingOf(target, "commits")?.level).toBe("target");
-    expect(readingOf(target, "slice")?.level).toBe("target");
     expect(readingOf(target, "gate")?.level).toBe("ok");
 
     const hard = evaluateMergeCaps({
       now: NOW,
       oldestCommitAt: NOW - MERGE_CAPS_POLICY.ageHardMs - 1,
       aheadCount: MERGE_CAPS_POLICY.commitHard + 1,
-      sliceLineCount: MERGE_CAPS_POLICY.sliceHardLines + 1,
       gateDurationMs: MERGE_CAPS_POLICY.gateHardMs + 1,
     });
     expect(hard.level).toBe("hard");
     expect(readingOf(hard, "age")?.level).toBe("hard");
     expect(readingOf(hard, "commits")?.measuredCount).toBe(21);
-    expect(readingOf(hard, "slice")?.measuredCount).toBe(801);
     expect(readingOf(hard, "gate")?.level).toBe("hard");
   });
 });
 
 describe("merge caps measurement", () => {
-  test("measures the oldest unmerged commit, the count and the slice", () => {
+  test("measures the oldest unmerged commit and the count", () => {
     const root = repo();
     commitAt(root, "a", 10, NOW - 30 * 60_000);
     commitAt(root, "b", 5, NOW - 10 * 60_000);
@@ -116,7 +105,6 @@ describe("merge caps measurement", () => {
     const measurement = measureMergeCaps({ root, branchName: BRANCH, now: NOW });
     expect(readingOf(measurement.report, "age")?.measuredMs).toBe(30 * 60_000);
     expect(readingOf(measurement.report, "commits")?.measuredCount).toBe(2);
-    expect(readingOf(measurement.report, "slice")?.measuredCount).toBe(15);
     expect(measurement.report.level).toBe("ok");
   });
 
@@ -134,25 +122,12 @@ describe("merge caps measurement", () => {
     expect(readingOf(report, "commits")?.level).toBe("hard");
   });
 
-  test("801 changed lines are hard", () => {
+  test("a large diff is not a cap", () => {
     const root = repo();
-    commitAt(root, "big", MERGE_CAPS_POLICY.sliceHardLines + 1, NOW - 60_000);
+    commitAt(root, "big", 5_000, NOW - 60_000);
     const report = measureMergeCaps({ root, branchName: BRANCH, now: NOW }).report;
-    expect(readingOf(report, "slice")?.measuredCount).toBe(801);
-    expect(readingOf(report, "slice")?.level).toBe("hard");
-  });
-
-  test("a rebase onto master resets the slice", () => {
-    const root = repo();
-    commitAt(root, "a", 100, NOW - 60 * 60_000);
-    git(root, ["checkout", "-q", "master"]);
-    git(root, ["merge", "-q", "--ff-only", BRANCH]);
-    commitAt(root, "master", 5, NOW - 30 * 60_000);
-    git(root, ["checkout", "-q", BRANCH]);
-    git(root, ["rebase", "-q", "master"]);
-
-    const report = measureMergeCaps({ root, branchName: BRANCH, now: NOW }).report;
-    expect(readingOf(report, "slice")?.measuredCount).toBe(0);
+    expect(report.readings.map((entry) => entry.name)).toEqual(["age", "commits", "gate"]);
+    expect(report.level).toBe("ok");
   });
 });
 
@@ -233,7 +208,7 @@ describe("landing refuses a hard cap", () => {
 });
 
 describe("caps are visible", () => {
-  test("status and plan show carry the four readings", async () => {
+  test("status and plan show carry the three readings", async () => {
     const root = repo();
     const context = makeCtx({
       root,
@@ -263,7 +238,7 @@ describe("caps are visible", () => {
     const caps = entry ? entry["merge_caps"] : null;
     expect(isRecord(caps)).toBe(true);
     const readings = isRecord(caps) ? caps["readings"] : null;
-    expect(Array.isArray(readings) ? readings.length : 0).toBe(4);
+    expect(Array.isArray(readings) ? readings.length : 0).toBe(3);
 
     const output: string[] = [];
     await runCli(["plan", "show", plan.id], {
@@ -274,6 +249,6 @@ describe("caps are visible", () => {
     const printed = jsonRecord(output.join("\n"));
     const shownCaps = printed["merge_caps"];
     expect(isRecord(shownCaps)).toBe(true);
-    expect(isRecord(shownCaps) && Array.isArray(shownCaps["readings"]) ? shownCaps["readings"].length : 0).toBe(4);
+    expect(isRecord(shownCaps) && Array.isArray(shownCaps["readings"]) ? shownCaps["readings"].length : 0).toBe(3);
   });
 });
