@@ -101,9 +101,12 @@ export function statusSnapshot(conductor: Conductor): CardSnapshot {
       .query(
         `SELECT
           (SELECT COUNT(*) FROM plans WHERE status = 'active') AS activePlans,
-          (SELECT COUNT(*) FROM steps WHERE status = 'ready') AS readySteps,
-          (SELECT COUNT(*) FROM steps WHERE status = 'running') AS runningSteps,
-          (SELECT COUNT(*) FROM steps WHERE status = 'blocked') AS blockedSteps,
+          (SELECT COUNT(*) FROM steps s JOIN plans p ON p.id = s.plan_id AND s.plan_version = p.version
+           WHERE s.status = 'ready' AND p.status = 'active') AS readySteps,
+          (SELECT COUNT(*) FROM steps s JOIN plans p ON p.id = s.plan_id AND s.plan_version = p.version
+           WHERE s.status = 'running') AS runningSteps,
+          (SELECT COUNT(*) FROM steps s JOIN plans p ON p.id = s.plan_id AND s.plan_version = p.version
+           WHERE s.status = 'blocked' AND p.status IN ('active','blocked')) AS blockedSteps,
           (SELECT COUNT(*) FROM approvals WHERE status = 'pending') AS pendingApprovals,
           (SELECT COUNT(*) FROM runs WHERE status = 'uncertain') AS uncertainRuns`,
       )
@@ -127,9 +130,13 @@ export function statusSnapshot(conductor: Conductor): CardSnapshot {
     db
       .query(
         `SELECT id, title, status, version, final_check_status FROM plans
-         ORDER BY CASE status WHEN 'active' THEN 0 WHEN 'blocked' THEN 1 ELSE 2 END, updated_at DESC LIMIT 6`,
+         WHERE status IN ('active','paused')
+            OR (status = 'blocked' AND updated_at > ?)
+            OR (status = 'done' AND updated_at > ?)
+         ORDER BY CASE status WHEN 'active' THEN 0 WHEN 'paused' THEN 1 WHEN 'blocked' THEN 2 ELSE 3 END,
+                  updated_at DESC LIMIT 6`,
       )
-      .all(),
+      .all(now - 24 * 60 * 60_000, now - 7 * 24 * 60 * 60_000),
   ).map((plan) => {
     const step = currentStep(db, plan.id, plan.version);
     return {
@@ -149,6 +156,7 @@ export function statusSnapshot(conductor: Conductor): CardSnapshot {
         `SELECT s.plan_id, p.title, s.key, s.dispatch_blocked_json
          FROM steps s JOIN plans p ON p.id = s.plan_id
          WHERE s.dispatch_blocked_json IS NOT NULL AND s.status IN ('ready','pending')
+           AND s.plan_version = p.version AND p.status IN ('active','blocked','paused')
          ORDER BY s.updated_at DESC LIMIT 4`,
       )
       .all(),
@@ -188,15 +196,20 @@ export function statusSnapshot(conductor: Conductor): CardSnapshot {
         : counts.pendingApprovals > 0
           ? "waiting"
           : "idle";
-  const isAllDone = plans.length > 0 && plans.every((plan) => plan.status === "done");
+  const isAllDone =
+    plans.length > 0 &&
+    plans.every((plan) => plan.status === "done") &&
+    (rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM plans WHERE status NOT IN ('done','cancelled')").get())
+      ?.n ?? 0) === 0;
+  const isQuiet = state === "idle";
   return {
     now,
     daemon: { pid: process.pid, isKilled: isKillSet, state },
     counts,
     plans,
     blockers: blockerList,
-    errors,
-    attention: attentionList,
+    errors: isQuiet ? [] : errors,
+    attention: isQuiet ? [] : attentionList,
     isAllDone,
     lastEvent,
   };
