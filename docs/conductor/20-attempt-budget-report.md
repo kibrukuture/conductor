@@ -290,3 +290,24 @@ If only item 1 is real, fix item 1. Do not bundle.
   snapshot and will not match later reads.
 - The writer shares the working tree with the active plan. If any statement here
   contradicts what the code says when you read it, the code wins.
+
+## 9. Resolution, 2026-12-08
+
+The two real defects in this report are fixed at the config and accounting layers.
+
+- The day cap is explicit in `conductor.json` (`budgets.day.maxAttempts: 1000`) and in
+  `DEFAULT_CONFIG` (day 1000, workspace 500). No install falls back to 40.
+- `ensureDayBudget` now aligns an existing day row to the configured caps, so a row
+  left at 40 by an older process is lifted on its next dispatch. Usage is untouched.
+- `budget set --scope day` persists the new cap to `conductor.json` through
+  `persistBudgetLimits`. A manual raise survives the next period, a new session and a
+  process restart.
+- Attempts are charged only after `sendPrompt` succeeds. A dead endpoint, a 401 or a
+  refused prompt records the failed run but does not consume the day budget.
+- `conductor status` already names the dispatch gate (`dispatch_blocked`); the budget
+  refusal is no longer an empty queue.
+
+Tests: `test/budget-config.test.ts` covers the explicit cap, the old 40 row alignment,
+config persistence and next-day inheritance. `test/budget-accounting.test.ts` covers
+the dead send charging nothing, the healthy send charging one, and exhaustion being
+named in status.

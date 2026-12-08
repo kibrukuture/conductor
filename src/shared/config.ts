@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { assertType, ConductorError, isRecord, parseJson } from "#src/shared/core.ts";
 
 export interface BudgetLimits {
@@ -204,7 +204,8 @@ export const DEFAULT_CONFIG: ConductorConfig = {
   },
   classifier: { askThreshold: 30, proposeThreshold: 71, version: "rules-1" },
   budgets: {
-    workspace: { maxTokens: 2_000_000, maxMinutes: 480, maxAttempts: 40, maxConcurrent: 2 },
+    workspace: { maxTokens: 4_000_000, maxMinutes: 480, maxAttempts: 500, maxConcurrent: 2 },
+    day: { maxTokens: 4_000_000, maxMinutes: 720, maxAttempts: 1000, maxConcurrent: 2 },
   },
   approvals: { channels: ["cli"], planExpiryMinutes: 30, permissionExpiryMinutes: 10, mergeExpiryMinutes: 1440 },
   prompt: { tokenBudget: 12_000, profile: "auto" },
@@ -335,4 +336,23 @@ export function loadConfig(path?: string, env: Record<string, string | undefined
     envOverride.classifier = { proposeThreshold: Number(env.CONDUCTOR_PROPOSE_THRESHOLD) };
   if (env.CONDUCTOR_PROMPT_BUDGET) envOverride.prompt = { tokenBudget: Number(env.CONDUCTOR_PROMPT_BUDGET) };
   return mergeConfig(config, envOverride);
+}
+
+/**
+ * Persists a budget change so the next period inherits it. The day row is
+ * recreated from config at the start of every period; updating only the row
+ * would silently reset tomorrow.
+ */
+export function persistBudgetLimits(
+  path: string,
+  scope: "workspace" | "plan" | "day",
+  limits: BudgetLimits,
+): void {
+  const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
+  if (!isRecord(parsed)) throw new ConductorError("invalid_input", `${path} is not a JSON object`);
+  const budgets = isRecord(parsed.budgets) ? parsed.budgets : {};
+  const current = isRecord(budgets[scope]) ? budgets[scope] : {};
+  budgets[scope] = { ...current, ...limits };
+  parsed.budgets = budgets;
+  writeFileSync(path, `${JSON.stringify(parsed, null, 2)}\n`);
 }

@@ -32,7 +32,7 @@
     },
     "src/engine/service.ts": {
       "lines": 581,
-      "sha256": "b096a912c4a1528e6874060edf91ff691bb76f5f85242f1d3ac88990c17dda0b",
+      "sha256": "0c0e2c76391e712288a688177f3baa12b647428fcc604bf9fc1c8c3eb4309fef",
       "proof": "The Conductor facade: construction, options, capability wiring and the public operations are one object; splitting it would scatter invariants."
     },
     "src/runtime/runtime/t3.ts": {
@@ -71,8 +71,8 @@
       "proof": "The commit and push policy: what may be committed, what may be published and every refusal share one decision surface."
     },
     "src/shared/config.ts": {
-      "lines": 339,
-      "sha256": "b5511611c99ea1374774c260ec4710e3383b3e90210b7ead3b38472f19b102e0",
+      "lines": 359,
+      "sha256": "68d10ec42fe42736618ecbb34d44d265defaee618b955fd965bc78d6a0312e08",
       "proof": "The configuration schema and its defaults: every key and its default must be read and changed in one place."
     },
     "src/capabilities/plans/application/plan-lifecycle.ts": {
@@ -151,8 +151,8 @@
       "proof": "Boundary schemas: MCP replies, tool lists and calls, OAuth metadata/token payloads, T3 threads, webhooks and the record/content decoders are one boundary vocabulary."
     },
     "src/capabilities/runs/application/dispatch-step.ts": {
-      "lines": 306,
-      "sha256": "9b40b47376d0cfdf7f654a111a936fd06b1433e40986729098daba428c6225f8",
+      "lines": 309,
+      "sha256": "d8895e24429e9df8de95642a6badf0cc1f106e634972187331b922232bab980d",
       "proof": "Step dispatch: preflight, target, lease, optional worktree, prompt and run start are one guarded attempt."
     },
     "src/shared/migrations.ts": {

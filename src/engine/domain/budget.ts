@@ -40,6 +40,28 @@ export function ensureBudget(
   });
 }
 
+/** Config is authoritative for caps; usage stays untouched. */
+export function alignBudgetLimits(
+  db: Database,
+  budgetId: string,
+  limits: { maxTokens?: number; maxMinutes?: number; maxAttempts?: number; maxConcurrent?: number },
+  now: number,
+): BudgetRow {
+  db.query(
+    `UPDATE budgets SET max_tokens = COALESCE(?, max_tokens), max_minutes = COALESCE(?, max_minutes),
+       max_attempts = COALESCE(?, max_attempts), max_concurrent = COALESCE(?, max_concurrent), updated_at = ?
+     WHERE id = ?`,
+  ).run(
+    limits.maxTokens ?? null,
+    limits.maxMinutes ?? null,
+    limits.maxAttempts ?? null,
+    limits.maxConcurrent ?? null,
+    now,
+    budgetId,
+  );
+  return mustExist(getBudget(db, budgetId), "row");
+}
+
 export function getBudget(db: Database, id: string): BudgetRow | null {
   const raw = db.query("SELECT * FROM budgets WHERE id = ?").get(id);
   return raw === null ? null : decodeBudgetRow(raw);

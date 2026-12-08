@@ -100,7 +100,7 @@ export class Conductor extends EngineApi {
   override readonly db: Database;
   readonly clock: Clock;
   override readonly config: ConductorConfig;
-  readonly configPath?: string;
+  override readonly configPath?: string;
   readonly modelCatalogSource?: ModelCatalogSource;
   override readonly runtime: RuntimeAdapter;
   override readonly runtimes: Record<string, RuntimeAdapter>;

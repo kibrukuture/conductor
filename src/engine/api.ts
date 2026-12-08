@@ -19,7 +19,7 @@ import { getPlan } from "#src/engine/store.ts";
 import type { ConnectionHealth } from "#src/runtime/health.ts";
 import type { Integration, NormalizedEvent } from "#src/runtime/integrations.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
-import type { ConductorConfig } from "#src/shared/config.ts";
+import { type ConductorConfig, persistBudgetLimits } from "#src/shared/config.ts";
 import { ConductorError, row as rowOf } from "#src/shared/core.ts";
 import { changedFiles as gitChangedFiles } from "#src/shared/fs.ts";
 import type { Logger } from "#src/shared/logging.ts";
@@ -28,6 +28,7 @@ import type { Metrics } from "#src/telemetry/metrics.ts";
 /** Engine state the detached API methods read through `this`. */
 export interface ConductorHost {
   readonly db: Database;
+  readonly configPath?: string;
   readonly config: ConductorConfig;
   readonly now: number;
   readonly runtime: RuntimeAdapter;
@@ -50,6 +51,7 @@ export interface ConductorHost {
 
 export abstract class EngineApi {
   declare readonly db: Database;
+  declare readonly configPath?: string;
   declare readonly config: ConductorConfig;
   abstract get now(): number;
   declare readonly runtime: RuntimeAdapter;
@@ -224,7 +226,7 @@ export abstract class EngineApi {
         reason: input.reason,
       },
     });
-    return setBudgetLimits(this.db, {
+    const updated = setBudgetLimits(this.db, {
       scope,
       scopeId,
       period,
@@ -235,6 +237,16 @@ export abstract class EngineApi {
       maxConcurrent: input.concurrent,
       now: this.now,
     });
+    if (this.configPath && (scope === "day" || scope === "workspace")) {
+      const limits = {
+        ...(input.attempts === undefined ? {} : { maxAttempts: input.attempts }),
+        ...(input.tokens === undefined ? {} : { maxTokens: input.tokens }),
+        ...(input.minutes === undefined ? {} : { maxMinutes: input.minutes }),
+        ...(input.concurrent === undefined ? {} : { maxConcurrent: input.concurrent }),
+      };
+      persistBudgetLimits(this.configPath, scope, limits);
+    }
+    return updated;
   }
 
   reapStaleThreads(now = this.now): number {

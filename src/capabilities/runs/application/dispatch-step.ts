@@ -220,7 +220,6 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
   } catch {
     return false;
   }
-  chargeBudget(host.db, budget.id, { attempts: 1 }, now);
   let workspaceText = "";
   if (host.config.policy.isolateWorktrees) {
     try {
@@ -260,6 +259,10 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
       metadata: { runId: run.id, planId: plan.id, stepId: step.id, title: `${step.key}: ${step.title}` },
     });
     host.runs.markRunning(run.id, now);
+    // The attempt is charged only after the runtime accepted the prompt. A
+    // refused send (401, dead endpoint, bad request) leaves the day budget
+    // intact; the failed run is still recorded above by beginAttempt.
+    chargeBudget(host.db, budget.id, { attempts: 1 }, now);
     if (handle.deduplicated) {
       audit(host.db, now, "system", "session.prompt_deduplicated", "run", run.id, undefined, {
         runtimeRunId: handle.runtimeRunId,

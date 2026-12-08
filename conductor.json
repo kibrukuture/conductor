@@ -95,5 +95,19 @@
     ],
     "requireFullSuite": true,
     "secretScan": true
+  },
+  "budgets": {
+    "workspace": {
+      "maxTokens": 4000000,
+      "maxMinutes": 480,
+      "maxAttempts": 500,
+      "maxConcurrent": 2
+    },
+    "day": {
+      "maxTokens": 4000000,
+      "maxMinutes": 720,
+      "maxAttempts": 1000,
+      "maxConcurrent": 2
+    }
   }
 }
