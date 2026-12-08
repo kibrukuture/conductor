@@ -38,6 +38,8 @@ export interface TruthOptions {
   readonly timeoutMs?: number;
   readonly maxOutputBytes?: number;
   readonly protectedPaths?: readonly string[];
+  /** Paths changed by a commit carrying a Conductor-Gate-Work declaration. */
+  readonly approvedPaths?: ReadonlySet<string>;
 }
 
 /** A step row joined with the run that is supposed to prove it. */

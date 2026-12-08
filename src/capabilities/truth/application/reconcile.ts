@@ -141,9 +141,10 @@ async function checkStep(
   }
 
   const protectedPaths = options.protectedPaths ?? DEFAULT_PROTECTED_PATHS;
+  const approvedSet = options.approvedPaths ?? new Set<string>();
   const changedProtectedPaths = pathList(
     gitText(root, ["diff", "--name-only", `${commit}..${ref}`, "--", ...protectedPaths]) ?? "",
-  );
+  ).filter((path) => !approvedSet.has(path));
   if (changedProtectedPaths.length > 0) {
     return {
       reason: "protected_path_changed",
@@ -197,6 +198,17 @@ interface StaleRow {
   readonly plan_id: string;
   readonly plan_version: number;
   readonly key: string;
+}
+
+/** Protected paths a declared gate-work commit was allowed to change. */
+function gateWorkPaths(root: string, ref: string): Set<string> {
+  const paths = new Set<string>();
+  const commits = gitText(root, ["log", ref, "--format=%H", "--fixed-strings", "--grep", "Conductor-Gate-Work:"]) ?? "";
+  for (const commitHash of commits.split("\n").filter((entry) => entry.length > 0)) {
+    const changed = gitText(root, ["show", "--name-only", "--format=", commitHash]) ?? "";
+    for (const path of pathList(changed)) paths.add(path);
+  }
+  return paths;
 }
 
 function readStaleSteps(db: Database): StaleRow[] {
@@ -300,6 +312,7 @@ export async function reconcileTruth(db: Database, options: TruthOptions): Promi
   let unverifiedSteps = 0;
   let staleSteps = 0;
 
+  const approvedByRoot = new Map<string, ReadonlySet<string>>();
   const staleByPlan = new Map<string, { version: number; keys: Set<string> }>();
   const addStaleStep = (planId: string, planVersion: number, key: string) => {
     const entry = staleByPlan.get(planId) ?? { version: planVersion, keys: new Set<string>() };
@@ -330,7 +343,12 @@ export async function reconcileTruth(db: Database, options: TruthOptions): Promi
     const commit = candidate.result_commit;
     if (!commit) continue;
     const root = options.root ?? candidate.root_path;
-    const check = await checkStep(candidate, commit, root, ref, options);
+    let approvedPaths = approvedByRoot.get(root);
+    if (!approvedPaths) {
+      approvedPaths = options.approvedPaths ?? gateWorkPaths(root, ref);
+      approvedByRoot.set(root, approvedPaths);
+    }
+    const check = await checkStep(candidate, commit, root, ref, { ...options, approvedPaths });
     if (!check) continue;
     findings.push({
       stepId: candidate.step_id,

@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getStep } from "#src/capabilities/plans/index.ts";
@@ -172,6 +172,27 @@ describe("strict truth", () => {
     const setup = seed([{ key: "old" }], code.root, old);
     migrate(old, MIGRATIONS);
     expect(statusOf(setup, "old")).toEqual({ status: "unverified", stale_reason: "unbound" });
+  });
+
+  test("a declared gate-work change does not stale the step, an undeclared one does", async () => {
+    const code = repo();
+    const setup = seed([{ key: "first" }], code.root);
+    bind(setup, "first", { commit: code.commit, tree: code.tree, paths: JSON.stringify([]) });
+    mkdirSync(join(code.root, "src/shared"), { recursive: true });
+    writeFileSync(join(code.root, "src/shared/db.ts"), "export const schema = 2;\n");
+    git(code.root, ["add", "."]);
+    git(code.root, ["commit", "-q", "-m", "gate work"]);
+    const approved = await reconcileTruth(setup.db, {
+      now: NOW,
+      ref: "HEAD",
+      approvedPaths: new Set(["src/shared/db.ts"]),
+    });
+    expect(approved.findings).toEqual([]);
+    expect(statusOf(setup, "first").status).toBe("done");
+
+    const undeclared = await reconcileTruth(setup.db, { now: NOW + 1, ref: "HEAD" });
+    expect(undeclared.findings.map((finding) => finding.reason)).toEqual(["protected_path_changed"]);
+    expect(statusOf(setup, "first").status).toBe("stale");
   });
 
   test("a done plan reopens when a step loses its truth", () => {
