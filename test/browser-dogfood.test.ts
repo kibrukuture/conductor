@@ -39,7 +39,7 @@ let server: ReturnType<typeof Bun.serve>;
 let session: ComputerSession | null = null;
 let outputDir = "";
 
-beforeAll(async () => {
+beforeAll(() => {
   outputDir = mkdtempSync(join(tmpdir(), "browser-dogfood-"));
   server = Bun.serve({
     port: 0,
