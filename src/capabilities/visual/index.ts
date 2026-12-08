@@ -11,6 +11,14 @@ export {
   VisualAssertionError,
 } from "#src/capabilities/visual/application/assert.ts";
 export {
+  type BrowserCandidate,
+  type BrowserDoctorResult,
+  type BrowserLaunch,
+  browserCandidates,
+  chooseBrowser,
+  runBrowserDoctor,
+} from "#src/capabilities/visual/application/browser-doctor.ts";
+export {
   type CaptureOptions,
   type CaptureResult,
   captureScreenshot,
