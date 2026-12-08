@@ -98,8 +98,6 @@ export const GATE_PATHS: readonly string[] = [
   "structure-baseline.json",
   "structure-cohesion.json",
   "test/merge-referee.test.ts",
-  "assertion-baseline.json",
-  "scripts/assertions.ts",
   "scripts/schemas.ts",
   "tsconfig.strict-baseline.json",
   "tsconfig.strict.json",

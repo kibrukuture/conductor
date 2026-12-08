@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { countByFile, ratchet, scanSource } from "#scripts/assertions.ts";
+import { evaluateAssertions, scanSource } from "#scripts/assertions.ts";
 
 function rules(source: string): string[] {
   return scanSource(source, "src/probe.ts").map((entry) => entry.rule);
@@ -30,43 +30,27 @@ describe("assertion gate", () => {
     expect(rules("function h<T extends any>(x: T) { return x; }")).toEqual(["any"]);
   });
 
-  test("a single any site in any root is enough to fail an empty baseline", () => {
-    const report = scanSource("const a: any = 1;", "bench/probe.ts");
-    const current = countByFile(report);
-    const result = ratchet({}, current, report);
-    expect(result.addedFiles).toEqual(["bench/probe.ts"]);
-    expect(result.increased.map((entry) => entry.rule)).toEqual(["any"]);
-  });
-
   test("ordinary typed code has no assertions", () => {
     expect(rules("const a: number = 1; function f(x: string): string { return x; }")).toEqual([]);
   });
 
-  test("a count above the baseline fails the ratchet", () => {
-    const report = scanSource("const a = value as any; const b = value as any;", "src/a.ts");
-    const current = countByFile(report);
-    const result = ratchet({ "src/a.ts": { "as-cast": 1, any: 1 } }, current, report);
-    expect(result.increased.map((entry) => entry.rule)).toContain("any");
-    expect(result.increased).toHaveLength(4);
+  test("a clean tree passes with no allowance", () => {
+    const verdict = evaluateAssertions([]);
+    expect(verdict.clean).toBe(true);
+    expect(verdict.sites).toEqual([]);
   });
 
-  test("a count at or below the baseline passes and a decrease is recorded", () => {
-    const report = scanSource("const a = value as string;", "src/a.ts");
-    const current = countByFile(report);
-    const same = ratchet({ "src/a.ts": { "as-cast": 1 } }, current, report);
-    expect(same.increased).toEqual([]);
-    expect(same.shrank).toEqual([]);
-
-    const lower = ratchet({ "src/a.ts": { "as-cast": 3 } }, current, report);
-    expect(lower.increased).toEqual([]);
-    expect(lower.shrank).toEqual([{ file: "src/a.ts", rule: "as-cast", from: 3, to: 1 }]);
+  test("one site fails the gate outright", () => {
+    const report = scanSource("const a: any = 1;", "bench/probe.ts");
+    const verdict = evaluateAssertions(report);
+    expect(verdict.clean).toBe(false);
+    expect(verdict.sites.map((entry) => entry.rule)).toEqual(["any"]);
   });
 
-  test("a new file without a baseline entry fails", () => {
-    const report = scanSource("const a = value as any;", "src/new.ts");
-    const current = countByFile(report);
-    const result = ratchet({}, current, report);
-    expect(result.addedFiles).toEqual(["src/new.ts"]);
-    expect(result.increased).toHaveLength(2);
+  test("each banned construct fails independently", () => {
+    expect(evaluateAssertions(scanSource("const a = value as string;", "src/a.ts")).clean).toBe(false);
+    expect(evaluateAssertions(scanSource("const a = <number>value;", "src/a.ts")).clean).toBe(false);
+    expect(evaluateAssertions(scanSource("const a = value!;", "src/a.ts")).clean).toBe(false);
+    expect(evaluateAssertions(scanSource("const a: any = 1;", "src/a.ts")).clean).toBe(false);
   });
 });
