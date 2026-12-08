@@ -29,10 +29,49 @@ describe("skills", () => {
       "compaction",
       "visual-proof",
       "research-first",
+      "design-review",
+      "observability-for-agents",
+      "naming-and-structure",
+      "dogfood",
     ]) {
       expect(names).toContain(name);
     }
-    expect(loaded.length).toBe(8);
+    expect(loaded.length).toBe(12);
+  });
+
+  test("the added skills carry their required content", () => {
+    const loaded = loadSkills(join(process.cwd(), "skills"));
+    const bodyOf = (name: string) => mustExist(loaded.find((entry) => entry.name === name), name).body;
+
+    const design = bodyOf("design-review");
+    for (const section of ["hierarchy", "spacing", "typography", "contrast", "empty", "loading", "error", "accessibility", "motion"]) {
+      expect(design).toContain(section);
+    }
+    expect(design).toContain("WCAG");
+
+    const observability = bodyOf("observability-for-agents");
+    for (const signal of ["audit_log", "events", "metrics", "traces"]) expect(observability).toContain(signal);
+    expect(observability).toContain("runId");
+    expect(observability).toContain("Never log secrets");
+
+    const naming = bodyOf("naming-and-structure");
+    expect(naming).toContain("lint:naming");
+    expect(naming).toContain("naming-baseline.json");
+    for (const banned of ["data", "result", "value", "item"]) expect(naming).toContain(banned);
+    expect(naming).toContain("Co-change");
+
+    const dogfood = bodyOf("dogfood");
+    for (const surface of ["CLI", "HTTP", "MCP", "UI", "Error path"]) expect(dogfood).toContain(surface);
+    expect(dogfood).toContain(".conductor/dogfood/<step>.json");
+  });
+
+  test("each added skill is selected for the task it describes", () => {
+    const loaded = loadSkills(join(process.cwd(), "skills"));
+    const pick = (text: string) => selectSkills(loaded, { text, limit: 3 }).map((entry) => entry.name);
+    expect(pick("review the design of the settings screen")).toContain("design-review");
+    expect(pick("metrics spans logs for dispatch")).toContain("observability-for-agents");
+    expect(pick("rename this variable and fix the naming gate")).toContain("naming-and-structure");
+    expect(pick("dogfood the new cli command")).toContain("dogfood");
   });
 
   test("AGENTS.md stays short enough to be read every turn", () => {
