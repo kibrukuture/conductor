@@ -2,7 +2,15 @@ import { describe, expect, test } from "bun:test";
 import { expectTypeOf } from "expect-type";
 import type { AcceptanceCriterion, CriterionResult } from "#src/agent/verify.ts";
 import { assertNever, mustExist, parseJson, ulid } from "#src/shared/core.ts";
-import { assertPlanId, isPlanId, type PlanId, type RunId, type SessionId, type StepId, type Ulid } from "#src/shared/ids.ts";
+import {
+  assertPlanId,
+  isPlanId,
+  type PlanId,
+  type RunId,
+  type SessionId,
+  type StepId,
+  type Ulid,
+} from "#src/shared/ids.ts";
 
 function narrowCriterion(criterion: AcceptanceCriterion): string | null {
   if (criterion.kind === "command") {

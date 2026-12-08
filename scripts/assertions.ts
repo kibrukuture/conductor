@@ -20,6 +20,10 @@ export interface AssertionBaseline {
   readonly counts: Record<string, Partial<Record<AssertionRule, number>>>;
 }
 
+function isConstAssertion(node: t.TSAsExpression): boolean {
+  return t.isTSTypeReference(node.typeAnnotation) && t.isIdentifier(node.typeAnnotation.typeName, { name: "const" });
+}
+
 function walk(dir: string, base: string): string[] {
   if (!existsSync(dir)) return [];
   const found: string[] = [];
@@ -39,7 +43,8 @@ export function scanSource(source: string, file: string): AssertionReport[] {
   t.traverseFast(ast, (node) => {
     const line = node.loc?.start.line ?? 1;
     if (t.isTSAsExpression(node)) {
-      report.push({ file, rule: "as-cast", line });
+      // as const is a literal-type annotation, not a type escape hatch.
+      if (!isConstAssertion(node)) report.push({ file, rule: "as-cast", line });
       return;
     }
     if (t.isTSTypeAssertion(node)) {

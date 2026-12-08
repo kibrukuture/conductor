@@ -385,7 +385,7 @@ Depends: C1.
 ### C7 `as-zero`
 
 Remove the remaining assertions in batches (engine, capabilities, agent, app, runtime,
-telemetry, shared). After each batch the ratchet drops. The final step sets the baseline
+telemetry, shared). `as const` is allowed and is not counted. After each batch the ratchet drops. The final step sets the baseline
 to zero and turns the gate into a hard failure.
 
 Acceptance: `bun run lint:assertions && bun run lint:strict && bun test`.

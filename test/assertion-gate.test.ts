@@ -6,9 +6,9 @@ function rules(source: string): string[] {
 }
 
 describe("assertion gate", () => {
-  test("as and as const are both as-casts", () => {
+  test("as is banned and as const is allowed", () => {
     expect(rules("const a = value as string;")).toEqual(["as-cast"]);
-    expect(rules("const a = { x: 1 } as const;")).toEqual(["as-cast"]);
+    expect(rules("const a = { x: 1 } as const;")).toEqual([]);
   });
 
   test("angle-bracket assertions, any and non-null are separate rules", () => {
