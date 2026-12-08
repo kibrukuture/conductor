@@ -113,6 +113,7 @@ describe("run binding", () => {
 
   test("a run with no changes is an explicit no-code-change", () => {
     const f = fixture();
+    f.db.query("UPDATE runs SET base_commit = ? WHERE id = ?").run(f.base, f.runId);
     const result = recordRunBinding(f.db, { runId: f.runId, root: f.root, now: NOW });
     expect(result.bound).toBe(true);
     expect(result.noCodeChange).toBe(true);
@@ -122,8 +123,19 @@ describe("run binding", () => {
     expect(assertStepBound(f.db, f.stepId).bound).toBe(true);
   });
 
+  test("a run with no recorded base is unbound and asks for a commit", () => {
+    const f = fixture();
+    const result = recordRunBinding(f.db, { runId: f.runId, root: f.root, now: NOW });
+    expect(result.bound).toBe(false);
+    expect(result.noCodeChange).toBe(false);
+    expect(result.reason).toContain("no recorded base");
+    expect(result.reason).not.toContain("gate change refused");
+    expect(assertStepBound(f.db, f.stepId).bound).toBe(false);
+  });
+
   test("uncommitted changes fail the binding", () => {
     const f = fixture();
+    f.db.query("UPDATE runs SET base_commit = ? WHERE id = ?").run(f.base, f.runId);
     writeFileSync(join(f.root, "dirty.ts"), "export const dirty = 1;\n");
     const result = recordRunBinding(f.db, { runId: f.runId, root: f.root, now: NOW });
     expect(result.bound).toBe(false);
@@ -142,6 +154,7 @@ describe("run binding", () => {
 
   test("the evidence manifest is bound by hash and path", () => {
     const f = fixture();
+    f.db.query("UPDATE runs SET base_commit = ? WHERE id = ?").run(f.base, f.runId);
     const dir = join(f.root, ".conductor", "evidence", f.stepId, f.runId);
     mkdirSync(dirname(join(dir, "manifest.json")), { recursive: true });
     const body = `${JSON.stringify({ version: 1, commands: [], artifacts: [] }, null, 2)}\n`;
