@@ -45,7 +45,6 @@ beforeAll(async () => {
     port: 0,
     fetch: () => new Response(PAGE, { headers: { "content-type": "text/html; charset=utf-8" } }),
   });
-  if (!skipReason) session = await startComputerSession({ outputDir: join(outputDir, "sandbox"), timeoutMs: 600_000 });
 }, 900_000);
 
 afterAll(async () => {
@@ -55,6 +54,12 @@ afterAll(async () => {
 
 function pageUrl(): string {
   return `http://127.0.0.1:${server.port}/`;
+}
+
+/** The VM is only needed by the exploration tests, and it competes with a browser launch. */
+async function sandboxSession(): Promise<ComputerSession> {
+  if (!session) session = await startComputerSession({ outputDir: join(outputDir, "sandbox"), timeoutMs: 600_000 });
+  return session;
 }
 
 describe("deterministic dogfood", () => {
@@ -164,8 +169,7 @@ describe("exploration is evidence, never a verdict", () => {
   explorationTest(
     `a bounded exploration runs inside the sandbox and is recorded${suffix}`,
     async () => {
-      const active = session;
-      if (!active) throw new Error("no sandbox");
+      const active = await sandboxSession();
       const adapter: ExplorationAdapter = {
         name: "scripted-explorer",
         run: async (task, sandbox) => {
@@ -198,8 +202,7 @@ describe("exploration is evidence, never a verdict", () => {
   explorationTest(
     `an over-budget exploration is truncated and an invalid budget is refused${suffix}`,
     async () => {
-      const active = session;
-      if (!active) throw new Error("no sandbox");
+      const active = await sandboxSession();
       const adapter: ExplorationAdapter = {
         name: "chatty-explorer",
         run: () => [

@@ -177,7 +177,7 @@ export function terminalEnv(extra: Record<string, string> = {}): Record<string, 
   for (const [key, entry] of Object.entries(process.env)) {
     if (entry !== undefined) env[key] = entry;
   }
-  return { ...env, TERM: "xterm-256color", SHELL: "/bin/sh", TZ: "UTC", LC_ALL: "C", ...extra };
+  return { ...env, TERM: "xterm-256color", SHELL: "/bin/sh", TZ: "UTC", LANG: "C.UTF-8", LC_ALL: "C.UTF-8", ...extra };
 }
 
 export async function recordTerminal(options: TerminalCaptureOptions): Promise<TerminalCapture> {
