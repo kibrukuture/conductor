@@ -15,3 +15,12 @@ export {
   getApproval,
   listApprovals,
 } from "#src/capabilities/approvals/application/decide-approval.ts";
+export {
+  type GateApprovalCheck,
+  type GateApprovalRequest,
+  authorizeGateChange,
+  checkGateApproval,
+  gateApprovalId,
+  requestGateApproval,
+} from "#src/capabilities/approvals/application/gate-approval.ts";
+export { PROTECTED_GATE_FILES, isGateFile } from "#src/shared/gates.ts";

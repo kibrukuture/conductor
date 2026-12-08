@@ -24,6 +24,16 @@ export {
   validateGateChanges,
   validateHistory,
 } from "#src/capabilities/truth/application/commit-graph.ts";
+export {
+  type GateApprovalCheck,
+  type GateApprovalRequest,
+  authorizeGateChange,
+  checkGateApproval,
+  gateApprovalId,
+  requestGateApproval,
+} from "#src/capabilities/approvals/index.ts";
+export { PROTECTED_GATE_FILES, isGateFile } from "#src/shared/gates.ts";
+
 export type {
   ConflictFailure,
   ConflictModel,

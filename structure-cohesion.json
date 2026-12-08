@@ -57,7 +57,7 @@
     },
     "src/capabilities/truth/application/reconcile.ts": {
       "lines": 441,
-      "sha256": "5a3f3141a385f99076224713350ca7b550defe17b98ba376e42e4eed64d7bb8f",
+      "sha256": "bfde0b192647976110c5bcbfc3f7052be6c6bbf67e7c6c745440f7053ad3341f",
       "proof": "Truth reconcile: candidate selection, commit/tree/path/revert/protected checks, stale and unverified transitions, dependent blocking and plan re-evaluation are one audit."
     },
     "src/capabilities/runs/application/dispatch-diagnostics.ts": {

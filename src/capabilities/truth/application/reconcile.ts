@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { type AcceptanceCriterion, runAcceptance } from "#src/agent/verify.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
-import { PROTECTED_GATE_FILES } from "#src/capabilities/truth/domain/gates.ts";
+import { PROTECTED_GATE_FILES } from "#src/shared/gates.ts";
 import type {
   FindingReason,
   TruthCandidate,

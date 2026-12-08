@@ -2,6 +2,8 @@ import type { Database } from "bun:sqlite";
 import { existsSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { RunRow } from "#src/capabilities/runs/domain/run.ts";
+import { authorizeGateChange } from "#src/capabilities/approvals/index.ts";
+import { isGateFile } from "#src/shared/gates.ts";
 import { ConductorError, row as rowOf, toJson } from "#src/shared/core.ts";
 
 export interface BindingRequest {
@@ -126,6 +128,14 @@ export function recordRunBinding(db: Database, request: BindingRequest): Binding
   }
   const changed = git(request.root, ["diff", "--name-only", `${base}..HEAD`]);
   const changedPaths = changed.code === 0 ? changed.stdout.split("\n").filter((entry) => entry.length > 0) : [];
+  const gatePaths = changedPaths.filter(isGateFile);
+  if (gatePaths.length > 0) {
+    const message = git(request.root, ["show", "-s", "--format=%B", "HEAD"]);
+    const verdict = authorizeGateChange(db, message.stdout, gatePaths, request.now);
+    if (!verdict.ok) {
+      return { bound: false, noCodeChange: false, reason: `gate change refused: ${verdict.reason}` };
+    }
+  }
   const dirtyState = git(request.root, ["status", "--porcelain"]);
   const hasDirtyFiles = dirtyState.code === 0 && dirtyState.stdout.length > 0;
   const noCodeChange = changedPaths.length === 0 && !hasDirtyFiles;

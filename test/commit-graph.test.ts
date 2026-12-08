@@ -141,12 +141,16 @@ describe("commit graph", () => {
   test("a gate file needs an explicit declaration naming it", () => {
     const message = commitMessage(input);
     expect(validateGateChanges(message, ["src/agent/prompt.ts"])).toEqual([]);
-    expect(validateGateChanges(message, ["conductor.json"])).toEqual([
+    expect(validateGateChanges(message, ["conductor.json"])).toContain(
       "gate file conductor.json changed without naming it in Conductor-Gate-Work",
-    ]);
-    const declared = `${message}\nConductor-Gate-Work: enable the policy in conductor.json for this plan`;
+    );
+    const declared = `${message}\nConductor-Gate-Work: enable the policy in conductor.json for this plan\nConductor-Approval: 01MAPPROVAL`;
     expect(validateGateChanges(declared, ["conductor.json", "src/agent/prompt.ts"])).toEqual([]);
-    const wrongPath = `${message}\nConductor-Gate-Work: review src/shared/db.ts`;
+    const wrongPath = `${message}\nConductor-Gate-Work: review src/shared/db.ts\nConductor-Approval: 01MAPPROVAL`;
     expect(validateGateChanges(wrongPath, ["conductor.json"])).toHaveLength(1);
+    const noApproval = `${message}\nConductor-Gate-Work: enable the policy in conductor.json`;
+    expect(validateGateChanges(noApproval, ["conductor.json"])).toContain(
+      "gate files conductor.json changed without a Conductor-Approval id",
+    );
   });
 });

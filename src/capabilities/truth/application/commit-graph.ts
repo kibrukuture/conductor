@@ -1,5 +1,6 @@
 import type { CommitRecord, HistoryIssue, StepCommitInput } from "#src/capabilities/truth/domain/commit-graph.ts";
-import { PROTECTED_GATE_FILES } from "#src/capabilities/truth/domain/gates.ts";
+import { gateApprovalId } from "#src/capabilities/approvals/index.ts";
+import { PROTECTED_GATE_FILES } from "#src/shared/gates.ts";
 import { ConductorError } from "#src/shared/core.ts";
 
 const REQUIRED_TRAILERS = [
@@ -102,9 +103,13 @@ export function validateGateChanges(message: string, changedPaths: readonly stri
     .split("\n")
     .filter((line) => line.startsWith("Conductor-Gate-Work:"))
     .join(" ");
-  return declared
+  const issues = declared
     .filter((path) => !approval.includes(path))
     .map((path) => `gate file ${path} changed without naming it in Conductor-Gate-Work`);
+  if (!gateApprovalId(message)) {
+    issues.push(`gate files ${declared.join(", ")} changed without a Conductor-Approval id`);
+  }
+  return issues;
 }
 
 /** After autosquash, one commit per step; a fixup before folding is a duplicate. */
