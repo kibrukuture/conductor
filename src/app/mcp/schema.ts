@@ -26,7 +26,7 @@ export interface McpTool {
   description: string;
   inputSchema: Record<string, unknown>;
   destructive?: boolean;
-  handler: (conductor: Conductor, args: Record<string, unknown>) => Promise<unknown> | unknown;
+  handler: (conductor: Conductor, args: Record<string, unknown>) => unknown;
 }
 
 export const objectSchema = (

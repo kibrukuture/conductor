@@ -19,9 +19,9 @@ export interface EscalationHost {
  * attempts, the stronger role model, and the plan reopened if it was blocked.
  * `escalated_at` guarantees it happens at most once per step.
  */
-export async function escalateBlockedSteps(host: EscalationHost): Promise<number> {
+export function escalateBlockedSteps(host: EscalationHost): Promise<number> {
   const escalation = host.config.policy.escalation;
-  if (!escalation.enabled) return 0;
+  if (!escalation.enabled) return Promise.resolve(0);
   const now = host.now;
   const steps = rowsOf<StepRow>(
     host.db
@@ -67,5 +67,5 @@ export async function escalateBlockedSteps(host: EscalationHost): Promise<number
     });
     escalated += changed;
   }
-  return escalated;
+  return Promise.resolve(escalated);
 }

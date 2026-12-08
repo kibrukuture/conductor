@@ -204,10 +204,12 @@ export class T3CliAdapter implements RuntimeAdapter {
   }
 
   async interrupt(_sessionId: string): Promise<void> {
+    await Promise.resolve();
     throw new ConductorError("policy_denied", "T3 Code has no documented interrupt command for host scripts");
   }
 
   async replyPermission(_sessionId: string, _requestId: string, _decision: PermissionDecision): Promise<void> {
+    await Promise.resolve();
     throw new ConductorError(
       "policy_denied",
       "T3 questions are answered by sending a message to the thread, which the approval broker does not do yet",

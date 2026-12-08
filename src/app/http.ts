@@ -8,7 +8,7 @@ import { DEFAULT_DATABASE, type Registry } from "#src/engine/registry.ts";
 import type { Conductor } from "#src/engine/service.ts";
 import { recordOf } from "#src/runtime/payloads.ts";
 import { constantTimeEquals, extractChallenge, normalizeWebhook, verifySignature } from "#src/runtime/webhooks.ts";
-import { ConductorError, isOneOf, mustExist, parseJson, row as rowOf } from "#src/shared/core.ts";
+import { ConductorError, isOneOf, mustExist, parseJson, row as rowOf, textOf } from "#src/shared/core.ts";
 
 const PLAN_STATUSES = ["draft", "awaiting_approval", "active", "paused", "blocked", "done", "cancelled"] as const;
 const APPROVAL_STATUSES = ["pending", "approved", "denied", "expired", "cancelled"] as const;
@@ -181,7 +181,7 @@ export function createHttpHandler(
         }
         if (parts.length === 3 && method === "POST") {
           const payload = await body(req, options.maxBodyBytes);
-          const request = String(payload.request ?? "");
+          const request = textOf(payload.request);
           if (parts[2] === "classify") return json(conductor.requestAttachment(parts[1] ?? "", request));
           if (parts[2] === "promote") return json(conductor.promote(parts[1] ?? "", request, "http"));
           if (parts[2] === "detach") {
@@ -215,7 +215,7 @@ export function createHttpHandler(
         if (parts.length === 3 && method === "POST") {
           const payload = await body(req, options.maxBodyBytes);
           if (parts[2] === "approve")
-            return json(await conductor.approvePlan(parts[1] ?? "", String(payload.decidedBy ?? "http")));
+            return json(await conductor.approvePlan(parts[1] ?? "", textOf(payload.decidedBy ?? "http")));
           if (parts[2] === "pause") return json(conductor.pausePlan(parts[1] ?? ""));
           if (parts[2] === "resume") return json(conductor.resumePlan(parts[1] ?? ""));
           if (parts[2] === "submit") return json(conductor.submitPlan(parts[1] ?? ""));
@@ -256,7 +256,7 @@ export function createHttpHandler(
             await conductor.decide(
               parts[1] ?? "",
               decision,
-              String(payload.decidedBy ?? "http"),
+              textOf(payload.decidedBy ?? "http"),
               stringArg(payload, "reason"),
             ),
           );
@@ -268,7 +268,7 @@ export function createHttpHandler(
       if (parts[0] === "tasks" && parts.length === 1 && method === "GET") return json(listTasks(conductor.db));
       if (parts[0] === "stop" && parts.length === 1 && method === "POST") {
         const payload = await body(req, options.maxBodyBytes);
-        conductor.stop(String(payload.reason ?? "http stop"), "http");
+        conductor.stop(textOf(payload.reason ?? "http stop"), "http");
         return json({ stopped: true });
       }
       return json({ error: { code: "not_found", message: `no route for ${method} ${url.pathname}` } }, 404);

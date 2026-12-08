@@ -1,3 +1,4 @@
+import { textOf } from "#src/shared/core.ts";
 export type RiskTier = "auto" | "ask" | "deny";
 
 export type PermissionMode = "ask" | "safe" | "all";
@@ -186,7 +187,7 @@ export function resolvePermission(request: PermissionRequest, mode: PermissionMo
 }
 
 export function requestFromPayload(payload: Record<string, unknown>): PermissionRequest {
-  const kind = String(payload.kind ?? payload.tool ?? payload.permission ?? payload.type ?? "unknown");
+  const kind = textOf(payload.kind ?? payload.tool ?? payload.permission ?? payload.type ?? "unknown");
   const command =
     typeof payload.command === "string"
       ? payload.command

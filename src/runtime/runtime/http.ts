@@ -59,7 +59,8 @@ export class GenericHttpAdapter implements RuntimeAdapter {
       body: JSON.stringify({ prompt, idempotencyKey: options.idempotencyKey }),
     });
     if (!response.ok) throw new ConductorError("internal", `generic prompt failed: ${response.status}`);
-    const body = recordOf(await response.json());
+    const raw: unknown = await response.json();
+    const body = recordOf(raw);
     return {
       runtimeRunId: typeof body.id === "string" ? body.id : options.idempotencyKey,
       sessionId,
@@ -68,11 +69,11 @@ export class GenericHttpAdapter implements RuntimeAdapter {
     };
   }
 
-  async dispatch(
+  dispatch(
     manifest: WorkspaceManifest,
     sessionId: string,
   ): Promise<{ rootPath: string; sessionId?: string; baseUrl?: string }> {
-    return { rootPath: manifest.rootPath, sessionId, baseUrl: this.baseUrl };
+    return Promise.resolve({ rootPath: manifest.rootPath, sessionId, baseUrl: this.baseUrl });
   }
 
   async interrupt(sessionId: string): Promise<void> {
@@ -93,27 +94,21 @@ export class GenericHttpAdapter implements RuntimeAdapter {
     // Contract: GET /events returns newline-delimited JSON events.
     const response = await this.fetchImpl(`${this.baseUrl}/events`, { headers: this.headers() });
     if (!response.body) return;
-    const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        let index = buffer.indexOf("\n");
-        while (index >= 0) {
-          const line = buffer.slice(0, index).trim();
-          buffer = buffer.slice(index + 1);
-          if (line) {
-            const event = decodeRuntimeEvent(JSON.parse(line));
-            if (event) yield event;
-          }
-          index = buffer.indexOf("\n");
+    for await (const part of response.body) {
+      if (!(part instanceof Uint8Array)) continue;
+      buffer += decoder.decode(part, { stream: true });
+      let index = buffer.indexOf("\n");
+      while (index >= 0) {
+        const line = buffer.slice(0, index).trim();
+        buffer = buffer.slice(index + 1);
+        if (line) {
+          const event = decodeRuntimeEvent(JSON.parse(line));
+          if (event) yield event;
         }
+        index = buffer.indexOf("\n");
       }
-    } finally {
-      reader.releaseLock();
     }
   }
 

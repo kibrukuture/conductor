@@ -23,8 +23,9 @@ export class CliNotifier implements Notifier {
     this.write = write;
   }
 
-  async send(message: ApprovalMessage): Promise<void> {
+  send(message: ApprovalMessage): Promise<void> {
     this.write(`${JSON.stringify({ type: "approval", ...message })}\n`);
+    return Promise.resolve();
   }
 }
 

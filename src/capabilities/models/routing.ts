@@ -119,7 +119,9 @@ export function resolveModel(
 export function writeRoleModels(configPath: string, role: ModelRole, models: ModelSpecInput[]): void {
   let config: Record<string, unknown>;
   try {
-    config = JSON.parse(readFileSync(configPath, "utf8"));
+    const raw: unknown = JSON.parse(readFileSync(configPath, "utf8"));
+    if (!isRecord(raw)) throw new ConductorError("invalid_input", `${configPath} is not an object`);
+    config = raw;
   } catch (error) {
     throw new ConductorError(
       "invalid_input",

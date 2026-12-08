@@ -67,34 +67,36 @@ export class FakeRuntime implements RuntimeAdapter {
     else this.lastActivity.set(id, at);
   }
 
-  async activity(id: string): Promise<number | null> {
-    return this.lastActivity.get(id) ?? this.now();
+  activity(id: string): Promise<number | null> {
+    return Promise.resolve(this.lastActivity.get(id) ?? this.now());
   }
 
   readonly compacts: string[] = [];
 
-  async compact(id: string): Promise<void> {
+  compact(id: string): Promise<void> {
     this.compacts.push(id);
+    return Promise.resolve();
   }
 
-  async contextUsage(id: string): Promise<{ tokens: number; limit?: number } | null> {
-    return this.contextUsageMap.get(id) ?? null;
+  contextUsage(id: string): Promise<{ tokens: number; limit?: number } | null> {
+    return Promise.resolve(this.contextUsageMap.get(id) ?? null);
   }
 
   readonly manifests: WorkspaceManifest[] = [];
 
-  async dispatch(manifest: WorkspaceManifest, sessionId: string): Promise<{ rootPath: string; sessionId?: string }> {
+  dispatch(manifest: WorkspaceManifest, sessionId: string): Promise<{ rootPath: string; sessionId?: string }> {
     this.manifests.push(manifest);
-    return { rootPath: manifest.rootPath, sessionId };
+    return Promise.resolve({ rootPath: manifest.rootPath, sessionId });
   }
 
-  async switchModel(sessionId: string, spec: ModelTarget): Promise<void> {
+  switchModel(sessionId: string, spec: ModelTarget): Promise<void> {
     this.modelSwitches.push({ sessionId, model: spec.model, variant: spec.variant });
+    return Promise.resolve();
   }
 
-  async createSession(workspace: WorkspaceRef, seed?: { title?: string; message?: string }): Promise<RuntimeSession> {
+  createSession(workspace: WorkspaceRef, seed?: { title?: string; message?: string }): Promise<RuntimeSession> {
     const id = `fake-session-${++this.counter}`;
-    return this.addSession(id, workspace.id, seed?.title);
+    return Promise.resolve(this.addSession(id, workspace.id, seed?.title));
   }
 
   scriptSession(id: string, turns: FakeTurn[]): void {
@@ -106,17 +108,17 @@ export class FakeRuntime implements RuntimeAdapter {
     if (session) session.status = status;
   }
 
-  async listSessions(workspace: WorkspaceRef): Promise<RuntimeSession[]> {
-    return [...this.sessions.values()].filter((s) => s.workspaceId === workspace.id);
+  listSessions(workspace: WorkspaceRef): Promise<RuntimeSession[]> {
+    return Promise.resolve([...this.sessions.values()].filter((s) => s.workspaceId === workspace.id));
   }
 
-  async getSession(id: string): Promise<RuntimeSession> {
+  getSession(id: string): Promise<RuntimeSession> {
     const session = this.sessions.get(id);
     if (!session) throw new ConductorError("not_found", `runtime session ${id}`);
-    return session;
+    return Promise.resolve(session);
   }
 
-  async sendPrompt(sessionId: string, _prompt: string, options: PromptOptions): Promise<RunHandle> {
+  sendPrompt(sessionId: string, _prompt: string, options: PromptOptions): Promise<RunHandle> {
     if (!this.sessions.has(sessionId)) throw new ConductorError("not_found", `runtime session ${sessionId}`);
     const turn = (this.turns.get(sessionId) ?? 0) + 1;
     this.turns.set(sessionId, turn);
@@ -144,12 +146,17 @@ export class FakeRuntime implements RuntimeAdapter {
       },
       receivedAt: this.now(),
     });
-    return { runtimeRunId, sessionId, idempotencyKey: options.idempotencyKey, startedAt: this.now() };
+    return Promise.resolve({
+      runtimeRunId,
+      sessionId,
+      idempotencyKey: options.idempotencyKey,
+      startedAt: this.now(),
+    });
   }
 
   readonly interrupts: string[] = [];
 
-  async interrupt(sessionId: string): Promise<void> {
+  interrupt(sessionId: string): Promise<void> {
     this.interrupts.push(sessionId);
     this.events.push({
       source: this.id,
@@ -158,11 +165,15 @@ export class FakeRuntime implements RuntimeAdapter {
       payload: { sessionId, interrupted: true },
       receivedAt: this.now(),
     });
+    return Promise.resolve();
   }
 
-  async replyPermission(_sessionId: string, _requestId: string, _decision: PermissionDecision): Promise<void> {}
+  replyPermission(_sessionId: string, _requestId: string, _decision: PermissionDecision): Promise<void> {
+    return Promise.resolve();
+  }
 
   async *subscribeEvents(): AsyncIterable<RuntimeEvent> {
+    await Promise.resolve();
     for (;;) {
       const event = this.events.shift();
       if (!event) break;
@@ -170,8 +181,8 @@ export class FakeRuntime implements RuntimeAdapter {
     }
   }
 
-  async poll(_tracked?: TrackedRun[]): Promise<RuntimeEvent[]> {
-    return this.events.splice(0, this.events.length);
+  poll(_tracked?: TrackedRun[]): Promise<RuntimeEvent[]> {
+    return Promise.resolve(this.events.splice(0, this.events.length));
   }
 
   nativeCompaction = false;

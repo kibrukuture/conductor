@@ -74,6 +74,14 @@ export function isRecord(input: unknown): input is Record<string, unknown> {
   return typeof input === "object" && input !== null && !Array.isArray(input);
 }
 
+/** A safe display string for an unknown value: primitives as themselves, objects as JSON. */
+export function textOf(input: unknown): string {
+  if (typeof input === "string") return input;
+  if (typeof input === "number" || typeof input === "boolean" || typeof input === "bigint") return String(input);
+  if (input === null || input === undefined) return "";
+  return JSON.stringify(input) ?? "";
+}
+
 /** The items of an unknown array, or none. */
 export function unknownList(input: unknown): unknown[] {
   if (!Array.isArray(input)) return [];

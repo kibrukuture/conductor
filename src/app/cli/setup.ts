@@ -10,7 +10,7 @@ import { createNotifiers } from "#src/runtime/notify.ts";
 import { GenericHttpAdapter, OpenCodeAdapter, type RuntimeAdapter, T3CodeAdapter } from "#src/runtime/runtime.ts";
 import { T3CliAdapter } from "#src/runtime/t3-cli.ts";
 import { type ConductorConfig, loadConfig, t3Transport } from "#src/shared/config.ts";
-import { ConductorError, mustExist, row as rowOf } from "#src/shared/core.ts";
+import { ConductorError, mustExist, row as rowOf, textOf } from "#src/shared/core.ts";
 import type { Database } from "#src/shared/db.ts";
 import { createRotatingLogger } from "#src/shared/logging.ts";
 import { InMemoryMetrics } from "#src/telemetry/metrics.ts";
@@ -90,7 +90,7 @@ export function createRuntime(config: ConductorConfig): RuntimeAdapter {
       });
     }
     default:
-      throw new ConductorError("invalid_input", `unknown runtime ${config.runtime.id}`);
+      throw new ConductorError("invalid_input", `unknown runtime ${textOf(config.runtime.id)}`);
   }
 }
 

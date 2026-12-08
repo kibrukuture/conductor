@@ -110,15 +110,16 @@ export class TapeReplayer implements RuntimeAdapter {
     this.id = options.id ?? "replay";
   }
 
-  async listSessions(): Promise<RuntimeSession[]> {
-    return [];
+  listSessions(): Promise<RuntimeSession[]> {
+    return Promise.resolve([]);
   }
 
-  async getSession(id: string): Promise<RuntimeSession> {
-    return { id, runtime: this.id, workspaceId: "", status: "idle" };
+  getSession(id: string): Promise<RuntimeSession> {
+    return Promise.resolve({ id, runtime: this.id, workspaceId: "", status: "idle" });
   }
 
   async sendPrompt(sessionId: string, prompt: string, options: PromptOptions): Promise<RunHandle> {
+    await Promise.resolve();
     const hash = promptFingerprint(prompt);
     const first = this.tape[this.index];
     if (!first) throw new ConductorError("conflict", "tape exhausted: the run sent more prompts than were recorded");
@@ -137,32 +138,37 @@ export class TapeReplayer implements RuntimeAdapter {
       this.index++;
     }
     this.pending = group;
-    return {
+    return Promise.resolve({
       runtimeRunId: `replay-${first.seq}`,
       sessionId,
       idempotencyKey: options.idempotencyKey,
       startedAt: Date.now(),
-    };
+    });
   }
 
-  async interrupt(): Promise<void> {}
+  interrupt(): Promise<void> {
+    return Promise.resolve();
+  }
 
-  async replyPermission(): Promise<void> {}
+  replyPermission(): Promise<void> {
+    return Promise.resolve();
+  }
 
   async *subscribeEvents(): AsyncIterable<RuntimeEvent> {
+    await Promise.resolve();
     // Poll-based, like the recorded runtime.
   }
 
-  async poll(): Promise<RuntimeEvent[]> {
+  poll(): Promise<RuntimeEvent[]> {
     const group = this.pending;
     this.pending = [];
-    return group.map((entry) => ({
+    return Promise.resolve(group.map((entry) => ({
       source: this.id,
       sourceEventId: `replay-${entry.seq}`,
       type: entry.eventType,
       payload: entry.payload,
       receivedAt: Date.now(),
-    }));
+    })));
   }
 
   capabilities(): RuntimeCapabilities {

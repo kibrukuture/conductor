@@ -5,7 +5,7 @@ import type {
   SentryOptions,
   SlackOptions,
 } from "#src/runtime/integration-types.ts";
-import { ConductorError, isRecord, unknownList } from "#src/shared/core.ts";
+import { ConductorError, isRecord, textOf, unknownList } from "#src/shared/core.ts";
 
 export type {
   GitHubOptions,
@@ -163,8 +163,8 @@ export class LinearIntegration implements Integration {
     if (body.errors) throw new ConductorError("internal", "Linear GraphQL error", body.errors);
     const nodes = recordList(recordOf(recordOf(body.data).issues).nodes);
     return nodes.map((node) => {
-      const id = String(node.id);
-      const updatedAt = String(node.updatedAt);
+      const id = textOf(node.id);
+      const updatedAt = textOf(node.updatedAt);
       return {
         source: this.id,
         sourceEventId: `issue:${id}:${updatedAt}`,
@@ -173,7 +173,7 @@ export class LinearIntegration implements Integration {
           task: {
             source: this.id,
             sourceId: id,
-            title: `${node.identifier ?? id}: ${node.title ?? "(untitled)"}`,
+            title: `${textOf(node.identifier ?? id)}: ${textOf(node.title ?? "(untitled)")}`,
             body: stringOrNull(node.description),
             url: stringOrNull(node.url),
             priority: Number(node.priority ?? 0),
@@ -186,8 +186,9 @@ export class LinearIntegration implements Integration {
     });
   }
 
-  async ack(cursor: string): Promise<void> {
+  ack(cursor: string): Promise<void> {
     this.cursor = cursor;
+    return Promise.resolve();
   }
 
   async report(input: ReportInput): Promise<void> {
@@ -222,7 +223,7 @@ export class LinearIntegration implements Integration {
       });
       return { ok: true };
     } catch (error) {
-      return { ok: false, detail: error instanceof Error ? error.message : String(error) };
+      return { ok: false, detail: error instanceof Error ? error.message : textOf(error) };
     }
   }
 }
@@ -255,8 +256,8 @@ export class SentryIntegration implements Integration {
       await withRetry(() => requestJson(this.fetchImpl, url, { headers: { Authorization: `Bearer ${this.token}` } })),
     );
     return body.map((issue) => {
-      const id = String(issue.id);
-      const firstSeen = String(issue.firstSeen ?? issue.lastSeen ?? "");
+      const id = textOf(issue.id);
+      const firstSeen = textOf(issue.firstSeen ?? issue.lastSeen ?? "");
       const metadata = recordOf(issue.metadata);
       return {
         source: this.id,
@@ -266,11 +267,11 @@ export class SentryIntegration implements Integration {
           task: {
             source: this.id,
             sourceId: id,
-            title: String(issue.title ?? `Sentry issue ${id}`),
+            title: textOf(issue.title ?? `Sentry issue ${id}`),
             body: [
-              String(issue.culprit ?? ""),
-              metadata.value ? String(metadata.value) : "",
-              metadata.filename ? `at ${String(metadata.filename)}` : "",
+              textOf(issue.culprit ?? ""),
+              metadata.value ? textOf(metadata.value) : "",
+              metadata.filename ? `at ${textOf(metadata.filename)}` : "",
             ]
               .filter(Boolean)
               .join("\n"),
@@ -285,8 +286,9 @@ export class SentryIntegration implements Integration {
     });
   }
 
-  async ack(cursor: string): Promise<void> {
+  ack(cursor: string): Promise<void> {
     this.cursor = cursor;
+    return Promise.resolve();
   }
 
   async healthCheck(): Promise<Health> {
@@ -296,7 +298,7 @@ export class SentryIntegration implements Integration {
       });
       return { ok: true };
     } catch (error) {
-      return { ok: false, detail: error instanceof Error ? error.message : String(error) };
+      return { ok: false, detail: error instanceof Error ? error.message : textOf(error) };
     }
   }
 }
@@ -329,9 +331,9 @@ export class SlackIntegration implements Integration {
     const body = recordOf(
       await withRetry(() => requestJson(this.fetchImpl, url, { headers: { Authorization: `Bearer ${this.token}` } })),
     );
-    if (body.ok === false) throw new ConductorError("internal", `Slack error: ${String(body.error)}`);
+    if (body.ok === false) throw new ConductorError("internal", `Slack error: ${textOf(body.error)}`);
     return recordList(body.messages).map((message) => {
-      const ts = String(message.ts);
+      const ts = textOf(message.ts);
       return {
         source: this.id,
         sourceEventId: `${this.channel}:${ts}`,
@@ -340,8 +342,8 @@ export class SlackIntegration implements Integration {
           task: {
             source: this.id,
             sourceId: `${this.channel}:${ts}`,
-            title: String(message.text ?? "Slack request").slice(0, 120),
-            body: String(message.text ?? ""),
+            title: textOf(message.text ?? "Slack request").slice(0, 120),
+            body: textOf(message.text ?? ""),
             url: null,
             priority: 0,
             dedupeKey: `slack:${this.channel}:${ts}`,
@@ -363,8 +365,9 @@ export class SlackIntegration implements Integration {
     );
   }
 
-  async ack(cursor: string): Promise<void> {
+  ack(cursor: string): Promise<void> {
     this.cursor = cursor;
+    return Promise.resolve();
   }
 
   async healthCheck(): Promise<Health> {
@@ -375,7 +378,7 @@ export class SlackIntegration implements Integration {
       });
       return { ok: true };
     } catch (error) {
-      return { ok: false, detail: error instanceof Error ? error.message : String(error) };
+      return { ok: false, detail: error instanceof Error ? error.message : textOf(error) };
     }
   }
 }
@@ -419,8 +422,8 @@ export class NotionIntegration implements Integration {
       ),
     );
     return recordList(body.results).map((page) => {
-      const id = String(page.id);
-      const edited = String(page.last_edited_time ?? "");
+      const id = textOf(page.id);
+      const edited = textOf(page.last_edited_time ?? "");
       const properties = recordOf(page.properties);
       const titleParts: string[] = [];
       for (const property of unknownList(Object.values(properties))) {
@@ -452,8 +455,9 @@ export class NotionIntegration implements Integration {
     });
   }
 
-  async ack(cursor: string): Promise<void> {
+  ack(cursor: string): Promise<void> {
     this.cursor = cursor;
+    return Promise.resolve();
   }
 
   async healthCheck(): Promise<Health> {
@@ -463,7 +467,7 @@ export class NotionIntegration implements Integration {
       });
       return { ok: true };
     } catch (error) {
-      return { ok: false, detail: error instanceof Error ? error.message : String(error) };
+      return { ok: false, detail: error instanceof Error ? error.message : textOf(error) };
     }
   }
 
@@ -505,7 +509,7 @@ export class GitHubIntegration implements Integration {
     );
     return body.map((issue) => {
       const number = Number(issue.number);
-      const updated = String(issue.updated_at ?? "");
+      const updated = textOf(issue.updated_at ?? "");
       const isPr = !!issue.pull_request;
       return {
         source: this.id,
@@ -515,7 +519,7 @@ export class GitHubIntegration implements Integration {
           task: {
             source: this.id,
             sourceId: `${this.repo}#${number}`,
-            title: `${isPr ? "PR" : "Issue"} #${number}: ${issue.title ?? ""}`,
+            title: `${isPr ? "PR" : "Issue"} #${number}: ${textOf(issue.title)}`,
             body: stringOrNull(issue.body),
             url: stringOrNull(issue.html_url),
             priority: 0,
@@ -528,8 +532,9 @@ export class GitHubIntegration implements Integration {
     });
   }
 
-  async ack(cursor: string): Promise<void> {
+  ack(cursor: string): Promise<void> {
     this.cursor = cursor;
+    return Promise.resolve();
   }
 
   async report(input: ReportInput): Promise<void> {
@@ -562,7 +567,7 @@ export class GitHubIntegration implements Integration {
       });
       return { ok: true };
     } catch (error) {
-      return { ok: false, detail: error instanceof Error ? error.message : String(error) };
+      return { ok: false, detail: error instanceof Error ? error.message : textOf(error) };
     }
   }
 }

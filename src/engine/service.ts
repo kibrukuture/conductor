@@ -62,7 +62,7 @@ import {
   type SessionRow,
 } from "#src/capabilities/sessions/index.ts";
 import { reconcileTruth } from "#src/capabilities/truth/index.ts";
-import { type EngineApi, engineApi } from "#src/engine/api.ts";
+import { EngineApi } from "#src/engine/api.ts";
 import { type ApprovalRow, audit, type getWorkspace } from "#src/engine/domain.ts";
 import { buildHandlers } from "#src/engine/handlers.ts";
 import { createRunPort } from "#src/engine/run-port.ts";
@@ -96,25 +96,24 @@ export { kindRole, nextEffort } from "#src/capabilities/models/index.ts";
 export type { AttachmentResult } from "#src/capabilities/sessions/index.ts";
 export type { ConductorOptions };
 
-// biome-ignore lint/suspicious/noUnsafeDeclarationMerging: every interface member is installed by Object.assign(Conductor.prototype, engineApi) at the bottom of this file.
-export class Conductor {
-  readonly db: Database;
+export class Conductor extends EngineApi {
+  override readonly db: Database;
   readonly clock: Clock;
-  readonly config: ConductorConfig;
+  override readonly config: ConductorConfig;
   readonly configPath?: string;
   readonly modelCatalogSource?: ModelCatalogSource;
-  readonly runtime: RuntimeAdapter;
-  readonly runtimes: Record<string, RuntimeAdapter>;
-  readonly integrations: Integration[];
-  readonly ownerId: string;
-  readonly workspaceRoot: string;
+  override readonly runtime: RuntimeAdapter;
+  override readonly runtimes: Record<string, RuntimeAdapter>;
+  override readonly integrations: Integration[];
+  override readonly ownerId: string;
+  override readonly workspaceRoot: string;
   readonly judge?: ConductorOptions["judge"];
-  readonly logger: Logger;
+  override readonly logger: Logger;
   readonly notifiers: Notifier[];
   readonly skills: Skill[];
   readonly pool: SessionPool;
-  readonly health: ConnectionHealth;
-  readonly metrics?: Metrics;
+  override readonly health: ConnectionHealth;
+  override readonly metrics?: Metrics;
   readonly sound: SoundPlayer;
   readonly tracer?: Tracer;
   readonly reauthOAuth?: (capture: (url: string) => void) => OAuthSession;
@@ -127,6 +126,7 @@ export class Conductor {
   readonly eventStream: EventStream;
 
   constructor(options: ConductorOptions) {
+    super();
     this.db = options.db;
     this.clock = options.clock ?? systemClock;
     // Each instance owns its config: a model switch or an MCP update in one
@@ -161,7 +161,7 @@ export class Conductor {
     this.handlers = buildHandlers(this);
   }
 
-  get now(): number {
+  override get now(): number {
     return this.clock.now();
   }
 
@@ -255,7 +255,7 @@ export class Conductor {
     return approvalFlow.consumeToken(this, token, kinds);
   }
 
-  requireDestructiveToken(
+  override requireDestructiveToken(
     token: string | undefined,
     kinds: string[],
     request: { planId?: string | null; stepId?: string | null; sessionId?: string | null; payload: unknown },
@@ -312,7 +312,7 @@ export class Conductor {
     return eventLifecycle.ingestRuntimeEvent(this.db, event, now);
   }
 
-  ingestIntegrationEvent(event: NormalizedEvent, now = this.now): boolean {
+  override ingestIntegrationEvent(event: NormalizedEvent, now = this.now): boolean {
     return eventLifecycle.ingestIntegrationEvent(this.db, event, now);
   }
 
@@ -508,7 +508,7 @@ export class Conductor {
     return report.staleSteps;
   }
 
-  activeRunForSession(sessionId: string): RunRow | null {
+  override activeRunForSession(sessionId: string): RunRow | null {
     return getActiveRunForSession(this.db, sessionId);
   }
 
@@ -520,7 +520,7 @@ export class Conductor {
     return join(this.workspaceRoot, ".conductor", "KILL");
   }
 
-  isKilled(): boolean {
+  override isKilled(): boolean {
     return process.env.CONDUCTOR_KILL === "1" || existsSync(this.killPath());
   }
 
@@ -575,8 +575,6 @@ export class Conductor {
   /** Full-text search over events, plans and steps. */
 }
 
-export interface Conductor extends EngineApi {}
 
-Object.assign(Conductor.prototype, engineApi);
 
 export { mintPairingCode } from "#src/capabilities/sessions/index.ts";

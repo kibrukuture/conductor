@@ -32,8 +32,8 @@ export class StaticModelCatalog implements ModelCatalogSource {
 
   constructor(private readonly entries: ModelCatalogEntry[]) {}
 
-  async list(): Promise<ModelCatalogEntry[]> {
-    return [...this.entries];
+  list(): Promise<ModelCatalogEntry[]> {
+    return Promise.resolve([...this.entries]);
   }
 }
 

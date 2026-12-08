@@ -17,7 +17,7 @@ import type {
   RuntimeSession,
   WorkspaceRef,
 } from "#src/runtime/runtime/types.ts";
-import { ConductorError } from "#src/shared/core.ts";
+import { ConductorError, textOf } from "#src/shared/core.ts";
 
 export interface OpenCodeOptions {
   baseUrl: string;
@@ -123,14 +123,11 @@ export class OpenCodeAdapter implements RuntimeAdapter {
   async *subscribeEvents(cursor?: string): AsyncIterable<RuntimeEvent> {
     const response = await this.call(`/api/event${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`);
     if (!response.body) return;
-    const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
+    for await (const part of response.body) {
+        if (!(part instanceof Uint8Array)) continue;
+        buffer += decoder.decode(part, { stream: true });
         let boundary = buffer.indexOf("\n\n");
         while (boundary >= 0) {
           const chunk = buffer.slice(0, boundary);
@@ -139,20 +136,18 @@ export class OpenCodeAdapter implements RuntimeAdapter {
             if (!line.startsWith("data:")) continue;
             const eventBody = line.slice(5).trim();
             if (!eventBody) continue;
-            const parsed = recordOf(JSON.parse(eventBody));
+            const raw: unknown = JSON.parse(eventBody);
+            const parsed = recordOf(raw);
             yield {
               source: "opencode",
-              sourceEventId: String(parsed.id ?? parsed.eventID ?? `${this.now()}-${Math.random()}`),
-              type: String(parsed.type ?? "unknown"),
+              sourceEventId: textOf(parsed.id ?? parsed.eventID ?? `${this.now()}-${Math.random()}`),
+              type: textOf(parsed.type ?? "unknown"),
               payload: parsed,
               receivedAt: this.now(),
             };
           }
           boundary = buffer.indexOf("\n\n");
         }
-      }
-    } finally {
-      reader.releaseLock();
     }
   }
 

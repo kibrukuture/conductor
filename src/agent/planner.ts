@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { type PlanRow, type StepInput, validatePlanSteps } from "#src/engine/store.ts";
-import { ConductorError, isRecord } from "#src/shared/core.ts";
+import { ConductorError, isRecord, textOf } from "#src/shared/core.ts";
 
 export interface ProposedStep extends StepInput {
   acceptance: unknown[];
@@ -61,8 +61,8 @@ export function parseCompletion(text: string): { reason: string } | null {
   const fenced = extractFencedJson(text ?? "");
   if (!fenced) return null;
   try {
-    const parsed = JSON.parse(fenced);
-    if (parsed && parsed.complete === true) return { reason: String(parsed.reason ?? "goal complete") };
+    const raw: unknown = JSON.parse(fenced);
+    if (isRecord(raw) && raw.complete === true) return { reason: textOf(raw.reason) || "goal complete" };
   } catch {
     return null;
   }

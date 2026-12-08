@@ -2,7 +2,7 @@
   "files": {
     "src/app/http.ts": {
       "lines": 361,
-      "sha256": "ddeac3a83c1b89d4f352c8fa34797b06c17883e924a0699c7e511f7501c580dc",
+      "sha256": "c0e7baa7d3cd4978a274aac830353aea5f6a413b6fedde92998caae9c0f17a6b",
       "proof": "The HTTP route table. Routes share the auth check and JSON helpers, and change when the API changes."
     },
     "src/runtime/oauth.ts": {
@@ -11,13 +11,13 @@
       "proof": "OAuth discovery, registration, PKCE login, token refresh and the OAuthSession contract are one protocol implementation."
     },
     "src/runtime/integrations.ts": {
-      "lines": 594,
-      "sha256": "c47c535ea9684e77c75b0a3f2d1f0e15d5a3a50dcc2712423fa856c66ea2c85b",
+      "lines": 599,
+      "sha256": "2f7eedc546e3aa534e67320a8a3f4228828e84af30e48d2e295649057ed53f91",
       "proof": "One adapter per external task source behind a single Integration contract, with option decoding split into integration-options.ts."
     },
     "src/runtime/t3-cli.ts": {
-      "lines": 319,
-      "sha256": "14bbe2c672fdde4838aa5b0c624c7809fa6d7f92d10e28fa2998c6449cf46863",
+      "lines": 321,
+      "sha256": "52e9eeaa69c83586a01fe4a68c21585c8b90610ee4f5ee19bd80357321f6180a",
       "proof": "T3 CLI adapter: decode thread JSON at the process boundary, track pending turns and emit runtime events."
     },
     "src/agent/classifier.ts": {
@@ -31,8 +31,8 @@
       "proof": "The database seam: connection pragmas, the ordered migration registry and the transactional migrate runner must stay in one file."
     },
     "src/engine/service.ts": {
-      "lines": 583,
-      "sha256": "f7ae5db3546c30238f87c11788c211cea083953d2c6fa9e48bdbea2bc77551b0",
+      "lines": 581,
+      "sha256": "b096a912c4a1528e6874060edf91ff691bb76f5f85242f1d3ac88990c17dda0b",
       "proof": "The Conductor facade: construction, options, capability wiring and the public operations are one object; splitting it would scatter invariants."
     },
     "src/runtime/runtime/t3.ts": {

@@ -89,36 +89,32 @@ export class McpHttpClient implements McpToolClient {
     }
     const contentType = response.headers.get("content-type") ?? "";
     if (contentType.includes("text/event-stream") && response.body) {
-      const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
-      try {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          let boundary = buffer.indexOf("\n\n");
-          while (boundary >= 0) {
-            const chunk = buffer.slice(0, boundary);
-            buffer = buffer.slice(boundary + 2);
-            const eventChunk = chunk
-              .split("\n")
-              .filter((line) => line.startsWith("data:"))
-              .map((line) => line.slice(5).trim())
-              .join("\n");
-            if (eventChunk) {
-              const parsed = decodeMcpReply(JSON.parse(eventChunk));
-              if (parsed && parsed.id === id) return parsed;
-            }
-            boundary = buffer.indexOf("\n\n");
+      for await (const part of response.body) {
+        if (!(part instanceof Uint8Array)) continue;
+        buffer += decoder.decode(part, { stream: true });
+        let boundary = buffer.indexOf("\n\n");
+        while (boundary >= 0) {
+          const chunk = buffer.slice(0, boundary);
+          buffer = buffer.slice(boundary + 2);
+          const eventChunk = chunk
+            .split("\n")
+            .filter((line) => line.startsWith("data:"))
+            .map((line) => line.slice(5).trim())
+            .join("\n");
+          if (eventChunk) {
+            const raw: unknown = JSON.parse(eventChunk);
+            const parsed = decodeMcpReply(raw);
+            if (parsed && parsed.id === id) return parsed;
           }
+          boundary = buffer.indexOf("\n\n");
         }
-      } finally {
-        reader.releaseLock();
       }
       throw new ConductorError("internal", "MCP stream ended without a reply");
     }
-    const parsed = decodeMcpReply(await response.json());
+    const raw: unknown = await response.json();
+    const parsed = decodeMcpReply(raw);
     if (!parsed) throw new ConductorError("internal", "MCP returned a malformed JSON-RPC reply");
     return parsed;
   }
