@@ -81,11 +81,8 @@ async function spawnText(
             child.kill("SIGKILL");
           }
         }, options.timeoutMs);
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
+  const [stdout, stderr] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
+  const exitCode = await child.exited;
   if (timer) clearTimeout(timer);
   if (hasTimedOut) {
     throw new ConductorError("internal", `${argv[0]} timed out after ${options.timeoutMs}ms`);
@@ -188,6 +185,14 @@ export async function recordTerminal(options: TerminalCaptureOptions): Promise<T
   const gifPath = join(outputDir, "terminal.gif");
   const videoPath = join(outputDir, "terminal.mp4");
   const asciinemaPath = executable("asciinema");
+  const asciinemaOutput = await spawnText([asciinemaPath, "--version"], { timeoutMs: 5_000 });
+  const asciinemaVersion = Number.parseInt(/(\d+)\./.exec(asciinemaOutput.stdout)?.[1] ?? "0", 10);
+  if (!Number.isFinite(asciinemaVersion) || asciinemaVersion < 3) {
+    throw new ConductorError(
+      "internal",
+      `asciinema 3 or newer is required; found ${asciinemaOutput.stdout.trim() || "unknown"}`,
+    );
+  }
   const aggPath = executable("agg");
   const ffmpegPath = executable("ffmpeg");
   const env = terminalEnv(options.env);

@@ -112,11 +112,8 @@ async function runCommand(
       }
     }
   }, timeoutMs);
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
+  const [stdout, stderr] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
+  const exitCode = await proc.exited;
   clearTimeout(timer);
   const output = `${stdout}${stderr}`;
   const expectedExit = criterion.expectedExit ?? 0;

@@ -34,19 +34,36 @@ export function resolveInside(root: string, relative: string): string {
 
 /** Workspace files with uncommitted changes, used to attribute failures. */
 export function changedFiles(rootPath: string): string[] {
-  try {
-    const spawn = Bun.spawnSync(["git", "-C", rootPath, "status", "--porcelain"]);
-    if (spawn.exitCode !== 0) return [];
-    return spawn.stdout
-      .toString()
-      .split("\n")
-      .map((line) => {
-        const raw = line.slice(3).trim();
-        const arrowIndex = raw.indexOf(" -> ");
-        return arrowIndex === -1 ? raw : raw.slice(arrowIndex + 4);
-      })
-      .filter(Boolean);
-  } catch {
-    return [];
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      // A concurrent git writer can hold the index briefly. Read without an
+      // optional lock, and retry a transient failure instead of calling the
+      // change set empty and burning an attempt.
+      const child = Bun.spawnSync([
+        "git",
+        "-C",
+        rootPath,
+        "--no-optional-locks",
+        "status",
+        "--porcelain",
+        "--untracked-files=all",
+      ]);
+      if (child.exitCode !== 0) {
+        if (attempt < 2) Bun.sleepSync(5);
+        continue;
+      }
+      return child.stdout
+        .toString()
+        .split("\n")
+        .map((line) => {
+          const raw = line.slice(3).trim();
+          const arrowIndex = raw.indexOf(" -> ");
+          return arrowIndex === -1 ? raw : raw.slice(arrowIndex + 4);
+        })
+        .filter(Boolean);
+    } catch {
+      if (attempt < 2) Bun.sleepSync(5);
+    }
   }
+  return [];
 }

@@ -8,11 +8,8 @@ export type CliRunner = (args: string[]) => Promise<CliResult>;
 
 export const bunCliRunner: CliRunner = async (args) => {
   const proc = Bun.spawn(args, { stdout: "pipe", stderr: "pipe" });
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
+  const [stdout, stderr] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
+  const exitCode = await proc.exited;
   return { stdout, stderr, exitCode };
 };
 

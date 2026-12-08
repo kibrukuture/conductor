@@ -210,11 +210,9 @@ async function runGate(
     hasTimedOut = true;
     child.kill();
   }, timeoutMs);
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]).finally(() => clearTimeout(timer));
+  const [stdout, stderr] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
+  const code = await child.exited;
+  clearTimeout(timer);
   return { code: hasTimedOut ? null : code, output: `${stdout}\n${stderr}`.slice(-4000) };
 }
 

@@ -39,21 +39,19 @@ function executable(name: string): string {
   return path;
 }
 
-async function run(command: string, args: string[]): Promise<string> {
-  const child = Bun.spawn([command, ...args], { stdout: "pipe", stderr: "pipe" });
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  if (exitCode !== 0) {
-    throw new ConductorError("internal", `${command} exited ${exitCode}: ${stderr.slice(0, 600)}`);
+function run(command: string, args: string[]): string {
+  const child = Bun.spawnSync([command, ...args], { stdout: "pipe", stderr: "pipe" });
+  if (child.exitCode !== 0) {
+    throw new ConductorError(
+      "internal",
+      `${command} exited ${child.exitCode}: ${child.stderr.toString().slice(0, 600)}`,
+    );
   }
-  return stdout;
+  return child.stdout.toString();
 }
 
-async function probeDurationMs(path: string): Promise<number> {
-  const output = await run(executable("ffprobe"), [
+function probeDurationMs(path: string): number {
+  const output = run(executable("ffprobe"), [
     "-v",
     "error",
     "-show_entries",
@@ -121,7 +119,7 @@ export async function recordCompletionVideo(options: VideoOptions): Promise<Vide
     options.frames.forEach((frame, index) => {
       copyFileSync(frame, join(work, `frame-${String(index + 1).padStart(4, "0")}.png`));
     });
-    await run(executable("ffmpeg"), [
+    run(executable("ffmpeg"), [
       "-hide_banner",
       "-loglevel",
       "error",
@@ -145,7 +143,7 @@ export async function recordCompletionVideo(options: VideoOptions): Promise<Vide
       options.outputPath,
     ]);
     const buffer = readFileSync(options.outputPath);
-    const durationMs = await probeDurationMs(options.outputPath);
+    const durationMs = probeDurationMs(options.outputPath);
     return {
       path: options.outputPath,
       bytes: buffer.byteLength,

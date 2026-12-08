@@ -105,11 +105,8 @@ function launchArgs(input: {
 
 async function runChrome(args: string[], executable: string): Promise<string> {
   const child = Bun.spawn([executable, ...args], { stdout: "pipe", stderr: "pipe" });
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
+  const [stdout, stderr] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
+  const exitCode = await child.exited;
   if (exitCode !== 0) {
     throw new ConductorError("internal", `chromium exited ${exitCode}: ${stderr.slice(0, 400)}`);
   }

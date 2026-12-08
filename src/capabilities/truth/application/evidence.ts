@@ -33,11 +33,11 @@ async function runCapture(
   cwd: string,
 ): Promise<{ exitCode: number | null; stdout: Uint8Array; stderr: Uint8Array }> {
   const child = Bun.spawn([command, ...args], { cwd, stdout: "pipe", stderr: "pipe" });
-  const [stdout, stderr, exitCode] = await Promise.all([
+  const [stdout, stderr] = await Promise.all([
     new Response(child.stdout).arrayBuffer(),
     new Response(child.stderr).arrayBuffer(),
-    child.exited,
   ]);
+  const exitCode = await child.exited;
   return { exitCode, stdout: new Uint8Array(stdout), stderr: new Uint8Array(stderr) };
 }
 
@@ -115,11 +115,12 @@ async function runCommand(
     hasTimedOut = true;
     child.kill();
   }, timeoutMs);
-  const [stdout, stderr, exitCode] = await Promise.all([
+  const [stdout, stderr] = await Promise.all([
     new Response(child.stdout).arrayBuffer(),
     new Response(child.stderr).arrayBuffer(),
-    child.exited,
-  ]).finally(() => clearTimeout(timer));
+  ]);
+  const exitCode = await child.exited;
+  clearTimeout(timer);
   const durationMs = Math.round(performance.now() - started);
   const stem = `acceptance-${String(index + 1).padStart(2, "0")}`;
   const stdoutStream = streamOf(join(dir, `${stem}.stdout`), new Uint8Array(stdout), maxOutputBytes);

@@ -41,7 +41,9 @@ jobs:
       - name: Install terminal recording tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg asciinema fonts-dejavu-core
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+          curl -fsSL https://github.com/asciinema/asciinema/releases/latest/download/asciinema-x86_64-unknown-linux-gnu -o /tmp/asciinema
+          sudo install -m 0755 /tmp/asciinema /usr/local/bin/asciinema
           curl -fsSL https://github.com/asciinema/agg/releases/latest/download/agg-x86_64-unknown-linux-gnu -o /tmp/agg
           sudo install -m 0755 /tmp/agg /usr/local/bin/agg
           asciinema --version

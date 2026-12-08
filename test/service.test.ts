@@ -54,6 +54,27 @@ describe("service flows", () => {
     ctx = setup();
   });
 
+  /** Drive ticks until the plan's step settles; a fixed tick count races the runtime. */
+  async function settleStep(planId: string): Promise<{ status: string; attempt_count: number }> {
+    const read = () =>
+      mustExistRow(
+        rowOf<{ status: string; attempt_count: number }>(
+          ctx.conductor.db.query("SELECT status, attempt_count FROM steps WHERE plan_id = ?").get(planId),
+        ),
+        "row",
+      );
+    let step = read();
+    for (
+      let tick = 0;
+      tick < 20 && ["pending", "ready", "running", "verifying", "repairing"].includes(step.status);
+      tick++
+    ) {
+      await ctx.conductor.tick();
+      step = read();
+    }
+    return step;
+  }
+
   test("an ephemeral request never attaches", () => {
     const result = ctx.conductor.requestAttachment(ctx.sessionId, "What does the lease table do?");
     expect(result.classification.decision).toBe("ephemeral");
@@ -117,15 +138,7 @@ describe("service flows", () => {
     });
     const submitted = ctx.conductor.submitPlan(plan.id);
     await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
-    await ctx.conductor.tick();
-    await ctx.conductor.tick();
-    const step = mustExistRow(
-      rowOf<{
-        status: string;
-        attempt_count: number;
-      }>(ctx.conductor.db.query("SELECT status, attempt_count FROM steps WHERE plan_id = ?").get(plan.id)),
-      "row",
-    );
+    const step = await settleStep(plan.id);
     expect(step.status).toBe("blocked");
     expect(step.attempt_count).toBe(1);
     const audit = rowsOf<{
