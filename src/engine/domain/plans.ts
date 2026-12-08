@@ -180,6 +180,11 @@ export function evaluatePlan(
       transition(db, "plans", planId, ["active", "done"], "blocked", {}, now);
       return mustExist(getPlan(db, planId), "row").status;
     }
+    // Drift-caused blocking is temporary; a failed final gate is not.
+    if (plan.status === "blocked" && plan.final_check_status !== "failed" && unfinished.length > 0) {
+      transition(db, "plans", planId, ["blocked"], "active", {}, now);
+      return mustExist(getPlan(db, planId), "row").status;
+    }
     // A plan with an unrun or failed final gate is not done, even when every step is.
     const gatePending = plan.final_check_status === "pending";
     const gateFailed = plan.final_check_status === "failed";

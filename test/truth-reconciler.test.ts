@@ -222,7 +222,7 @@ describe("truth reconciler", () => {
     expect(statusOf(seedData, "side")).toBe("stale");
   });
 
-  test("a wrong tree or a wrong path list is stale", async () => {
+  test("a wrong tree is stale; the commit is authoritative for its own paths", async () => {
     const target = repo();
     const seedData = seed(
       [
@@ -237,9 +237,63 @@ describe("truth reconciler", () => {
     bindRun(seedData, { step: "paths", commit: pathStep, paths: ["src/elsewhere.ts"] });
 
     const report = await reconcileTruth(seedData.db, { now: NOW });
-    expect(report.findings.map((finding) => finding.reason).sort()).toEqual(["paths_mismatch", "tree_mismatch"]);
+    expect(report.findings.map((finding) => finding.reason)).toEqual(["tree_mismatch"]);
     expect(statusOf(seedData, "tree")).toBe("stale");
-    expect(statusOf(seedData, "paths")).toBe("stale");
+    // A remembered path list is bookkeeping; the immutable commit is the claim.
+    expect(statusOf(seedData, "paths")).toBe("done");
+  });
+
+  test("a cohesion proof refresh does not invalidate earlier steps", async () => {
+    const target = repo();
+    const seedData = seed([{ key: "first", status: "done" }], target.dir);
+    const step = commitFile(target, "src/a.ts", "a");
+    bindRun(seedData, { step: "first", commit: step });
+    commitFile(target, "structure-cohesion.json", "{}", "refresh the proof");
+
+    const report = await reconcileTruth(seedData.db, { now: NOW });
+    expect(report.findings).toEqual([]);
+    expect(statusOf(seedData, "first")).toBe("done");
+  });
+
+  test("a later declaration can approve the path a step tripped over", async () => {
+    const target = repo();
+    const seedData = seed([{ key: "first", status: "done" }], target.dir);
+    const step = commitFile(target, "src/a.ts", "a");
+    bindRun(seedData, { step: "first", commit: step });
+    commitFile(target, "conductor.json", "{}", "change the policy");
+    await reconcileTruth(seedData.db, { now: NOW });
+    expect(statusOf(seedData, "first")).toBe("stale");
+
+    commitFile(target, "docs/note.md", "policy note", "record the policy intent\n\nConductor-Gate-Work: conductor.json approval");
+    const report = await reconcileTruth(seedData.db, { now: NOW + 1 });
+    expect(report.reprovenSteps).toBe(1);
+    expect(statusOf(seedData, "first")).toBe("done");
+  });
+
+  test("a stale step is re-proven once an approved gate change explains it", async () => {
+    const target = repo();
+    const seedData = seed(
+      [
+        { key: "first", status: "done" },
+        { key: "next", status: "pending" },
+      ],
+      target.dir,
+    );
+    const step = commitFile(target, "src/a.ts", "a");
+    bindRun(seedData, { step: "first", commit: step });
+    commitFile(target, "src/shared/db.ts", "gate", "edit the gate");
+    await reconcileTruth(seedData.db, { now: NOW });
+    expect(statusOf(seedData, "first")).toBe("stale");
+
+    commitFile(target, "src/shared/db.ts", "gate 2", "edit the gate again\n\nConductor-Gate-Work: intentional schema change");
+    const report = await reconcileTruth(seedData.db, { now: NOW });
+    expect(report.reprovenSteps).toBe(1);
+    expect(statusOf(seedData, "first")).toBe("done");
+    const plan = mustExist(
+      row<{ status: string }>(seedData.db.query("SELECT status FROM plans WHERE id = 'pl1'").get()),
+      "plan",
+    );
+    expect(plan.status).toBe("active");
   });
 
   test("a protected file changed after the commit is stale", async () => {

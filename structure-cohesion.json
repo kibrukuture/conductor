@@ -26,8 +26,8 @@
       "proof": "The request classifier: thresholds, feature extraction and mode policy make one decision."
     },
     "src/shared/db.ts": {
-      "lines": 600,
-      "sha256": "f6ae47497dda2fa7a83e10d4156e1cfa6e081fbc347ec3fcf475280f3c344882",
+      "lines": 96,
+      "sha256": "6713c15a5f9c5ddd33ae034fc8960cbbd7ff33e2f2c34b33c17a6cdb5418487a",
       "proof": "The database seam: connection pragmas, the ordered migration registry and the transactional migrate runner must stay in one file."
     },
     "src/engine/service.ts": {
@@ -56,8 +56,8 @@
       "proof": "Projection and checkpoint policy for one tape. The pieces share the same token accounting and canary contract."
     },
     "src/capabilities/truth/application/reconcile.ts": {
-      "lines": 380,
-      "sha256": "3d20710bcfbdbddce81b4c3471eaf3fca49e0c3253a1b7f25113ce88d032dd4d",
+      "lines": 393,
+      "sha256": "703c6ba2b8e30f3d8f83f53ad196c01b2902358090dc9aac187dd8818683f9bb",
       "proof": "Truth reconcile: candidate selection, commit/tree/path/revert/protected checks, stale and unverified transitions, dependent blocking and plan re-evaluation are one audit."
     },
     "src/capabilities/runs/application/dispatch-diagnostics.ts": {

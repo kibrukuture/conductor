@@ -2,7 +2,6 @@ export type FindingReason =
   | "commit_missing"
   | "commit_unreachable"
   | "tree_mismatch"
-  | "paths_mismatch"
   | "reverted"
   | "protected_path_changed"
   | "acceptance_failed"
@@ -23,6 +22,7 @@ export interface TruthReport {
   readonly unboundSteps: number;
   readonly unverifiedSteps: number;
   readonly staleSteps: number;
+  readonly reprovenSteps: number;
   readonly blockedSteps: number;
   readonly findings: readonly TruthFinding[];
 }
@@ -48,6 +48,8 @@ export interface TruthCandidate {
   readonly plan_id: string;
   readonly plan_version: number;
   readonly key: string;
+  readonly step_status: "done" | "stale";
+  readonly stale_reason: string | null;
   readonly acceptance_json: string;
   readonly depends_on_json: string;
   readonly root_path: string;

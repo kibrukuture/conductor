@@ -42,3 +42,22 @@ How Conductor's code should look. These are enforced by review and, where possib
 - Every bug fix gets a regression test.
 - Property tests for state machines and dedupe.
 - A live path is verified by a real command or a real process, not by a mock claiming it works.
+
+## Gate files versus proof metadata
+
+- A gate file is one whose change can alter what a proof means: the schema
+  (`src/shared/db.ts`, `truth-migrations.ts`), the gate scripts and their
+  baselines (`structure-baseline.json`, `naming-baseline.json`,
+  `naming-vocabulary.json`), suppressions and the TypeScript config. Changing
+  one without declaring it makes earlier steps stale, because they are
+  re-proved against today's gate.
+- `structure-cohesion.json` is not a gate. Each entry is checked against the
+  file's line count and hash, so a refresh cannot hide a breach; it is a
+  reviewed proof, not a threshold. Treating it as a gate made every edit to a
+  large file invalidate the history of the whole plan.
+- A change to a gate file names it in the commit's `Conductor-Gate-Work:`
+  trailer. `validateGateChanges` checks this before the commit exists, so the
+  declaration cannot be forgotten and discovered as a stale plan later.
+- A stale step is not a dead end: once the cause is gone, the reconciler
+  re-proves it and records `step.reproven`. A plan blocked only by drift
+  resumes to active; a failed final gate stays blocked for a human.

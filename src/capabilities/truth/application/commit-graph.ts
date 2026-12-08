@@ -1,4 +1,5 @@
 import type { CommitRecord, HistoryIssue, StepCommitInput } from "#src/capabilities/truth/domain/commit-graph.ts";
+import { PROTECTED_GATE_FILES } from "#src/capabilities/truth/domain/gates.ts";
 import { ConductorError } from "#src/shared/core.ts";
 
 const REQUIRED_TRAILERS = [
@@ -87,6 +88,25 @@ export function validateCommit(message: string, expectedPlanId?: string): string
     issues.push(`plan trailer is ${trailers["Conductor-Plan"] ?? "missing"}, expected ${expectedPlanId}`);
   }
   return issues;
+}
+
+/**
+ * A step commit that touches a gate file must name it in a Gate-Work trailer.
+ * The check runs before the commit exists, so the declaration cannot be
+ * forgotten and discovered as a stale plan later.
+ */
+export function validateGateChanges(message: string, changedPaths: readonly string[]): string[] {
+  const declared = changedPaths.filter((path) =>
+    PROTECTED_GATE_FILES.some((gate) => gate === path),
+  );
+  if (declared.length === 0) return [];
+  const approval = message
+    .split("\n")
+    .filter((line) => line.startsWith("Conductor-Gate-Work:"))
+    .join(" ");
+  return declared
+    .filter((path) => !approval.includes(path))
+    .map((path) => `gate file ${path} changed without naming it in Conductor-Gate-Work`);
 }
 
 /** After autosquash, one commit per step; a fixup before folding is a duplicate. */

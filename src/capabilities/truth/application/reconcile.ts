@@ -8,23 +8,13 @@ import type {
   TruthOptions,
   TruthReport,
 } from "#src/capabilities/truth/domain/reconcile.ts";
+import { PROTECTED_GATE_FILES } from "#src/capabilities/truth/domain/gates.ts";
 import { evaluatePlan } from "#src/engine/domain/plans.ts";
 import { parseJson, rows as rowsOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 
 /** Files whose change after a step's commit invalidates that step's proof. */
-const DEFAULT_PROTECTED_PATHS = [
-  "conductor.json",
-  "src/shared/db.ts",
-  "src/shared/truth-migrations.ts",
-  "tsconfig.json",
-  "tsconfig.strict.json",
-  "eslint-suppressions.json",
-  "structure-baseline.json",
-  "structure-cohesion.json",
-  "naming-baseline.json",
-  "naming-vocabulary.json",
-] as const;
+
 
 const BLOCKABLE_STATES = new Set(["pending", "ready", "running", "verifying", "repairing"]);
 
@@ -61,7 +51,8 @@ function readCandidates(db: Database): TruthCandidate[] {
   return rowsOf<TruthCandidate>(
     db
       .query(
-        `SELECT s.id AS step_id, s.plan_id, s.plan_version, s.key, s.acceptance_json, s.depends_on_json,
+        `SELECT s.id AS step_id, s.plan_id, s.plan_version, s.key, s.status AS step_status,
+                s.stale_reason, s.acceptance_json, s.depends_on_json,
                 w.root_path, r.id AS run_id, r.base_commit, r.result_commit, r.result_tree,
                 r.changed_paths_json, r.evidence_hash, r.no_code_change
          FROM steps s
@@ -72,7 +63,7 @@ function readCandidates(db: Database): TruthCandidate[] {
            SELECT id FROM runs WHERE step_id = s.id AND status = 'succeeded'
            ORDER BY attempt DESC, created_at DESC LIMIT 1
          )
-         WHERE s.status = 'done'
+         WHERE s.status IN ('done','stale')
          ORDER BY s.plan_id, s.key`,
       )
       .all(),
@@ -116,17 +107,6 @@ async function checkStep(
     };
   }
 
-  if (candidate.changed_paths_json !== null && candidate.no_code_change !== 1) {
-    const recorded = parseJson<string[]>(candidate.changed_paths_json, []).slice().sort();
-    const actual = pathList(gitText(root, ["diff-tree", "--no-commit-id", "--name-only", "-r", commit]) ?? "");
-    if (recorded.join("\n") !== actual.join("\n")) {
-      return {
-        reason: "paths_mismatch",
-        detail: `commit changed [${actual.join(", ")}], recorded [${recorded.join(", ")}]`,
-      };
-    }
-  }
-
   const revertHistory = gitText(root, [
     "log",
     "--fixed-strings",
@@ -140,7 +120,7 @@ async function checkStep(
     return { reason: "reverted", detail: `${commit} was reverted by ${revertCommit}` };
   }
 
-  const protectedPaths = options.protectedPaths ?? DEFAULT_PROTECTED_PATHS;
+  const protectedPaths = options.protectedPaths ?? PROTECTED_GATE_FILES;
   const approvedSet = options.approvedPaths ?? new Set<string>();
   const changedProtectedPaths = pathList(
     gitText(root, ["diff", "--name-only", `${commit}..${ref}`, "--", ...protectedPaths]) ?? "",
@@ -193,6 +173,24 @@ function unverifyStep(db: Database, candidate: TruthCandidate, now: number): boo
   });
 }
 
+/** A stale step whose cause has disappeared returns to done, with an audit row. */
+function reproveStep(db: Database, candidate: TruthCandidate, now: number): boolean {
+  return tx(db, () => {
+    const changed = db
+      .query("UPDATE steps SET status = 'done', stale_reason = NULL, updated_at = ? WHERE id = ? AND status = 'stale'")
+      .run(now, candidate.step_id).changes;
+    if (changed !== 1) return false;
+    appendTruthEvent(db, {
+      stepId: candidate.step_id,
+      runId: candidate.run_id,
+      event: "step.reproven",
+      payload: { key: candidate.key, previous: candidate.stale_reason },
+      now,
+    });
+    return true;
+  });
+}
+
 interface StaleRow {
   readonly id: string;
   readonly plan_id: string;
@@ -207,6 +205,14 @@ function gateWorkPaths(root: string, ref: string): Set<string> {
   for (const commitHash of commits.split("\n").filter((entry) => entry.length > 0)) {
     const changed = gitText(root, ["show", "--name-only", "--format=", commitHash]) ?? "";
     for (const path of pathList(changed)) paths.add(path);
+    // A declaration may also name a gate file it approves, so an intentional
+    // policy change can be recorded without touching the file a second time.
+    const message = gitText(root, ["show", "-s", "--format=%B", commitHash]) ?? "";
+    const approval = message
+      .split("\n")
+      .filter((line) => line.startsWith("Conductor-Gate-Work:"))
+      .join(" ");
+    for (const gate of PROTECTED_GATE_FILES) if (approval.includes(gate)) paths.add(gate);
   }
   return paths;
 }
@@ -311,6 +317,7 @@ export async function reconcileTruth(db: Database, options: TruthOptions): Promi
   let unboundSteps = 0;
   let unverifiedSteps = 0;
   let staleSteps = 0;
+  let reprovenSteps = 0;
 
   const approvedByRoot = new Map<string, ReadonlySet<string>>();
   const staleByPlan = new Map<string, { version: number; keys: Set<string> }>();
@@ -349,7 +356,13 @@ export async function reconcileTruth(db: Database, options: TruthOptions): Promi
       approvedByRoot.set(root, approvedPaths);
     }
     const check = await checkStep(candidate, commit, root, ref, { ...options, approvedPaths });
-    if (!check) continue;
+    if (!check) {
+      if (candidate.step_status === "stale" && reproveStep(db, candidate, now)) {
+        reprovenSteps++;
+        staleByPlan.get(candidate.plan_id)?.keys.delete(candidate.key);
+      }
+      continue;
+    }
     findings.push({
       stepId: candidate.step_id,
       planId: candidate.plan_id,
@@ -370,10 +383,10 @@ export async function reconcileTruth(db: Database, options: TruthOptions): Promi
   }
   // A plan that was closed while its steps were done must reopen when those
   // steps are unverified, even if there was nothing new to re-check.
-  const driftPlans = rowsOf<{ plan_id: string }>(
-    db.query("SELECT DISTINCT plan_id FROM steps WHERE status IN ('unverified','stale')").all(),
+  const touchedPlans = rowsOf<{ plan_id: string }>(
+    db.query("SELECT DISTINCT plan_id FROM steps WHERE status IN ('unverified','stale','done')").all(),
   );
-  for (const entry of driftPlans) evaluatePlan(db, entry.plan_id, now);
+  for (const entry of touchedPlans) evaluatePlan(db, entry.plan_id, now);
 
-  return { checkedSteps, unboundSteps, unverifiedSteps, staleSteps, blockedSteps, findings };
+  return { checkedSteps, unboundSteps, unverifiedSteps, staleSteps, reprovenSteps, blockedSteps, findings };
 }

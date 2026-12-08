@@ -21,6 +21,7 @@ export {
   parseTrailers,
   planBranch,
   validateCommit,
+  validateGateChanges,
   validateHistory,
 } from "#src/capabilities/truth/application/commit-graph.ts";
 export type {

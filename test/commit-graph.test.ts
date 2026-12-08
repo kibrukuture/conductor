@@ -13,6 +13,7 @@ import {
   parseTrailers,
   planBranch,
   validateCommit,
+  validateGateChanges,
   validateHistory,
 } from "#src/capabilities/truth/index.ts";
 
@@ -136,4 +137,16 @@ describe("commit graph", () => {
     expect(git(directory, ["rev-list", "--count", "HEAD"]).trim()).toBe("2");
     expect(validateCommit(git(directory, ["log", "-1", "--format=%B"]), PLAN)).toEqual([]);
   }, 30_000);
+
+  test("a gate file needs an explicit declaration naming it", () => {
+    const message = commitMessage(input);
+    expect(validateGateChanges(message, ["src/agent/prompt.ts"])).toEqual([]);
+    expect(validateGateChanges(message, ["conductor.json"])).toEqual([
+      "gate file conductor.json changed without naming it in Conductor-Gate-Work",
+    ]);
+    const declared = `${message}\nConductor-Gate-Work: enable the policy in conductor.json for this plan`;
+    expect(validateGateChanges(declared, ["conductor.json", "src/agent/prompt.ts"])).toEqual([]);
+    const wrongPath = `${message}\nConductor-Gate-Work: review src/shared/db.ts`;
+    expect(validateGateChanges(wrongPath, ["conductor.json"])).toHaveLength(1);
+  });
 });
