@@ -3,6 +3,7 @@ import { audit } from "#src/engine/domain.ts";
 import type { ConnectionHealth } from "#src/runtime/health.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
+import { row as rowOf } from "#src/shared/core.ts";
 
 /** The runtime registry a health probe walks. */
 export interface HealthProbeHost {
@@ -30,19 +31,21 @@ export async function probeRuntimeHealth(host: HealthProbeHost, now = host.now):
       const { recovered } = host.health.recordSuccess(name);
       if (recovered) audit(host.db, now, "system", "session.reconnected", "runtime", name);
     } catch (error) {
-      const { lost, failures, backoffMs } = host.health.recordFailure(name, now);
-      if (lost) {
+      const { isLost, failures, backoffMs } = host.health.recordFailure(name, now);
+      if (isLost) {
         audit(host.db, now, "system", "session.connection_lost", "runtime", name, undefined, {
           error: String(error).slice(0, 200),
           backoffMs,
         });
       }
       if (failures >= 3) {
-        const session = host.db
-          .query(
-            "SELECT id FROM sessions WHERE attached_at IS NOT NULL AND detached_at IS NULL AND runtime = ? LIMIT 1",
-          )
-          .get(name) as { id: string } | null;
+        const session = rowOf<{ id: string }>(
+          host.db
+            .query(
+              "SELECT id FROM sessions WHERE attached_at IS NOT NULL AND detached_at IS NULL AND runtime = ? LIMIT 1",
+            )
+            .get(name),
+        );
         if (session) void host.autoReauthorize(session.id);
       }
     }

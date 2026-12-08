@@ -152,12 +152,12 @@ const RULES: Rule[] = [
   {
     id: "P10_structured_steps",
     evaluate(text) {
-      const numbered = /^\s*\d+[.)]\s+/m.test(text);
-      const imperative = sentenceCount(text) >= 3;
-      if (!numbered && !imperative) return null;
+      const isNumbered = /^\s*\d+[.)]\s+/m.test(text);
+      const isImperative = sentenceCount(text) >= 3;
+      if (!isNumbered && !isImperative) return null;
       return {
         delta: 10,
-        matched: numbered ? "numbered list" : "multiple imperative sentences",
+        matched: isNumbered ? "numbered list" : "multiple imperative sentences",
         explanation: "request is structured as several steps",
       };
     },

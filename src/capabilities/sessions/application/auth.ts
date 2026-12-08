@@ -1,8 +1,9 @@
 import type { Database } from "bun:sqlite";
 import { audit } from "#src/engine/domain.ts";
-import { OAuthClient } from "#src/runtime/oauth.ts";
+import { OAuthClient, type OAuthSession } from "#src/runtime/oauth.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { ConductorError } from "#src/shared/core.ts";
+import { t3Transport } from "#src/shared/config.ts";
+import { ConductorError, isRecord, rows as rowsOf } from "#src/shared/core.ts";
 import type { Logger } from "#src/shared/logging.ts";
 
 interface PendingLogin {
@@ -15,7 +16,7 @@ interface PendingLogin {
 export interface T3LoginInput {
   mcpUrl: string;
   /** Test seam: builds the client with the URL capture callback. */
-  oauth?: (capture: (url: string) => void) => OAuthClient;
+  oauth?: (capture: (url: string) => void) => OAuthSession;
   mintCode?: () => { code: string; expiresAt: string };
   timeoutMs?: number;
   /** Runs once the credential is stored, before the pending login clears. */
@@ -36,7 +37,7 @@ export interface SessionAuthHost {
   readonly now: number;
   readonly logger: Logger;
   readonly ownerId: string;
-  readonly reauthOAuth?: (capture: (url: string) => void) => OAuthClient;
+  readonly reauthOAuth?: (capture: (url: string) => void) => OAuthSession;
   readonly reauthMintCode?: () => { code: string; expiresAt: string };
 }
 
@@ -45,13 +46,18 @@ export class SessionAuth {
 
   constructor(private readonly host: SessionAuthHost) {}
 
+  /** The in-flight login, read through a method so a guard cannot narrow it. */
+  private currentLogin(): PendingLogin | null {
+    return this.pendingLogin;
+  }
+
   /**
    * Reconnects without a human command: starts the consent flow, waits for it,
    * then releases the steps that were blocked only because of the credential.
    */
   async autoReauthorize(sessionId: string): Promise<boolean> {
     const mcpUrl = this.host.config.runtime.t3code?.mcpUrl;
-    if (!mcpUrl || this.pendingLogin) return false;
+    if (!mcpUrl || t3Transport(this.host.config) !== "mcp" || this.pendingLogin) return false;
     try {
       await this.startT3Login({
         mcpUrl,
@@ -69,21 +75,19 @@ export class SessionAuth {
     }
     // Wait for the callback, but no longer than the configured budget: on a
     // timeout the approval stays pending and the login keeps running.
-    const login = this.pendingLogin as { done: Promise<void> } | null;
+    const login = this.currentLogin();
     if (!login) return false;
-    const timeout = new Promise<"timeout">((resolve) =>
+    const timeoutMs = new Promise<"timeout">((resolve) =>
       setTimeout(() => resolve("timeout"), this.host.config.auth.reauthTimeoutMs),
     );
-    const outcome = await Promise.race([login.done.then(() => "done" as const), timeout]);
+    const outcome = await Promise.race([login.done.then(() => "done" as const), timeoutMs]);
     return outcome === "done";
   }
 
   clearReauthBlocks(sessionId: string, now = this.host.now): number {
-    const plans = this.host.db
-      .query("SELECT id FROM plans WHERE session_id = ? AND status = 'blocked'")
-      .all(sessionId) as {
+    const plans = rowsOf<{
       id: string;
-    }[];
+    }>(this.host.db.query("SELECT id FROM plans WHERE session_id = ? AND status = 'blocked'").all(sessionId));
     for (const plan of plans) {
       this.host.db
         .query(
@@ -108,11 +112,11 @@ export class SessionAuth {
   async startT3Login(input: {
     mcpUrl: string;
     /** Test seam: builds the client with the URL capture callback. */
-    oauth?: (capture: (url: string) => void) => OAuthClient;
-    mintCode?: () => { code: string; expiresAt: string };
-    timeoutMs?: number;
+    oauth?: ((capture: (url: string) => void) => OAuthSession) | undefined;
+    mintCode?: (() => { code: string; expiresAt: string }) | undefined;
+    timeoutMs?: number | undefined;
     /** Runs once the credential is stored, before the pending login clears. */
-    onSuccess?: () => void;
+    onSuccess?: (() => void) | undefined;
   }): Promise<{ url: string; code: string; expiresAt: string; alreadyRunning: boolean }> {
     if (this.pendingLogin) return { ...this.pendingLogin, alreadyRunning: true };
     let capture: (url: string) => void = () => {};
@@ -192,8 +196,12 @@ export function mintPairingCode(): { code: string; expiresAt: string } {
       { stdout: "pipe", stderr: "ignore", stdin: "ignore" },
     );
     if (spawn.exitCode !== 0) return { code: "", expiresAt: "" };
-    const parsed = JSON.parse(spawn.stdout.toString()) as { credential?: string; expiresAt?: string };
-    return { code: parsed.credential ?? "", expiresAt: parsed.expiresAt ?? "" };
+    const parsed: unknown = JSON.parse(spawn.stdout.toString());
+    const minted = isRecord(parsed) ? parsed : {};
+    return {
+      code: typeof minted["credential"] === "string" ? minted["credential"] : "",
+      expiresAt: typeof minted["expiresAt"] === "string" ? minted["expiresAt"] : "",
+    };
   } catch {
     return { code: "", expiresAt: "" };
   }

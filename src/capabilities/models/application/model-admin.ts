@@ -8,8 +8,9 @@ import {
 } from "#src/capabilities/models/model-catalog.ts";
 import { type ModelRole, type ModelSpecInput, parseModelSpec } from "#src/capabilities/models/routing.ts";
 import { audit } from "#src/engine/domain.ts";
+import { decodeModelHealthRows } from "#src/engine/row-decoders.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { ConductorError } from "#src/shared/core.ts";
+import { ConductorError, isRecord } from "#src/shared/core.ts";
 
 export interface ModelRolesView {
   plan: ModelSpecInput[];
@@ -44,7 +45,7 @@ export interface ModelValidationView {
   valid: boolean;
   id: string;
   label: string;
-  context?: number;
+  context?: number | undefined;
   variants: string[];
   reason: string | null;
   closest: string[];
@@ -67,11 +68,7 @@ export interface ModelAdminHost {
 export function modelCatalog(host: ModelAdminHost): ModelCatalogView {
   return {
     roles: host.config.models.roles,
-    health: host.db.query("SELECT model, failures, cooldown_until FROM model_health ORDER BY model").all() as {
-      model: string;
-      failures: number;
-      cooldown_until: number | null;
-    }[],
+    health: decodeModelHealthRows(host.db.query("SELECT * FROM model_health ORDER BY model").all()),
   };
 }
 
@@ -191,12 +188,12 @@ export async function validateModel(
 export async function setModels(
   host: ModelAdminHost,
   input: {
-    role?: ModelRole;
-    models?: ModelSpecInput[];
-    runtimeModel?: string;
-    allowSubq?: boolean;
-    actor?: string;
-    approvalToken?: string;
+    role?: ModelRole | undefined;
+    models?: ModelSpecInput[] | undefined;
+    runtimeModel?: string | undefined;
+    allowSubq?: boolean | undefined;
+    actor?: string | undefined;
+    approvalToken?: string | undefined;
   },
 ): Promise<ModelCatalogWithLiveView> {
   const role = input.role;
@@ -238,21 +235,18 @@ export async function setModels(
       },
     });
 
-    type ConfigShape = {
-      models?: { roles?: Record<string, ModelSpecInput[]> };
-      runtime?: { t3code?: { model?: string } };
-    } & Record<string, unknown>;
-    const before = JSON.parse(readFileSync(host.configPath, "utf8")) as ConfigShape;
+    const parsed: unknown = JSON.parse(readFileSync(host.configPath, "utf8"));
+    const before: Record<string, unknown> = isRecord(parsed) ? parsed : {};
     const next = structuredClone(before);
+    const nextModels = isRecord(next["models"]) ? next["models"] : {};
+    const nextRuntime = isRecord(next["runtime"]) ? next["runtime"] : {};
+    const nextT3 = isRecord(nextRuntime["t3code"]) ? nextRuntime["t3code"] : {};
     if (role && models) {
-      next.models = next.models ?? {};
-      next.models.roles = next.models.roles ?? {};
-      next.models.roles[role] = models;
+      const roles = isRecord(nextModels["roles"]) ? nextModels["roles"] : {};
+      next["models"] = { ...nextModels, roles: { ...roles, [role]: models } };
     }
     if (input.runtimeModel) {
-      next.runtime = next.runtime ?? {};
-      next.runtime.t3code = next.runtime.t3code ?? {};
-      next.runtime.t3code.model = input.runtimeModel;
+      next["runtime"] = { ...nextRuntime, t3code: { ...nextT3, model: input.runtimeModel } };
     }
     writeJsonAtomic(host.configPath, next);
     if (role && models) host.config.models.roles[role] = models;

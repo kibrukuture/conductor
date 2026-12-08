@@ -6,7 +6,7 @@ import { getSession } from "#src/capabilities/sessions/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime, type RuntimeAdapter } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist, rows as rowsOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 function setup(options: { usage?: { tokens: number; limit?: number } | null; noContextUsage?: boolean } = {}) {
@@ -40,7 +40,10 @@ function setup(options: { usage?: { tokens: number; limit?: number } | null; noC
     workspaceRoot: root,
     config: { ...DEFAULT_CONFIG, continuation: { contextPressureRatio: 0.8 } },
   });
-  const workspace = conductor.registerWorkspace({ name: "c", rootPath: root })!;
+  const workspace = mustExist(
+    conductor.registerWorkspace({ name: "c", rootPath: root }),
+    "conductor.registerWorkspace({ name:  c , rootPath:",
+  );
   const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
   conductor.attachSession(session.id, "tester");
   return { db, clock, runtime, conductor, session, prompts };
@@ -54,7 +57,7 @@ async function startPlan(ctx: ReturnType<typeof setup>) {
     steps: [{ key: "s1", title: "one", description: "d", acceptance: [] }],
   });
   const submitted = ctx.conductor.submitPlan(plan.id);
-  await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
+  await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
   return plan;
 }
 
@@ -64,10 +67,12 @@ describe("context pressure", () => {
     const plan = await startPlan(ctx);
     await ctx.conductor.tick();
     expect(ctx.prompts[0]).toContain("Context pressure");
-    expect(getSession(ctx.db, ctx.session.id)!.force_handoff_at).toBeNull();
-    const audit = ctx.db.query("SELECT action FROM audit_log WHERE action = 'session.context_pressure'").all() as {
+    expect(
+      mustExist(getSession(ctx.db, ctx.session.id), "getSession(ctx.db, ctx.session.id)").force_handoff_at,
+    ).toBeNull();
+    const audit = rowsOf<{
       action: string;
-    }[];
+    }>(ctx.db.query("SELECT action FROM audit_log WHERE action = 'session.context_pressure'").all());
     expect(audit.length).toBe(1);
     expect(plan.id).toBeTruthy();
   });
@@ -77,7 +82,9 @@ describe("context pressure", () => {
     await startPlan(ctx);
     await ctx.conductor.tick();
     expect(ctx.prompts[0]).not.toContain("Context pressure");
-    expect(getSession(ctx.db, ctx.session.id)!.force_handoff_at).toBeNull();
+    expect(
+      mustExist(getSession(ctx.db, ctx.session.id), "getSession(ctx.db, ctx.session.id)").force_handoff_at,
+    ).toBeNull();
   });
 
   test("a runtime without contextUsage is a no-op", async () => {
@@ -100,11 +107,15 @@ describe("context pressure", () => {
     await startPlan(ctx);
     await ctx.conductor.tick(); // dispatches s1 with the note, clears the flag
     expect(ctx.prompts[0]).toContain("Context pressure");
-    expect(getSession(ctx.db, ctx.session.id)!.force_handoff_at).toBeNull();
+    expect(
+      mustExist(getSession(ctx.db, ctx.session.id), "getSession(ctx.db, ctx.session.id)").force_handoff_at,
+    ).toBeNull();
 
     // Re-flag it. The run is still in flight, so nothing is sent and it stays.
     ctx.db.query("UPDATE sessions SET force_handoff_at = 123 WHERE id = ?").run(ctx.session.id);
     await ctx.conductor.tick();
-    expect(getSession(ctx.db, ctx.session.id)!.force_handoff_at).toBe(123);
+    expect(mustExist(getSession(ctx.db, ctx.session.id), "getSession(ctx.db, ctx.session.id)").force_handoff_at).toBe(
+      123,
+    );
   });
 });

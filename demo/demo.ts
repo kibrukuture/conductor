@@ -14,7 +14,7 @@ import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { listRuns } from "#src/capabilities/runs/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 const root = mkdtempSync(join(tmpdir(), "conductor-demo-"));
@@ -47,7 +47,10 @@ const runtime = new FakeRuntime({
 runtime.addSession("demo-session", "demo-ws");
 
 const conductor = new Conductor({ db, clock, runtime, ownerId: "demo-daemon", workspaceRoot: root });
-const workspace = conductor.registerWorkspace({ name: "demo", rootPath: root })!;
+const workspace = mustExist(
+  conductor.registerWorkspace({ name: "demo", rootPath: root }),
+  "conductor.registerWorkspace({ name:  demo , rootPa",
+);
 const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "demo-session" });
 
 const request = "Build three files with tests across the workspace";
@@ -94,7 +97,7 @@ for (let i = 0; i < 30 && getPlan(db, plan.id)?.status !== "done"; i++) {
   await conductor.tick();
 }
 
-console.log(`\nPlan status: ${getPlan(db, plan.id)!.status}`);
+console.log(`\nPlan status: ${mustExist(getPlan(db, plan.id), "getPlan(db, plan.id)").status}`);
 for (const step of getPlanSteps(db, plan.id)) {
   console.log(`  ${step.key} ${step.status} (attempts: ${step.attempt_count})`);
 }

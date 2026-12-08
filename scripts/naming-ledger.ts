@@ -1,4 +1,5 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { isOneOf, isRecord, stringList } from "#src/shared/core.ts";
 import { join } from "node:path";
 import { parse } from "@babel/parser";
 import * as t from "@babel/types";
@@ -21,6 +22,8 @@ export interface NamingDeclaration {
 }
 
 export type LedgerVerdict = "match" | "mismatch" | "unpredictable";
+const VERDICTS = ["match", "mismatch", "unpredictable"] as const;
+const DECLARATION_KINDS = ["variable", "parameter", "property", "function"] as const;
 
 export interface LedgerEntry {
   readonly file: string;
@@ -235,34 +238,32 @@ export function readLedger(path: string): LedgerReadResult {
   } catch (error) {
     return { ok: false, reason: error instanceof Error ? error.message : String(error) };
   }
-  if (typeof parsed !== "object" || parsed === null) return { ok: false, reason: "ledger is not an object" };
-  const body = parsed as Record<string, unknown>;
-  if (typeof body.step !== "string" || body.step.trim() === "") return { ok: false, reason: "step is missing" };
-  if (typeof body.generatedAt !== "string") return { ok: false, reason: "generatedAt is missing" };
-  if (!Array.isArray(body.entries)) return { ok: false, reason: "entries is not an array" };
+  if (!isRecord(parsed)) return { ok: false, reason: "ledger is not an object" };
+  const body = parsed;
+  if (typeof body["step"] !== "string" || body["step"].trim() === "") return { ok: false, reason: "step is missing" };
+  if (typeof body["generatedAt"] !== "string") return { ok: false, reason: "generatedAt is missing" };
+  if (!Array.isArray(body["entries"])) return { ok: false, reason: "entries is not an array" };
   const entries: LedgerEntry[] = [];
-  for (const [index, raw] of body.entries.entries()) {
-    if (typeof raw !== "object" || raw === null) return { ok: false, reason: `entry ${index} is not an object` };
-    const entry = raw as Record<string, unknown>;
-    if (typeof entry.file !== "string" || typeof entry.actual !== "string") {
+  for (const [index, raw] of body["entries"].entries()) {
+    if (!isRecord(raw)) return { ok: false, reason: `entry ${index} is not an object` };
+    const entry = raw;
+    if (typeof entry["file"] !== "string" || typeof entry["actual"] !== "string") {
       return { ok: false, reason: `entry ${index} lacks file or actual` };
     }
-    if (typeof entry.line !== "number") return { ok: false, reason: `entry ${index} lacks a line` };
-    if (typeof entry.verdict !== "string" || !["match", "mismatch", "unpredictable"].includes(entry.verdict)) {
-      return { ok: false, reason: `entry ${index} has an unknown verdict` };
-    }
-    if (!Array.isArray(entry.facts) || !entry.facts.every((fact) => typeof fact === "string")) {
-      return { ok: false, reason: `entry ${index} has bad facts` };
-    }
+    if (typeof entry["line"] !== "number") return { ok: false, reason: `entry ${index} lacks a line` };
+    const facts = stringList(entry["facts"]);
+    if (facts === null) return { ok: false, reason: `entry ${index} has bad facts` };
+    const verdict = isOneOf(entry["verdict"], VERDICTS) ? entry["verdict"] : null;
+    if (verdict === null) return { ok: false, reason: `entry ${index} has an unknown verdict` };
     entries.push({
-      file: entry.file,
-      line: entry.line,
-      kind: typeof entry.kind === "string" ? (entry.kind as DeclarationKind) : "variable",
-      actual: entry.actual,
-      predicted: typeof entry.predicted === "string" ? entry.predicted : null,
-      facts: entry.facts as string[],
-      verdict: entry.verdict as LedgerVerdict,
-      reason: typeof entry.reason === "string" ? entry.reason : "",
+      file: entry["file"],
+      line: entry["line"],
+      kind: isOneOf(entry["kind"], DECLARATION_KINDS) ? entry["kind"] : "variable",
+      actual: entry["actual"],
+      predicted: typeof entry["predicted"] === "string" ? entry["predicted"] : null,
+      facts,
+      verdict,
+      reason: typeof entry["reason"] === "string" ? entry["reason"] : "",
     });
   }
   const mismatches = entries.filter((entry) => entry.verdict === "mismatch").length;
@@ -270,8 +271,8 @@ export function readLedger(path: string): LedgerReadResult {
   return {
     ok: true,
     ledger: {
-      step: body.step,
-      generatedAt: body.generatedAt,
+      step: body["step"],
+      generatedAt: body["generatedAt"],
       entries,
       summary: { match: entries.length - mismatches - unpredictable, mismatch: mismatches, unpredictable },
     },

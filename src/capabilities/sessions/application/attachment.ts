@@ -14,7 +14,7 @@ import {
 } from "#src/engine/store.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { ConductorError, toJson, ulid } from "#src/shared/core.ts";
+import { ConductorError, row as rowOf, toJson, ulid } from "#src/shared/core.ts";
 
 type ApprovalInput = Parameters<typeof createApproval>[1];
 
@@ -38,10 +38,10 @@ export function registerWorkspace(
   host: SessionAttachmentHost,
   input: { name: string; rootPath: string; policy?: unknown },
 ): ReturnType<typeof getWorkspace> {
-  const existing = host.db.query("SELECT * FROM workspaces WHERE root_path = ?").get(input.rootPath) as {
+  const isExisting = rowOf<{
     id: string;
-  } | null;
-  if (existing) return getWorkspace(host.db, existing.id);
+  }>(host.db.query("SELECT * FROM workspaces WHERE root_path = ?").get(input.rootPath));
+  if (isExisting) return getWorkspace(host.db, isExisting.id);
   const now = host.now;
   const id = ulid();
   host.db
@@ -77,7 +77,7 @@ export function setMode(host: SessionAttachmentHost, sessionId: string, mode: Se
 export function classifyRequest(
   host: SessionAttachmentHost,
   request: string,
-  options: { mode?: SessionMode; autoAccept?: boolean } = {},
+  options: { mode?: SessionMode | undefined; autoAccept?: boolean | undefined } = {},
 ): Classification {
   return classify(request, {
     mode: options.mode ?? "auto",

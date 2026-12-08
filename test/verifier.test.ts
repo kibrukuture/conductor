@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 function harness(verdict: { pass: boolean; reasons: string[] }) {
@@ -32,7 +32,10 @@ function harness(verdict: { pass: boolean; reasons: string[] }) {
   });
   runtime.addSession("rt-1", "ws");
   const conductor = new Conductor({ db, clock, runtime, ownerId: "daemon-a", workspaceRoot: root });
-  const workspace = conductor.registerWorkspace({ name: "v", rootPath: root })!;
+  const workspace = mustExist(
+    conductor.registerWorkspace({ name: "v", rootPath: root }),
+    "conductor.registerWorkspace({ name:  v , rootPath:",
+  );
   const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
   conductor.attachSession(session.id, "tester");
   const plan = conductor.createPlan({
@@ -55,7 +58,7 @@ function harness(verdict: { pass: boolean; reasons: string[] }) {
 
 async function approve(conductor: Conductor, planId: string) {
   const submitted = conductor.submitPlan(planId);
-  await conductor.decide(submitted.approval!.id, "approved", "tester");
+  await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
 }
 
 describe("verifier child", () => {
@@ -63,8 +66,8 @@ describe("verifier child", () => {
     const ctx = harness({ pass: true, reasons: [] });
     await approve(ctx.conductor, ctx.plan.id);
     for (let i = 0; i < 20 && getPlan(ctx.db, ctx.plan.id)?.status !== "done"; i++) await ctx.conductor.tick();
-    expect(getPlan(ctx.db, ctx.plan.id)!.status).toBe("done");
-    expect(getPlanSteps(ctx.db, ctx.plan.id)[0]!.status).toBe("done");
+    expect(mustExist(getPlan(ctx.db, ctx.plan.id), "getPlan(ctx.db, ctx.plan.id)").status).toBe("done");
+    expect(mustExist(getPlanSteps(ctx.db, ctx.plan.id)[0], "getPlanSteps(ctx.db, ctx.plan.id)[0]").status).toBe("done");
     // The parent ran in rt-1 and the review in a session created for it.
     expect(new Set(ctx.sessions).size).toBe(2);
     const parentIndex = ctx.prompts.findIndex((p) => p.includes("p1: build the thing"));
@@ -78,9 +81,9 @@ describe("verifier child", () => {
     const ctx = harness({ pass: false, reasons: ["missing error handling"] });
     await approve(ctx.conductor, ctx.plan.id);
     for (let i = 0; i < 20 && getPlan(ctx.db, ctx.plan.id)?.status === "active"; i++) await ctx.conductor.tick();
-    expect(getPlan(ctx.db, ctx.plan.id)!.status).not.toBe("done");
+    expect(mustExist(getPlan(ctx.db, ctx.plan.id), "getPlan(ctx.db, ctx.plan.id)").status).not.toBe("done");
     const repaired = ctx.prompts.find((p) => p.includes("Independent review rejected the work"));
     expect(repaired).toBeDefined();
-    expect(repaired!).toContain("missing error handling");
+    expect(mustExist(repaired, "repaired")).toContain("missing error handling");
   });
 });

@@ -8,7 +8,7 @@ export interface SoundPlayer {
 export interface SoundOptions {
   platform?: string;
   write?: (text: string) => void;
-  spawn?: (command: string[]) => void;
+  spawn?: (commandArgs: string[]) => void;
   soundFile?: string;
 }
 
@@ -22,9 +22,9 @@ export function createSoundPlayer(mode: SoundMode, options: SoundOptions = {}): 
   const write = options.write ?? ((text: string) => process.stderr.write(text));
   const spawn =
     options.spawn ??
-    ((command: string[]) => {
+    ((commandArgs: string[]) => {
       try {
-        Bun.spawn(command, { stdout: "ignore", stderr: "ignore", stdin: "ignore" });
+        Bun.spawn(commandArgs, { stdout: "ignore", stderr: "ignore", stdin: "ignore" });
       } catch {
         // no audio device, no permission, no problem
       }

@@ -13,6 +13,7 @@ import {
   parseTrailers,
   planBranch,
   validateCommit,
+  validateGateChanges,
   validateHistory,
 } from "#src/capabilities/truth/index.ts";
 
@@ -84,8 +85,8 @@ describe("commit graph", () => {
   });
 
   test("a broken trailer block is rejected", () => {
-    const missing = commitMessage(input).replace("Change-Id: ", "Change-Ref: ");
-    expect(validateCommit(missing)).toContain("missing trailer Change-Id");
+    const isMissing = commitMessage(input).replace("Change-Id: ", "Change-Ref: ");
+    expect(validateCommit(isMissing)).toContain("missing trailer Change-Id");
     const malformed = commitMessage(input).replace(changeId(PLAN, STEP), "Iabc");
     expect(validateCommit(malformed).join("\n")).toContain("malformed Change-Id");
     expect(validateCommit(commitMessage(input), "other-plan").join("\n")).toContain("expected other-plan");
@@ -136,4 +137,20 @@ describe("commit graph", () => {
     expect(git(directory, ["rev-list", "--count", "HEAD"]).trim()).toBe("2");
     expect(validateCommit(git(directory, ["log", "-1", "--format=%B"]), PLAN)).toEqual([]);
   }, 30_000);
+
+  test("a gate file needs an explicit declaration naming it", () => {
+    const message = commitMessage(input);
+    expect(validateGateChanges(message, ["src/agent/prompt.ts"])).toEqual([]);
+    expect(validateGateChanges(message, ["conductor.json"])).toContain(
+      "gate file conductor.json changed without naming it in Conductor-Gate-Work",
+    );
+    const declared = `${message}\nConductor-Gate-Work: enable the policy in conductor.json for this plan\nConductor-Approval: 01MAPPROVAL`;
+    expect(validateGateChanges(declared, ["conductor.json", "src/agent/prompt.ts"])).toEqual([]);
+    const wrongPath = `${message}\nConductor-Gate-Work: review src/shared/db.ts\nConductor-Approval: 01MAPPROVAL`;
+    expect(validateGateChanges(wrongPath, ["conductor.json"])).toHaveLength(1);
+    const noApproval = `${message}\nConductor-Gate-Work: enable the policy in conductor.json`;
+    expect(validateGateChanges(noApproval, ["conductor.json"])).toContain(
+      "gate files conductor.json changed without a Conductor-Approval id",
+    );
+  });
 });

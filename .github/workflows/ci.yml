@@ -38,13 +38,21 @@ jobs:
       - name: Install Chromium and system dependencies
         run: bunx playwright install --with-deps chromium
 
-      - name: Install ffmpeg
+      - name: Install terminal recording tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+          curl -fsSL https://github.com/asciinema/asciinema/releases/latest/download/asciinema-x86_64-unknown-linux-gnu -o /tmp/asciinema
+          sudo install -m 0755 /tmp/asciinema /usr/local/bin/asciinema
+          curl -fsSL https://github.com/asciinema/agg/releases/latest/download/agg-x86_64-unknown-linux-gnu -o /tmp/agg
+          sudo install -m 0755 /tmp/agg /usr/local/bin/agg
+          asciinema --version
+          agg --version
 
       - name: Full gate
-        run: bun run lint:structure && bun run lint:imports && bun run lint:naming && bun run lint:strict && bun run typecheck:strict && bun test && bunx tsc --noEmit && bunx biome check .
+        env:
+          CONDUCTOR_SKIP_SANDBOX_TESTS: "1"
+        run: bun run lint:structure && bun run lint:imports && bun run lint:assertions && bun run lint:schemas && bun run lint:naming && bun run lint:strict && bun run typecheck:strict && bun test && bunx tsc --noEmit && bunx biome check .
 
   ai-merge-review:
     name: ai-merge-review

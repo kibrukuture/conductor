@@ -1,0 +1,146 @@
+import {
+  type CliContext,
+  defaultConfigPath,
+  doctor,
+  findSessionId,
+  type parseArgs,
+  print,
+  resolveHttpToken,
+} from "#src/app/cli/setup.ts";
+import { Daemon } from "#src/app/daemon.ts";
+import { startHttpServer } from "#src/app/http.ts";
+import { serveMcpStdio } from "#src/app/mcp.ts";
+
+import { listEvents } from "#src/capabilities/events/index.ts";
+import { writeRoleModels } from "#src/capabilities/models/index.ts";
+
+import { getSession } from "#src/capabilities/sessions/index.ts";
+
+import { ConductorError, flag, isOneOf, mustExist } from "#src/shared/core.ts";
+import { HttpMetricsExporter } from "#src/telemetry/metrics.ts";
+
+export async function handleSystemCommand(
+  ctx: CliContext,
+  parsed: ReturnType<typeof parseArgs>,
+  command: string,
+  sub: string | undefined,
+): Promise<number | null> {
+  const { conductor } = ctx;
+  switch (command) {
+    case "campaign": {
+      if (sub === "start") {
+        const sessionId = findSessionId(conductor, String(parsed.flags["session"]));
+        const target = mustExist(getSession(conductor.db, sessionId), "row");
+        const campaign = conductor.startCampaign({
+          workspaceId: target.workspace_id,
+          sessionId,
+          goal: String(parsed.flags["goal"] ?? ""),
+          maxPlans: Number(parsed.flags["max-plans"] ?? 12),
+          durationMs: parsed.flags["hours"] ? Number(parsed.flags["hours"]) * 3_600_000 : undefined,
+        });
+        print(campaign, ctx.out);
+        return 0;
+      }
+      if (sub === "stop") {
+        print(conductor.stopCampaign(String(parsed.positionalArgs[2] ?? "")), ctx.out);
+        return 0;
+      }
+      const campaignStatus = parsed.positionalArgs[2];
+      print(
+        conductor.listCampaigns(
+          isOneOf(campaignStatus, ["active", "paused", "done", "cancelled", "exhausted"]) ? campaignStatus : undefined,
+        ),
+        ctx.out,
+      );
+      return 0;
+    }
+    case "compaction-stats":
+      print(conductor.compactionStats(parsed.flags["days"] ? Number(parsed.flags["days"]) : undefined), ctx.out);
+      return 0;
+    case "models": {
+      if (sub === "set") {
+        const role = parsed.positionalArgs[2];
+        const models = parsed.positionalArgs.slice(3);
+        if (!isOneOf(role, ["plan", "execute", "review"]) || models.length === 0) {
+          throw new ConductorError("invalid_input", "usage: conductor models set <plan|execute|review> <model...>");
+        }
+        const configPath = defaultConfigPath(flag(parsed.flags, "config"));
+        if (!configPath) throw new ConductorError("invalid_input", "no conductor.json in this directory");
+        writeRoleModels(configPath, role, models);
+        conductor.setRoleModels(role, models);
+        print({ updated: { [role]: models }, configPath }, ctx.out);
+        return 0;
+      }
+      print(conductor.modelCatalog(), ctx.out);
+      return 0;
+    }
+    case "search":
+      print(
+        conductor.search(parsed.positionalArgs.slice(1).join(" "), {
+          kind: flag(parsed.flags, "kind"),
+          limit: parsed.flags["limit"] ? Number(parsed.flags["limit"]) : undefined,
+        }),
+        ctx.out,
+      );
+      return 0;
+    case "events":
+      print(listEvents(conductor.db, Number(parsed.flags["limit"] ?? 50)), ctx.out);
+      return 0;
+    case "tick":
+      print(await conductor.tick(), ctx.out);
+      return 0;
+    case "stop":
+      conductor.stop(String(parsed.flags["reason"] ?? "cli stop"), "cli");
+      print({ stopped: true }, ctx.out);
+      return 0;
+    case "resume":
+      conductor.resume("cli");
+      print({ resumed: true }, ctx.out);
+      return 0;
+    case "selfcheck": {
+      const { selfCheck } = await import("#src/telemetry/selfcheck.ts");
+      const outcomes = selfCheck(conductor, { fix: parsed.flags["dry-run"] !== true });
+      print(outcomes, ctx.out);
+      return outcomes.some((r) => r.status === "blocked") ? 1 : 0;
+    }
+    case "doctor":
+      print(await doctor(ctx), ctx.out);
+      return 0;
+    case "mcp":
+      await serveMcpStdio(conductor);
+      return 0;
+    case "daemon": {
+      const { acquireDaemonLock } = await import("#src/telemetry/selfcheck.ts");
+      const lock = acquireDaemonLock(conductor.workspaceRoot);
+      const token = resolveHttpToken(conductor.workspaceRoot, ctx.config);
+      const server = startHttpServer(conductor, {
+        token,
+        port: ctx.config.http.port,
+        maxBodyBytes: ctx.config.limits.maxBodyBytes,
+        webhookFreshnessSeconds: ctx.config.limits.webhookFreshnessSeconds,
+      });
+      const exporter =
+        ctx.metrics && ctx.config.metrics.endpoint
+          ? new HttpMetricsExporter(ctx.metrics, {
+              endpoint: ctx.config.metrics.endpoint,
+              apiKey: ctx.config.metrics.apiKey,
+            })
+          : undefined;
+      const daemon = new Daemon(conductor, ctx.config.daemon.tickMs, exporter, ctx.config.metrics.flushMs);
+      await daemon.start();
+      ctx.out(`conductord listening on http://127.0.0.1:${server.port}`);
+      await new Promise<void>((resolve) => {
+        const shutdown = async () => {
+          await daemon.stop();
+          void server.stop();
+          lock.release();
+          resolve();
+        };
+        process.once("SIGINT", () => void shutdown());
+        process.once("SIGTERM", () => void shutdown());
+      });
+      return 0;
+    }
+  }
+  return null;
+}

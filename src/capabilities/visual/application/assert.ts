@@ -34,7 +34,7 @@ export interface DiffOptions {
 }
 
 export interface DiffResult {
-  readonly passed: boolean;
+  readonly hasPassed: boolean;
   readonly reason: string | null;
   readonly width: number;
   readonly height: number;
@@ -174,7 +174,7 @@ export async function compareToBaseline(
   const baseline = await readRaw(baselinePath);
   if (actual.width !== baseline.width || actual.height !== baseline.height) {
     return {
-      passed: false,
+      hasPassed: false,
       reason: `size changed from ${baseline.width}x${baseline.height} to ${actual.width}x${actual.height}`,
       width: actual.width,
       height: actual.height,
@@ -193,9 +193,9 @@ export async function compareToBaseline(
   });
   const totalPixels = actual.width * actual.height;
   const ratio = diffPixels / totalPixels;
-  const passed = ratio <= maxDiffRatio;
+  const hasPassed = ratio <= maxDiffRatio;
   let diffPath: string | undefined;
-  if (!passed && options.diffPath) {
+  if (!hasPassed && options.diffPath) {
     mkdirSync(dirname(options.diffPath), { recursive: true });
     await sharp(diff, { raw: { width: actual.width, height: actual.height, channels: 4 } })
       .png()
@@ -203,8 +203,8 @@ export async function compareToBaseline(
     diffPath = options.diffPath;
   }
   return {
-    passed,
-    reason: passed
+    hasPassed,
+    reason: hasPassed
       ? null
       : `${diffPixels} pixels differ (${(ratio * 100).toFixed(2)}% > ${(maxDiffRatio * 100).toFixed(2)}%)`,
     width: actual.width,
@@ -222,7 +222,7 @@ export async function assertAgainstBaseline(
   options: DiffOptions = {},
 ): Promise<DiffResult> {
   const comparison = await compareToBaseline(actualPath, baselinePath, options);
-  if (!comparison.passed) {
+  if (!comparison.hasPassed) {
     throw new VisualAssertionError(`visual regression: ${comparison.reason}`, {
       actualPath,
       baselinePath,

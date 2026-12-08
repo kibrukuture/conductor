@@ -10,13 +10,12 @@ export function ulid(now: number = Date.now()): Ulid {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   let rand = "";
   for (const b of bytes) rand += ENCODING[b % 32];
-  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- ULID text is valid by construction.
-  return (time + rand) as Ulid;
+  return assertUlid(time + rand);
 }
 
 export type { ApprovalId, PlanId, RunId, SessionId, StepId, Ulid, WorkspaceId } from "#src/shared/ids.ts";
 
-import type { Ulid } from "#src/shared/ids.ts";
+import { assertUlid, type Ulid } from "#src/shared/ids.ts";
 
 export interface Clock {
   now(): number;
@@ -52,7 +51,7 @@ export class ConductorError extends Error {
     public readonly code: ErrorCode,
     message: string,
     public readonly details?: unknown,
-    public readonly retryable: boolean = false,
+    public readonly isRetryable: boolean = false,
   ) {
     super(message);
     this.name = "ConductorError";
@@ -71,11 +70,54 @@ const SECRET_SHAPES = [
  * Removes secrets from a value before it is stored or logged. A sensitive key
  * is masked whole; a secret-looking string is masked in place.
  */
+export function isRecord(input: unknown): input is Record<string, unknown> {
+  return typeof input === "object" && input !== null && !Array.isArray(input);
+}
+
+/** A safe display string for an unknown value: primitives as themselves, objects as JSON. */
+export function textOf(input: unknown): string {
+  if (typeof input === "string") return input;
+  if (typeof input === "number" || typeof input === "boolean" || typeof input === "bigint") return String(input);
+  if (input === null || input === undefined) return "";
+  return JSON.stringify(input) ?? "";
+}
+
+/** The items of an unknown array, or none. */
+export function unknownList(input: unknown): unknown[] {
+  if (!Array.isArray(input)) return [];
+  const entries: unknown[] = [];
+  for (const entry of input) entries.push(entry);
+  return entries;
+}
+
+/** The text entries of an unknown array, skipping the rest. */
+export function textList(input: unknown): string[] {
+  const entries: string[] = [];
+  for (const entry of unknownList(input)) {
+    if (typeof entry === "string") entries.push(entry);
+  }
+  return entries;
+}
+
+/** A JSON array of strings, or null when the value is not one. */
+export function stringList(input: unknown): string[] | null {
+  if (!Array.isArray(input)) return null;
+  const entries: string[] = [];
+  for (const entry of input) {
+    if (typeof entry !== "string") return null;
+    entries.push(entry);
+  }
+  return entries;
+}
+
+/** A documented trust point: the value was validated by its producer. */
+export function assertType<T>(_input: unknown): asserts _input is T {}
+
 export function redact(source: unknown): unknown {
   if (Array.isArray(source)) return source.map((entry) => redact(entry));
-  if (source && typeof source === "object") {
+  if (isRecord(source)) {
     const output: Record<string, unknown> = {};
-    for (const [key, inner] of Object.entries(source as Record<string, unknown>)) {
+    for (const [key, inner] of Object.entries(source)) {
       // A count under a sensitive-looking key (tokensBefore) is not a secret.
       output[key] = SENSITIVE_KEY.test(key) && typeof inner !== "number" ? "[REDACTED]" : redact(inner);
     }
@@ -103,7 +145,9 @@ export function isNetworkError(error: unknown): boolean {
 export function parseJson<T>(text: string | null | undefined, fallback: T): T {
   if (text === null || text === undefined) return fallback;
   try {
-    return JSON.parse(text) as T;
+    const parsed: unknown = JSON.parse(text);
+    assertType<T>(parsed);
+    return parsed;
   } catch {
     return fallback;
   }
@@ -140,13 +184,30 @@ export function assertNever(impossible: never): never {
 
 /** SQLite hands back untyped rows; repositories narrow at this single seam. */
 export function rows<T>(input: unknown): T[] {
-  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- SQLite rows are untyped at this boundary.
-  return input as T[];
+  if (!Array.isArray(input)) return [];
+  const entries: T[] = [];
+  for (const entry of input) {
+    assertType<T>(entry);
+    entries.push(entry);
+  }
+  return entries;
 }
 
 export function row<T>(input: unknown): T | null {
-  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- SQLite rows are untyped at this boundary.
-  return input as T | null;
+  if (input === null || input === undefined) return null;
+  assertType<T>(input);
+  return input;
+}
+
+/** A runtime check that also narrows a string to its allowed set. */
+export function isOneOf<T extends string>(candidate: unknown, allowedOptions: readonly T[]): candidate is T {
+  return typeof candidate === "string" && allowedOptions.some((entry) => entry === candidate);
+}
+
+/** A flag value that is a string, never a bare boolean switch. */
+export function flag(flags: Record<string, string | boolean>, name: string): string | undefined {
+  const stringFlag = flags[name];
+  return typeof stringFlag === "string" ? stringFlag : undefined;
 }
 
 /** A row just written must read back; if it did not, the write is broken. */

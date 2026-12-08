@@ -6,7 +6,7 @@ import { DESIGN_SECTIONS, designReviewSections } from "#src/capabilities/compact
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 function harness(verdict: (sections: readonly string[]) => Record<string, unknown>) {
@@ -35,7 +35,10 @@ function harness(verdict: (sections: readonly string[]) => Record<string, unknow
   });
   runtime.addSession("rt-1", "ws");
   const conductor = new Conductor({ db, clock, runtime, ownerId: "daemon-a", workspaceRoot: root });
-  const workspace = conductor.registerWorkspace({ name: "d", rootPath: root })!;
+  const workspace = mustExist(
+    conductor.registerWorkspace({ name: "d", rootPath: root }),
+    "conductor.registerWorkspace({ name:  d , rootPath:",
+  );
   const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
   conductor.attachSession(session.id, "tester");
   const plan = conductor.createPlan({
@@ -70,34 +73,42 @@ describe("design review in the verifier", () => {
       findings: complete(DESIGN_SECTIONS),
     }));
     const submitted = conductor.submitPlan(plan.id);
-    await conductor.decide(submitted.approval!.id, "approved", "tester");
+    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     for (let i = 0; i < 10 && getPlan(conductor.db, plan.id)?.status !== "done"; i++) await conductor.tick();
     const verifierPrompt = prompts.find((prompt) => prompt.includes("verdict: Independent review"));
     expect(verifierPrompt).toBeDefined();
-    expect(verifierPrompt!).toContain("Design review sections");
-    for (const section of DESIGN_SECTIONS) expect(verifierPrompt!).toContain(section);
+    expect(mustExist(verifierPrompt, "verifierPrompt")).toContain("Design review sections");
+    for (const section of DESIGN_SECTIONS) expect(mustExist(verifierPrompt, "verifierPrompt")).toContain(section);
   });
 
   test("a verdict missing a section fails", async () => {
     const { conductor, plan, db } = harness(() => {
-      const findings = complete(DESIGN_SECTIONS) as Record<string, string>;
-      delete findings.motion;
+      const findings = complete(DESIGN_SECTIONS);
+      delete findings["motion"];
       return { pass: true, reasons: [], findings };
     });
     const submitted = conductor.submitPlan(plan.id);
-    await conductor.decide(submitted.approval!.id, "approved", "tester");
+    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     for (let i = 0; i < 10; i++) await conductor.tick();
-    const child = (db.query("SELECT id FROM plans WHERE parent_plan_id = ?").get(plan.id) as { id: string } | null)!;
-    expect(getPlanSteps(db, child.id)[0]!.status).toBe("blocked");
+    const child = mustExist(
+      mustExistRow(
+        rowOf<{ id: string }>(db.query("SELECT id FROM plans WHERE parent_plan_id = ?").get(plan.id)),
+        "row",
+      ),
+      "db.query( SELECT id FROM plans WHERE parent_plan_i",
+    );
+    expect(mustExist(getPlanSteps(db, child.id)[0], "getPlanSteps(db, child.id)[0]").status).toBe("blocked");
   });
 
   test("a complete verdict passes and the parent completes", async () => {
     const { conductor, plan } = harness(() => ({ pass: true, reasons: [], findings: complete(DESIGN_SECTIONS) }));
     const submitted = conductor.submitPlan(plan.id);
-    await conductor.decide(submitted.approval!.id, "approved", "tester");
+    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     for (let i = 0; i < 12 && getPlan(conductor.db, plan.id)?.status !== "done"; i++) await conductor.tick();
-    expect(getPlan(conductor.db, plan.id)!.status).toBe("done");
-    expect(getPlanSteps(conductor.db, plan.id)[0]!.status).toBe("done");
+    expect(mustExist(getPlan(conductor.db, plan.id), "getPlan(conductor.db, plan.id)").status).toBe("done");
+    expect(mustExist(getPlanSteps(conductor.db, plan.id)[0], "getPlanSteps(conductor.db, plan.id)[0]").status).toBe(
+      "done",
+    );
   });
 
   test("a non-design rubric skips the checklist", () => {

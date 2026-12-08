@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { handleMcpMessage } from "#src/app/mcp.ts";
 import { getPlan } from "#src/capabilities/plans/index.ts";
-import { makeCtx, type TestCtx } from "#test/helpers.ts";
+import { mustExist, rows as rowsOf } from "#src/shared/core.ts";
+import { makeCtx, recordsOf, type TestCtx, toolResultOf } from "#test/helpers.ts";
 
 async function runPlanToDone(ctx: TestCtx): Promise<string> {
   const plan = ctx.conductor.createPlan({
@@ -11,9 +12,9 @@ async function runPlanToDone(ctx: TestCtx): Promise<string> {
     steps: [{ key: "s1", title: "write the migration", description: "d", acceptance: [] }],
   });
   const submitted = ctx.conductor.submitPlan(plan.id);
-  await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
+  await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
   for (let i = 0; i < 8 && getPlan(ctx.db, plan.id)?.status !== "done"; i++) await ctx.conductor.tick();
-  expect(getPlan(ctx.db, plan.id)!.status).toBe("done");
+  expect(mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status).toBe("done");
   return plan.id;
 }
 
@@ -27,19 +28,22 @@ describe("cross-plan memory", () => {
     });
     const hits = ctx.conductor.recall("concurrent readers", { workspaceId: ctx.workspaceId });
     expect(hits.length).toBe(1);
-    expect(hits[0]!.kind).toBe("decision");
-    expect(hits[0]!.snippet).toContain("[concurrent]");
+    expect(mustExist(hits[0], "hits[0]").kind).toBe("decision");
+    expect(mustExist(hits[0], "hits[0]").snippet).toContain("[concurrent]");
   });
 
   test("workspaces are isolated", () => {
     const ctx = makeCtx();
-    const other = ctx.conductor.registerWorkspace({ name: "other", rootPath: `${ctx.root}/other` })!;
+    const other = mustExist(
+      ctx.conductor.registerWorkspace({ name: "other", rootPath: `${ctx.root}/other` }),
+      "ctx.conductor.registerWorkspace({ name:  other , r",
+    );
     ctx.conductor.remember({ workspaceId: ctx.workspaceId, kind: "note", text: "shared keyword here" });
     ctx.conductor.remember({ workspaceId: other.id, kind: "note", text: "shared keyword elsewhere" });
     const mine = ctx.conductor.recall("shared keyword", { workspaceId: ctx.workspaceId });
     expect(mine.length).toBe(1);
-    expect(mine[0]!.text).toContain("here");
-    expect(mine[0]!.text).not.toContain("elsewhere");
+    expect(mustExist(mine[0], "mine[0]").text).toContain("here");
+    expect(mustExist(mine[0], "mine[0]").text).not.toContain("elsewhere");
   });
 
   test("an unrelated query returns an empty list", () => {
@@ -54,12 +58,12 @@ describe("cross-plan memory", () => {
     const planId = await runPlanToDone(ctx);
     await ctx.conductor.tick();
     await ctx.conductor.tick();
-    const rows = ctx.db.query("SELECT * FROM memories WHERE kind = 'plan_outcome' AND plan_id = ?").all(planId) as {
+    const rows = rowsOf<{
       text: string;
-    }[];
+    }>(ctx.db.query("SELECT * FROM memories WHERE kind = 'plan_outcome' AND plan_id = ?").all(planId));
     expect(rows.length).toBe(1);
-    expect(rows[0]!.text).toContain("Migrate the billing schema");
-    expect(rows[0]!.text).toContain("s1:done");
+    expect(mustExist(rows[0], "rows[0]").text).toContain("Migrate the billing schema");
+    expect(mustExist(rows[0], "rows[0]").text).toContain("s1:done");
     const hits = ctx.conductor.recall("invoices ledger", { workspaceId: ctx.workspaceId });
     expect(hits.some((h) => h.kind === "plan_outcome")).toBe(true);
   });
@@ -75,14 +79,14 @@ describe("cross-plan memory", () => {
         arguments: { sessionId: ctx.sessionId, kind: "note", text: "the docker daemon must run" },
       },
     });
-    expect(((add?.result ?? {}) as { isError: boolean }).isError).toBe(false);
+    expect(toolResultOf(add?.result).isError).toBe(false);
     const search = await handleMcpMessage(ctx.conductor, {
       jsonrpc: "2.0",
       id: 2,
       method: "tools/call",
       params: { name: "conductor_memory_search", arguments: { sessionId: ctx.sessionId, query: "docker daemon" } },
     });
-    const hits = JSON.parse(((search?.result ?? {}) as { content: { text: string }[] }).content[0]!.text);
+    const hits = recordsOf(JSON.parse(mustExist(toolResultOf(search?.result).content[0], "search.content[0]").text));
     expect(hits.length).toBe(1);
   });
 });

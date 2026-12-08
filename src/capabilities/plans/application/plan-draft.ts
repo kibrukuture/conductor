@@ -11,7 +11,7 @@ import {
 } from "#src/engine/domain.ts";
 import type { PlanningRequestRow, SessionRow, TaskRow } from "#src/engine/rows.ts";
 import { getCampaign, getSession, updateCampaign } from "#src/engine/store.ts";
-import { ConductorError, hashString, ulid } from "#src/shared/core.ts";
+import { ConductorError, hashString, row as rowOf, rows as rowsOf, ulid } from "#src/shared/core.ts";
 
 export type PlanDraftHost = PlanLifecycleHost;
 
@@ -98,18 +98,22 @@ export async function proposePlan(
  */
 export async function planNewTasks(host: PlanDraftHost, limit = 10): Promise<number> {
   if (!host.config.policy.autoPlanFromTasks) return 0;
-  const session = host.db
-    .query("SELECT * FROM sessions WHERE attached_at IS NOT NULL AND detached_at IS NULL ORDER BY created_at LIMIT 1")
-    .get() as SessionRow | null;
+  const session = rowOf<SessionRow>(
+    host.db
+      .query("SELECT * FROM sessions WHERE attached_at IS NOT NULL AND detached_at IS NULL ORDER BY created_at LIMIT 1")
+      .get(),
+  );
   if (!session) return 0;
-  const tasks = host.db
-    .query(
-      `SELECT t.* FROM tasks t
+  const tasks = rowsOf<TaskRow>(
+    host.db
+      .query(
+        `SELECT t.* FROM tasks t
        WHERE t.status = 'new'
          AND NOT EXISTS (SELECT 1 FROM planning_requests p WHERE p.task_id = t.id)
        ORDER BY t.priority DESC, t.created_at LIMIT ?`,
-    )
-    .all(limit) as TaskRow[];
+      )
+      .all(limit),
+  );
   let started = 0;
   for (const task of tasks) {
     try {
@@ -132,7 +136,7 @@ export function settlePlanningRequest(
   payload: Record<string, unknown>,
   now: number,
 ): void {
-  const summary = typeof payload.summary === "string" ? payload.summary : "";
+  const summary = typeof payload["summary"] === "string" ? payload["summary"] : "";
   const campaign = request.campaign_id ? getCampaign(host.db, request.campaign_id) : null;
 
   // A campaign ends when the agent says the goal is complete.

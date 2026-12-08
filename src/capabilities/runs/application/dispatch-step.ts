@@ -12,6 +12,7 @@ import {
 } from "#src/capabilities/runs/application/dispatch-diagnostics.ts";
 import { resolveTarget } from "#src/capabilities/runs/application/dispatch-target.ts";
 import type { RunPort } from "#src/capabilities/runs/application/port.ts";
+import { createRunWorktree } from "#src/capabilities/runs/application/worktree.ts";
 import type { RunRow } from "#src/capabilities/runs/domain/run.ts";
 import {
   appendAttempt,
@@ -55,7 +56,7 @@ export interface RunStepHost {
   composeForStep(
     step: StepRow,
     plan: PlanRow,
-    options?: { planDocumentPath?: string; contextPressure?: boolean },
+    options?: { planDocumentPath?: string | undefined; hasContextPressure?: boolean | undefined },
   ): ComposedPrompt;
   ensureDayBudget(workspaceId: string, now: number): { id: string };
   requestApproval(input: {
@@ -115,6 +116,27 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
     return false;
   }
 
+  if (host.config.policy.isolateWorktrees) {
+    if (!adapter.capabilities().worktrees) {
+      const detail = `runtime ${adapter.id} cannot isolate a worktree`;
+      recordDispatchBlocked(host.db, step.plan_id, { ok: false, gate: "worktree_unsupported", detail }, now);
+      blockStep(host.db, step.id, now, detail);
+      evaluatePlan(host.db, step.plan_id, now);
+      return false;
+    }
+    const head = Bun.spawnSync(["git", "-C", host.workspaceRoot, "rev-parse", "--verify", "HEAD"], {
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    if (head.exitCode !== 0) {
+      const detail = `workspace ${host.workspaceRoot} has no git HEAD for a worktree`;
+      recordDispatchBlocked(host.db, step.plan_id, { ok: false, gate: "worktree_failed", detail }, now);
+      blockStep(host.db, step.id, now, detail);
+      evaluatePlan(host.db, step.plan_id, now);
+      return false;
+    }
+  }
+
   let lease = getActiveLease(host.db, target.id);
   if (lease && lease.expires_at <= now) {
     releaseLease(host.db, lease.id, now);
@@ -169,7 +191,7 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
   const workspaceForDoc = getWorkspace(host.db, session.workspace_id);
   const planDocumentPath = workspaceForDoc ? host.writePlanDocument(plan, step, workspaceForDoc.root_path) : undefined;
   await host.applyModelRouting(step, target, now);
-  const contextPressure = target.force_handoff_at !== null;
+  const hasContextPressure = target.force_handoff_at !== null;
   // A repair gets one level more reasoning effort when the runtime allows it.
   if (step.status === "repairing") {
     if (adapter.switchModel) {
@@ -186,7 +208,7 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
     }
   }
 
-  const composed = host.composeForStep(step, plan, { planDocumentPath, contextPressure });
+  const composed = host.composeForStep(step, plan, { planDocumentPath, hasContextPressure });
   const span = host.tracer?.startSpan("conductor.dispatch", {
     planId: plan.id,
     stepKey: step.key,
@@ -198,7 +220,26 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
   } catch {
     return false;
   }
-  chargeBudget(host.db, budget.id, { attempts: 1 }, now);
+  let workspaceText = "";
+  if (host.config.policy.isolateWorktrees) {
+    try {
+      const worktree = createRunWorktree(host.db, {
+        root: host.workspaceRoot,
+        planId: plan.id,
+        runId: run.id,
+        now,
+      });
+      workspaceText = `\n\n## Workspace\nWork in ${worktree.path} on branch ${worktree.branch}.`;
+    } catch (error) {
+      const detail = `could not create a run worktree: ${String(error)}`;
+      blockStep(host.db, step.id, now, detail);
+      host.db
+        .query("UPDATE steps SET dispatch_blocked_json = ? WHERE id = ?")
+        .run(JSON.stringify({ gate: "worktree_failed", detail, at: now }), step.id);
+      evaluatePlan(host.db, step.plan_id, now);
+      return false;
+    }
+  }
   // The marker is outside the composed budget and identifies this run, so a
   // retried send can be recognized in the thread instead of duplicated.
   const canaryExpected = target.canary_pending_at
@@ -210,28 +251,32 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
       } | null>(target.canary_expected_json, null)
     : null;
   const canary = canaryExpected ? `\n\n## Canary\n${buildCanary(canaryExpected)}` : "";
-  const promptText = `${composed.text}${canary}\n\n<!-- conductor:run:${run.id} -->`;
+  const promptText = `${composed.text}${canary}${workspaceText}\n\n<!-- conductor:run:${run.id} -->`;
   appendAttempt(host.db, { runId: run.id, number: run.attempt, promptHash: hashString(promptText), now });
   try {
-    const handle = await adapter.sendPrompt(target.runtime_session_id, promptText, {
+    const runReply = await adapter.sendPrompt(target.runtime_session_id, promptText, {
       idempotencyKey: run.id,
       metadata: { runId: run.id, planId: plan.id, stepId: step.id, title: `${step.key}: ${step.title}` },
     });
     host.runs.markRunning(run.id, now);
-    if (handle.deduplicated) {
+    // The attempt is charged only after the runtime accepted the prompt. A
+    // refused send (401, dead endpoint, bad request) leaves the day budget
+    // intact; the failed run is still recorded above by beginAttempt.
+    chargeBudget(host.db, budget.id, { attempts: 1 }, now);
+    if (runReply.deduplicated) {
       audit(host.db, now, "system", "session.prompt_deduplicated", "run", run.id, undefined, {
-        runtimeRunId: handle.runtimeRunId,
+        runtimeRunId: runReply.runtimeRunId,
       });
     }
     host.db.query("UPDATE steps SET verifier_feedback = NULL WHERE id = ?").run(step.id);
-    if (contextPressure) {
+    if (hasContextPressure) {
       host.db.query("UPDATE sessions SET force_handoff_at = NULL, updated_at = ? WHERE id = ?").run(now, target.id);
     }
     host.metrics?.increment("runs_started");
     host.metrics?.increment("steps_dispatched");
     host.db
       .query("UPDATE attempts SET result = ?, updated_at = ? WHERE run_id = ?")
-      .run(handle.runtimeRunId, now, run.id);
+      .run(runReply.runtimeRunId, now, run.id);
     host.logger.info("step dispatched", { stepId: step.id, runId: run.id, workspace: workspace?.id });
     clearDispatchBlocked(host.db, plan.id, now);
     span?.end("ok", { runId: run.id });
@@ -239,8 +284,8 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
   } catch (error) {
     // A refused prompt is not automatically retryable: a 401 or a bad request
     // will fail the same way three times and waste the attempts.
-    const retryable = error instanceof ConductorError ? error.retryable : true;
-    host.runs.finishFailed(run.id, retryable, { error: String(error) }, now);
+    const isRetryable = error instanceof ConductorError ? error.isRetryable : true;
+    host.runs.finishFailed(run.id, isRetryable, { error: String(error) }, now);
     const details = error instanceof ConductorError ? error.details : undefined;
     if (typeof details === "object" && details !== null && "reauth" in details && details.reauth === true) {
       audit(host.db, now, "system", "session.reauth_required", "session", target.id, undefined, {

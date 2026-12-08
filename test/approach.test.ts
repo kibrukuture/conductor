@@ -7,8 +7,9 @@ import { getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { jsonRecord, textIn, toolResultOf } from "#test/helpers.ts";
 
 function setup(options: { requireApproachPolicy?: boolean; onPrompt?: (key: string, root: string) => void } = {}) {
   const db = openDatabase(":memory:");
@@ -35,7 +36,10 @@ function setup(options: { requireApproachPolicy?: boolean; onPrompt?: (key: stri
       policy: { ...DEFAULT_CONFIG.policy, requireApproach: options.requireApproachPolicy ?? false },
     },
   });
-  const workspace = conductor.registerWorkspace({ name: "a", rootPath: root })!;
+  const workspace = mustExist(
+    conductor.registerWorkspace({ name: "a", rootPath: root }),
+    "conductor.registerWorkspace({ name:  a , rootPath:",
+  );
   const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
   conductor.attachSession(session.id, "tester");
   return { db, clock, runtime, conductor, root, session, prompts };
@@ -67,7 +71,7 @@ describe("approach step", () => {
       requireApproach: true,
     });
     const steps = getPlanSteps(ctx.db, plan.id);
-    expect(steps[0]!.key).toBe("__approach");
+    expect(mustExist(steps[0], "steps[0]").key).toBe("__approach");
     for (const step of steps.slice(1)) {
       expect(JSON.parse(step.depends_on_json)).toContain("__approach");
     }
@@ -76,7 +80,7 @@ describe("approach step", () => {
   test("the policy supplies the default", () => {
     const ctx = setup({ requireApproachPolicy: true });
     const plan = ctx.conductor.createPlan({ sessionId: ctx.session.id, title: "p", goal: "g", steps: STEPS });
-    expect(getPlanSteps(ctx.db, plan.id)[0]!.key).toBe("__approach");
+    expect(mustExist(getPlanSteps(ctx.db, plan.id)[0], "approach step").key).toBe("__approach");
   });
 
   test("nothing else dispatches before the approach is done, and the approach file is in later prompts", async () => {
@@ -95,18 +99,28 @@ describe("approach step", () => {
       requireApproach: true,
     });
     const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
+    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
 
     await ctx.conductor.tick();
     const afterFirst = getPlanSteps(ctx.db, plan.id);
-    expect(afterFirst.find((s) => s.key === "__approach")!.status).not.toBe("pending");
-    expect(afterFirst.find((s) => s.key === "s1")!.status).toBe("pending");
+    expect(
+      mustExist(
+        afterFirst.find((s) => s.key === "__approach"),
+        "afterFirst.find((s) => s.key ===  __approach )",
+      ).status,
+    ).not.toBe("pending");
+    expect(
+      mustExist(
+        afterFirst.find((s) => s.key === "s1"),
+        "afterFirst.find((s) => s.key ===  s1 )",
+      ).status,
+    ).toBe("pending");
 
     for (let i = 0; i < 6; i++) await ctx.conductor.tick();
     const s1Prompt = ctx.prompts.find((p) => p.includes("s1: first"));
     expect(s1Prompt).toBeDefined();
     expect(s1Prompt).toContain("Approach file: .conductor/approach.md");
-    const planDoc = ctx.prompts[0]!;
+    const planDoc = mustExist(ctx.prompts[0], "ctx.prompts[0]");
     expect(planDoc).toContain("__approach");
   });
 
@@ -127,9 +141,9 @@ describe("approach step", () => {
         },
       },
     });
-    const result = response?.result as { content: { text: string }[]; isError: boolean };
+    const result = toolResultOf(response?.result);
     expect(result.isError).toBe(false);
-    const plan = JSON.parse(result.content[0]!.text);
-    expect(getPlanSteps(ctx.db, plan.id)[0]!.key).toBe("__approach");
+    const plan = jsonRecord(mustExist(result.content[0], "result.content[0]").text);
+    expect(mustExist(getPlanSteps(ctx.db, textIn(plan, "id"))[0], "approach step").key).toBe("__approach");
   });
 });

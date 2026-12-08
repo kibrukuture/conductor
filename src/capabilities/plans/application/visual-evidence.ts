@@ -1,5 +1,5 @@
 import type { StepInput } from "#src/capabilities/plans/domain/plan.ts";
-import { ConductorError } from "#src/shared/core.ts";
+import { ConductorError, isRecord } from "#src/shared/core.ts";
 
 interface ArtifactCriterion {
   kind: "artifact";
@@ -10,7 +10,7 @@ interface ArtifactCriterion {
 }
 
 function isArtifact(candidate: unknown): candidate is ArtifactCriterion {
-  return typeof candidate === "object" && candidate !== null && (candidate as { kind?: unknown }).kind === "artifact";
+  return isRecord(candidate) && candidate["kind"] === "artifact";
 }
 
 function isScreenshot(criterion: ArtifactCriterion): boolean {
@@ -18,7 +18,11 @@ function isScreenshot(criterion: ArtifactCriterion): boolean {
 }
 
 /** A UI surface is a path or file that a person looks at. */
-export function touchesUiSurface(step: { title: string; description: string; acceptance?: unknown[] }): boolean {
+export function touchesUiSurface(step: {
+  title: string;
+  description: string;
+  acceptance?: unknown[] | undefined;
+}): boolean {
   const text = `${step.title} ${step.description} ${JSON.stringify(step.acceptance ?? [])}`;
   // `.vela` is a test workload, never a UI signal for Conductor.
   return /(^|[\s/])(ui|desktop|web)\//i.test(text) || /\.(tsx|jsx|html|css|scss)\b/i.test(text);
@@ -38,8 +42,8 @@ function evidenceCriterion(key: string): ArtifactCriterion {
  * keeps it; a step that names only a video is refused, because a recording is
  * not a still that an agent can inspect cheaply.
  */
-export function ensureVisualEvidence(steps: readonly StepInput[], enabled: boolean): StepInput[] {
-  if (!enabled) return steps.map((step) => ({ ...step }));
+export function ensureVisualEvidence(steps: readonly StepInput[], isEnabled: boolean): StepInput[] {
+  if (!isEnabled) return steps.map((step) => ({ ...step }));
   return steps.map((step) => {
     if (!touchesUiSurface(step)) return step;
     const artifacts = (step.acceptance ?? []).filter(isArtifact);

@@ -7,7 +7,9 @@ import type {
   EvidenceManifest,
   EvidenceOptions,
   EvidenceStream,
+  EvidenceTerminal,
 } from "#src/capabilities/truth/domain/evidence.ts";
+import { recordTerminal, replayCast } from "#src/capabilities/visual/index.ts";
 import { ConductorError, redact } from "#src/shared/core.ts";
 
 const SECRET_KEY = /(token|secret|password|passwd|api[_-]?key|authorization|credential)/i;
@@ -31,11 +33,11 @@ async function runCapture(
   cwd: string,
 ): Promise<{ exitCode: number | null; stdout: Uint8Array; stderr: Uint8Array }> {
   const child = Bun.spawn([command, ...args], { cwd, stdout: "pipe", stderr: "pipe" });
-  const [stdout, stderr, exitCode] = await Promise.all([
+  const [stdout, stderr] = await Promise.all([
     new Response(child.stdout).arrayBuffer(),
     new Response(child.stderr).arrayBuffer(),
-    child.exited,
   ]);
+  const exitCode = await child.exited;
   return { exitCode, stdout: new Uint8Array(stdout), stderr: new Uint8Array(stderr) };
 }
 
@@ -92,7 +94,13 @@ async function runCommand(
   dir: string,
   defaultCwd: string,
   maxOutputBytes: number,
+  terminals: EvidenceTerminal[],
 ): Promise<EvidenceCommandResult> {
+  if (spec.record) {
+    const recorded = await runRecordedCommand(spec, index, dir, spec.cwd ?? defaultCwd, maxOutputBytes);
+    terminals.push(recorded.terminal);
+    return recorded.commandResult;
+  }
   const cwd = spec.cwd ?? defaultCwd;
   const timeoutMs = spec.timeoutMs ?? 120_000;
   const started = performance.now();
@@ -102,16 +110,17 @@ async function runCommand(
     stderr: "pipe",
     env: process.env,
   });
-  let timedOut = false;
+  let hasTimedOut = false;
   const timer = setTimeout(() => {
-    timedOut = true;
+    hasTimedOut = true;
     child.kill();
   }, timeoutMs);
-  const [stdout, stderr, exitCode] = await Promise.all([
+  const [stdout, stderr] = await Promise.all([
     new Response(child.stdout).arrayBuffer(),
     new Response(child.stderr).arrayBuffer(),
-    child.exited,
-  ]).finally(() => clearTimeout(timer));
+  ]);
+  const exitCode = await child.exited;
+  clearTimeout(timer);
   const durationMs = Math.round(performance.now() - started);
   const stem = `acceptance-${String(index + 1).padStart(2, "0")}`;
   const stdoutStream = streamOf(join(dir, `${stem}.stdout`), new Uint8Array(stdout), maxOutputBytes);
@@ -123,8 +132,8 @@ async function runCommand(
       {
         command: spec.command,
         cwd,
-        exitCode: timedOut ? null : exitCode,
-        timedOut,
+        exitCode: hasTimedOut ? null : exitCode,
+        hasTimedOut,
         durationMs,
         stdout: { sha256: stdoutStream.sha256, bytes: stdoutStream.bytes, truncated: stdoutStream.truncated },
         stderr: { sha256: stderrStream.sha256, bytes: stderrStream.bytes, truncated: stderrStream.truncated },
@@ -136,12 +145,70 @@ async function runCommand(
   return {
     command: spec.command,
     cwd,
-    exitCode: timedOut ? null : exitCode,
-    timedOut,
+    exitCode: hasTimedOut ? null : exitCode,
+    hasTimedOut,
     durationMs,
     stdout: stdoutStream,
     stderr: stderrStream,
     metaPath,
+  };
+}
+
+async function runRecordedCommand(
+  spec: EvidenceOptions["commands"][number],
+  index: number,
+  dir: string,
+  cwd: string,
+  maxOutputBytes: number,
+): Promise<{ commandResult: EvidenceCommandResult; terminal: EvidenceTerminal }> {
+  const stem = `acceptance-${String(index + 1).padStart(2, "0")}`;
+  const capture = await recordTerminal({
+    command: spec.command,
+    cwd,
+    outputDir: join(dir, `${stem}-terminal`),
+    timeoutMs: spec.timeoutMs ?? 120_000,
+  });
+  const replayText = replayCast(capture.castPath).output;
+  const stdoutStream = streamOf(join(dir, `${stem}.stdout`), new TextEncoder().encode(replayText), maxOutputBytes);
+  const stderrStream = streamOf(join(dir, `${stem}.stderr`), new Uint8Array(), maxOutputBytes);
+  const metaPath = join(dir, `${stem}.meta.json`);
+  writeFileSync(
+    metaPath,
+    `${JSON.stringify(
+      {
+        command: spec.command,
+        cwd,
+        exitCode: capture.exitCode,
+        hasTimedOut: false,
+        durationMs: capture.commandDurationMs,
+        recorded: true,
+        cast: { sha256: capture.castSha256, path: capture.castPath },
+        video: { sha256: capture.videoSha256, path: capture.videoPath },
+      },
+      null,
+      2,
+    )}\n`,
+  );
+  return {
+    commandResult: {
+      command: spec.command,
+      cwd,
+      exitCode: capture.exitCode,
+      hasTimedOut: false,
+      durationMs: capture.commandDurationMs,
+      stdout: stdoutStream,
+      stderr: stderrStream,
+      metaPath,
+    },
+    terminal: {
+      command: spec.command,
+      durationMs: capture.commandDurationMs,
+      events: capture.events,
+      exitCode: capture.exitCode,
+      cast: artifactOf(capture.castPath),
+      gif: artifactOf(capture.gifPath),
+      video: artifactOf(capture.videoPath),
+    },
   };
 }
 
@@ -157,10 +224,12 @@ export async function captureEvidence(options: EvidenceOptions): Promise<Evidenc
   mkdirSync(dirname(dir), { recursive: true });
 
   const commands: EvidenceCommandResult[] = [];
+  const sessions: EvidenceTerminal[] = [];
   for (const [index, spec] of options.commands.entries()) {
-    commands.push(await runCommand(spec, index, dir, cwd, options.maxOutputBytes ?? 1_000_000));
+    commands.push(await runCommand(spec, index, dir, cwd, options.maxOutputBytes ?? 1_000_000, sessions));
   }
-  const artifacts = (options.artifacts ?? []).map(artifactOf);
+  const recordedPaths = sessions.flatMap((entry) => [entry.cast.path, entry.gif.path, entry.video.path]);
+  const artifacts = [...(options.artifacts ?? []), ...recordedPaths].map(artifactOf);
   const commit = await (async () => {
     try {
       const output = await runCapture("git", ["-C", cwd, "rev-parse", "HEAD"], cwd);
@@ -180,6 +249,7 @@ export async function captureEvidence(options: EvidenceOptions): Promise<Evidenc
     environment: envSnapshot(options.environmentKeys ?? DEFAULT_ENV),
     commands,
     artifacts,
+    ...(sessions.length > 0 ? { terminal: sessions } : {}),
   };
   const manifestPath = join(dir, "manifest.json");
   const json = `${JSON.stringify(manifest, null, 2)}\n`;

@@ -5,16 +5,12 @@ import { dirname, join } from "node:path";
 import type { CommitRequest, PushRequest } from "#src/capabilities/truth/index.ts";
 import { commitStep, pushPlanBranch, shouldCommit, shouldPush, validateCommit } from "#src/capabilities/truth/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { rows } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 const NOW = 1_700_000_000_000;
 const HASH = "a".repeat(64);
 const POLICY = DEFAULT_CONFIG.git;
-
-function asRow<T>(input: unknown): T {
-  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- SQLite rows are untyped at this boundary.
-  return input as T;
-}
 
 function git(cwd: string, args: string[]): string {
   const outcome = Bun.spawnSync(["git", "-C", cwd, ...args], { stdout: "pipe", stderr: "pipe" });
@@ -148,7 +144,7 @@ describe("commit policy", () => {
     write(target.root, "src/a.ts", "a");
     const outcome = commitStep(request(target.root, ["src/a.ts"], { db: seed.db, stepId: seed.stepId }));
     expect(outcome.committed).toBe(true);
-    const events = asRow<{ event: string; commit_sha: string }[]>(
+    const events = rows<{ event: string; commit_sha: string }>(
       seed.db.query("SELECT event, commit_sha FROM truth_events WHERE step_id = ?").all(seed.stepId),
     );
     expect(events.some((entry) => entry.event === "step.committed")).toBe(true);
@@ -199,7 +195,7 @@ describe("push policy", () => {
     const outcome = pushPlanBranch(pushRequest(target.root, "conductor/pl1", sha, { db }));
     expect(outcome).toEqual({ pushed: true, remote: "origin", branch: "conductor/pl1", commit: sha });
     expect(git(remote.bare, ["rev-parse", "refs/heads/conductor/pl1"])).toBe(sha);
-    const events = asRow<{ event: string; commit_sha: string }[]>(
+    const events = rows<{ event: string; commit_sha: string }>(
       db.query("SELECT event, commit_sha FROM truth_events WHERE step_id IS NULL").all(),
     );
     expect(events.some((entry) => entry.event === "step.pushed" && entry.commit_sha === sha)).toBe(true);

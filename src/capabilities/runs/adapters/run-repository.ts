@@ -1,38 +1,37 @@
 import type { Database } from "bun:sqlite";
 import type { RunRow, RunStatus } from "#src/capabilities/runs/domain/run.ts";
 import { audit, evaluatePlan, transition } from "#src/engine/domain.ts";
+import { decodeRunRow, decodeRunRows } from "#src/engine/row-decoders.ts";
 import type { StepRow } from "#src/engine/rows.ts";
 import { getStep } from "#src/engine/store.ts";
-import { ConductorError, mustExist, toJson, ulid } from "#src/shared/core.ts";
+import { ConductorError, mustExist, row as rowOf, toJson, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 
 export function getRun(db: Database, id: string): RunRow | null {
-  return (db.query("SELECT * FROM runs WHERE id = ?").get(id) as RunRow | null) ?? null;
+  const raw = db.query("SELECT * FROM runs WHERE id = ?").get(id);
+  return raw === null ? null : decodeRunRow(raw);
 }
 
 export function getLatestRunForStep(db: Database, stepId: string): RunRow | null {
-  return (
-    (db.query("SELECT * FROM runs WHERE step_id = ? ORDER BY attempt DESC LIMIT 1").get(stepId) as RunRow | null) ??
-    null
-  );
+  const raw = db.query("SELECT * FROM runs WHERE step_id = ? ORDER BY attempt DESC LIMIT 1").get(stepId);
+  return raw === null ? null : decodeRunRow(raw);
 }
 
 export function getActiveRunForSession(db: Database, sessionId: string): RunRow | null {
-  return (
-    (db
-      .query(
-        "SELECT * FROM runs WHERE session_id = ? AND status IN ('queued','running','uncertain') ORDER BY created_at DESC LIMIT 1",
-      )
-      .get(sessionId) as RunRow | null) ?? null
-  );
+  const raw = db
+    .query(
+      "SELECT * FROM runs WHERE session_id = ? AND status IN ('queued','running','uncertain') ORDER BY created_at DESC LIMIT 1",
+    )
+    .get(sessionId);
+  return raw === null ? null : decodeRunRow(raw);
 }
 
 export function listRuns(db: Database, status?: RunStatus): RunRow[] {
-  if (status) return db.query("SELECT * FROM runs WHERE status = ? ORDER BY created_at").all(status) as RunRow[];
-  return db.query("SELECT * FROM runs ORDER BY created_at").all() as RunRow[];
+  if (status) return decodeRunRows(db.query("SELECT * FROM runs WHERE status = ? ORDER BY created_at").all(status));
+  return decodeRunRows(db.query("SELECT * FROM runs ORDER BY created_at").all());
 }
 
-export function beginStepAttempt(db: Database, input: { stepId: string; sessionId: string; now: number }): RunRow {
+export function startStepAttempt(db: Database, input: { stepId: string; sessionId: string; now: number }): RunRow {
   return tx(db, () => {
     const step = getStep(db, input.stepId);
     if (!step) throw new ConductorError("not_found", `step ${input.stepId}`);
@@ -77,7 +76,7 @@ export function finishRun(
     exitCode?: number | null;
     summary?: string | null;
     tokenUsage?: unknown;
-    retryable?: boolean;
+    isRetryable?: boolean;
     failure?: unknown;
   },
 ): { run: RunRow; step: StepRow } {
@@ -111,8 +110,8 @@ export function finishRun(
     if (status === "succeeded") {
       transition(db, "steps", step.id, ["running"], "verifying", {}, options.now);
     } else if (status === "failed") {
-      const retryable = options.retryable !== false;
-      if (retryable && step.attempt_count < step.max_attempts) {
+      const isRetryable = options.isRetryable !== false;
+      if (isRetryable && step.attempt_count < step.max_attempts) {
         transition(db, "steps", step.id, ["running"], "repairing", {}, options.now);
       } else {
         transition(db, "steps", step.id, ["running"], "blocked", {}, options.now);
@@ -143,26 +142,39 @@ export function finishRun(
 
 export function countRunningRuns(db: Database, planId?: string): number {
   if (planId) {
-    const row = db
-      .query(
-        "SELECT COUNT(*) AS n FROM runs r JOIN steps s ON s.id = r.step_id WHERE r.status = 'running' AND s.plan_id = ?",
-      )
-      .get(planId) as { n: number };
+    const row = mustExist(
+      rowOf<{ n: number }>(
+        db
+          .query(
+            "SELECT COUNT(*) AS n FROM runs r JOIN steps s ON s.id = r.step_id WHERE r.status = 'running' AND s.plan_id = ?",
+          )
+          .get(planId),
+      ),
+      "row",
+    );
     return row.n;
   }
-  return (db.query("SELECT COUNT(*) AS n FROM runs WHERE status = 'running'").get() as { n: number }).n;
+  return mustExist(
+    rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM runs WHERE status = 'running'").get()),
+    "row",
+  ).n;
 }
 
 export function countRunningRunsForWorkspace(db: Database, workspaceId: string): number {
-  const row = db
-    .query(
-      `SELECT COUNT(*) AS n FROM runs r
+  const row = mustExist(
+    rowOf<{ n: number }>(
+      db
+        .query(
+          `SELECT COUNT(*) AS n FROM runs r
        JOIN steps s ON s.id = r.step_id
        JOIN plans p ON p.id = s.plan_id
        JOIN sessions se ON se.id = p.session_id
        WHERE r.status = 'running' AND se.workspace_id = ?`,
-    )
-    .get(workspaceId) as { n: number };
+        )
+        .get(workspaceId),
+    ),
+    "row",
+  );
   return row.n;
 }
 
@@ -172,26 +184,26 @@ export function countRunningRunsForWorkspace(db: Database, workspaceId: string):
 export function finishRunSucceeded(db: Database, runId: string, payload: Record<string, unknown>, now: number): void {
   finishRun(db, runId, "succeeded", {
     now,
-    summary: typeof payload.summary === "string" ? payload.summary : "turn completed",
-    tokenUsage: payload.usage,
+    summary: typeof payload["summary"] === "string" ? payload["summary"] : "turn completed",
+    tokenUsage: payload["usage"],
   });
 }
 
 export function finishRunFailed(
   db: Database,
   runId: string,
-  retryable: boolean,
+  isRetryable: boolean,
   payload: Record<string, unknown>,
   now: number,
 ): void {
   finishRun(db, runId, "failed", {
     now,
-    retryable,
+    isRetryable,
     summary:
-      typeof payload.error === "string"
-        ? payload.error
-        : typeof payload.summary === "string"
-          ? payload.summary
+      typeof payload["error"] === "string"
+        ? payload["error"]
+        : typeof payload["summary"] === "string"
+          ? payload["summary"]
           : "run failed",
     failure: payload,
   });

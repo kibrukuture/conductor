@@ -6,7 +6,8 @@ import { type CliContext, runCli } from "#src/app/cli.ts";
 import { handleMcpMessage } from "#src/app/mcp.ts";
 import { validatePlanSteps } from "#src/capabilities/plans/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { mustExist, unknownList } from "#src/shared/core.ts";
+import { jsonRecord, makeCtx, textIn, toolResultOf } from "#test/helpers.ts";
 
 const VARS: Record<string, Record<string, string>> = {
   "web-app": { appName: "acme" },
@@ -23,7 +24,7 @@ describe("templates", () => {
 
   for (const name of Object.keys(PLAN_TEMPLATES)) {
     test(`${name} instantiates to a valid DAG`, () => {
-      const template = instantiateTemplate(name, VARS[name]!);
+      const template = instantiateTemplate(name, mustExist(VARS[name], "VARS[name]"));
       validatePlanSteps(template.steps);
       expect(template.steps.length).toBeGreaterThanOrEqual(3);
       for (const step of template.steps) {
@@ -38,7 +39,7 @@ describe("templates", () => {
     const template = instantiateTemplate("web-app", { appName: "acme" });
     expect(template.title).toBe("Build acme");
     expect(template.goal).toContain("acme");
-    expect(template.steps[0]!.title).toBe("Scaffold acme");
+    expect(mustExist(template.steps[0], "template.steps[0]").title).toBe("Scaffold acme");
   });
 
   test("an unknown template throws", () => {
@@ -60,7 +61,7 @@ describe("template surfaces", () => {
       method: "tools/call",
       params: { name: "conductor_template_list", arguments: {} },
     });
-    const list = JSON.parse(((listed?.result ?? {}) as { content: { text: string }[] }).content[0]!.text);
+    const list = unknownList(JSON.parse(mustExist(toolResultOf(listed?.result).content[0], "listed.content[0]").text));
     expect(list.length).toBe(4);
 
     const created = await handleMcpMessage(ctx.conductor, {
@@ -72,10 +73,10 @@ describe("template surfaces", () => {
         arguments: { sessionId: ctx.sessionId, template: "bugfix", vars: { bug: "x is null" } },
       },
     });
-    const result = created?.result as { content: { text: string }[]; isError: boolean };
+    const result = toolResultOf(created?.result);
     expect(result.isError).toBe(false);
-    const plan = JSON.parse(result.content[0]!.text);
-    expect(plan.status).toBe("draft");
+    const plan = jsonRecord(mustExist(result.content[0], "result.content[0]").text);
+    expect(textIn(plan, "status")).toBe("draft");
   });
 
   test("the CLI creates a plan from a template with repeated --var", async () => {
@@ -106,8 +107,8 @@ describe("template surfaces", () => {
       cli,
     );
     expect(code).toBe(0);
-    const plan = JSON.parse(output.join("\n"));
-    expect(plan.title).toContain("orders");
+    const plan = jsonRecord(output.join("\n"));
+    expect(textIn(plan, "title")).toContain("orders");
     expect(existsSync(join(ctx.root, ".conductor"))).toBe(false);
   });
 });

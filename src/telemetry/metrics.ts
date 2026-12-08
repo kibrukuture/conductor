@@ -42,10 +42,10 @@ export interface MetricsEvent {
 
 export interface ExporterOptions {
   endpoint: string;
-  apiKey?: string;
-  fetch?: typeof fetch;
-  now?: () => number;
-  headers?: Record<string, string>;
+  apiKey?: string | undefined;
+  fetch?: typeof fetch | undefined;
+  now?: (() => number) | undefined;
+  headers?: Record<string, string> | undefined;
 }
 
 /** Batches a snapshot into `{event, properties, timestamp}` records. Never throws. */

@@ -1,48 +1,79 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createHmac } from "node:crypto";
+import { z } from "zod";
 import { startHttpServer } from "#src/app/http.ts";
 import { getApproval } from "#src/capabilities/approvals/index.ts";
 import { SlackApprovalNotifier } from "#src/runtime/notify.ts";
-import { makeCtx, type TestCtx } from "#test/helpers.ts";
+import { mustExist, textOf } from "#src/shared/core.ts";
+import {
+  decoded,
+  fetchDouble,
+  headersOf,
+  jsonRecord,
+  makeCtx,
+  messageOf,
+  rejectionOf,
+  type TestCtx,
+} from "#test/helpers.ts";
 
 describe("slack approval notifier", () => {
   test("posts Block Kit buttons carrying the approval id", async () => {
-    const calls: { url: string; body: any; auth?: string }[] = [];
-    const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
+    const calls: { url: string; body: Record<string, unknown>; auth?: string | undefined }[] = [];
+    const fetchImpl = fetchDouble(async (url: string | URL | Request, init?: RequestInit) => {
+      await Promise.resolve();
+      const target = typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url;
       calls.push({
-        url: String(url),
-        body: JSON.parse(String(init?.body)),
-        auth: ((init?.headers ?? {}) as Record<string, string>).authorization,
+        url: target,
+        body: jsonRecord(textOf(init?.body)),
+        auth: headersOf(init)["authorization"],
       });
       return new Response(JSON.stringify({ ok: true }), { status: 200 });
-    }) as unknown as typeof fetch;
+    });
     await new SlackApprovalNotifier({ token: "xoxb", channel: "C1", fetch: fetchImpl }).send({
       title: "plan_approval",
       body: '{"title":"p"}',
       approvalId: "ap_1",
     });
-    expect(calls[0]!.url).toContain("chat.postMessage");
-    expect(calls[0]!.auth ?? "").toBe("Bearer xoxb");
-    expect(calls[0]!.body.channel).toBe("C1");
-    const actions = calls[0]!.body.blocks.find((b: any) => b.type === "actions");
-    expect(actions.elements.map((e: any) => [e.action_id, e.value])).toEqual([
+    expect(mustExist(calls[0], "calls[0]").url).toContain("chat.postMessage");
+    expect(mustExist(calls[0], "calls[0]").auth ?? "").toBe("Bearer xoxb");
+    const message = decoded(
+      mustExist(calls[0], "calls[0]").body,
+      z.object({
+        channel: z.string(),
+        blocks: z.array(
+          z.object({
+            type: z.string(),
+            elements: z.array(z.object({ action_id: z.string(), value: z.string() })).optional(),
+          }),
+        ),
+      }),
+    );
+    expect(message.channel).toBe("C1");
+    const actions = mustExist(
+      message.blocks.find((block) => block.type === "actions"),
+      "actions",
+    );
+    expect((actions.elements ?? []).map((element) => [element.action_id, element.value])).toEqual([
       ["conductor_approve", "ap_1"],
       ["conductor_deny", "ap_1"],
     ]);
   });
 
   test("a Slack error body throws", async () => {
-    const fetchImpl = (async () =>
-      new Response(JSON.stringify({ ok: false, error: "channel_not_found" }), {
+    const fetchImpl = fetchDouble(async () => {
+      await Promise.resolve();
+      return new Response(JSON.stringify({ ok: false, error: "channel_not_found" }), {
         status: 200,
-      })) as unknown as typeof fetch;
-    await expect(
+      });
+    });
+    const failure = await rejectionOf(
       new SlackApprovalNotifier({ token: "t", channel: "C", fetch: fetchImpl }).send({
         title: "x",
         body: "y",
         approvalId: "z",
       }),
-    ).rejects.toThrow(/channel_not_found/);
+    );
+    expect(messageOf(failure)).toMatch(/channel_not_found/);
   });
 });
 
@@ -86,8 +117,9 @@ describe("slack interactive endpoint", () => {
   }
 
   async function pendingApproval(): Promise<string> {
+    await Promise.resolve();
     const result = ctx.conductor.requestAttachment(ctx.sessionId, "Build a REST API with auth, tests, and docs");
-    return result.approval!.id;
+    return mustExist(result.approval, "result.approval").id;
   }
 
   test("a signed approve button approves the approval", async () => {
@@ -98,7 +130,7 @@ describe("slack interactive endpoint", () => {
     });
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({});
-    const approval = getApproval(ctx.db, approvalId)!;
+    const approval = mustExist(getApproval(ctx.db, approvalId), "getApproval(ctx.db, approvalId)");
     expect(approval.status).toBe("approved");
     expect(approval.decided_by).toBe("kibru");
     expect(approval.reason).toBe("slack");
@@ -107,7 +139,7 @@ describe("slack interactive endpoint", () => {
   test("a signed deny button denies it", async () => {
     const approvalId = await pendingApproval();
     await post({ user: { username: "kibru" }, actions: [{ action_id: "conductor_deny", value: approvalId }] });
-    expect(getApproval(ctx.db, approvalId)!.status).toBe("denied");
+    expect(mustExist(getApproval(ctx.db, approvalId), "getApproval(ctx.db, approvalId)").status).toBe("denied");
   });
 
   test("a bad signature is a 401 and changes nothing", async () => {
@@ -117,7 +149,7 @@ describe("slack interactive endpoint", () => {
       { signature: `v0=${"0".repeat(64)}` },
     );
     expect(response.status).toBe(401);
-    expect(getApproval(ctx.db, approvalId)!.status).toBe("pending");
+    expect(mustExist(getApproval(ctx.db, approvalId), "getApproval(ctx.db, approvalId)").status).toBe("pending");
   });
 
   test("a stale timestamp is a 401", async () => {
@@ -134,7 +166,7 @@ describe("slack interactive endpoint", () => {
       body,
     });
     expect(response.status).toBe(401);
-    expect(getApproval(ctx.db, approvalId)!.status).toBe("pending");
+    expect(mustExist(getApproval(ctx.db, approvalId), "getApproval(ctx.db, approvalId)").status).toBe("pending");
   });
 
   test("an unknown approval id is reported without throwing", async () => {

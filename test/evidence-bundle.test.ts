@@ -40,7 +40,7 @@ describe("evidence bundles", () => {
 
       const [ok, failed] = bundle.manifest.commands;
       expect(ok?.exitCode).toBe(0);
-      expect(ok?.timedOut).toBe(false);
+      expect(ok?.hasTimedOut).toBe(false);
       expect(readFileSync(ok?.stdout.path ?? "", "utf8")).toBe("hello");
       expect(ok?.stdout.sha256).toBe(sha256(new TextEncoder().encode("hello")));
       expect(ok?.stdout.bytes).toBe(5);
@@ -75,7 +75,7 @@ describe("evidence bundles", () => {
       cwd: root,
     });
     const command = bundle.manifest.commands[0];
-    expect(command?.timedOut).toBe(true);
+    expect(command?.hasTimedOut).toBe(true);
     expect(command?.exitCode).toBeNull();
     expect(command?.durationMs).toBeGreaterThanOrEqual(40);
   }, 30_000);

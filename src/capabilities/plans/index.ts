@@ -37,6 +37,8 @@ export { validatePlanSteps } from "#src/capabilities/plans/application/validate-
 export {
   readVerdictReasons,
   VERDICT_DIR,
+} from "#src/capabilities/plans/application/verdict-read.ts";
+export {
   type VerificationHost,
   verifyPendingSteps,
   verifyStep,

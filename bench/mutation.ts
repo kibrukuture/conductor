@@ -6,7 +6,7 @@
  *
  * Copies the project to a temp dir, applies one textual mutation at a time,
  * runs `bun test` there, and reports killed (tests failed) or survived (tests
- * passed, which means the suite has a hole). Exits non-zero on a surviving
+ * hasPassed, which means the suite has a hole). Exits non-zero on a surviving
  * critical mutant.
  */
 import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -50,8 +50,8 @@ const MUTATIONS: Mutation[] = [
   {
     id: "routing-down-check",
     file: "src/routing.ts",
-    find: "if (!health.isDown(spec.model, now)) return { model: spec.model, spec, role, skipped };",
-    replace: "return { model: spec.model, spec, role, skipped };",
+    find: "if (!health.isDown(spec.model, now)) return { model: spec.model, spec, role, skippedModels };",
+    replace: "return { model: spec.model, spec, role, skippedModels };",
     critical: true,
     why: "a down model would be selected anyway",
   },
@@ -74,7 +74,7 @@ const MUTATIONS: Mutation[] = [
   {
     id: "lease-expiry-guard",
     file: "src/domain.ts",
-    find: "if (existing.expires_at > input.now) return null;",
+    find: "if (isExisting.expires_at > input.now) return null;",
     replace: "if (false) return null;",
     critical: true,
     why: "two active leases would violate the unique index",
@@ -88,7 +88,7 @@ const MUTATIONS: Mutation[] = [
     why: "an exhausted budget would still dispatch",
   },
   {
-    id: "planner-missing-acceptance",
+    id: "planner-isMissing-acceptance",
     file: "src/planner.ts",
     find: "if (!Array.isArray(step.acceptance) || step.acceptance.length === 0) {",
     replace: "if (false) {",

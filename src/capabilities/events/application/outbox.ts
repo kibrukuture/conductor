@@ -8,7 +8,7 @@ import type { SessionRow } from "#src/engine/rows.ts";
 import type { Integration, NormalizedEvent } from "#src/runtime/integrations.ts";
 import type { RuntimeEvent } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { isNetworkError, parseJson } from "#src/shared/core.ts";
+import { isNetworkError, isRecord, parseJson, row as rowOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import type { Logger } from "#src/shared/logging.ts";
 
@@ -43,23 +43,23 @@ export function normalizeRuntimeType(type: string): string {
 function extractSessionId(payload: Record<string, unknown>): string | null {
   // Prefer the runtime's own id: stored events also carry the conductor session
   // id, and a replayed event must still resolve to its runtime session.
-  const runtimeId = payload.runtimeSessionId ?? payload.runtimeSessionID;
+  const runtimeId = payload["runtimeSessionId"] ?? payload["runtimeSessionID"];
   if (typeof runtimeId === "string") return runtimeId;
-  const direct = payload.sessionId ?? payload.sessionID ?? payload.threadId;
+  const direct = payload["sessionId"] ?? payload["sessionID"] ?? payload["threadId"];
   if (typeof direct === "string") return direct;
-  const nested = payload.session as Record<string, unknown> | undefined;
-  if (nested && typeof nested.id === "string") return nested.id;
-  const properties = payload.properties as Record<string, unknown> | undefined;
-  if (properties && typeof properties.sessionID === "string") return properties.sessionID;
+  const nested = isRecord(payload["session"]) ? payload["session"] : undefined;
+  if (nested && typeof nested["id"] === "string") return nested["id"];
+  const properties = isRecord(payload["properties"]) ? payload["properties"] : undefined;
+  if (properties && typeof properties["sessionID"] === "string") return properties["sessionID"];
   return null;
 }
 
 export function ingestRuntimeEvent(db: Database, event: RuntimeEvent, now: number): boolean {
   const runtimeSessionId = extractSessionId(event.payload);
   if (!runtimeSessionId) return false;
-  const session = db
-    .query("SELECT * FROM sessions WHERE runtime = ? AND runtime_session_id = ?")
-    .get(event.source, runtimeSessionId) as SessionRow | null;
+  const session = rowOf<SessionRow>(
+    db.query("SELECT * FROM sessions WHERE runtime = ? AND runtime_session_id = ?").get(event.source, runtimeSessionId),
+  );
   if (!session) return false;
   const type = normalizeRuntimeType(event.type);
   ingestEvent(db, {

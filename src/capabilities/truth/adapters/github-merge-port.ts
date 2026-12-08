@@ -16,11 +16,8 @@ interface GhResult {
 
 async function gh(args: readonly string[]): Promise<GhResult> {
   const child = Bun.spawn(["gh", ...args], { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
+  const [stdout, stderr] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
+  const code = await child.exited;
   return { code, stdout, stderr };
 }
 
@@ -73,13 +70,13 @@ export class GitHubMergePort implements MergePort {
     const ruleTypes = Array.isArray(rules)
       ? rules.filter(isRecord).map((rule) => (typeof rule["type"] === "string" ? rule["type"] : ""))
       : [];
-    let adminBypass = true;
+    let hasAdminBypass = true;
     const rulesetList = await ghJson(["api", `repos/${this.repo}/rulesets`]);
     if (Array.isArray(rulesetList)) {
       const target = rulesetList.filter(isRecord).find((entry) => entry["name"] === "conductor-master");
       if (target && typeof target["id"] === "number") {
         const detail = await ghJson(["api", `repos/${this.repo}/rulesets/${target["id"]}`]);
-        adminBypass = !isRecord(detail) || detail["current_user_can_bypass"] !== "never";
+        hasAdminBypass = !isRecord(detail) || detail["current_user_can_bypass"] !== "never";
       }
     }
     let queue: "github" | "serialized-cas" = ruleTypes.includes("merge_queue") ? "github" : "serialized-cas";
@@ -94,7 +91,7 @@ export class GitHubMergePort implements MergePort {
     }
     return {
       mergeQueue: queue,
-      adminBypass,
+      hasAdminBypass,
       squash: isRecord(repo) && repo["allow_squash_merge"] === true,
       force: !ruleTypes.includes("non_fast_forward"),
       delete: !ruleTypes.includes("deletion"),
@@ -119,8 +116,8 @@ export class GitHubMergePort implements MergePort {
       "--json",
       "number,url,state,headRefOid",
     ]);
-    const existing = Array.isArray(listed) ? listed.map(prFacts).find((entry) => entry !== null) : null;
-    if (existing) return existing;
+    const isExisting = Array.isArray(listed) ? listed.map(prFacts).find((entry) => entry !== null) : null;
+    if (isExisting) return isExisting;
     await gh([
       "pr",
       "create",

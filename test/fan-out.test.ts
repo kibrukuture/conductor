@@ -6,7 +6,7 @@ import { countRunningRunsForWorkspace } from "#src/capabilities/runs/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 function setup(maxConcurrent: number) {
@@ -31,7 +31,10 @@ function setup(maxConcurrent: number) {
       budgets: { workspace: { maxConcurrent } },
     },
   });
-  const workspace = conductor.registerWorkspace({ name: "fan", rootPath: root })!;
+  const workspace = mustExist(
+    conductor.registerWorkspace({ name: "fan", rootPath: root }),
+    "conductor.registerWorkspace({ name:  fan , rootPat",
+  );
   const sessions = ["rt-1", "rt-2", "rt-3"].map((id) =>
     conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: id }),
   );
@@ -54,7 +57,9 @@ describe("fan-out across sessions", () => {
     expect(await ctx.conductor.dispatchReadySteps()).toBe(3);
     expect(countRunningRunsForWorkspace(ctx.db, ctx.workspace.id)).toBe(3);
     expect(new Set(ctx.prompted).size).toBe(3);
-    const runs = ctx.db.query("SELECT session_id FROM runs WHERE status = 'running'").all() as { session_id: string }[];
+    const runs = rowsOf<{ session_id: string }>(
+      ctx.db.query("SELECT session_id FROM runs WHERE status = 'running'").all(),
+    );
     expect(new Set(runs.map((r) => r.session_id)).size).toBe(3);
   });
 
@@ -67,7 +72,7 @@ describe("fan-out across sessions", () => {
 
     // The two turns complete and verify, freeing capacity.
     await ctx.conductor.tick();
-    const total = ctx.db.query("SELECT COUNT(*) AS n FROM runs").get() as { n: number };
+    const total = mustExistRow(rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM runs").get()), "row");
     expect(total.n).toBe(3);
     expect(ctx.prompted).toContain("rt-3");
   });

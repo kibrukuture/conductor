@@ -4,6 +4,7 @@ import { audit, enqueueOutbox } from "#src/engine/domain.ts";
 import type { StepRow } from "#src/engine/rows.ts";
 import { getPlan } from "#src/engine/store.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
+import { rows as rowsOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 
 /** The state blocked-step escalation reads. */
@@ -18,17 +19,19 @@ export interface EscalationHost {
  * attempts, the stronger role model, and the plan reopened if it was blocked.
  * `escalated_at` guarantees it happens at most once per step.
  */
-export async function escalateBlockedSteps(host: EscalationHost): Promise<number> {
+export function escalateBlockedSteps(host: EscalationHost): Promise<number> {
   const escalation = host.config.policy.escalation;
-  if (!escalation.enabled) return 0;
+  if (!escalation.enabled) return Promise.resolve(0);
   const now = host.now;
-  const steps = host.db
-    .query(
-      `SELECT s.* FROM steps s JOIN plans p ON p.id = s.plan_id
+  const steps = rowsOf<StepRow>(
+    host.db
+      .query(
+        `SELECT s.* FROM steps s JOIN plans p ON p.id = s.plan_id
        WHERE s.status = 'blocked' AND s.escalated_at IS NULL AND p.status IN ('active','blocked')
        ORDER BY s.priority DESC, s.created_at`,
-    )
-    .all() as StepRow[];
+      )
+      .all(),
+  );
   const health = new SqliteModelHealth(host.db);
   let escalated = 0;
   for (const step of steps) {
@@ -64,5 +67,5 @@ export async function escalateBlockedSteps(host: EscalationHost): Promise<number
     });
     escalated += changed;
   }
-  return escalated;
+  return Promise.resolve(escalated);
 }

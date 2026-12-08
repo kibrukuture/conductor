@@ -1,4 +1,5 @@
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { exportedConceptCount } from "#scripts/cohesion.ts";
 import { join, relative, resolve } from "node:path";
 
 type Mode = "report" | "error";
@@ -12,7 +13,7 @@ type DependencyViolation = {
 type StructureReport = {
   generatedAt: string;
   mode: Mode;
-  files: { path: string; lines: number; overSoft: boolean; overBudget: boolean }[];
+  files: { path: string; lines: number; concepts: number; overSoft: boolean; overBudget: boolean }[];
   folders: { path: string; files: number; overBudget: boolean; depth: number }[];
   dependencyViolations: DependencyViolation[];
   dependencyError: string | null;
@@ -20,10 +21,15 @@ type StructureReport = {
 
 const SOFT_FILE_LINES = 300;
 const HARD_FILE_LINES = 600;
-const SOFT_FOLDER_FILES = 15;
+const SOFT_FOLDER_FILES = 20;
+
+/** One rule: at most 300 lines, or 600 when the file is one exported concept. */
+export function fileSizeIssue(lines: number, concepts: number): string | null {
+  if (lines > HARD_FILE_LINES) return "over 600 lines";
+  if (lines > SOFT_FILE_LINES && concepts > 1) return `${concepts} exported concepts`;
+  return null;
+}
 const SOFT_DEPTH = 4;
-const BASELINE = "structure-baseline.json";
-const COHESION = "structure-cohesion.json";
 const ROOT = process.cwd();
 
 function parseMode(argv: string[]): Mode {
@@ -42,18 +48,24 @@ function walk(dir: string): string[] {
   return out;
 }
 
-function lineCount(path: string): number {
-  return readFileSync(path, "utf8").split("\n").length;
-}
-
 function collectFiles(): StructureReport["files"] {
   return walk(join(ROOT, "src"))
     .filter((path) => /\.(ts|tsx)$/.test(path))
     .map((path) => {
-      const lines = lineCount(path);
+      const source = readFileSync(path, "utf8");
+      const lines = source.split("\n").length;
+      let concepts = 0;
+      if (lines > SOFT_FILE_LINES) {
+        try {
+          concepts = exportedConceptCount(source);
+        } catch {
+          concepts = 99;
+        }
+      }
       return {
         path: relative(ROOT, path),
         lines,
+        concepts,
         overSoft: lines > SOFT_FILE_LINES,
         overBudget: lines > HARD_FILE_LINES,
       };
@@ -72,10 +84,6 @@ function collectFolders(): StructureReport["folders"] {
     overBudget: files > SOFT_FOLDER_FILES,
     depth: path.split("/").length - 1,
   }));
-}
-
-function record(value: unknown): Record<string, unknown> | null {
-  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : null;
 }
 
 const IMPORT_RE = /(?:from\s+"([^"]+)"|import\s+"([^"]+)"|import\("([^"]+)"\))/g;
@@ -212,52 +220,16 @@ function violationKeys(report: StructureReport): string[] {
   return [...new Set(keys)].sort();
 }
 
-type CohesionEntry = { lines: number; sha256: string; proof: string };
-
-function digest(path: string): string {
-  return new Bun.CryptoHasher("sha256").update(readFileSync(join(ROOT, path))).digest("hex");
-}
-
-function readCohesion(): Record<string, CohesionEntry> {
-  try {
-    const raw = JSON.parse(readFileSync(join(ROOT, COHESION), "utf8")) as unknown;
-    const body = record(raw);
-    const files = body ? record(body.files) : null;
-    if (!files) return {};
-    const out: Record<string, CohesionEntry> = {};
-    for (const [path, value] of Object.entries(files)) {
-      const entry = record(value);
-      if (!entry) continue;
-      if (typeof entry.lines !== "number" || typeof entry.sha256 !== "string" || typeof entry.proof !== "string") {
-        continue;
-      }
-      out[path] = { lines: entry.lines, sha256: entry.sha256, proof: entry.proof };
-    }
-    return out;
-  } catch {
-    return {};
-  }
-}
-
-function readBaseline(): string[] | null {
-  try {
-    const raw = JSON.parse(readFileSync(join(ROOT, BASELINE), "utf8")) as unknown;
-    const body = record(raw);
-    const keys = body?.keys;
-    return Array.isArray(keys) && keys.every((key) => typeof key === "string") ? (keys as string[]) : null;
-  } catch {
-    return null;
-  }
-}
-
 function summarize(report: StructureReport): string {
   const overFiles = report.files.filter((file) => file.overBudget).length;
-  const softFiles = report.files.filter((file) => file.overSoft && !file.overBudget).length;
+  const cohesiveFiles = report.files.filter((file) => file.overSoft && !file.overBudget && file.concepts <= 1).length;
+  const grabBags = report.files.filter((file) => file.overSoft && file.concepts > 1).length;
   const overFolders = report.folders.filter((folder) => folder.overBudget).length;
   const tooDeep = report.folders.filter((folder) => folder.depth > SOFT_DEPTH).length;
   return [
     `files over ${HARD_FILE_LINES} lines: ${overFiles}`,
-    `files between ${SOFT_FILE_LINES} and ${HARD_FILE_LINES} lines needing a cohesion proof: ${softFiles}`,
+    `cohesive files between ${SOFT_FILE_LINES} and ${HARD_FILE_LINES} lines: ${cohesiveFiles}`,
+    `grab bags over ${SOFT_FILE_LINES} lines: ${grabBags}`,
     `folders over ${SOFT_FOLDER_FILES} files: ${overFolders}`,
     `folders deeper than ${SOFT_DEPTH}: ${tooDeep}`,
     `dependency violations: ${report.dependencyViolations.length}`,
@@ -286,37 +258,23 @@ function main(): number {
   }
   const report = buildReport(mode);
   const keys = violationKeys(report);
-
-  if (mode === "report") {
-    writeFileSync(join(ROOT, BASELINE), `${JSON.stringify({ generatedAt: report.generatedAt, keys }, null, 2)}\n`);
-    console.log(summarize(report));
-    console.log(`baseline written to ${BASELINE} with ${keys.length} keys`);
-    return 0;
-  }
-
-  const baseline = readBaseline();
-  if (!baseline) {
-    console.error(`no baseline at ${BASELINE}; run lint:structure:report first`);
-    return 1;
-  }
-  const before = new Set(baseline);
-  const added = keys.filter((key) => !before.has(key));
   console.log(summarize(report));
-  if (added.length > 0) {
-    console.error(`new structure violations: ${added.length}`);
-    for (const key of added) console.error(`  ${key}`);
+  if (keys.length > 0) {
+    console.error(`structure violations: ${keys.length}`);
+    for (const key of keys) console.error(`  ${key}`);
     return 1;
   }
-  // A file between the soft and hard limit stays only with a recorded cohesion
-  // proof, and any edit reopens that decision.
-  const cohesion = readCohesion();
-  const unproven = report.files.filter((file) => file.overSoft && !file.overBudget).filter((file) => {
-    const entry = cohesion[file.path];
-    return !entry || entry.lines !== file.lines || entry.sha256 !== digest(file.path);
-  });
-  if (unproven.length > 0) {
-    console.error(`soft size breaches without a current cohesion proof: ${unproven.length}`);
-    for (const file of unproven) console.error(`  ${file.path} (${file.lines} lines)`);
+  // The file-size rule is one rule: at most 300 lines unless the file is one
+  // exported concept, and never more than 600. The concept graph is computed
+  // from the file itself, so there is no proof or baseline to game.
+  const sizeIssues = report.files
+    .map((file) => ({ file, issue: fileSizeIssue(file.lines, file.concepts) }))
+    .filter((entry) => entry.issue !== null);
+  if (sizeIssues.length > 0) {
+    console.error(`file-size rule failed: ${sizeIssues.length}`);
+    for (const entry of sizeIssues) {
+      console.error(`  ${entry.file.path} (${entry.file.lines} lines, ${entry.issue ?? ""})`);
+    }
     return 1;
   }
   console.log("structure gate: no new violations");

@@ -10,8 +10,8 @@ import {
   T3CodeAdapter,
   type WorkspaceManifest,
 } from "#src/runtime/runtime.ts";
-import { ConductorError } from "#src/shared/core.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { ConductorError, mustExist } from "#src/shared/core.ts";
+import { jsonRecord, makeCtx, rejectionOf, textIn, toolResultOf } from "#test/helpers.ts";
 
 function base(): string {
   return mkdtempSync(join(tmpdir(), "conductor-manifest-"));
@@ -60,7 +60,9 @@ describe("adapter dispatch", () => {
   test("the fake records exactly the manifest it was given", async () => {
     const runtime = new FakeRuntime();
     runtime.addSession("rt-1", "ws");
-    const result = await runtime.dispatch!(MANIFEST, "rt-1");
+    const dispatch = runtime.dispatch?.bind(runtime);
+    if (!dispatch) throw new Error("runtime has no dispatch");
+    const result = await dispatch(MANIFEST, "rt-1");
     expect(runtime.manifests).toEqual([MANIFEST]);
     expect(result).toEqual({ rootPath: "run-1", sessionId: "rt-1" });
   });
@@ -68,6 +70,7 @@ describe("adapter dispatch", () => {
   test("the T3 adapter maps a manifest to the thread workspace", async () => {
     const client: McpToolClient = {
       async callTool(name) {
+        await Promise.resolve();
         if (name === "t3_thread_read") {
           return { thread: { threadId: "th_1", worktreePath: "/tmp/thread-wt", status: "idle" }, items: [] };
         }
@@ -75,11 +78,13 @@ describe("adapter dispatch", () => {
       },
     };
     const adapter = new T3CodeAdapter(client);
-    expect(await adapter.dispatch!({ rootPath: "/tmp/thread-wt/sub" }, "th_1")).toEqual({
+    const dispatch = adapter.dispatch.bind(adapter);
+    expect(await dispatch({ rootPath: "/tmp/thread-wt/sub" }, "th_1")).toEqual({
       rootPath: "/tmp/thread-wt",
       sessionId: "th_1",
     });
-    await expect(adapter.dispatch!({ rootPath: "/etc" }, "th_1")).rejects.toBeInstanceOf(ConductorError);
+    const failure = await rejectionOf(dispatch({ rootPath: "/etc" }, "th_1"));
+    expect(failure).toBeInstanceOf(ConductorError);
   });
 });
 
@@ -95,10 +100,10 @@ describe("MCP visibility", () => {
         arguments: { sessionId: ctx.sessionId, rootPath: "run-x", files: ["a/b.txt"] },
       },
     });
-    const result = (response?.result ?? {}) as { content: { text: string }[]; isError: boolean };
+    const result = toolResultOf(response?.result);
     expect(result.isError).toBe(false);
-    const manifest = JSON.parse(result.content[0]!.text);
-    expect(manifest.rootPath).toBe(join(realpathSync(ctx.root), "run-x"));
+    const manifest = jsonRecord(mustExist(result.content[0], "result.content[0]").text);
+    expect(textIn(manifest, "rootPath")).toBe(join(realpathSync(ctx.root), "run-x"));
     expect(existsSync(join(realpathSync(ctx.root), "run-x", "a"))).toBe(true);
   });
 });

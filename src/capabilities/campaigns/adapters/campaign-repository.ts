@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { CampaignRow, CampaignStatus } from "#src/capabilities/campaigns/domain/campaign.ts";
+import { decodeCampaignRow, decodeCampaignRows } from "#src/engine/row-decoders.ts";
 import { mustExist, ulid } from "#src/shared/core.ts";
 
 export function createCampaign(
@@ -31,14 +32,21 @@ export function createCampaign(
   return mustExist(getCampaign(db, id), "row");
 }
 
+/** The one active campaign on a session, if any. The database enforces one. */
+export function activeCampaignForSession(db: Database, sessionId: string): CampaignRow | null {
+  const raw = db.query("SELECT * FROM campaigns WHERE session_id = ? AND status = 'active'").get(sessionId);
+  return raw === null ? null : decodeCampaignRow(raw);
+}
+
 export function getCampaign(db: Database, id: string): CampaignRow | null {
-  return (db.query("SELECT * FROM campaigns WHERE id = ?").get(id) as CampaignRow | null) ?? null;
+  const raw = db.query("SELECT * FROM campaigns WHERE id = ?").get(id);
+  return raw === null ? null : decodeCampaignRow(raw);
 }
 
 export function listCampaigns(db: Database, status?: CampaignStatus): CampaignRow[] {
   if (status)
-    return db.query("SELECT * FROM campaigns WHERE status = ? ORDER BY created_at").all(status) as CampaignRow[];
-  return db.query("SELECT * FROM campaigns ORDER BY created_at").all() as CampaignRow[];
+    return decodeCampaignRows(db.query("SELECT * FROM campaigns WHERE status = ? ORDER BY created_at").all(status));
+  return decodeCampaignRows(db.query("SELECT * FROM campaigns ORDER BY created_at").all());
 }
 
 export function updateCampaign(

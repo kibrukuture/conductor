@@ -70,6 +70,24 @@ export interface OutboxRow {
   updated_at: number;
 }
 
+export interface MemoryRow {
+  id: string;
+  workspace_id: string;
+  plan_id: string | null;
+  kind: string;
+  text: string;
+  tags_json: string;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface ModelHealthRow {
+  model: string;
+  failures: number;
+  cooldown_until: number | null;
+  updated_at: number;
+}
+
 export interface BudgetRow {
   id: string;
   scope: "workspace" | "plan" | "day";

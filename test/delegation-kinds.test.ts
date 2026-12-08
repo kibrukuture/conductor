@@ -6,8 +6,9 @@ import { getPlanSteps, listPlans, type StepInput } from "#src/capabilities/plans
 import { Conductor, kindRole } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { jsonRecord } from "#test/helpers.ts";
 
 function harness() {
   const db = openDatabase(":memory:");
@@ -30,7 +31,10 @@ function harness() {
       },
     },
   });
-  const workspace = conductor.registerWorkspace({ name: "k", rootPath: root })!;
+  const workspace = mustExist(
+    conductor.registerWorkspace({ name: "k", rootPath: root }),
+    "conductor.registerWorkspace({ name:  k , rootPath:",
+  );
   const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
   conductor.attachSession(session.id, "tester");
   return { db, conductor, session };
@@ -45,9 +49,12 @@ async function expand(delegate: NonNullable<StepInput["delegate"]>) {
     steps: [{ key: "parent", title: "expand", description: "d", acceptance: [], delegate }],
   });
   const submitted = ctx.conductor.submitPlan(plan.id);
-  await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
+  await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
   await ctx.conductor.tick();
-  const child = listPlans(ctx.db).find((p) => p.parent_plan_id === plan.id)!;
+  const child = mustExist(
+    listPlans(ctx.db).find((p) => p.parent_plan_id === plan.id),
+    "listPlans(ctx.db).find((p) => p.parent_plan_id ===",
+  );
   return { ctx, child, steps: getPlanSteps(ctx.db, child.id) };
 }
 
@@ -66,32 +73,65 @@ describe("delegation kinds and tiers", () => {
 
   test("explore uses the plan catalog, first entry by default", async () => {
     const { steps } = await expand({ title: "child", goal: "g", steps: childSteps, kind: "explore" });
-    expect(steps.find((s) => s.key === "c1")!.model).toBe("frontier-a");
-    expect(steps.find((s) => s.key === "c2")!.model).toBe("explicit");
+    expect(
+      mustExist(
+        steps.find((s) => s.key === "c1"),
+        "steps.find((s) => s.key ===  c1 )",
+      ).model,
+    ).toBe("frontier-a");
+    expect(
+      mustExist(
+        steps.find((s) => s.key === "c2"),
+        "steps.find((s) => s.key ===  c2 )",
+      ).model,
+    ).toBe("explicit");
   });
 
   test("the small tier takes the last catalog entry", async () => {
     const { steps } = await expand({ title: "child", goal: "g", steps: childSteps, kind: "explore", tier: "small" });
-    expect(steps.find((s) => s.key === "c1")!.model).toBe("frontier-b");
+    expect(
+      mustExist(
+        steps.find((s) => s.key === "c1"),
+        "steps.find((s) => s.key ===  c1 )",
+      ).model,
+    ).toBe("frontier-b");
   });
 
   test("review uses the review catalog", async () => {
     const { steps } = await expand({ title: "child", goal: "g", steps: childSteps, kind: "review" });
-    expect(steps.find((s) => s.key === "c1")!.model).toBe("reviewer");
+    expect(
+      mustExist(
+        steps.find((s) => s.key === "c1"),
+        "steps.find((s) => s.key ===  c1 )",
+      ).model,
+    ).toBe("reviewer");
   });
 
   test("implement uses the execute catalog", async () => {
     const { steps } = await expand({ title: "child", goal: "g", steps: childSteps, kind: "implement" });
-    expect(steps.find((s) => s.key === "c1")!.model).toBe("fast");
+    expect(
+      mustExist(
+        steps.find((s) => s.key === "c1"),
+        "steps.find((s) => s.key ===  c1 )",
+      ).model,
+    ).toBe("fast");
   });
 
   test("no kind means no model override", async () => {
     const { ctx, child, steps } = await expand({ title: "child", goal: "g", steps: childSteps });
-    expect(steps.find((s) => s.key === "c1")!.model).toBeNull();
-    const audit = ctx.db.query("SELECT after_json FROM audit_log WHERE action = 'step.delegated'").get() as {
-      after_json: string;
-    };
-    expect(JSON.parse(audit.after_json).kind).toBeNull();
+    expect(
+      mustExist(
+        steps.find((s) => s.key === "c1"),
+        "steps.find((s) => s.key ===  c1 )",
+      ).model,
+    ).toBeNull();
+    const audit = mustExistRow(
+      rowOf<{
+        after_json: string;
+      }>(ctx.db.query("SELECT after_json FROM audit_log WHERE action = 'step.delegated'").get()),
+      "row",
+    );
+    expect(jsonRecord(audit.after_json)["kind"]).toBeNull();
     expect(child.id).toBeTruthy();
   });
 
@@ -112,12 +152,19 @@ describe("delegation kinds and tiers", () => {
       ],
     });
     // Empty the review catalog after plan creation.
-    (ctx.conductor as unknown as { config: { models: { roles: { review: string[] } } } }).config.models.roles.review =
-      [];
+    ctx.conductor.config.models.roles.review = [];
     const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
+    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     await ctx.conductor.tick();
-    const child = listPlans(ctx.db).find((p) => p.parent_plan_id === plan.id)!;
-    expect(getPlanSteps(ctx.db, child.id).find((s) => s.key === "c1")!.model).toBeNull();
+    const child = mustExist(
+      listPlans(ctx.db).find((p) => p.parent_plan_id === plan.id),
+      "listPlans(ctx.db).find((p) => p.parent_plan_id ===",
+    );
+    expect(
+      mustExist(
+        getPlanSteps(ctx.db, child.id).find((s) => s.key === "c1"),
+        "getPlanSteps(ctx.db, child.id).find((s) => s.key =",
+      ).model,
+    ).toBeNull();
   });
 });

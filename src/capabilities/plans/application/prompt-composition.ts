@@ -6,13 +6,18 @@ import { detectResearchTriggers, researchInstruction, researchText } from "#src/
 import { renderSkills, type Skill, selectSkills } from "#src/agent/skills.ts";
 import { type AcceptanceCriterion, acceptanceToCommand } from "#src/agent/verify.ts";
 import { buildCheckpoint, renderCheckpoint } from "#src/capabilities/compaction/index.ts";
+import {
+  dogfoodArtifactPath,
+  dogfoodInstruction,
+  dogfoodSurfaces,
+} from "#src/capabilities/plans/application/dogfood-evidence.ts";
 import { APPROACH_FILE, APPROACH_STEP_KEY } from "#src/capabilities/plans/application/plan-lifecycle.ts";
 import { getLatestRunForStep } from "#src/capabilities/runs/index.ts";
 import { getWorkspace, recall } from "#src/engine/domain.ts";
 import type { PlanRow, SessionRow, StepRow } from "#src/engine/rows.ts";
 import { getPlanSteps, getSession } from "#src/engine/store.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { parseJson } from "#src/shared/core.ts";
+import { parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { resolveInside } from "#src/shared/fs.ts";
 
 /** The state prompt composition reads. */
@@ -83,12 +88,12 @@ export function writePlanDocument(
 export function resolvePromptProfile(host: PromptCompositionHost, planId: string): "concise" | "deliberate" {
   const configured = host.config.prompt.profile;
   if (configured === "concise" || configured === "deliberate") return configured;
-  const codey = getPlanSteps(host.db, planId).some((step) => {
+  const isCodePlan = getPlanSteps(host.db, planId).some((step) => {
     const acceptance = parseJson<AcceptanceCriterion[]>(step.acceptance_json, []);
     if (acceptance.some((criterion) => criterion.kind === "command")) return true;
     return /\b(fix|implement|build|refactor|migrate|debug)\b/i.test(`${step.title} ${step.description}`);
   });
-  return codey ? "deliberate" : "concise";
+  return isCodePlan ? "deliberate" : "concise";
 }
 
 /**
@@ -138,16 +143,16 @@ export function composeForStep(
   host: PromptCompositionHost,
   step: StepRow,
   plan: PlanRow,
-  options: { planDocumentPath?: string; contextPressure?: boolean } = {},
+  options: { planDocumentPath?: string | undefined; hasContextPressure?: boolean | undefined } = {},
 ): ComposedPrompt {
-  const rulesSession = options.contextPressure ? getSession(host.db, plan.session_id) : null;
+  const rulesSession = options.hasContextPressure ? getSession(host.db, plan.session_id) : null;
   const acceptance = parseJson<AcceptanceCriterion[]>(step.acceptance_json, []);
   const verification = acceptanceToCommand(acceptance);
   const previousRun = getLatestRunForStep(host.db, step.id);
   const previousAttempt = previousRun
-    ? (host.db.query("SELECT * FROM attempts WHERE run_id = ? ORDER BY number DESC LIMIT 1").get(previousRun.id) as {
+    ? rowOf<{
         failure_json: string | null;
-      } | null)
+      }>(host.db.query("SELECT * FROM attempts WHERE run_id = ? ORDER BY number DESC LIMIT 1").get(previousRun.id))
     : null;
   // A verification failure writes failure_json. A failed or stalled turn only
   // writes the run summary, so fall back to it: the repair prompt must carry
@@ -158,7 +163,7 @@ export function composeForStep(
       ? { summary: previousRun.summary, output: "" }
       : undefined;
   const artifactPaths = previousRun
-    ? (host.db.query("SELECT path FROM artifacts WHERE run_id = ?").all(previousRun.id) as { path: string }[]).map(
+    ? rowsOf<{ path: string }>(host.db.query("SELECT path FROM artifacts WHERE run_id = ?").all(previousRun.id)).map(
         (a) => a.path,
       )
     : [];
@@ -166,6 +171,12 @@ export function composeForStep(
   const researchTriggers = detectResearchTriggers(
     researchText({ title: step.title, description: step.description, acceptance }),
   );
+  const hasDogfoodArtifact = acceptance.some(
+    (criterion) => criterion.kind === "artifact" && criterion.path === dogfoodArtifactPath(step.key),
+  );
+  const expected = hasDogfoodArtifact
+    ? dogfoodSurfaces({ title: step.title, description: step.description, acceptance })
+    : [];
   // Every prompt is a delta: the step, its acceptance, the last failure and
   // the verification command. The plan lives in the plan document, not here.
   return composePrompt(
@@ -178,9 +189,11 @@ export function composeForStep(
         planDocumentPath: options.planDocumentPath,
         artifactPaths,
         approachFile: hasApproach ? APPROACH_FILE : undefined,
-        contextPressure: options.contextPressure,
+        contextPressure: options.hasContextPressure,
         memory: memoryFor(host, step, plan),
         researchInstruction: researchTriggers.length > 0 ? researchInstruction(step.key, researchTriggers) : undefined,
+        dogfoodInstruction:
+          expected.length > 0 ? dogfoodInstruction(step.key, expected, dogfoodArtifactPath(step.key)) : undefined,
         projectRules: rulesSession ? projectRules(host, rulesSession) : undefined,
         checkpoint: rulesSession
           ? renderCheckpoint(buildCheckpoint(host.db, plan.id), host.config.compaction.checkpointTokens)

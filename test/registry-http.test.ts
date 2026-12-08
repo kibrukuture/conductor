@@ -2,10 +2,13 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { startHttpServer } from "#src/app/http.ts";
 import { openRegistry, type Registry } from "#src/engine/registry.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { mustExist } from "#src/shared/core.ts";
+import { decoded, jsonObject } from "#test/helpers.ts";
 
 const TOKEN = "registry-token";
 
@@ -29,7 +32,10 @@ describe("registry HTTP routing", () => {
     registry = openRegistry(config(dir), { workspaceRoot: dir, runtime });
     // Distinguish the databases: alpha has one pending approval, the others none.
     const alpha = registry.get("alpha");
-    const workspace = alpha.registerWorkspace({ name: "A", rootPath: "/tmp/a" })!;
+    const workspace = mustExist(
+      alpha.registerWorkspace({ name: "A", rootPath: "/tmp/a" }),
+      "alpha.registerWorkspace({ name:  A , rootPath:  /t",
+    );
     const session = alpha.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-alpha" });
     alpha.attachSession(session.id, "tester");
     const plan = alpha.createPlan({
@@ -54,27 +60,30 @@ describe("registry HTTP routing", () => {
   test("a prefixed request answers from the named database", async () => {
     const response = await get("/alpha/status");
     expect(response.status).toBe(200);
-    const body = (await response.json()) as { pending_approvals: number };
-    expect(body.pending_approvals).toBe(1);
+    const body = await jsonObject(response);
+    expect(body["pending_approvals"]).toBe(1);
   });
 
   test("an unprefixed request answers from the default database", async () => {
     const response = await get("/status");
     expect(response.status).toBe(200);
-    const body = (await response.json()) as { pending_approvals: number };
-    expect(body.pending_approvals).toBe(0);
+    const body = await jsonObject(response);
+    expect(body["pending_approvals"]).toBe(0);
   });
 
   test("the default database can also be named explicitly", async () => {
-    const named = (await (await get("/default/status")).json()) as { pending_approvals: number };
-    const plain = (await (await get("/status")).json()) as { pending_approvals: number };
+    const named = decoded(await (await get("/default/status")).json(), z.object({ pending_approvals: z.number() }));
+    const plain = decoded(await (await get("/status")).json(), z.object({ pending_approvals: z.number() }));
     expect(named).toEqual(plain);
   });
 
   test("an unknown database prefix is a typed 404", async () => {
     const response = await get("/nope/status");
     expect(response.status).toBe(404);
-    const body = (await response.json()) as { error: { code: string; message: string } };
+    const body = decoded(
+      await response.json(),
+      z.object({ error: z.object({ code: z.string(), message: z.string() }) }),
+    );
     expect(body.error.code).toBe("not_found");
     expect(body.error.message).toContain("unknown database");
   });

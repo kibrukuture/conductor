@@ -1,0 +1,172 @@
+import { describe, expect, test } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { assertStepBound, recordRunBinding } from "#src/capabilities/runs/index.ts";
+import { mustExist, row } from "#src/shared/core.ts";
+import { type Database, openDatabase } from "#src/shared/db.ts";
+
+const NOW = 1_700_000_000_000;
+
+interface Fixture {
+  readonly db: Database;
+  readonly root: string;
+  readonly runId: string;
+  readonly stepId: string;
+  readonly base: string;
+}
+
+function git(root: string, args: readonly string[]): string {
+  const run = Bun.spawnSync(["git", "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
+  if (run.exitCode !== 0) throw new Error(`git ${args.join(" ")} failed: ${run.stderr.toString()}`);
+  return run.stdout.toString().trim();
+}
+
+function repo(): { root: string; base: string } {
+  const root = mkdtempSync(join(tmpdir(), "conductor-binding-"));
+  git(root, ["init", "-q"]);
+  git(root, ["config", "user.email", "conductor@local"]);
+  git(root, ["config", "user.name", "Conductor"]);
+  writeFileSync(join(root, "base.txt"), "base\n");
+  git(root, ["add", "."]);
+  git(root, ["commit", "-q", "-m", "base"]);
+  return { root, base: git(root, ["rev-parse", "HEAD"]) };
+}
+
+function fixture(root?: string): Fixture {
+  const db = openDatabase(":memory:");
+  const setup = root ? { root, base: existsSync(join(root, ".git")) ? git(root, ["rev-parse", "HEAD"]) : "" } : repo();
+  const stepId = "step-1";
+  const runId = "run-1";
+  db.query("INSERT INTO workspaces (id, name, root_path, created_at, updated_at) VALUES ('ws', 'ws', ?, ?, ?)").run(
+    setup.root,
+    NOW,
+    NOW,
+  );
+  db.query(
+    `INSERT INTO sessions (id, workspace_id, runtime, runtime_session_id, created_at, updated_at)
+     VALUES ('session', 'ws', 'generic-http', 'runtime', ?, ?)`,
+  ).run(NOW, NOW);
+  db.query(
+    `INSERT INTO plans (id, session_id, version, title, goal, status, created_at, updated_at)
+     VALUES ('plan', 'session', 1, 'plan', 'goal', 'active', ?, ?)`,
+  ).run(NOW, NOW);
+  db.query(
+    `INSERT INTO steps (id, plan_id, plan_version, key, title, description, status, created_at, updated_at)
+     VALUES (?, 'plan', 1, 's1', 'step', 'description', 'verifying', ?, ?)`,
+  ).run(stepId, NOW, NOW);
+  db.query(
+    `INSERT INTO runs (id, step_id, session_id, attempt, status, created_at, updated_at)
+     VALUES (?, ?, 'session', 1, 'succeeded', ?, ?)`,
+  ).run(runId, stepId, NOW, NOW);
+  return { db, root: setup.root, runId, stepId, base: setup.base };
+}
+
+interface RunBinding {
+  readonly base_commit: string | null;
+  readonly result_commit: string | null;
+  readonly result_tree: string | null;
+  readonly changed_paths_json: string | null;
+  readonly evidence_hash: string | null;
+  readonly evidence_path: string | null;
+  readonly worktree_path: string | null;
+  readonly no_code_change: number;
+}
+
+function readRun(db: Database, runId: string): RunBinding {
+  return mustExist(
+    row<RunBinding>(
+      db
+        .query(
+          `SELECT base_commit, result_commit, result_tree, changed_paths_json, evidence_hash, evidence_path, worktree_path, no_code_change
+           FROM runs WHERE id = ?`,
+        )
+        .get(runId),
+    ),
+    "run",
+  );
+}
+
+describe("run binding", () => {
+  test("records the commit, tree and changed paths", () => {
+    const f = fixture();
+    f.db.query("UPDATE runs SET base_commit = ? WHERE id = ?").run(f.base, f.runId);
+    writeFileSync(join(f.root, "a.ts"), "export const a = 1;\n");
+    git(f.root, ["add", "."]);
+    git(f.root, ["commit", "-q", "-m", "change"]);
+    const head = git(f.root, ["rev-parse", "HEAD"]);
+    const tree = git(f.root, ["rev-parse", "HEAD^{tree}"]);
+
+    const result = recordRunBinding(f.db, { runId: f.runId, root: f.root, now: NOW });
+    expect(result.bound).toBe(true);
+    expect(result.noCodeChange).toBe(false);
+
+    const run = readRun(f.db, f.runId);
+    expect(run.base_commit).toBe(f.base);
+    expect(run.result_commit).toBe(head);
+    expect(run.result_tree).toBe(tree);
+    expect(JSON.parse(run.changed_paths_json ?? "[]")).toEqual(["a.ts"]);
+    expect(run.worktree_path).toBe(f.root);
+    expect(run.no_code_change).toBe(0);
+    expect(assertStepBound(f.db, f.stepId).bound).toBe(true);
+  });
+
+  test("a run with no changes is an explicit no-code-change", () => {
+    const f = fixture();
+    const result = recordRunBinding(f.db, { runId: f.runId, root: f.root, now: NOW });
+    expect(result.bound).toBe(true);
+    expect(result.noCodeChange).toBe(true);
+    const run = readRun(f.db, f.runId);
+    expect(run.no_code_change).toBe(1);
+    expect(JSON.parse(run.changed_paths_json ?? "[]")).toEqual([]);
+    expect(assertStepBound(f.db, f.stepId).bound).toBe(true);
+  });
+
+  test("uncommitted changes fail the binding", () => {
+    const f = fixture();
+    writeFileSync(join(f.root, "dirty.ts"), "export const dirty = 1;\n");
+    const result = recordRunBinding(f.db, { runId: f.runId, root: f.root, now: NOW });
+    expect(result.bound).toBe(false);
+    expect(result.reason).toContain("uncommitted");
+    expect(readRun(f.db, f.runId).no_code_change).toBe(0);
+  });
+
+  test("a non-git workspace records an explicit no-code-change", () => {
+    const root = mkdtempSync(join(tmpdir(), "conductor-binding-nogit-"));
+    const f = fixture(root);
+    const result = recordRunBinding(f.db, { runId: f.runId, root, now: NOW });
+    expect(result.bound).toBe(true);
+    expect(result.noCodeChange).toBe(true);
+    expect(readRun(f.db, f.runId).no_code_change).toBe(1);
+  });
+
+  test("the evidence manifest is bound by hash and path", () => {
+    const f = fixture();
+    const dir = join(f.root, ".conductor", "evidence", f.stepId, f.runId);
+    mkdirSync(dirname(join(dir, "manifest.json")), { recursive: true });
+    const body = `${JSON.stringify({ version: 1, commands: [], artifacts: [] }, null, 2)}\n`;
+    writeFileSync(join(dir, "manifest.json"), body);
+
+    recordRunBinding(f.db, { runId: f.runId, root: f.root, now: NOW });
+    const run = readRun(f.db, f.runId);
+    const expected = new Bun.CryptoHasher("sha256").update(body).digest("hex");
+    expect(run.evidence_hash).toBe(expected);
+    expect(run.evidence_path).toBe(join(".conductor", "evidence", f.stepId, f.runId, "manifest.json"));
+  });
+
+  test("a run with no binding is refused", () => {
+    const f = fixture();
+    const result = assertStepBound(f.db, f.stepId);
+    expect(result.bound).toBe(false);
+    expect(result.reason).toContain("no commit binding");
+  });
+
+  test("manual completion is refused for an unbound run", async () => {
+    const f = fixture();
+    const { completeStepManually } = await import("#src/engine/domain/plans.ts");
+    expect(() => completeStepManually(f.db, f.stepId, NOW)).toThrow("no commit binding");
+    f.db.query("UPDATE runs SET no_code_change = 1 WHERE id = ?").run(f.runId);
+    const step = completeStepManually(f.db, f.stepId, NOW);
+    expect(step.status).toBe("done");
+  });
+});

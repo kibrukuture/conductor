@@ -16,6 +16,7 @@ function adapterFor(state: { thread?: FakeThread }): T3CliAdapter {
     projectPath: process.cwd(),
     bin: "t3",
     runner: async (args) => {
+      await Promise.resolve();
       const id = args[3];
       if (!state.thread) return { stdout: "", stderr: "not found", exitCode: 1 };
       return {
@@ -41,23 +42,23 @@ describe("recover on tick", () => {
     const events = await adapter.poll([{ sessionId: "thread-1", runId: "run-1", runtimeRunId: "run:x" }]);
     expect(events.length).toBe(1);
     expect(events[0]?.type).toBe("run_failed");
-    expect(events[0]?.payload.sessionId).toBe("thread-1");
-    expect(events[0]?.payload.error).toContain("idle");
+    expect(events[0]?.payload["sessionId"]).toBe("thread-1");
+    expect(events[0]?.payload["error"]).toContain("idle");
   });
 
   test("a busy tracked run is watched and completes on a later poll", async () => {
     const state: { thread?: FakeThread } = { thread: { status: "busy", latestRunId: "run:y" } };
     const adapter = adapterFor(state);
-    const tracked = [{ sessionId: "thread-2", runId: "run-2", runtimeRunId: "run:y" }];
-    expect(await adapter.poll(tracked)).toEqual([]);
+    const trackedRuns = [{ sessionId: "thread-2", runId: "run-2", runtimeRunId: "run:y" }];
+    expect(await adapter.poll(trackedRuns)).toEqual([]);
     state.thread = {
       status: "completed",
       latestRunId: "run:y",
       messages: [{ role: "assistant", text: "done" }],
     };
-    const events = await adapter.poll(tracked);
+    const events = await adapter.poll(trackedRuns);
     expect(events.some((event) => event.type === "turn_completed")).toBe(true);
-    expect(events[0]?.payload.idempotencyKey).toBe("tracked:run-2");
+    expect(events[0]?.payload["idempotencyKey"]).toBe("tracked:run-2");
   });
 
   test("an unreadable tracked thread fails the run instead of waiting", async () => {
@@ -65,6 +66,6 @@ describe("recover on tick", () => {
     const events = await adapter.poll([{ sessionId: "missing", runId: "run-3" }]);
     expect(events.length).toBe(1);
     expect(events[0]?.type).toBe("run_failed");
-    expect(events[0]?.payload.error).toContain("unavailable");
+    expect(events[0]?.payload["error"]).toContain("unavailable");
   });
 });

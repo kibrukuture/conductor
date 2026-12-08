@@ -1,8 +1,9 @@
 import { closeSync, existsSync, fsyncSync, openSync, renameSync, writeSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { z } from "zod";
 import { McpHttpClient } from "#src/app/mcp-http.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { ConductorError } from "#src/shared/core.ts";
+import { ConductorError, isRecord, textList, unknownList } from "#src/shared/core.ts";
 
 /** One model as the live runtime advertises it. */
 export interface ModelCatalogEntry {
@@ -15,7 +16,7 @@ export interface ModelCatalogEntry {
   /** Human label, for example `DeepSeek V4.1 Flash 1017`. */
   label: string;
   /** Context window in tokens when the catalog reports it. */
-  context?: number;
+  context?: number | undefined;
   /** Reasoning variants the model offers, for example `low`, `high`, `max`. */
   variants: string[];
 }
@@ -31,8 +32,8 @@ export class StaticModelCatalog implements ModelCatalogSource {
 
   constructor(private readonly entries: ModelCatalogEntry[]) {}
 
-  async list(): Promise<ModelCatalogEntry[]> {
-    return [...this.entries];
+  list(): Promise<ModelCatalogEntry[]> {
+    return Promise.resolve([...this.entries]);
   }
 }
 
@@ -48,28 +49,26 @@ export function splitModelId(id: string): { provider: string; model: string } {
  * Unknown shapes are ignored rather than guessed.
  */
 export function catalogFromCapabilities(payload: unknown): ModelCatalogEntry[] {
-  const root = payload as { providers?: unknown } | null;
-  const providers = Array.isArray(root?.providers) ? root.providers : [];
+  const root = isRecord(payload) ? payload : {};
+  const providers = Array.isArray(root["providers"]) ? root["providers"] : [];
   const entries: ModelCatalogEntry[] = [];
   for (const rawProvider of providers) {
-    const provider = rawProvider as { models?: unknown } | null;
-    if (!Array.isArray(provider?.models)) continue;
-    for (const rawModel of provider.models) {
-      const model = rawModel as { id?: unknown; label?: unknown; options?: unknown } | null;
-      if (typeof model?.id !== "string" || model.id.length === 0) continue;
-      const split = splitModelId(model.id);
-      const options = Array.isArray(model.options) ? model.options : [];
-      const variant = options.find((option) => (option as { id?: string } | null)?.id === "variant") as
-        | { values?: unknown }
-        | undefined;
-      const variants = Array.isArray(variant?.values)
-        ? variant.values.filter((value): value is string => typeof value === "string" && value !== "t3:default")
-        : [];
+    if (!isRecord(rawProvider) || !Array.isArray(rawProvider["models"])) continue;
+    for (const rawModel of rawProvider["models"]) {
+      if (!isRecord(rawModel)) continue;
+      const id = rawModel["id"];
+      if (typeof id !== "string" || id.length === 0) continue;
+      const model = rawModel;
+      const split = splitModelId(id);
+      const options = unknownList(model["options"]);
+      const variant = options.find((option) => isRecord(option) && option["id"] === "variant");
+      const variantList = isRecord(variant) ? variant["values"] : undefined;
+      const variants = textList(variantList).filter((value) => value !== "t3:default");
       entries.push({
         provider: split.provider,
-        id: model.id,
+        id,
         model: split.model,
-        label: typeof model.label === "string" && model.label.length > 0 ? model.label : model.id,
+        label: typeof model["label"] === "string" && model["label"].length > 0 ? model["label"] : id,
         variants,
       });
     }
@@ -142,11 +141,34 @@ export class T3CatalogSource implements ModelCatalogSource {
 }
 
 type ModelsDevModel = {
-  name?: string;
-  limit?: { context?: number };
-  reasoning_options?: { type?: string; values?: string[] }[];
+  name?: string | undefined;
+  limit?: { context?: number | undefined } | undefined;
+  reasoning_options?: { type?: string | undefined; values?: string[] | undefined }[] | undefined;
 };
-type ModelsDev = Record<string, { models?: Record<string, ModelsDevModel> }>;
+type ModelsDev = Record<string, { models?: Record<string, ModelsDevModel> | undefined }>;
+
+const modelsDevSchema = z.record(
+  z.string(),
+  z.object({
+    models: z
+      .record(
+        z.string(),
+        z.object({
+          name: z.string().optional(),
+          limit: z.object({ context: z.number().optional() }).optional(),
+          reasoning_options: z
+            .array(z.object({ type: z.string().optional(), values: z.array(z.string()).optional() }))
+            .optional(),
+        }),
+      )
+      .optional(),
+  }),
+);
+
+function decodeModelsDev(input: unknown): ModelsDev | null {
+  const parsed = modelsDevSchema.safeParse(input);
+  return parsed.success ? parsed.data : null;
+}
 
 /**
  * Reads `opencode models` and enriches it from models.dev. On a machine where
@@ -159,8 +181,8 @@ export class OpencodeCatalogSource implements ModelCatalogSource {
   constructor(private readonly options: { bin?: string; metadataUrl?: string; ttlMs?: number } = {}) {}
 
   async list(): Promise<ModelCatalogEntry[]> {
-    const ttl = this.options.ttlMs ?? 60_000;
-    if (this.cached && Date.now() - this.cached.at < ttl) return this.cached.entries;
+    const ttlMs = this.options.ttlMs ?? 60_000;
+    if (this.cached && Date.now() - this.cached.at < ttlMs) return this.cached.entries;
     const spawn = Bun.spawnSync([this.bin(), "models"], { stdout: "pipe", stderr: "ignore", stdin: "ignore" });
     if (spawn.exitCode !== 0) throw new ConductorError("internal", "opencode models failed");
     const ids = spawn.stdout
@@ -187,7 +209,7 @@ export class OpencodeCatalogSource implements ModelCatalogSource {
 
   private bin(): string {
     if (this.options.bin) return this.options.bin;
-    const local = join(process.env.HOME ?? "", ".opencode", "bin", "opencode");
+    const local = join(process.env["HOME"] ?? "", ".opencode", "bin", "opencode");
     return existsSync(local) ? local : "opencode";
   }
 
@@ -197,7 +219,7 @@ export class OpencodeCatalogSource implements ModelCatalogSource {
         signal: AbortSignal.timeout(3000),
       });
       if (!response.ok) return null;
-      return (await response.json()) as ModelsDev;
+      return decodeModelsDev(await response.json());
     } catch {
       return null;
     }

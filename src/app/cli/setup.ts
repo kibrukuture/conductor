@@ -9,8 +9,8 @@ import { createIntegration, type Integration } from "#src/runtime/integrations.t
 import { createNotifiers } from "#src/runtime/notify.ts";
 import { GenericHttpAdapter, OpenCodeAdapter, type RuntimeAdapter, T3CodeAdapter } from "#src/runtime/runtime.ts";
 import { T3CliAdapter } from "#src/runtime/t3-cli.ts";
-import { type ConductorConfig, loadConfig } from "#src/shared/config.ts";
-import { ConductorError } from "#src/shared/core.ts";
+import { type ConductorConfig, loadConfig, t3Transport } from "#src/shared/config.ts";
+import { ConductorError, mustExist, row as rowOf, textOf } from "#src/shared/core.ts";
 import type { Database } from "#src/shared/db.ts";
 import { createRotatingLogger } from "#src/shared/logging.ts";
 import { InMemoryMetrics } from "#src/telemetry/metrics.ts";
@@ -20,21 +20,21 @@ export interface CliContext {
   conductor: Conductor;
   config: ConductorConfig;
   db: Database;
-  registry?: Registry;
-  metrics?: InMemoryMetrics;
+  registry?: Registry | undefined;
+  metrics?: InMemoryMetrics | undefined;
   out: (text: string) => void;
   err: (text: string) => void;
 }
 
 interface Parsed {
-  positional: string[];
+  positionalArgs: string[];
   flags: Record<string, string | boolean>;
   /** Repeated flags, in order (for example --var a=1 --var b=2). */
   repeated: Record<string, string[]>;
 }
 
 export function parseArgs(argv: string[]): Parsed {
-  const positional: string[] = [];
+  const positionalArgs: string[] = [];
   const flags: Record<string, string | boolean> = {};
   const repeated: Record<string, string[]> = {};
   for (let i = 0; i < argv.length; i++) {
@@ -51,10 +51,10 @@ export function parseArgs(argv: string[]): Parsed {
         flags[key] = true;
       }
     } else {
-      positional.push(arg);
+      positionalArgs.push(arg);
     }
   }
-  return { positional, flags, repeated };
+  return { positionalArgs, flags, repeated };
 }
 
 export function createRuntime(config: ConductorConfig): RuntimeAdapter {
@@ -70,26 +70,27 @@ export function createRuntime(config: ConductorConfig): RuntimeAdapter {
         token: config.runtime.token,
       });
     case "t3code": {
-      if (config.runtime.t3code?.mcpUrl) {
-        return new T3CodeAdapter(new McpHttpClient({ url: config.runtime.t3code.mcpUrl }), {
-          projectId: config.runtime.t3code.projectId,
-          runtimeMode: config.runtime.t3code.runtimeMode,
-          modelSelection:
-            config.runtime.t3code.provider && config.runtime.t3code.model
-              ? { provider: config.runtime.t3code.provider, model: config.runtime.t3code.model }
-              : undefined,
+      const t3 = config.runtime.t3code;
+      const mode = t3Transport(config);
+      if (mode === "mcp") {
+        if (!t3?.mcpUrl)
+          throw new ConductorError("invalid_input", "the t3code mcp transport needs runtime.t3code.mcpUrl");
+        return new T3CodeAdapter(new McpHttpClient({ url: t3.mcpUrl }), {
+          projectId: t3.projectId,
+          runtimeMode: t3.runtimeMode,
+          modelSelection: t3.provider && t3.model ? { provider: t3.provider, model: t3.model } : undefined,
         });
       }
       return new T3CliAdapter({
-        projectPath: config.runtime.t3code?.projectPath ?? config.workspaceRoot ?? process.cwd(),
-        bin: config.runtime.t3code?.bin,
-        baseDir: config.runtime.t3code?.baseDir,
-        provider: config.runtime.t3code?.provider,
-        model: config.runtime.t3code?.model,
+        projectPath: t3?.projectPath ?? config.workspaceRoot ?? process.cwd(),
+        bin: t3?.bin,
+        baseDir: t3?.baseDir,
+        provider: t3?.provider,
+        model: t3?.model,
       });
     }
     default:
-      throw new ConductorError("invalid_input", `unknown runtime ${config.runtime.id}`);
+      throw new ConductorError("invalid_input", `unknown runtime ${textOf(config.runtime.id)}`);
   }
 }
 
@@ -124,7 +125,12 @@ export function defaultConfigPath(explicit?: string): string | undefined {
 }
 
 export function buildConductor(
-  options: { configPath?: string; dbPath?: string; ownerId?: string; database?: string } = {},
+  options: {
+    configPath?: string | undefined;
+    dbPath?: string | undefined;
+    ownerId?: string | undefined;
+    database?: string | undefined;
+  } = {},
 ): CliContext {
   const configPath = defaultConfigPath(options.configPath);
   const config = loadConfig(configPath, process.env);
@@ -160,10 +166,10 @@ export function buildConductor(
   });
   const conductor = registry.get(options.database);
   const db = conductor.db;
-  const existing = db.query("SELECT id FROM workspaces WHERE root_path = ?").get(workspaceRoot) as {
+  const isExisting = rowOf<{
     id: string;
-  } | null;
-  if (!existing) {
+  }>(db.query("SELECT id FROM workspaces WHERE root_path = ?").get(workspaceRoot));
+  if (!isExisting) {
     conductor.registerWorkspace({ name: workspaceRoot.split("/").pop() ?? "workspace", rootPath: workspaceRoot });
   }
   return {
@@ -180,16 +186,16 @@ export function buildConductor(
 export function findSessionId(conductor: Conductor, sessionRef: string): string {
   const byId = getSession(conductor.db, sessionRef);
   if (byId) return byId.id;
-  const byRuntime = conductor.db.query("SELECT id FROM sessions WHERE runtime_session_id = ?").get(sessionRef) as {
+  const byRuntime = rowOf<{
     id: string;
-  } | null;
+  }>(conductor.db.query("SELECT id FROM sessions WHERE runtime_session_id = ?").get(sessionRef));
   if (byRuntime) return byRuntime.id;
   throw new ConductorError("not_found", `session ${sessionRef}`);
 }
 
 export async function doctor(ctx: CliContext): Promise<Record<string, unknown>> {
   const checks: Record<string, unknown>[] = [];
-  const integrity = ctx.db.query("PRAGMA integrity_check").get() as { integrity_check: string };
+  const integrity = mustExist(rowOf<{ integrity_check: string }>(ctx.db.query("PRAGMA integrity_check").get()), "row");
   checks.push({
     check: "database_integrity",
     ok: integrity.integrity_check === "ok",
@@ -197,9 +203,14 @@ export async function doctor(ctx: CliContext): Promise<Record<string, unknown>> 
   });
   const migrations = ctx.db.query("SELECT version, name FROM schema_migrations ORDER BY version").all();
   checks.push({ check: "migrations", ok: true, detail: migrations });
-  const leases = ctx.db
-    .query("SELECT COUNT(*) AS n FROM leases WHERE released_at IS NULL AND expires_at <= ?")
-    .get(ctx.conductor.clock.now()) as { n: number };
+  const leases = mustExist(
+    rowOf<{ n: number }>(
+      ctx.db
+        .query("SELECT COUNT(*) AS n FROM leases WHERE released_at IS NULL AND expires_at <= ?")
+        .get(ctx.conductor.clock.now()),
+    ),
+    "row",
+  );
   checks.push({ check: "expired_leases", ok: leases.n === 0, detail: `${leases.n} expired but unreleased` });
   checks.push({ check: "runtime", ok: true, detail: ctx.conductor.runtime.capabilities() });
   for (const integration of ctx.conductor.integrations) {
@@ -218,7 +229,7 @@ export async function doctor(ctx: CliContext): Promise<Record<string, unknown>> 
     checks.push({ check: "disk", ok: false, detail: String(error) });
   }
   checks.push({ check: "kill_switch", ok: true, detail: ctx.conductor.isKilled() ? "engaged" : "clear" });
-  return { ok: checks.every((c) => c.ok !== false), checks };
+  return { ok: checks.every((c) => c["ok"] !== false), checks };
 }
 
 export function print(document: unknown, out: (text: string) => void): void {

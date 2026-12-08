@@ -7,7 +7,7 @@ import { listRuns } from "#src/capabilities/runs/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 describe("generalization: many sessions and workspaces in one Conductor", () => {
@@ -19,7 +19,7 @@ describe("generalization: many sessions and workspaces in one Conductor", () => 
       now: () => clock.now(),
       onPrompt: (sessionId, prompt) => {
         const key = /## Current step\n(\w+):/.exec(prompt)?.[1];
-        const root = sessionId === "rt-a" ? roots[0]! : roots[1]!;
+        const root = sessionId === "rt-a" ? mustExist(roots[0], "roots[0]") : mustExist(roots[1], "roots[1]");
         if (key === "a1") writeFileSync(join(root, "alpha.txt"), "alpha");
         if (key === "b1") writeFileSync(join(root, "beta.txt"), "beta");
       },
@@ -31,11 +31,17 @@ describe("generalization: many sessions and workspaces in one Conductor", () => 
       clock,
       runtime,
       ownerId: "daemon-a",
-      workspaceRoot: roots[0]!,
+      workspaceRoot: mustExist(roots[0], "roots[0]"),
       config: { ...DEFAULT_CONFIG, policy: { ...DEFAULT_CONFIG.policy, autoAcceptPlans: true } },
     });
-    const wsA = conductor.registerWorkspace({ name: "a", rootPath: roots[0]! })!;
-    const wsB = conductor.registerWorkspace({ name: "b", rootPath: roots[1]! })!;
+    const wsA = mustExist(
+      conductor.registerWorkspace({ name: "a", rootPath: mustExist(roots[0], "roots[0]") }),
+      "conductor.registerWorkspace({ name:  a , rootPath:",
+    );
+    const wsB = mustExist(
+      conductor.registerWorkspace({ name: "b", rootPath: mustExist(roots[1], "roots[1]") }),
+      "conductor.registerWorkspace({ name:  b , rootPath:",
+    );
     const sessionA = conductor.ensureSession({ workspaceId: wsA.id, runtimeSessionId: "rt-a" });
     const sessionB = conductor.ensureSession({ workspaceId: wsB.id, runtimeSessionId: "rt-b" });
     conductor.attachSession(sessionA.id, "tester");
@@ -72,16 +78,18 @@ describe("generalization: many sessions and workspaces in one Conductor", () => 
 
     for (
       let i = 0;
-      i < 10 && (getPlan(db, planA.id)!.status !== "done" || getPlan(db, planB.id)!.status !== "done");
+      i < 10 &&
+      (mustExist(getPlan(db, planA.id), "getPlan(db, planA.id)").status !== "done" ||
+        mustExist(getPlan(db, planB.id), "getPlan(db, planB.id)").status !== "done");
       i++
     ) {
       await conductor.tick();
     }
 
-    expect(getPlan(db, planA.id)!.status).toBe("done");
-    expect(getPlan(db, planB.id)!.status).toBe("done");
-    expect(getPlanSteps(db, planA.id)[0]!.status).toBe("done");
-    expect(getPlanSteps(db, planB.id)[0]!.status).toBe("done");
+    expect(mustExist(getPlan(db, planA.id), "getPlan(db, planA.id)").status).toBe("done");
+    expect(mustExist(getPlan(db, planB.id), "getPlan(db, planB.id)").status).toBe("done");
+    expect(mustExist(getPlanSteps(db, planA.id)[0], "getPlanSteps(db, planA.id)[0]").status).toBe("done");
+    expect(mustExist(getPlanSteps(db, planB.id)[0], "getPlanSteps(db, planB.id)[0]").status).toBe("done");
     const runs = listRuns(db);
     expect(runs.length).toBe(2);
     expect(new Set(runs.map((r) => r.session_id)).size).toBe(2);

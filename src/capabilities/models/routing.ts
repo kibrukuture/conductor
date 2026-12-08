@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { readFileSync, writeFileSync } from "node:fs";
-import { ConductorError } from "#src/shared/core.ts";
+import { decodeModelHealthRow } from "#src/engine/row-decoders.ts";
+import { ConductorError, isOneOf, isRecord } from "#src/shared/core.ts";
 
 export type ModelRole = "plan" | "execute" | "review";
 
@@ -30,7 +31,7 @@ export interface ModelResolution {
   model: string | null;
   spec: ModelSpec | null;
   role: ModelRole;
-  skipped: string[];
+  skippedModels: string[];
 }
 
 export interface TokenUsage {
@@ -92,42 +93,44 @@ export function resolveModel(
   health: ModelHealth,
   now: number,
   requestedSpec?: ModelSpecInput,
-  options: { rank?: (a: ModelSpec, b: ModelSpec) => number } = {},
+  options: { rank?: ((a: ModelSpec, b: ModelSpec) => number) | undefined } = {},
 ): ModelResolution {
-  const skipped: string[] = [];
+  const skippedModels: string[] = [];
   const noteSkipped = (model: string) => {
-    if (!skipped.includes(model)) skipped.push(model);
+    if (!skippedModels.includes(model)) skippedModels.push(model);
   };
   if (requestedSpec) {
     const spec = parseModelSpec(requestedSpec);
-    if (!health.isDown(spec.model, now)) return { model: spec.model, spec, role, skipped };
+    if (!health.isDown(spec.model, now)) return { model: spec.model, spec, role, skippedModels };
     noteSkipped(spec.model);
   }
-  const healthy: ModelSpec[] = [];
+  const healthySpecs: ModelSpec[] = [];
   for (const candidate of catalog.roles[role] ?? []) {
     const spec = parseModelSpec(candidate);
     if (health.isDown(spec.model, now)) noteSkipped(spec.model);
-    else healthy.push(spec);
+    else healthySpecs.push(spec);
   }
-  if (options.rank) healthy.sort(options.rank);
-  const spec = healthy[0] ?? null;
-  return { model: spec?.model ?? null, spec, role, skipped };
+  if (options.rank) healthySpecs.sort(options.rank);
+  const spec = healthySpecs[0] ?? null;
+  return { model: spec?.model ?? null, spec, role, skippedModels };
 }
 
 /** Persists a role's model list into a conductor.json, leaving other keys alone. */
 export function writeRoleModels(configPath: string, role: ModelRole, models: ModelSpecInput[]): void {
-  let config: Record<string, any>;
+  let config: Record<string, unknown>;
   try {
-    config = JSON.parse(readFileSync(configPath, "utf8"));
+    const raw: unknown = JSON.parse(readFileSync(configPath, "utf8"));
+    if (!isRecord(raw)) throw new ConductorError("invalid_input", `${configPath} is not an object`);
+    config = raw;
   } catch (error) {
     throw new ConductorError(
       "invalid_input",
       `cannot read ${configPath}: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
-  config.models = config.models ?? {};
-  config.models.roles = config.models.roles ?? {};
-  config.models.roles[role] = models;
+  const modelsConfig = isRecord(config["models"]) ? config["models"] : {};
+  const roles = isRecord(modelsConfig["roles"]) ? modelsConfig["roles"] : {};
+  config["models"] = { ...modelsConfig, roles: { ...roles, [role]: models } };
   writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
 }
 
@@ -136,10 +139,10 @@ export class SqliteModelHealth implements ModelHealth {
   constructor(private db: Database) {}
 
   isDown(model: string, now: number): boolean {
-    const row = this.db.query("SELECT cooldown_until FROM model_health WHERE model = ?").get(model) as {
-      cooldown_until: number | null;
-    } | null;
-    return !!row?.cooldown_until && row.cooldown_until > now;
+    const raw = this.db.query("SELECT * FROM model_health WHERE model = ?").get(model);
+    if (raw === null) return false;
+    const healthRow = decodeModelHealthRow(raw);
+    return healthRow.cooldown_until !== null && healthRow.cooldown_until > now;
   }
 }
 
@@ -148,7 +151,8 @@ export const EFFORT_LEVELS = ["low", "medium", "high", "max"] as const;
 
 export function nextEffort(current: string | null | undefined): string | null {
   if (!current) return null;
-  const index = EFFORT_LEVELS.indexOf(current as (typeof EFFORT_LEVELS)[number]);
+  if (!isOneOf(current, EFFORT_LEVELS)) return null;
+  const index = EFFORT_LEVELS.indexOf(current);
   if (index < 0 || index >= EFFORT_LEVELS.length - 1) return null;
   return EFFORT_LEVELS[index + 1] ?? null;
 }

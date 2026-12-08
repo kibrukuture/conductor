@@ -1,7 +1,19 @@
 import { parse } from "@babel/parser";
+import { mustExist } from "#src/shared/core.ts";
 import * as t from "@babel/types";
 
-export type Rule = "banned-name" | "unknown-head" | "specificity" | "sibling" | "case" | "filename";
+export type Rule =
+  | "banned-name"
+  | "unknown-head"
+  | "specificity"
+  | "sibling"
+  | "case"
+  | "filename"
+  | "boolean-prefix"
+  | "unit-suffix"
+  | "plural-collection"
+  | "asymmetric-pair"
+  | "banned-head";
 
 export interface NamingViolation {
   readonly file: string;
@@ -294,6 +306,46 @@ const TYPE_NOISE = new Set([
 
 const ORDINALS = new Set(["first", "second", "third", "fourth", "one", "two", "three", "four"]);
 
+/** A boolean reads as a question, not as an adjective with no subject. */
+const BOOLEAN_PREFIXES = new Set(["is", "has", "can", "should", "will", "was", "did", "needs", "allows", "supports"]);
+
+/** An operation needs its object in the name; these are verbs with none. */
+const ACTION_HEADS = new Set(["handle", "handler", "process", "processor", "manage", "manager"]);
+
+/** Mixing a synonym with the canonical side of another pair is the smell. */
+const SYNONYMS: readonly (readonly [string, string])[] = [
+  ["start", "end"],
+  ["start", "begin"],
+  ["finish", "end"],
+  ["finish", "begin"],
+  ["open", "shut"],
+  ["create", "remove"],
+  ["delete", "remove"],
+];
+
+/** A quantity is ambiguous until its unit is in the name. */
+const UNITLESS_TIME = new Set(["timeout", "delay", "duration", "interval", "ttl", "elapsed", "latency", "deadline", "expiry"]);
+const UNIT_TOKENS = new Set(["ms", "seconds", "minutes", "bytes", "at"]);
+
+/** A plural collection may be named by its container instead of an -s plural. */
+const COLLECTION_HEADS = new Set([
+  "list",
+  "set",
+  "map",
+  "queue",
+  "stack",
+  "registry",
+  "catalog",
+  "pool",
+  "batch",
+  "group",
+  "argv",
+  "criteria",
+  "indices",
+  "media",
+  "series",
+]);
+
 /** A role word names the parameter's job; the type's qualifiers are the owner's. */
 const ROLE_NAMES = new Set([
   "db",
@@ -491,7 +543,7 @@ function elementWords(typeText: string): string[] {
   if (!element || BUILTINS.has(element.toLowerCase()) || element.length === 1) return [];
   if (element.startsWith("{") || element.startsWith("(") || element.startsWith('"') || element.includes("[")) return [];
   let words = tokenize(element);
-  while (words.length > 1 && TYPE_SUFFIXES.has(words[words.length - 1]!)) words = words.slice(0, -1);
+  while (words.length > 1 && TYPE_SUFFIXES.has(mustExist(words[words.length - 1], "words[words.length - 1]"))) words = words.slice(0, -1);
   return words;
 }
 
@@ -614,11 +666,47 @@ export function lintSource(sourceText: string, options: LintOptions = {}): Namin
     }
   };
 
+  const typeTextOf = (identifier: t.Identifier): string | null => {
+    const end = identifier.typeAnnotation?.end;
+    const start = identifier.typeAnnotation?.typeAnnotation.start;
+    if (end == null || start == null) return null;
+    return sourceText.slice(start, end).trim();
+  };
+
+  /** The rules that need an enforceable fact: a type, a unit or a pair. */
+  const isWholeBoolean = (text: string): boolean =>
+    /^boolean(?:\s*\|\s*(?:undefined|null))*$/.test(text.replace(/\s+/g, " ").trim());
+
+  const checkFacts = (node: t.Node, name: string, booleanish: boolean) => {
+    if (name.length <= 1 || name.startsWith("_")) return;
+    const tokens = tokenize(name);
+    const first = tokens[0];
+    const head = headNoun(tokens);
+    if (tokens.length === 1 && first && ACTION_HEADS.has(first)) {
+      report(lineOf(node), name, "banned-head", `${name}: "${first}" acts on nothing; name the object`);
+    }
+    if (head && UNITLESS_TIME.has(head) && !tokens.some((token) => UNIT_TOKENS.has(token))) {
+      report(lineOf(node), name, "unit-suffix", `${name}: put the unit in the name (Ms, Seconds, Bytes)`);
+    }
+    const typeText = t.isIdentifier(node) ? typeTextOf(node) : null;
+    if (typeText && /\[\]$|^Array</.test(typeText)) {
+      const last = tokens[tokens.length - 1];
+      if (last && headNoun([last]) === last && !COLLECTION_HEADS.has(last) && !ROLE_NAMES.has(last)) {
+        report(lineOf(node), name, "plural-collection", `${name}: an array takes a plural or collection head`);
+      }
+    }
+    if (booleanish && first && !BOOLEAN_PREFIXES.has(first)) {
+      report(lineOf(node), name, "boolean-prefix", `${name}: a boolean starts with is/has/can/should/will/did`);
+    }
+    declaredNames.push({ name, tokens, line: lineOf(node) });
+  };
+
   const checkFunctionName = (node: t.Node, name: string) => {
     const banned = tokenize(name).find((token) => BANNED.has(token));
     if (banned) {
       report(lineOf(node), name, "banned-name", `${name}: "${banned}" has no witness (type, guard or operation)`);
     }
+    checkFacts(node, name, false);
     checkCase(node, name, "function");
   };
 
@@ -656,6 +744,8 @@ export function lintSource(sourceText: string, options: LintOptions = {}): Namin
     }
   };
 
+  const declaredNames: { name: string; tokens: string[]; line: number }[] = [];
+
   const witnessed: t.Node[] = [];
   t.traverseFast(source, (node) => {
     if (
@@ -679,6 +769,8 @@ export function lintSource(sourceText: string, options: LintOptions = {}): Namin
     if (!t.isIdentifier(identifier) || identifier.name === "this") return;
     if (!witnessed.includes(identifier)) checkDataName(identifier, identifier.name, false);
     checkCase(identifier, identifier.name, "data");
+    const annotation = typeTextOf(identifier);
+    checkFacts(identifier, identifier.name, annotation !== null && isWholeBoolean(annotation));
     recordType(identifier, identifier);
   };
 
@@ -688,6 +780,7 @@ export function lintSource(sourceText: string, options: LintOptions = {}): Namin
         if (!t.isIdentifier(declarator.id)) continue;
         checkDataName(declarator, declarator.id.name, !isBooleanish(declarator));
         checkCase(declarator, declarator.id.name, "data");
+        checkFacts(declarator.id, declarator.id.name, isBooleanish(declarator));
         recordType(declarator, declarator.id);
       }
     } else if (t.isFunctionDeclaration(node) || t.isFunctionExpression(node)) {
@@ -704,7 +797,11 @@ export function lintSource(sourceText: string, options: LintOptions = {}): Namin
       if (name) {
         checkDataName(node, name, true);
         checkCase(node, name, "data");
-        if (t.isIdentifier(node.key)) recordType(node.key, node.key);
+        if (t.isIdentifier(node.key)) {
+          const annotation = typeTextOf(node.key);
+          checkFacts(node.key, name, annotation !== null && isWholeBoolean(annotation));
+          recordType(node.key, node.key);
+        }
       }
     } else if (
       t.isTSInterfaceDeclaration(node) ||
@@ -719,6 +816,14 @@ export function lintSource(sourceText: string, options: LintOptions = {}): Namin
 
   t.traverseFast(source, visit);
 
+  const present = new Set(declaredNames.flatMap((entry) => entry.tokens));
+  for (const [canonical, synonym] of SYNONYMS) {
+    if (!present.has(canonical) || !present.has(synonym)) continue;
+    for (const entry of declaredNames) {
+      if (!entry.tokens.includes(synonym)) continue;
+      report(entry.line, entry.name, "asymmetric-pair", `${entry.name}: "${synonym}" mixes with "${canonical}"; keep one pair`);
+    }
+  }
   const groups = new Map<string, TypedName[]>();
   for (const item of typed) {
     const group = groups.get(item.type) ?? [];

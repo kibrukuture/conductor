@@ -4,9 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { lintAcceptance } from "#src/agent/acceptance.ts";
 import { acceptanceToCommand, runAcceptance } from "#src/agent/verify.ts";
-import { ConductorError } from "#src/shared/core.ts";
+import { ConductorError, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { resolveInside } from "#src/shared/fs.ts";
+import { rejectionOf } from "#test/helpers.ts";
 
 function workspace(): string {
   return mkdtempSync(join(tmpdir(), "conductor-artifact-"));
@@ -22,8 +23,8 @@ describe("artifact criterion", () => {
         workspaceRoot: root,
       },
     );
-    expect(result.passed).toBe(true);
-    expect(result.results[0]!.detail).toContain("sha256");
+    expect(result.hasPassed).toBe(true);
+    expect(mustExist(result.results[0], "result.results[0]").detail).toContain("sha256");
   });
 
   test("a missing artifact fails", async () => {
@@ -31,8 +32,8 @@ describe("artifact criterion", () => {
     const result = await runAcceptance([{ kind: "artifact", path: "nope.png", mediaType: "image/png" }], {
       workspaceRoot: root,
     });
-    expect(result.passed).toBe(false);
-    expect(result.results[0]!.detail).toContain("does not exist");
+    expect(result.hasPassed).toBe(false);
+    expect(mustExist(result.results[0], "result.results[0]").detail).toContain("does not exist");
   });
 
   test("a tiny artifact fails the minimum size", async () => {
@@ -41,8 +42,8 @@ describe("artifact criterion", () => {
     const result = await runAcceptance([{ kind: "artifact", path: "tiny.png", minBytes: 1024 }], {
       workspaceRoot: root,
     });
-    expect(result.passed).toBe(false);
-    expect(result.results[0]!.detail).toContain("below the 1024 byte minimum");
+    expect(result.hasPassed).toBe(false);
+    expect(mustExist(result.results[0], "result.results[0]").detail).toContain("below the 1024 byte minimum");
   });
 
   test("mustChange fails on an identical file and passes on a changed one", async () => {
@@ -61,22 +62,23 @@ describe("artifact criterion", () => {
       workspaceRoot: root,
       db,
     });
-    expect(identical.passed).toBe(false);
-    expect(identical.results[0]!.detail).toContain("did not change");
+    expect(identical.hasPassed).toBe(false);
+    expect(mustExist(identical.results[0], "identical.results[0]").detail).toContain("did not change");
 
     writeFileSync(path, Buffer.alloc(2048, 4));
     const changed = await runAcceptance([{ kind: "artifact", path: "shot.png", mustChange: true }], {
       workspaceRoot: root,
       db,
     });
-    expect(changed.passed).toBe(true);
+    expect(changed.hasPassed).toBe(true);
   });
 
   test("a path outside the root is rejected", async () => {
     const root = workspace();
-    await expect(
+    const failure = await rejectionOf(
       runAcceptance([{ kind: "artifact", path: "../escape.png" }], { workspaceRoot: root }),
-    ).rejects.toBeInstanceOf(ConductorError);
+    );
+    expect(failure).toBeInstanceOf(ConductorError);
   });
 
   test("the shell form checks existence and size", () => {

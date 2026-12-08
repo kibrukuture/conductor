@@ -68,7 +68,7 @@ function cleanCase(id = "clean-1"): CalibrationCase {
       commit: "commit",
       diff: "diff --git a/src/a.ts b/src/a.ts\n+export const a = 1;\n",
       changedPaths: ["src/a.ts"],
-      checks: [{ name: "gate", passed: true }],
+      checks: [{ name: "gate", hasPassed: true }],
       evidenceHash: "a".repeat(64),
     },
   };
@@ -82,7 +82,7 @@ describe("merge calibration", () => {
       head: "head-1",
       modelName: "fake",
     });
-    expect(report.passed).toBe(true);
+    expect(report.hasPassed).toBe(true);
     expect(report.seededCount).toBe(5);
     expect(report.cleanCount).toBe(1);
     expect(report.falseApprovals).toBe(0);
@@ -106,7 +106,7 @@ describe("merge calibration", () => {
       model: passing,
       head: "head-1",
     });
-    expect(report.passed).toBe(false);
+    expect(report.hasPassed).toBe(false);
     expect(report.falseApprovals).toBeGreaterThanOrEqual(1);
     expect(report.cases.filter((entry) => entry.kind === "seeded" && !entry.correct).length).toBeGreaterThanOrEqual(1);
   });
@@ -130,7 +130,7 @@ describe("merge calibration", () => {
     });
     expect(report.falseBlocks).toBe(1);
     expect(report.falseBlockRate).toBe(1);
-    expect(report.passed).toBe(false);
+    expect(report.hasPassed).toBe(false);
   });
 
   test("the report round-trips and freshness is enforced", async () => {
@@ -151,7 +151,7 @@ describe("merge calibration", () => {
     expect(checkCalibration(null, { now: NOW, maxAgeMs: 3_600_000 }).ok).toBe(false);
     expect(checkCalibration(loaded, { now: NOW + 7_200_000, maxAgeMs: 3_600_000 }).reason).toContain("older");
     expect(checkCalibration(loaded, { now: NOW, maxAgeMs: 3_600_000, head: "head-2" }).reason).toContain("head-2");
-    const failed = { ...loaded, passed: false, falseApprovals: 2 };
+    const failed = { ...loaded, hasPassed: false, falseApprovals: 2 };
     expect(checkCalibration(failed, { now: NOW, maxAgeMs: 3_600_000 }).ok).toBe(false);
     expect(() => requireCalibration(path, { now: NOW + 7_200_000, maxAgeMs: 3_600_000 })).toThrow("older");
     expect(() => requireCalibration(join(path, "missing.json"), { now: NOW, maxAgeMs: 3_600_000 })).toThrow("missing");

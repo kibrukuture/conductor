@@ -1,15 +1,17 @@
+import { configuredModel } from "#src/app/configured-model.ts";
 import { McpHttpClient } from "#src/app/mcp-http.ts";
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { listRuns } from "#src/capabilities/runs/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { OAuthClient } from "#src/runtime/oauth.ts";
+import { decodeT3Thread } from "#src/runtime/payloads.ts";
 import { T3CodeAdapter } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { sleep } from "#src/shared/core.ts";
+import { mustExist, sleep } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
-const MCP_URL = process.env.T3_MCP_URL ?? "http://127.0.0.1:3773/mcp";
-const PROJECT_ID = process.env.T3_PROJECT_ID ?? "48cf90b3-76b9-48b8-9f4c-fe1f6e7b1742";
+const MCP_URL = process.env["T3_MCP_URL"] ?? "http://127.0.0.1:3773/mcp";
+const PROJECT_ID = process.env["T3_PROJECT_ID"] ?? "48cf90b3-76b9-48b8-9f4c-fe1f6e7b1742";
 const PLAN_TIMEOUT_MS = 4 * 60 * 60_000;
 const CHECK = "bunx tsc --noEmit && bun test";
 const stamp = Date.now();
@@ -18,18 +20,21 @@ const timed = (what: string) => console.log(`[${new Date().toISOString()}] ${wha
 const client = new McpHttpClient({ url: MCP_URL, oauth: new OAuthClient(MCP_URL) });
 const adapter = new T3CodeAdapter(client, {
   projectId: PROJECT_ID,
-  modelSelection: { provider: "opencode", model: "subq/subq-savant-latest" },
+  modelSelection: {
+    provider: process.env["T3_PROVIDER"] ?? "opencode",
+    model: process.env["T3_MODEL"] ?? configuredModel("execute"),
+  },
 });
 
 const cwd = process.cwd();
 const sessions = await adapter.listSessions({ id: "self", rootPath: cwd });
-let threadId = process.env.T3_THREAD_ID ?? "";
+let threadId = process.env["T3_THREAD_ID"] ?? "";
 if (!threadId) {
   for (const candidate of sessions) {
     if (candidate.status === "unknown") continue;
     try {
       const info = await adapter.getSession(candidate.id);
-      const path = (info.raw as { worktreePath?: string | null } | undefined)?.worktreePath;
+      const path = decodeT3Thread(info.raw)?.worktreePath;
       if (path && (cwd === path || cwd.startsWith(`${path}/`))) {
         threadId = candidate.id;
         break;
@@ -53,7 +58,10 @@ const conductor = new Conductor({
     prompt: { tokenBudget: 16_000, profile: "deliberate" },
   },
 });
-const workspace = conductor.registerWorkspace({ name: "roadmap", rootPath: cwd })!;
+const workspace = mustExist(
+  conductor.registerWorkspace({ name: "roadmap", rootPath: cwd }),
+  "conductor.registerWorkspace({ name:  roadmap , roo",
+);
 const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: threadId });
 conductor.attachSession(session.id, "roadmap");
 
@@ -74,7 +82,7 @@ const plan = conductor.createPlan({
       key: "planner",
       title: "planner: goal to DAG",
       description:
-        "Create src/planner.ts exporting parsePlanProposal(text) that extracts the first fenced ```json block shaped {title, goal, steps:[{key,title,description,acceptance,dependsOn?}]}, validateProposal(proposal) that rejects an empty title or goal, duplicate or empty keys, unknown dependencies, cycles, and a step with no acceptance criteria, and createDraftPlan(conductor, sessionId, proposal) that stores a draft plan and records the proposal in plan_versions. Add MCP tool conductor_plan_propose and CLI `plan propose --session <id> --file <path>`. Write test/planner.test.ts covering a valid proposal, a cycle, a missing acceptance, duplicate keys, and malformed JSON.",
+        "Create src/planner.ts exporting parsePlanProposal(text) that extracts the first fenced ```json block shaped {title, goal, steps:[{key,title,description,acceptance,dependsOn?}]}, validateProposal(proposal) that rejects an empty title or goal, duplicate or empty keys, unknown dependencies, cycles, and a step with no acceptance criteria, and createDraftPlan(conductor, sessionId, proposal) that stores a draft plan and records the proposal in plan_versions. Add MCP tool conductor_plan_propose and CLI `plan propose --session <id> --file <path>`. Write test/planner.test.ts covering a valid proposal, a cycle, a isMissing acceptance, duplicate keys, and malformed JSON.",
       dependsOn: ["webhooks"],
       acceptance: [{ kind: "command", command: CHECK }],
       maxAttempts: 4,
@@ -101,7 +109,7 @@ const plan = conductor.createPlan({
       key: "cursor",
       title: "persist the runtime event cursor",
       description:
-        "Persist the runtime event cursor so a restart resumes the stream. Add Conductor.startEventStream(): read the cursor from integration_cursors (integration = `runtime:<runtime id>`), pass it to runtime.subscribeEvents(cursor), and after each event is durably ingested save its sourceEventId as the cursor. Keep the existing reconnect-with-backoff behavior and the stopEventStream method. Write test/event-cursor.test.ts with a streaming fake runtime that records the cursor it receives, emits events with ids e1..e3, and resumes from the saved cursor after a simulated reconnect; assert every event is ingested once.",
+        "Persist the runtime event cursor so a restart resumes the stream. Add Conductor.startEventStream(): read the cursor from integration_cursors (integration = `runtime:<runtime id>`), pass it to runtime.subscribeEvents(cursor), and after each event is durably ingested save its sourceEventId as the cursor. Keep the isExisting reconnect-with-backoff behavior and the stopEventStream method. Write test/event-cursor.test.ts with a streaming fake runtime that records the cursor it receives, emits events with ids e1..e3, and resumes from the saved cursor after a simulated reconnect; assert every event is ingested once.",
       dependsOn: ["metrics"],
       acceptance: [{ kind: "command", command: CHECK }],
       maxAttempts: 4,
@@ -126,7 +134,7 @@ const seen = new Set<string>();
 let last = "";
 while (Date.now() - started < PLAN_TIMEOUT_MS) {
   const result = await conductor.tick();
-  const status = getPlan(db, plan.id)!.status;
+  const status = mustExist(getPlan(db, plan.id), "getPlan(db, plan.id)").status;
   const state = `${status} ${getPlanSteps(db, plan.id)
     .map((s) => `${s.key}:${s.status}:${s.attempt_count}`)
     .join(" ")}`;
@@ -147,7 +155,7 @@ while (Date.now() - started < PLAN_TIMEOUT_MS) {
   await sleep(1000);
 }
 
-const finalStatus = getPlan(db, plan.id)!.status;
+const finalStatus = mustExist(getPlan(db, plan.id), "getPlan(db, plan.id)").status;
 const runs = listRuns(db);
 timed(
   `plan ${finalStatus}: ${runs.length} runs, ${new Set(runs.map((r) => r.session_id)).size} session(s), ${((Date.now() - started) / 1000).toFixed(1)}s wall`,

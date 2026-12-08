@@ -137,7 +137,7 @@ async function solveWithModel(
   for (const path of paths) {
     const body = readFileSync(join(worktree, path), "utf8");
     let lastError = "";
-    let stored = false;
+    let isStored = false;
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
       const prompt = [
         'Resolve this git conflict. Return JSON only: {"content":"the full resolved file"}.',
@@ -173,11 +173,11 @@ async function solveWithModel(
         lastError = addRun.stderr;
         continue;
       }
-      stored = true;
+      isStored = true;
       solvedCount += 1;
       break;
     }
-    if (!stored) {
+    if (!isStored) {
       return {
         solved: solvedCount,
         failure: failure("invalid_output", `the model could not resolve ${path}`, lastError),
@@ -205,17 +205,15 @@ async function runGate(
   timeoutMs: number,
 ): Promise<{ code: number | null; output: string }> {
   const child = Bun.spawn(["/bin/sh", "-c", command], { cwd, stdout: "pipe", stderr: "pipe" });
-  let timedOut = false;
+  let hasTimedOut = false;
   const timer = setTimeout(() => {
-    timedOut = true;
+    hasTimedOut = true;
     child.kill();
   }, timeoutMs);
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]).finally(() => clearTimeout(timer));
-  return { code: timedOut ? null : code, output: `${stdout}\n${stderr}`.slice(-4000) };
+  const [stdout, stderr] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
+  const code = await child.exited;
+  clearTimeout(timer);
+  return { code: hasTimedOut ? null : code, output: `${stdout}\n${stderr}`.slice(-4000) };
 }
 
 function protectedConflict(paths: readonly string[], request: ConflictRequest): ConflictOutcome | null {
@@ -260,7 +258,7 @@ export async function resolveConflicts(request: ConflictRequest): Promise<Confli
   if (addRun.code !== 0) return failure("internal", `cannot create the resolution worktree: ${addRun.stderr}`);
   linkModules(request.root, worktree);
 
-  let keepRef = false;
+  let shouldKeepRef = false;
   let mergirafCount = 0;
   let modelCount = 0;
   try {
@@ -348,7 +346,7 @@ export async function resolveConflicts(request: ConflictRequest): Promise<Confli
 
     const commit = gitText(worktree, ["rev-parse", "HEAD"]);
     if (!commit) return failure("internal", "the resolved tree has no HEAD");
-    keepRef = true;
+    shouldKeepRef = true;
     return {
       resolved: true,
       commit,
@@ -359,7 +357,7 @@ export async function resolveConflicts(request: ConflictRequest): Promise<Confli
     };
   } finally {
     git(request.root, ["worktree", "remove", "--force", worktree]);
-    if (!keepRef) {
+    if (!shouldKeepRef) {
       if (gitText(request.root, ["rev-parse", "--verify", `refs/heads/${resolvedRef}`])) {
         git(request.root, ["branch", "-D", resolvedRef]);
       }

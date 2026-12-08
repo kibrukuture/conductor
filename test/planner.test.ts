@@ -6,7 +6,8 @@ import { type CliContext, runCli } from "#src/app/cli.ts";
 import { handleMcpMessage } from "#src/app/mcp.ts";
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { makeCtx, type TestCtx } from "#test/helpers.ts";
+import { mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
+import { jsonRecord, makeCtx, type TestCtx, textIn, toolResultOf } from "#test/helpers.ts";
 
 const VALID = {
   title: "ship a feature",
@@ -41,30 +42,45 @@ describe("planner", () => {
     const plan = createDraftPlan(ctx.conductor.db, (input) => ctx.conductor.createPlan(input), ctx.sessionId, proposal);
     expect(plan.status).toBe("draft");
     expect(getPlanSteps(ctx.db, plan.id).length).toBe(2);
-    const version = ctx.db.query("SELECT diff_json FROM plan_versions WHERE plan_id = ?").get(plan.id) as {
-      diff_json: string;
-    };
-    expect(JSON.parse(version.diff_json).title).toBe("ship a feature");
+    const version = mustExistRow(
+      rowOf<{
+        diff_json: string;
+      }>(ctx.db.query("SELECT diff_json FROM plan_versions WHERE plan_id = ?").get(plan.id)),
+      "row",
+    );
+    expect(textIn(jsonRecord(version.diff_json), "title")).toBe("ship a feature");
   });
 
   test("a cycle is rejected", () => {
     const cyclic: PlanProposal = {
       ...VALID,
       steps: [
-        { ...VALID.steps[0]!, dependsOn: ["two"] },
-        { ...VALID.steps[1]!, dependsOn: ["one"] },
+        { ...mustExist(VALID.steps[0], "VALID.steps[0]"), dependsOn: ["two"] },
+        { ...mustExist(VALID.steps[1], "VALID.steps[1]"), dependsOn: ["one"] },
       ],
     };
     expect(() => validateProposal(cyclic)).toThrow(/cycle/);
   });
 
   test("a step without acceptance is rejected", () => {
-    const proposal = { ...VALID, steps: [{ ...VALID.steps[0]!, acceptance: [] }, VALID.steps[1]!] };
+    const proposal = {
+      ...VALID,
+      steps: [
+        { ...mustExist(VALID.steps[0], "VALID.steps[0]"), acceptance: [] },
+        mustExist(VALID.steps[1], "VALID.steps[1]"),
+      ],
+    };
     expect(() => validateProposal(proposal)).toThrow(/no acceptance/);
   });
 
   test("duplicate keys are rejected", () => {
-    const proposal = { ...VALID, steps: [VALID.steps[0]!, { ...VALID.steps[1]!, key: "one" }] };
+    const proposal = {
+      ...VALID,
+      steps: [
+        mustExist(VALID.steps[0], "VALID.steps[0]"),
+        { ...mustExist(VALID.steps[1], "VALID.steps[1]"), key: "one" },
+      ],
+    };
     expect(() => validateProposal(proposal)).toThrow(/duplicate step key/);
   });
 
@@ -78,7 +94,13 @@ describe("planner", () => {
     expect(() => validateProposal({ ...VALID, goal: "" })).toThrow(/goal/);
     expect(() => validateProposal({ ...VALID, steps: [] })).toThrow(/at least one step/);
     expect(() =>
-      validateProposal({ ...VALID, steps: [VALID.steps[0]!, { ...VALID.steps[1]!, dependsOn: ["ghost"] }] }),
+      validateProposal({
+        ...VALID,
+        steps: [
+          mustExist(VALID.steps[0], "VALID.steps[0]"),
+          { ...mustExist(VALID.steps[1], "VALID.steps[1]"), dependsOn: ["ghost"] },
+        ],
+      }),
     ).toThrow(/unknown dependency/);
   });
 
@@ -89,9 +111,9 @@ describe("planner", () => {
       method: "tools/call",
       params: { name: "conductor_plan_propose", arguments: { sessionId: ctx.sessionId, text: fenced(VALID) } },
     });
-    const result = response?.result as { content: { text: string }[]; isError: boolean };
+    const result = toolResultOf(response?.result);
     expect(result.isError).toBe(false);
-    expect(JSON.parse(result.content[0]!.text).status).toBe("draft");
+    expect(textIn(jsonRecord(mustExist(result.content[0], "result.content[0]").text), "status")).toBe("draft");
   });
 
   test("the CLI proposes from a file", async () => {
@@ -107,7 +129,7 @@ describe("planner", () => {
     };
     const code = await runCli(["plan", "propose", "--session", ctx.sessionId, "--file", path], cli);
     expect(code).toBe(0);
-    const plan = JSON.parse(output.join("\n"));
-    expect(getPlan(ctx.db, plan.id)!.status).toBe("draft");
+    const plan = jsonRecord(output.join("\n"));
+    expect(mustExist(getPlan(ctx.db, textIn(plan, "id")), "getPlan(ctx.db, plan.id)").status).toBe("draft");
   });
 });

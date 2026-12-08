@@ -35,7 +35,7 @@ function input(overrides: Partial<TakeoverInput> = {}): TakeoverInput {
     queueDepth: 0,
     canaryOutstanding: false,
     untrusted: false,
-    cooldownDeadline: 0,
+    cooldownDeadlineMs: 0,
     now: NOW,
     ...overrides,
   };
@@ -109,7 +109,7 @@ describe("takeover score", () => {
     const decision = decideTakeover(input({ ...CRITICAL_EVENT, stepNearlyDone: false }));
     expect(decision.urgency).toBeGreaterThanOrEqual(PREEMPT_THRESHOLD);
     expect(decision.action).toBe("preempt");
-    expect(decision.cooldownDeadline).toBe(NOW + PREEMPT_COOLDOWN_MS);
+    expect(decision.cooldownDeadlineMs).toBe(NOW + PREEMPT_COOLDOWN_MS);
 
     const nearlyDone = decideTakeover(input({ ...CRITICAL_EVENT, stepNearlyDone: true }));
     expect(nearlyDone.interruptionCost).toBe(40);
@@ -143,9 +143,9 @@ describe("takeover score", () => {
     const first = decideTakeover(input(CRITICAL_EVENT));
     expect(first.action).toBe("preempt");
     const second = decideTakeover(
-      input({ ...CRITICAL_EVENT, now: NOW + 1_000, cooldownDeadline: first.cooldownDeadline }),
+      input({ ...CRITICAL_EVENT, now: NOW + 1_000, cooldownDeadlineMs: first.cooldownDeadlineMs }),
     );
-    expect(second).toMatchObject({ action: "wait", reason: "cooldown", cooldownDeadline: first.cooldownDeadline });
+    expect(second).toMatchObject({ action: "wait", reason: "cooldown", cooldownDeadlineMs: first.cooldownDeadlineMs });
   });
 
   test("untrusted text can lower authority but never raise it", () => {

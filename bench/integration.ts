@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { startHttpServer } from "#src/app/http.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 const failures: string[] = [];
@@ -29,7 +29,10 @@ async function httpSection(): Promise<void> {
   const runtime = new FakeRuntime({ now: () => clock.now() });
   runtime.addSession("rt-1", "ws");
   const conductor = new Conductor({ db, clock, runtime, ownerId: "bench", workspaceRoot: "/tmp" });
-  const workspace = conductor.registerWorkspace({ name: "bench", rootPath: "/tmp" })!;
+  const workspace = mustExist(
+    conductor.registerWorkspace({ name: "bench", rootPath: "/tmp" }),
+    "conductor.registerWorkspace({ name:  bench , rootP",
+  );
   const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
   conductor.attachSession(session.id, "bench");
 
@@ -69,7 +72,7 @@ async function httpSection(): Promise<void> {
       }
     }
     check(parsed === responses.length, `only ${parsed}/${responses.length} responses parsed`);
-    const plans = (db.query("SELECT COUNT(*) AS n FROM plans").get() as { n: number }).n;
+    const plans = mustExist(rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM plans").get()), "count").n;
     check(plans === createRequests, `lost a request: ${plans} plans for ${createRequests} creates`);
     note(`http: ${responses.length} concurrent requests, ${plans} plans persisted`);
   } finally {
@@ -79,20 +82,20 @@ async function httpSection(): Promise<void> {
 
 async function vmSection(): Promise<void> {
   const worktree =
-    process.env.VELA_WORKTREE ?? "/Users/kibrukuture/.t3/scratch/2026-12-05-reply-with-exactly-ready-aff47759";
+    process.env["VELA_WORKTREE"] ?? "/Users/kibrukuture/.t3/scratch/2026-12-05-reply-with-exactly-ready-aff47759";
   const iso = join(worktree, "vela-os/iso/out/vela-os.iso");
   const qemu = Bun.which("qemu-system-aarch64");
   const firmware = "/opt/homebrew/share/qemu/edk2-aarch64-code.fd";
   if (!qemu) {
-    note("vm: skipped (qemu-system-aarch64 is not installed)");
+    note("vm: skippedModels (qemu-system-aarch64 is not installed)");
     return;
   }
   if (!existsSync(iso)) {
-    note(`vm: skipped (no ISO at ${iso})`);
+    note(`vm: skippedModels (no ISO at ${iso})`);
     return;
   }
   if (!existsSync(firmware)) {
-    note(`vm: skipped (no EFI firmware at ${firmware})`);
+    note(`vm: skippedModels (no EFI firmware at ${firmware})`);
     return;
   }
   const serial = join(tmpdir(), `vela-integration-${process.pid}.log`);

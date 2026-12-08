@@ -7,7 +7,7 @@ import { Conductor } from "#src/engine/service.ts";
 import { SessionPool } from "#src/runtime/pool.ts";
 import { FakeRuntime, type RuntimeSession, type WorkspaceRef } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 class CountingRuntime extends FakeRuntime {
@@ -35,7 +35,10 @@ function setup(maxIdle: number) {
     workspaceRoot: root,
     config: { ...DEFAULT_CONFIG, pool: { maxIdle } },
   });
-  const workspace = conductor.registerWorkspace({ name: "p", rootPath: root })!;
+  const workspace = mustExist(
+    conductor.registerWorkspace({ name: "p", rootPath: root }),
+    "conductor.registerWorkspace({ name:  p , rootPath:",
+  );
   const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
   conductor.attachSession(session.id, "tester");
   return { db, conductor, runtime, session, root };
@@ -46,13 +49,13 @@ function delegate(key: string, dependsOn: string[] = []) {
     key,
     title: `delegate ${key}`,
     description: "d",
-    acceptance: [] as never[],
+    acceptance: [],
     dependsOn,
     delegate: {
       title: `child ${key}`,
       goal: "g",
       kind: "implement" as const,
-      steps: [{ key: "w", title: "work", description: "d", acceptance: [] as never[] }],
+      steps: [{ key: "w", title: "work", description: "d", acceptance: [] }],
     },
   };
 }
@@ -96,9 +99,9 @@ describe("SessionPool", () => {
 describe("warm subagent reuse", () => {
   async function runPlan(ctx: ReturnType<typeof setup>, planId: string, ticks = 40) {
     const submitted = ctx.conductor.submitPlan(planId);
-    await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
+    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     for (let i = 0; i < ticks && getPlan(ctx.db, planId)?.status !== "done"; i++) await ctx.conductor.tick();
-    return getPlan(ctx.db, planId)!;
+    return mustExist(getPlan(ctx.db, planId), "getPlan(ctx.db, planId)");
   }
 
   test("two sequential delegates reuse one session", async () => {
@@ -112,13 +115,19 @@ describe("warm subagent reuse", () => {
     const finished = await runPlan(ctx, plan.id);
     expect(finished.status).toBe("done");
     expect(ctx.runtime.created).toBe(1);
-    const reused = ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'session.reused'").get() as {
-      n: number;
-    };
+    const reused = mustExistRow(
+      rowOf<{
+        n: number;
+      }>(ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'session.reused'").get()),
+      "row",
+    );
     expect(reused.n).toBe(1);
-    const created = ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'session.pool_created'").get() as {
-      n: number;
-    };
+    const created = mustExistRow(
+      rowOf<{
+        n: number;
+      }>(ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'session.pool_created'").get()),
+      "row",
+    );
     expect(created.n).toBe(1);
   });
 
@@ -133,13 +142,16 @@ describe("warm subagent reuse", () => {
     const finished = await runPlan(ctx, plan.id);
     expect(finished.status).toBe("done");
     expect(ctx.runtime.created).toBe(0);
-    const child = listPlans(ctx.db).find((p) => p.parent_plan_id === plan.id)!;
+    const child = mustExist(
+      listPlans(ctx.db).find((p) => p.parent_plan_id === plan.id),
+      "listPlans(ctx.db).find((p) => p.parent_plan_id ===",
+    );
     expect(child.session_id).toBe(ctx.session.id);
   });
 
   test("a released session is returned to the pool", async () => {
     const ctx = setup(2);
-    const pool = (ctx.conductor as unknown as { pool: SessionPool }).pool;
+    const pool = ctx.conductor.pool;
     const plan = ctx.conductor.createPlan({
       sessionId: ctx.session.id,
       title: "pooled",
@@ -148,6 +160,6 @@ describe("warm subagent reuse", () => {
     });
     await runPlan(ctx, plan.id);
     expect(pool.size("execute")).toBe(1);
-    expect(getPlanSteps(ctx.db, plan.id)[0]!.status).toBe("done");
+    expect(mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]").status).toBe("done");
   });
 });

@@ -1,6 +1,6 @@
 import { classify } from "#src/agent/classifier.ts";
 import { parsePlanProposal, validateProposal } from "#src/agent/planner.ts";
-import { ConductorError } from "#src/shared/core.ts";
+import { ConductorError, isRecord, stringList } from "#src/shared/core.ts";
 
 export interface EvalExpectation {
   decision?: string;
@@ -17,7 +17,7 @@ export interface EvalCase {
 
 export interface EvalResult {
   name: string;
-  passed: boolean;
+  hasPassed: boolean;
   reasons: string[];
   actual: { decision?: string; score?: number; stepKeys?: string[] };
 }
@@ -26,20 +26,27 @@ export interface EvalResult {
 export function parseEvalCases(cases: unknown): EvalCase[] {
   if (!Array.isArray(cases)) throw new ConductorError("invalid_input", "eval cases must be an array");
   return cases.map((raw, index) => {
-    if (!raw || typeof raw !== "object") {
+    if (!isRecord(raw)) {
       throw new ConductorError("invalid_input", `case ${index} must be an object`);
     }
-    const entry = raw as Record<string, unknown>;
-    if (typeof entry.name !== "string" || !entry.name.trim()) {
+    const entry = raw;
+    if (typeof entry["name"] !== "string" || !entry["name"].trim()) {
       throw new ConductorError("invalid_input", `case ${index} needs a name`);
     }
-    if (typeof entry.request !== "string" || !entry.request.trim()) {
-      throw new ConductorError("invalid_input", `case ${entry.name} needs a request`);
+    if (typeof entry["request"] !== "string" || !entry["request"].trim()) {
+      throw new ConductorError("invalid_input", `case ${entry["name"]} needs a request`);
     }
-    if (!entry.expect || typeof entry.expect !== "object" || Array.isArray(entry.expect)) {
-      throw new ConductorError("invalid_input", `case ${entry.name} needs an expect object`);
+    if (!isRecord(entry["expect"])) {
+      throw new ConductorError("invalid_input", `case ${entry["name"]} needs an expect object`);
     }
-    return { name: entry.name, request: entry.request, expect: entry.expect as EvalExpectation };
+    const stepKeys = stringList(entry["expect"]["stepKeys"]);
+    const expected: EvalExpectation = {
+      ...(typeof entry["expect"]["decision"] === "string" ? { decision: entry["expect"]["decision"] } : {}),
+      ...(typeof entry["expect"]["minScore"] === "number" ? { minScore: entry["expect"]["minScore"] } : {}),
+      ...(typeof entry["expect"]["maxScore"] === "number" ? { maxScore: entry["expect"]["maxScore"] } : {}),
+      ...(stepKeys === null ? {} : { stepKeys }),
+    };
+    return { name: entry["name"], request: entry["request"], expect: expected };
   });
 }
 
@@ -58,7 +65,7 @@ export function runClassifierEval(cases: EvalCase[]): EvalResult[] {
     }
     return {
       name: testCase.name,
-      passed: reasons.length === 0,
+      hasPassed: reasons.length === 0,
       reasons,
       actual: { decision: actual.decision, score: actual.score },
     };
@@ -75,11 +82,11 @@ export function runProposalEval(cases: EvalCase[]): EvalResult[] {
       if (testCase.expect.stepKeys && JSON.stringify(stepKeys) !== JSON.stringify(testCase.expect.stepKeys)) {
         reasons.push(`step keys ${JSON.stringify(stepKeys)} != ${JSON.stringify(testCase.expect.stepKeys)}`);
       }
-      return { name: testCase.name, passed: reasons.length === 0, reasons, actual: { stepKeys } };
+      return { name: testCase.name, hasPassed: reasons.length === 0, reasons, actual: { stepKeys } };
     } catch (error) {
       return {
         name: testCase.name,
-        passed: false,
+        hasPassed: false,
         reasons: [error instanceof Error ? error.message : String(error)],
         actual: {},
       };
@@ -88,6 +95,6 @@ export function runProposalEval(cases: EvalCase[]): EvalResult[] {
 }
 
 export function scoreOutcomes(outcomes: EvalResult[]): string {
-  const passed = outcomes.filter((outcome) => outcome.passed).length;
-  return `${passed}/${outcomes.length}`;
+  const hasPassed = outcomes.filter((outcome) => outcome.hasPassed).length;
+  return `${hasPassed}/${outcomes.length}`;
 }

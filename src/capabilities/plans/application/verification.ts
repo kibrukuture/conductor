@@ -1,9 +1,17 @@
 import type { Database } from "bun:sqlite";
-import { readFileSync } from "node:fs";
 import { type AcceptanceCriterion, attributeFailure, type JudgeContext, runAcceptance } from "#src/agent/verify.ts";
 import { designReviewSections } from "#src/capabilities/compaction/index.ts";
+import { stepEvidenceGap } from "#src/capabilities/plans/application/step-evidence.ts";
+import { VERDICT_DIR } from "#src/capabilities/plans/application/verdict-read.ts";
 import { touchesUiSurface } from "#src/capabilities/plans/application/visual-evidence.ts";
-import { getLatestRunForStep } from "#src/capabilities/runs/index.ts";
+import { verifyWithFrames } from "#src/capabilities/plans/application/visual-frames.ts";
+import {
+  assertStepBound,
+  getLatestRunForStep,
+  mergeRunWorktree,
+  recordRunBinding,
+} from "#src/capabilities/runs/index.ts";
+import type { FrameSource } from "#src/capabilities/visual/index.ts";
 import {
   activatePlan,
   audit,
@@ -13,17 +21,14 @@ import {
   submitPlan as submitPlanRow,
 } from "#src/engine/domain.ts";
 import type { PlanRow, SessionRow, StepRow } from "#src/engine/rows.ts";
-import { getPlan, getSession, getStep, markSessionAttached, upsertSession } from "#src/engine/store.ts";
+import { getPlan, getSession, markSessionAttached, upsertSession } from "#src/engine/store.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { parseJson, toJson } from "#src/shared/core.ts";
+import { parseJson, rows as rowsOf, toJson } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
-import { resolveInside } from "#src/shared/fs.ts";
 import type { Logger } from "#src/shared/logging.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";
 import type { Tracer } from "#src/telemetry/tracing.ts";
-
-export const VERDICT_DIR = ".conductor/verdicts";
 
 /** The engine state a verification pass reads. */
 export interface VerificationHost {
@@ -35,8 +40,10 @@ export interface VerificationHost {
   readonly logger: Logger;
   readonly metrics?: Metrics;
   readonly tracer?: Tracer;
-  readonly judge?: (rubric: string, context: JudgeContext) => Promise<{ passed: boolean; reason: string }>;
+  readonly judge?: (rubric: string, context: JudgeContext) => Promise<{ hasPassed: boolean; reason: string }>;
   changedFiles(rootPath: string): string[];
+  /** Renders the surface under test; when absent, artifact proof is the fallback. */
+  readonly renderSurface?: (step: StepRow) => Promise<FrameSource> | FrameSource;
 }
 
 export async function verifyStep(host: VerificationHost, step: StepRow): Promise<boolean> {
@@ -54,34 +61,94 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
     stepKey: step.key,
     ...(run ? { runId: run.id } : {}),
   });
-  const acceptance = await runAcceptance(criteria, {
-    workspaceRoot: workspace.root_path,
-    judge: host.judge,
-    stepTitle: step.title,
-    maxOutputBytes: host.config.tuning.verifyOutputBytes,
-    defaultTimeoutMs: host.config.acceptance.defaultTimeoutMs,
-    db: host.db,
-  });
-  span?.end(acceptance.passed ? "ok" : "error", {
+  const checkCriteria = () =>
+    runAcceptance(criteria, {
+      workspaceRoot: workspace.root_path,
+      judge: host.judge,
+      stepTitle: step.title,
+      maxOutputBytes: host.config.tuning.verifyOutputBytes,
+      defaultTimeoutMs: host.config.acceptance.defaultTimeoutMs,
+      db: host.db,
+    });
+  const acceptance = host.renderSurface
+    ? (
+        await verifyWithFrames({
+          db: host.db,
+          now: host.now,
+          stepId: step.id,
+          stepKey: step.key,
+          outputDir: `${workspace.root_path}/${VERDICT_DIR}/${step.id}`,
+          render: () => host.renderSurface?.(step) ?? { html: "<html><body></body></html>" },
+          check: checkCriteria,
+          logger: host.logger,
+        })
+      ).acceptance
+    : await checkCriteria();
+  span?.end(acceptance.hasPassed ? "ok" : "error", {
     criteria: criteria.length,
-    failures: acceptance.results.filter((r) => !r.passed).length,
+    failures: acceptance.results.filter((r) => !r.hasPassed).length,
   });
   // Acceptance passed but the step asks for an independent verdict first.
-  if (acceptance.passed && step.verifier_json && !step.verifier_plan_id) {
+  if (acceptance.hasPassed && step.verifier_json && !step.verifier_plan_id) {
     await spawnVerifier(host, step, plan, session, workspace, host.now);
     return false;
   }
   // If the failure only names files this step never touched, it is not ours
   // to retry: block once instead of burning every attempt.
-  let retryable = acceptance.retryable;
+  let hasPassed = acceptance.hasPassed;
+  let isRetryable = acceptance.isRetryable;
   let failureSummary = acceptance.failureSummary;
-  if (!acceptance.passed && retryable) {
+  if (hasPassed) {
+    const isMissing = stepEvidenceGap(step, run, workspace.root_path);
+    if (isMissing) {
+      hasPassed = false;
+      isRetryable = false;
+      failureSummary = isMissing.reason;
+      audit(host.db, host.now, "system", isMissing.action, "step", step.id, undefined, { reason: isMissing.reason });
+    }
+  }
+  if (hasPassed && run && host.config.policy.isolateWorktrees && run.worktree_path) {
+    const mergeOutcome = await mergeRunWorktree(host.db, {
+      root: workspace.root_path,
+      planId: plan.id,
+      runId: run.id,
+      now: host.now,
+      verifyAcceptance: false,
+    });
+    if (!mergeOutcome.merged) {
+      hasPassed = false;
+      isRetryable = false;
+      failureSummary = `worktree merge failed: ${mergeOutcome.kind}: ${mergeOutcome.reason}`;
+      audit(host.db, host.now, "system", "step.worktree_merge_failed", "step", step.id, undefined, {
+        runId: run.id,
+        reason: mergeOutcome.reason,
+      });
+    }
+  }
+  if (hasPassed && run) {
+    const recorded = recordRunBinding(host.db, {
+      runId: run.id,
+      root: workspace.root_path,
+      now: host.now,
+    });
+    const bindingCheck = assertStepBound(host.db, step.id);
+    if (!recorded.bound || !bindingCheck.bound) {
+      hasPassed = false;
+      isRetryable = false;
+      failureSummary = `run binding missing: ${recorded.reason ?? bindingCheck.reason ?? "unknown"}`;
+      audit(host.db, host.now, "system", "step.binding_missing", "step", step.id, undefined, {
+        runId: run.id,
+        reason: failureSummary,
+      });
+    }
+  }
+  if (!acceptance.hasPassed && isRetryable) {
     const changed = host.changedFiles(workspace.root_path);
     // Attribution needs a known change set; without git there is nothing to compare.
     const attribution =
       changed.length > 0 ? attributeFailure(`${acceptance.failureSummary}\n${acceptance.outputTail}`, changed) : null;
     if (attribution && !attribution.related) {
-      retryable = false;
+      isRetryable = false;
       failureSummary = `unrelated failure (no changed file in the output; saw ${attribution.foreignFiles
         .slice(0, 3)
         .join(", ")}): ${acceptance.failureSummary}`;
@@ -93,11 +160,11 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
   }
   const now = host.now;
   tx(host.db, () => {
-    if (!acceptance.passed && run) {
+    if (!hasPassed && run) {
       const failure = {
         summary: failureSummary,
         output: acceptance.outputTail,
-        retryable,
+        isRetryable,
       };
       host.db
         .query("UPDATE runs SET summary = ?, updated_at = ? WHERE id = ?")
@@ -108,24 +175,24 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
     }
     completeVerification(host.db, {
       stepId: step.id,
-      passed: acceptance.passed,
-      retryable,
+      hasPassed,
+      isRetryable,
       now,
       failure: failureSummary,
     });
   });
-  if (!acceptance.passed) host.metrics?.increment("verifications_failed");
-  host.logger.info("step verified", { stepId: step.id, passed: acceptance.passed, retryable });
-  return acceptance.passed;
+  if (!hasPassed) host.metrics?.increment("verifications_failed");
+  host.logger.info("step verified", { stepId: step.id, hasPassed, isRetryable });
+  return hasPassed;
 }
 
 export async function verifyPendingSteps(
   host: VerificationHost,
   limit = host.config.tuning.verifyBatch,
 ): Promise<number> {
-  const steps = host.db
-    .query("SELECT * FROM steps WHERE status = 'verifying' ORDER BY updated_at LIMIT ?")
-    .all(limit) as StepRow[];
+  const steps = rowsOf<StepRow>(
+    host.db.query("SELECT * FROM steps WHERE status = 'verifying' ORDER BY updated_at LIMIT ?").all(limit),
+  );
   let verified = 0;
   for (const step of steps) {
     if (await verifyStep(host, step)) verified++;
@@ -221,21 +288,6 @@ async function spawnVerifier(
     verifierPlanId: child.id,
     sessionId: verifierSession.id,
   });
-}
-
-export function readVerdictReasons(host: { readonly db: Database }, stepId: string): string {
-  const step = getStep(host.db, stepId);
-  const plan = step ? getPlan(host.db, step.plan_id) : null;
-  const session = plan ? getSession(host.db, plan.session_id) : null;
-  const workspace = session ? getWorkspace(host.db, session.workspace_id) : null;
-  if (!workspace) return "the independent review failed";
-  try {
-    const path = resolveInside(workspace.root_path, `${VERDICT_DIR}/${stepId}.json`);
-    const verdict = parseJson<{ reasons?: string[] }>(readFileSync(path, "utf8"), {});
-    return (verdict.reasons ?? []).join("; ").slice(0, 1000) || "the independent review returned no reasons";
-  } catch {
-    return "the independent review failed without a readable verdict";
-  }
 }
 
 /**

@@ -1,3 +1,4 @@
+import { recordOf } from "#src/runtime/payloads.ts";
 import type { McpToolClient } from "#src/runtime/runtime.ts";
 import { ConductorError } from "#src/shared/core.ts";
 
@@ -5,7 +6,7 @@ export interface ApprovalMessage {
   title: string;
   body: string;
   approvalId: string;
-  url?: string;
+  url?: string | undefined;
 }
 
 export interface Notifier {
@@ -22,8 +23,9 @@ export class CliNotifier implements Notifier {
     this.write = write;
   }
 
-  async send(message: ApprovalMessage): Promise<void> {
+  send(message: ApprovalMessage): Promise<void> {
     this.write(`${JSON.stringify({ type: "approval", ...message })}\n`);
+    return Promise.resolve();
   }
 }
 
@@ -34,9 +36,9 @@ export class HttpNotifier implements Notifier {
   private token?: string;
   private fetchImpl: typeof fetch;
 
-  constructor(options: { url: string; token?: string; fetch?: typeof fetch }) {
+  constructor(options: { url: string; token?: string | undefined; fetch?: typeof fetch | undefined }) {
     this.url = options.url;
-    this.token = options.token;
+    if (options.token !== undefined) this.token = options.token;
     this.fetchImpl = options.fetch ?? fetch;
   }
 
@@ -85,7 +87,7 @@ export class SlackApprovalNotifier implements Notifier {
   private url: string;
   private fetchImpl: typeof fetch;
 
-  constructor(options: { token: string; channel: string; url?: string; fetch?: typeof fetch }) {
+  constructor(options: { token: string; channel: string; url?: string | undefined; fetch?: typeof fetch | undefined }) {
     this.token = options.token;
     this.channel = options.channel;
     this.url = options.url ?? "https://slack.com/api/chat.postMessage";
@@ -130,9 +132,10 @@ export class SlackApprovalNotifier implements Notifier {
     if (!response.ok) {
       throw new ConductorError("internal", `slack notification failed: ${response.status}`, undefined, true);
     }
-    const body = (await response.json().catch(() => ({}))) as { ok?: boolean; error?: string };
-    if (body.ok === false) {
-      throw new ConductorError("internal", `slack error: ${body.error ?? "unknown"}`, undefined, true);
+    const body = recordOf(await response.json().catch(() => ({})));
+    if (body["ok"] === false) {
+      const detail = typeof body["error"] === "string" ? body["error"] : "unknown";
+      throw new ConductorError("internal", `slack error: ${detail}`, undefined, true);
     }
   }
 }
@@ -145,13 +148,17 @@ export class NullNotifier implements Notifier {
 export function createNotifiers(
   config: {
     channels: string[];
-    httpUrl?: string;
-    httpToken?: string;
-    t3ThreadId?: string;
-    slackToken?: string;
-    slackChannel?: string;
+    httpUrl?: string | undefined;
+    httpToken?: string | undefined;
+    t3ThreadId?: string | undefined;
+    slackToken?: string | undefined;
+    slackChannel?: string | undefined;
   },
-  deps: { mcpClient?: McpToolClient; write?: (line: string) => void; fetch?: typeof fetch } = {},
+  deps: {
+    mcpClient?: McpToolClient | undefined;
+    write?: ((line: string) => void) | undefined;
+    fetch?: typeof fetch | undefined;
+  } = {},
 ): Notifier[] {
   const notifiers: Notifier[] = [];
   for (const channel of config.channels) {

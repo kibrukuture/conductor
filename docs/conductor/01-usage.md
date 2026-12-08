@@ -167,11 +167,24 @@ conductor t3 status --url http://127.0.0.1:3773/mcp
 conductor t3 tools --url http://127.0.0.1:3773/mcp
 ```
 
-Then point the runtime at the same URL:
+Then point the runtime at the same URL and select the MCP transport:
 
 ```json
-{ "runtime": { "id": "t3code", "t3code": { "enabled": true, "mcpUrl": "http://127.0.0.1:3773/mcp" } } }
+{ "runtime": { "id": "t3code", "t3code": { "enabled": true, "transport": "mcp", "mcpUrl": "http://127.0.0.1:3773/mcp" } } }
 ```
+
+### Transport decision
+
+T3 is reached over the CLI by default. `conductor.json` records this as
+`"transport": "cli"`; the MCP-over-HTTP client (`mcpUrl`) is an opt-in
+alternative, and the browser reauthorization flow only runs on that transport.
+An explicit `"transport": "mcp"` without `mcpUrl` is a configuration error, not
+a silent fallback. Without an explicit `transport`, `mcpUrl` selects MCP and its
+absence selects the CLI.
+
+Both paths are live: the CLI adapter runs `t3` locally, and the MCP adapter is
+exercised by `test/transport.test.ts` against a real HTTP round trip
+(initialize, tools/list, tools/call).
 
 `login` opens (or prints) the authorization URL. Nothing is granted until you
 approve it in the browser. The T3 consent page asks for a sign-in code (mint one

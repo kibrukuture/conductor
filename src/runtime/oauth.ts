@@ -1,89 +1,36 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import {
+  type AuthorizationServerMetadata,
+  challengeFor,
+  fetchJson,
+  formBody,
+  normalizeBase,
+  type OAuthClientRegistration,
+  type OAuthOptions,
+  type OAuthTokenSet,
+  type ProtectedResourceMetadata,
+  randomVerifier,
+  type StoredOAuth,
+} from "#src/runtime/oauth/support.ts";
+import {
+  decodeRegistration,
+  decodeResourceMetadata,
+  decodeServerMetadata,
+  decodeToken,
+} from "#src/runtime/payloads.ts";
 import { ConductorError, hashString, parseJson } from "#src/shared/core.ts";
 
-export interface OAuthTokenSet {
-  accessToken: string;
-  tokenType: string;
-  refreshToken?: string;
-  expiresAt?: number;
-  scope?: string;
-}
+export type {
+  AuthorizationServerMetadata,
+  OAuthClientRegistration,
+  OAuthOptions,
+  OAuthSession,
+  OAuthTokenSet,
+  ProtectedResourceMetadata,
+  StoredOAuth,
+} from "#src/runtime/oauth/support.ts";
 
-export interface ProtectedResourceMetadata {
-  resource?: string;
-  authorization_servers?: string[];
-  scopes_supported?: string[];
-}
-
-export interface AuthorizationServerMetadata {
-  issuer?: string;
-  authorization_endpoint: string;
-  token_endpoint: string;
-  registration_endpoint?: string;
-  scopes_supported?: string[];
-  code_challenge_methods_supported?: string[];
-}
-
-export interface OAuthClientRegistration {
-  clientId: string;
-  clientSecret?: string;
-  redirectUri: string;
-}
-
-export interface StoredOAuth {
-  resource: string;
-  authorizationServer: string;
-  registration?: OAuthClientRegistration;
-  token?: OAuthTokenSet;
-}
-
-export interface OAuthOptions {
-  fetch?: typeof fetch;
-  storageDir?: string;
-  now?: () => number;
-  openUrl?: (url: string) => void | Promise<void>;
-  callbackTimeoutMs?: number;
-}
-
-function base64url(bytes: Uint8Array): string {
-  return Buffer.from(bytes).toString("base64url");
-}
-
-function randomVerifier(): string {
-  return base64url(crypto.getRandomValues(new Uint8Array(32)));
-}
-
-function challengeFor(verifier: string): string {
-  return new Bun.CryptoHasher("sha256").update(verifier).digest("base64url");
-}
-
-function normalizeBase(url: string): string {
-  return url.replace(/\/+$/, "");
-}
-
-async function fetchJson(fetchImpl: typeof fetch, url: string, init: RequestInit = {}): Promise<any> {
-  const response = await fetchImpl(url, init);
-  const text = await response.text();
-  if (!response.ok) {
-    throw new ConductorError("internal", `OAuth request to ${url} failed: ${response.status}`, {
-      body: text.slice(0, 2000),
-    });
-  }
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw new ConductorError("internal", `OAuth endpoint ${url} did not return JSON`);
-  }
-}
-
-function formBody(fields: Record<string, string | undefined>): string {
-  const params = new URLSearchParams();
-  for (const [key, storedOAuth] of Object.entries(fields)) if (storedOAuth !== undefined) params.set(key, storedOAuth);
-  return params.toString();
-}
-
-/** OAuth 2.1 for MCP: discovery, dynamic registration, PKCE, token refresh. */
 export class OAuthClient {
   private fetchImpl: typeof fetch;
   private storageDir: string;
@@ -96,7 +43,7 @@ export class OAuthClient {
   constructor(resource: string, options: OAuthOptions = {}) {
     this.resource = normalizeBase(resource);
     this.fetchImpl = options.fetch ?? fetch;
-    this.storageDir = options.storageDir ?? join(process.env.HOME ?? ".", ".conductor", "oauth");
+    this.storageDir = options.storageDir ?? join(process.env["HOME"] ?? ".", ".conductor", "oauth");
     this.now = options.now ?? (() => Date.now());
     this.openUrl =
       options.openUrl ??
@@ -135,7 +82,7 @@ export class OAuthClient {
     let resourceMetadata: ProtectedResourceMetadata | null = null;
     const resourceUrl = `${origin}/.well-known/oauth-protected-resource`;
     try {
-      resourceMetadata = await fetchJson(this.fetchImpl, resourceUrl);
+      resourceMetadata = decodeResourceMetadata(await fetchJson(this.fetchImpl, resourceUrl));
     } catch {
       resourceMetadata = null;
     }
@@ -147,7 +94,7 @@ export class OAuthClient {
       `${asUrl}/.well-known/openid-configuration`,
     ]) {
       try {
-        server = await fetchJson(this.fetchImpl, candidate);
+        server = decodeServerMetadata(await fetchJson(this.fetchImpl, candidate));
         break;
       } catch {
         server = null;
@@ -172,20 +119,26 @@ export class OAuthClient {
         "the authorization server has no dynamic registration endpoint; set a pre-registered client id",
       );
     }
-    const body = await fetchJson(this.fetchImpl, server.registration_endpoint, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        client_name: "Conductor",
-        redirect_uris: [redirectUri],
-        grant_types: ["authorization_code", "refresh_token"],
-        response_types: ["code"],
-        token_endpoint_auth_method: "none",
-        scope: server.scopes_supported?.join(" "),
+    const body = decodeRegistration(
+      await fetchJson(this.fetchImpl, server.registration_endpoint, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          client_name: "Conductor",
+          redirect_uris: [redirectUri],
+          grant_types: ["authorization_code", "refresh_token"],
+          response_types: ["code"],
+          token_endpoint_auth_method: "none",
+          scope: server.scopes_supported?.join(" "),
+        }),
       }),
-    });
+    );
     if (!body.client_id) throw new ConductorError("internal", "registration returned no client_id");
-    return { clientId: body.client_id, clientSecret: body.client_secret, redirectUri };
+    return {
+      clientId: body.client_id,
+      ...(body.client_secret ? { clientSecret: body.client_secret } : {}),
+      redirectUri,
+    };
   }
 
   private async exchange(
@@ -193,16 +146,18 @@ export class OAuthClient {
     registration: OAuthClientRegistration,
     params: Record<string, string | undefined>,
   ): Promise<OAuthTokenSet> {
-    const body = await fetchJson(this.fetchImpl, server.token_endpoint, {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: formBody({
-        client_id: registration.clientId,
-        client_secret: registration.clientSecret,
-        resource: this.resource,
-        ...params,
+    const body = decodeToken(
+      await fetchJson(this.fetchImpl, server.token_endpoint, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: formBody({
+          client_id: registration.clientId,
+          client_secret: registration.clientSecret,
+          resource: this.resource,
+          ...params,
+        }),
       }),
-    });
+    );
     if (!body.access_token) throw new ConductorError("internal", "token endpoint returned no access_token");
     return {
       accessToken: body.access_token,

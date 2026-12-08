@@ -4,15 +4,11 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { reconcileTruth, verifyTruthChain } from "#src/capabilities/truth/index.ts";
-import { mustExist } from "#src/shared/core.ts";
+import { evaluatePlan } from "#src/engine/domain/plans.ts";
+import { mustExist, row, rows } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 const NOW = 1_700_000_000_000;
-
-function asRow<T>(input: unknown): T {
-  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- SQLite rows are untyped at this boundary.
-  return input as T;
-}
 
 function git(dir: string, args: string[]): string {
   const outcome = Bun.spawnSync(["git", "-C", dir, ...args], { stdout: "pipe", stderr: "pipe" });
@@ -143,7 +139,8 @@ function bindRun(target: Seed, seedRun: RunSeed): void {
 
 function statusOf(target: Seed, key: string): string {
   const id = mustExist(target.steps.get(key), "step");
-  return asRow<{ status: string }>(target.db.query("SELECT status FROM steps WHERE id = ?").get(id)).status;
+  return mustExist(row<{ status: string }>(target.db.query("SELECT status FROM steps WHERE id = ?").get(id)), "row")
+    .status;
 }
 
 describe("truth reconciler", () => {
@@ -187,7 +184,7 @@ describe("truth reconciler", () => {
     expect(statusOf(seedData, "third")).toBe("blocked");
 
     const stepId = seedData.steps.get("first") ?? null;
-    const events = asRow<{ event: string; prev_hash: string | null; hash: string }[]>(
+    const events = rows<{ event: string; prev_hash: string | null; hash: string }>(
       seedData.db
         .query("SELECT event, prev_hash, hash FROM truth_events WHERE step_id = ? ORDER BY created_at, rowid")
         .all(stepId),
@@ -226,7 +223,7 @@ describe("truth reconciler", () => {
     expect(statusOf(seedData, "side")).toBe("stale");
   });
 
-  test("a wrong tree or a wrong path list is stale", async () => {
+  test("a wrong tree is stale; the commit is authoritative for its own paths", async () => {
     const target = repo();
     const seedData = seed(
       [
@@ -241,9 +238,63 @@ describe("truth reconciler", () => {
     bindRun(seedData, { step: "paths", commit: pathStep, paths: ["src/elsewhere.ts"] });
 
     const report = await reconcileTruth(seedData.db, { now: NOW });
-    expect(report.findings.map((finding) => finding.reason).sort()).toEqual(["paths_mismatch", "tree_mismatch"]);
+    expect(report.findings.map((finding) => finding.reason)).toEqual(["tree_mismatch"]);
     expect(statusOf(seedData, "tree")).toBe("stale");
-    expect(statusOf(seedData, "paths")).toBe("stale");
+    // A remembered path list is bookkeeping; the immutable commit is the claim.
+    expect(statusOf(seedData, "paths")).toBe("done");
+  });
+
+  test("a later declaration can approve the path a step tripped over", async () => {
+    const target = repo();
+    const seedData = seed([{ key: "first", status: "done" }], target.dir);
+    const step = commitFile(target, "src/a.ts", "a");
+    bindRun(seedData, { step: "first", commit: step });
+    commitFile(target, "conductor.json", "{}", "change the policy");
+    await reconcileTruth(seedData.db, { now: NOW });
+    expect(statusOf(seedData, "first")).toBe("stale");
+
+    commitFile(
+      target,
+      "docs/note.md",
+      "policy note",
+      "record the policy intent\n\nConductor-Gate-Work: conductor.json approval",
+    );
+    const report = await reconcileTruth(seedData.db, { now: NOW + 1 });
+    expect(report.reprovenSteps).toBe(1);
+    expect(statusOf(seedData, "first")).toBe("done");
+  });
+
+  test("a stale step is re-proven once an approved gate change explains it", async () => {
+    const target = repo();
+    const seedData = seed(
+      [
+        { key: "first", status: "done" },
+        { key: "next", status: "pending", deps: ["first"] },
+      ],
+      target.dir,
+    );
+    const step = commitFile(target, "src/a.ts", "a");
+    bindRun(seedData, { step: "first", commit: step });
+    commitFile(target, "src/shared/db.ts", "gate", "edit the gate");
+    await reconcileTruth(seedData.db, { now: NOW });
+    expect(statusOf(seedData, "first")).toBe("stale");
+    expect(statusOf(seedData, "next")).toBe("blocked");
+
+    commitFile(
+      target,
+      "src/shared/db.ts",
+      "gate 2",
+      "edit the gate again\n\nConductor-Gate-Work: intentional schema change",
+    );
+    const report = await reconcileTruth(seedData.db, { now: NOW });
+    expect(report.reprovenSteps).toBe(1);
+    expect(statusOf(seedData, "first")).toBe("done");
+    expect(statusOf(seedData, "next")).toBe("ready");
+    const plan = mustExist(
+      row<{ status: string }>(seedData.db.query("SELECT status FROM plans WHERE id = 'pl1'").get()),
+      "plan",
+    );
+    expect(plan.status).toBe("active");
   });
 
   test("a protected file changed after the commit is stale", async () => {
@@ -277,7 +328,7 @@ describe("truth reconciler", () => {
     expect(statusOf(seedData, "replay")).toBe("stale");
   });
 
-  test("a done step with no recorded commit is counted, not guessed at", async () => {
+  test("a done step without a commit binding becomes unverified", async () => {
     const target = repo();
     const seedData = seed([{ key: "unbound", status: "done" }], target.dir);
     bindRun(seedData, { step: "unbound", commit: null, resultCommit: null, resultTree: null, paths: null });
@@ -285,8 +336,9 @@ describe("truth reconciler", () => {
     const report = await reconcileTruth(seedData.db, { now: NOW });
     expect(report.checkedSteps).toBe(0);
     expect(report.unboundSteps).toBe(1);
-    expect(report.findings).toEqual([]);
-    expect(statusOf(seedData, "unbound")).toBe("done");
+    expect(report.unverifiedSteps).toBe(1);
+    expect(report.findings.map((finding) => finding.reason)).toEqual(["unbound"]);
+    expect(statusOf(seedData, "unbound")).toBe("unverified");
   });
 
   test("done and cancelled dependents are untouched; the rest of the chain is blocked", async () => {
@@ -312,6 +364,25 @@ describe("truth reconciler", () => {
     expect(statusOf(seedData, "done-child")).toBe("done");
     expect(statusOf(seedData, "cancelled-child")).toBe("cancelled");
     expect(statusOf(seedData, "leaf")).toBe("blocked");
+  });
+
+  test("a step waiting on a dependency does not block its plan", () => {
+    const target = repo();
+    const seedData = seed(
+      [
+        { key: "first", status: "done" },
+        { key: "waiting", status: "blocked", deps: ["first"] },
+        { key: "free", status: "ready" },
+      ],
+      target.dir,
+    );
+    const step = commitFile(target, "src/a.ts", "a");
+    bindRun(seedData, { step: "first", commit: step });
+    seedData.db
+      .query("UPDATE steps SET stale_reason = 'dependency_stale' WHERE id = ?")
+      .run(mustExist(seedData.steps.get("waiting"), "step"));
+
+    expect(evaluatePlan(seedData.db, "pl1", NOW)).toBe("active");
   });
 
   test("a tampered chain is detected", async () => {

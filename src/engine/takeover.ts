@@ -39,7 +39,7 @@ export interface TakeoverInput {
   /** Text from a file or tool output cannot raise authority. */
   readonly untrusted: boolean;
   /** Epoch ms before which a preemption cooldown forbids acting again. */
-  readonly cooldownDeadline: number;
+  readonly cooldownDeadlineMs: number;
   readonly now: number;
   readonly warmCache?: boolean;
   /** A running plan keeps the policy version it started with. */
@@ -53,7 +53,7 @@ export interface TakeoverDecision {
   readonly interruptionCost: number;
   readonly reason: string;
   readonly policyVersion: number;
-  readonly cooldownDeadline: number;
+  readonly cooldownDeadlineMs: number;
 }
 
 export const TAKEOVER_POLICY_VERSION = 1;
@@ -77,9 +77,9 @@ function decide(
   urgency: number,
   cost: number,
   policyVersion: number,
-  cooldownDeadline: number,
+  cooldownDeadlineMs: number,
 ): TakeoverDecision {
-  return { action, reason, score, urgency, interruptionCost: cost, policyVersion, cooldownDeadline };
+  return { action, reason, score, urgency, interruptionCost: cost, policyVersion, cooldownDeadlineMs };
 }
 
 /**
@@ -116,19 +116,27 @@ export function decideTakeover(input: TakeoverInput): TakeoverDecision {
 
   // Ladder 1 and 2: the person always wins. No score can override this.
   if (input.userTurnActive || input.queuedUserMessage || input.msSinceUserMessage < USER_FLOOR_MS) {
-    return decide("wait", "user_turn", score, urgency, cost, version, input.cooldownDeadline);
+    return decide("wait", "user_turn", score, urgency, cost, version, input.cooldownDeadlineMs);
   }
   if (input.unansweredUserQuestion || input.approvalPending) {
-    return decide("wait", "user_answer", score, urgency, cost, version, input.cooldownDeadline);
+    return decide("wait", "user_answer", score, urgency, cost, version, input.cooldownDeadlineMs);
   }
   if (input.thread === "failed" || input.thread === "missing") {
-    return decide("handover", `thread_${input.thread}`, score, urgency, cost, version, input.cooldownDeadline);
+    return decide("handover", `thread_${input.thread}`, score, urgency, cost, version, input.cooldownDeadlineMs);
   }
-  if (input.now < input.cooldownDeadline) {
-    return decide("wait", "cooldown", score, urgency, cost, version, input.cooldownDeadline);
+  if (input.now < input.cooldownDeadlineMs) {
+    return decide("wait", "cooldown", score, urgency, cost, version, input.cooldownDeadlineMs);
   }
   if (input.irreversibleUnapproved) {
-    return decide("ask", "irreversible_action_without_approval", score, urgency, cost, version, input.cooldownDeadline);
+    return decide(
+      "ask",
+      "irreversible_action_without_approval",
+      score,
+      urgency,
+      cost,
+      version,
+      input.cooldownDeadlineMs,
+    );
   }
 
   // Ladder 3: a production error or security event outranks our own step.
@@ -151,27 +159,27 @@ export function decideTakeover(input: TakeoverInput): TakeoverDecision {
       urgency,
       cost,
       version,
-      input.cooldownDeadline,
+      input.cooldownDeadlineMs,
     );
   }
 
   // Ladder 4 to 6: our own work.
   if (input.thread === "idle") {
     if (input.canaryOutstanding) {
-      return decide("steer", "verify_canary_after_handover", score, urgency, cost, version, input.cooldownDeadline);
+      return decide("steer", "verify_canary_after_handover", score, urgency, cost, version, input.cooldownDeadlineMs);
     }
     if (input.activeStep === "none") {
-      return decide("dispatch", "planning_or_maintenance", score, urgency, cost, version, input.cooldownDeadline);
+      return decide("dispatch", "planning_or_maintenance", score, urgency, cost, version, input.cooldownDeadlineMs);
     }
-    return decide("dispatch", "idle_with_ready_step", score, urgency, cost, version, input.cooldownDeadline);
+    return decide("dispatch", "idle_with_ready_step", score, urgency, cost, version, input.cooldownDeadlineMs);
   }
 
   if (input.stalled && score >= ACT_THRESHOLD) {
-    return decide("steer", "own_step_stalled", score, urgency, cost, version, input.cooldownDeadline);
+    return decide("steer", "own_step_stalled", score, urgency, cost, version, input.cooldownDeadlineMs);
   }
   const blockedWork = input.leaseHeldByOther || input.activeStep === "critical" || input.stepDependents > 0;
   if (blockedWork && score >= PREEMPT_THRESHOLD) {
     return decide("preempt", "urgent_own_work", score, urgency, cost, version, input.now + PREEMPT_COOLDOWN_MS);
   }
-  return decide("wait", "own_step_running", score, urgency, cost, version, input.cooldownDeadline);
+  return decide("wait", "own_step_running", score, urgency, cost, version, input.cooldownDeadlineMs);
 }

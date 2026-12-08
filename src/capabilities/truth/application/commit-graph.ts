@@ -1,5 +1,7 @@
+import { gateApprovalId } from "#src/capabilities/approvals/index.ts";
 import type { CommitRecord, HistoryIssue, StepCommitInput } from "#src/capabilities/truth/domain/commit-graph.ts";
 import { ConductorError } from "#src/shared/core.ts";
+import { PROTECTED_GATE_FILES } from "#src/shared/gates.ts";
 
 const REQUIRED_TRAILERS = [
   "Conductor-Plan",
@@ -85,6 +87,27 @@ export function validateCommit(message: string, expectedPlanId?: string): string
   if (evidence && !evidence.startsWith("sha256:")) issues.push("evidence trailer is not sha256:...");
   if (expectedPlanId && trailers["Conductor-Plan"] !== expectedPlanId) {
     issues.push(`plan trailer is ${trailers["Conductor-Plan"] ?? "missing"}, expected ${expectedPlanId}`);
+  }
+  return issues;
+}
+
+/**
+ * A step commit that touches a gate file must name it in a Gate-Work trailer.
+ * The check runs before the commit exists, so the declaration cannot be
+ * forgotten and discovered as a stale plan later.
+ */
+export function validateGateChanges(message: string, changedPaths: readonly string[]): string[] {
+  const declared = changedPaths.filter((path) => PROTECTED_GATE_FILES.some((gate) => gate === path));
+  if (declared.length === 0) return [];
+  const approval = message
+    .split("\n")
+    .filter((line) => line.startsWith("Conductor-Gate-Work:"))
+    .join(" ");
+  const issues = declared
+    .filter((path) => !approval.includes(path))
+    .map((path) => `gate file ${path} changed without naming it in Conductor-Gate-Work`);
+  if (!gateApprovalId(message)) {
+    issues.push(`gate files ${declared.join(", ")} changed without a Conductor-Approval id`);
   }
   return issues;
 }

@@ -6,13 +6,13 @@ import { Conductor } from "#src/engine/service.ts";
 import { ConnectionHealth } from "#src/runtime/health.ts";
 import { FakeRuntime, type WorkspaceRef } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist, rows as rowsOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 describe("ConnectionHealth", () => {
   test("backs off exponentially and caps at the maximum", () => {
     const health = new ConnectionHealth({ intervalMs: 1000, maxBackoffMs: 5000 });
-    expect(health.recordFailure("t3", 0)).toEqual({ lost: true, failures: 1, backoffMs: 1000 });
+    expect(health.recordFailure("t3", 0)).toEqual({ isLost: true, failures: 1, backoffMs: 1000 });
     expect(health.recordFailure("t3", 1000).backoffMs).toBe(2000);
     expect(health.recordFailure("t3", 3000).backoffMs).toBe(4000);
     expect(health.recordFailure("t3", 7000).backoffMs).toBe(5000);
@@ -21,8 +21,8 @@ describe("ConnectionHealth", () => {
 
   test("only the first failure of a streak is a transition", () => {
     const health = new ConnectionHealth({ intervalMs: 1000, maxBackoffMs: 5000 });
-    expect(health.recordFailure("t3", 0).lost).toBe(true);
-    expect(health.recordFailure("t3", 1000).lost).toBe(false);
+    expect(health.recordFailure("t3", 0).isLost).toBe(true);
+    expect(health.recordFailure("t3", 1000).isLost).toBe(false);
     expect(health.recordSuccess("t3").recovered).toBe(true);
     expect(health.recordSuccess("t3").recovered).toBe(false);
   });
@@ -40,6 +40,7 @@ class FlakyRuntime extends FakeRuntime {
   calls = 0;
   failFor = 2;
   override async listSessions(_workspace: WorkspaceRef) {
+    await Promise.resolve();
     this.calls++;
     if (this.calls <= this.failFor) throw new Error("fetch failed");
     return [];
@@ -64,7 +65,10 @@ describe("runtime health probe", () => {
         auth: { autoReauth: false, reauthTimeoutMs: 1000, healthIntervalMs: 1000, maxBackoffMs: 4000 },
       },
     });
-    const workspace = conductor.registerWorkspace({ name: "h", rootPath: root })!;
+    const workspace = mustExist(
+      conductor.registerWorkspace({ name: "h", rootPath: root }),
+      "conductor.registerWorkspace({ name:  h , rootPath:",
+    );
     const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
     conductor.attachSession(session.id, "tester");
     const plan = conductor.createPlan({
@@ -74,7 +78,7 @@ describe("runtime health probe", () => {
       steps: [{ key: "s1", title: "one", description: "d", acceptance: [] }],
     });
     const submitted = conductor.submitPlan(plan.id);
-    await conductor.decide(submitted.approval!.id, "approved", "tester");
+    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
 
     // Probe 1 fails: connection lost, dispatch paused.
     expect(await conductor.probeRuntimeHealth(clock.now())).toBe(1);
@@ -85,12 +89,12 @@ describe("runtime health probe", () => {
     // Probe 3 after the doubled backoff succeeds: reconnected, dispatch resumes.
     clock.advance(2000);
     expect(await conductor.probeRuntimeHealth(clock.now())).toBe(1);
-    const audits = (
+    const audits = rowsOf<{ action: string }>(
       db
         .query(
           "SELECT action FROM audit_log WHERE action IN ('session.connection_lost','session.reconnected') ORDER BY at",
         )
-        .all() as { action: string }[]
+        .all(),
     ).map((r) => r.action);
     expect(audits).toEqual(["session.connection_lost", "session.reconnected"]);
     expect(await conductor.dispatchReadySteps()).toBe(1);

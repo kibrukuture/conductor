@@ -5,18 +5,27 @@ import { ConductorError } from "#src/shared/core.ts";
 export function missingRuntime(): RuntimeAdapter {
   return {
     id: "none",
-    async listSessions() {
-      return [];
+    listSessions() {
+      return Promise.resolve([]);
     },
     async getSession() {
+      await Promise.resolve();
       throw new ConductorError("not_found", "no runtime configured");
     },
     async sendPrompt() {
+      await Promise.resolve();
       throw new ConductorError("internal", "no runtime configured");
     },
-    async interrupt() {},
-    async replyPermission() {},
-    async *subscribeEvents() {},
+    interrupt() {
+      return Promise.resolve();
+    },
+    replyPermission() {
+      return Promise.resolve();
+    },
+    async *subscribeEvents() {
+      await Promise.resolve();
+      yield* [];
+    },
     capabilities() {
       return { approvals: false, questions: false, mcp: false, worktrees: false, streaming: false };
     },

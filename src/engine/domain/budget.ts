@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { audit } from "#src/engine/domain/audit.ts";
 import type { BudgetRow } from "#src/engine/domain/types.ts";
+import { decodeBudgetRow, decodeBudgetRows } from "#src/engine/row-decoders.ts";
 import { ConductorError, mustExist, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 
@@ -10,15 +11,22 @@ export function ensureBudget(
     scope: "workspace" | "plan" | "day";
     scopeId: string;
     period: string;
-    limits?: { maxTokens?: number; maxMinutes?: number; maxAttempts?: number; maxConcurrent?: number };
+    limits?:
+      | {
+          maxTokens?: number | undefined;
+          maxMinutes?: number | undefined;
+          maxAttempts?: number | undefined;
+          maxConcurrent?: number | undefined;
+        }
+      | undefined;
     now: number;
   },
 ): BudgetRow {
   return tx(db, () => {
-    const existing = db
+    const existingRaw = db
       .query("SELECT * FROM budgets WHERE scope = ? AND scope_id = ? AND period = ?")
-      .get(input.scope, input.scopeId, input.period) as BudgetRow | null;
-    if (existing) return existing;
+      .get(input.scope, input.scopeId, input.period);
+    if (existingRaw !== null) return decodeBudgetRow(existingRaw);
     const id = ulid();
     db.query(
       `INSERT INTO budgets (id, scope, scope_id, period, max_tokens, max_minutes, max_attempts, max_concurrent, created_at, updated_at)
@@ -35,20 +43,47 @@ export function ensureBudget(
       input.now,
       input.now,
     );
-    return db.query("SELECT * FROM budgets WHERE id = ?").get(id) as BudgetRow;
+    return decodeBudgetRow(db.query("SELECT * FROM budgets WHERE id = ?").get(id));
   });
 }
 
+/** Config is authoritative for caps; usage stays untouched. */
+export function alignBudgetLimits(
+  db: Database,
+  budgetId: string,
+  limits: {
+    maxTokens?: number | undefined;
+    maxMinutes?: number | undefined;
+    maxAttempts?: number | undefined;
+    maxConcurrent?: number | undefined;
+  },
+  now: number,
+): BudgetRow {
+  db.query(
+    `UPDATE budgets SET max_tokens = COALESCE(?, max_tokens), max_minutes = COALESCE(?, max_minutes),
+       max_attempts = COALESCE(?, max_attempts), max_concurrent = COALESCE(?, max_concurrent), updated_at = ?
+     WHERE id = ?`,
+  ).run(
+    limits.maxTokens ?? null,
+    limits.maxMinutes ?? null,
+    limits.maxAttempts ?? null,
+    limits.maxConcurrent ?? null,
+    now,
+    budgetId,
+  );
+  return mustExist(getBudget(db, budgetId), "row");
+}
+
 export function getBudget(db: Database, id: string): BudgetRow | null {
-  return (db.query("SELECT * FROM budgets WHERE id = ?").get(id) as BudgetRow | null) ?? null;
+  const raw = db.query("SELECT * FROM budgets WHERE id = ?").get(id);
+  return raw === null ? null : decodeBudgetRow(raw);
 }
 
 export function getBudgetByScope(db: Database, scope: string, scopeId: string, period: string): BudgetRow | null {
-  return (
-    (db
-      .query("SELECT * FROM budgets WHERE scope = ? AND scope_id = ? AND period = ?")
-      .get(scope, scopeId, period) as BudgetRow | null) ?? null
-  );
+  const raw = db
+    .query("SELECT * FROM budgets WHERE scope = ? AND scope_id = ? AND period = ?")
+    .get(scope, scopeId, period);
+  return raw === null ? null : decodeBudgetRow(raw);
 }
 
 export function checkBudget(
@@ -106,7 +141,7 @@ export function recordBudgetLedger(
 }
 
 export function listBudgets(db: Database): BudgetRow[] {
-  return db.query("SELECT * FROM budgets ORDER BY created_at").all() as BudgetRow[];
+  return decodeBudgetRows(db.query("SELECT * FROM budgets ORDER BY created_at").all());
 }
 
 // --------------------------------------------------------------------- outbox
@@ -115,12 +150,12 @@ export interface BudgetSettings {
   readonly scope: "workspace" | "plan" | "day";
   readonly scopeId: string;
   readonly period: string;
-  readonly maxAttempts?: number;
-  readonly maxTokens?: number;
-  readonly maxMinutes?: number;
-  readonly maxConcurrent?: number;
+  readonly maxAttempts?: number | undefined;
+  readonly maxTokens?: number | undefined;
+  readonly maxMinutes?: number | undefined;
+  readonly maxConcurrent?: number | undefined;
   readonly reason: string;
-  readonly actor?: string;
+  readonly actor?: string | undefined;
   readonly now: number;
 }
 

@@ -24,7 +24,7 @@ interface TriggerRule {
 const TRIGGER_RULES: readonly TriggerRule[] = [
   {
     trigger: "unknown_api",
-    pattern: /\b(which|what|unknown|undocumented|missing)\s+(api|sdk|endpoint|method)\b/i,
+    pattern: /\b(which|what|unknown|undocumented|isMissing)\s+(api|sdk|endpoint|method)\b/i,
   },
   { trigger: "unknown_api", pattern: /\b(api|sdk|endpoint)\s+(for|to|signature|contract)\b/i },
   {
@@ -224,6 +224,10 @@ export function researchInstruction(stepKey: string, triggers: readonly Research
   ].join("\n");
 }
 
-export function researchText(input: { title: string; description: string; acceptance?: unknown[] }): string {
+export function researchText(input: {
+  title: string;
+  description: string;
+  acceptance?: unknown[] | undefined;
+}): string {
   return `${input.title}\n${input.description}\n${toJson(input.acceptance ?? [])}`;
 }

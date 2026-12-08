@@ -9,7 +9,7 @@ import type {
   RuntimeSession,
   WorkspaceRef,
 } from "#src/runtime/runtime.ts";
-import { ConductorError, hashString } from "#src/shared/core.ts";
+import { ConductorError, hashString, rows } from "#src/shared/core.ts";
 
 export interface TapeEntry {
   seq: number;
@@ -60,9 +60,9 @@ export class TapeRecorder implements RuntimeAdapter {
   }
 
   async sendPrompt(sessionId: string, prompt: string, options: PromptOptions): Promise<RunHandle> {
-    const handle = await this.innerRuntime.sendPrompt(sessionId, prompt, options);
+    const runReply = await this.innerRuntime.sendPrompt(sessionId, prompt, options);
     this.current = { promptHash: promptFingerprint(prompt), prompt };
-    return handle;
+    return runReply;
   }
 
   interrupt(sessionId: string): Promise<void> {
@@ -103,24 +103,25 @@ export class TapeReplayer implements RuntimeAdapter {
   readonly id: string;
   private index = 0;
   private pending: TapeEntry[] = [];
-  private tape: TapeEntry[];
+  private tapeEntries: TapeEntry[];
 
-  constructor(tape: TapeEntry[], options: { id?: string } = {}) {
-    this.tape = tape;
+  constructor(tapeEntries: TapeEntry[], options: { id?: string } = {}) {
+    this.tapeEntries = tapeEntries;
     this.id = options.id ?? "replay";
   }
 
-  async listSessions(): Promise<RuntimeSession[]> {
-    return [];
+  listSessions(): Promise<RuntimeSession[]> {
+    return Promise.resolve([]);
   }
 
-  async getSession(id: string): Promise<RuntimeSession> {
-    return { id, runtime: this.id, workspaceId: "", status: "idle" };
+  getSession(id: string): Promise<RuntimeSession> {
+    return Promise.resolve({ id, runtime: this.id, workspaceId: "", status: "idle" });
   }
 
   async sendPrompt(sessionId: string, prompt: string, options: PromptOptions): Promise<RunHandle> {
+    await Promise.resolve();
     const hash = promptFingerprint(prompt);
-    const first = this.tape[this.index];
+    const first = this.tapeEntries[this.index];
     if (!first) throw new ConductorError("conflict", "tape exhausted: the run sent more prompts than were recorded");
     if (first.promptHash !== hash) {
       throw new ConductorError("conflict", "prompt does not match the tape", {
@@ -130,39 +131,47 @@ export class TapeReplayer implements RuntimeAdapter {
       });
     }
     const group: TapeEntry[] = [];
-    while (this.index < this.tape.length) {
-      const entry = this.tape[this.index];
+    while (this.index < this.tapeEntries.length) {
+      const entry = this.tapeEntries[this.index];
       if (!entry || entry.promptHash !== hash) break;
       group.push(entry);
       this.index++;
     }
     this.pending = group;
-    return {
+    return Promise.resolve({
       runtimeRunId: `replay-${first.seq}`,
       sessionId,
       idempotencyKey: options.idempotencyKey,
       startedAt: Date.now(),
-    };
+    });
   }
 
-  async interrupt(): Promise<void> {}
+  interrupt(): Promise<void> {
+    return Promise.resolve();
+  }
 
-  async replyPermission(): Promise<void> {}
+  replyPermission(): Promise<void> {
+    return Promise.resolve();
+  }
 
   async *subscribeEvents(): AsyncIterable<RuntimeEvent> {
+    await Promise.resolve();
     // Poll-based, like the recorded runtime.
+    yield* [];
   }
 
-  async poll(): Promise<RuntimeEvent[]> {
+  poll(): Promise<RuntimeEvent[]> {
     const group = this.pending;
     this.pending = [];
-    return group.map((entry) => ({
-      source: this.id,
-      sourceEventId: `replay-${entry.seq}`,
-      type: entry.eventType,
-      payload: entry.payload,
-      receivedAt: Date.now(),
-    }));
+    return Promise.resolve(
+      group.map((entry) => ({
+        source: this.id,
+        sourceEventId: `replay-${entry.seq}`,
+        type: entry.eventType,
+        payload: entry.payload,
+        receivedAt: Date.now(),
+      })),
+    );
   }
 
   capabilities(): RuntimeCapabilities {
@@ -170,7 +179,7 @@ export class TapeReplayer implements RuntimeAdapter {
   }
 
   get remaining(): number {
-    return this.tape.length - this.index;
+    return this.tapeEntries.length - this.index;
   }
 }
 
@@ -179,7 +188,7 @@ export function saveTape(entries: TapeEntry[], path: string): void {
 }
 
 export function loadTape(path: string): TapeEntry[] {
-  const parsed = JSON.parse(readFileSync(path, "utf8")) as TapeEntry[];
+  const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
   if (!Array.isArray(parsed)) throw new ConductorError("invalid_input", "tape must be an array");
-  return parsed;
+  return rows<TapeEntry>(parsed);
 }

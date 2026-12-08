@@ -9,18 +9,20 @@
  */
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { configuredModel } from "#src/app/configured-model.ts";
 import { McpHttpClient } from "#src/app/mcp-http.ts";
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { listRuns } from "#src/capabilities/runs/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { OAuthClient } from "#src/runtime/oauth.ts";
+import { decodeT3Thread } from "#src/runtime/payloads.ts";
 import { T3CodeAdapter } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { sleep } from "#src/shared/core.ts";
+import { mustExist, sleep } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
-const MCP_URL = process.env.T3_MCP_URL ?? "http://127.0.0.1:3773/mcp";
-const PROJECT_ID = process.env.T3_PROJECT_ID ?? "48cf90b3-76b9-48b8-9f4c-fe1f6e7b1742";
+const MCP_URL = process.env["T3_MCP_URL"] ?? "http://127.0.0.1:3773/mcp";
+const PROJECT_ID = process.env["T3_PROJECT_ID"] ?? "48cf90b3-76b9-48b8-9f4c-fe1f6e7b1742";
 const PLAN_TIMEOUT_MS = 60 * 60_000;
 const stamp = Date.now();
 const timed = (what: string) => console.log(`[${new Date().toISOString()}] ${what}`);
@@ -29,18 +31,21 @@ const client = new McpHttpClient({ url: MCP_URL, oauth: new OAuthClient(MCP_URL)
 const adapter = new T3CodeAdapter(client, {
   sendMode: "auto",
   projectId: PROJECT_ID,
-  modelSelection: { provider: "opencode", model: "subq/subq-savant-latest" },
+  modelSelection: {
+    provider: process.env["T3_PROVIDER"] ?? "opencode",
+    model: process.env["T3_MODEL"] ?? configuredModel("execute"),
+  },
 });
 
 const cwd = process.cwd();
 const sessions = await adapter.listSessions({ id: "self", rootPath: cwd });
-let threadId = process.env.T3_THREAD_ID ?? "";
+let threadId = process.env["T3_THREAD_ID"] ?? "";
 if (!threadId) {
   for (const candidate of sessions) {
     if (candidate.status === "unknown") continue;
     try {
       const info = await adapter.getSession(candidate.id);
-      const path = (info.raw as { worktreePath?: string | null } | undefined)?.worktreePath;
+      const path = decodeT3Thread(info.raw)?.worktreePath;
       if (path && (cwd === path || cwd.startsWith(`${path}/`))) {
         threadId = candidate.id;
         break;
@@ -68,7 +73,10 @@ const conductor = new Conductor({
     prompt: { tokenBudget: 16_000, profile: "deliberate" },
   },
 });
-const workspace = conductor.registerWorkspace({ name: "hard-self", rootPath: root })!;
+const workspace = mustExist(
+  conductor.registerWorkspace({ name: "hard-self", rootPath: root }),
+  "conductor.registerWorkspace({ name:  hard-self , r",
+);
 const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: threadId });
 conductor.attachSession(session.id, "hard");
 
@@ -95,7 +103,7 @@ const plan = conductor.createPlan({
       key: "store",
       title: "SQLite store with collision handling",
       description:
-        "Create hardurl/src/store.ts using bun:sqlite in WAL mode with table short_links(code TEXT PRIMARY KEY, url TEXT NOT NULL, created_at INTEGER NOT NULL). Export createStore(path), shorten(url, customCode?), resolve(code). shorten is idempotent for the same URL (returns the existing code). A collision retries with a new random code up to 5 times, then throws. Write hardurl/src/store.test.ts covering round trip, custom code conflict, idempotent shorten, and persistence across reopen.",
+        "Create hardurl/src/store.ts using bun:sqlite in WAL mode with table short_links(code TEXT PRIMARY KEY, url TEXT NOT NULL, created_at INTEGER NOT NULL). Export createStore(path), shorten(url, customCode?), resolve(code). shorten is idempotent for the same URL (returns the isExisting code). A collision retries with a new random code up to 5 times, then throws. Write hardurl/src/store.test.ts covering round trip, custom code conflict, idempotent shorten, and persistence across reopen.",
       dependsOn: ["research"],
       acceptance: [{ kind: "command", command: "bun test ./hardurl" }],
       maxAttempts: 3,
@@ -153,7 +161,7 @@ const seen = new Set<string>();
 let last = "";
 while (Date.now() - started < PLAN_TIMEOUT_MS) {
   const result = await conductor.tick();
-  const status = getPlan(db, plan.id)!.status;
+  const status = mustExist(getPlan(db, plan.id), "getPlan(db, plan.id)").status;
   const state = `${status} ${getPlanSteps(db, plan.id)
     .map((s) => `${s.key}:${s.status}:${s.attempt_count}`)
     .join(" ")}`;
@@ -174,7 +182,7 @@ while (Date.now() - started < PLAN_TIMEOUT_MS) {
   await sleep(1000);
 }
 
-const finalStatus = getPlan(db, plan.id)!.status;
+const finalStatus = mustExist(getPlan(db, plan.id), "getPlan(db, plan.id)").status;
 const runs = listRuns(db);
 const total = (Date.now() - started) / 1000;
 timed(

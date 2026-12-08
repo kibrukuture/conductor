@@ -14,7 +14,7 @@ import {
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime, type ModelTarget } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 const CATALOG: ModelCatalog = {
@@ -68,7 +68,7 @@ describe("routing", () => {
     health.down.add("deepseek-1");
     const result = resolveModel(CATALOG, "execute", health, 0);
     expect(result.model).toBe("deepseek-2");
-    expect(result.skipped).toEqual(["deepseek-1"]);
+    expect(result.skippedModels).toEqual(["deepseek-1"]);
   });
 
   test("a requested but down model falls through to the role list", () => {
@@ -76,7 +76,7 @@ describe("routing", () => {
     health.down.add("deepseek-2");
     const result = resolveModel(CATALOG, "execute", health, 0, "deepseek-2");
     expect(result.model).toBe("deepseek-1");
-    expect(result.skipped).toEqual(["deepseek-2"]);
+    expect(result.skippedModels).toEqual(["deepseek-2"]);
   });
 
   test("everything down resolves to null", () => {
@@ -109,7 +109,10 @@ describe("model health", () => {
     expect(health.isDown("m1", clock.now() + 60_001)).toBe(false);
     conductor.recordModelSuccess("m1", clock.now());
     expect(health.isDown("m1", clock.now())).toBe(false);
-    const row = db.query("SELECT failures FROM model_health WHERE model = 'm1'").get() as { failures: number };
+    const row = mustExistRow(
+      rowOf<{ failures: number }>(db.query("SELECT failures FROM model_health WHERE model = 'm1'").get()),
+      "row",
+    );
     expect(row.failures).toBe(0);
   });
 });
@@ -136,7 +139,10 @@ describe("dispatch with a catalog", () => {
         },
       },
     });
-    const workspace = conductor.registerWorkspace({ name: "r", rootPath: root })!;
+    const workspace = mustExist(
+      conductor.registerWorkspace({ name: "r", rootPath: root }),
+      "conductor.registerWorkspace({ name:  r , rootPath:",
+    );
     const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
     conductor.attachSession(session.id, "tester");
     return { db, clock, runtime, conductor, session };
@@ -152,14 +158,12 @@ describe("dispatch with a catalog", () => {
       steps: [{ key: "s1", title: "one", description: "d", acceptance: [] }],
     });
     const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
+    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     await ctx.conductor.tick();
     expect(ctx.runtime.modelSwitches.map((s) => s.model)).toEqual(["up-model"]);
-    const actions = (
-      ctx.db.query("SELECT action FROM audit_log WHERE action LIKE 'session.model_%'").all() as {
-        action: string;
-      }[]
-    ).map((a) => a.action);
+    const actions = rowsOf<{
+      action: string;
+    }>(ctx.db.query("SELECT action FROM audit_log WHERE action LIKE 'session.model_%'").all()).map((a) => a.action);
     expect(actions).toContain("session.model_failed");
     expect(actions).toContain("session.model_selected");
     const health = new SqliteModelHealth(ctx.db);
@@ -175,7 +179,7 @@ describe("dispatch with a catalog", () => {
       steps: [{ key: "research", title: "research it", description: "d", acceptance: [] }],
     });
     const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
+    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     await ctx.conductor.tick();
     expect(ctx.runtime.modelSwitches.map((s) => s.model)).toEqual(["frontier-1"]);
   });
@@ -186,7 +190,10 @@ describe("dispatch with a catalog", () => {
     const runtime = new FlakySwitchRuntime();
     runtime.addSession("rt", "ws");
     const conductor = new Conductor({ db, clock, runtime, ownerId: "d", workspaceRoot: "/tmp" });
-    const workspace = conductor.registerWorkspace({ name: "n", rootPath: "/tmp" })!;
+    const workspace = mustExist(
+      conductor.registerWorkspace({ name: "n", rootPath: "/tmp" }),
+      "conductor.registerWorkspace({ name:  n , rootPath:",
+    );
     const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt" });
     conductor.attachSession(session.id, "t");
     const plan = conductor.createPlan({
@@ -196,7 +203,7 @@ describe("dispatch with a catalog", () => {
       steps: [{ key: "s1", title: "one", description: "d", acceptance: [], model: "explicit-model" }],
     });
     const submitted = conductor.submitPlan(plan.id);
-    await conductor.decide(submitted.approval!.id, "approved", "t");
+    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "t");
     await conductor.tick();
     expect(runtime.modelSwitches.map((s) => s.model)).toEqual(["explicit-model"]);
   });

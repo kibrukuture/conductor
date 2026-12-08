@@ -1,27 +1,29 @@
 /**
  * Live end-to-end: a small to-do app built by a multi-step plan inside one
- * existing T3 chat, each step a real turn, then cleaned up.
+ * isExisting T3 chat, each step a real turn, then cleaned up.
  *
  *   conductor t3 login --url http://127.0.0.1:3773/mcp
  *   bun run bench/live-todo.ts
  *
- * Reuses an existing completed thread (T3_THREAD_ID overrides). Costs 3 turns.
+ * Reuses an isExisting completed thread (T3_THREAD_ID overrides). Costs 3 turns.
  */
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { runAcceptance } from "#src/agent/verify.ts";
+import { configuredModel } from "#src/app/configured-model.ts";
 import { McpHttpClient } from "#src/app/mcp-http.ts";
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { listRuns } from "#src/capabilities/runs/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { OAuthClient } from "#src/runtime/oauth.ts";
+import { decodeT3Thread } from "#src/runtime/payloads.ts";
 import { T3CodeAdapter } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { sleep } from "#src/shared/core.ts";
+import { mustExist, sleep } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
-const MCP_URL = process.env.T3_MCP_URL ?? "http://127.0.0.1:3773/mcp";
-const PROJECT_ID = process.env.T3_PROJECT_ID ?? "48cf90b3-76b9-48b8-9f4c-fe1f6e7b1742";
+const MCP_URL = process.env["T3_MCP_URL"] ?? "http://127.0.0.1:3773/mcp";
+const PROJECT_ID = process.env["T3_PROJECT_ID"] ?? "48cf90b3-76b9-48b8-9f4c-fe1f6e7b1742";
 const PLAN_TIMEOUT_MS = 20 * 60_000;
 const stamp = Date.now();
 const timed = (what: string) => console.log(`[${new Date().toISOString()}] ${what}`);
@@ -31,11 +33,14 @@ const adapter = new T3CodeAdapter(client, {
   projectId: PROJECT_ID,
   runtimeMode: "full-access",
   workspaceStrategy: { type: "root" },
-  modelSelection: { provider: "opencode", model: "subq/subq-savant-latest" },
+  modelSelection: {
+    provider: process.env["T3_PROVIDER"] ?? "opencode",
+    model: process.env["T3_MODEL"] ?? configuredModel("execute"),
+  },
 });
 
-// Reuse an existing chat: no new session is created.
-let threadId = process.env.T3_THREAD_ID ?? "";
+// Reuse an isExisting chat: no new session is created.
+let threadId = process.env["T3_THREAD_ID"] ?? "";
 if (!threadId) {
   const sessions = await adapter.listSessions({ id: "live", rootPath: process.cwd() });
   const candidate = sessions.find(
@@ -52,7 +57,7 @@ if (!threadId) {
   let seeded = false;
   while (Date.now() - seedStart < 5 * 60_000 && !seeded) {
     for (const event of await adapter.poll()) {
-      if (event.payload.sessionId !== threadId) continue;
+      if (event.payload["sessionId"] !== threadId) continue;
       if (event.type === "turn_completed") seeded = true;
       if (event.type === "run_failed") throw new Error("seed turn failed");
     }
@@ -63,7 +68,7 @@ if (!threadId) {
 timed(`reusing chat ${threadId}`);
 
 const info = await adapter.getSession(threadId);
-const root = (info.raw as { worktreePath?: string | null } | undefined)?.worktreePath;
+const root = decodeT3Thread(info.raw)?.worktreePath;
 if (!root) throw new Error("thread has no workspace path");
 timed(`workspace ${root}`);
 const todoDir = join(root, "todo");
@@ -81,7 +86,10 @@ const conductor = new Conductor({
     daemon: { ...DEFAULT_CONFIG.daemon, maxConcurrent: 1, staleRunMs: 5 * 60_000 },
   },
 });
-const workspace = conductor.registerWorkspace({ name: "live-todo", rootPath: root })!;
+const workspace = mustExist(
+  conductor.registerWorkspace({ name: "live-todo", rootPath: root }),
+  "conductor.registerWorkspace({ name:  live-todo , r",
+);
 const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: threadId });
 conductor.attachSession(session.id, "live");
 
@@ -131,7 +139,7 @@ const started = Date.now();
 let last = "";
 while (Date.now() - started < PLAN_TIMEOUT_MS) {
   const result = await conductor.tick();
-  const status = getPlan(db, plan.id)!.status;
+  const status = mustExist(getPlan(db, plan.id), "getPlan(db, plan.id)").status;
   const state = `${status} ${getPlanSteps(db, plan.id)
     .map((s) => `${s.key}:${s.status}:${s.attempt_count}`)
     .join(" ")}`;
@@ -143,16 +151,16 @@ while (Date.now() - started < PLAN_TIMEOUT_MS) {
   await sleep(1000);
 }
 
-const finalStatus = getPlan(db, plan.id)!.status;
+const finalStatus = mustExist(getPlan(db, plan.id), "getPlan(db, plan.id)").status;
 const runs = listRuns(db);
 timed(`plan ${finalStatus}, ${runs.length} runs, ${new Set(runs.map((r) => r.session_id)).size} session(s)`);
 
 // Independent check, outside Conductor.
 const check = await runAcceptance([{ kind: "command", command: "bun test ./todo" }], { workspaceRoot: root });
-timed(`independent bun test: ${check.passed ? "passed" : check.failureSummary}`);
+timed(`independent bun test: ${check.hasPassed ? "passed" : check.failureSummary}`);
 rmSync(todoDir, { recursive: true, force: true });
 
-if (finalStatus !== "done" || !check.passed) {
+if (finalStatus !== "done" || !check.hasPassed) {
   console.error("live todo run failed");
   process.exit(1);
 }

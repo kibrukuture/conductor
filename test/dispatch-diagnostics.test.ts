@@ -9,15 +9,11 @@ import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime/fake.ts";
 import { checkT3Cli, recordT3CliCheck } from "#src/runtime/t3-cli-contract.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { mustExist, row } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 const NOW = 1_700_000_000_000;
 const PERIOD = new Date(NOW).toISOString().slice(0, 10);
-
-function asRow<T>(input: unknown): T {
-  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- SQLite rows are untyped at this boundary.
-  return input as T;
-}
 
 function config(overrides: Partial<ConductorConfig> = {}): ConductorConfig {
   return {
@@ -176,11 +172,14 @@ describe("dispatch diagnostics", () => {
     const decision = (await w.conductor.explainStep("alpha")).explanation.decision;
     expect(decision).toMatchObject({ gate: "budget_exhausted", detail: "attempt budget exhausted" });
 
-    const status = asRow<{
-      dispatch_blocked: { gate: string } | null;
-      budget_attempts_used: number;
-      budget_attempts_max: number;
-    }>(w.conductor.status());
+    const status = mustExist(
+      row<{
+        dispatch_blocked: { gate: string } | null;
+        budget_attempts_used: number;
+        budget_attempts_max: number;
+      }>(w.conductor.status()),
+      "row",
+    );
     expect(status.budget_attempts_used).toBe(3);
     expect(status.budget_attempts_max).toBe(3);
   });
@@ -224,25 +223,29 @@ describe("dispatch diagnostics", () => {
     const w = world({ budget: { maxAttempts: 1, usedAttempts: 1 } });
     expect(await w.conductor.startStep(stepOf(w.db, w.planId, "alpha").id)).toBe(false);
 
-    const blocked = asRow<{ dispatch_blocked: { stepKey: string; gate: string; detail: string } | null }>(
-      w.conductor.status(),
+    const blocked = mustExist(
+      row<{ dispatch_blocked: { stepKey: string; gate: string; detail: string } | null }>(w.conductor.status()),
+      "row",
     );
     expect(blocked.dispatch_blocked).toMatchObject({ stepKey: "alpha", gate: "budget_exhausted" });
     expect(getPlanSteps(w.db, w.planId).find((step) => step.key === "alpha")?.dispatch_blocked_json).toContain(
       "budget_exhausted",
     );
 
-    const audits = asRow<{ n: number }>(
-      w.db
-        .query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'dispatch.blocked' AND entity_id = ?")
-        .get(w.planId),
+    const audits = mustExist(
+      row<{ n: number }>(
+        w.db
+          .query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'dispatch.blocked' AND entity_id = ?")
+          .get(w.planId),
+      ),
+      "row",
     );
     expect(audits.n).toBe(1);
   });
 
   test("activation preflight records the gate and the plan document says it", () => {
     const w = world({ budget: { maxAttempts: 2, usedAttempts: 2 } });
-    const status = asRow<{ dispatch_blocked: { gate: string } | null }>(w.conductor.status());
+    const status = mustExist(row<{ dispatch_blocked: { gate: string } | null }>(w.conductor.status()), "row");
     expect(status.dispatch_blocked).toMatchObject({ gate: "budget_exhausted" });
     const plan = getPlan(w.db, w.planId);
     if (!plan) throw new Error("plan disappeared");
@@ -266,13 +269,16 @@ describe("dispatch diagnostics", () => {
       approvalToken: issued.token,
     });
     expect(updated.max_attempts).toBe(8);
-    const changed = asRow<{ n: number }>(
-      w.db
-        .query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'budget.changed' AND entity_id = ?")
-        .get(updated.id),
+    const changed = mustExist(
+      row<{ n: number }>(
+        w.db
+          .query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'budget.changed' AND entity_id = ?")
+          .get(updated.id),
+      ),
+      "row",
     );
     expect(changed.n).toBe(1);
-    const status = asRow<{ budget_attempts_max: number }>(w.conductor.status());
+    const status = mustExist(row<{ budget_attempts_max: number }>(w.conductor.status()), "row");
     expect(status.budget_attempts_max).toBe(8);
   });
 
@@ -281,14 +287,20 @@ describe("dispatch diagnostics", () => {
     const stall = w.conductor.config.daemon.stallMs;
     w.db.query("UPDATE sessions SET thread_busy_since = ? WHERE id = ?").run(NOW - stall - 1_000, w.sessionId);
     expect(w.conductor.reapStaleThreads()).toBe(1);
-    const audits = asRow<{ n: number }>(
-      w.db
-        .query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'thread.stale_running' AND entity_id = ?")
-        .get(w.sessionId),
+    const audits = mustExist(
+      row<{ n: number }>(
+        w.db
+          .query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'thread.stale_running' AND entity_id = ?")
+          .get(w.sessionId),
+      ),
+      "row",
     );
     expect(audits.n).toBe(1);
-    const session = asRow<{ thread_busy_since: number | null }>(
-      w.db.query("SELECT thread_busy_since FROM sessions WHERE id = ?").get(w.sessionId),
+    const session = mustExist(
+      row<{ thread_busy_since: number | null }>(
+        w.db.query("SELECT thread_busy_since FROM sessions WHERE id = ?").get(w.sessionId),
+      ),
+      "row",
     );
     expect(session.thread_busy_since).toBeNull();
     expect(w.conductor.reapStaleThreads()).toBe(0);
@@ -304,7 +316,7 @@ describe("dispatch diagnostics", () => {
     chmodSync(good, 0o755);
     const okCheck = checkT3Cli({ now: NOW, command: good, threadId: "t1" });
     expect(okCheck.version).toBe("t3 1.2.3");
-    expect(okCheck.jsonOk).toBe(true);
+    expect(okCheck.isJsonOk).toBe(true);
     expect(okCheck.error).toBeNull();
 
     const bad = join(directory, "t3-bad");
@@ -314,12 +326,13 @@ describe("dispatch diagnostics", () => {
     );
     chmodSync(bad, 0o755);
     const badCheck = checkT3Cli({ now: NOW, command: bad, threadId: "t1" });
-    expect(badCheck.jsonOk).toBe(false);
+    expect(badCheck.isJsonOk).toBe(false);
     expect(badCheck.error).toContain("unparseable thread JSON");
     const db = openDatabase(":memory:");
     recordT3CliCheck(db, badCheck, NOW);
-    const stored = asRow<{ n: number }>(
-      db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 't3.contract_checked'").get(),
+    const stored = mustExist(
+      row<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 't3.contract_checked'").get()),
+      "row",
     );
     expect(stored.n).toBe(1);
   });

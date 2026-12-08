@@ -6,18 +6,14 @@ import { dirname, join } from "node:path";
 import {
   claimWorktree,
   createRunWorktree,
+  deleteRunWorktree,
   listWorktrees,
   mergeRunWorktree,
-  removeRunWorktree,
 } from "#src/capabilities/runs/index.ts";
+import { mustExist, row } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 const NOW = 1_700_000_000_000;
-
-function asRow<T>(input: unknown): T {
-  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- SQLite rows are untyped at this boundary.
-  return input as T;
-}
 
 function git(cwd: string, args: string[]): string {
   const outcome = Bun.spawnSync(["git", "-C", cwd, ...args], { stdout: "pipe", stderr: "pipe" });
@@ -120,8 +116,10 @@ function isAncestor(cwd: string, ancestor: string, descendant: string): boolean 
 }
 
 function statusOf(seedData: Seed): string {
-  return asRow<{ status: string }>(seedData.db.query("SELECT status FROM steps WHERE id = ?").get(seedData.stepId))
-    .status;
+  return mustExist(
+    row<{ status: string }>(seedData.db.query("SELECT status FROM steps WHERE id = ?").get(seedData.stepId)),
+    "row",
+  ).status;
 }
 
 function runRow(seedData: Seed): {
@@ -129,8 +127,11 @@ function runRow(seedData: Seed): {
   base_commit: string | null;
   result_commit: string | null;
 } {
-  return asRow<{ worktree_path: string | null; base_commit: string | null; result_commit: string | null }>(
-    seedData.db.query("SELECT worktree_path, base_commit, result_commit FROM runs WHERE id = ?").get(seedData.runId),
+  return mustExist(
+    row<{ worktree_path: string | null; base_commit: string | null; result_commit: string | null }>(
+      seedData.db.query("SELECT worktree_path, base_commit, result_commit FROM runs WHERE id = ?").get(seedData.runId),
+    ),
+    "row",
   );
 }
 
@@ -374,14 +375,14 @@ describe("worktree isolation", () => {
       runId: seedData.runId,
       now: NOW,
     });
-    expect(() => removeRunWorktree(seedData.db, { root: target.dir, runId: seedData.runId, now: NOW })).toThrow(
+    expect(() => deleteRunWorktree(seedData.db, { root: target.dir, runId: seedData.runId, now: NOW })).toThrow(
       "force removes it",
     );
 
     seedData.db.query("UPDATE runs SET status = 'succeeded', updated_at = ? WHERE id = ?").run(NOW, seedData.runId);
-    expect(removeRunWorktree(seedData.db, { root: target.dir, runId: seedData.runId, now: NOW })).toBe(true);
+    expect(deleteRunWorktree(seedData.db, { root: target.dir, runId: seedData.runId, now: NOW })).toBe(true);
     expect(existsSync(worktree.path)).toBe(false);
     expect(runRow(seedData).worktree_path).toBeNull();
-    expect(removeRunWorktree(seedData.db, { root: target.dir, runId: seedData.runId, now: NOW })).toBe(false);
+    expect(deleteRunWorktree(seedData.db, { root: target.dir, runId: seedData.runId, now: NOW })).toBe(false);
   });
 });

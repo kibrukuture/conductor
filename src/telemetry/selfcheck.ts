@@ -5,7 +5,7 @@ import { expireLeases } from "#src/capabilities/leases/index.ts";
 import { recoverOutbox } from "#src/engine/domain.ts";
 import type { Conductor } from "#src/engine/service.ts";
 import { checkT3Cli, recordT3CliCheck } from "#src/runtime/t3-cli-contract.ts";
-import { ConductorError, row } from "#src/shared/core.ts";
+import { ConductorError, mustExist, row as rowOf } from "#src/shared/core.ts";
 
 export interface CheckResult {
   name: string;
@@ -61,8 +61,8 @@ export function selfCheck(conductor: Conductor, options: { fix?: boolean } = {})
   const db = conductor.db;
   const now = conductor.clock.now();
   const checks: CheckResult[] = [];
-  const report = (name: string, broken: boolean, detail: string, repair?: () => string) => {
-    if (!broken) {
+  const report = (name: string, isBroken: boolean, detail: string, repair?: () => string) => {
+    if (!isBroken) {
       checks.push({ name, status: "ok", detail });
       return;
     }
@@ -73,7 +73,10 @@ export function selfCheck(conductor: Conductor, options: { fix?: boolean } = {})
     checks.push({ name, status: "blocked", detail });
   };
 
-  const integrity = (db.query("PRAGMA integrity_check").get() as { integrity_check: string }).integrity_check;
+  const integrity = mustExist(
+    rowOf<{ integrity_check: string }>(db.query("PRAGMA integrity_check").get()),
+    "row",
+  ).integrity_check;
   report("database integrity", integrity !== "ok", integrity);
 
   const lockPath = daemonLockPath(conductor.workspaceRoot);
@@ -87,20 +90,26 @@ export function selfCheck(conductor: Conductor, options: { fix?: boolean } = {})
     checks.push({ name: "daemon lock", status: "ok", detail: "no lock held" });
   }
 
-  const expiredLeases = (
-    db.query("SELECT COUNT(*) AS n FROM leases WHERE released_at IS NULL AND expires_at <= ?").get(now) as { n: number }
+  const expiredLeases = mustExist(
+    rowOf<{ n: number }>(
+      db.query("SELECT COUNT(*) AS n FROM leases WHERE released_at IS NULL AND expires_at <= ?").get(now),
+    ),
+    "row",
   ).n;
   report("leases", expiredLeases > 0, `${expiredLeases} expired`, () => {
     expireLeases(db, now);
     return "released";
   });
 
-  const hungRuns = (
-    db
-      .query(
-        "SELECT COUNT(*) AS n FROM runs WHERE status IN ('running','queued') AND started_at IS NOT NULL AND started_at <= ?",
-      )
-      .get(now - conductor.config.daemon.stallMs) as { n: number }
+  const hungRuns = mustExist(
+    rowOf<{ n: number }>(
+      db
+        .query(
+          "SELECT COUNT(*) AS n FROM runs WHERE status IN ('running','queued') AND started_at IS NOT NULL AND started_at <= ?",
+        )
+        .get(now - conductor.config.daemon.stallMs),
+    ),
+    "row",
   ).n;
   report("in-flight runs", hungRuns > 0, `${hungRuns} older than the stall window`, () => {
     db.query(
@@ -109,26 +118,32 @@ export function selfCheck(conductor: Conductor, options: { fix?: boolean } = {})
     return "marked uncertain (never succeeded)";
   });
 
-  const orphaned = (
-    db
-      .query(
-        `SELECT COUNT(*) AS n FROM steps s WHERE s.status = 'running' AND s.child_plan_id IS NULL AND s.verifier_plan_id IS NULL
+  const orphaned = mustExist(
+    rowOf<{ n: number }>(
+      db
+        .query(
+          `SELECT COUNT(*) AS n FROM steps s WHERE s.status = 'running' AND s.child_plan_id IS NULL AND s.verifier_plan_id IS NULL
          AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.step_id = s.id AND r.status IN ('queued','running','uncertain'))`,
-      )
-      .get() as { n: number }
+        )
+        .get(),
+    ),
+    "row",
   ).n;
   report("orphaned steps", orphaned > 0, `${orphaned} running with no live run`, () => {
     conductor.reconcileOrphanedSteps();
     return "repaired or blocked";
   });
 
-  const blockedWithWork = (
-    db
-      .query(
-        `SELECT COUNT(DISTINCT p.id) AS n FROM plans p JOIN steps s ON s.plan_id = p.id
+  const blockedWithWork = mustExist(
+    rowOf<{ n: number }>(
+      db
+        .query(
+          `SELECT COUNT(DISTINCT p.id) AS n FROM plans p JOIN steps s ON s.plan_id = p.id
          WHERE p.status = 'blocked' AND s.status IN ('ready','repairing')`,
-      )
-      .get() as { n: number }
+        )
+        .get(),
+    ),
+    "row",
   ).n;
   report("blocked plans with ready work", blockedWithWork > 0, `${blockedWithWork} plan(s)`, () => {
     db.query(
@@ -137,10 +152,13 @@ export function selfCheck(conductor: Conductor, options: { fix?: boolean } = {})
     return "reactivated";
   });
 
-  const staleRequests = (
-    db
-      .query("SELECT COUNT(*) AS n FROM planning_requests WHERE status = 'pending' AND created_at < ?")
-      .get(now - 3_600_000) as { n: number }
+  const staleRequests = mustExist(
+    rowOf<{ n: number }>(
+      db
+        .query("SELECT COUNT(*) AS n FROM planning_requests WHERE status = 'pending' AND created_at < ?")
+        .get(now - 3_600_000),
+    ),
+    "row",
   ).n;
   report("stale planning requests", staleRequests > 0, `${staleRequests} pending for over an hour`, () => {
     db.query(
@@ -149,30 +167,35 @@ export function selfCheck(conductor: Conductor, options: { fix?: boolean } = {})
     return "cancelled";
   });
 
-  const expiredApprovals = (
-    db.query("SELECT COUNT(*) AS n FROM approvals WHERE status = 'pending' AND expires_at <= ?").get(now) as {
+  const expiredApprovals = mustExist(
+    rowOf<{
       n: number;
-    }
+    }>(db.query("SELECT COUNT(*) AS n FROM approvals WHERE status = 'pending' AND expires_at <= ?").get(now)),
+    "row",
   ).n;
   report("approvals", expiredApprovals > 0, `${expiredApprovals} expired`, () => {
     expireApprovals(db, now);
     return "expired";
   });
 
-  const lockedOutbox = (
-    db.query("SELECT COUNT(*) AS n FROM outbox WHERE status = 'processing' AND locked_until <= ?").get(now) as {
+  const lockedOutbox = mustExist(
+    rowOf<{
       n: number;
-    }
+    }>(db.query("SELECT COUNT(*) AS n FROM outbox WHERE status = 'processing' AND locked_until <= ?").get(now)),
+    "row",
   ).n;
   report("outbox locks", lockedOutbox > 0, `${lockedOutbox} stale`, () => {
     recoverOutbox(db, now);
     return "recovered";
   });
 
-  const cooledModels = (
-    db
-      .query("SELECT COUNT(*) AS n FROM model_health WHERE cooldown_until IS NOT NULL AND cooldown_until <= ?")
-      .get(now) as { n: number }
+  const cooledModels = mustExist(
+    rowOf<{ n: number }>(
+      db
+        .query("SELECT COUNT(*) AS n FROM model_health WHERE cooldown_until IS NOT NULL AND cooldown_until <= ?")
+        .get(now),
+    ),
+    "row",
   ).n;
   report("model cooldowns", cooledModels > 0, `${cooledModels} expired`, () => {
     db.query(
@@ -181,10 +204,15 @@ export function selfCheck(conductor: Conductor, options: { fix?: boolean } = {})
     return "cleared";
   });
 
-  const exhausted = (
-    db
-      .query("SELECT COUNT(*) AS n FROM steps WHERE status IN ('ready','repairing') AND attempt_count >= max_attempts")
-      .get() as { n: number }
+  const exhausted = mustExist(
+    rowOf<{ n: number }>(
+      db
+        .query(
+          "SELECT COUNT(*) AS n FROM steps WHERE status IN ('ready','repairing') AND attempt_count >= max_attempts",
+        )
+        .get(),
+    ),
+    "row",
   ).n;
   report("attempt budgets", exhausted > 0, `${exhausted} ready step(s) with no attempt left`, () => {
     db.query(
@@ -194,7 +222,7 @@ export function selfCheck(conductor: Conductor, options: { fix?: boolean } = {})
   });
 
   if (conductor.runtime.id === "t3code") {
-    const t3Thread = row<{ runtime_session_id: string }>(
+    const t3Thread = rowOf<{ runtime_session_id: string }>(
       db
         .query(
           "SELECT runtime_session_id FROM sessions WHERE runtime = 't3code' AND attached_at IS NOT NULL AND detached_at IS NULL LIMIT 1",
@@ -203,13 +231,13 @@ export function selfCheck(conductor: Conductor, options: { fix?: boolean } = {})
     );
     const t3Check = checkT3Cli({ now, threadId: t3Thread?.runtime_session_id ?? null });
     recordT3CliCheck(db, t3Check, now);
-    const broken = t3Check.version === null || !t3Check.jsonOk || t3Check.threadId === null;
+    const isBroken = t3Check.version === null || !t3Check.isJsonOk || t3Check.threadId === null;
     report(
       "t3 cli contract",
-      broken,
+      isBroken,
       t3Check.threadId === null
         ? "no attached t3 thread to probe the JSON contract"
-        : (t3Check.error ?? `version ${t3Check.version ?? "unknown"}, json ${t3Check.jsonOk}`),
+        : (t3Check.error ?? `version ${t3Check.version ?? "unknown"}, json ${t3Check.isJsonOk}`),
     );
   }
   checks.push({

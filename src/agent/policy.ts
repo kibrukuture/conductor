@@ -1,12 +1,13 @@
+import { textOf } from "#src/shared/core.ts";
 export type RiskTier = "auto" | "ask" | "deny";
 
 export type PermissionMode = "ask" | "safe" | "all";
 
 export interface PermissionRequest {
   kind: string;
-  command?: string;
-  path?: string;
-  tool?: string;
+  command?: string | undefined;
+  path?: string | undefined;
+  tool?: string | undefined;
   raw?: unknown;
 }
 
@@ -186,26 +187,26 @@ export function resolvePermission(request: PermissionRequest, mode: PermissionMo
 }
 
 export function requestFromPayload(payload: Record<string, unknown>): PermissionRequest {
-  const kind = String(payload.kind ?? payload.tool ?? payload.permission ?? payload.type ?? "unknown");
+  const kind = textOf(payload["kind"] ?? payload["tool"] ?? payload["permission"] ?? payload["type"] ?? "unknown");
   const command =
-    typeof payload.command === "string"
-      ? payload.command
-      : Array.isArray(payload.command)
-        ? payload.command.join(" ")
+    typeof payload["command"] === "string"
+      ? payload["command"]
+      : Array.isArray(payload["command"])
+        ? payload["command"].join(" ")
         : undefined;
   const path =
-    typeof payload.path === "string"
-      ? payload.path
-      : Array.isArray(payload.paths)
-        ? payload.paths.join(" ")
-        : typeof payload.filePath === "string"
-          ? payload.filePath
+    typeof payload["path"] === "string"
+      ? payload["path"]
+      : Array.isArray(payload["paths"])
+        ? payload["paths"].join(" ")
+        : typeof payload["filePath"] === "string"
+          ? payload["filePath"]
           : undefined;
   const tool =
-    typeof payload.tool === "string"
-      ? payload.tool
-      : typeof payload.toolName === "string"
-        ? payload.toolName
+    typeof payload["tool"] === "string"
+      ? payload["tool"]
+      : typeof payload["toolName"] === "string"
+        ? payload["toolName"]
         : undefined;
   return { kind, command, path, tool, raw: payload };
 }

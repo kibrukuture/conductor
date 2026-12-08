@@ -4,6 +4,7 @@
 // instead, which is the same data with no capability orchestration.
 
 export {
+  activeCampaignForSession,
   createCampaign,
   getCampaign,
   listCampaigns,

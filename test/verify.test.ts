@@ -3,7 +3,8 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { attributeFailure, classifyRetryable, runAcceptance } from "#src/agent/verify.ts";
-import { ConductorError } from "#src/shared/core.ts";
+import { ConductorError, mustExist } from "#src/shared/core.ts";
+import { rejectionOf } from "#test/helpers.ts";
 
 function root(): string {
   return mkdtempSync(join(tmpdir(), "conductor-verify-"));
@@ -15,12 +16,12 @@ describe("verification runner", () => {
     const pass = await runAcceptance([{ kind: "command", command: "echo hello", expectedStdout: "hello" }], {
       workspaceRoot: cwd,
     });
-    expect(pass.passed).toBe(true);
+    expect(pass.hasPassed).toBe(true);
 
     const fail = await runAcceptance([{ kind: "command", command: "echo nope >&2; exit 3" }], { workspaceRoot: cwd });
-    expect(fail.passed).toBe(false);
-    expect(fail.results[0]!.exitCode).toBe(3);
-    expect(fail.retryable).toBe(true);
+    expect(fail.hasPassed).toBe(false);
+    expect(mustExist(fail.results[0], "fail.results[0]").exitCode).toBe(3);
+    expect(fail.isRetryable).toBe(true);
   });
 
   test("expected exit codes are honored", async () => {
@@ -28,7 +29,7 @@ describe("verification runner", () => {
     const result = await runAcceptance([{ kind: "command", command: "exit 7", expectedExit: 7 }], {
       workspaceRoot: cwd,
     });
-    expect(result.passed).toBe(true);
+    expect(result.hasPassed).toBe(true);
   });
 
   test("a timeout fails the command", async () => {
@@ -36,44 +37,48 @@ describe("verification runner", () => {
     const result = await runAcceptance([{ kind: "command", command: "sleep 5", timeoutMs: 100 }], {
       workspaceRoot: cwd,
     });
-    expect(result.passed).toBe(false);
-    expect(result.results[0]!.detail).toContain("timed out");
+    expect(result.hasPassed).toBe(false);
+    expect(mustExist(result.results[0], "result.results[0]").detail).toContain("timed out");
   });
 
   test("file acceptance checks existence and content", async () => {
     const cwd = root();
     writeFileSync(join(cwd, "a.txt"), "hello world");
     const pass = await runAcceptance([{ kind: "file", path: "a.txt", contains: "hello" }], { workspaceRoot: cwd });
-    expect(pass.passed).toBe(true);
+    expect(pass.hasPassed).toBe(true);
     const fail = await runAcceptance([{ kind: "file", path: "a.txt", contains: "missing" }], { workspaceRoot: cwd });
-    expect(fail.passed).toBe(false);
+    expect(fail.hasPassed).toBe(false);
     const absent = await runAcceptance([{ kind: "file", path: "nope.txt", contains: "anything" }], {
       workspaceRoot: cwd,
     });
-    expect(absent.passed).toBe(false);
+    expect(absent.hasPassed).toBe(false);
     const absentOk = await runAcceptance([{ kind: "file", path: "nope.txt", exists: false }], { workspaceRoot: cwd });
-    expect(absentOk.passed).toBe(true);
+    expect(absentOk.hasPassed).toBe(true);
   });
 
   test("path traversal is rejected", async () => {
     const cwd = root();
-    await expect(
+    const failure = await rejectionOf(
       runAcceptance([{ kind: "file", path: "../outside.txt", exists: true }], { workspaceRoot: cwd }),
-    ).rejects.toBeInstanceOf(ConductorError);
+    );
+    expect(failure).toBeInstanceOf(ConductorError);
   });
 
   test("model acceptance needs a judge and records only the rubric hash", async () => {
     const cwd = root();
     const noJudge = await runAcceptance([{ kind: "model", rubric: "the diff is correct" }], { workspaceRoot: cwd });
-    expect(noJudge.passed).toBe(false);
-    expect(noJudge.retryable).toBe(false);
-    expect(noJudge.results[0]!.detail).not.toContain("the diff is correct");
+    expect(noJudge.hasPassed).toBe(false);
+    expect(noJudge.isRetryable).toBe(false);
+    expect(mustExist(noJudge.results[0], "noJudge.results[0]").detail).not.toContain("the diff is correct");
 
     const judged = await runAcceptance([{ kind: "model", rubric: "the diff is correct" }], {
       workspaceRoot: cwd,
-      judge: async () => ({ passed: true, reason: "looks right" }),
+      judge: async () => {
+        await Promise.resolve();
+        return { hasPassed: true, reason: "looks right" };
+      },
     });
-    expect(judged.passed).toBe(true);
+    expect(judged.hasPassed).toBe(true);
   });
 
   test("a timeout kills grandchildren that hold the output pipe", async () => {
@@ -84,8 +89,8 @@ describe("verification runner", () => {
       { workspaceRoot: cwd },
     );
     expect(Date.now() - started).toBeLessThan(5_000);
-    expect(result.passed).toBe(false);
-    expect(result.results[0]!.detail).toContain("timed out");
+    expect(result.hasPassed).toBe(false);
+    expect(mustExist(result.results[0], "result.results[0]").detail).toContain("timed out");
   });
 
   test("a command that reads stdin does not hang", async () => {
@@ -95,8 +100,8 @@ describe("verification runner", () => {
       workspaceRoot: cwd,
     });
     expect(Date.now() - started).toBeLessThan(5_000);
-    expect(result.passed).toBe(true);
-    expect(result.results[0]!.output).toContain("got:");
+    expect(result.hasPassed).toBe(true);
+    expect(mustExist(result.results[0], "result.results[0]").output).toContain("got:");
   });
 
   test("failure attribution: foreign files are not ours", () => {
@@ -113,7 +118,7 @@ describe("verification runner", () => {
     const result = await runAcceptance([{ kind: "command", command: "definitely-not-a-command-xyz" }], {
       workspaceRoot: cwd,
     });
-    expect(result.passed).toBe(false);
+    expect(result.hasPassed).toBe(false);
     expect(classifyRetryable(result.results)).toBe(false);
   });
 });

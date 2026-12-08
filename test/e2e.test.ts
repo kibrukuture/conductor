@@ -7,7 +7,7 @@ import { listTasks } from "#src/engine/domain.ts";
 import { Conductor } from "#src/engine/service.ts";
 import type { NormalizedEvent } from "#src/runtime/integrations.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { THREE_STEPS } from "#test/helpers.ts";
 
@@ -29,7 +29,10 @@ test("end to end: repair, duplicate event, restart mid-plan, done", async () => 
 
   const dbA = openDatabase(dbPath);
   const a = new Conductor({ db: dbA, clock, runtime, ownerId: "daemon-a", workspaceRoot: root });
-  const workspace = a.registerWorkspace({ name: "e2e", rootPath: root })!;
+  const workspace = mustExist(
+    a.registerWorkspace({ name: "e2e", rootPath: root }),
+    "a.registerWorkspace({ name:  e2e , rootPath: root",
+  );
   const session = a.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
   a.attachSession(session.id, "tester");
 
@@ -40,15 +43,23 @@ test("end to end: repair, duplicate event, restart mid-plan, done", async () => 
     steps: THREE_STEPS,
   });
   const submitted = a.submitPlan(plan.id);
-  await a.decide(submitted.approval!.id, "approved", "tester");
+  await a.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
 
   // Run until step one is done and step two is in flight.
   for (let i = 0; i < 20; i++) {
-    const s2 = getPlanSteps(dbA, plan.id).find((s) => s.key === "s2")!;
+    const s2 = mustExist(
+      getPlanSteps(dbA, plan.id).find((s) => s.key === "s2"),
+      "getPlanSteps(dbA, plan.id).find((s) => s.key ===",
+    );
     if (s2.status === "running") break;
     await a.tick();
   }
-  expect(getPlanSteps(dbA, plan.id).find((s) => s.key === "s2")!.status).toBe("running");
+  expect(
+    mustExist(
+      getPlanSteps(dbA, plan.id).find((s) => s.key === "s2"),
+      "getPlanSteps(dbA, plan.id).find((s) => s.key ===",
+    ).status,
+  ).toBe("running");
 
   // A duplicate Linear delivery arrives while the plan is in flight.
   const linear: NormalizedEvent = {
@@ -79,10 +90,15 @@ test("end to end: repair, duplicate event, restart mid-plan, done", async () => 
     await b.tick();
   }
 
-  expect(getPlan(dbB, plan.id)!.status).toBe("done");
+  expect(mustExist(getPlan(dbB, plan.id), "getPlan(dbB, plan.id)").status).toBe("done");
   const steps = getPlanSteps(dbB, plan.id);
   expect(steps.every((s) => s.status === "done")).toBe(true);
-  expect(steps.find((s) => s.key === "s2")!.attempt_count).toBe(2);
+  expect(
+    mustExist(
+      steps.find((s) => s.key === "s2"),
+      "steps.find((s) => s.key ===  s2 )",
+    ).attempt_count,
+  ).toBe(2);
   expect(listTasks(dbB).length).toBe(1);
   dbB.close();
 });

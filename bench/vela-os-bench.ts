@@ -10,9 +10,10 @@
  */
 import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { sleep } from "#src/shared/core.ts";
+import { mustExist, sleep } from "#src/shared/core.ts";
 
-const WT = process.env.VELA_WORKTREE ?? "/Users/kibrukuture/.t3/scratch/2026-12-05-reply-with-exactly-ready-aff47759";
+const WT =
+  process.env["VELA_WORKTREE"] ?? "/Users/kibrukuture/.t3/scratch/2026-12-05-reply-with-exactly-ready-aff47759";
 const ISO = join(WT, "vela-os/iso/out/vela-os.iso");
 const SERIAL = "/tmp/vela-bench-serial.log";
 const SHOT = "/tmp/vela-bench.ppm";
@@ -109,11 +110,13 @@ async function boot(): Promise<void> {
   if (existsSync(SHOT)) {
     const raw = readFileSync(SHOT);
     const header = raw.toString("latin1", 0, 64).split("\n");
-    const [w, h] = header[1]!.trim().split(/\s+/).map(Number) as [number, number];
-    const pixels = raw.subarray(raw.length - w * h * 3);
+    const dims = mustExist(header[1], "header[1]").trim().split(/\s+/).map(Number);
+    const width = mustExist(dims[0], "dims[0]");
+    const height = mustExist(dims[1], "dims[1]");
+    const pixels = raw.subarray(raw.length - width * height * 3);
     const colors = new Set<string>();
     for (let i = 0; i < pixels.length; i += 3 * 211) colors.add(`${pixels[i]},${pixels[i + 1]},${pixels[i + 2]}`);
-    shot = { width: w, height: h, colors: colors.size };
+    shot = { width, height, colors: colors.size };
   }
 }
 
@@ -145,7 +148,9 @@ const shotValue = (): { width: number; height: number; colors: number } | null =
 record(
   "13 screendump captured",
   shotValue() !== null,
-  shotValue() ? `${shotValue()!.width}x${shotValue()!.height}` : "none",
+  shotValue()
+    ? `${mustExist(shotValue(), "shotValue()").width}x${mustExist(shotValue(), "shotValue()").height}`
+    : "none",
 );
 record("14 screendump is non-blank", (shotValue()?.colors ?? 0) > 20, `${shotValue()?.colors ?? 0} sampled colors`);
 record("15 screendump is at least 1024x768", (shotValue()?.width ?? 0) >= 1024 && (shotValue()?.height ?? 0) >= 768);
@@ -169,9 +174,9 @@ const pushed =
 record("25 Vela OS repo is clean and pushed", repoClean && pushed);
 record("26 README documents the VM boot", grep("vela-os/iso/README.md", /qemu-system/));
 
-const passed = outcomes.filter((o) => o.ok).length;
+const hasPassed = outcomes.filter((o) => o.ok).length;
 for (const outcome of outcomes) {
   console.log(`${outcome.ok ? "PASS" : "FAIL"}  ${outcome.name}${outcome.detail ? `  (${outcome.detail})` : ""}`);
 }
-console.log(`\n${passed}/${outcomes.length} checks passed`);
-process.exit(passed === outcomes.length ? 0 : 1);
+console.log(`\n${hasPassed}/${outcomes.length} checks passed`);
+process.exit(hasPassed === outcomes.length ? 0 : 1);

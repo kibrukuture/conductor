@@ -1,13 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
+import { z } from "zod";
 import { acquireLease, expireLeases, getActiveLease, releaseLease } from "#src/capabilities/leases/index.ts";
 import { getPlan, getPlanSteps, validatePlanSteps } from "#src/capabilities/plans/index.ts";
 import { getSession, upsertSession } from "#src/capabilities/sessions/index.ts";
 import { createPlan } from "#src/engine/domain.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { decoded } from "#test/helpers.ts";
 
 describe("state machines", () => {
   test("plan validation rejects duplicate keys, unknown deps and cycles", () => {
@@ -34,7 +36,10 @@ describe("state machines", () => {
         const runtime = new FakeRuntime({ now: () => clock.now() });
         runtime.addSession("rt", "ws");
         const conductor = new Conductor({ db, clock, runtime, ownerId: "p", workspaceRoot: "/tmp" });
-        const workspace = conductor.registerWorkspace({ name: "p", rootPath: "/tmp" })!;
+        const workspace = mustExist(
+          conductor.registerWorkspace({ name: "p", rootPath: "/tmp" }),
+          "conductor.registerWorkspace({ name:  p , rootPath:",
+        );
         const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt" });
         conductor.attachSession(session.id, "t");
         const steps = Array.from({ length }, (_, i) => ({
@@ -45,18 +50,24 @@ describe("state machines", () => {
         }));
         const plan = conductor.createPlan({ sessionId: session.id, title: "p", goal: "g", steps });
         const submitted = conductor.submitPlan(plan.id);
-        await conductor.decide(submitted.approval!.id, "approved", "t");
+        await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "t");
 
         for (let tick = 0; tick < length * 6 && getPlan(db, plan.id)?.status !== "done"; tick++) {
           const before = getPlanSteps(db, plan.id).filter((s) => s.status === "ready");
           for (const ready of before) {
-            const deps = JSON.parse(ready.depends_on_json) as string[];
+            const deps = decoded(JSON.parse(ready.depends_on_json), z.array(z.string()));
             const all = getPlanSteps(db, plan.id);
-            for (const dep of deps) expect(all.find((s) => s.key === dep)!.status).toBe("done");
+            for (const dep of deps)
+              expect(
+                mustExist(
+                  all.find((s) => s.key === dep),
+                  "all.find((s) => s.key === dep)",
+                ).status,
+              ).toBe("done");
           }
           await conductor.tick();
         }
-        expect(getPlan(db, plan.id)!.status).toBe("done");
+        expect(mustExist(getPlan(db, plan.id), "getPlan(db, plan.id)").status).toBe("done");
         expect(getPlanSteps(db, plan.id).every((s) => s.status === "done" && s.attempt_count === 1)).toBe(true);
         db.close();
       }),
@@ -96,9 +107,14 @@ describe("state machines", () => {
               const owner = op.slice("acquire-".length);
               acquireLease(db, { sessionId: session.id, ownerId: owner, ttlMs: 60_000, now: clock.now() });
             }
-            const active = db
-              .query("SELECT COUNT(*) AS n FROM leases WHERE session_id = ? AND released_at IS NULL")
-              .get(session.id) as { n: number };
+            const active = mustExistRow(
+              rowOf<{ n: number }>(
+                db
+                  .query("SELECT COUNT(*) AS n FROM leases WHERE session_id = ? AND released_at IS NULL")
+                  .get(session.id),
+              ),
+              "row",
+            );
             expect(active.n).toBeLessThanOrEqual(1);
           }
           db.close();
@@ -128,7 +144,7 @@ describe("state machines", () => {
       now: clock.now(),
     });
     expect(getSession(db, session.id)).not.toBeNull();
-    expect(getPlan(db, plan.id)!.status).toBe("draft");
+    expect(mustExist(getPlan(db, plan.id), "getPlan(db, plan.id)").status).toBe("draft");
     db.close();
   });
 });

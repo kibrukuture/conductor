@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { TruthEventRow } from "#src/capabilities/runs/index.ts";
-import { parseJson, row, rows, ulid } from "#src/shared/core.ts";
+import { parseJson, row as rowOf, rows as rowsOf, ulid } from "#src/shared/core.ts";
 
 export interface TruthEventInput {
   readonly stepId: string | null;
@@ -31,14 +31,14 @@ export function canonicalJson(source: unknown): string {
 /** The previous hash for this step, so every append extends one chain. */
 export function truthHead(db: Database, stepId: string | null): string | null {
   if (stepId === null) {
-    const headRow = row<{ hash: string }>(
+    const headRow = rowOf<{ hash: string }>(
       db
         .query("SELECT hash FROM truth_events WHERE step_id IS NULL ORDER BY created_at DESC, rowid DESC LIMIT 1")
         .get(),
     );
     return headRow?.hash ?? null;
   }
-  const headRow = row<{ hash: string }>(
+  const headRow = rowOf<{ hash: string }>(
     db
       .query("SELECT hash FROM truth_events WHERE step_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1")
       .get(stepId),
@@ -72,7 +72,7 @@ export function appendTruthEvent(db: Database, input: TruthEventInput): TruthEve
     input.now,
     input.now,
   );
-  const inserted = row<TruthEventRow>(db.query("SELECT * FROM truth_events WHERE id = ?").get(id));
+  const inserted = rowOf<TruthEventRow>(db.query("SELECT * FROM truth_events WHERE id = ?").get(id));
   if (!inserted) throw new Error(`truth event ${id} disappeared after insert`);
   return inserted;
 }
@@ -86,10 +86,10 @@ export interface TruthChainIssue {
 export function verifyTruthChain(db: Database, stepId: string | null): TruthChainIssue[] {
   const events =
     stepId === null
-      ? rows<TruthEventRow>(
+      ? rowsOf<TruthEventRow>(
           db.query("SELECT * FROM truth_events WHERE step_id IS NULL ORDER BY created_at, rowid").all(),
         )
-      : rows<TruthEventRow>(
+      : rowsOf<TruthEventRow>(
           db.query("SELECT * FROM truth_events WHERE step_id = ? ORDER BY created_at, rowid").all(stepId),
         );
   const issues: TruthChainIssue[] = [];

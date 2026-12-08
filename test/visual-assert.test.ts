@@ -12,6 +12,8 @@ import {
   imageStats,
   VisualAssertionError,
 } from "#src/capabilities/visual/index.ts";
+import { mustExist } from "#src/shared/core.ts";
+import { rejectionOf } from "#test/helpers.ts";
 
 const BLOCKS = `<!doctype html>
 <html><head><meta charset="utf-8" /><style>
@@ -55,7 +57,8 @@ describe("visual assertions", () => {
     await capture("<!doctype html><html><body></body></html>", path);
     const stats = await imageStats(path);
     expect(stats.uniqueColors).toBe(1);
-    await expect(assertNonBlank(path)).rejects.toBeInstanceOf(VisualAssertionError);
+    const failure = await rejectionOf(assertNonBlank(path));
+    expect(failure).toBeInstanceOf(VisualAssertionError);
   }, 30_000);
 
   test("expected regions match their colors, and a wrong color is rejected", async () => {
@@ -63,15 +66,14 @@ describe("visual assertions", () => {
     const path = join(dir, "blocks.png");
     await capture(BLOCKS, path);
     await assertRegions(path, REGIONS);
-    const wrong = [{ ...REGIONS[1]!, color: "#ff0000" }];
-    const failure = assertRegions(path, wrong);
-    await expect(failure).rejects.toBeInstanceOf(VisualAssertionError);
-    await failure.catch((error: unknown) => {
-      expect(error instanceof VisualAssertionError ? error.message : "").toContain("green block");
-    });
-    await expect(assertRegions(path, [{ ...REGIONS[0]!, x: 1200, width: 200 }])).rejects.toBeInstanceOf(
-      VisualAssertionError,
+    const wrong = [{ ...mustExist(REGIONS[1], "REGIONS[1]"), color: "#ff0000" }];
+    const failure = await rejectionOf(assertRegions(path, wrong));
+    expect(failure).toBeInstanceOf(VisualAssertionError);
+    expect(failure instanceof VisualAssertionError ? failure.message : "").toContain("green block");
+    const second = await rejectionOf(
+      assertRegions(path, [{ ...mustExist(REGIONS[0], "REGIONS[0]"), x: 1200, width: 200 }]),
     );
+    expect(second).toBeInstanceOf(VisualAssertionError);
   }, 30_000);
 
   test("an identical render diffs to zero against its baseline", async () => {
@@ -81,7 +83,7 @@ describe("visual assertions", () => {
     await capture(BLOCKS, baseline);
     copyFileSync(baseline, actual);
     const result = await compareToBaseline(actual, baseline, { diffPath: join(dir, "diff.png") });
-    expect(result.passed).toBe(true);
+    expect(result.hasPassed).toBe(true);
     expect(result.diffPixels).toBe(0);
     expect(result.ratio).toBe(0);
     expect(existsSync(join(dir, "diff.png"))).toBe(false);
@@ -95,7 +97,7 @@ describe("visual assertions", () => {
     await capture(BLOCKS, baseline);
     await capture(CHANGED, actual);
     const result = await compareToBaseline(actual, baseline, { diffPath });
-    expect(result.passed).toBe(false);
+    expect(result.hasPassed).toBe(false);
     expect(result.ratio).toBeGreaterThan(0.001);
     expect(result.diffPixels).toBeGreaterThan(0);
     expect(result.diffPath).toBe(diffPath);
@@ -103,7 +105,8 @@ describe("visual assertions", () => {
     const metadata = await sharp(diffPath).metadata();
     expect(metadata.width).toBe(1280);
     expect(metadata.height).toBe(720);
-    await expect(assertAgainstBaseline(actual, baseline)).rejects.toBeInstanceOf(VisualAssertionError);
+    const failure = await rejectionOf(assertAgainstBaseline(actual, baseline));
+    expect(failure).toBeInstanceOf(VisualAssertionError);
   }, 30_000);
 
   test("a size change is a regression, not a scaled comparison", async () => {
@@ -113,7 +116,7 @@ describe("visual assertions", () => {
     await capture(BLOCKS, baseline);
     await capture(BLOCKS, actual, 640, 480);
     const result = await compareToBaseline(actual, baseline);
-    expect(result.passed).toBe(false);
+    expect(result.hasPassed).toBe(false);
     expect(result.reason).toContain("size changed");
     expect(result.ratio).toBe(1);
   }, 30_000);

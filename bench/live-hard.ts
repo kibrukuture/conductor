@@ -10,18 +10,20 @@
  */
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { configuredModel } from "#src/app/configured-model.ts";
 import { McpHttpClient } from "#src/app/mcp-http.ts";
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { listRuns } from "#src/capabilities/runs/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { OAuthClient } from "#src/runtime/oauth.ts";
+import { decodeT3Thread } from "#src/runtime/payloads.ts";
 import { T3CodeAdapter } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { sleep } from "#src/shared/core.ts";
+import { mustExist, sleep } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
-const MCP_URL = process.env.T3_MCP_URL ?? "http://127.0.0.1:3773/mcp";
-const PROJECT_ID = process.env.T3_PROJECT_ID ?? "48cf90b3-76b9-48b8-9f4c-fe1f6e7b1742";
+const MCP_URL = process.env["T3_MCP_URL"] ?? "http://127.0.0.1:3773/mcp";
+const PROJECT_ID = process.env["T3_PROJECT_ID"] ?? "48cf90b3-76b9-48b8-9f4c-fe1f6e7b1742";
 const PLAN_TIMEOUT_MS = 40 * 60_000;
 const stamp = Date.now();
 const timed = (what: string) => console.log(`[${new Date().toISOString()}] ${what}`);
@@ -31,10 +33,13 @@ const adapter = new T3CodeAdapter(client, {
   projectId: PROJECT_ID,
   runtimeMode: "full-access",
   workspaceStrategy: { type: "root" },
-  modelSelection: { provider: "opencode", model: "subq/subq-savant-latest" },
+  modelSelection: {
+    provider: process.env["T3_PROVIDER"] ?? "opencode",
+    model: process.env["T3_MODEL"] ?? configuredModel("execute"),
+  },
 });
 
-let threadId = process.env.T3_THREAD_ID ?? "";
+let threadId = process.env["T3_THREAD_ID"] ?? "";
 if (!threadId) {
   const sessions = await adapter.listSessions({ id: "hard", rootPath: process.cwd() });
   threadId = sessions.find((s) => s.status === "idle")?.id ?? "";
@@ -44,7 +49,7 @@ if (!threadId) {
   threadId = seed.sessionId;
   const started = Date.now();
   while (Date.now() - started < 5 * 60_000) {
-    const done = (await adapter.poll()).some((e) => e.payload.sessionId === threadId && e.type === "turn_completed");
+    const done = (await adapter.poll()).some((e) => e.payload["sessionId"] === threadId && e.type === "turn_completed");
     if (done) break;
     await sleep(2000);
   }
@@ -52,7 +57,7 @@ if (!threadId) {
 timed(`chat ${threadId}`);
 
 const info = await adapter.getSession(threadId);
-const root = (info.raw as { worktreePath?: string | null } | undefined)?.worktreePath;
+const root = decodeT3Thread(info.raw)?.worktreePath;
 if (!root) throw new Error("thread has no workspace path");
 timed(`workspace ${root}`);
 const projectDir = join(root, "hardurl");
@@ -71,7 +76,10 @@ const conductor = new Conductor({
     prompt: { tokenBudget: 16_000, profile: "deliberate" },
   },
 });
-const workspace = conductor.registerWorkspace({ name: "hard", rootPath: root })!;
+const workspace = mustExist(
+  conductor.registerWorkspace({ name: "hard", rootPath: root }),
+  "conductor.registerWorkspace({ name:  hard , rootPa",
+);
 const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: threadId });
 conductor.attachSession(session.id, "hard");
 
@@ -98,7 +106,7 @@ const plan = conductor.createPlan({
       key: "store",
       title: "SQLite store with collision handling",
       description:
-        "Create hardurl/src/store.ts using bun:sqlite in WAL mode with table short_links(code TEXT PRIMARY KEY, url TEXT NOT NULL, created_at INTEGER NOT NULL). Export createStore(path), shorten(url, customCode?), and resolve(code). shorten is idempotent for the same URL (returns the existing code). Collisions retry with a new random code up to 5 times, then throw. Write hardurl/src/store.test.ts covering round trip, custom code conflict, idempotent shorten, and persistence across reopen.",
+        "Create hardurl/src/store.ts using bun:sqlite in WAL mode with table short_links(code TEXT PRIMARY KEY, url TEXT NOT NULL, created_at INTEGER NOT NULL). Export createStore(path), shorten(url, customCode?), and resolve(code). shorten is idempotent for the same URL (returns the isExisting code). Collisions retry with a new random code up to 5 times, then throw. Write hardurl/src/store.test.ts covering round trip, custom code conflict, idempotent shorten, and persistence across reopen.",
       dependsOn: ["research"],
       acceptance: [{ kind: "command", command: "bun test ./hardurl" }],
       maxAttempts: 3,
@@ -153,7 +161,7 @@ const seen = new Set<string>();
 let last = "";
 while (Date.now() - started < PLAN_TIMEOUT_MS) {
   const result = await conductor.tick();
-  const status = getPlan(db, plan.id)!.status;
+  const status = mustExist(getPlan(db, plan.id), "getPlan(db, plan.id)").status;
   const state = `${status} ${getPlanSteps(db, plan.id)
     .map((s) => `${s.key}:${s.status}:${s.attempt_count}`)
     .join(" ")}`;
@@ -174,7 +182,7 @@ while (Date.now() - started < PLAN_TIMEOUT_MS) {
   await sleep(1000);
 }
 
-const finalStatus = getPlan(db, plan.id)!.status;
+const finalStatus = mustExist(getPlan(db, plan.id), "getPlan(db, plan.id)").status;
 const runs = listRuns(db);
 const total = (Date.now() - started) / 1000;
 timed(

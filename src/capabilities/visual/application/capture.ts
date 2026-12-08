@@ -12,6 +12,8 @@ export interface Viewport {
 export interface CaptureOptions {
   /** Inline document to render. Exactly one of html or url is required. */
   html?: string;
+  /** Browser binary to drive. Defaults to Playwright's Chromium. */
+  executable?: string;
   /** Page to render. Exactly one of html or url is required. */
   url?: string;
   outputPath: string;
@@ -24,6 +26,8 @@ export interface CaptureOptions {
 
 export interface CaptureResult {
   readonly path: string;
+  /** The exact argv used for the screenshot pass. */
+  readonly command: readonly string[];
   readonly bytes: number;
   readonly sha256: string;
   readonly width: number;
@@ -99,13 +103,10 @@ function launchArgs(input: {
   ];
 }
 
-async function runChrome(args: string[]): Promise<string> {
-  const child = Bun.spawn([chromium.executablePath(), ...args], { stdout: "pipe", stderr: "pipe" });
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
+async function runChrome(args: string[], executable: string): Promise<string> {
+  const child = Bun.spawn([executable, ...args], { stdout: "pipe", stderr: "pipe" });
+  const [stdout, stderr] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
+  const exitCode = await child.exited;
   if (exitCode !== 0) {
     throw new ConductorError("internal", `chromium exited ${exitCode}: ${stderr.slice(0, 400)}`);
   }
@@ -135,6 +136,7 @@ export async function captureScreenshot(options: CaptureOptions): Promise<Captur
   }
   mkdirSync(dirname(options.outputPath), { recursive: true });
   const profile = mkdtempSync(join(tmpdir(), "conductor-chrome-"));
+  const browserPath = options.executable ?? chromium.executablePath();
   try {
     let source = options.url ?? "";
     if (options.html) {
@@ -142,17 +144,19 @@ export async function captureScreenshot(options: CaptureOptions): Promise<Captur
       writeFileSync(file, withFrozenClock(options.html, fixed));
       source = `file://${file}`;
     }
-    await runChrome(launchArgs({ viewport, profile, source, screenshot: options.outputPath }));
+    const argv = launchArgs({ viewport, profile, source, screenshot: options.outputPath });
+    await runChrome(argv, browserPath);
     const buffer = readFileSync(options.outputPath);
     const capture: CaptureResult = {
       path: options.outputPath,
+      command: [browserPath, ...argv],
       bytes: buffer.byteLength,
       sha256: new Bun.CryptoHasher("sha256").update(buffer).digest("hex"),
       width: viewport.width,
       height: viewport.height,
     };
     if (options.includeDom) {
-      const dom = await runChrome(launchArgs({ viewport, profile, source, dumpDom: true }));
+      const dom = await runChrome(launchArgs({ viewport, profile, source, dumpDom: true }), browserPath);
       return { ...capture, dom };
     }
     return capture;

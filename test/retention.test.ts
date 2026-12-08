@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 const DAY = 86_400_000;
@@ -42,12 +42,15 @@ describe("retention", () => {
     const pruned = conductor.pruneHistory(now);
     expect(pruned.events).toBe(1);
     expect(pruned.audit).toBe(1);
-    const ids = (db.query("SELECT id FROM events ORDER BY id").all() as { id: string }[]).map((r) => r.id);
+    const ids = rowsOf<{ id: string }>(db.query("SELECT id FROM events ORDER BY id").all()).map((r) => r.id);
     expect(ids).toEqual(["new-processed", "old-pending"]);
     expect(db.query("SELECT id FROM audit_log WHERE id = 'a-old'").get()).toBeNull();
-    const marker = db.query("SELECT after_json FROM audit_log WHERE action = 'retention.pruned'").get() as {
-      after_json: string;
-    };
+    const marker = mustExistRow(
+      rowOf<{
+        after_json: string;
+      }>(db.query("SELECT after_json FROM audit_log WHERE action = 'retention.pruned'").get()),
+      "row",
+    );
     expect(marker.after_json).toContain('"events":1');
   });
 
@@ -56,7 +59,7 @@ describe("retention", () => {
     const now = clock.now();
     insertEvent(db, "old", "processed", now - 365 * DAY);
     expect(conductor.pruneHistory(now)).toEqual({ events: 0, audit: 0, outbox: 0 });
-    expect((db.query("SELECT COUNT(*) AS n FROM events").get() as { n: number }).n).toBe(1);
+    expect(mustExistRow(rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM events").get()), "row").n).toBe(1);
   });
 
   test("the prune runs at most once an hour", () => {
@@ -73,6 +76,8 @@ describe("retention", () => {
     const { db, clock, conductor } = setup({ eventsDays: 1, auditDays: 0, outboxDays: 0 });
     insertEvent(db, "old", "processed", clock.now() - 2 * DAY);
     void conductor.tick();
-    expect((db.query("SELECT COUNT(*) AS n FROM events WHERE id = 'old'").get() as { n: number }).n).toBe(0);
+    expect(
+      mustExistRow(rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM events WHERE id = 'old'").get()), "row").n,
+    ).toBe(0);
   });
 });

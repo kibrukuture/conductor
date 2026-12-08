@@ -1,0 +1,177 @@
+import type { Database } from "bun:sqlite";
+import { existsSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import { authorizeGateChange } from "#src/capabilities/approvals/index.ts";
+import type { RunRow } from "#src/capabilities/runs/domain/run.ts";
+import { ConductorError, row as rowOf, toJson } from "#src/shared/core.ts";
+import { isGateFile } from "#src/shared/gates.ts";
+
+export interface BindingRequest {
+  readonly runId: string;
+  readonly root: string;
+  readonly now: number;
+}
+
+export interface BindingResult {
+  readonly bound: boolean;
+  readonly noCodeChange: boolean;
+  readonly reason: string | null;
+}
+
+interface GitRun {
+  readonly code: number;
+  readonly stdout: string;
+}
+
+function git(root: string, args: readonly string[]): GitRun {
+  const run = Bun.spawnSync(["git", "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
+  return { code: run.exitCode, stdout: run.stdout.toString().trim() };
+}
+
+function sha256(text: string): string {
+  return new Bun.CryptoHasher("sha256").update(text).digest("hex");
+}
+
+function evidenceFor(root: string, stepId: string, runId: string): { hash: string; path: string } | null {
+  const path = join(root, ".conductor", "evidence", stepId, runId, "manifest.json");
+  if (!existsSync(path)) return null;
+  const bytes = readFileSync(path);
+  return { hash: sha256(bytes.toString("utf8")), path: relative(root, path) };
+}
+
+interface BindingFields {
+  readonly baseCommit: string | null;
+  readonly resultCommit: string | null;
+  readonly resultTree: string | null;
+  readonly changedPaths: string;
+  readonly evidenceHash: string | null;
+  readonly evidencePath: string | null;
+  readonly worktreePath: string;
+  readonly noCodeChange: number;
+}
+
+function updateRun(db: Database, runId: string, fields: BindingFields, now: number): void {
+  db.query(
+    `UPDATE runs SET base_commit = ?, result_commit = ?, result_tree = ?, changed_paths_json = ?,
+       evidence_hash = ?, evidence_path = ?, worktree_path = ?, no_code_change = ?, updated_at = ?
+     WHERE id = ?`,
+  ).run(
+    fields.baseCommit,
+    fields.resultCommit,
+    fields.resultTree,
+    fields.changedPaths,
+    fields.evidenceHash,
+    fields.evidencePath,
+    fields.worktreePath,
+    fields.noCodeChange,
+    now,
+    runId,
+  );
+}
+
+/**
+ * Binds a run to the commit and tree it produced. A run with nothing to bind
+ * must say so explicitly; it cannot silently leave the columns empty.
+ */
+export function recordRunBinding(db: Database, request: BindingRequest): BindingResult {
+  const run = rowOf<RunRow>(db.query("SELECT * FROM runs WHERE id = ?").get(request.runId));
+  if (!run) throw new ConductorError("not_found", `run ${request.runId}`);
+  const stepId = run.step_id;
+  const evidence = evidenceFor(request.root, stepId, request.runId);
+
+  if (!existsSync(join(request.root, ".git"))) {
+    // A synthetic or non-git workspace has no commits; the explicit
+    // no-code-change flag is the only honest binding it can carry.
+    updateRun(
+      db,
+      request.runId,
+      {
+        baseCommit: run.base_commit,
+        resultCommit: null,
+        resultTree: null,
+        changedPaths: toJson([]),
+        evidenceHash: evidence?.hash ?? null,
+        evidencePath: evidence?.path ?? null,
+        worktreePath: run.worktree_path ?? request.root,
+        noCodeChange: 1,
+      },
+      request.now,
+    );
+    return { bound: true, noCodeChange: true, reason: null };
+  }
+
+  const head = run.result_commit ? { code: 0, stdout: run.result_commit } : git(request.root, ["rev-parse", "HEAD"]);
+  if (head.code !== 0) {
+    updateRun(
+      db,
+      request.runId,
+      {
+        baseCommit: run.base_commit,
+        resultCommit: null,
+        resultTree: null,
+        changedPaths: toJson([]),
+        evidenceHash: evidence?.hash ?? null,
+        evidencePath: evidence?.path ?? null,
+        worktreePath: run.worktree_path ?? request.root,
+        noCodeChange: 1,
+      },
+      request.now,
+    );
+    return { bound: true, noCodeChange: true, reason: null };
+  }
+
+  const treeHash = git(request.root, ["rev-parse", "HEAD^{tree}"]);
+  let base = run.base_commit;
+  if (!base) {
+    const parent = git(request.root, ["rev-parse", "HEAD^"]);
+    base = parent.code === 0 ? parent.stdout : head.stdout;
+  }
+  const changed = git(request.root, ["diff", "--name-only", `${base}..HEAD`]);
+  const changedPaths = changed.code === 0 ? changed.stdout.split("\n").filter((entry) => entry.length > 0) : [];
+  const gatePaths = changedPaths.filter(isGateFile);
+  if (gatePaths.length > 0) {
+    const message = git(request.root, ["show", "-s", "--format=%B", "HEAD"]);
+    const verdict = authorizeGateChange(db, message.stdout, gatePaths, request.now);
+    if (!verdict.ok) {
+      return { bound: false, noCodeChange: false, reason: `gate change refused: ${verdict.reason}` };
+    }
+  }
+  const dirtyState = git(request.root, ["status", "--porcelain"]);
+  const hasDirtyFiles = dirtyState.code === 0 && dirtyState.stdout.length > 0;
+  const noCodeChange = changedPaths.length === 0 && !hasDirtyFiles;
+
+  updateRun(
+    db,
+    request.runId,
+    {
+      baseCommit: base,
+      resultCommit: head.stdout,
+      resultTree: treeHash.code === 0 ? treeHash.stdout : null,
+      changedPaths: toJson(changedPaths),
+      evidenceHash: evidence?.hash ?? null,
+      evidencePath: evidence?.path ?? null,
+      worktreePath: run.worktree_path ?? request.root,
+      noCodeChange: noCodeChange ? 1 : 0,
+    },
+    request.now,
+  );
+
+  if (hasDirtyFiles && !noCodeChange) {
+    return { bound: false, noCodeChange: false, reason: "the worktree has uncommitted changes" };
+  }
+  if (!treeHash.stdout) {
+    return { bound: false, noCodeChange, reason: "the run has no result tree" };
+  }
+  return { bound: true, noCodeChange, reason: null };
+}
+
+/** A step is done only with a bound succeeded run or an explicit no-code-change. */
+export function assertStepBound(db: Database, stepId: string): BindingResult {
+  const run = rowOf<RunRow>(db.query("SELECT * FROM runs WHERE step_id = ? ORDER BY attempt DESC LIMIT 1").get(stepId));
+  if (!run) return { bound: false, noCodeChange: false, reason: "the step has no run" };
+  if (run.no_code_change === 1) return { bound: true, noCodeChange: true, reason: null };
+  if (run.result_commit && run.result_tree && run.changed_paths_json !== null) {
+    return { bound: true, noCodeChange: false, reason: null };
+  }
+  return { bound: false, noCodeChange: false, reason: `run ${run.id} has no commit binding` };
+}

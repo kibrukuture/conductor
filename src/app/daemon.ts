@@ -46,10 +46,11 @@ export class Daemon {
     return this.conductor.tick();
   }
 
-  async stop(): Promise<void> {
+  stop(): Promise<void> {
     this.stopped = true;
     this.conductor.stopEventStream();
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+    return Promise.resolve();
   }
 }

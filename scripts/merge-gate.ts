@@ -42,9 +42,9 @@ function gateCheck(repo: string, head: string): MergeCheck {
   const body = ghJson(["api", `repos/${repo}/commits/${head}/check-runs?per_page=100`]);
   const runs = isRecord(body) && Array.isArray(body["check_runs"]) ? body["check_runs"].filter(isRecord) : [];
   const gate = runs.find((run) => run["name"] === "gate");
-  if (!gate) return { name: "gate", passed: false, detail: "gate check not found on the commit" };
+  if (!gate) return { name: "gate", hasPassed: false, detail: "gate check not found on the commit" };
   const conclusion = typeof gate["conclusion"] === "string" ? gate["conclusion"] : "missing";
-  return { name: "gate", passed: conclusion === "success", detail: `conclusion ${conclusion}` };
+  return { name: "gate", hasPassed: conclusion === "success", detail: `conclusion ${conclusion}` };
 }
 
 /**

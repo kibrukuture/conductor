@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { McpHttpClient } from "#src/app/mcp-http.ts";
+import { textOf } from "#src/shared/core.ts";
+import { decoded, fetchDouble, headersOf, jsonRecord } from "#test/helpers.ts";
 
 interface Call {
   method: string;
@@ -10,10 +13,14 @@ interface Call {
 function server() {
   const calls: Call[] = [];
   let issued = 0;
-  const fetchImpl = (async (_url: string | URL | Request, init?: RequestInit) => {
-    const headers = (init?.headers ?? {}) as Record<string, string>;
+  const fetchImpl = fetchDouble(async (_url: string | URL | Request, init?: RequestInit) => {
+    await Promise.resolve();
+    const headers = headersOf(init);
     const session = headers["mcp-session-id"] ?? null;
-    const body = JSON.parse(String(init?.body ?? "{}")) as { id?: number; method: string };
+    const body = decoded(
+      jsonRecord(textOf(init?.body) || "{}"),
+      z.object({ id: z.number().optional(), method: z.string() }),
+    );
     calls.push({ method: body.method, session });
     if (body.method === "notifications/initialized") return new Response(null, { status: 202 });
     if (body.method === "initialize") {
@@ -41,7 +48,7 @@ function server() {
       }),
       { status: 200, headers: { "content-type": "application/json", "mcp-session-id": session ?? "new" } },
     );
-  }) as unknown as typeof fetch;
+  });
   return { fetchImpl, calls };
 }
 

@@ -2,26 +2,28 @@ import type { AcceptanceCriterion } from "#src/agent/verify.ts";
 import { clamp } from "#src/shared/core.ts";
 
 export interface PromptContext {
-  artifactPaths?: string[];
-  files?: { path: string; content: string }[];
-  taskBody?: string;
-  neighborSteps?: { key: string; title: string; status: string }[];
+  artifactPaths?: string[] | undefined;
+  files?: { path: string; content: string }[] | undefined;
+  taskBody?: string | undefined;
+  neighborSteps?: { key: string; title: string; status: string }[] | undefined;
   /** Workspace-relative path of the live plan ledger the agent can read. */
-  planDocumentPath?: string;
+  planDocumentPath?: string | undefined;
   /** Written approach produced by the approach step, when the plan has one. */
-  approachFile?: string;
+  approachFile?: string | undefined;
   /** The chat is near its context limit; re-read the plan before acting. */
-  contextPressure?: boolean;
+  contextPressure?: boolean | undefined;
   /** Rendered skill bodies that apply to this step. */
-  skills?: string;
+  skills?: string | undefined;
   /** Project rules (AGENTS.md) re-injected after a handoff. */
-  projectRules?: string;
+  projectRules?: string | undefined;
   /** Seven-section structured checkpoint for a handoff. */
-  checkpoint?: string;
+  checkpoint?: string | undefined;
   /** Recalled memories for this step, already capped by the memory budget. */
-  memory?: string;
+  memory?: string | undefined;
   /** The step depends on an external fact; research first and cite it. */
-  researchInstruction?: string;
+  researchInstruction?: string | undefined;
+  /** The step touches a user surface; exercise it and record what happened. */
+  dogfoodInstruction?: string | undefined;
 }
 
 export interface PreviousAttempt {
@@ -36,9 +38,9 @@ export interface PromptInput {
   step: { key: string; title: string; description: string };
   acceptance: AcceptanceCriterion[];
   constraints: string[];
-  context?: PromptContext;
-  previousAttempt?: PreviousAttempt;
-  notDo?: string[];
+  context?: PromptContext | undefined;
+  previousAttempt?: PreviousAttempt | undefined;
+  notDo?: string[] | undefined;
   verification: { command: string; expected: string };
 }
 
@@ -68,7 +70,7 @@ export interface ComposedPrompt {
   text: string;
   tokens: number;
   sections: PromptSection[];
-  redacted: boolean;
+  isRedacted: boolean;
 }
 
 const VERIFICATION_RESERVE = 300;
@@ -106,19 +108,19 @@ const SECRET_PATTERNS: RegExp[] = [
   /(api[_-]?key|token|secret|password)\s*[:=]\s*\S+/gi,
 ];
 
-export function redactSecrets(text: string, secrets: string[] = []): { text: string; redacted: boolean } {
-  let redacted = false;
+export function redactSecrets(text: string, secrets: string[] = []): { text: string; isRedacted: boolean } {
+  let isRedacted = false;
   let output = text;
   for (const secret of secrets) {
     if (!secret) continue;
     if (output.includes(secret)) {
       output = output.split(secret).join("[REDACTED]");
-      redacted = true;
+      isRedacted = true;
     }
   }
   for (const pattern of SECRET_PATTERNS) {
     output = output.replace(pattern, (match) => {
-      redacted = true;
+      isRedacted = true;
       const separator = match.search(/[:=]/);
       if (separator > 0 && /key|token|secret|password/i.test(match.slice(0, separator))) {
         return `${match.slice(0, separator + 1)} [REDACTED]`;
@@ -126,7 +128,7 @@ export function redactSecrets(text: string, secrets: string[] = []): { text: str
       return "[REDACTED]";
     });
   }
-  return { text: output, redacted };
+  return { text: output, isRedacted };
 }
 
 function renderAcceptance(criteria: AcceptanceCriterion[]): string {
@@ -175,6 +177,7 @@ function renderContext(context: PromptContext | undefined): string {
   if (context.checkpoint) parts.push(`## Checkpoint\n${context.checkpoint}`);
   if (context.memory) parts.push(`Relevant memory:\n${context.memory}`);
   if (context.researchInstruction) parts.push(context.researchInstruction);
+  if (context.dogfoodInstruction) parts.push(context.dogfoodInstruction);
   if (context.neighborSteps?.length) {
     parts.push(
       `Plan neighbors:\n${context.neighborSteps.map((s) => `- ${s.key}: ${s.title} (${s.status})`).join("\n")}`,
@@ -220,13 +223,13 @@ export function composePrompt(input: PromptInput, options: ComposeOptions): Comp
 
   const sections: PromptSection[] = [];
   const blocks: string[] = [];
-  let anyRedacted = false;
+  let hasAnyRedacted = false;
   for (const { name, share } of options.delta ? DELTA_SECTIONS : SECTION_SHARES) {
     if (options.delta && name === "Previous attempt" && raw[name] === "(none)") continue;
     const sectionBudget = Math.floor(contentBudget * share);
-    const redacted = redactSecrets(raw[name] ?? "", options.secrets);
-    if (redacted.redacted) anyRedacted = true;
-    const text = truncateToTokens(redacted.text, sectionBudget);
+    const isRedacted = redactSecrets(raw[name] ?? "", options.secrets);
+    if (isRedacted.isRedacted) hasAnyRedacted = true;
+    const text = truncateToTokens(isRedacted.text, sectionBudget);
     sections.push({ name, tokens: estimateTokens(text) });
     blocks.push(`## ${name}\n${text}`);
   }
@@ -242,7 +245,7 @@ export function composePrompt(input: PromptInput, options: ComposeOptions): Comp
     text: final.text,
     tokens: estimateTokens(final.text),
     sections,
-    redacted: anyRedacted || final.redacted,
+    isRedacted: hasAnyRedacted || final.isRedacted,
   };
 }
 

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Conductor } from "#src/engine/service.ts";
 import { T3CliAdapter } from "#src/runtime/t3-cli.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
 import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 const STALL_MS = 60_000;
@@ -16,6 +17,7 @@ function setup(options: { stale?: boolean; unreadable?: boolean } = {}): { ctx: 
     bin: "t3",
     now: () => ctx.clock.now(),
     runner: async (args) => {
+      await Promise.resolve();
       if (args[1] === "thread" && args[2] === "show") {
         if (options.unreadable) return { stdout: "", stderr: "no such thread", exitCode: 1 };
         return {
@@ -47,7 +49,10 @@ function setup(options: { stale?: boolean; unreadable?: boolean } = {}): { ctx: 
     steps: [{ key: "s1", title: "one", description: "d", acceptance: [] }],
   });
   conductor.submitPlan(plan.id);
-  const step = ctx.db.query("SELECT id FROM steps WHERE plan_id = ?").get(plan.id) as { id: string };
+  const step = mustExistRow(
+    rowOf<{ id: string }>(ctx.db.query("SELECT id FROM steps WHERE plan_id = ?").get(plan.id)),
+    "row",
+  );
   const started = now - 2 * STALL_MS;
   ctx.db
     .query(
@@ -59,11 +64,17 @@ function setup(options: { stale?: boolean; unreadable?: boolean } = {}): { ctx: 
 }
 
 function runStatus(ctx: TestCtx): string {
-  return (ctx.db.query("SELECT status FROM runs WHERE id = 'run-stall'").get() as { status: string }).status;
+  return mustExistRow(
+    rowOf<{ status: string }>(ctx.db.query("SELECT status FROM runs WHERE id = 'run-stall'").get()),
+    "row",
+  ).status;
 }
 
 function stalledAudits(ctx: TestCtx): number {
-  return (ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'run.stalled'").get() as { n: number }).n;
+  return mustExistRow(
+    rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'run.stalled'").get()),
+    "row",
+  ).n;
 }
 
 describe("stall activity", () => {

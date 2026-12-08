@@ -3,6 +3,7 @@ import { decide, type PlanLifecycleHost, proposePlan, submitPlan } from "#src/ca
 import { audit } from "#src/engine/domain.ts";
 import type { PlanRow } from "#src/engine/rows.ts";
 import {
+  activeCampaignForSession,
   createCampaign,
   getPlan,
   getPlanSteps,
@@ -10,6 +11,8 @@ import {
   listCampaigns as listCampaignsRow,
   updateCampaign,
 } from "#src/engine/store.ts";
+import { ConductorError, mustExist, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { tx } from "#src/shared/db.ts";
 
 export function startCampaign(
   host: PlanLifecycleHost,
@@ -17,25 +20,36 @@ export function startCampaign(
     workspaceId: string;
     sessionId: string;
     goal: string;
-    maxPlans?: number;
-    durationMs?: number;
+    maxPlans?: number | undefined;
+    durationMs?: number | undefined;
   },
 ): CampaignRow {
   const now = host.now;
-  const campaign = createCampaign(host.db, {
-    workspaceId: input.workspaceId,
-    sessionId: input.sessionId,
-    goal: input.goal,
-    maxPlans: input.maxPlans ?? 12,
-    deadlineAt: input.durationMs ? now + input.durationMs : null,
-    now,
+  // BEGIN IMMEDIATE serializes the check with the insert across processes, and
+  // the partial unique index is the backstop for any writer that skips this.
+  return tx(host.db, () => {
+    const owner = activeCampaignForSession(host.db, input.sessionId);
+    if (owner) {
+      throw new ConductorError("conflict", `session ${input.sessionId} already has an active campaign ${owner.id}`, {
+        ownerCampaignId: owner.id,
+        sessionId: input.sessionId,
+      });
+    }
+    const campaign = createCampaign(host.db, {
+      workspaceId: input.workspaceId,
+      sessionId: input.sessionId,
+      goal: input.goal,
+      maxPlans: input.maxPlans ?? 12,
+      deadlineAt: input.durationMs ? now + input.durationMs : null,
+      now,
+    });
+    audit(host.db, now, "system", "campaign.started", "campaign", campaign.id, undefined, {
+      goal: input.goal,
+      maxPlans: campaign.max_plans,
+      deadlineAt: campaign.deadline_at,
+    });
+    return campaign;
   });
-  audit(host.db, now, "system", "campaign.started", "campaign", campaign.id, undefined, {
-    goal: input.goal,
-    maxPlans: campaign.max_plans,
-    deadlineAt: campaign.deadline_at,
-  });
-  return campaign;
 }
 
 /**
@@ -60,9 +74,14 @@ export async function advanceCampaigns(host: PlanLifecycleHost): Promise<number>
       .get(campaign.id);
     if (pending) continue;
     // A planner that keeps failing must not spin forever.
-    const failed = host.db
-      .query("SELECT COUNT(*) AS n FROM planning_requests WHERE campaign_id = ? AND status = 'failed'")
-      .get(campaign.id) as { n: number };
+    const failed = mustExist(
+      rowOf<{ n: number }>(
+        host.db
+          .query("SELECT COUNT(*) AS n FROM planning_requests WHERE campaign_id = ? AND status = 'failed'")
+          .get(campaign.id),
+      ),
+      "row",
+    );
     if (failed.n >= 3) {
       updateCampaign(host.db, campaign.id, { status: "exhausted", stopReason: "planning failed 3 times" }, now);
       continue;
@@ -96,30 +115,34 @@ export async function advanceCampaigns(host: PlanLifecycleHost): Promise<number>
 }
 
 function campaignGoalPrompt(host: PlanLifecycleHost, campaign: CampaignRow): string {
-  const plans = host.db
-    .query("SELECT * FROM plans WHERE campaign_id = ? ORDER BY created_at")
-    .all(campaign.id) as PlanRow[];
-  const completed: string[] = [];
-  const blocked: string[] = [];
+  const plans = rowsOf<PlanRow>(
+    host.db.query("SELECT * FROM plans WHERE campaign_id = ? ORDER BY created_at").all(campaign.id),
+  );
+  const completedSteps: string[] = [];
+  const blockedSteps: string[] = [];
   for (const plan of plans) {
     for (const step of getPlanSteps(host.db, plan.id)) {
-      if (step.status === "done") completed.push(`${step.title} (${plan.title})`);
-      if (step.status === "blocked") blocked.push(`${step.key}: ${step.title} (${plan.title})`);
+      if (step.status === "done") completedSteps.push(`${step.title} (${plan.title})`);
+      if (step.status === "blocked") blockedSteps.push(`${step.key}: ${step.title} (${plan.title})`);
     }
   }
-  const lastFailure = host.db
-    .query(
-      "SELECT error FROM planning_requests WHERE campaign_id = ? AND status = 'failed' ORDER BY created_at DESC LIMIT 1",
-    )
-    .get(campaign.id) as { error: string | null } | null;
+  const lastFailure = rowOf<{ error: string | null }>(
+    host.db
+      .query(
+        "SELECT error FROM planning_requests WHERE campaign_id = ? AND status = 'failed' ORDER BY created_at DESC LIMIT 1",
+      )
+      .get(campaign.id),
+  );
   return [
     `Campaign goal: ${campaign.goal}`,
     "",
-    completed.length ? `Already completed:\n${completed.map((c) => `- ${c}`).join("\n")}` : "Nothing is completed yet.",
+    completedSteps.length
+      ? `Already completedSteps:\n${completedSteps.map((c) => `- ${c}`).join("\n")}`
+      : "Nothing is completed yet.",
     "",
-    ...(blocked.length
+    ...(blockedSteps.length
       ? [
-          `Blocked and unresolved:\n${blocked.map((b) => `- ${b}`).join("\n")}`,
+          `Blocked and unresolved:\n${blockedSteps.map((b) => `- ${b}`).join("\n")}`,
           "Each blocked step is still broken. Include a repair step for it, or say explicitly why it is dropped.",
           "",
         ]

@@ -6,7 +6,8 @@ import {
   OpenCodeAdapter,
   T3CodeAdapter,
 } from "#src/runtime/runtime.ts";
-import { ConductorError } from "#src/shared/core.ts";
+import { ConductorError, mustExist, textOf } from "#src/shared/core.ts";
+import { errorOf, fetchDouble, rejectionOf } from "#test/helpers.ts";
 
 function sseResponse(events: string[]): Response {
   const encoder = new TextEncoder();
@@ -27,19 +28,22 @@ describe("fake runtime", () => {
     const handle = await runtime.sendPrompt("s1", "hello", { idempotencyKey: "run-1" });
     expect(handle.idempotencyKey).toBe("run-1");
     const first = await runtime.poll();
-    expect(first[0]!.type).toBe("run_failed");
+    expect(mustExist(first[0], "first[0]").type).toBe("run_failed");
     await runtime.sendPrompt("s1", "again", { idempotencyKey: "run-2" });
     const second = await runtime.poll();
-    expect(second[0]!.type).toBe("turn_completed");
+    expect(mustExist(second[0], "second[0]").type).toBe("turn_completed");
   });
 });
 
 describe("opencode adapter", () => {
   test("maps documented routes and normalizes sessions", async () => {
-    const calls: { url: string; method: string; body?: string }[] = [];
-    const mockFetch = (async (input: string | URL | Request, init?: RequestInit) => {
-      const url = String(input);
-      calls.push({ url, method: init?.method ?? "GET", body: init?.body as string | undefined });
+    const calls: { url: string; method: string; body?: string | undefined }[] = [];
+    const urlOf = (input: string | URL | Request): string =>
+      typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const mockFetch = fetchDouble(async (input: string | URL | Request, init?: RequestInit) => {
+      await Promise.resolve();
+      const url = urlOf(input);
+      calls.push({ url, method: init?.method ?? "GET", body: typeof init?.body === "string" ? init.body : undefined });
       if (url.endsWith("/api/session")) {
         return new Response(JSON.stringify([{ id: "ses_1", title: "one", status: "active" }]), { status: 200 });
       }
@@ -47,17 +51,22 @@ describe("opencode adapter", () => {
       if (url.includes("/permission/")) return new Response("{}", { status: 200 });
       if (url.includes("/api/event")) return sseResponse(['{"id":"ev_1","type":"session.idle"}']);
       return new Response("{}", { status: 200 });
-    }) as unknown as typeof fetch;
+    });
 
     const adapter = new OpenCodeAdapter({ baseUrl: "http://localhost:1/", token: "t", fetch: mockFetch });
     const sessions = await adapter.listSessions({ id: "ws", rootPath: "/tmp" });
-    expect(sessions[0]!.id).toBe("ses_1");
-    expect(sessions[0]!.status).toBe("busy");
-    expect(sessions[0]!.workspaceId).toBe("ws");
+    expect(mustExist(sessions[0], "sessions[0]").id).toBe("ses_1");
+    expect(mustExist(sessions[0], "sessions[0]").status).toBe("busy");
+    expect(mustExist(sessions[0], "sessions[0]").workspaceId).toBe("ws");
 
     const handle = await adapter.sendPrompt("ses_1", "hi", { idempotencyKey: "run-1" });
     expect(handle.runtimeRunId).toBe("msg_1");
-    expect(calls.find((c) => c.url.includes("/prompt"))!.method).toBe("POST");
+    expect(
+      mustExist(
+        calls.find((c) => c.url.includes("/prompt")),
+        "calls.find((c) => c.url.includes( /prompt ))",
+      ).method,
+    ).toBe("POST");
 
     await adapter.replyPermission("ses_1", "per_1", "once");
     expect(calls.some((c) => c.url.endsWith("/permission/per_1/reply"))).toBe(true);
@@ -69,24 +78,28 @@ describe("opencode adapter", () => {
 
   test("switchModel keeps the #variant suffix OpenCode uses", async () => {
     const bodies: string[] = [];
-    const mockFetch = (async (_input: string | URL | Request, init?: RequestInit) => {
-      bodies.push(String(init?.body ?? ""));
+    const mockFetch = fetchDouble(async (_input: string | URL | Request, init?: RequestInit) => {
+      await Promise.resolve();
+      bodies.push(textOf(init?.body));
       return new Response("{}", { status: 200 });
-    }) as unknown as typeof fetch;
+    });
     const adapter = new OpenCodeAdapter({ baseUrl: "http://localhost:1", token: "t", fetch: mockFetch });
     await adapter.switchModel("ses_1", { model: "openai/gpt-6.1-sol", variant: "high" });
-    expect(JSON.parse(bodies[0]!)).toEqual({ model: "openai/gpt-6.1-sol#high" });
+    expect(JSON.parse(mustExist(bodies[0], "bodies[0]"))).toEqual({ model: "openai/gpt-6.1-sol#high" });
   });
 
   test("a 500 is a retryable conductor error", async () => {
-    const mockFetch = (async () => new Response("nope", { status: 500 })) as unknown as typeof fetch;
+    const mockFetch = fetchDouble(async () => {
+      await Promise.resolve();
+      return new Response("nope", { status: 500 });
+    });
     const adapter = new OpenCodeAdapter({ baseUrl: "http://localhost:1", token: "t", fetch: mockFetch });
     try {
       await adapter.listSessions({ id: "ws", rootPath: "/tmp" });
       throw new Error("should have thrown");
     } catch (error) {
       expect(error).toBeInstanceOf(ConductorError);
-      expect((error as ConductorError).retryable).toBe(true);
+      expect(errorOf(error).isRetryable).toBe(true);
     }
   });
 });
@@ -101,6 +114,7 @@ describe("t3code adapter", () => {
       calls,
       client: {
         async callTool(name, args) {
+          await Promise.resolve();
           calls.push({ name, args });
           return handler(name, args);
         },
@@ -118,7 +132,7 @@ describe("t3code adapter", () => {
     const adapter = new T3CodeAdapter(client, { projectId: "proj" });
     const sessions = await adapter.listSessions({ id: "ws", rootPath: "/tmp" });
     expect(sessions.map((s) => s.status)).toEqual(["busy", "idle"]);
-    expect(calls[0]!.args).toEqual({ projectId: "proj" });
+    expect(mustExist(calls[0], "calls[0]").args).toEqual({ projectId: "proj" });
   });
 
   test("launches a new thread and sends to an existing one", async () => {
@@ -128,15 +142,19 @@ describe("t3code adapter", () => {
     const adapter = new T3CodeAdapter(client, { projectId: "proj" });
     const launched = await adapter.sendPrompt("", "start", { idempotencyKey: "k1" });
     expect(launched.sessionId).toBe("th_new");
-    expect(calls[0]!.name).toBe("t3_thread_launch");
-    expect(calls[0]!.args).toMatchObject({ projectId: "proj", message: "start", clientRequestId: "k1" });
+    expect(mustExist(calls[0], "calls[0]").name).toBe("t3_thread_launch");
+    expect(mustExist(calls[0], "calls[0]").args).toMatchObject({
+      projectId: "proj",
+      message: "start",
+      clientRequestId: "k1",
+    });
 
     const sent = await adapter.sendPrompt("th_old", "next", { idempotencyKey: "k2" });
     expect(sent.runtimeRunId).toBe("run_2");
-    expect(calls[1]!.name).toBe("t3_thread_read"); // baseline before sending
-    expect(calls[2]!.name).toBe("t3_thread_read"); // marker check before sending
-    expect(calls[3]!.name).toBe("t3_thread_send");
-    expect(calls[3]!.args).toMatchObject({ threadId: "th_old", mode: "auto" });
+    expect(mustExist(calls[1], "calls[1]").name).toBe("t3_thread_read"); // baseline before sending
+    expect(mustExist(calls[2], "calls[2]").name).toBe("t3_thread_read"); // marker check before sending
+    expect(mustExist(calls[3], "calls[3]").name).toBe("t3_thread_send");
+    expect(mustExist(calls[3], "calls[3]").args).toMatchObject({ threadId: "th_old", mode: "auto" });
   });
 
   test("interrupt and question replies use documented tools", async () => {
@@ -149,7 +167,8 @@ describe("t3code adapter", () => {
       name: "t3_pending_request",
       args: { action: "respond", threadId: "th_1", requestId: "req_1", answers: { answer: "yes" } },
     });
-    await expect(adapter.replyPermission("th_1", "req_1", "reject")).rejects.toBeInstanceOf(ConductorError);
+    const failure = await rejectionOf(adapter.replyPermission("th_1", "req_1", "reject"));
+    expect(failure).toBeInstanceOf(ConductorError);
   });
 
   test("a completion waits for the assistant reply instead of emitting a generic summary", async () => {
@@ -158,8 +177,8 @@ describe("t3code adapter", () => {
     const { client } = mockClient((name, args) => {
       if (name === "t3_thread_send") return { threadId: "th_1", runId: "run_new" };
       if (name === "t3_thread_read") {
-        if (args.view === "messages" && args.limit === 20) return { items: [] };
-        if (args.view === "messages") {
+        if (args["view"] === "messages" && args["limit"] === 20) return { items: [] };
+        if (args["view"] === "messages") {
           messageReads++;
           return messageReads < 3
             ? { items: [] }
@@ -179,7 +198,7 @@ describe("t3code adapter", () => {
     expect(await adapter.poll()).toEqual([]);
     expect(await adapter.poll()).toEqual([]);
     const events = await adapter.poll();
-    expect(events[0]!.payload.summary).toContain("```json");
+    expect(mustExist(events[0], "events[0]").payload["summary"]).toContain("```json");
   });
 
   test("a streaming assistant message is not accepted before it completes", async () => {
@@ -188,8 +207,8 @@ describe("t3code adapter", () => {
     const { client } = mockClient((name, args) => {
       if (name === "t3_thread_send") return { threadId: "th_1", runId: "run_new" };
       if (name === "t3_thread_read") {
-        if (args.view === "messages" && args.limit === 20) return { items: [] };
-        if (args.view === "messages") {
+        if (args["view"] === "messages" && args["limit"] === 20) return { items: [] };
+        if (args["view"] === "messages") {
           messageReads++;
           if (messageReads === 1) {
             return {
@@ -213,7 +232,7 @@ describe("t3code adapter", () => {
     await adapter.sendPrompt("th_1", "work", { idempotencyKey: "k1" });
     expect(await adapter.poll()).toEqual([]); // partial text ignored
     const events = await adapter.poll();
-    expect(events[0]!.payload.summary).toBe("```json\n{}\n```");
+    expect(mustExist(events[0], "events[0]").payload["summary"]).toBe("```json\n{}\n```");
   });
 
   test("after three misses it falls back to the last assistant message", async () => {
@@ -221,7 +240,7 @@ describe("t3code adapter", () => {
     const { client } = mockClient((name, args) => {
       if (name === "t3_thread_send") return { threadId: "th_1", runId: "run_new" };
       if (name === "t3_thread_read") {
-        if (args.view === "messages") {
+        if (args["view"] === "messages") {
           return { items: [{ type: "assistant_message", runId: "run_other", text: "fallback text" }] };
         }
         stateReads++;
@@ -238,7 +257,7 @@ describe("t3code adapter", () => {
     expect(await adapter.poll()).toEqual([]);
     expect(await adapter.poll()).toEqual([]);
     const events = await adapter.poll();
-    expect(events[0]!.payload.summary).toBe("fallback text");
+    expect(mustExist(events[0], "events[0]").payload["summary"]).toBe("fallback text");
   });
 
   test("a stale completed state before the new run is not mistaken for our completion", async () => {
@@ -250,8 +269,9 @@ describe("t3code adapter", () => {
     ];
     const { client } = mockClient((name, args) => {
       if (name === "t3_thread_send") return { threadId: "th_1", runId: "run_new" };
-      if (args.view === "messages") return { items: [{ type: "assistant_message", runId: "run_new", text: "done" }] };
-      const next = states.shift()!;
+      if (args["view"] === "messages")
+        return { items: [{ type: "assistant_message", runId: "run_new", text: "done" }] };
+      const next = mustExist(states.shift(), "states.shift()");
       return {
         thread: { threadId: "th_1", status: next.status, latestRunId: next.runId, pendingRequestCount: 0 },
         recentRuns: [{ runId: next.runId, status: next.runStatus }],
@@ -262,7 +282,7 @@ describe("t3code adapter", () => {
     expect(await adapter.poll()).toEqual([]); // stale completed ignored
     expect(await adapter.poll()).toEqual([]); // running
     const events = await adapter.poll();
-    expect(events[0]!.type).toBe("turn_completed");
+    expect(mustExist(events[0], "events[0]").type).toBe("turn_completed");
   });
 
   test("a tracked run from the database is polled even without process memory", async () => {
@@ -278,10 +298,10 @@ describe("t3code adapter", () => {
     });
     const adapter = new T3CodeAdapter(client);
     const events = await adapter.poll([{ sessionId: "th_1", runId: "run-row-1", runtimeRunId: "run_t3" }]);
-    expect(events[0]!.type).toBe("turn_completed");
-    expect(events[0]!.payload.idempotencyKey).toBe("run-row-1");
-    expect(events[0]!.payload.summary).toBe("finished");
-    expect(calls[0]!.name).toBe("t3_thread_read");
+    expect(mustExist(events[0], "events[0]").type).toBe("turn_completed");
+    expect(mustExist(events[0], "events[0]").payload["idempotencyKey"]).toBe("run-row-1");
+    expect(mustExist(events[0], "events[0]").payload["summary"]).toBe("finished");
+    expect(mustExist(calls[0], "calls[0]").name).toBe("t3_thread_read");
   });
 
   test("switchModel sends the variant through t3_thread_configure", async () => {
@@ -303,9 +323,8 @@ describe("t3code adapter", () => {
       return { threadId: "th_1" };
     });
     const adapter = new T3CodeAdapter(client);
-    await expect(adapter.sendPrompt("th_1", "next", { idempotencyKey: "k1" })).rejects.toMatchObject({
-      code: "conflict",
-    });
+    const refusal = await rejectionOf(adapter.sendPrompt("th_1", "next", { idempotencyKey: "k1" }));
+    expect(refusal).toMatchObject({ code: "conflict" });
     expect(calls.some((c) => c.name === "t3_thread_send")).toBe(false);
 
     const queuing = new T3CodeAdapter(client, { sendMode: "queue" });
@@ -323,8 +342,8 @@ describe("t3code adapter", () => {
     expect(await adapter.poll()).toEqual([]);
     expect(await adapter.poll()).toEqual([]);
     const events = await adapter.poll();
-    expect(events[0]!.type).toBe("run_failed");
-    expect(String(events[0]!.payload.error)).toContain("unreadable");
+    expect(mustExist(events[0], "events[0]").type).toBe("run_failed");
+    expect(String(mustExist(events[0], "events[0]").payload["error"])).toContain("unreadable");
     expect(await adapter.poll()).toEqual([]);
   });
 
@@ -332,7 +351,7 @@ describe("t3code adapter", () => {
     let stateReads = 0;
     const { client } = mockClient((name, args) => {
       if (name === "t3_thread_launch") return { threadId: "th_1" };
-      if (args.view === "messages") return { items: [{ type: "assistant_message", runId: "run_1", text: "done" }] };
+      if (args["view"] === "messages") return { items: [{ type: "assistant_message", runId: "run_1", text: "done" }] };
       stateReads++;
       return {
         thread: { threadId: "th_1", status: stateReads === 1 ? "running" : "completed", pendingRequestCount: 0 },
@@ -343,23 +362,24 @@ describe("t3code adapter", () => {
     await adapter.sendPrompt("", "work", { idempotencyKey: "k1" });
     expect(await adapter.poll()).toEqual([]);
     const events = await adapter.poll();
-    expect(events[0]!.type).toBe("turn_completed");
-    expect(events[0]!.payload.idempotencyKey).toBe("k1");
+    expect(mustExist(events[0], "events[0]").type).toBe("turn_completed");
+    expect(mustExist(events[0], "events[0]").payload["idempotencyKey"]).toBe("k1");
     expect(await adapter.poll()).toEqual([]);
   });
 });
 describe("generic http adapter", () => {
   test("implements the stub contract", async () => {
-    const mockFetch = (async (input: string | URL | Request) => {
-      const url = String(input);
+    const mockFetch = fetchDouble(async (input: string | URL | Request) => {
+      await Promise.resolve();
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
       if (url.endsWith("/sessions"))
         return new Response(JSON.stringify([{ id: "g1", status: "idle" }]), { status: 200 });
       if (url.includes("/prompt")) return new Response(JSON.stringify({ id: "grun" }), { status: 200 });
       return new Response("{}", { status: 200 });
-    }) as unknown as typeof fetch;
+    });
     const adapter = new GenericHttpAdapter({ baseUrl: "http://localhost:2", fetch: mockFetch });
     const sessions = await adapter.listSessions({ id: "ws", rootPath: "/tmp" });
-    expect(sessions[0]!.runtime).toBe("generic-http");
+    expect(mustExist(sessions[0], "sessions[0]").runtime).toBe("generic-http");
     const handle = await adapter.sendPrompt("g1", "hi", { idempotencyKey: "run" });
     expect(handle.runtimeRunId).toBe("grun");
   });

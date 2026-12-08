@@ -10,7 +10,7 @@ import type {
   WorktreeRecord,
   WorktreeRequest,
 } from "#src/capabilities/runs/domain/worktree.ts";
-import { ConductorError, parseJson, row, rows } from "#src/shared/core.ts";
+import { ConductorError, parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 
 const LIVE_RUN_STATES = ["queued", "running", "uncertain"] as const;
 
@@ -108,7 +108,7 @@ function releaseWorktree(db: Database, runId: string, path: string, now: number)
  * untracked directory.
  */
 export function createRunWorktree(db: Database, request: WorktreeRequest): WorktreeRecord {
-  const run = row<RunRow>(db.query("SELECT * FROM runs WHERE id = ?").get(request.runId));
+  const run = rowOf<RunRow>(db.query("SELECT * FROM runs WHERE id = ?").get(request.runId));
   if (!run) throw new ConductorError("not_found", `run ${request.runId}`);
   if (run.worktree_path) {
     throw new ConductorError("conflict", `run ${request.runId} already has ${run.worktree_path}`);
@@ -140,7 +140,7 @@ interface MergeStep {
 }
 
 function markStepOnMergeFailure(db: Database, run: RunRow, now: number): void {
-  const step = row<MergeStep>(db.query("SELECT status, acceptance_json FROM steps WHERE id = ?").get(run.step_id));
+  const step = rowOf<MergeStep>(db.query("SELECT status, acceptance_json FROM steps WHERE id = ?").get(run.step_id));
   if (!step) return;
   const next = step.status === "done" ? "stale" : "blocked";
   db.query("UPDATE steps SET status = ?, updated_at = ? WHERE id = ? AND status = ?").run(
@@ -157,8 +157,8 @@ function mergeFailure(kind: MergeFailure, reason: string): MergeOutcome {
 
 function ensurePlanBranch(root: string, planId: string, baseCommit: string | null): string {
   const refName = planBranchName(planId);
-  const existing = gitText(root, ["rev-parse", "--verify", `refs/heads/${refName}`]);
-  if (existing) return existing;
+  const isExisting = gitText(root, ["rev-parse", "--verify", `refs/heads/${refName}`]);
+  if (isExisting) return isExisting;
   if (!baseCommit) {
     throw new ConductorError("invalid_input", `plan branch ${refName} is missing and the run has no base commit`);
   }
@@ -174,7 +174,7 @@ function ensurePlanBranch(root: string, planId: string, baseCommit: string | nul
  * `update-ref`, so a failed merge can never leave half a result behind.
  */
 export async function mergeRunWorktree(db: Database, request: MergeRequest): Promise<MergeOutcome> {
-  const run = row<RunRow>(db.query("SELECT * FROM runs WHERE id = ?").get(request.runId));
+  const run = rowOf<RunRow>(db.query("SELECT * FROM runs WHERE id = ?").get(request.runId));
   if (!run) throw new ConductorError("not_found", `run ${request.runId}`);
   const worktree = run.worktree_path;
   if (!worktree || !existsSync(worktree)) return mergeFailure("missing", "the run has no worktree to merge");
@@ -214,7 +214,7 @@ export async function mergeRunWorktree(db: Database, request: MergeRequest): Pro
   if (!candidate) return mergeFailure("missing", "the worktree has no commit");
 
   if (request.verifyAcceptance !== false) {
-    const step = row<MergeStep>(db.query("SELECT status, acceptance_json FROM steps WHERE id = ?").get(run.step_id));
+    const step = rowOf<MergeStep>(db.query("SELECT status, acceptance_json FROM steps WHERE id = ?").get(run.step_id));
     const criteria = parseJson<AcceptanceCriterion[]>(step?.acceptance_json ?? "[]", []);
     if (criteria.length > 0) {
       const acceptanceRun = await runAcceptance(criteria, {
@@ -222,7 +222,7 @@ export async function mergeRunWorktree(db: Database, request: MergeRequest): Pro
         maxOutputBytes: request.maxOutputBytes ?? 8000,
         defaultTimeoutMs: request.timeoutMs ?? 10 * 60_000,
       });
-      if (!acceptanceRun.passed) {
+      if (!acceptanceRun.hasPassed) {
         markStepOnMergeFailure(db, run, request.now);
         return mergeFailure("acceptance", acceptanceRun.failureSummary || "acceptance failed on the merged tree");
       }
@@ -236,8 +236,10 @@ export async function mergeRunWorktree(db: Database, request: MergeRequest): Pro
   if (refCheck.exitCode !== 0) {
     return mergeFailure("moved", `plan branch changed during the merge: ${refCheck.stderr.toString().trim()}`);
   }
-  db.query("UPDATE runs SET result_commit = ?, updated_at = ? WHERE id = ? AND worktree_path = ?").run(
+  const mergedTreeHash = gitText(worktree, ["rev-parse", "HEAD^{tree}"]);
+  db.query("UPDATE runs SET result_commit = ?, result_tree = ?, updated_at = ? WHERE id = ? AND worktree_path = ?").run(
     candidate,
+    mergedTreeHash,
     request.now,
     request.runId,
     worktree,
@@ -253,13 +255,13 @@ export interface RemoveRequest {
 }
 
 /** Removes a finished run's worktree and releases the claim. */
-export function removeRunWorktree(db: Database, request: RemoveRequest): boolean {
-  const run = row<RunRow>(db.query("SELECT * FROM runs WHERE id = ?").get(request.runId));
+export function deleteRunWorktree(db: Database, request: RemoveRequest): boolean {
+  const run = rowOf<RunRow>(db.query("SELECT * FROM runs WHERE id = ?").get(request.runId));
   if (!run) throw new ConductorError("not_found", `run ${request.runId}`);
   const worktree = run.worktree_path;
   if (!worktree) return false;
-  const liveRun = LIVE_RUN_STATES.some((status) => status === run.status);
-  if (liveRun && request.force !== true) {
+  const hasLiveRun = LIVE_RUN_STATES.some((status) => status === run.status);
+  if (hasLiveRun && request.force !== true) {
     throw new ConductorError("conflict", `run ${request.runId} is ${run.status}; force removes it`);
   }
   git(request.root, ["worktree", "remove", ...(request.force === true ? ["--force"] : []), worktree]);
@@ -278,7 +280,7 @@ export function listWorktrees(root: string): WorktreeEntry[] {
 
 /** The worktrees this database has claimed, live or not. */
 export function claimedWorktrees(db: Database): { run_id: string; worktree_path: string }[] {
-  return rows<{ run_id: string; worktree_path: string }>(
+  return rowsOf<{ run_id: string; worktree_path: string }>(
     db.query("SELECT id AS run_id, worktree_path FROM runs WHERE worktree_path IS NOT NULL ORDER BY id").all(),
   );
 }

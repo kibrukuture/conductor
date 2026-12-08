@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { getIntegrationCursor } from "#src/engine/domain.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime, type RuntimeEvent } from "#src/runtime/runtime.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 class StreamingRuntime extends FakeRuntime {
@@ -22,6 +22,7 @@ class StreamingRuntime extends FakeRuntime {
   }
 
   override async *subscribeEvents(cursor?: string): AsyncIterable<RuntimeEvent> {
+    await Promise.resolve();
     this.cursors.push(cursor);
     this.connections++;
     const start = cursor ? this.backlog.findIndex((e) => e.sourceEventId === cursor) + 1 : 0;
@@ -58,7 +59,10 @@ describe("persistent runtime event cursor", () => {
     const runtime = new StreamingRuntime([event("e1"), event("e2"), event("e3")]);
     runtime.addSession("rt-1", "ws");
     const conductor = new Conductor({ db, clock, runtime, ownerId: "cursor", workspaceRoot: "/tmp" });
-    const workspace = conductor.registerWorkspace({ name: "c", rootPath: "/tmp" })!;
+    const workspace = mustExist(
+      conductor.registerWorkspace({ name: "c", rootPath: "/tmp" }),
+      "conductor.registerWorkspace({ name:  c , rootPath:",
+    );
     conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
 
     conductor.startEventStream();
@@ -68,10 +72,10 @@ describe("persistent runtime event cursor", () => {
     // First connection starts empty, the reconnect resumes after e2.
     expect(runtime.cursors.slice(0, 2)).toEqual([undefined, "e2"]);
     expect(getIntegrationCursor(db, "runtime:opencode")).toBe("e3");
-    const rows = db.query("SELECT source_event_id, COUNT(*) AS n FROM events GROUP BY source_event_id").all() as {
+    const rows = rowsOf<{
       source_event_id: string;
       n: number;
-    }[];
+    }>(db.query("SELECT source_event_id, COUNT(*) AS n FROM events GROUP BY source_event_id").all());
     expect(rows.map((r) => r.source_event_id).sort()).toEqual(["e1", "e2", "e3"]);
     expect(rows.every((r) => r.n === 1)).toBe(true);
 
@@ -82,6 +86,6 @@ describe("persistent runtime event cursor", () => {
     await waitFor(() => restarted.cursors.length > 0);
     conductor2.stopEventStream();
     expect(restarted.cursors[0]).toBe("e3");
-    expect((db.query("SELECT COUNT(*) AS n FROM events").get() as { n: number }).n).toBe(3);
+    expect(mustExistRow(rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM events").get()), "row").n).toBe(3);
   });
 });

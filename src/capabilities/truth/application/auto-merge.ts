@@ -23,7 +23,7 @@ export interface ReviewFacts {
 
 export interface MergeProtection {
   readonly mergeQueue: "github" | "serialized-cas";
-  readonly adminBypass: boolean;
+  readonly hasAdminBypass: boolean;
   readonly squash: boolean;
   readonly force: boolean;
   readonly delete: boolean;
@@ -122,7 +122,7 @@ export async function autoMerge(request: AutoMergeRequest): Promise<AutoMergeOut
   } catch (error) {
     return blocked("protection", `cannot read protection: ${String(error)}`);
   }
-  if (protectionFacts.adminBypass) return blocked("protection", "administrators can bypass the merge rules");
+  if (protectionFacts.hasAdminBypass) return blocked("protection", "administrators can bypass the merge rules");
   if (protectionFacts.squash) return blocked("protection", "squash merge is enabled");
   if (protectionFacts.force) return blocked("protection", "force push is allowed");
   if (protectionFacts.delete) return blocked("protection", "branch deletion is allowed");

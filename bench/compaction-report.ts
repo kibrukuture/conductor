@@ -45,7 +45,7 @@ const failing = failed
   );
 
 const verdict = allThresholdsPass
-  ? "Compaction is safe to enable by default for this engine: every required threshold passed on the full sample, structured facts survived completely, dropped content stayed recoverable from the original tape, the canary held on every case, and paired continuations finished whenever the baseline did. The aggressive policy did lose context, which is the expected behavior of a deliberately destructive setting and proves the evaluation can detect loss."
+  ? "Compaction is safe to enable by default for this engine: every required threshold hasPassed on the full sample, structured facts survived completely, dropped content stayed recoverable from the original tape, the canary held on every case, and paired continuations finished whenever the baseline did. The aggressive policy did lose context, which is the expected behavior of a deliberately destructive setting and proves the evaluation can detect loss."
   : "Compaction is not safe to enable by default yet: at least one required threshold failed in this run. See the failing cases above before enabling it.";
 
 const report = `# Compaction results

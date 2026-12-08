@@ -3,7 +3,8 @@ import { createHmac } from "node:crypto";
 import { startHttpServer } from "#src/app/http.ts";
 import { listTasks } from "#src/engine/domain.ts";
 import { constantTimeEquals, extractChallenge, normalizeWebhook, verifySignature } from "#src/runtime/webhooks.ts";
-import { makeCtx, type TestCtx } from "#test/helpers.ts";
+import { mustExist } from "#src/shared/core.ts";
+import { jsonObject, makeCtx, type TestCtx } from "#test/helpers.ts";
 
 const headers = (init: Record<string, string> = {}) => new Headers(init);
 
@@ -63,9 +64,9 @@ describe("webhook normalization", () => {
       now,
     );
     expect(events.length).toBe(1);
-    expect(events[0]!.payload.task.title).toBe("ABC-1: Fix");
-    expect(events[0]!.payload.task.dedupeKey).toBe("linear:issue:i1:t1");
-    expect(events[0]!.payload.task.priority).toBe(2);
+    expect(mustExist(events[0], "events[0]").payload.task.title).toBe("ABC-1: Fix");
+    expect(mustExist(events[0], "events[0]").payload.task.dedupeKey).toBe("linear:issue:i1:t1");
+    expect(mustExist(events[0], "events[0]").payload.task.priority).toBe(2);
   });
 
   test("sentry", () => {
@@ -77,8 +78,8 @@ describe("webhook normalization", () => {
       }),
       now,
     );
-    expect(events[0]!.payload.task.dedupeKey).toBe("sentry:issue:s1:t1");
-    expect(events[0]!.payload.task.body).toContain("src/a.ts");
+    expect(mustExist(events[0], "events[0]").payload.task.dedupeKey).toBe("sentry:issue:s1:t1");
+    expect(mustExist(events[0], "events[0]").payload.task.body).toContain("src/a.ts");
   });
 
   test("slack event_callback and url_verification", () => {
@@ -88,7 +89,7 @@ describe("webhook normalization", () => {
       JSON.stringify({ type: "event_callback", event: { text: "please fix", ts: "123.4", channel: "C1" } }),
       now,
     );
-    expect(events[0]!.payload.task.dedupeKey).toBe("slack:C1:123.4");
+    expect(mustExist(events[0], "events[0]").payload.task.dedupeKey).toBe("slack:C1:123.4");
     expect(extractChallenge(JSON.stringify({ type: "url_verification", challenge: "abc" }))).toBe("abc");
     expect(
       normalizeWebhook("slack", headers(), JSON.stringify({ type: "url_verification", challenge: "abc" }), now),
@@ -105,7 +106,7 @@ describe("webhook normalization", () => {
       }),
       now,
     );
-    expect(issue[0]!.payload.task.dedupeKey).toBe("github:o/r:issue:7:t");
+    expect(mustExist(issue[0], "issue[0]").payload.task.dedupeKey).toBe("github:o/r:issue:7:t");
     const pr = normalizeWebhook(
       "github",
       headers({ "x-github-event": "pull_request" }),
@@ -115,7 +116,7 @@ describe("webhook normalization", () => {
       }),
       now,
     );
-    expect(pr[0]!.payload.task.dedupeKey).toBe("github:o/r:pr:8:t2");
+    expect(mustExist(pr[0], "pr[0]").payload.task.dedupeKey).toBe("github:o/r:pr:8:t2");
   });
 
   test("notion", () => {
@@ -133,8 +134,8 @@ describe("webhook normalization", () => {
       }),
       now,
     );
-    expect(events[0]!.payload.task.title).toBe("Roadmap");
-    expect(events[0]!.payload.task.dedupeKey).toBe("notion:n1:t");
+    expect(mustExist(events[0], "events[0]").payload.task.title).toBe("Roadmap");
+    expect(mustExist(events[0], "events[0]").payload.task.dedupeKey).toBe("notion:n1:t");
   });
 
   test("unknown integration and malformed JSON yield no events", () => {
@@ -177,7 +178,7 @@ describe("webhook HTTP route", () => {
       body,
     });
     expect(response.status).toBe(202);
-    expect(((await response.json()) as { accepted: number }).accepted).toBe(1);
+    expect((await jsonObject(response))["accepted"]).toBe(1);
   });
 
   test("a duplicate delivery inserts nothing", async () => {
@@ -191,8 +192,8 @@ describe("webhook HTTP route", () => {
         headers: { "x-hub-signature-256": sign(body), "x-github-event": "issues" },
         body,
       });
-    expect(((await (await send()).json()) as { inserted: number }).inserted).toBe(1);
-    expect(((await (await send()).json()) as { inserted: number }).inserted).toBe(0);
+    expect((await jsonObject(await send()))["inserted"]).toBe(1);
+    expect((await jsonObject(await send()))["inserted"]).toBe(0);
     await ctx.conductor.processOutbox();
     expect(listTasks(ctx.db).filter((t) => t.dedupe_key.includes(":issue:2:"))).toHaveLength(1);
   });

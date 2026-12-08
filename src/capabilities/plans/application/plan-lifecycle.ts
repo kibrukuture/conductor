@@ -1,10 +1,11 @@
 import type { Database } from "bun:sqlite";
-import { lintAcceptance } from "#src/agent/acceptance.ts";
-import type { Classification } from "#src/agent/classifier.ts";
+import { lintStepAcceptance } from "#src/agent/acceptance.ts";
 import type { AcceptanceCriterion } from "#src/agent/verify.ts";
 import type { createApproval } from "#src/capabilities/approvals/index.ts";
 import { decideApproval, getApproval, listApprovals } from "#src/capabilities/approvals/index.ts";
+import { ensureDogfoodEvidence } from "#src/capabilities/plans/application/dogfood-evidence.ts";
 import { ensureResearchEvidence } from "#src/capabilities/plans/application/research-evidence.ts";
+import { ensureRecordingEvidence } from "#src/capabilities/plans/application/step-evidence.ts";
 import { ensureVisualEvidence } from "#src/capabilities/plans/application/visual-evidence.ts";
 import { preflightDispatch, recordDispatchBlocked } from "#src/capabilities/runs/index.ts";
 import {
@@ -24,7 +25,7 @@ import type { ApprovalRow, PlanRow, StepInput, StepRow } from "#src/engine/rows.
 import { getPlan, getPlanSteps, getSession, validatePlanSteps } from "#src/engine/store.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { ConductorError, hashString, mustExist, parseJson, toJson, ulid } from "#src/shared/core.ts";
+import { ConductorError, hashString, isRecord, mustExist, parseJson, toJson, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import type { Logger } from "#src/shared/logging.ts";
 
@@ -50,7 +51,7 @@ export interface PlanLifecycleHost {
 export function updatePlan(
   host: PlanLifecycleHost,
   planId: string,
-  input: { title?: string; goal?: string; steps: StepInput[] },
+  input: { title?: string | undefined; goal?: string | undefined; steps: StepInput[] },
   actor: string,
 ): PlanRow {
   const now = host.now;
@@ -60,15 +61,28 @@ export function updatePlan(
     if (plan.status !== "draft" && plan.status !== "awaiting_approval") {
       throw new ConductorError("conflict", "only a draft or awaiting plan can be updated");
     }
-    const withEvidence = ensureResearchEvidence(
-      ensureVisualEvidence(input.steps, host.config.policy.requireVisualEvidence),
-      host.config.policy.requireResearchEvidence,
+    const withEvidence = ensureRecordingEvidence(
+      ensureDogfoodEvidence(
+        ensureResearchEvidence(
+          ensureVisualEvidence(input.steps, host.config.policy.requireVisualEvidence),
+          host.config.policy.requireResearchEvidence,
+        ),
+        host.config.policy.requireDogfood,
+      ),
+      true,
     );
     validatePlanSteps(withEvidence);
     const version = plan.version + 1;
     host.db
       .query("UPDATE plans SET version = ?, title = ?, goal = ?, updated_at = ? WHERE id = ?")
       .run(version, input.title ?? plan.title, input.goal ?? plan.goal, now, planId);
+    // A superseded version must not stay dispatchable: the current version is
+    // the only authoritative step chain. Running steps finish first.
+    host.db
+      .query(
+        "UPDATE steps SET status = 'cancelled', updated_at = ? WHERE plan_id = ? AND plan_version < ? AND status IN ('pending','ready','blocked','repairing')",
+      )
+      .run(now, planId, version);
     for (const step of withEvidence) {
       const stepId = ulid();
       host.db
@@ -107,6 +121,22 @@ export function updatePlan(
   });
 }
 
+interface StoredClassification {
+  score: number;
+  reasons: unknown;
+  requestHash: string;
+  classifierVersion: string;
+}
+
+function storedClassification(input: unknown): StoredClassification | null {
+  if (!isRecord(input)) return null;
+  const { score, requestHash, classifierVersion } = input;
+  if (typeof score !== "number" || typeof requestHash !== "string" || typeof classifierVersion !== "string") {
+    return null;
+  }
+  return { score, reasons: input["reasons"], requestHash, classifierVersion };
+}
+
 export async function decide(
   host: PlanLifecycleHost,
   approvalId: string,
@@ -117,8 +147,8 @@ export async function decide(
   const now = host.now;
   const approval = decideApproval(host.db, { id: approvalId, decision, decidedBy, reason, now });
   const payload = parseJson<Record<string, unknown>>(approval.payload_json, {});
-  if (payload.scope === "attachment" && approval.session_id) {
-    const classification = payload.classification as Classification | undefined;
+  if (payload["scope"] === "attachment" && approval.session_id) {
+    const classification = storedClassification(payload["classification"]);
     if (decision === "approved") {
       host.attachSession(approval.session_id, decidedBy);
       if (classification) {
@@ -141,14 +171,14 @@ export async function decide(
         now,
       });
     }
-  } else if (payload.scope === "plan" && approval.plan_id) {
+  } else if (payload["scope"] === "plan" && approval.plan_id) {
     if (decision === "approved") {
       activatePlan(host.db, approval.plan_id, now);
       preflightPlan(host, approval.plan_id);
     } else cancelPlanRow(host.db, approval.plan_id, now, "plan denied");
   } else if (approval.kind === "permission_reply" && approval.session_id) {
     const session = getSession(host.db, approval.session_id);
-    const requestId = payload.requestId;
+    const requestId = payload["requestId"];
     if (session && typeof requestId === "string") {
       try {
         await host.runtime.replyPermission(
@@ -178,9 +208,9 @@ export function createPlan(
     title: string;
     goal: string;
     steps: StepInput[];
-    author?: string;
-    finalCheck?: AcceptanceCriterion[];
-    requireApproach?: boolean;
+    author?: string | undefined;
+    finalCheck?: AcceptanceCriterion[] | undefined;
+    requireApproach?: boolean | undefined;
   },
 ): PlanRow {
   const session = getSession(host.db, input.sessionId);
@@ -188,13 +218,22 @@ export function createPlan(
   if (!session.attached_at || session.detached_at) {
     throw new ConductorError("policy_denied", "session is not attached; accept the plan approval first");
   }
-  const withEvidence = ensureResearchEvidence(
-    ensureVisualEvidence(input.steps, host.config.policy.requireVisualEvidence),
-    host.config.policy.requireResearchEvidence,
+  const withEvidence = ensureRecordingEvidence(
+    ensureDogfoodEvidence(
+      ensureResearchEvidence(
+        ensureVisualEvidence(input.steps, host.config.policy.requireVisualEvidence),
+        host.config.policy.requireResearchEvidence,
+      ),
+      host.config.policy.requireDogfood,
+    ),
+    true,
   );
   if (host.config.policy.requireStrongAcceptance) {
     for (const step of withEvidence) {
-      const lint = lintAcceptance(step.acceptance as AcceptanceCriterion[] | undefined);
+      const lint = lintStepAcceptance(
+        { description: `${step.key} ${step.title} ${step.description}`, acceptance: step.acceptance },
+        { requireNegative: true },
+      );
       if (lint.level === "warn") {
         throw new ConductorError("invalid_input", `step ${step.key} has weak acceptance criteria`, lint.findings);
       }

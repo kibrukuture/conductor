@@ -8,27 +8,43 @@ export type AcceptanceCriterion =
   | {
       kind: "command";
       command: string;
-      cwd?: string;
-      timeoutMs?: number;
-      expectedExit?: number;
-      expectedStdout?: string;
+      cwd?: string | undefined;
+      timeoutMs?: number | undefined;
+      expectedExit?: number | undefined;
+      expectedStdout?: string | undefined;
+      /** Record the run with asciinema and keep a cast and clip as evidence. */
+      record?: boolean | undefined;
     }
-  | { kind: "file"; path: string; exists?: boolean; contains?: string; sha256?: string }
-  | { kind: "artifact"; path: string; mediaType?: string; minBytes?: number; mustChange?: boolean }
-  | { kind: "model"; rubric: string; maxTokens?: number };
+  | {
+      kind: "file";
+      path: string;
+      exists?: boolean | undefined;
+      contains?: string | undefined;
+      sha256?: string | undefined;
+    }
+  | {
+      kind: "artifact";
+      path: string;
+      mediaType?: string | undefined;
+      minBytes?: number | undefined;
+      mustChange?: boolean | undefined;
+      /** A committed image the artifact is compared against. */
+      baseline?: string | undefined;
+    }
+  | { kind: "model"; rubric: string; maxTokens?: number | undefined };
 
 export interface CriterionResult {
   kind: AcceptanceCriterion["kind"];
-  passed: boolean;
+  hasPassed: boolean;
   detail: string;
-  exitCode?: number | null;
-  output?: string;
-  durationMs?: number;
+  exitCode?: number | null | undefined;
+  output?: string | undefined;
+  durationMs?: number | undefined;
 }
 
 export interface VerificationResult {
-  passed: boolean;
-  retryable: boolean;
+  hasPassed: boolean;
+  isRetryable: boolean;
   results: CriterionResult[];
   failureSummary: string;
   outputTail: string;
@@ -36,33 +52,33 @@ export interface VerificationResult {
 
 export interface JudgeContext {
   stepTitle: string;
-  diff?: string;
+  diff?: string | undefined;
 }
 
 export interface VerifyContext {
   workspaceRoot: string;
-  env?: Record<string, string>;
-  judge?: (rubric: string, context: JudgeContext) => Promise<{ passed: boolean; reason: string }>;
-  stepTitle?: string;
-  diff?: string;
-  maxOutputBytes?: number;
-  defaultTimeoutMs?: number;
+  env?: Record<string, string> | undefined;
+  judge?: ((rubric: string, context: JudgeContext) => Promise<{ hasPassed: boolean; reason: string }>) | undefined;
+  stepTitle?: string | undefined;
+  diff?: string | undefined;
+  maxOutputBytes?: number | undefined;
+  defaultTimeoutMs?: number | undefined;
   /** Needed by mustChange, which compares against stored artifacts. */
-  db?: Database;
+  db?: Database | undefined;
 }
 
 function tail(text: string, maxBytes: number): string {
   const lines = text.split("\n");
-  const out: string[] = [];
+  const tailLines: string[] = [];
   let bytes = 0;
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i];
     if (line === undefined) break;
     bytes += line.length + 1;
     if (bytes > maxBytes) break;
-    out.unshift(line);
+    tailLines.unshift(line);
   }
-  return out.join("\n");
+  return tailLines.join("\n");
 }
 
 async function runCommand(
@@ -83,9 +99,9 @@ async function runCommand(
     // child holding the pipe open makes the read below never return.
     detached: true,
   });
-  let timedOut = false;
+  let hasTimedOut = false;
   const timer = setTimeout(() => {
-    timedOut = true;
+    hasTimedOut = true;
     try {
       process.kill(-proc.pid, "SIGKILL");
     } catch {
@@ -96,25 +112,22 @@ async function runCommand(
       }
     }
   }, timeoutMs);
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
+  const [stdout, stderr] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
+  const exitCode = await proc.exited;
   clearTimeout(timer);
   const output = `${stdout}${stderr}`;
   const expectedExit = criterion.expectedExit ?? 0;
-  const exitOk = exitCode === expectedExit;
+  const isExitOk = exitCode === expectedExit;
   const stdoutOk = !criterion.expectedStdout || stdout.includes(criterion.expectedStdout);
-  const passed = !timedOut && exitOk && stdoutOk;
-  const detail = timedOut
+  const hasPassed = !hasTimedOut && isExitOk && stdoutOk;
+  const detail = hasTimedOut
     ? `command timed out after ${timeoutMs}ms`
-    : passed
+    : hasPassed
       ? `exit ${exitCode}, expected ${expectedExit}`
       : `exit ${exitCode}, expected ${expectedExit}${stdoutOk ? "" : `, stdout missing ${JSON.stringify(criterion.expectedStdout)}`}`;
   return {
     kind: "command",
-    passed,
+    hasPassed,
     detail,
     exitCode,
     output: tail(output, ctx.maxOutputBytes ?? 8000),
@@ -129,13 +142,13 @@ async function runFile(
   const path = resolveInside(ctx.workspaceRoot, criterion.path);
   const exists = existsSync(path);
   if (criterion.exists !== undefined && criterion.exists !== exists) {
-    return { kind: "file", passed: false, detail: `${criterion.path} ${exists ? "exists" : "does not exist"}` };
+    return { kind: "file", hasPassed: false, detail: `${criterion.path} ${exists ? "exists" : "does not exist"}` };
   }
   if (!exists) {
     const checksContent = criterion.contains !== undefined || criterion.sha256 !== undefined;
     return {
       kind: "file",
-      passed: !checksContent,
+      hasPassed: !checksContent,
       detail: checksContent ? `${criterion.path} does not exist` : `${criterion.path} absent as expected`,
     };
   }
@@ -144,7 +157,7 @@ async function runFile(
     if (!content.includes(criterion.contains)) {
       return {
         kind: "file",
-        passed: false,
+        hasPassed: false,
         detail: `${criterion.path} does not contain ${JSON.stringify(criterion.contains)}`,
       };
     }
@@ -153,10 +166,10 @@ async function runFile(
     const content = await Bun.file(path).arrayBuffer();
     const digest = new Bun.CryptoHasher("sha256").update(content).digest("hex");
     if (digest !== criterion.sha256) {
-      return { kind: "file", passed: false, detail: `${criterion.path} sha256 ${digest} != ${criterion.sha256}` };
+      return { kind: "file", hasPassed: false, detail: `${criterion.path} sha256 ${digest} != ${criterion.sha256}` };
     }
   }
-  return { kind: "file", passed: true, detail: `${criterion.path} accepted` };
+  return { kind: "file", hasPassed: true, detail: `${criterion.path} accepted` };
 }
 
 async function runModel(
@@ -164,12 +177,12 @@ async function runModel(
   ctx: VerifyContext,
 ): Promise<CriterionResult> {
   if (!ctx.judge) {
-    return { kind: "model", passed: false, detail: "no model judge configured" };
+    return { kind: "model", hasPassed: false, detail: "no model judge configured" };
   }
   const verdict = await ctx.judge(criterion.rubric, { stepTitle: ctx.stepTitle ?? "", diff: ctx.diff });
   return {
     kind: "model",
-    passed: verdict.passed,
+    hasPassed: verdict.hasPassed,
     detail: `${verdict.reason} (rubric hash ${hashString(criterion.rubric)})`,
   };
 }
@@ -188,7 +201,7 @@ const FILE_MENTION =
   /(?:^|[\s("'`[(])((?:[\w.@-]+\/)*[\w.@-]+\.(?:ts|tsx|js|jsx|mjs|cjs|json|md|mdx|css|scss|html|py|go|rs|java|kt|swift|c|h|cc|cpp|sh|yml|yaml|toml|sql|txt|vela))(?::\d+)?/gm;
 
 /**
- * Reads file paths out of a failure and compares them with the files that
+ * Reads file paths lines of a failure and compares them with the files that
  * actually changed. A failure that only names untouched files is almost
  * always pre-existing breakage, not this step's fault.
  */
@@ -203,7 +216,7 @@ export function attributeFailure(output: string, changedFiles: string[]): Attrib
 
 export function classifyRetryable(outcomes: CriterionResult[]): boolean {
   for (const check of outcomes) {
-    if (check.passed) continue;
+    if (check.hasPassed) continue;
     if (check.kind === "command" && check.exitCode === 127) return false;
     if (check.kind === "model" && check.detail.startsWith("no model judge")) return false;
     if (NON_RETRYABLE.test(check.output ?? "") || NON_RETRYABLE.test(check.detail)) return false;
@@ -213,7 +226,7 @@ export function classifyRetryable(outcomes: CriterionResult[]): boolean {
 
 export async function runAcceptance(criteria: AcceptanceCriterion[], ctx: VerifyContext): Promise<VerificationResult> {
   if (criteria.length === 0) {
-    return { passed: true, retryable: true, results: [], failureSummary: "", outputTail: "" };
+    return { hasPassed: true, isRetryable: true, results: [], failureSummary: "", outputTail: "" };
   }
   const outcomes: CriterionResult[] = [];
   for (const criterion of criteria) {
@@ -222,12 +235,12 @@ export async function runAcceptance(criteria: AcceptanceCriterion[], ctx: Verify
     else if (criterion.kind === "artifact") outcomes.push(await verifyArtifact(criterion, ctx));
     else outcomes.push(await runModel(criterion, ctx));
   }
-  const failures = outcomes.filter((r) => !r.passed);
-  const passed = failures.length === 0;
-  const retryable = passed ? true : classifyRetryable(outcomes);
-  const failureSummary = passed ? "" : failures.map((f) => `${f.kind}: ${f.detail}`).join("; ");
+  const failures = outcomes.filter((r) => !r.hasPassed);
+  const hasPassed = failures.length === 0;
+  const isRetryable = hasPassed ? true : classifyRetryable(outcomes);
+  const failureSummary = hasPassed ? "" : failures.map((f) => `${f.kind}: ${f.detail}`).join("; ");
   const outputTail = tail(failures.map((f) => f.output ?? "").join("\n"), ctx.maxOutputBytes ?? 8000);
-  return { passed, retryable, results: outcomes, failureSummary, outputTail };
+  return { hasPassed, isRetryable, results: outcomes, failureSummary, outputTail };
 }
 
 export function acceptanceToCommand(criteria: AcceptanceCriterion[]): { command: string; expected: string } {

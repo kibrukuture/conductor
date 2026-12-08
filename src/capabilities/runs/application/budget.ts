@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { ensureBudget } from "#src/engine/domain.ts";
+import { alignBudgetLimits, ensureBudget } from "#src/engine/domain.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 
 /** The per-day workspace budget, created on first use. */
@@ -11,7 +11,7 @@ export function ensureDayBudget(
 ): ReturnType<typeof ensureBudget> {
   const period = new Date(now).toISOString().slice(0, 10);
   const limits = config.budgets.day ?? config.budgets.workspace;
-  return ensureBudget(db, {
+  const row = ensureBudget(db, {
     scope: "day",
     scopeId: workspaceId,
     period,
@@ -25,4 +25,15 @@ export function ensureDayBudget(
       : undefined,
     now,
   });
+  return alignBudgetLimits(
+    db,
+    row.id,
+    {
+      maxTokens: limits?.maxTokens,
+      maxMinutes: limits?.maxMinutes,
+      maxAttempts: limits?.maxAttempts,
+      maxConcurrent: limits?.maxConcurrent,
+    },
+    now,
+  );
 }

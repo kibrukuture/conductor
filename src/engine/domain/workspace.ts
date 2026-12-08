@@ -1,7 +1,8 @@
 import type { Database } from "bun:sqlite";
 import type { ClassificationDecision, SessionRow } from "#src/capabilities/sessions/domain/session.ts";
 import type { WorkspaceRow } from "#src/engine/domain/types.ts";
-import { mustExist, toJson, ulid } from "#src/shared/core.ts";
+import { decodeWorkspaceRow, decodeWorkspaceRows } from "#src/engine/row-decoders.ts";
+import { mustExist, row as rowOf, toJson, ulid } from "#src/shared/core.ts";
 
 export function createWorkspace(
   db: Database,
@@ -15,15 +16,17 @@ export function createWorkspace(
 }
 
 export function getWorkspace(db: Database, id: string): WorkspaceRow | null {
-  return (db.query("SELECT * FROM workspaces WHERE id = ?").get(id) as WorkspaceRow | null) ?? null;
+  const raw = db.query("SELECT * FROM workspaces WHERE id = ?").get(id);
+  return raw === null ? null : decodeWorkspaceRow(raw);
 }
 
 export function getWorkspaceByRoot(db: Database, rootPath: string): WorkspaceRow | null {
-  return (db.query("SELECT * FROM workspaces WHERE root_path = ?").get(rootPath) as WorkspaceRow | null) ?? null;
+  const raw = db.query("SELECT * FROM workspaces WHERE root_path = ?").get(rootPath);
+  return raw === null ? null : decodeWorkspaceRow(raw);
 }
 
 export function listWorkspaces(db: Database): WorkspaceRow[] {
-  return db.query("SELECT * FROM workspaces ORDER BY created_at").all() as WorkspaceRow[];
+  return decodeWorkspaceRows(db.query("SELECT * FROM workspaces ORDER BY created_at").all());
 }
 
 // ------------------------------------------------------------------ sessions
@@ -54,7 +57,7 @@ export function recordClassification(
     input.now,
     sessionId,
   );
-  return mustExist(db.query("SELECT * FROM sessions WHERE id = ?").get(sessionId) as SessionRow | null, "session");
+  return mustExist(rowOf<SessionRow>(db.query("SELECT * FROM sessions WHERE id = ?").get(sessionId)), "session");
 }
 
 export function recordContinuation(db: Database, sessionId: string, now: number): void {

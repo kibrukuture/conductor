@@ -5,12 +5,14 @@ import { lintAcceptance } from "#src/agent/acceptance.ts";
 import { type CliContext, runCli } from "#src/app/cli.ts";
 import { handleMcpMessage } from "#src/app/mcp.ts";
 import { Conductor } from "#src/engine/service.ts";
+import { recordOf } from "#src/runtime/payloads.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { makeCtx, type TestCtx } from "#test/helpers.ts";
+import { mustExist } from "#src/shared/core.ts";
+import { listIn, makeCtx, recordsOf, type TestCtx, textIn, toolResultOf } from "#test/helpers.ts";
 
 describe("acceptance linter", () => {
   test("no criteria warns", () => {
-    expect(lintAcceptance([]).findings[0]!.code).toBe("no_criteria");
+    expect(mustExist(lintAcceptance([]).findings[0], "lintAcceptance([]).findings[0]").code).toBe("no_criteria");
     expect(lintAcceptance(undefined).level).toBe("warn");
   });
 
@@ -30,7 +32,12 @@ describe("acceptance linter", () => {
   });
 
   test("a file check with no assertion is weak, one with contains is fine", () => {
-    expect(lintAcceptance([{ kind: "file", path: "a.txt" }]).findings[0]!.code).toBe("weak_file");
+    expect(
+      mustExist(
+        lintAcceptance([{ kind: "file", path: "a.txt" }]).findings[0],
+        "lintAcceptance([{ kind:  file , path:  a.txt  }]).",
+      ).code,
+    ).toBe("weak_file");
     expect(lintAcceptance([{ kind: "file", path: "a.txt", contains: "x" }]).level).toBe("ok");
     expect(lintAcceptance([{ kind: "file", path: "a.txt", exists: false }]).level).toBe("ok");
   });
@@ -107,11 +114,12 @@ describe("lint surfaces", () => {
         },
       },
     });
-    const result = response?.result as { content: { text: string }[] };
-    const parsed = JSON.parse(result.content[0]!.text);
-    expect(parsed[0].level).toBe("warn");
-    expect(parsed[0].findings[0].code).toBe("weak_command");
-    expect(parsed[1].level).toBe("ok");
+    const result = toolResultOf(response?.result);
+    const parsed = recordsOf(JSON.parse(mustExist(result.content[0], "result.content[0]").text));
+    const first = mustExist(parsed[0], "first report");
+    expect(textIn(first, "level")).toBe("warn");
+    expect(textIn(recordOf(listIn(first, "findings")[0]), "code")).toBe("weak_command");
+    expect(textIn(mustExist(parsed[1], "second report"), "level")).toBe("ok");
   });
 
   test("the CLI lints a proposal file", async () => {
@@ -134,6 +142,8 @@ describe("lint surfaces", () => {
       err: (text) => output.push(text),
     };
     expect(await runCli(["plan", "lint", "--file", path], cli)).toBe(0);
-    expect(JSON.parse(output.join("\n"))[0].findings[0].code).toBe("weak_file");
+    expect(
+      textIn(recordOf(listIn(mustExist(recordsOf(JSON.parse(output.join("\n")))[0], "report"), "findings")[0]), "code"),
+    ).toBe("weak_file");
   });
 });

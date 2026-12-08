@@ -2,6 +2,8 @@ export interface EvidenceCommandSpec {
   readonly command: string;
   readonly cwd?: string;
   readonly timeoutMs?: number;
+  /** Record this command with asciinema and keep the cast and clip. */
+  readonly record?: boolean;
 }
 
 export interface EvidenceStream {
@@ -15,7 +17,7 @@ export interface EvidenceCommandResult {
   readonly command: string;
   readonly cwd: string;
   readonly exitCode: number | null;
-  readonly timedOut: boolean;
+  readonly hasTimedOut: boolean;
   readonly durationMs: number;
   readonly stdout: EvidenceStream;
   readonly stderr: EvidenceStream;
@@ -28,6 +30,16 @@ export interface EvidenceArtifact {
   readonly bytes: number;
 }
 
+export interface EvidenceTerminal {
+  readonly command: string;
+  readonly durationMs: number;
+  readonly events: number;
+  readonly exitCode: number | null;
+  readonly cast: EvidenceArtifact;
+  readonly gif: EvidenceArtifact;
+  readonly video: EvidenceArtifact;
+}
+
 export interface EvidenceManifest {
   readonly version: 1;
   readonly generatedAt: string;
@@ -38,6 +50,8 @@ export interface EvidenceManifest {
   readonly environment: Readonly<Record<string, string>>;
   readonly commands: readonly EvidenceCommandResult[];
   readonly artifacts: readonly EvidenceArtifact[];
+  /** Casts recorded from command criteria that declared record: true. */
+  readonly terminal?: readonly EvidenceTerminal[];
 }
 
 export interface EvidenceBundle {

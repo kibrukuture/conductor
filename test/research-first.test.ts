@@ -230,10 +230,10 @@ describe("research-first is enforced by plan and prompt", () => {
     expect(prompt.text).toContain(researchArtifactPath("lookup"));
 
     const before = await runAcceptance(criteria, { workspaceRoot: root });
-    expect(before.passed).toBe(false);
+    expect(before.hasPassed).toBe(false);
 
     saveResearch(record(), { outputRoot: root, stepKey: "lookup", now: NOW });
     const after = await runAcceptance(criteria, { workspaceRoot: root });
-    expect(after.passed).toBe(true);
+    expect(after.hasPassed).toBe(true);
   });
 });

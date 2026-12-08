@@ -4,7 +4,7 @@ import { join } from "node:path";
 const ROOT = process.cwd();
 const WORKFLOW = join(ROOT, ".github", "workflows", "ci.yml");
 const GATE =
-  "bun run lint:structure && bun run lint:imports && bun run lint:naming && bun run lint:strict && bun run typecheck:strict && bun test && bunx tsc --noEmit && bunx biome check .";
+  "bun run lint:structure && bun run lint:imports && bun run lint:assertions && bun run lint:schemas && bun run lint:naming && bun run lint:strict && bun run typecheck:strict && bun test && bunx tsc --noEmit && bunx biome check .";
 
 interface Finding {
   readonly ok: boolean;

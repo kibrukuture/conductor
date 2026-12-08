@@ -19,8 +19,8 @@ import { getPlan } from "#src/engine/store.ts";
 import type { ConnectionHealth } from "#src/runtime/health.ts";
 import type { Integration, NormalizedEvent } from "#src/runtime/integrations.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
-import type { ConductorConfig } from "#src/shared/config.ts";
-import { ConductorError, row } from "#src/shared/core.ts";
+import { type ConductorConfig, persistBudgetLimits } from "#src/shared/config.ts";
+import { ConductorError, row as rowOf } from "#src/shared/core.ts";
 import { changedFiles as gitChangedFiles } from "#src/shared/fs.ts";
 import type { Logger } from "#src/shared/logging.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";
@@ -28,6 +28,7 @@ import type { Metrics } from "#src/telemetry/metrics.ts";
 /** Engine state the detached API methods read through `this`. */
 export interface ConductorHost {
   readonly db: Database;
+  readonly configPath?: string;
   readonly config: ConductorConfig;
   readonly now: number;
   readonly runtime: RuntimeAdapter;
@@ -48,27 +49,48 @@ export interface ConductorHost {
   activeRunForSession(sessionId: string): { id: string } | null;
 }
 
-export const engineApi = {
-  changedFiles(this: ConductorHost, rootPath: string): string[] {
+export abstract class EngineApi {
+  declare readonly db: Database;
+  declare readonly configPath?: string;
+  declare readonly config: ConductorConfig;
+  abstract get now(): number;
+  declare readonly runtime: RuntimeAdapter;
+  declare readonly runtimes: Record<string, RuntimeAdapter>;
+  declare readonly integrations: Integration[];
+  declare readonly ownerId: string;
+  declare readonly workspaceRoot: string;
+  declare readonly logger: Logger;
+  declare readonly metrics?: Metrics;
+  declare readonly health: ConnectionHealth;
+  abstract isKilled(): boolean;
+  abstract requireDestructiveToken(
+    token: string | undefined,
+    kinds: string[],
+    request: { planId?: string | null; stepId?: string | null; sessionId?: string | null; payload: unknown },
+  ): ApprovalRow;
+  abstract ingestIntegrationEvent(event: NormalizedEvent, now?: number): boolean;
+  abstract activeRunForSession(sessionId: string): { id: string } | null;
+
+  changedFiles(rootPath: string): string[] {
     return gitChangedFiles(rootPath);
-  },
+  }
 
-  ensureDayBudget(this: ConductorHost, workspaceId: string, now: number): ReturnType<typeof ensureBudget> {
+  ensureDayBudget(workspaceId: string, now: number): ReturnType<typeof ensureBudget> {
     return runLifecycle.ensureDayBudget(this.db, this.config, now, workspaceId);
-  },
+  }
 
-  heartbeatOwnedLeases(this: ConductorHost): number {
+  heartbeatOwnedLeases(): number {
     return leaseLifecycle.heartbeatOwnedLeases(this.db, this.ownerId, this.config.daemon.leaseTtlMs, this.now);
-  },
+  }
 
   /**
    * Flags chats that are close to their context limit so the next prompt
    * re-reads the plan document instead of trusting memory that is about to be
    * compacted away.
    */
-  async checkContextPressure(this: ConductorHost): Promise<number> {
+  async checkContextPressure(): Promise<number> {
     return checkContextPressure(this);
-  },
+  }
 
   pressureSignals(
     this: ConductorHost,
@@ -77,7 +99,7 @@ export const engineApi = {
     now: number,
   ): PressureSignals {
     return pressureSignals(this, session, usage, now);
-  },
+  }
 
   async compactSession(
     this: ConductorHost,
@@ -86,62 +108,68 @@ export const engineApi = {
     reasons: string[] = [],
   ): Promise<boolean> {
     return compactSession(this, session, now, reasons);
-  },
+  }
 
-  async pollIntegration(this: ConductorHost, integration: Integration): Promise<number> {
+  async pollIntegration(integration: Integration): Promise<number> {
     return eventLifecycle.pollIntegration(this, integration);
-  },
+  }
 
-  status(this: ConductorHost): Record<string, unknown> {
+  status(): Record<string, unknown> {
     return readModel.status(this);
-  },
+  }
 
-  listPlans(this: ConductorHost): PlanRow[] {
+  listPlans(): PlanRow[] {
     return readModel.listPlans(this);
-  },
+  }
 
-  listTasks(this: ConductorHost): TaskRow[] {
+  listTasks(): TaskRow[] {
     return readModel.listTasks(this);
-  },
+  }
 
-  getTask(this: ConductorHost, id: string): TaskRow | null {
+  getTask(id: string): TaskRow | null {
     return readModel.getTask(this, id);
-  },
+  }
 
   remember(
     this: ConductorHost,
-    input: { workspaceId: string; planId?: string | null; kind: string; text: string; tags?: string[] },
+    input: {
+      workspaceId: string;
+      planId?: string | null | undefined;
+      kind: string;
+      text: string;
+      tags?: string[] | undefined;
+    },
   ) {
     return readModel.remember(this, input);
-  },
+  }
 
-  recall(this: ConductorHost, query: string, options: { workspaceId: string; limit?: number }) {
+  recall(query: string, options: { workspaceId: string; limit?: number | undefined }) {
     return readModel.recall(this, query, options);
-  },
+  }
 
-  recentRuns(this: ConductorHost, limit = 20): Record<string, unknown>[] {
+  recentRuns(limit = 20): Record<string, unknown>[] {
     return readModel.recentRuns(this, limit);
-  },
+  }
 
-  recentEvents(this: ConductorHost, limit = 20): Record<string, unknown>[] {
+  recentEvents(limit = 20): Record<string, unknown>[] {
     return readModel.recentEvents(this, limit);
-  },
+  }
 
-  metricsSnapshot(this: ConductorHost): {
+  metricsSnapshot(): {
     counters: Record<string, number>;
     gauges: Record<string, number>;
     note?: string;
   } {
     return readModel.metricsSnapshot(this);
-  },
+  }
 
-  search(this: ConductorHost, query: string, options: { kind?: string; limit?: number } = {}): SearchHit[] {
+  search(query: string, options: { kind?: string | undefined; limit?: number | undefined } = {}): SearchHit[] {
     return readModel.search(this, query, options);
-  },
+  }
 
-  updateTaskStatus(this: ConductorHost, id: string, status: Parameters<typeof setTaskStatus>[2]): TaskRow {
+  updateTaskStatus(id: string, status: Parameters<typeof setTaskStatus>[2]): TaskRow {
     return readModel.updateTaskStatus(this, id, status);
-  },
+  }
 
   /** The full dispatch decision for one step, one line per gate. */
   async explainStep(
@@ -154,8 +182,8 @@ export const engineApi = {
     explanation: runLifecycle.DispatchExplanation;
   }> {
     const step = planId
-      ? row<StepRow>(this.db.query("SELECT * FROM steps WHERE key = ? AND plan_id = ?").get(key, planId))
-      : row<StepRow>(this.db.query("SELECT * FROM steps WHERE key = ? ORDER BY created_at DESC LIMIT 1").get(key));
+      ? rowOf<StepRow>(this.db.query("SELECT * FROM steps WHERE key = ? AND plan_id = ?").get(key, planId))
+      : rowOf<StepRow>(this.db.query("SELECT * FROM steps WHERE key = ? ORDER BY created_at DESC LIMIT 1").get(key));
     if (!step) throw new ConductorError("not_found", `step ${key}`);
     const plan = getPlan(this.db, step.plan_id);
     const dispatchReport = await runLifecycle.dispatchTrace(this, step);
@@ -164,27 +192,27 @@ export const engineApi = {
       plan: plan ? { id: plan.id, title: plan.title, status: plan.status } : null,
       explanation: dispatchReport,
     };
-  },
+  }
 
   /** Changes a budget's caps; needs a destructive approval like any spend change. */
   setBudget(
     this: ConductorHost,
     input: {
-      scope?: "day" | "workspace" | "plan";
-      scopeId?: string;
-      period?: string;
-      attempts?: number;
-      tokens?: number;
-      minutes?: number;
-      concurrent?: number;
+      scope?: "day" | "workspace" | "plan" | undefined;
+      scopeId?: string | undefined;
+      period?: string | undefined;
+      attempts?: number | undefined;
+      tokens?: number | undefined;
+      minutes?: number | undefined;
+      concurrent?: number | undefined;
       reason: string;
-      approvalToken?: string;
+      approvalToken?: string | undefined;
     },
   ): ReturnType<typeof setBudgetLimits> {
     if (!input.reason || input.reason.trim().length === 0) {
       throw new ConductorError("invalid_input", "a budget change needs a reason");
     }
-    const workspace = row<{ id: string }>(
+    const workspace = rowOf<{ id: string }>(
       this.db.query("SELECT id FROM workspaces WHERE root_path = ?").get(this.workspaceRoot),
     );
     const scope = input.scope ?? "day";
@@ -204,7 +232,7 @@ export const engineApi = {
         reason: input.reason,
       },
     });
-    return setBudgetLimits(this.db, {
+    const updated = setBudgetLimits(this.db, {
       scope,
       scopeId,
       period,
@@ -215,11 +243,19 @@ export const engineApi = {
       maxConcurrent: input.concurrent,
       now: this.now,
     });
-  },
+    if (this.configPath && (scope === "day" || scope === "workspace")) {
+      const limits = {
+        ...(input.attempts === undefined ? {} : { maxAttempts: input.attempts }),
+        ...(input.tokens === undefined ? {} : { maxTokens: input.tokens }),
+        ...(input.minutes === undefined ? {} : { maxMinutes: input.minutes }),
+        ...(input.concurrent === undefined ? {} : { maxConcurrent: input.concurrent }),
+      };
+      persistBudgetLimits(this.configPath, scope, limits);
+    }
+    return updated;
+  }
 
-  reapStaleThreads(this: ConductorHost, now = this.now): number {
+  reapStaleThreads(now = this.now): number {
     return runLifecycle.reapStaleThreads(this.db, now, this.config.daemon.stallMs);
-  },
-};
-
-export type EngineApi = typeof engineApi;
+  }
+}

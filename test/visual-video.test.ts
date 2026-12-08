@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
 import { captureProjectStart, recordCompletionVideo, VisualAssertionError } from "#src/capabilities/visual/index.ts";
+import { mustExist } from "#src/shared/core.ts";
+import { messageOf, rejectionOf } from "#test/helpers.ts";
 
 const WIDTH = 640;
 const HEIGHT = 360;
@@ -63,17 +65,15 @@ describe("completion video", () => {
   test("a video shorter than 15 seconds is refused", async () => {
     const dir = workspace();
     const frames = await makeFrames(dir, 4);
-    await expect(recordCompletionVideo({ frames, outputPath: join(dir, "short.mp4"), fps: 2 })).rejects.toThrow(
-      "between 15s and 45s",
-    );
+    const failure = await rejectionOf(recordCompletionVideo({ frames, outputPath: join(dir, "short.mp4"), fps: 2 }));
+    expect(messageOf(failure)).toMatch("between 15s and 45s");
   });
 
   test("a video longer than 45 seconds is refused", async () => {
     const dir = workspace();
     const frames = await makeFrames(dir, 10);
-    await expect(recordCompletionVideo({ frames, outputPath: join(dir, "long.mp4"), fps: 0.2 })).rejects.toThrow(
-      "between 15s and 45s",
-    );
+    const failure = await rejectionOf(recordCompletionVideo({ frames, outputPath: join(dir, "long.mp4"), fps: 0.2 }));
+    expect(messageOf(failure)).toMatch("between 15s and 45s");
   });
 
   test("frames of different sizes are refused", async () => {
@@ -81,17 +81,17 @@ describe("completion video", () => {
     const frames = await makeFrames(dir, 30);
     const oddDir = join(dir, "odd");
     const odd = await makeFrames(oddDir, 1, { width: 320, height: 240 });
-    frames[29] = odd[0]!;
-    await expect(recordCompletionVideo({ frames, outputPath: join(dir, "mixed.mp4") })).rejects.toThrow("same size");
+    frames[29] = mustExist(odd[0], "odd[0]");
+    const failure = await rejectionOf(recordCompletionVideo({ frames, outputPath: join(dir, "mixed.mp4") }));
+    expect(messageOf(failure)).toMatch("same size");
   });
 
   test("a missing frame is reported", async () => {
     const dir = workspace();
     const frames = await makeFrames(dir, 30);
     frames[3] = join(dir, "absent.png");
-    await expect(recordCompletionVideo({ frames, outputPath: join(dir, "missing.mp4") })).rejects.toThrow(
-      "missing frame",
-    );
+    const failure = await rejectionOf(recordCompletionVideo({ frames, outputPath: join(dir, "missing.mp4") }));
+    expect(messageOf(failure)).toMatch("missing frame");
   });
 
   test("the project start snapshot is a non-blank PNG", async () => {
@@ -126,6 +126,6 @@ describe("visual assertion type", () => {
   test("is exported for engine criteria", () => {
     const error = new VisualAssertionError("blank", { path: "x" });
     expect(error.name).toBe("VisualAssertionError");
-    expect(error.detail.path).toBe("x");
+    expect(error.detail["path"]).toBe("x");
   });
 });

@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { audit } from "#src/engine/domain.ts";
-import { redact } from "#src/shared/core.ts";
+import { mustExist as mustExistRow, redact, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { jsonRecord, numberIn, textIn } from "#test/helpers.ts";
 
 describe("redact", () => {
   test("masks sensitive keys whole", () => {
@@ -78,18 +79,21 @@ describe("audit redaction", () => {
         raw: "xoxb-9999-8888",
       },
     );
-    const row = db.query("SELECT before_json, after_json FROM audit_log LIMIT 1").get() as {
-      before_json: string;
-      after_json: string;
-    };
+    const row = mustExistRow(
+      rowOf<{
+        before_json: string;
+        after_json: string;
+      }>(db.query("SELECT before_json, after_json FROM audit_log LIMIT 1").get()),
+      "row",
+    );
     expect(row.before_json).not.toContain("Bearer abc");
     expect(row.before_json).not.toContain('"p"');
     expect(row.before_json).not.toContain('"k"');
-    const after = JSON.parse(row.after_json);
-    expect(after.status).toBe("approved");
-    expect(after.count).toBe(2);
-    expect(after.path).toBe("src/a.ts");
-    expect(after.note).toContain("[REDACTED]");
-    expect(after.raw).toBe("[REDACTED]");
+    const after = jsonRecord(row.after_json);
+    expect(textIn(after, "status")).toBe("approved");
+    expect(numberIn(after, "count")).toBe(2);
+    expect(textIn(after, "path")).toBe("src/a.ts");
+    expect(textIn(after, "note")).toContain("[REDACTED]");
+    expect(textIn(after, "raw")).toBe("[REDACTED]");
   });
 });

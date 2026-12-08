@@ -1,6 +1,18 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { handleMcpMessage, type JsonRpcRequest, MCP_TOOLS } from "#src/app/mcp.ts";
-import { makeCtx, type TestCtx, THREE_STEPS } from "#test/helpers.ts";
+import { decodeToolList } from "#src/runtime/payloads.ts";
+import { mustExist } from "#src/shared/core.ts";
+import {
+  jsonRecord,
+  listIn,
+  makeCtx,
+  numberIn,
+  recordIn,
+  type TestCtx,
+  THREE_STEPS,
+  textIn,
+  toolResultOf,
+} from "#test/helpers.ts";
 
 describe("mcp server", () => {
   let ctx: TestCtx;
@@ -30,7 +42,7 @@ describe("mcp server", () => {
 
   test("tools/list exposes every tool with a JSON schema", async () => {
     const response = await call({ jsonrpc: "2.0", id: 2, method: "tools/list" });
-    const tools = ((response?.result ?? {}) as { tools: { name: string; inputSchema: unknown }[] }).tools;
+    const tools = decodeToolList(response?.result) ?? [];
     expect(tools.length).toBe(MCP_TOOLS.length);
     expect(tools.map((t) => t.name)).toContain("conductor_status");
     for (const tool of tools) {
@@ -45,11 +57,11 @@ describe("mcp server", () => {
       method: "tools/call",
       params: { name: "conductor_classify", arguments: { request: "Check Sentry for new errors and fix them" } },
     });
-    const result = response?.result as { content: { text: string }[]; isError: boolean };
+    const result = toolResultOf(response?.result);
     expect(result.isError).toBe(false);
-    const classification = JSON.parse(result.content[0]!.text);
-    expect(classification.score).toBeGreaterThanOrEqual(30);
-    expect(classification.reasons.length).toBeGreaterThan(0);
+    const classification = jsonRecord(mustExist(result.content[0], "result.content[0]").text);
+    expect(numberIn(classification, "score")).toBeGreaterThanOrEqual(30);
+    expect(listIn(classification, "reasons").length).toBeGreaterThan(0);
   });
 
   test("an unknown tool is a protocol error", async () => {
@@ -77,13 +89,14 @@ describe("mcp server", () => {
       method: "tools/call",
       params: { name: "conductor_plan_update", arguments: { planId: plan.id, steps: THREE_STEPS } },
     });
-    const firstResult = first?.result as { content: { text: string }[]; isError: boolean };
+    const firstResult = toolResultOf(first?.result);
     expect(firstResult.isError).toBe(true);
-    const error = JSON.parse(firstResult.content[0]!.text).error;
-    expect(error.code).toBe("approval_required");
-    expect(error.details.approvalId).toBeTruthy();
+    const error = recordIn(jsonRecord(mustExist(firstResult.content[0], "firstResult.content[0]").text), "error");
+    expect(textIn(error, "code")).toBe("approval_required");
+    const details = recordIn(error, "details");
+    expect(textIn(details, "approvalId")).toBeTruthy();
 
-    const approved = await ctx.conductor.decide(error.details.approvalId, "approved", "tester");
+    const approved = await ctx.conductor.decide(textIn(details, "approvalId"), "approved", "tester");
     expect(approved.token).toBeTruthy();
 
     const second = await call({
@@ -95,12 +108,16 @@ describe("mcp server", () => {
         arguments: {
           planId: plan.id,
           title: "updated",
-          steps: [{ ...THREE_STEPS[0], title: "first updated" }, THREE_STEPS[1]!, THREE_STEPS[2]!],
+          steps: [
+            { ...THREE_STEPS[0], title: "first updated" },
+            mustExist(THREE_STEPS[1], "THREE_STEPS[1]"),
+            mustExist(THREE_STEPS[2], "THREE_STEPS[2]"),
+          ],
           approvalToken: approved.token,
         },
       },
     });
-    const secondResult = second?.result as { content: { text: string }[]; isError: boolean };
+    const secondResult = toolResultOf(second?.result);
     expect(secondResult.isError).toBe(false);
   });
 
@@ -114,9 +131,9 @@ describe("mcp server", () => {
       method: "tools/call",
       params: { name: "conductor_plan_cancel", arguments: { planId: plan.id, reason: "superseded" } },
     });
-    const result = (response?.result ?? {}) as { content: { text: string }[]; isError: boolean };
+    const result = toolResultOf(response?.result);
     expect(result.isError).toBe(false);
-    expect(JSON.parse(result.content[0]!.text).status).toBe("cancelled");
+    expect(textIn(jsonRecord(mustExist(result.content[0], "result.content[0]").text), "status")).toBe("cancelled");
   });
 
   test("conductor_status reports queue state", async () => {
@@ -126,8 +143,8 @@ describe("mcp server", () => {
       method: "tools/call",
       params: { name: "conductor_status", arguments: {} },
     });
-    const status = JSON.parse(((response?.result ?? {}) as { content: { text: string }[] }).content[0]!.text);
-    expect(status.killed).toBe(false);
-    expect(status.active_plans).toBe(0);
+    const status = jsonRecord(mustExist(toolResultOf(response?.result).content[0], "response.content[0]").text);
+    expect(status["killed"]).toBe(false);
+    expect(numberIn(status, "active_plans", -1)).toBe(0);
   });
 });

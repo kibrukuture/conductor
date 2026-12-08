@@ -6,7 +6,7 @@ import { enqueueOutbox } from "#src/engine/domain.ts";
 import type { ApprovalRow } from "#src/engine/rows.ts";
 import type { Notifier } from "#src/runtime/notify.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { ConductorError, hashString, parseJson } from "#src/shared/core.ts";
+import { ConductorError, hashString, mustExist, parseJson, row as rowOf } from "#src/shared/core.ts";
 import type { Logger } from "#src/shared/logging.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";
 
@@ -28,8 +28,10 @@ export interface ApprovalHost {
  */
 export function requestApproval(host: ApprovalHost, input: ApprovalInput): ApprovalRow {
   const approval = createApproval(host.db, input);
-  const pending = (host.db.query("SELECT COUNT(*) AS n FROM approvals WHERE status = 'pending'").get() as { n: number })
-    .n;
+  const pending = mustExist(
+    rowOf<{ n: number }>(host.db.query("SELECT COUNT(*) AS n FROM approvals WHERE status = 'pending'").get()),
+    "row",
+  ).n;
   host.metrics?.gauge("approvals_pending", pending);
   enqueueOutbox(host.db, {
     topic: "approval.created",
@@ -48,7 +50,7 @@ export async function notifyApproval(host: ApprovalHost, approvalId: string): Pr
     title: approval.kind,
     body: JSON.stringify(payload).slice(0, 1000),
     approvalId: approval.id,
-    url: typeof payload.url === "string" ? payload.url : undefined,
+    url: typeof payload["url"] === "string" ? payload["url"] : undefined,
   };
   const causes: string[] = [];
   const deliveries = await Promise.allSettled(
@@ -72,9 +74,9 @@ export function issueApprovalToken(
   host: ApprovalHost,
   input: {
     kind: string;
-    sessionId?: string | null;
-    planId?: string | null;
-    stepId?: string | null;
+    sessionId?: string | null | undefined;
+    planId?: string | null | undefined;
+    stepId?: string | null | undefined;
     payload: unknown;
   },
 ): { approval: ApprovalRow; token: string } {

@@ -333,7 +333,8 @@ Depends: B4.
 
 Add Zod v4 and a `decode<T>(schema, input)` helper. Forbid `z.any()` and `z.unknown()`
 schemas, and forbid introducing a schema without a malformed-input test. Derive types
-with `z.infer`; no `as`.
+with `z.infer`; no `as`. `defineSchema` carries the malformed input as part of the
+definition, and `lint:schemas` runs in the CI gate.
 
 Acceptance: `bun test test/schema-kit.test.ts`.
 
@@ -342,7 +343,8 @@ Depends: C1.
 ### C3 `row-decoders-core`
 
 Decoders for plans, steps, runs, sessions and workspaces; replace the row casts in those
-adapters. A bad row is a typed error with the table and column, not a cast.
+adapters. A bad row is a typed error with the table and column, not a cast. The assertion
+ratchet dropped from 1,280 to 1,262 sites when the casts were removed.
 
 Acceptance: `bun test test/row-decoders-core.test.ts`; assertion ratchet drops by the
 removed count.
@@ -352,7 +354,8 @@ Depends: C2.
 ### C4 `row-decoders-rest`
 
 Decoders for budgets, approvals, campaigns, events, artifacts, leases, memories and
-models; replace the remaining row casts.
+models; replace the remaining row casts. `src/**/adapters` contains no row casts and the
+assertion ratchet is down to 1,238 sites.
 
 Acceptance: `bun test test/row-decoders-rest.test.ts`; `as` count in `src/**/adapters` is
 zero.
@@ -362,7 +365,8 @@ Depends: C3.
 ### C5 `payload-decoders`
 
 Decode MCP arguments, HTTP bodies, config files, webhook payloads and runtime events at
-the boundary. Remove `any` from `mcp-http`, `oauth`, `t3-cli` and `webhooks`.
+the boundary. Remove `any` from `mcp-http`, `oauth`, `t3-cli` and `webhooks`; all four
+now read `unknown` and decode with `src/runtime/payloads.ts`.
 
 Acceptance: `bun test test/payload-decoders.test.ts`.
 
@@ -371,7 +375,8 @@ Depends: C2.
 ### C6 `brand-predicates`
 
 Replace the brand constructor's cast with validating predicates (`isPlanId(text): text is
-PlanId`, ULID/UUID regex). Invalid ids throw; no `as`.
+PlanId`, ULID/UUID regex). Invalid ids throw; no `as`. Each id has `is*` and `assert*`;
+`ulid()` validates its own output with `assertUlid`.
 
 Acceptance: `bun test test/types.test.ts test/brand.test.ts`.
 
@@ -380,7 +385,7 @@ Depends: C1.
 ### C7 `as-zero`
 
 Remove the remaining assertions in batches (engine, capabilities, agent, app, runtime,
-telemetry, shared). After each batch the ratchet drops. The final step sets the baseline
+telemetry, shared). `as const` is allowed and is not counted. After each batch the ratchet drops. The final step sets the baseline
 to zero and turns the gate into a hard failure.
 
 Acceptance: `bun run lint:assertions && bun run lint:strict && bun test`.
@@ -390,7 +395,8 @@ Depends: C3, C4, C5, C6.
 ### C8 `exhaustive-switch`
 
 Enable `switch-exhaustiveness-check`; add `assertNever` to every closed union; a type test
-adds a variant and expects a compile failure.
+adds a variant and expects a compile failure. The rule is on with
+`considerDefaultExhaustiveForUnions`, and the webhook switch ends in `assertNever`.
 
 Acceptance: `bun test test/exhaustive-switch.test.ts`.
 
@@ -412,6 +418,8 @@ Depends: A9.
 
 Backfill old `done` rows to `unverified`; reconciler checks every bound step and no longer
 skips unbound rows; stale blocks dependents; the status response carries `stale_reason`.
+Migration 25 adds the column and performs the backfill; `unbound` is a finding reason, and a
+step with no code change is a valid binding.
 
 Acceptance: `bun test test/truth-strict.test.ts`.
 
@@ -422,6 +430,8 @@ Depends: D1.
 Dispatch creates a worktree when the runtime supports a worktree session; the run works
 there; verification merges with `mergeRunWorktree` and records the merged commit. If the
 runtime cannot isolate, the step is blocked with a named gate, not silently shared.
+Isolation is `policy.isolateWorktrees` (off by default for synthetic workspaces); when on,
+`worktree_unsupported` and `worktree_failed` are the named gates.
 
 Acceptance: `bun test test/worktree-wiring.test.ts`.
 

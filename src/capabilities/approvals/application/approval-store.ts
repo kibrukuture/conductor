@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { ApprovalRow, ApprovalStatus } from "#src/engine/domain.ts";
-import { mustExist } from "#src/shared/core.ts";
+import { decodeApprovalRow, decodeApprovalRows } from "#src/engine/row-decoders.ts";
+import { mustExist, row as rowOf } from "#src/shared/core.ts";
 
 export function insertApproval(
   db: Database,
@@ -41,18 +42,19 @@ export function insertApproval(
 }
 
 export function selectApproval(db: Database, id: string): ApprovalRow | null {
-  return (db.query("SELECT * FROM approvals WHERE id = ?").get(id) as ApprovalRow | null) ?? null;
+  const raw = db.query("SELECT * FROM approvals WHERE id = ?").get(id);
+  return raw === null ? null : decodeApprovalRow(raw);
 }
 
 export function selectApprovals(db: Database, status?: ApprovalStatus): ApprovalRow[] {
   if (status)
-    return db.query("SELECT * FROM approvals WHERE status = ? ORDER BY requested_at").all(status) as ApprovalRow[];
-  return db.query("SELECT * FROM approvals ORDER BY requested_at").all() as ApprovalRow[];
+    return decodeApprovalRows(db.query("SELECT * FROM approvals WHERE status = ? ORDER BY requested_at").all(status));
+  return decodeApprovalRows(db.query("SELECT * FROM approvals ORDER BY requested_at").all());
 }
 
 export function updateDecision(
   db: Database,
-  input: { id: string; decision: "approved" | "denied"; decidedBy: string; reason?: string; now: number },
+  input: { id: string; decision: "approved" | "denied"; decidedBy: string; reason?: string | undefined; now: number },
 ): boolean {
   return (
     db
@@ -73,9 +75,11 @@ export function updateExpired(db: Database, now: number): number {
 
 export function selectByTokenHash(db: Database, tokenHash: string, now: number): ApprovalRow | null {
   return (
-    (db
-      .query("SELECT * FROM approvals WHERE token_hash = ? AND status IN ('pending','approved') AND expires_at > ?")
-      .get(tokenHash, now) as ApprovalRow | null) ?? null
+    rowOf<ApprovalRow>(
+      db
+        .query("SELECT * FROM approvals WHERE token_hash = ? AND status IN ('pending','approved') AND expires_at > ?")
+        .get(tokenHash, now),
+    ) ?? null
   );
 }
 

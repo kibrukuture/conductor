@@ -1,0 +1,72 @@
+import { describe, expect, test } from "bun:test";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { ConductorError, isRecord, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { makeCtx } from "#test/helpers.ts";
+
+function budgetConfig(maxAttempts: number) {
+  return {
+    ...DEFAULT_CONFIG,
+    policy: { ...DEFAULT_CONFIG.policy, autoAcceptPlans: true },
+    budgets: { day: { maxAttempts, maxConcurrent: 2 } },
+  };
+}
+
+function readyPlan(ctx: ReturnType<typeof makeCtx>) {
+  const plan = ctx.conductor.createPlan({
+    sessionId: ctx.sessionId,
+    title: "budget",
+    goal: "account attempts only when the runtime accepts",
+    steps: [{ key: "one", title: "one", description: "d", acceptance: [{ kind: "command", command: "true" }] }],
+  });
+  ctx.conductor.submitPlan(plan.id);
+  return plan;
+}
+
+function usedAttempts(ctx: ReturnType<typeof makeCtx>): number {
+  const row = rowOf<{ n: number }>(
+    ctx.db.query("SELECT COALESCE(MAX(used_attempts), 0) AS n FROM budgets WHERE scope = 'day'").get(),
+  );
+  return row?.n ?? 0;
+}
+
+describe("attempt accounting", () => {
+  test("a runtime that refuses the send does not consume an attempt", async () => {
+    const ctx = makeCtx({ attach: true, config: budgetConfig(10) });
+    readyPlan(ctx);
+    const original = ctx.runtime.sendPrompt.bind(ctx.runtime);
+    ctx.runtime.sendPrompt = async () => {
+      await Promise.resolve();
+      throw new ConductorError("internal", "runtime down");
+    };
+
+    expect(await ctx.conductor.dispatchReadySteps()).toBe(0);
+    expect(usedAttempts(ctx)).toBe(0);
+    const runs = rowsOf<{ status: string; started_at: number | null }>(
+      ctx.db.query("SELECT status, started_at FROM runs").all(),
+    );
+    expect(runs).toHaveLength(1);
+    expect(runs[0]?.status).toBe("failed");
+    expect(runs[0]?.started_at).toBeNull();
+
+    const step = rowsOf<{ id: string }>(ctx.db.query("SELECT id FROM steps").all())[0];
+    if (!step) throw new Error("step missing");
+    ctx.conductor.unblockStep(step.id);
+
+    ctx.runtime.sendPrompt = original;
+    expect(await ctx.conductor.dispatchReadySteps()).toBe(1);
+    expect(usedAttempts(ctx)).toBe(1);
+  });
+
+  test("exhaustion is named in status, not left as a bare empty queue", async () => {
+    const ctx = makeCtx({ attach: true, config: budgetConfig(0) });
+    readyPlan(ctx);
+
+    expect(await ctx.conductor.dispatchReadySteps()).toBe(0);
+    const status = ctx.conductor.status();
+    const blocked: unknown = status["dispatch_blocked"];
+    expect(isRecord(blocked)).toBe(true);
+    if (!isRecord(blocked)) return;
+    expect(blocked["gate"]).toBe("budget_exhausted");
+    expect(blocked["stepKey"]).toBe("one");
+  });
+});

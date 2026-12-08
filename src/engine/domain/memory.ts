@@ -1,17 +1,10 @@
 import type { Database } from "bun:sqlite";
 import { sanitizeFtsQuery } from "#src/engine/domain/search.ts";
-import { toJson, ulid } from "#src/shared/core.ts";
+import type { MemoryRow } from "#src/engine/domain/types.ts";
+import { decodeMemoryRow } from "#src/engine/row-decoders.ts";
+import { rows as rowsOf, toJson, ulid } from "#src/shared/core.ts";
 
-export interface MemoryRow {
-  id: string;
-  workspace_id: string;
-  plan_id: string | null;
-  kind: string;
-  text: string;
-  tags_json: string;
-  created_at: number;
-  updated_at: number;
-}
+export type { MemoryRow } from "#src/engine/domain/types.ts";
 
 export interface MemoryHit {
   id: string;
@@ -23,7 +16,14 @@ export interface MemoryHit {
 
 export function remember(
   db: Database,
-  input: { workspaceId: string; planId?: string | null; kind: string; text: string; tags?: string[]; now: number },
+  input: {
+    workspaceId: string;
+    planId?: string | null | undefined;
+    kind: string;
+    text: string;
+    tags?: string[] | undefined;
+    now: number;
+  },
 ): MemoryRow {
   const id = ulid();
   db.query(
@@ -39,7 +39,7 @@ export function remember(
     input.now,
     input.now,
   );
-  return db.query("SELECT * FROM memories WHERE id = ?").get(id) as MemoryRow;
+  return decodeMemoryRow(db.query("SELECT * FROM memories WHERE id = ?").get(id));
 }
 
 const RECALL_STOPWORDS = new Set([
@@ -100,22 +100,28 @@ export function recallQuery(text: string): string {
   return sanitizeFtsQuery([...new Set(tokens)].join(" "), "OR");
 }
 
-export function recall(db: Database, query: string, options: { workspaceId: string; limit?: number }): MemoryHit[] {
+export function recall(
+  db: Database,
+  query: string,
+  options: { workspaceId: string; limit?: number | undefined },
+): MemoryHit[] {
   const match = recallQuery(query);
   if (!match) return [];
-  const rows = db
-    .query(
-      `SELECT m.id, m.kind, m.text, m.plan_id, snippet(memories_fts, 0, '[', ']', '...', 10) AS snippet
-       FROM memories_fts JOIN memories m ON m.rowid = memories_fts.rowid
-       WHERE memories_fts MATCH ? AND m.workspace_id = ?
-       ORDER BY bm25(memories_fts) LIMIT ?`,
-    )
-    .all(match, options.workspaceId, options.limit ?? 5) as {
+  const rows = rowsOf<{
     id: string;
     kind: string;
     text: string;
     plan_id: string | null;
     snippet: string;
-  }[];
+  }>(
+    db
+      .query(
+        `SELECT m.id, m.kind, m.text, m.plan_id, snippet(memories_fts, 0, '[', ']', '...', 10) AS snippet
+       FROM memories_fts JOIN memories m ON m.rowid = memories_fts.rowid
+       WHERE memories_fts MATCH ? AND m.workspace_id = ?
+       ORDER BY bm25(memories_fts) LIMIT ?`,
+      )
+      .all(match, options.workspaceId, options.limit ?? 5),
+  );
   return rows.map((row) => ({ id: row.id, kind: row.kind, text: row.text, planId: row.plan_id, snippet: row.snippet }));
 }

@@ -1,9 +1,9 @@
 import type { Database } from "bun:sqlite";
-import { checkCanary } from "#src/capabilities/compaction/application/compaction.ts";
+import { checkCanary } from "#src/capabilities/compaction/application/compaction-canary.ts";
 import { audit } from "#src/engine/domain.ts";
 import type { RunRow } from "#src/engine/rows.ts";
 import { getSession } from "#src/engine/store.ts";
-import { parseJson } from "#src/shared/core.ts";
+import { mustExist, parseJson, row as rowOf } from "#src/shared/core.ts";
 
 /** The state a canary outcome reads. */
 export interface CanaryHost {
@@ -24,30 +24,37 @@ export function checkCanaryOutcome(host: CanaryHost, run: RunRow, payload: Recor
     acceptance: string;
     nextAction: string;
   } | null>(session.canary_expected_json, null);
-  const summary = typeof payload.summary === "string" ? payload.summary : "";
-  const canary = expected ? checkCanary(summary, expected) : { ok: true, wrong: [] as string[] };
-  const duration = run.started_at !== null ? now - run.started_at : null;
-  const baseline = host.db
-    .query(
-      `SELECT AVG(ended_at - started_at) AS avg FROM (SELECT started_at, ended_at FROM runs
+  const summary = typeof payload["summary"] === "string" ? payload["summary"] : "";
+  const canary: { isOk: boolean; wrongSections: string[] } = expected
+    ? checkCanary(summary, expected)
+    : { isOk: true, wrongSections: [] };
+  const durationMs = run.started_at !== null ? now - run.started_at : null;
+  const baseline = mustExist(
+    rowOf<{ avg: number | null }>(
+      host.db
+        .query(
+          `SELECT AVG(ended_at - started_at) AS avg FROM (SELECT started_at, ended_at FROM runs
        WHERE session_id = ? AND status = 'succeeded' AND ended_at IS NOT NULL ORDER BY created_at DESC LIMIT 5)`,
-    )
-    .get(session.id) as { avg: number | null };
+        )
+        .get(session.id),
+    ),
+    "row",
+  );
   host.db
     .query("UPDATE sessions SET canary_pending_at = NULL, canary_expected_json = NULL, updated_at = ? WHERE id = ?")
     .run(now, session.id);
-  if (canary.ok) {
+  if (canary.isOk) {
     audit(host.db, now, "system", "session.canary_passed", "session", session.id);
   } else {
     host.db.query("UPDATE sessions SET force_handoff_at = ? WHERE id = ?").run(now, session.id);
     audit(host.db, now, "system", "session.canary_failed", "session", session.id, undefined, {
-      wrong: canary.wrong,
+      wrongSections: canary.wrongSections,
     });
   }
   audit(host.db, now, "system", "session.compaction_outcome", "session", session.id, undefined, {
-    canaryPassed: canary.ok,
-    runDurationMs: duration,
+    canaryPassed: canary.isOk,
+    runDurationMs: durationMs,
     baselineAvgMs: baseline.avg,
-    improved: duration !== null && baseline.avg !== null ? duration <= baseline.avg : null,
+    improved: durationMs !== null && baseline.avg !== null ? durationMs <= baseline.avg : null,
   });
 }

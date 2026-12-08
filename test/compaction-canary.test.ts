@@ -12,7 +12,7 @@ function plan(ctx: TestCtx, acceptance: unknown[] = [{ kind: "command", command:
         key: "s1",
         title: "fix the parser",
         description: "d",
-        acceptance: acceptance as never,
+        acceptance: acceptance,
       },
     ],
   });
@@ -38,8 +38,8 @@ describe("canary", () => {
       "next action: dispatch s1",
     ].join("\n");
     const result = checkCanary(reply, expected);
-    expect(result.ok).toBe(true);
-    expect(result.wrong).toEqual([]);
+    expect(result.isOk).toBe(true);
+    expect(result.wrongSections).toEqual([]);
   });
 
   test("a plausible but wrong reply fails (negative control)", () => {
@@ -52,8 +52,8 @@ describe("canary", () => {
       "Next: dispatch s1",
     ].join("\n");
     const result = checkCanary(reply, expected);
-    expect(result.ok).toBe(false);
-    expect(result.wrong).toEqual(["goal"]);
+    expect(result.isOk).toBe(false);
+    expect(result.wrongSections).toEqual(["goal"]);
   });
 
   test("a missing fact fails", () => {
@@ -63,8 +63,8 @@ describe("canary", () => {
       "\n",
     );
     const result = checkCanary(reply, expected);
-    expect(result.ok).toBe(false);
-    expect(result.wrong).toEqual(["nextAction"]);
+    expect(result.isOk).toBe(false);
+    expect(result.wrongSections).toEqual(["nextAction"]);
   });
 
   test("a plan with no acceptance expects none", () => {
@@ -77,9 +77,9 @@ describe("canary", () => {
       "Acceptance: none",
       "Next: dispatch s1",
     ].join("\n");
-    expect(checkCanary(reply, expected).ok).toBe(true);
+    expect(checkCanary(reply, expected).isOk).toBe(true);
     const wrong = reply.replace("Acceptance: none", "Acceptance: bun test");
-    expect(checkCanary(wrong, expected).wrong).toEqual(["acceptance"]);
+    expect(checkCanary(wrong, expected).wrongSections).toEqual(["acceptance"]);
   });
 
   test("the prompt names the four labels", () => {
@@ -91,7 +91,7 @@ describe("canary", () => {
   test("an empty reply fails everything", () => {
     const planRow = plan(setup());
     const result = checkCanary("", expectedCanary(ctx.db, planRow.id));
-    expect(result.ok).toBe(false);
-    expect(result.wrong.length).toBe(4);
+    expect(result.isOk).toBe(false);
+    expect(result.wrongSections.length).toBe(4);
   });
 });

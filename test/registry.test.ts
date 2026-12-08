@@ -6,7 +6,8 @@ import { upsertSession } from "#src/capabilities/sessions/index.ts";
 import { listWorkspaces } from "#src/engine/domain.ts";
 import { openRegistry } from "#src/engine/registry.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { ConductorError } from "#src/shared/core.ts";
+import { ConductorError, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
+import { errorOf } from "#test/helpers.ts";
 
 function config(dir: string): ConductorConfig {
   return {
@@ -30,13 +31,23 @@ describe("named database registry", () => {
     const registry = openRegistry(config(dir));
     const alpha = registry.get("alpha");
     const beta = registry.get("beta");
-    const wsA = alpha.registerWorkspace({ name: "A", rootPath: "/tmp/a" })!;
-    const wsB = beta.registerWorkspace({ name: "B", rootPath: "/tmp/b" })!;
+    const wsA = mustExist(
+      alpha.registerWorkspace({ name: "A", rootPath: "/tmp/a" }),
+      "alpha.registerWorkspace({ name:  A , rootPath:  /t",
+    );
+    const wsB = mustExist(
+      beta.registerWorkspace({ name: "B", rootPath: "/tmp/b" }),
+      "beta.registerWorkspace({ name:  B , rootPath:  /tm",
+    );
     expect(listWorkspaces(alpha.db).map((w) => w.id)).toEqual([wsA.id]);
     expect(listWorkspaces(beta.db).map((w) => w.id)).toEqual([wsB.id]);
     upsertSession(alpha.db, { workspaceId: wsA.id, runtime: "opencode", runtimeSessionId: "rt-a", now: 1 });
-    expect((alpha.db.query("SELECT COUNT(*) AS n FROM sessions").get() as { n: number }).n).toBe(1);
-    expect((beta.db.query("SELECT COUNT(*) AS n FROM sessions").get() as { n: number }).n).toBe(0);
+    expect(
+      mustExistRow(rowOf<{ n: number }>(alpha.db.query("SELECT COUNT(*) AS n FROM sessions").get()), "row").n,
+    ).toBe(1);
+    expect(mustExistRow(rowOf<{ n: number }>(beta.db.query("SELECT COUNT(*) AS n FROM sessions").get()), "row").n).toBe(
+      0,
+    );
     registry.closeAll();
   });
 
@@ -48,7 +59,7 @@ describe("named database registry", () => {
       throw new Error("should have thrown");
     } catch (error) {
       expect(error).toBeInstanceOf(ConductorError);
-      expect((error as ConductorError).code).toBe("not_found");
+      expect(errorOf(error).code).toBe("not_found");
     }
     registry.closeAll();
   });

@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { handleMcpMessage } from "#src/app/mcp.ts";
 import { getPlanSteps, listPlans } from "#src/capabilities/plans/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { ConductorError } from "#src/shared/core.ts";
-import { makeCtx, type TestCtx } from "#test/helpers.ts";
+import { ConductorError, mustExist } from "#src/shared/core.ts";
+import { decoded, makeCtx, type TestCtx, toolResultOf } from "#test/helpers.ts";
 
 function setup(requireVisualEvidence: boolean): { ctx: TestCtx; conductor: Conductor } {
   const ctx = makeCtx({ attach: true });
@@ -17,7 +18,7 @@ function setup(requireVisualEvidence: boolean): { ctx: TestCtx; conductor: Condu
     config: {
       ...DEFAULT_CONFIG,
       policy: { ...DEFAULT_CONFIG.policy, requireVisualEvidence },
-    } as ConductorConfig,
+    } satisfies ConductorConfig,
   });
   return { ctx, conductor };
 }
@@ -28,25 +29,25 @@ const uiStep = {
   key: "ui1",
   title: "Polish the desktop dock",
   description: "edit desktop/lib/dock.tsx",
-  acceptance: [] as unknown[],
+  acceptance: [],
 };
 const velaStep = {
   key: "vela1",
   title: "Adjust the parser",
   description: "edit src/parser.vela",
-  acceptance: [] as unknown[],
+  acceptance: [],
 };
 const plainStep = {
   key: "core1",
   title: "Add a lease index",
   description: "edit src/domain.ts",
-  acceptance: [] as unknown[],
+  acceptance: [],
 };
 
 function criteria(conductor: Conductor, planId: string, stepKey: string): Record<string, unknown>[] {
   const step = getPlanSteps(conductor.db, planId).find((candidate) => candidate.key === stepKey);
   expect(step).toBeDefined();
-  return JSON.parse(step?.acceptance_json ?? "[]") as Record<string, unknown>[];
+  return decoded(JSON.parse(step?.acceptance_json ?? "[]"), z.array(z.record(z.string(), z.unknown())));
 }
 
 describe("UI evidence policy", () => {
@@ -65,10 +66,10 @@ describe("UI evidence policy", () => {
     });
     const evidence = criteria(conductor, plan.id, "ui1");
     expect(evidence).toHaveLength(1);
-    expect(evidence[0]?.kind).toBe("artifact");
-    expect(evidence[0]?.path).toBe(".conductor/evidence/ui1.png");
-    expect(evidence[0]?.mediaType).toBe("image/png");
-    expect(evidence[0]?.minBytes).toBe(1024);
+    expect(evidence[0]?.["kind"]).toBe("artifact");
+    expect(evidence[0]?.["path"]).toBe(".conductor/evidence/ui1.png");
+    expect(evidence[0]?.["mediaType"]).toBe("image/png");
+    expect(evidence[0]?.["minBytes"]).toBe(1024);
   });
 
   test("policy on: an existing screenshot is kept, not duplicated", () => {
@@ -81,7 +82,7 @@ describe("UI evidence policy", () => {
     });
     const evidence = criteria(conductor, plan.id, "ui1");
     expect(evidence).toHaveLength(1);
-    expect(evidence[0]?.path).toBe("shots/desktop.png");
+    expect(evidence[0]?.["path"]).toBe("shots/desktop.png");
   });
 
   test("policy on: a video without a screenshot is rejected", () => {
@@ -138,7 +139,7 @@ describe("UI evidence policy", () => {
       steps: [plainStep],
     });
     conductor.updatePlan(plan.id, { steps: [uiStep] }, "owner");
-    expect(criteria(conductor, plan.id, "ui1")[0]?.path).toBe(".conductor/evidence/ui1.png");
+    expect(criteria(conductor, plan.id, "ui1")[0]?.["path"]).toBe(".conductor/evidence/ui1.png");
   });
 
   test("it also applies to plans created over MCP", async () => {
@@ -152,9 +153,9 @@ describe("UI evidence policy", () => {
         arguments: { sessionId: ctx.sessionId, title: "p", goal: "g", steps: [uiStep] },
       },
     });
-    expect(((response?.result ?? {}) as { isError?: boolean }).isError).toBeFalsy();
+    expect(toolResultOf(response?.result).isError).toBeFalsy();
     const plan = listPlans(conductor.db)[0];
     expect(plan).toBeDefined();
-    expect(criteria(conductor, plan!.id, "ui1")[0]?.mediaType).toBe("image/png");
+    expect(criteria(conductor, mustExist(plan, "plan").id, "ui1")[0]?.["mediaType"]).toBe("image/png");
   });
 });

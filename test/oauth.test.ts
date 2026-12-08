@@ -2,9 +2,11 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { McpHttpClient } from "#src/app/mcp-http.ts";
 import { OAuthClient } from "#src/runtime/oauth.ts";
-import { ConductorError } from "#src/shared/core.ts";
+import { ConductorError, mustExist } from "#src/shared/core.ts";
+import { decoded, errorOf, rejectionOf } from "#test/helpers.ts";
 
 interface MockState {
   clients: Set<string>;
@@ -89,7 +91,7 @@ beforeAll(() => {
           const refresh = `refresh-${state.refreshTokens.size + 1}`;
           state.tokens.add(token);
           state.refreshTokens.add(refresh);
-          state.codes.delete(params.get("code")!);
+          state.codes.delete(mustExist(params.get("code"), "params.get( code )"));
           return json({ access_token: token, token_type: "Bearer", refresh_token: refresh, expires_in: 3600 });
         }
         if (grant === "refresh_token") {
@@ -114,7 +116,10 @@ beforeAll(() => {
             "www-authenticate": `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource"`,
           });
         }
-        const message = (await req.json()) as { id?: number; method: string; params?: any };
+        const message = decoded(
+          await req.json(),
+          z.object({ id: z.number().optional(), method: z.string(), params: z.unknown().optional() }),
+        );
         if (message.method === "notifications/initialized") return new Response(null, { status: 202 });
         const headers: Record<string, string> = {};
         if (message.method === "initialize") headers["mcp-session-id"] = state.sessionId;
@@ -133,7 +138,11 @@ beforeAll(() => {
           );
         }
         if (message.method === "tools/call") {
-          state.toolCalls.push({ name: message.params.name, args: message.params.arguments });
+          const params = decoded(
+            message.params,
+            z.object({ name: z.string(), arguments: z.record(z.string(), z.unknown()) }),
+          );
+          state.toolCalls.push({ name: params.name, args: params.arguments });
           return json(
             {
               jsonrpc: "2.0",
@@ -189,18 +198,19 @@ describe("oauth mcp client", () => {
     expect(token.accessToken).toBeTruthy();
     expect(token.refreshToken).toBeTruthy();
 
-    const stored = oauth.load()!;
+    const stored = mustExist(oauth.load(), "oauth.load()");
     expect(stored.resource).toBe(`${origin}/mcp`);
     expect(stored.registration?.clientId).toBe("client-1");
-    const mode = statSync(join(storageDir, readdirSync(storageDir)[0]!)).mode & 0o777;
+    const mode =
+      statSync(join(storageDir, mustExist(readdirSync(storageDir)[0], "readdirSync(storageDir)[0]"))).mode & 0o777;
     expect(mode).toBe(0o600);
 
     const client = new McpHttpClient({ url: `${origin}/mcp`, oauth });
     const tools = await client.listTools();
-    expect(tools[0]!.name).toBe("t3_thread_list");
+    expect(mustExist(tools[0], "tools[0]").name).toBe("t3_thread_list");
     const result = await client.callTool("t3_thread_list", { allProjects: true });
     expect(result).toEqual({ threads: [] });
-    expect(state.toolCalls.at(-1)!.args).toEqual({ allProjects: true });
+    expect(mustExist(state.toolCalls.at(-1), "state.toolCalls.at(-1)").args).toEqual({ allProjects: true });
   });
 
   test("refreshes an expired access token", async () => {
@@ -217,7 +227,7 @@ describe("oauth mcp client", () => {
     now += 3_600_000 + 1; // past expiry
     const refreshed = await oauth.accessToken();
     expect(refreshed).not.toBe(first.accessToken);
-    expect(state.tokenRequests.at(-1)!.get("grant_type")).toBe("refresh_token");
+    expect(mustExist(state.tokenRequests.at(-1), "state.tokenRequests.at(-1)").get("grant_type")).toBe("refresh_token");
   });
 
   test("a token rewritten on disk is seen without a restart", async () => {
@@ -231,7 +241,7 @@ describe("oauth mcp client", () => {
     await oauth.login();
     const first = await oauth.accessToken();
     // Another process logs in again and overwrites the stored token.
-    const stored = oauth.load()!;
+    const stored = mustExist(oauth.load(), "oauth.load()");
     oauth.save({ ...stored, token: { accessToken: "newer-token", tokenType: "Bearer" } });
     expect(await oauth.accessToken()).toBe("newer-token");
     expect(await oauth.accessToken()).not.toBe(first);
@@ -249,7 +259,7 @@ describe("oauth mcp client", () => {
     const client = new McpHttpClient({ url: `${origin}/mcp`, oauth });
     state.rejectOnce = true;
     const tools = await client.listTools();
-    expect(tools[0]!.name).toBe("t3_thread_list");
+    expect(mustExist(tools[0], "tools[0]").name).toBe("t3_thread_list");
     expect(state.tokenRequests.some((p) => p.get("grant_type") === "refresh_token")).toBe(true);
   });
 
@@ -269,19 +279,23 @@ describe("oauth mcp client", () => {
       await client.listTools();
       throw new Error("should have thrown");
     } catch (error) {
-      expect((error as { details?: { reauth?: boolean } }).details?.reauth).toBe(true);
+      expect(decoded(errorOf(error).details, z.object({ reauth: z.boolean().optional() })).reauth).toBe(true);
     } finally {
       state.revokeRefresh = false;
     }
   });
 
   test("a static bearer token works without oauth", async () => {
-    const client = new McpHttpClient({ url: `${origin}/mcp`, bearerToken: [...state.tokens][0]! });
-    expect((await client.listTools())[0]!.name).toBe("t3_thread_list");
+    const client = new McpHttpClient({
+      url: `${origin}/mcp`,
+      bearerToken: mustExist([...state.tokens][0], "[...state.tokens][0]"),
+    });
+    expect(mustExist((await client.listTools())[0], "(await client.listTools())[0]").name).toBe("t3_thread_list");
   });
 
   test("an unauthenticated endpoint surfaces the auth challenge", async () => {
     const client = new McpHttpClient({ url: `${origin}/mcp` });
-    await expect(client.initialize()).rejects.toBeInstanceOf(ConductorError);
+    const failure = await rejectionOf(client.initialize());
+    expect(failure).toBeInstanceOf(ConductorError);
   });
 });

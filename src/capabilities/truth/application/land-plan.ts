@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, rmSync, symlinkSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
-import { row, rows, ulid } from "#src/shared/core.ts";
+import { row as rowOf, rows as rowsOf, ulid } from "#src/shared/core.ts";
 
 export interface LandRequest {
   readonly root: string;
@@ -115,27 +115,25 @@ function remoteTarget(remoteName: string, target: string): string {
 interface GateOutcome {
   readonly code: number | null;
   readonly output: string;
-  readonly timedOut: boolean;
+  readonly hasTimedOut: boolean;
   readonly durationMs: number;
 }
 
 async function runGate(command: string, cwd: string, timeoutMs: number): Promise<GateOutcome> {
   const started = performance.now();
   const child = Bun.spawn(["/bin/sh", "-c", command], { cwd, stdout: "pipe", stderr: "pipe" });
-  let timedOut = false;
+  let hasTimedOut = false;
   const timer = setTimeout(() => {
-    timedOut = true;
+    hasTimedOut = true;
     child.kill();
   }, timeoutMs);
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]).finally(() => clearTimeout(timer));
+  const [stdout, stderr] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
+  const code = await child.exited;
+  clearTimeout(timer);
   return {
-    code: timedOut ? null : code,
+    code: hasTimedOut ? null : code,
     output: `${stdout}\n${stderr}`.slice(-4000),
-    timedOut,
+    hasTimedOut,
     durationMs: Math.round(performance.now() - started),
   };
 }
@@ -173,12 +171,12 @@ export async function landPlan(request: LandRequest): Promise<LandOutcome> {
     return failure("not_repo", `${request.root} is not a git work tree`);
   }
 
-  const plan = row<PlanFacts>(request.db.query("SELECT id, status FROM plans WHERE id = ?").get(request.planId));
+  const plan = rowOf<PlanFacts>(request.db.query("SELECT id, status FROM plans WHERE id = ?").get(request.planId));
   if (!plan) return failure("not_found", `plan ${request.planId}`);
   if (plan.status !== "done") {
     return failure("plan_not_done", `plan is ${plan.status}`, "only a done plan may land");
   }
-  const steps = rows<StepFacts>(
+  const steps = rowsOf<StepFacts>(
     request.db
       .query(
         "SELECT key, status FROM steps WHERE plan_id = ? AND plan_version = (SELECT version FROM plans WHERE id = ?)",
@@ -191,7 +189,7 @@ export async function landPlan(request: LandRequest): Promise<LandOutcome> {
     return failure("incomplete", `steps are not done: ${unfinished.join(", ")}`);
   }
 
-  const migration = row<{ version: number }>(
+  const migration = rowOf<{ version: number }>(
     request.db.query("SELECT MAX(version) AS version FROM schema_migrations").get(),
   );
   if (!migration || migration.version < 23) {
@@ -243,7 +241,7 @@ export async function landPlan(request: LandRequest): Promise<LandOutcome> {
 
   const base =
     request.baseCommit ??
-    row<{ base_commit: string }>(
+    rowOf<{ base_commit: string }>(
       request.db
         .query(
           `SELECT r.base_commit FROM runs r JOIN steps s ON s.id = r.step_id
@@ -283,7 +281,7 @@ export async function landPlan(request: LandRequest): Promise<LandOutcome> {
     if (gate.code !== 0) {
       return failure(
         "gate_failed",
-        gate.timedOut ? `the gate timed out after ${gate.durationMs} ms` : `the gate exited ${gate.code}`,
+        gate.hasTimedOut ? `the gate timed out after ${gate.durationMs} ms` : `the gate exited ${gate.code}`,
         gate.output,
       );
     }

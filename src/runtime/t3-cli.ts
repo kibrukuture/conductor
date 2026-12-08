@@ -1,3 +1,4 @@
+import { decodeT3Thread, decodeT3ThreadList, type T3ThreadPayload } from "#src/runtime/payloads.ts";
 import type {
   PermissionDecision,
   PromptOptions,
@@ -9,57 +10,11 @@ import type {
   TrackedRun,
   WorkspaceRef,
 } from "#src/runtime/runtime.ts";
+import { bunCliRunner, type CliRunner, type PendingTurn, type T3CliOptions } from "#src/runtime/t3-cli-types.ts";
+
+export type { CliResult, CliRunner, T3CliOptions } from "#src/runtime/t3-cli-types.ts";
+
 import { ConductorError } from "#src/shared/core.ts";
-
-export interface CliResult {
-  stdout: string;
-  stderr: string;
-  exitCode: number;
-}
-
-export type CliRunner = (args: string[]) => Promise<CliResult>;
-
-export const bunCliRunner: CliRunner = async (args) => {
-  const proc = Bun.spawn(args, { stdout: "pipe", stderr: "pipe" });
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-  return { stdout, stderr, exitCode };
-};
-
-export interface T3CliOptions {
-  /** Path inside the T3 project. */
-  projectPath: string;
-  bin?: string;
-  baseDir?: string;
-  provider?: string;
-  model?: string;
-  runner?: CliRunner;
-  now?: () => number;
-}
-
-interface T3ThreadPayload {
-  threadId?: string;
-  id?: string;
-  title?: string;
-  status?: string;
-  pendingRequestCount?: number;
-  updatedAt?: string;
-  projectId?: string;
-}
-
-interface PendingTurn {
-  idempotencyKey: string;
-  asked: boolean;
-  baselineRunId?: string;
-}
-
-interface T3ThreadShow extends T3ThreadPayload {
-  latestRunId?: string;
-  activeRunId?: string | null;
-}
 
 /**
  * T3 Code runtime over the documented `t3 thread` host scripting CLI.
@@ -77,31 +32,31 @@ export class T3CliAdapter implements RuntimeAdapter {
   private runner: CliRunner;
   private now: () => number;
   private pending = new Map<string, PendingTurn>();
-  private activitySeen = new Map<string, { runId?: string; at: number }>();
+  private activitySeen = new Map<string, { runId?: string | undefined; at: number }>();
   private counter = 0;
 
   constructor(options: T3CliOptions) {
     this.projectPath = options.projectPath;
     this.bin = options.bin ?? "t3";
-    this.baseDir = options.baseDir;
-    this.provider = options.provider;
-    this.model = options.model;
+    if (options.baseDir !== undefined) this.baseDir = options.baseDir;
+    if (options.provider !== undefined) this.provider = options.provider;
+    if (options.model !== undefined) this.model = options.model;
     this.runner = options.runner ?? bunCliRunner;
     this.now = options.now ?? (() => Date.now());
   }
 
-  private async run(args: string[]): Promise<any> {
+  private async run(args: string[]): Promise<unknown> {
     const full = [this.bin, ...args, "--json", "--log-level", "none"];
     if (this.baseDir) full.push("--base-dir", this.baseDir);
     const spawn = await this.runner(full);
     if (spawn.exitCode !== 0) {
       const detail = `${spawn.stderr}\n${spawn.stdout}`;
-      const missing = /no longer available|not found|unknown thread|does not exist/i.test(detail);
+      const isMissing = /no longer available|not found|unknown thread|does not exist/i.test(detail);
       throw new ConductorError(
-        missing ? "not_found" : "internal",
+        isMissing ? "not_found" : "internal",
         `t3 ${args.join(" ")} failed with exit ${spawn.exitCode}`,
         { stderr: spawn.stderr.slice(-2000), stdout: spawn.stdout.slice(-2000) },
-        !missing,
+        !isMissing,
       );
     }
     const text = spawn.stdout.trim();
@@ -115,13 +70,21 @@ export class T3CliAdapter implements RuntimeAdapter {
     }
   }
 
-  private threadOf(body: any): T3ThreadPayload {
-    return (body?.thread ?? body ?? {}) as T3ThreadPayload;
+  private threadOf(body: unknown): T3ThreadPayload {
+    if (typeof body === "object" && body !== null && "thread" in body) {
+      const nested = body.thread;
+      const messages = "messages" in body ? body.messages : undefined;
+      const threadBody =
+        typeof nested === "object" && nested !== null
+          ? { ...nested, ...(Array.isArray(messages) ? { messages } : {}) }
+          : { messages };
+      return decodeT3Thread(threadBody) ?? {};
+    }
+    return decodeT3Thread(body) ?? {};
   }
 
   async listSessions(workspace: WorkspaceRef): Promise<RuntimeSession[]> {
-    const body = await this.run(["thread", "list"]);
-    const threads: T3ThreadPayload[] = Array.isArray(body) ? body : (body?.threads ?? []);
+    const threads = decodeT3ThreadList(await this.run(["thread", "list"])) ?? [];
     return threads.map((thread) => this.toSession(thread, workspace.id));
   }
 
@@ -151,7 +114,7 @@ export class T3CliAdapter implements RuntimeAdapter {
   async activity(sessionId: string): Promise<number | null> {
     try {
       const body = await this.run(["thread", "show", sessionId]);
-      const thread = this.threadOf(body) as T3ThreadShow;
+      const thread = this.threadOf(body);
       const parsed = thread.updatedAt ? Date.parse(thread.updatedAt) : Number.NaN;
       const runId = thread.latestRunId ?? thread.activeRunId ?? undefined;
       if (Number.isFinite(parsed)) {
@@ -177,7 +140,7 @@ export class T3CliAdapter implements RuntimeAdapter {
     if (this.model) args.push("--model", this.model);
     if (seed?.title) args.push("--title", seed.title);
     const body = await this.run(args);
-    const thread = this.threadOf(body) as T3ThreadPayload;
+    const thread = this.threadOf(body);
     const id = thread.threadId ?? thread.id;
     if (!id) throw new ConductorError("internal", "T3 did not return a thread id", { body });
     return { id, runtime: this.id, workspaceId: workspace.id, status: "busy", raw: thread };
@@ -186,17 +149,17 @@ export class T3CliAdapter implements RuntimeAdapter {
   async sendPrompt(sessionId: string, prompt: string, options: PromptOptions): Promise<RunHandle> {
     // T3 thread ids can carry a prefix (for example "mcp:"), so any non-empty
     // session id is treated as an existing thread. An empty id starts one.
-    const existing = sessionId.trim().length > 0;
+    const isExisting = sessionId.trim().length > 0;
     let baselineRunId: string | undefined;
-    if (existing) {
-      const before = this.threadOf(await this.run(["thread", "show", sessionId])) as T3ThreadShow;
+    if (isExisting) {
+      const before = this.threadOf(await this.run(["thread", "show", sessionId]));
       baselineRunId = before.latestRunId ?? undefined;
     }
     const startArgs = ["thread", "start", this.projectPath, prompt];
     if (this.provider) startArgs.push("--provider", this.provider);
     if (this.model) startArgs.push("--model", this.model);
-    const body = existing ? await this.run(["thread", "send", sessionId, prompt]) : await this.run(startArgs);
-    const threadId = this.threadOf(body).threadId ?? (existing ? sessionId : undefined);
+    const body = isExisting ? await this.run(["thread", "send", sessionId, prompt]) : await this.run(startArgs);
+    const threadId = this.threadOf(body).threadId ?? (isExisting ? sessionId : undefined);
     if (!threadId) {
       throw new ConductorError("internal", "T3 did not return a thread id", { body });
     }
@@ -210,10 +173,12 @@ export class T3CliAdapter implements RuntimeAdapter {
   }
 
   async interrupt(_sessionId: string): Promise<void> {
+    await Promise.resolve();
     throw new ConductorError("policy_denied", "T3 Code has no documented interrupt command for host scripts");
   }
 
   async replyPermission(_sessionId: string, _requestId: string, _decision: PermissionDecision): Promise<void> {
+    await Promise.resolve();
     throw new ConductorError(
       "policy_denied",
       "T3 questions are answered by sending a message to the thread, which the approval broker does not do yet",
@@ -224,12 +189,12 @@ export class T3CliAdapter implements RuntimeAdapter {
     // Polling transport: use poll().
   }
 
-  async poll(tracked: TrackedRun[] = []): Promise<RuntimeEvent[]> {
+  async poll(trackedRuns: TrackedRun[] = []): Promise<RuntimeEvent[]> {
     const events: RuntimeEvent[] = [];
     // A restarted process has no in-memory pending map. Rebuild it from the runs
     // still active in the database so their threads keep being watched.
     const trackedThreads = new Set<string>();
-    for (const run of tracked) {
+    for (const run of trackedRuns) {
       if (!run.sessionId) continue;
       trackedThreads.add(run.sessionId);
       if (!this.pending.has(run.sessionId)) {
@@ -262,7 +227,7 @@ export class T3CliAdapter implements RuntimeAdapter {
         continue;
       }
       const status = thread.status;
-      const runId = (thread as T3ThreadShow).latestRunId ?? (thread as T3ThreadShow).activeRunId ?? undefined;
+      const runId = thread.latestRunId ?? thread.activeRunId ?? undefined;
       const base = {
         sessionId: threadId,
         idempotencyKey: pending.idempotencyKey,
@@ -285,7 +250,7 @@ export class T3CliAdapter implements RuntimeAdapter {
       }
       if (status === "completed") {
         const body = await this.run(["thread", "show", threadId, "--messages", "1"]).catch(() => null);
-        const messages = (body?.messages ?? []) as { role?: string; text?: string }[];
+        const messages = this.threadOf(body).messages ?? [];
         const last = [...messages].reverse().find((m) => m.role === "assistant");
         events.push({
           source: this.id,

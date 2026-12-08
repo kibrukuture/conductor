@@ -1,9 +1,10 @@
 import type { Database } from "bun:sqlite";
 import { audit, remember } from "#src/engine/domain.ts";
-import type { MemoryRow, PlanRow } from "#src/engine/rows.ts";
+import { decodeMemoryRows } from "#src/engine/row-decoders.ts";
+import type { PlanRow } from "#src/engine/rows.ts";
 import { getPlan, getPlanSteps, getSession } from "#src/engine/store.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { parseJson } from "#src/shared/core.ts";
+import { parseJson, rows as rowsOf } from "#src/shared/core.ts";
 
 /** The state periodic maintenance reads. */
 export interface MaintenanceHost {
@@ -32,13 +33,15 @@ export class EngineMaintenance {
    * Idempotent: a plan that already has an outcome memory is skipped.
    */
   recordPlanOutcomes(now = this.host.now): number {
-    const plans = this.host.db
-      .query(
-        `SELECT p.* FROM plans p
+    const plans = rowsOf<PlanRow>(
+      this.host.db
+        .query(
+          `SELECT p.* FROM plans p
          WHERE p.status IN ('done','blocked')
            AND NOT EXISTS (SELECT 1 FROM memories m WHERE m.plan_id = p.id AND m.kind = 'plan_outcome')`,
-      )
-      .all() as PlanRow[];
+        )
+        .all(),
+    );
     let recorded = 0;
     for (const plan of plans) {
       const session = getSession(this.host.db, plan.session_id);
@@ -73,7 +76,9 @@ export class EngineMaintenance {
    */
   consolidateMemories(now = this.host.now): { duplicates: number; stale: number; overflow: number } {
     const counts = { duplicates: 0, stale: 0, overflow: 0 };
-    const rows = this.host.db.query("SELECT * FROM memories ORDER BY created_at DESC, rowid DESC").all() as MemoryRow[];
+    const rows = decodeMemoryRows(
+      this.host.db.query("SELECT * FROM memories ORDER BY created_at DESC, rowid DESC").all(),
+    );
     const normalize = (text: string) => text.toLowerCase().replace(/\s+/g, " ").trim();
     const seen = new Set<string>();
     const perWorkspace = new Map<string, number>();
@@ -172,11 +177,13 @@ export class EngineMaintenance {
     reason: string;
   } {
     const since = now - days * 86_400_000;
-    const rows = this.host.db
-      .query(
-        "SELECT action, after_json FROM audit_log WHERE at >= ? AND action IN ('session.compacted','session.canary_passed','session.canary_failed','session.compaction_outcome')",
-      )
-      .all(since) as { action: string; after_json: string | null }[];
+    const rows = rowsOf<{ action: string; after_json: string | null }>(
+      this.host.db
+        .query(
+          "SELECT action, after_json FROM audit_log WHERE at >= ? AND action IN ('session.compacted','session.canary_passed','session.canary_failed','session.compaction_outcome')",
+        )
+        .all(since),
+    );
     let compactions = 0;
     let canaryPassed = 0;
     let canaryFailed = 0;
@@ -191,24 +198,24 @@ export class EngineMaintenance {
       const payload = parseJson<Record<string, unknown>>(row.after_json, {});
       if (row.action === "session.compacted") {
         compactions++;
-        const before = Number(payload.tokensBefore ?? 0);
-        const after = Number(payload.tokensAfter ?? 0);
+        const before = Number(payload["tokensBefore"] ?? 0);
+        const after = Number(payload["tokensAfter"] ?? 0);
         if (before > 0) reductionSum += 1 - after / before;
       } else if (row.action === "session.canary_passed") {
         canaryPassed++;
       } else if (row.action === "session.canary_failed") {
         canaryFailed++;
       } else {
-        if (typeof payload.runDurationMs === "number") {
-          runSum += payload.runDurationMs;
+        if (typeof payload["runDurationMs"] === "number") {
+          runSum += payload["runDurationMs"];
           runCount++;
         }
-        if (typeof payload.baselineAvgMs === "number") {
-          baselineSum += payload.baselineAvgMs;
+        if (typeof payload["baselineAvgMs"] === "number") {
+          baselineSum += payload["baselineAvgMs"];
           baselineCount++;
         }
-        if (payload.improved === true) improved++;
-        if (payload.improved === false) worsened++;
+        if (payload["improved"] === true) improved++;
+        if (payload["improved"] === false) worsened++;
       }
     }
     const averageTokenReduction = compactions > 0 ? reductionSum / compactions : 0;

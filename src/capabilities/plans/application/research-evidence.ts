@@ -22,8 +22,8 @@ function isResearchArtifact(criterion: ArtifactCriterion): boolean {
  * research artifact criterion. The artifact is where the citations live, so
  * "I checked the docs" becomes a file with URLs and excerpts.
  */
-export function ensureResearchEvidence(steps: readonly StepInput[], enabled: boolean): StepInput[] {
-  if (!enabled) return steps.map((step) => ({ ...step }));
+export function ensureResearchEvidence(steps: readonly StepInput[], isEnabled: boolean): StepInput[] {
+  if (!isEnabled) return steps.map((step) => ({ ...step }));
   return steps.map((step) => {
     if (!detectResearchTriggers(researchText(step)).length) return step;
     const artifacts = (step.acceptance ?? []).filter(isArtifact);

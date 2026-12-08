@@ -2,17 +2,17 @@ export type FindingReason =
   | "commit_missing"
   | "commit_unreachable"
   | "tree_mismatch"
-  | "paths_mismatch"
   | "reverted"
   | "protected_path_changed"
-  | "acceptance_failed";
+  | "acceptance_failed"
+  | "unbound";
 
 /** One done step whose recorded truth no longer holds. */
 export interface TruthFinding {
   readonly stepId: string;
   readonly planId: string;
   readonly key: string;
-  readonly runId: string;
+  readonly runId: string | null;
   readonly reason: FindingReason;
   readonly detail: string;
 }
@@ -20,7 +20,9 @@ export interface TruthFinding {
 export interface TruthReport {
   readonly checkedSteps: number;
   readonly unboundSteps: number;
+  readonly unverifiedSteps: number;
   readonly staleSteps: number;
+  readonly reprovenSteps: number;
   readonly blockedSteps: number;
   readonly findings: readonly TruthFinding[];
 }
@@ -36,6 +38,8 @@ export interface TruthOptions {
   readonly timeoutMs?: number;
   readonly maxOutputBytes?: number;
   readonly protectedPaths?: readonly string[];
+  /** Paths changed by a commit carrying a Conductor-Gate-Work declaration. */
+  readonly approvedPaths?: ReadonlySet<string>;
 }
 
 /** A step row joined with the run that is supposed to prove it. */
@@ -44,10 +48,12 @@ export interface TruthCandidate {
   readonly plan_id: string;
   readonly plan_version: number;
   readonly key: string;
+  readonly step_status: "done" | "stale";
+  readonly stale_reason: string | null;
   readonly acceptance_json: string;
   readonly depends_on_json: string;
   readonly root_path: string;
-  readonly run_id: string;
+  readonly run_id: string | null;
   readonly base_commit: string | null;
   readonly result_commit: string | null;
   readonly result_tree: string | null;

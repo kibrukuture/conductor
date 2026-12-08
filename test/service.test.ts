@@ -10,8 +10,9 @@ import { listTasks } from "#src/engine/domain.ts";
 import { Conductor } from "#src/engine/service.ts";
 import type { NormalizedEvent } from "#src/runtime/integrations.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { type Database, openDatabase } from "#src/shared/db.ts";
+import { jsonRecord, messageOf, rejectionOf, textIn } from "#test/helpers.ts";
 
 interface Ctx {
   db: Database;
@@ -39,7 +40,10 @@ function setup(): Ctx {
   });
   runtime.addSession("rt-1", "ws");
   const conductor = new Conductor({ db, clock, runtime, ownerId: "daemon-a", workspaceRoot: root });
-  const workspace = conductor.registerWorkspace({ name: "test", rootPath: root })!;
+  const workspace = mustExist(
+    conductor.registerWorkspace({ name: "test", rootPath: root }),
+    "conductor.registerWorkspace({ name:  test , rootPa",
+  );
   const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
   return { db, clock, runtime, conductor, root, workspaceId: workspace.id, sessionId: session.id };
 }
@@ -50,28 +54,53 @@ describe("service flows", () => {
     ctx = setup();
   });
 
+  /** Drive ticks until the plan's step settles; a fixed tick count races the runtime. */
+  async function settleStep(planId: string): Promise<{ status: string; attempt_count: number }> {
+    const read = () =>
+      mustExistRow(
+        rowOf<{ status: string; attempt_count: number }>(
+          ctx.conductor.db.query("SELECT status, attempt_count FROM steps WHERE plan_id = ?").get(planId),
+        ),
+        "row",
+      );
+    let step = read();
+    for (
+      let tick = 0;
+      tick < 20 && ["pending", "ready", "running", "verifying", "repairing"].includes(step.status);
+      tick++
+    ) {
+      await ctx.conductor.tick();
+      step = read();
+    }
+    return step;
+  }
+
   test("an ephemeral request never attaches", () => {
     const result = ctx.conductor.requestAttachment(ctx.sessionId, "What does the lease table do?");
     expect(result.classification.decision).toBe("ephemeral");
     expect(result.approval).toBeUndefined();
-    expect(getSession(ctx.db, ctx.sessionId)!.attached_at).toBeNull();
+    expect(mustExist(getSession(ctx.db, ctx.sessionId), "getSession(ctx.db, ctx.sessionId)").attached_at).toBeNull();
   });
 
   test("a plan-based request asks once, then attaches on approval", async () => {
     const result = ctx.conductor.requestAttachment(ctx.sessionId, "Build a REST API with auth, tests, and docs");
     expect(result.classification.decision).toBe("ask");
     expect(result.approval).toBeDefined();
-    expect(getSession(ctx.db, ctx.sessionId)!.attached_at).toBeNull();
+    expect(mustExist(getSession(ctx.db, ctx.sessionId), "getSession(ctx.db, ctx.sessionId)").attached_at).toBeNull();
 
-    await ctx.conductor.decide(result.approval!.id, "approved", "tester");
-    expect(getSession(ctx.db, ctx.sessionId)!.attached_at).not.toBeNull();
-    expect(getSession(ctx.db, ctx.sessionId)!.classification_decision).toBe("attached");
+    await ctx.conductor.decide(mustExist(result.approval, "result.approval").id, "approved", "tester");
+    expect(
+      mustExist(getSession(ctx.db, ctx.sessionId), "getSession(ctx.db, ctx.sessionId)").attached_at,
+    ).not.toBeNull();
+    expect(
+      mustExist(getSession(ctx.db, ctx.sessionId), "getSession(ctx.db, ctx.sessionId)").classification_decision,
+    ).toBe("attached");
   });
 
   test("a declined request is remembered and never attaches", async () => {
     const result = ctx.conductor.requestAttachment(ctx.sessionId, "Build a REST API with auth, tests, and docs");
-    await ctx.conductor.decide(result.approval!.id, "denied", "tester", "not now");
-    const session = getSession(ctx.db, ctx.sessionId)!;
+    await ctx.conductor.decide(mustExist(result.approval, "result.approval").id, "denied", "tester", "not now");
+    const session = mustExist(getSession(ctx.db, ctx.sessionId), "getSession(ctx.db, ctx.sessionId)");
     expect(session.classification_decision).toBe("declined");
     expect(session.attached_at).toBeNull();
   });
@@ -108,18 +137,13 @@ describe("service flows", () => {
       ],
     });
     const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
-    await ctx.conductor.tick();
-    await ctx.conductor.tick();
-    const step = ctx.conductor.db.query("SELECT status, attempt_count FROM steps WHERE plan_id = ?").get(plan.id) as {
-      status: string;
-      attempt_count: number;
-    };
+    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+    const step = await settleStep(plan.id);
     expect(step.status).toBe("blocked");
     expect(step.attempt_count).toBe(1);
-    const audit = ctx.db.query("SELECT action FROM audit_log WHERE action = 'step.failure_unrelated'").all() as {
+    const audit = rowsOf<{
       action: string;
-    }[];
+    }>(ctx.db.query("SELECT action FROM audit_log WHERE action = 'step.failure_unrelated'").all());
     expect(audit.length).toBe(1);
   });
 
@@ -132,7 +156,7 @@ describe("service flows", () => {
       steps: [{ key: "s1", title: "one", description: "d", acceptance: [] }],
     });
     const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
+    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
     ctx.runtime.setSessionStatus("rt-1", "busy");
     expect(await ctx.conductor.dispatchReadySteps()).toBe(0);
     expect(listRuns(ctx.db).length).toBe(0);
@@ -172,16 +196,19 @@ describe("service flows", () => {
     });
     const submitted = ctx.conductor.submitPlan(plan.id);
     expect(submitted.approval).not.toBeNull();
-    await ctx.conductor.decide(submitted.approval!.id, "approved", "tester");
+    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
 
     for (let i = 0; i < 30 && getPlan(ctx.db, plan.id)?.status !== "done"; i++) {
       await ctx.conductor.tick();
     }
 
-    expect(getPlan(ctx.db, plan.id)!.status).toBe("done");
+    expect(mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status).toBe("done");
     const steps = getPlanSteps(ctx.db, plan.id);
     expect(steps.every((s) => s.status === "done")).toBe(true);
-    const s2 = steps.find((s) => s.key === "s2")!;
+    const s2 = mustExist(
+      steps.find((s) => s.key === "s2"),
+      "steps.find((s) => s.key ===  s2 )",
+    );
     expect(s2.attempt_count).toBe(2);
     expect(listRuns(ctx.db).filter((r) => r.step_id === s2.id).length).toBe(2);
   });
@@ -212,6 +239,7 @@ describe("service flows", () => {
     class RecordingRuntime extends FakeRuntime {
       replies: { requestId: string; decision: string }[] = [];
       override async replyPermission(_sessionId: string, requestId: string, decision: string): Promise<void> {
+        await Promise.resolve();
         this.replies.push({ requestId, decision });
       }
     }
@@ -248,7 +276,7 @@ describe("service flows", () => {
     ]);
     const pending = listApprovals(ctx.db, "pending");
     expect(pending.length).toBe(1);
-    expect(JSON.parse(pending[0]!.payload_json).requestId).toBe("req-merge");
+    expect(textIn(jsonRecord(mustExist(pending[0], "pending[0]").payload_json), "requestId")).toBe("req-merge");
   });
 
   test("cancelling a plan cancels its pending approvals", async () => {
@@ -263,15 +291,22 @@ describe("service flows", () => {
     expect(listApprovals(ctx.db, "pending").length).toBe(1);
     ctx.conductor.cancelPlan(plan.id, "superseded");
     expect(listApprovals(ctx.db, "pending").length).toBe(0);
-    await expect(ctx.conductor.decide(submitted.approval!.id, "approved", "late")).rejects.toThrow();
+    const failure = await rejectionOf(
+      ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "late"),
+    );
+    expect(messageOf(failure).length).toBeGreaterThan(0);
   });
 
   test("approval expiry is enforced", async () => {
     const result = ctx.conductor.requestAttachment(ctx.sessionId, "Build a REST API with auth, tests, and docs");
     ctx.clock.advance(31 * 60_000);
     await ctx.conductor.tick();
-    const approval = listApprovals(ctx.db).find((a) => a.id === result.approval!.id)!;
+    const approval = mustExist(
+      listApprovals(ctx.db).find((a) => a.id === mustExist(result.approval, "result.approval").id),
+      "listApprovals(ctx.db).find((a) => a.id === result.",
+    );
     expect(approval.status).toBe("expired");
-    await expect(ctx.conductor.decide(approval.id, "approved", "late")).rejects.toThrow();
+    const failure = await rejectionOf(ctx.conductor.decide(approval.id, "approved", "late"));
+    expect(messageOf(failure).length).toBeGreaterThan(0);
   });
 });

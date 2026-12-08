@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { mustExist, row as rowOf } from "#src/shared/core.ts";
 import type { SoundPlayer } from "#src/telemetry/sound.ts";
 
 /** What the completion chimes read. */
@@ -8,12 +9,22 @@ export interface SoundHost {
 }
 
 export function playSounds(host: SoundHost, since: number): void {
-  const ended = host.db
-    .query("SELECT COUNT(*) AS n FROM runs WHERE ended_at >= ? AND status IN ('succeeded','failed','cancelled')")
-    .get(since) as { n: number };
+  const ended = mustExist(
+    rowOf<{ n: number }>(
+      host.db
+        .query("SELECT COUNT(*) AS n FROM runs WHERE ended_at >= ? AND status IN ('succeeded','failed','cancelled')")
+        .get(since),
+    ),
+    "row",
+  );
   if (ended.n > 0) host.sound.play("turn");
-  const finished = host.db
-    .query("SELECT COUNT(*) AS n FROM plans WHERE updated_at >= ? AND status IN ('done','blocked','cancelled')")
-    .get(since) as { n: number };
+  const finished = mustExist(
+    rowOf<{ n: number }>(
+      host.db
+        .query("SELECT COUNT(*) AS n FROM plans WHERE updated_at >= ? AND status IN ('done','blocked','cancelled')")
+        .get(since),
+    ),
+    "row",
+  );
   if (finished.n > 0) host.sound.play("plan");
 }

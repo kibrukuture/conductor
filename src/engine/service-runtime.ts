@@ -1,0 +1,171 @@
+import type { ComposedPrompt } from "#src/agent/prompt.ts";
+import type { Skill } from "#src/agent/skills.ts";
+import * as approvalFlow from "#src/capabilities/approvals/index.ts";
+import * as compactionLifecycle from "#src/capabilities/compaction/index.ts";
+import * as planLifecycle from "#src/capabilities/plans/index.ts";
+import * as promptComposition from "#src/capabilities/plans/index.ts";
+import {
+  advanceDelegations,
+  type PlanRow,
+  reconcileOrphanedSteps,
+  runFinalGates,
+  type StepRow,
+  verifyPendingSteps,
+  verifyStep,
+} from "#src/capabilities/plans/index.ts";
+import type { RunPort } from "#src/capabilities/runs/application/port.ts";
+import {
+  dispatchReadySteps,
+  type RecoveryReport,
+  type RunRow,
+  reapStalledRuns,
+  reapTimedOutRuns,
+  reconcileStaleRuns,
+  reconcileUncertain,
+  recover,
+  startStep,
+  type TickLoop,
+  type TickResult,
+} from "#src/capabilities/runs/index.ts";
+import * as sessionAttachment from "#src/capabilities/sessions/index.ts";
+import { rematerializeLostSessions } from "#src/capabilities/sessions/index.ts";
+import { reconcileTruth } from "#src/capabilities/truth/index.ts";
+import { ServicePlans } from "#src/engine/service-plans.ts";
+import type { ConnectionHealth } from "#src/runtime/health.ts";
+import type { SessionPool } from "#src/runtime/pool.ts";
+import type { Metrics } from "#src/telemetry/metrics.ts";
+import type { SoundPlayer } from "#src/telemetry/sound.ts";
+import type { Tracer } from "#src/telemetry/tracing.ts";
+
+export abstract class ServiceRuntime extends ServicePlans {
+  declare readonly pool: SessionPool;
+  declare readonly runs: RunPort;
+  declare readonly skills: Skill[];
+  declare readonly tickLoop: TickLoop;
+  declare readonly health: ConnectionHealth;
+  declare readonly metrics?: Metrics;
+  declare readonly tracer?: Tracer;
+  declare readonly sound: SoundPlayer;
+  async autoDecideApprovals(limit = 50): Promise<number> {
+    return approvalFlow.autoDecideApprovals(this, limit);
+  }
+
+  /**
+   * The plan-level gate. Every step can pass while the plan as a whole is
+   * broken, so a plan that declares a final check is not done until it runs.
+   */
+  async runFinalGates(): Promise<number> {
+    return runFinalGates(this);
+  }
+
+  // ---------------------------------------------------------------- verify
+
+  async verifyStep(step: StepRow): Promise<boolean> {
+    return verifyStep(this, step);
+  }
+
+  async verifyPendingSteps(limit = this.config.tuning.verifyBatch): Promise<number> {
+    return verifyPendingSteps(this, limit);
+  }
+
+  writePlanDocument(plan: PlanRow, currentStep: StepRow, rootPath: string): string {
+    return promptComposition.writePlanDocument(this, plan, currentStep, rootPath);
+  }
+
+  /** Recalled memories for a step, rendered and capped by memory.maxTokens. */
+
+  composeForStep(
+    step: StepRow,
+    plan: PlanRow,
+    options: { planDocumentPath?: string; contextPressure?: boolean } = {},
+  ): ComposedPrompt {
+    return promptComposition.composeForStep(this, step, plan, options);
+  }
+
+  async dispatchReadySteps(limit = this.config.tuning.dispatchBatch): Promise<number> {
+    return dispatchReadySteps(this, limit);
+  }
+
+  async startStep(stepId: string): Promise<boolean> {
+    return startStep(this, stepId);
+  }
+
+  async escalateBlockedSteps(): Promise<number> {
+    return promptComposition.escalateBlockedSteps(this);
+  }
+
+  /** The configured role catalog plus the health of every model seen. */
+
+  enqueueWriteBacks(now = this.now): number {
+    return planLifecycle.enqueueWriteBacks(this, now);
+  }
+
+  checkCanaryOutcome(run: RunRow, payload: Record<string, unknown>, now: number): void {
+    compactionLifecycle.checkCanaryOutcome(this, run, payload, now);
+  }
+
+  /**
+   * The safe-boundary compaction: never while a run is in flight, always
+   * recoverable (the tape is untouched), always audited and verified by a canary
+   * on the next prompt.
+   */
+
+  async probeRuntimeHealth(now = this.now): Promise<number> {
+    return sessionAttachment.probeRuntimeHealth(this, now);
+  }
+
+  async tick(): Promise<TickResult> {
+    return this.tickLoop.tick();
+  }
+
+  async recover(): Promise<RecoveryReport> {
+    return recover(this);
+  }
+
+  async reconcileUncertain(maxAgeMs = this.config.tuning.uncertainReconcileMs): Promise<number> {
+    return reconcileUncertain(this, maxAgeMs);
+  }
+
+  async reconcileStaleRuns(maxIdleMs = this.config.daemon.staleRunMs): Promise<number> {
+    return reconcileStaleRuns(this, maxIdleMs);
+  }
+
+  async reapTimedOutRuns(maxRunMs = this.config.daemon.maxRunMs): Promise<number> {
+    return reapTimedOutRuns(this, maxRunMs);
+  }
+
+  async reapStalledRuns(stallMs = this.config.daemon.stallMs): Promise<number> {
+    return reapStalledRuns(this, stallMs);
+  }
+
+  advanceDelegations(now = this.now): number {
+    return advanceDelegations(this, now);
+  }
+
+  /** A step left running with no live run goes back to repair (or blocks). */
+  reconcileOrphanedSteps(): number {
+    return reconcileOrphanedSteps(this);
+  }
+
+  async rematerializeLostSessions(): Promise<{ replaced: number; paused: number }> {
+    return rematerializeLostSessions(this);
+  }
+
+  /** Re-proves every bound done step; a broken claim becomes stale. */
+  async reconcileTruth(): Promise<number> {
+    const report = await reconcileTruth(this.db, {
+      now: this.now,
+      timeoutMs: this.config.acceptance.defaultTimeoutMs,
+      maxOutputBytes: this.config.tuning.verifyOutputBytes,
+    });
+    for (const finding of report.findings) {
+      this.logger.warn("step truth drift", {
+        stepId: finding.stepId,
+        key: finding.key,
+        reason: finding.reason,
+        detail: finding.detail,
+      });
+    }
+    return report.staleSteps;
+  }
+}

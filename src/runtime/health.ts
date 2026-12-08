@@ -22,8 +22,8 @@ export class ConnectionHealth {
   }
 
   state(id: string): HealthState {
-    const existing = this.states.get(id);
-    if (existing) return existing;
+    const isExisting = this.states.get(id);
+    if (isExisting) return isExisting;
     const healthState: HealthState = { failures: 0, nextProbeAt: 0, unhealthy: false };
     this.states.set(id, healthState);
     return healthState;
@@ -47,13 +47,13 @@ export class ConnectionHealth {
   }
 
   /** Returns whether this is the first failure of a streak and the next delay. */
-  recordFailure(id: string, now: number): { lost: boolean; failures: number; backoffMs: number } {
+  recordFailure(id: string, now: number): { isLost: boolean; failures: number; backoffMs: number } {
     const state = this.state(id);
     state.failures++;
-    const lost = !state.unhealthy;
+    const isLost = !state.unhealthy;
     state.unhealthy = true;
     const backoffMs = Math.min(this.options.maxBackoffMs, this.options.intervalMs * 2 ** (state.failures - 1));
     state.nextProbeAt = now + backoffMs;
-    return { lost, failures: state.failures, backoffMs };
+    return { isLost, failures: state.failures, backoffMs };
   }
 }

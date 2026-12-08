@@ -8,7 +8,8 @@ import { listSessions } from "#src/capabilities/sessions/index.ts";
 import { openRegistry } from "#src/engine/registry.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { ConductorError } from "#src/shared/core.ts";
+import { ConductorError, mustExist } from "#src/shared/core.ts";
+import { errorOf } from "#test/helpers.ts";
 
 function config(dir: string): ConductorConfig {
   return {
@@ -31,10 +32,16 @@ describe("registry isolation", () => {
     const alpha = registry.get("alpha");
     const beta = registry.get("beta");
 
-    const wsA = alpha.registerWorkspace({ name: "A", rootPath: "/tmp/a" })!;
+    const wsA = mustExist(
+      alpha.registerWorkspace({ name: "A", rootPath: "/tmp/a" }),
+      "alpha.registerWorkspace({ name:  A , rootPath:  /t",
+    );
     const sesA = alpha.ensureSession({ workspaceId: wsA.id, runtimeSessionId: "rt-a" });
     alpha.attachSession(sesA.id, "tester");
-    const wsB = beta.registerWorkspace({ name: "B", rootPath: "/tmp/b" })!;
+    const wsB = mustExist(
+      beta.registerWorkspace({ name: "B", rootPath: "/tmp/b" }),
+      "beta.registerWorkspace({ name:  B , rootPath:  /tm",
+    );
     const sesB = beta.ensureSession({ workspaceId: wsB.id, runtimeSessionId: "rt-b" });
     beta.attachSession(sesB.id, "tester");
 
@@ -45,9 +52,9 @@ describe("registry isolation", () => {
     // Campaigns live only in their own database.
     expect(listCampaigns(alpha.db).map((c) => c.id)).toEqual([campA.id]);
     expect(listCampaigns(beta.db).map((c) => c.id)).toEqual([campB.id]);
-    expect(listCampaigns(alpha.db)[0]!.status).toBe("active");
-    expect(listCampaigns(beta.db)[0]!.status).toBe("paused");
-    expect(listCampaigns(alpha.db)[0]!.goal).toBe("alpha goal");
+    expect(mustExist(listCampaigns(alpha.db)[0], "listCampaigns(alpha.db)[0]").status).toBe("active");
+    expect(mustExist(listCampaigns(beta.db)[0], "listCampaigns(beta.db)[0]").status).toBe("paused");
+    expect(mustExist(listCampaigns(alpha.db)[0], "listCampaigns(alpha.db)[0]").goal).toBe("alpha goal");
 
     // A lease in one is invisible in the other.
     expect(getActiveLease(alpha.db, sesA.id)?.owner_id).toBe("daemon-a");
@@ -66,7 +73,7 @@ describe("registry isolation", () => {
       throw new Error("should have thrown");
     } catch (error) {
       expect(error).toBeInstanceOf(ConductorError);
-      expect((error as ConductorError).code).toBe("not_found");
+      expect(errorOf(error).code).toBe("not_found");
     }
 
     // The configured names are exposed.
@@ -79,7 +86,10 @@ describe("registry isolation", () => {
     const dir = mkdtempSync(join(tmpdir(), "conductor-isolation-"));
     const first = openRegistry(config(dir), { runtime: runtime(), workspaceRoot: dir, ownerId: "daemon-a" });
     const alpha = first.get("alpha");
-    const workspace = alpha.registerWorkspace({ name: "A", rootPath: "/tmp/a" })!;
+    const workspace = mustExist(
+      alpha.registerWorkspace({ name: "A", rootPath: "/tmp/a" }),
+      "alpha.registerWorkspace({ name:  A , rootPath:  /t",
+    );
     const session = alpha.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-a" });
     const campaign = alpha.startCampaign({
       workspaceId: workspace.id,
@@ -90,7 +100,10 @@ describe("registry isolation", () => {
     first.closeAll();
 
     const second = openRegistry(config(dir), { runtime: runtime(), workspaceRoot: dir, ownerId: "daemon-a" });
-    const reopened = listCampaigns(second.get("alpha").db).find((c) => c.id === campaign.id)!;
+    const reopened = mustExist(
+      listCampaigns(second.get("alpha").db).find((c) => c.id === campaign.id),
+      "listCampaigns(second.get( alpha ).db).find((c) =>",
+    );
     expect(reopened.goal).toBe("durable");
     expect(listCampaigns(second.get("beta").db)).toEqual([]);
     second.closeAll();

@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { OutboxRow } from "#src/engine/domain/types.ts";
-import { mustExist, toJson, ulid } from "#src/shared/core.ts";
+import { mustExist, row as rowOf, rows as rowsOf, toJson, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 
 export function enqueueOutbox(
@@ -25,14 +25,16 @@ export function enqueueOutbox(
 }
 
 export function getOutbox(db: Database, id: string): OutboxRow | null {
-  return (db.query("SELECT * FROM outbox WHERE id = ?").get(id) as OutboxRow | null) ?? null;
+  return rowOf<OutboxRow>(db.query("SELECT * FROM outbox WHERE id = ?").get(id)) ?? null;
 }
 
 export function claimOutbox(db: Database, input: { now: number; lockMs: number }): OutboxRow | null {
   return tx(db, () => {
-    const row = db
-      .query("SELECT * FROM outbox WHERE status = 'pending' AND available_at <= ? ORDER BY created_at LIMIT 1")
-      .get(input.now) as OutboxRow | null;
+    const row = rowOf<OutboxRow>(
+      db
+        .query("SELECT * FROM outbox WHERE status = 'pending' AND available_at <= ? ORDER BY created_at LIMIT 1")
+        .get(input.now),
+    );
     if (!row) return null;
     const change = db
       .query(
@@ -75,25 +77,26 @@ export function recoverOutbox(db: Database, now: number): number {
 }
 
 export function listOutbox(db: Database, status?: OutboxRow["status"]): OutboxRow[] {
-  if (status) return db.query("SELECT * FROM outbox WHERE status = ? ORDER BY created_at").all(status) as OutboxRow[];
-  return db.query("SELECT * FROM outbox ORDER BY created_at").all() as OutboxRow[];
+  if (status)
+    return rowsOf<OutboxRow>(db.query("SELECT * FROM outbox WHERE status = ? ORDER BY created_at").all(status));
+  return rowsOf<OutboxRow>(db.query("SELECT * FROM outbox ORDER BY created_at").all());
 }
 
 // ------------------------------------------------------- integration cursors
 
 export function getIntegrationCursor(db: Database, integration: string): string | null {
-  const row = db.query("SELECT cursor FROM integration_cursors WHERE integration = ?").get(integration) as {
+  const row = rowOf<{
     cursor: string | null;
-  } | null;
+  }>(db.query("SELECT cursor FROM integration_cursors WHERE integration = ?").get(integration));
   return row?.cursor ?? null;
 }
 
 export function setIntegrationCursor(db: Database, integration: string, cursor: string, now: number): void {
-  const existing = db.query("SELECT id FROM integration_cursors WHERE integration = ?").get(integration) as {
+  const isExisting = rowOf<{
     id: string;
-  } | null;
-  if (existing) {
-    db.query("UPDATE integration_cursors SET cursor = ?, updated_at = ? WHERE id = ?").run(cursor, now, existing.id);
+  }>(db.query("SELECT id FROM integration_cursors WHERE integration = ?").get(integration));
+  if (isExisting) {
+    db.query("UPDATE integration_cursors SET cursor = ?, updated_at = ? WHERE id = ?").run(cursor, now, isExisting.id);
   } else {
     db.query(
       "INSERT INTO integration_cursors (id, integration, cursor, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
@@ -107,15 +110,15 @@ export function upsertPolicy(
   db: Database,
   input: { workspaceId: string; name: string; rules: unknown; enabled?: boolean; now: number },
 ): void {
-  const existing = db
-    .query("SELECT id FROM policies WHERE workspace_id = ? AND name = ?")
-    .get(input.workspaceId, input.name) as { id: string } | null;
-  if (existing) {
+  const isExisting = rowOf<{ id: string }>(
+    db.query("SELECT id FROM policies WHERE workspace_id = ? AND name = ?").get(input.workspaceId, input.name),
+  );
+  if (isExisting) {
     db.query("UPDATE policies SET rules_json = ?, enabled = ?, updated_at = ? WHERE id = ?").run(
       toJson(input.rules),
       input.enabled === false ? 0 : 1,
       input.now,
-      existing.id,
+      isExisting.id,
     );
   } else {
     db.query(
@@ -136,9 +139,11 @@ export function listPolicies(
   db: Database,
   workspaceId: string,
 ): { id: string; name: string; rules_json: string; enabled: number }[] {
-  return db
-    .query("SELECT id, name, rules_json, enabled FROM policies WHERE workspace_id = ? ORDER BY name")
-    .all(workspaceId) as { id: string; name: string; rules_json: string; enabled: number }[];
+  return rowsOf<{ id: string; name: string; rules_json: string; enabled: number }>(
+    db
+      .query("SELECT id, name, rules_json, enabled FROM policies WHERE workspace_id = ? ORDER BY name")
+      .all(workspaceId),
+  );
 }
 
 // ------------------------------------------------------------------- counters

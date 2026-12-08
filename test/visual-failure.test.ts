@@ -9,6 +9,8 @@ import {
   type FrameSource,
   runWithFailureFrames,
 } from "#src/capabilities/visual/index.ts";
+import { mustExist } from "#src/shared/core.ts";
+import { messageOf, rejectionOf } from "#test/helpers.ts";
 
 const HEALTHY = `<!doctype html><html><head><meta charset="utf-8" /><style>
   html, body { margin: 0; background: #101826; color: #e8eef7; font: 20px sans-serif; }
@@ -34,12 +36,13 @@ describe("failure frames", () => {
       includeDom: true,
       render: (): FrameSource => ({ html: state === "healthy" ? HEALTHY : FAILED }),
       run: async () => {
+        await Promise.resolve();
         state = "failed";
         throw new Error("acceptance failed: exit 1");
       },
     });
 
-    expect(result.passed).toBe(false);
+    expect(result.hasPassed).toBe(false);
     expect(result.error).toBe("acceptance failed: exit 1");
     expect(result.after).toBeDefined();
     const beforePath = join(dir, "frames", "ui-step-failing-before.png");
@@ -74,7 +77,7 @@ describe("failure frames", () => {
       render: () => ({ html: HEALTHY }),
       run: async () => {},
     });
-    expect(result.passed).toBe(true);
+    expect(result.hasPassed).toBe(true);
     expect(result.after).toBeUndefined();
     expect(existsSync(join(dir, "healthy-before.png"))).toBe(true);
     expect(existsSync(join(dir, "healthy-after.png"))).toBe(false);
@@ -89,13 +92,14 @@ describe("failure frames", () => {
       fixedNow: "2026-01-01T00:00:00.000Z",
       render: () => ({ html: HEALTHY }),
       run: async () => {
+        await Promise.resolve();
         throw new Error("boom");
       },
     });
     for (const frame of [result.before, result.after]) {
       expect(frame?.width).toBe(640);
       expect(frame?.height).toBe(480);
-      const metadata = await sharp(frame!.path).metadata();
+      const metadata = await sharp(mustExist(frame, "frame").path).metadata();
       expect(metadata.width).toBe(640);
       expect(metadata.height).toBe(480);
     }
@@ -103,25 +107,27 @@ describe("failure frames", () => {
 
   test("a frame with no source is reported, not silently skipped", async () => {
     const dir = workspace();
-    await expect(
+    const failure = await rejectionOf(
       runWithFailureFrames({
         outputDir: dir,
         name: "empty",
         render: () => ({}),
         run: async () => {},
       }),
-    ).rejects.toThrow("frame empty-before has no html or url");
+    );
+    expect(messageOf(failure)).toMatch("frame empty-before has no html or url");
   });
 
   test("an empty name is rejected", async () => {
     const dir = workspace();
-    await expect(
+    const failure = await rejectionOf(
       runWithFailureFrames({
         outputDir: dir,
         name: "  ",
         render: () => ({ html: HEALTHY }),
         run: async () => {},
       }),
-    ).rejects.toThrow("non-empty name");
+    );
+    expect(messageOf(failure)).toMatch("non-empty name");
   });
 });

@@ -7,7 +7,7 @@ import { audit } from "#src/engine/domain.ts";
 import type { SessionRow } from "#src/engine/rows.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { parseJson } from "#src/shared/core.ts";
+import { mustExist, parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import type { Logger } from "#src/shared/logging.ts";
 
 /** One recent run summarized for the pressure signals. */
@@ -19,12 +19,12 @@ interface RunSample {
   summary: string | null;
 }
 
+import { projectSession } from "#src/capabilities/compaction/application/compaction.ts";
+import { expectedCanary } from "#src/capabilities/compaction/application/compaction-canary.ts";
 import {
   decideCompaction,
-  expectedCanary,
   type PressureSignals,
-  projectSession,
-} from "#src/capabilities/compaction/application/compaction.ts";
+} from "#src/capabilities/compaction/application/compaction-decision.ts";
 
 /** The state a context-pressure pass reads. */
 export interface PressureHost {
@@ -39,13 +39,15 @@ export interface PressureHost {
 }
 
 export async function checkContextPressure(host: PressureHost): Promise<number> {
-  const sessions = host.db
-    .query(
-      `SELECT s.* FROM sessions s
+  const sessions = rowsOf<SessionRow>(
+    host.db
+      .query(
+        `SELECT s.* FROM sessions s
        WHERE s.attached_at IS NOT NULL AND s.detached_at IS NULL
          AND EXISTS (SELECT 1 FROM plans p WHERE p.session_id = s.id AND p.status = 'active')`,
-    )
-    .all() as SessionRow[];
+      )
+      .all(),
+  );
   const ratio = host.config.continuation.contextPressureRatio;
   const now = host.now;
   let flagged = 0;
@@ -53,7 +55,7 @@ export async function checkContextPressure(host: PressureHost): Promise<number> 
     // A runtime may expose no usage source (the T3 CLI does not). Compaction
     // still runs on degradation signals; only the fill-based handoff below
     // needs a measured limit.
-    let usage: { tokens: number; limit?: number } | null = null;
+    let usage: { tokens: number; limit?: number | undefined } | null = null;
     if (host.runtime.contextUsage) {
       try {
         usage = await host.runtime.contextUsage(session.runtime_session_id);
@@ -87,17 +89,19 @@ export async function checkContextPressure(host: PressureHost): Promise<number> 
 export function pressureSignals(
   host: PressureHost,
   session: SessionRow,
-  usage: { tokens: number; limit?: number },
+  usage: { tokens: number; limit?: number | undefined },
   now: number,
 ): PressureSignals {
   const limit = usage.limit ?? 0;
   const fillRatio = limit > 0 ? usage.tokens / limit : 0;
-  const runs = host.db
-    .query(
-      "SELECT status, started_at, ended_at, token_usage_json, summary FROM runs WHERE session_id = ? ORDER BY created_at DESC LIMIT 12",
-    )
-    .all(session.id) as RunSample[];
-  const durations = runs
+  const runs = rowsOf<RunSample>(
+    host.db
+      .query(
+        "SELECT status, started_at, ended_at, token_usage_json, summary FROM runs WHERE session_id = ? ORDER BY created_at DESC LIMIT 12",
+      )
+      .all(session.id),
+  );
+  const durationReadings = runs
     .filter((run) => run.started_at !== null && run.ended_at !== null)
     .map((run) => (run.ended_at ?? 0) - (run.started_at ?? 0));
   const median = (numbers: number[]): number => {
@@ -106,8 +110,8 @@ export function pressureSignals(
     const middle = Math.floor(sorted.length / 2);
     return sorted.length % 2 === 1 ? (sorted[middle] ?? 0) : ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
   };
-  const recent = median(durations.slice(0, 5));
-  const baseline = median(durations.slice(5, 10));
+  const recent = median(durationReadings.slice(0, 5));
+  const baseline = median(durationReadings.slice(5, 10));
   const latencyFactor = recent > 0 && baseline > 0 ? recent / baseline : 1;
   const hourAgo = now - 3_600_000;
   const failuresLastHour = runs.filter((run) => run.status === "failed" && (run.ended_at ?? 0) >= hourAgo).length;
@@ -120,19 +124,31 @@ export function pressureSignals(
       return tokens.input + tokens.output;
     });
   const averageGrowth = growth.length > 0 ? growth.reduce((sum, value) => sum + value, 0) / growth.length : 0;
-  const openStep = host.db
-    .query(
-      `SELECT s.attempt_count FROM steps s JOIN plans p ON p.id = s.plan_id
+  const openStep = rowOf<{ attempt_count: number }>(
+    host.db
+      .query(
+        `SELECT s.attempt_count FROM steps s JOIN plans p ON p.id = s.plan_id
        WHERE p.session_id = ? AND p.status = 'active' AND s.status IN ('running','repairing','verifying','ready')
        ORDER BY s.created_at LIMIT 1`,
-    )
-    .get(session.id) as { attempt_count: number } | null;
-  const lastCompacted = host.db
-    .query("SELECT MAX(at) AS at FROM audit_log WHERE action = 'session.compacted' AND entity_id = ?")
-    .get(session.id) as { at: number | null };
-  const lastCanaryFailure = host.db
-    .query("SELECT MAX(at) AS at FROM audit_log WHERE action = 'session.canary_failed' AND entity_id = ?")
-    .get(session.id) as { at: number | null };
+      )
+      .get(session.id),
+  );
+  const lastCompacted = mustExist(
+    rowOf<{ at: number | null }>(
+      host.db
+        .query("SELECT MAX(at) AS at FROM audit_log WHERE action = 'session.compacted' AND entity_id = ?")
+        .get(session.id),
+    ),
+    "row",
+  );
+  const lastCanaryFailure = mustExist(
+    rowOf<{ at: number | null }>(
+      host.db
+        .query("SELECT MAX(at) AS at FROM audit_log WHERE action = 'session.canary_failed' AND entity_id = ?")
+        .get(session.id),
+    ),
+    "row",
+  );
   return {
     fillRatio,
     projectedRatio: limit > 0 ? (usage.tokens + averageGrowth) / limit : 0,
@@ -177,11 +193,11 @@ export async function compactSession(
   const adapter = host.runtimes[session.runtime] ?? host.runtime;
   let compactPath: "projected" | "runtimeCompact" | "native" = "projected";
   if (host.config.compaction.strategy === "runtime" && adapter.compact) {
-    const native = adapter.capabilities().nativeCompaction === true;
+    const isNative = adapter.capabilities().nativeCompaction === true;
     try {
       await adapter.compact(session.runtime_session_id);
-      compactPath = native ? "native" : "runtimeCompact";
-      if (native) {
+      compactPath = isNative ? "native" : "runtimeCompact";
+      if (isNative) {
         audit(host.db, now, "system", "session.native_compaction", "session", session.id);
       }
     } catch (error) {
@@ -196,9 +212,11 @@ export async function compactSession(
     reasons,
     path: compactPath,
   });
-  const planRow = host.db
-    .query("SELECT id FROM plans WHERE session_id = ? AND status = 'active' ORDER BY created_at DESC LIMIT 1")
-    .get(session.id) as { id: string } | null;
+  const planRow = rowOf<{ id: string }>(
+    host.db
+      .query("SELECT id FROM plans WHERE session_id = ? AND status = 'active' ORDER BY created_at DESC LIMIT 1")
+      .get(session.id),
+  );
   const expected = host.config.compaction.canary && planRow ? expectedCanary(host.db, planRow.id) : null;
   host.db
     .query(

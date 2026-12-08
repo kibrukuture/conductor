@@ -7,18 +7,20 @@
  * one passes `bunx tsc --noEmit && bun test`.
  */
 
+import { configuredModel } from "#src/app/configured-model.ts";
 import { McpHttpClient } from "#src/app/mcp-http.ts";
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { listRuns } from "#src/capabilities/runs/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { OAuthClient } from "#src/runtime/oauth.ts";
+import { decodeT3Thread } from "#src/runtime/payloads.ts";
 import { T3CodeAdapter } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { sleep } from "#src/shared/core.ts";
+import { mustExist, sleep } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
-const MCP_URL = process.env.T3_MCP_URL ?? "http://127.0.0.1:3773/mcp";
-const PROJECT_ID = process.env.T3_PROJECT_ID ?? "48cf90b3-76b9-48b8-9f4c-fe1f6e7b1742";
+const MCP_URL = process.env["T3_MCP_URL"] ?? "http://127.0.0.1:3773/mcp";
+const PROJECT_ID = process.env["T3_PROJECT_ID"] ?? "48cf90b3-76b9-48b8-9f4c-fe1f6e7b1742";
 const PLAN_TIMEOUT_MS = 5 * 60 * 60_000;
 const CHECK = "bunx tsc --noEmit && bun test";
 const stamp = Date.now();
@@ -27,18 +29,21 @@ const timed = (what: string) => console.log(`[${new Date().toISOString()}] ${wha
 const client = new McpHttpClient({ url: MCP_URL, oauth: new OAuthClient(MCP_URL) });
 const adapter = new T3CodeAdapter(client, {
   projectId: PROJECT_ID,
-  modelSelection: { provider: "opencode", model: "subq/subq-savant-latest" },
+  modelSelection: {
+    provider: process.env["T3_PROVIDER"] ?? "opencode",
+    model: process.env["T3_MODEL"] ?? configuredModel("execute"),
+  },
 });
 
 const cwd = process.cwd();
 const sessions = await adapter.listSessions({ id: "self", rootPath: cwd });
-let threadId = process.env.T3_THREAD_ID ?? "";
+let threadId = process.env["T3_THREAD_ID"] ?? "";
 if (!threadId) {
   for (const candidate of sessions) {
     if (candidate.status === "unknown") continue;
     try {
       const info = await adapter.getSession(candidate.id);
-      const path = (info.raw as { worktreePath?: string | null } | undefined)?.worktreePath;
+      const path = decodeT3Thread(info.raw)?.worktreePath;
       if (path && (cwd === path || cwd.startsWith(`${path}/`))) {
         threadId = candidate.id;
         break;
@@ -62,7 +67,10 @@ const conductor = new Conductor({
     prompt: { tokenBudget: 16_000, profile: "deliberate" },
   },
 });
-const workspace = conductor.registerWorkspace({ name: "depth", rootPath: cwd })!;
+const workspace = mustExist(
+  conductor.registerWorkspace({ name: "depth", rootPath: cwd }),
+  "conductor.registerWorkspace({ name:  depth , rootP",
+);
 const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: threadId });
 conductor.attachSession(session.id, "depth");
 
@@ -83,7 +91,7 @@ const plan = conductor.createPlan({
       key: "final-gate",
       title: "plan-level final gate",
       description:
-        "Add migration v3 adding plans.final_check_json TEXT and plans.final_check_status TEXT NOT NULL DEFAULT 'none' (none|pending|passed|failed). Conductor.createPlan accepts finalCheck?: AcceptanceCriterion[]; store it and set the status to 'pending'. evaluatePlan must never mark a plan done while final_check_status = 'pending'. Add async Conductor.runFinalGates(): for each active plan whose steps are all done or cancelled and whose final_check_status = 'pending', run the criteria in the session workspace with runAcceptance; on pass set passed and transition the plan to done; on fail set failed, block the plan and record the failure in audit_log. Call runFinalGates() from tick before dispatch. Add the finalCheck argument to MCP conductor_plan_create and CLI --final-check-file. Write test/final-gate.test.ts: a passing gate ends done, a failing gate blocks, no gate behaves as before, and a plan stays active while pending.",
+        "Add migration v3 adding plans.final_check_json TEXT and plans.final_check_status TEXT NOT NULL DEFAULT 'none' (none|pending|hasPassed|failed). Conductor.createPlan accepts finalCheck?: AcceptanceCriterion[]; store it and set the status to 'pending'. evaluatePlan must never mark a plan done while final_check_status = 'pending'. Add async Conductor.runFinalGates(): for each active plan whose steps are all done or cancelled and whose final_check_status = 'pending', run the criteria in the session workspace with runAcceptance; on pass set hasPassed and transition the plan to done; on fail set failed, block the plan and record the failure in audit_log. Call runFinalGates() from tick before dispatch. Add the finalCheck argument to MCP conductor_plan_create and CLI --final-check-file. Write test/final-gate.test.ts: a passing gate ends done, a failing gate blocks, no gate behaves as before, and a plan stays active while pending.",
       dependsOn: ["acceptance-lint"],
       acceptance: [{ kind: "command", command: CHECK }],
       maxAttempts: 4,
@@ -92,7 +100,7 @@ const plan = conductor.createPlan({
       key: "approach",
       title: "approach step",
       description:
-        "Add a createPlan option requireApproach?: boolean (default from policy.requireApproach, default false). When true, prepend a step keyed '__approach' titled 'Write the approach' whose description asks for a short written approach and whose acceptance is [{ kind: 'file', path: '.conductor/approach.md', exists: true }], and add '__approach' to the dependsOn of every other step (keeping their existing dependencies). Mention the approach file in the plan document and in the prompt context of later steps as 'Approach file: .conductor/approach.md'. Add policy.requireApproach and expose requireApproach on the MCP conductor_plan_create tool. Write test/approach.test.ts: the approach step is first, every other step depends on it, nothing else dispatches before it is done, and the approach path appears in a later prompt.",
+        "Add a createPlan option requireApproach?: boolean (default from policy.requireApproach, default false). When true, prepend a step keyed '__approach' titled 'Write the approach' whose description asks for a short written approach and whose acceptance is [{ kind: 'file', path: '.conductor/approach.md', exists: true }], and add '__approach' to the dependsOn of every other step (keeping their isExisting dependencies). Mention the approach file in the plan document and in the prompt context of later steps as 'Approach file: .conductor/approach.md'. Add policy.requireApproach and expose requireApproach on the MCP conductor_plan_create tool. Write test/approach.test.ts: the approach step is first, every other step depends on it, nothing else dispatches before it is done, and the approach path appears in a later prompt.",
       dependsOn: ["final-gate"],
       acceptance: [{ kind: "command", command: CHECK }],
       maxAttempts: 4,
@@ -110,7 +118,7 @@ const plan = conductor.createPlan({
       key: "deliberate-auto",
       title: "deliberate by default for code plans",
       description:
-        "Allow prompt.profile to be 'auto' (make it the default): resolve per plan, where 'auto' is 'deliberate' when any step has a command acceptance criterion or a description matching /\\b(fix|implement|build|refactor|migrate|debug)\\b/i, otherwise 'concise'. An explicit 'concise' or 'deliberate' wins. Keep the existing deliberate prompt text. Write test/profile.test.ts covering auto-deliberate, auto-concise and explicit override.",
+        "Allow prompt.profile to be 'auto' (make it the default): resolve per plan, where 'auto' is 'deliberate' when any step has a command acceptance criterion or a description matching /\\b(fix|implement|build|refactor|migrate|debug)\\b/i, otherwise 'concise'. An explicit 'concise' or 'deliberate' wins. Keep the isExisting deliberate prompt text. Write test/profile.test.ts covering auto-deliberate, auto-concise and explicit override.",
       dependsOn: ["model-routing"],
       acceptance: [{ kind: "command", command: CHECK }],
       maxAttempts: 4,
@@ -126,7 +134,7 @@ const seen = new Set<string>();
 let last = "";
 while (Date.now() - started < PLAN_TIMEOUT_MS) {
   const result = await conductor.tick();
-  const status = getPlan(db, plan.id)!.status;
+  const status = mustExist(getPlan(db, plan.id), "getPlan(db, plan.id)").status;
   const state = `${status} ${getPlanSteps(db, plan.id)
     .map((s) => `${s.key}:${s.status}:${s.attempt_count}`)
     .join(" ")}`;
@@ -147,7 +155,7 @@ while (Date.now() - started < PLAN_TIMEOUT_MS) {
   await sleep(1000);
 }
 
-const finalStatus = getPlan(db, plan.id)!.status;
+const finalStatus = mustExist(getPlan(db, plan.id), "getPlan(db, plan.id)").status;
 const runs = listRuns(db);
 timed(
   `plan ${finalStatus}: ${runs.length} runs, ${new Set(runs.map((r) => r.session_id)).size} session(s), ${((Date.now() - started) / 1000).toFixed(1)}s wall`,

@@ -1,12 +1,12 @@
 import type { Database } from "bun:sqlite";
 import { kindRole } from "#src/capabilities/models/index.ts";
-import { readVerdictReasons } from "#src/capabilities/plans/application/verification.ts";
+import { readVerdictReasons } from "#src/capabilities/plans/application/verdict-read.ts";
 import type { StepRow } from "#src/capabilities/plans/domain/plan.ts";
 import { evaluatePlan, refreshReadySteps } from "#src/engine/domain.ts";
 import { getPlan, getStep } from "#src/engine/store.ts";
 import type { SessionPool } from "#src/runtime/pool.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { parseJson } from "#src/shared/core.ts";
+import { parseJson, rows as rowsOf } from "#src/shared/core.ts";
 
 /** The state child-plan tracking reads. */
 export interface DelegationHost {
@@ -17,33 +17,37 @@ export interface DelegationHost {
 }
 
 export function advanceDelegations(host: DelegationHost, now = host.now): number {
-  const rows = host.db
-    .query(
-      `SELECT s.id AS step_id, s.plan_id, s.attempt_count, s.max_attempts, p.status AS child_status
+  const rows = rowsOf<{
+    step_id: string;
+    plan_id: string;
+    attempt_count: number;
+    max_attempts: number;
+    child_status: string;
+  }>(
+    host.db
+      .query(
+        `SELECT s.id AS step_id, s.plan_id, s.attempt_count, s.max_attempts, p.status AS child_status
        FROM steps s JOIN plans p ON p.id = s.child_plan_id
        WHERE s.status = 'running'`,
-    )
-    .all() as {
-    step_id: string;
-    plan_id: string;
-    attempt_count: number;
-    max_attempts: number;
-    child_status: string;
-  }[];
+      )
+      .all(),
+  );
   let advanced = 0;
   // Verifier children: done means the parent passes, a blocked verdict repairs it.
-  const verifierRows = host.db
-    .query(
-      `SELECT s.id AS step_id, s.plan_id, s.attempt_count, s.max_attempts, p.status AS child_status
-       FROM steps s JOIN plans p ON p.id = s.verifier_plan_id WHERE s.status = 'running'`,
-    )
-    .all() as {
+  const verifierRows = rowsOf<{
     step_id: string;
     plan_id: string;
     attempt_count: number;
     max_attempts: number;
     child_status: string;
-  }[];
+  }>(
+    host.db
+      .query(
+        `SELECT s.id AS step_id, s.plan_id, s.attempt_count, s.max_attempts, p.status AS child_status
+       FROM steps s JOIN plans p ON p.id = s.verifier_plan_id WHERE s.status = 'running'`,
+      )
+      .all(),
+  );
   for (const row of verifierRows) {
     if (row.child_status === "done") {
       const changed = host.db
@@ -101,13 +105,15 @@ export function advanceDelegations(host: DelegationHost, now = host.now): number
 /** A step left running with no live run goes back to repair (or blocks). */
 export function reconcileOrphanedSteps(host: DelegationHost): number {
   const now = host.now;
-  const steps = host.db
-    .query(
-      // A delegated step waits on its child plan and is legitimately runless.
-      `SELECT s.* FROM steps s WHERE s.status = 'running' AND s.child_plan_id IS NULL AND s.verifier_plan_id IS NULL AND NOT EXISTS (
+  const steps = rowsOf<StepRow>(
+    host.db
+      .query(
+        // A delegated step waits on its child plan and is legitimately runless.
+        `SELECT s.* FROM steps s WHERE s.status = 'running' AND s.child_plan_id IS NULL AND s.verifier_plan_id IS NULL AND NOT EXISTS (
          SELECT 1 FROM runs r WHERE r.step_id = s.id AND r.status IN ('queued','running','uncertain'))`,
-    )
-    .all() as StepRow[];
+      )
+      .all(),
+  );
   let reconciled = 0;
   for (const step of steps) {
     const next = step.attempt_count < step.max_attempts ? "repairing" : "blocked";
