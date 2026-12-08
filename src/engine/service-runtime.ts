@@ -29,16 +29,11 @@ import {
 } from "#src/capabilities/runs/index.ts";
 import * as sessionAttachment from "#src/capabilities/sessions/index.ts";
 import { rematerializeLostSessions } from "#src/capabilities/sessions/index.ts";
-import { rows as rowsOf } from "#src/shared/core.ts";
-import {
-  finishPlan,
-  GitHubPullRequestPort,
-  GitPlanRepo,
-  reconcileTruth,
-} from "#src/capabilities/truth/index.ts";
+import { finishPlan, GitHubPullRequestPort, GitPlanRepo, reconcileTruth } from "#src/capabilities/truth/index.ts";
 import { ServicePlans } from "#src/engine/service-plans.ts";
 import type { ConnectionHealth } from "#src/runtime/health.ts";
 import type { SessionPool } from "#src/runtime/pool.ts";
+import { rows as rowsOf } from "#src/shared/core.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";
 import type { SoundPlayer } from "#src/telemetry/sound.ts";
 import type { Tracer } from "#src/telemetry/tracing.ts";
