@@ -1,18 +1,14 @@
-import { MAX_PROMPT_DIFF_CHARS } from "#src/capabilities/truth/application/merge-limits.ts";
-
-/** The slice of merge facts the adjudication prompt reads. */
-interface AdjudicationFacts {
-  readonly planId: string;
-  readonly changedPaths: readonly string[];
-  readonly context?: readonly string[];
-  readonly diff: string;
-}
-
-interface AdjudicationFinding {
+/** One finding plus the only hunk the judge is allowed to see. */
+export interface AdjudicationItem {
   readonly path: string;
   readonly line: number;
   readonly detail: string;
-  readonly evidence: string;
+  readonly hunk: string;
+}
+
+export interface AdjudicationFacts {
+  readonly planId: string;
+  readonly context?: readonly string[];
 }
 
 export interface AdjudicationReply {
@@ -43,22 +39,23 @@ export function parseAdjudicationReply(input: unknown): AdjudicationReply | null
   return { upheld: upheldList, refuted: refutedList };
 }
 
-/** A finding blocks unless the adjudicator refutes it with evidence from the diff. */
-export function buildAdjudicationPrompt(facts: AdjudicationFacts, findings: readonly AdjudicationFinding[]): string {
+/**
+ * A blind reproduction check: the judge sees one claim and one hunk, not the
+ * reviewer's reasoning or the rest of the diff. A finding it cannot reproduce
+ * is dropped; a failed or malformed check fails closed.
+ */
+export function buildAdjudicationPrompt(facts: AdjudicationFacts, findingList: readonly AdjudicationItem[]): string {
+  const blocks = findingList.map(
+    (entry, index) => `[${index}] ${entry.path}:${entry.line} claim: ${entry.detail}\nHunk:\n${entry.hunk}`,
+  );
   return [
-    "You are the adjudicator. Decide every finding below: uphold or refute.",
+    "You are an independent verifier. Your job is to reproduce or reject each claim from its hunk alone.",
+    "You do not see the reviewer's reasoning. Do not trust the claim.",
     "Return JSON only:",
-    '{"upheld":[{"index":0,"evidence":"..."}],"refuted":[{"index":1,"evidence":"..."}]}',
-    "Refute only with concrete evidence from the diff: the cited line is correct, the file is complete, the version exists, or the behaviour is intentional and covered.",
-    "Uphold a real defect. A finding you do not mention stays upheld.",
-    `Plan: ${facts.planId}`,
-    `Changed paths: ${facts.changedPaths.join(", ")}`,
+    '{"upheld":[{"index":0,"evidence":"quote the changed line that proves it"}],"refuted":[{"index":1,"evidence":"why the hunk does not show this"}]}',
+    "Uphold only when the hunk itself demonstrates a concrete defect: a removed check, an unhandled error, a wrong condition, a security hole.",
+    "Refute when the hunk does not show the claim, the claim misreads the code, or the behaviour is correct.",
     ...(facts.context ?? []).map((line) => `Context: ${line}`),
-    "Findings:",
-    ...findings.map(
-      (entry, index) => `[${index}] ${entry.path}:${entry.line} ${entry.detail} | evidence: ${entry.evidence}`,
-    ),
-    "Diff:",
-    facts.diff.slice(0, MAX_PROMPT_DIFF_CHARS),
-  ].join("\n");
+    ...blocks,
+  ].join("\n\n");
 }

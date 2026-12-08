@@ -173,9 +173,11 @@ tokens) and 17s with `reasoning_effort: none`, both returning structured finding
 referee therefore reviews without thinking by default, admits chunks in concurrency six,
 and caches each verdict by model, reasoning mode and prompt hash under
 `.conductor/review-cache`. CI restores and saves that cache, so a push reviews only the
-chunks it changed. A reviewer finding blocks unless the adjudicator refutes it with
-concrete evidence from the diff; a refutation without evidence, a failed adjudicator or a
-malformed reply fails closed. The cache reuses an identical review, it never waives one.
+chunks it changed. The CI referee runs three independent models on every chunk. A defect blocks only when
+all three report a finding on the same path; a split vote is advisory. This is the same
+vote threshold the production reviewers use, and it matches the measured precision of
+single-model review (~50-63%), which is far too low for a single veto. The cache reuses an
+identical review, it never waives one.
 
 Before auto-merge is enabled, prove the referee on history. Run it over the existing plan
 commits and a seeded set of regressions (a deleted test, a weakened assertion, a broken

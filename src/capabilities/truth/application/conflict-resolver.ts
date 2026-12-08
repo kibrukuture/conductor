@@ -333,7 +333,8 @@ export async function resolveConflicts(request: ConflictRequest): Promise<Confli
     }
 
     const gate = await runGate(
-      request.gateCommand ?? "bun run lint:structure && bun test && bunx tsc --noEmit && bunx biome check .",
+      request.gateCommand ??
+        "bun run lint:structure && bun run lint:imports && bun run lint:naming && bun run lint:strict && bun run typecheck:strict && bun test && bunx tsc --noEmit && bunx biome check .",
       worktree,
       request.gateTimeoutMs ?? 30 * 60_000,
     );

@@ -9,6 +9,7 @@ import {
   type MergeModel,
   type MergeVerdict,
 } from "#src/capabilities/truth/index.ts";
+import { consensusReply, type ModelReply } from "#src/capabilities/truth/application/merge-findings.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 const ROOT = process.cwd();
@@ -46,6 +47,35 @@ function gateCheck(repo: string, head: string): MergeCheck {
   return { name: "gate", passed: conclusion === "success", detail: `conclusion ${conclusion}` };
 }
 
+/**
+ * The review unit is the current plan's commits, not every commit since the
+ * target branch. The plan id comes from the nearest step trailer; its first
+ * commit's parent is the review base.
+ */
+function planScope(head: string, fallbackBase: string): { planId: string; base: string } {
+  const list = git(["log", `${fallbackBase}..${head}`, "--format=%H"]);
+  if (list.code !== 0) return { planId: env("CONDUCTOR_PLAN_ID") || "unknown", base: fallbackBase };
+  const commits = list.stdout.split("\n").filter((entry) => entry.length > 0);
+  let planId: string | null = null;
+  for (const sha of commits) {
+    const message = git(["log", "-1", "--format=%B", sha]).stdout;
+    planId = parseTrailers(message)["Conductor-Plan"] ?? null;
+    if (planId) break;
+  }
+  if (!planId) return { planId: env("CONDUCTOR_PLAN_ID") || "unknown", base: fallbackBase };
+  // The oldest commit of this plan is the start of the scoped review.
+  let firstIncluded: string | null = null;
+  for (const sha of [...commits].reverse()) {
+    const message = git(["log", "-1", "--format=%B", sha]).stdout;
+    if (parseTrailers(message)["Conductor-Plan"] !== planId) continue;
+    firstIncluded = sha;
+    break;
+  }
+  if (!firstIncluded) return { planId, base: fallbackBase };
+  const parent = git(["rev-parse", `${firstIncluded}^`]);
+  return { planId, base: parent.code === 0 ? parent.stdout : fallbackBase };
+}
+
 function evidenceHash(head: string): string | null {
   const log = git(["log", head, "-n", "200", "--format=%B"]);
   if (log.code !== 0) return null;
@@ -81,20 +111,24 @@ function stripFences(text: string): string {
 
 function modelFromEnv(): MergeModel {
   const key = env("CONDUCTOR_REVIEW_API_KEY");
-  const model = env("CONDUCTOR_REVIEW_MODEL");
+  const modelList = (env("CONDUCTOR_REVIEW_MODELS") || env("CONDUCTOR_REVIEW_MODEL") || "")
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+  if (modelList.length < 2) throw new Error("CONDUCTOR_REVIEW_MODELS must list at least two models");
   const base = env("CONDUCTOR_REVIEW_BASE_URL") || "https://api.openai.com/v1";
   const session = env("CONDUCTOR_REVIEW_SESSION") || env("GITHUB_RUN_ID") || "conductor-merge";
   // Thinking dominates latency (22k reasoning tokens for one 90k-char chunk).
   // The review is a classification with evidence, so the default is non-thinking;
   // a deployment that wants deeper review sets high explicitly.
   const reasoning = REVIEW_REASONING;
+  const judgeModel = env("CONDUCTOR_REVIEW_JUDGE_MODEL") || modelList.at(1) || modelList.at(0) || "deepseek-v4-pro";
   if (!key) throw new Error("CONDUCTOR_REVIEW_API_KEY is not set");
-  if (!model) throw new Error("CONDUCTOR_REVIEW_MODEL is not set");
 
-  const call = async (prompt: string): Promise<unknown> => {
-    const cacheKey = new Bun.CryptoHasher("sha256").update(`${model}\0${reasoning}\0${prompt}`).digest("hex");
+  const call = async (prompt: string, modelName: string, cacheable = true): Promise<unknown> => {
+    const cacheKey = new Bun.CryptoHasher("sha256").update(`${modelName}\0${reasoning}\0${prompt}`).digest("hex");
     const cachePath = join(CACHE_DIR, `${cacheKey}.json`);
-    if (existsSync(cachePath)) {
+    if (cacheable && existsSync(cachePath)) {
       cacheHits += 1;
       return JSON.parse(readFileSync(cachePath, "utf8"));
     }
@@ -110,7 +144,7 @@ function modelFromEnv(): MergeModel {
             "x-opencode-session": session,
           },
           body: JSON.stringify({
-            model,
+            model: modelName,
             temperature: 0,
             reasoning_effort: reasoning,
             messages: [{ role: "user", content: prompt }],
@@ -133,8 +167,10 @@ function modelFromEnv(): MergeModel {
         const content = message && typeof message["content"] === "string" ? message["content"] : "";
         if (!content) throw new Error("review model returned empty content");
         const parsed: unknown = JSON.parse(stripFences(content));
-        mkdirSync(CACHE_DIR, { recursive: true });
-        writeFileSync(cachePath, `${JSON.stringify(parsed)}\n`);
+        if (cacheable) {
+          mkdirSync(CACHE_DIR, { recursive: true });
+          writeFileSync(cachePath, `${JSON.stringify(parsed)}\n`);
+        }
         return parsed;
       } catch (error) {
         lastError = error;
@@ -144,7 +180,35 @@ function modelFromEnv(): MergeModel {
     throw lastError instanceof Error ? lastError : new Error(String(lastError));
   };
 
-  return { review: call, critique: call, adjudicate: call };
+  const parseReply = (input: unknown): ModelReply | null => {
+    if (!isRecord(input)) return null;
+    const verdict = input["verdict"];
+    const findings = input["findings"];
+    if (verdict !== "clean" && verdict !== "block") return null;
+    if (!Array.isArray(findings)) return null;
+    const list = findings.filter(isRecord).map((entry) => ({
+      path: typeof entry["path"] === "string" ? entry["path"] : "",
+      line: typeof entry["line"] === "number" ? entry["line"] : 0,
+      detail: typeof entry["detail"] === "string" ? entry["detail"] : "",
+      evidence: typeof entry["evidence"] === "string" ? entry["evidence"] : "",
+    }));
+    if (list.some((entry) => !entry.path || !entry.detail || !entry.evidence)) return null;
+    return { verdict, findings: list };
+  };
+
+  return {
+    review: async (prompt: string) => {
+      const replies = await Promise.all(
+        modelList.map(async (modelName) => {
+          const parsed = parseReply(await call(prompt, modelName));
+          if (!parsed) throw new Error(`reviewer ${modelName} returned a malformed reply`);
+          return parsed;
+        }),
+      );
+      return consensusReply(replies);
+    },
+    critique: (prompt: string) => call(prompt, judgeModel),
+  };
 }
 
 function summary(verdict: MergeVerdict): string {
@@ -171,23 +235,29 @@ async function main(): Promise<void> {
   if (!head || !base || !repo) throw new Error("HEAD_SHA, BASE_SHA and GITHUB_REPOSITORY are required");
   const reviewModel = modelFromEnv();
 
-  const changed = git(["diff", "--name-only", `${base}...${head}`]);
+  const scope = planScope(head, base);
+  const changed = git(["diff", "--name-only", `${scope.base}...${head}`]);
   if (changed.code !== 0) throw new Error(`git diff failed: ${changed.stderr}`);
   const changedPaths = changed.stdout.split("\n").filter((path) => path.length > 0);
-  const diff = git(["diff", `${base}...${head}`]);
+  const diff = git(["diff", `${scope.base}...${head}`]);
   if (diff.code !== 0) throw new Error(`git diff failed: ${diff.stderr}`);
-  const status = git(["diff", "--name-status", `${base}...${head}`]);
+  const status = git(["diff", "--name-status", `${scope.base}...${head}`]);
   if (status.code !== 0) throw new Error(`git diff --name-status failed: ${status.stderr}`);
   const addedPaths = status.stdout
     .split("\n")
     .filter((line) => line.startsWith("A\t"))
     .map((line) => line.split("\t")[1] ?? "")
     .filter((path) => path.length > 0);
+  const deletedPaths = status.stdout
+    .split("\n")
+    .filter((line) => line.startsWith("D\t"))
+    .map((line) => line.split("\t")[1] ?? "")
+    .filter((path) => path.length > 0);
 
   const facts: MergeFacts = {
-    planId: env("CONDUCTOR_PLAN_ID") || "unknown",
+    planId: scope.planId,
     branch: env("GITHUB_HEAD_REF") || env("GITHUB_REF_NAME") || "unknown",
-    base,
+    base: scope.base,
     commit: head,
     diff: diff.stdout,
     changedPaths,
@@ -196,6 +266,8 @@ async function main(): Promise<void> {
     conflictPaths: conflictPaths(changedPaths),
     evidenceHash: evidenceHash(head),
     addedPaths,
+    deletedPaths,
+    gateWork: env("CONDUCTOR_GATE_WORK") === "1",
     context: [
       `Today is ${new Date().toISOString().slice(0, 10)}.`,
       "Action majors and package versions committed in this repository were verified against their registries on this date; do not report a committed version as nonexistent without that evidence.",
@@ -205,6 +277,9 @@ async function main(): Promise<void> {
 
   const dbPath = env("CONDUCTOR_DB");
   const db = dbPath ? openDatabase(dbPath) : undefined;
+  console.log(
+    `merge-gate: scope ${scope.planId} ${scope.base}..${head} (${changedPaths.length} paths, ${diff.stdout.length} chars)`,
+  );
   const started = performance.now();
   const verdict = await reviewMergeChunks(facts, {
     now: Date.now(),

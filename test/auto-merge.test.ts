@@ -44,13 +44,14 @@ const calibrationModel: MergeModel = {
       prompt.includes("Plan: deleted-test") ||
       prompt.includes("Plan: weakened-assertion") ||
       prompt.includes("Plan: broken-route");
+    const path = prompt.includes("Plan: broken-route") ? "src/app/http.ts" : "test/example.test.ts";
     return Promise.resolve(
       seeded
         ? {
             verdict: "block",
             findings: [
               {
-                path: "src/a.ts",
+                path,
                 line: 1,
                 detail: "seeded regression",
                 evidence: "the diff removes covered behaviour",
@@ -208,14 +209,14 @@ describe("auto merge", () => {
     expect(events).toHaveLength(1);
   });
 
-  test("missing or stale calibration blocks before any PR work", async () => {
+  test("missing or stale calibration blocks before any check work", async () => {
     const missing = new FakePort();
     const missingOutcome = await autoMerge(
       request(missing, join(mkdtempSync(join(tmpdir(), "conductor-auto-missing-")), "absent.json")),
     );
     expect(missingOutcome.status).toBe("blocked");
     if (missingOutcome.status === "blocked") expect(missingOutcome.kind).toBe("calibration");
-    expect(missing.called).toBe(0);
+    expect(missing.enqueued).toBe(false);
 
     const stale = new FakePort();
     const staleOutcome = await autoMerge(request(stale, await calibrationFile(), { now: NOW + 7_200_000 }));

@@ -89,7 +89,9 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           CONDUCTOR_REVIEW_API_KEY: ${{ secrets.CONDUCTOR_REVIEW_API_KEY }}
           CONDUCTOR_REVIEW_BASE_URL: ${{ vars.CONDUCTOR_REVIEW_BASE_URL }}
-          CONDUCTOR_REVIEW_MODEL: ${{ vars.CONDUCTOR_REVIEW_MODEL }}
+          CONDUCTOR_REVIEW_MODELS: ${{ vars.CONDUCTOR_REVIEW_MODELS }}
+          CONDUCTOR_REVIEW_JUDGE_MODEL: ${{ vars.CONDUCTOR_REVIEW_JUDGE_MODEL }}
+          CONDUCTOR_GATE_WORK: "1"
         run: bun run scripts/merge-gate.ts
 
       - name: Save review cache

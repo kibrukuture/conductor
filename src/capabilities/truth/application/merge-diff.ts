@@ -1,4 +1,13 @@
-import { CHUNK_CHARS } from "#src/capabilities/truth/application/merge-limits.ts";
+/** Hard and prompt limits for one merge review. */
+export const MAX_DIFF_CHARS = 200_000;
+export const MAX_PROMPT_DIFF_CHARS = 400_000;
+export const CHUNK_CHARS = 360_000;
+export const MAX_CHUNKS = 32;
+/** Chunks are independent; this many in flight keeps the wall clock bounded. */
+export const REVIEW_LIMIT = 6;
+
+/** The whole scoped diff must fit this budget, independent of chunking. */
+export const MAX_TOTAL_DIFF_CHARS = 8_000_000;
 
 export interface DiffChunk {
   readonly diff: string;
@@ -53,4 +62,27 @@ export function splitMergeDiff(diff: string): DiffChunk[] {
   }
   flush();
   return chunks;
+}
+
+/** The hunk that contains a cited new-file line, or null when the line is not in the diff. */
+export function hunkAt(diff: string, path: string, line: number): string | null {
+  const section = diff.split(/\n(?=diff --git )/).find((entry) => diffPath(entry) === path);
+  if (!section) return null;
+  const lines = section.split("\n");
+  let body: string[] = [];
+  let firstLine = 0;
+  let count = 0;
+  const inRange = () => line >= firstLine && line < firstLine + Math.max(count, 1);
+  for (const text of lines) {
+    const header = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(text);
+    if (header) {
+      if (body.length > 0 && inRange()) return body.join("\n");
+      firstLine = Number(header[1]);
+      count = Number(header[2] ?? 1);
+      body = [text];
+      continue;
+    }
+    if (body.length > 0) body.push(text);
+  }
+  return body.length > 0 && inRange() ? body.join("\n") : null;
 }

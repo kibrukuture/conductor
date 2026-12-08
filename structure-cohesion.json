@@ -91,18 +91,18 @@
       "proof": "The takeover controller: the ladder, the score, the thresholds and the cooldown are one decision about when to act."
     },
     "src/capabilities/truth/application/land-plan.ts": {
-      "lines": 344,
-      "sha256": "e05668cd97efc62b090603a65598c1ecf18906d93a30b04143ea6863e4dc7efe",
+      "lines": 349,
+      "sha256": "aad3b00cfa30235a40dfe4ccb08a8e5c119f3d49c05f106a2e5d939f4358b396",
       "proof": "The landing operation: completeness, ancestry, rebase, gate, compare-and-swap push and the truth event are one transaction."
     },
     "src/capabilities/truth/application/merge-referee.ts": {
-      "lines": 565,
-      "sha256": "385ce49a6ff36c01ff330af45b3b1ebb4a710e04c440c5a80bf6ac8a4c0e64db",
+      "lines": 582,
+      "sha256": "a25fa110b4285bf4796047b0cd973765df16a9d19953eadaa6681288a2747095",
       "proof": "The merge referee: deterministic hard checks, bootstrap-aware gate-file additions, chunk orchestration, adjudicated model findings and one truth event are one decision about whether a merge may land."
     },
     "src/capabilities/truth/application/conflict-resolver.ts": {
-      "lines": 370,
-      "sha256": "71b6b1ae10961d048a891c481bb7dd2bbab2a8f428dd8a8239d7d6daee161624",
+      "lines": 371,
+      "sha256": "02480981c922acd410a25b5130240185d55dd42521965c7b758aa89f37296c73",
       "proof": "The conflict resolver: rebase, tool and model resolution, validation, secret scan and gate are one attempt to produce a trustworthy resolved commit."
     },
     "src/capabilities/truth/application/merge-calibration.ts": {
@@ -111,8 +111,8 @@
       "proof": "Merge calibration: cases, referee runs, false-approval accounting, freshness guard and history extraction are one proof that the referee can be trusted."
     },
     "src/capabilities/truth/application/auto-merge.ts": {
-      "lines": 235,
-      "sha256": "6fbf03fab5a4b6a32f07322428a8c5d37e3bcf74059229e6cd405710246ad563",
+      "lines": 236,
+      "sha256": "d6f758d70cc7d0daa564fd25970a0ba2cd8faf8a10ca0421ed920fc3c31677a9",
       "proof": "Auto merge: calibration, protection, pull request, checks, review and queue or landing are one guarded merge decision."
     },
     "src/capabilities/truth/adapters/github-merge-port.ts": {
@@ -131,19 +131,14 @@
       "proof": "The import gate: collect every static import, re-export and dynamic import, classify it, resolve aliases and report forbidden or broken specifiers."
     },
     "src/capabilities/truth/application/merge-adjudication.ts": {
-      "lines": 65,
-      "sha256": "feaafc40e7c22c8b5879f51d2e4bddacc4c107acd6befce22ff8d7467b848623",
+      "lines": 62,
+      "sha256": "3da659ca42b4559338f9100ed55ca33a0fab75d3c1e7ee67a52a3e4781c1d2a9",
       "proof": "Adjudication: parse upheld/refuted decisions and build the evidence prompt that can refute a reviewer finding."
     },
     "src/capabilities/truth/application/merge-diff.ts": {
-      "lines": 57,
-      "sha256": "a20fa9bed7f81d3d116a42899e51bdfad9d075565d250e1ab41e97362a125ce2",
+      "lines": 89,
+      "sha256": "db3c9c92d9380e138d8d642bc5f7c4312e973a5cb00c2b711d26566135bd55ba",
       "proof": "Diff chunking: split a large merge diff at hunk boundaries so every changed line reaches a review call."
-    },
-    "src/capabilities/truth/application/merge-limits.ts": {
-      "lines": 8,
-      "sha256": "0a699c0e86e87c8e7cbcf0133fb8693dc26c430f6fda362a390ddcedf2536e27",
-      "proof": "The numeric limits shared by the merge review, chunker and adjudicator."
     }
   }
 }

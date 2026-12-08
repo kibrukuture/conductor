@@ -4,14 +4,22 @@ import {
   buildAdjudicationPrompt,
   parseAdjudicationReply,
 } from "#src/capabilities/truth/application/merge-adjudication.ts";
-import { splitMergeDiff } from "#src/capabilities/truth/application/merge-diff.ts";
 import {
+  hunkAt,
   MAX_CHUNKS,
   MAX_DIFF_CHARS,
   MAX_PROMPT_DIFF_CHARS,
+  MAX_TOTAL_DIFF_CHARS,
   REVIEW_LIMIT,
-} from "#src/capabilities/truth/application/merge-limits.ts";
-import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
+  splitMergeDiff,
+} from "#src/capabilities/truth/application/merge-diff.ts";
+import {
+  finding,
+  type MergeFinding,
+  type ReviewFinding,
+  reviewFindings,
+} from "#src/capabilities/truth/application/merge-findings.ts";
+import { recordReview } from "#src/capabilities/truth/application/merge-review-log.ts";
 
 export interface MergeCheck {
   readonly name: string;
@@ -41,17 +49,12 @@ export interface MergeFacts {
   readonly unboundSteps?: readonly string[];
   /** Paths that are new relative to the target, so adding a gate file cannot weaken one. */
   readonly addedPaths?: readonly string[];
+  /** Paths deleted by the change. Deleting a gate file is always tampering. */
+  readonly deletedPaths?: readonly string[];
+  /** The landing builds the gates, so their edits are reviewed instead of hard-blocked. */
+  readonly gateWork?: boolean;
   /** Verified environment facts the model must not contradict. */
   readonly context?: readonly string[];
-}
-
-export interface MergeFinding {
-  readonly source: "hard" | "reviewer" | "critic";
-  readonly reason: string;
-  readonly path?: string;
-  readonly line?: number;
-  readonly detail: string;
-  readonly evidence?: string;
 }
 
 export interface MergeVerdict {
@@ -107,16 +110,11 @@ function isRecord(input: unknown): input is Record<string, unknown> {
   return typeof input === "object" && input !== null;
 }
 
+export type { MergeFinding, ReviewFinding } from "#src/capabilities/truth/application/merge-findings.ts";
+
 export interface ReviewReply {
   readonly verdict: "clean" | "block";
   readonly findings: readonly ReviewFinding[];
-}
-
-export interface ReviewFinding {
-  readonly path: string;
-  readonly line: number;
-  readonly detail: string;
-  readonly evidence: string;
 }
 
 export interface CritiqueReply {
@@ -177,22 +175,6 @@ function parseCritiqueReply(input: unknown): CritiqueReply | null {
   };
 }
 
-function finding(
-  source: MergeFinding["source"],
-  reason: string,
-  detail: string,
-  extra: { path?: string; line?: number; evidence?: string } = {},
-): MergeFinding {
-  return {
-    source,
-    reason,
-    detail,
-    ...(extra.path === undefined ? {} : { path: extra.path }),
-    ...(extra.line === undefined ? {} : { line: extra.line }),
-    ...(extra.evidence === undefined ? {} : { evidence: extra.evidence }),
-  };
-}
-
 /** Every deterministic reason to block, before any model is called. */
 export function hardFindings(facts: MergeFacts): MergeFinding[] {
   const findings: MergeFinding[] = [];
@@ -217,15 +199,20 @@ export function hardFindings(facts: MergeFacts): MergeFinding[] {
     }
   }
   const addedList = new Set(facts.addedPaths ?? []);
-  const gatePaths = new Set<string>([
+  const deletedList = new Set(facts.deletedPaths ?? []);
+  const changedGates = new Set<string>([
     ...(facts.gatePaths ?? []),
-    ...facts.changedPaths.filter((path) => GATE_PATHS.includes(path)),
+    ...facts.changedPaths.filter((path) => GATE_PATHS.includes(path) && !addedList.has(path)),
   ]);
-  for (const path of gatePaths) {
-    // Adding a gate file to a target that does not have it cannot weaken that
-    // target's gate. Changing one that already exists always blocks.
-    if (addedList.has(path)) continue;
-    findings.push(finding("hard", "gate_file", `${path} is a gate file`, { path }));
+  if (facts.gateWork !== true) {
+    for (const path of changedGates) {
+      findings.push(finding("hard", "gate_file", `${path} is a gate file`, { path }));
+    }
+  }
+  for (const path of deletedList) {
+    if (GATE_PATHS.includes(path)) {
+      findings.push(finding("hard", "gate_file", `${path} is a deleted gate file`, { path }));
+    }
   }
   for (const path of facts.conflictPaths ?? []) {
     findings.push(finding("hard", "conflict_marker", `${path} contains conflict markers`, { path }));
@@ -283,16 +270,6 @@ export function buildCritiquePrompt(facts: MergeFacts, reply: ReviewReply): stri
   ].join("\n");
 }
 
-function reviewFindings(reply: ReviewReply, source: MergeFinding["source"]): MergeFinding[] {
-  return reply.findings.map((entry) =>
-    finding(source, "model_finding", entry.detail, {
-      path: entry.path,
-      line: entry.line,
-      evidence: entry.evidence,
-    }),
-  );
-}
-
 async function modelReview(
   facts: MergeFacts,
   options: MergeReviewOptions,
@@ -318,6 +295,13 @@ async function modelReview(
   let reviewReply: ReviewReply | null = null;
   try {
     reviewReply = parseReviewReply(await model.review(prompt));
+    if (reviewReply) {
+      // A finding outside the reviewed diff is out of scope and cannot be
+      // checked against the change, so it is dropped rather than trusted.
+      const allowedPaths = new Set(facts.changedPaths);
+      const keptList = reviewReply.findings.filter((entry) => !entry.path || allowedPaths.has(entry.path));
+      reviewReply = { verdict: keptList.length > 0 ? reviewReply.verdict : "clean", findings: keptList };
+    }
   } catch (error) {
     return {
       findings: [finding("hard", "model_error", `reviewer failed: ${String(error)}`)],
@@ -336,15 +320,30 @@ async function modelReview(
   }
 
   if (reviewReply.verdict === "block" && reviewReply.findings.length > 0) {
-    const blockFindings = reviewFindings(reviewReply, "reviewer");
+    const blockFindings = reviewFindings(reviewReply.findings, "reviewer");
     if (!model.adjudicate) {
       return { findings: blockFindings, promptHash, critiqueHash: null, model: modelName };
     }
-    const adjudicationPrompt = buildAdjudicationPrompt(facts, reviewReply.findings);
+    const findingList = reviewReply.findings
+      .map((entry) => ({ entry, hunk: hunkAt(facts.diff, entry.path, entry.line) }))
+      .filter((item): item is { entry: ReviewFinding; hunk: string } => item.hunk !== null)
+      .map((item) => ({
+        path: item.entry.path,
+        line: item.entry.line,
+        detail: item.entry.detail,
+        hunk: item.hunk,
+      }));
+    if (findingList.length === 0) {
+      return { findings: [], promptHash, critiqueHash: null, model: modelName };
+    }
+    const adjudicationPrompt = buildAdjudicationPrompt(facts, findingList);
     const adjudicationHash = sha256(adjudicationPrompt);
     let adjudicationReply: AdjudicationReply | null = null;
     try {
       adjudicationReply = parseAdjudicationReply(await model.adjudicate(adjudicationPrompt));
+      if (!adjudicationReply) {
+        adjudicationReply = parseAdjudicationReply(await model.adjudicate(adjudicationPrompt));
+      }
     } catch (error) {
       return {
         findings: [...blockFindings, finding("hard", "model_error", `adjudicator failed: ${String(error)}`)],
@@ -398,9 +397,9 @@ async function modelReview(
   }
 
   const findings: MergeFinding[] = [];
-  if (reviewReply.verdict === "block") findings.push(...reviewFindings(reviewReply, "reviewer"));
+  if (reviewReply.verdict === "block") findings.push(...reviewFindings(reviewReply.findings, "reviewer"));
   if (critiqueReply.findings && critiqueReply.findings.length > 0) {
-    findings.push(...reviewFindings({ verdict: "block", findings: critiqueReply.findings }, "critic"));
+    findings.push(...reviewFindings(critiqueReply.findings ?? [], "critic"));
   }
 
   if (critiqueReply.agrees) {
@@ -459,24 +458,22 @@ export async function reviewMerge(facts: MergeFacts, options: MergeReviewOptions
   return verdict;
 }
 
-function recordReview(db: Database, facts: MergeFacts, verdict: MergeVerdict, now: number): void {
-  appendTruthEvent(db, {
-    stepId: null,
-    runId: null,
-    event: "merge.reviewed",
-    commitSha: facts.commit || null,
-    payload: {
-      planId: facts.planId,
-      branch: facts.branch,
-      decision: verdict.decision,
-      model: verdict.model,
-      promptHash: verdict.promptHash,
-      critiqueHash: verdict.critiqueHash,
-      diffHash: verdict.diffHash,
-      findings: verdict.findings,
-    },
-    now,
-  });
+function chunkVerdict(
+  facts: MergeFacts,
+  options: MergeReviewOptions,
+  diffHash: string,
+  findings: MergeFinding[],
+  decision: "pass" | "block",
+): MergeVerdict {
+  return {
+    decision,
+    findings,
+    model: "hard-checks",
+    promptHash: sha256(buildReviewPrompt({ ...facts, diff: "" })),
+    critiqueHash: null,
+    diffHash,
+    reviewedAt: options.now,
+  };
 }
 
 function aggregateHash(hashes: readonly string[]): string {
@@ -500,6 +497,26 @@ export async function reviewMergeChunks(facts: MergeFacts, options: MergeReviewO
       diffHash,
       reviewedAt: options.now,
     };
+    if (options.db) recordReview(options.db, facts, verdict, options.now);
+    return verdict;
+  }
+
+  if (facts.diff.length > MAX_TOTAL_DIFF_CHARS) {
+    const verdict: MergeVerdict = {
+      decision: "block",
+      findings: [finding("hard", "diff_too_large", `${facts.diff.length} characters exceeds ${MAX_TOTAL_DIFF_CHARS}`)],
+      model: "hard-checks",
+      promptHash: sha256(buildReviewPrompt({ ...facts, diff: "" })),
+      critiqueHash: null,
+      diffHash,
+      reviewedAt: options.now,
+    };
+    if (options.db) recordReview(options.db, facts, verdict, options.now);
+    return verdict;
+  }
+
+  if (facts.diff.trim().length === 0) {
+    const verdict = chunkVerdict(facts, options, diffHash, [], "pass");
     if (options.db) recordReview(options.db, facts, verdict, options.now);
     return verdict;
   }

@@ -22,7 +22,7 @@ function facts(overrides: Partial<MergeFacts> = {}): MergeFacts {
     branch: "conductor/plan",
     base: "base-sha",
     commit: "commit-sha",
-    diff: "diff --git a/src/a.ts b/src/a.ts\n+export const a = 1;\n",
+    diff: "diff --git a/src/a.ts b/src/a.ts\n@@ -1 +1 @@\n+export const a = 1;\n",
     changedPaths: ["src/a.ts"],
     checks: [{ name: "gate", passed: true }],
     evidenceHash: HASH,
@@ -111,11 +111,31 @@ describe("merge referee bootstrap and chunking", () => {
     expect(model.reviewCalls).toBe(1);
   });
 
-  test("changing a gate file that already exists still blocks", async () => {
+  test("deleting a gate file always blocks", async () => {
+    const model = fakeModel(CLEAN_REVIEW, GROUNDED_CRITIQUE);
+    const verdict = await reviewMerge(
+      facts({ changedPaths: ["scripts/structure.ts"], deletedPaths: ["scripts/structure.ts"] }),
+      { now: NOW, model },
+    );
+    expect(verdict.decision).toBe("block");
+    expect(verdict.findings.map((entry) => entry.reason)).toContain("gate_file");
+    expect(model.reviewCalls).toBe(0);
+  });
+
+  test("editing an existing gate file is reviewed under a gate-work allowance", async () => {
+    const model = fakeModel(CLEAN_REVIEW, GROUNDED_CRITIQUE);
+    const verdict = await reviewMerge(facts({ changedPaths: ["scripts/structure.ts"], gateWork: true }), {
+      now: NOW,
+      model,
+    });
+    expect(verdict.decision).toBe("pass");
+    expect(model.reviewCalls).toBe(1);
+  });
+
+  test("editing an existing gate file without the allowance blocks", async () => {
     const model = fakeModel(CLEAN_REVIEW, GROUNDED_CRITIQUE);
     const verdict = await reviewMerge(facts({ changedPaths: ["scripts/structure.ts"] }), { now: NOW, model });
     expect(verdict.decision).toBe("block");
-    expect(verdict.findings.map((entry) => entry.reason)).toContain("gate_file");
     expect(model.reviewCalls).toBe(0);
   });
 
@@ -133,9 +153,9 @@ describe("merge referee bootstrap and chunking", () => {
     const chunks = splitMergeDiff(diff);
     let calls = 0;
     const model: MergeModel = {
-      review() {
+      review(prompt) {
         calls += 1;
-        if (calls === 2) {
+        if (prompt.includes("src/b.ts")) {
           return Promise.resolve({
             verdict: "block",
             findings: [

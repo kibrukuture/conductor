@@ -305,7 +305,12 @@ export async function landPlan(request: LandRequest): Promise<LandOutcome> {
       return failure("moved", `${target} changed before the ref update`, swapCheck.stderr);
     }
 
-    const pushRun = git(request.root, ["push", remoteName, `${candidate}:refs/heads/${target}`]);
+    const pushRun = git(request.root, [
+      "push",
+      `--force-with-lease=refs/heads/${target}:${targetCommit}`,
+      remoteName,
+      `${candidate}:refs/heads/${target}`,
+    ]);
     if (pushRun.code !== 0) {
       git(request.root, ["update-ref", `refs/heads/${target}`, targetCommit, candidate]);
       return failure("push_failed", `push of ${target} failed`, pushRun.stderr || pushRun.stdout);

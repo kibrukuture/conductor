@@ -116,16 +116,6 @@ function blocked(kind: AutoMergeFailure, reason: string, pullFacts?: PullRequest
  * repair plan to push a new head.
  */
 export async function autoMerge(request: AutoMergeRequest): Promise<AutoMergeOutcome> {
-  let calibrationReport: CalibrationReport;
-  try {
-    calibrationReport = requireCalibration(request.calibrationPath, {
-      now: request.now,
-      maxAgeMs: request.maxCalibrationAgeMs,
-    });
-  } catch (error) {
-    return blocked("calibration", String(error));
-  }
-
   let protectionFacts: MergeProtection;
   try {
     protectionFacts = await request.port.protection();
@@ -149,6 +139,17 @@ export async function autoMerge(request: AutoMergeRequest): Promise<AutoMergeOut
     return blocked("pull_request", `cannot open the pull request: ${String(error)}`);
   }
   if (pullFacts.state !== "open") return blocked("pull_request", `pull request is ${pullFacts.state}`, pullFacts);
+
+  let calibrationReport: CalibrationReport;
+  try {
+    calibrationReport = requireCalibration(request.calibrationPath, {
+      now: request.now,
+      maxAgeMs: request.maxCalibrationAgeMs,
+      head: pullFacts.headSha,
+    });
+  } catch (error) {
+    return blocked("calibration", String(error), pullFacts);
+  }
 
   const checks = await request.port.checks({ sha: pullFacts.headSha });
   const required = REQUIRED_CHECKS.map((name) => checks.find((check) => check.name === name));

@@ -27,11 +27,12 @@ function fakeModel(): MergeModel {
           .find((line) => line.startsWith("Plan: "))
           ?.slice("Plan: ".length) ?? "";
       if (BLOCKED.has(id)) {
+        const path = id === "broken-route" ? "src/app/http.ts" : "test/example.test.ts";
         return Promise.resolve({
           verdict: "block",
           findings: [
             {
-              path: "src/example.ts",
+              path,
               line: 1,
               detail: `${id} is a concrete regression`,
               evidence: "the diff removes a covered behaviour",
