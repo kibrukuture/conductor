@@ -44,7 +44,7 @@ jobs:
           sudo apt-get install -y ffmpeg
 
       - name: Full gate
-        run: bun run lint:structure && bun run lint:imports && bun run lint:assertions && bun run lint:naming && bun run lint:strict && bun run typecheck:strict && bun test && bunx tsc --noEmit && bunx biome check .
+        run: bun run lint:structure && bun run lint:imports && bun run lint:assertions && bun run lint:schemas && bun run lint:naming && bun run lint:strict && bun run typecheck:strict && bun test && bunx tsc --noEmit && bunx biome check .
 
   ai-merge-review:
     name: ai-merge-review

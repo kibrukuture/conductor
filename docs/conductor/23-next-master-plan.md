@@ -333,7 +333,8 @@ Depends: B4.
 
 Add Zod v4 and a `decode<T>(schema, input)` helper. Forbid `z.any()` and `z.unknown()`
 schemas, and forbid introducing a schema without a malformed-input test. Derive types
-with `z.infer`; no `as`.
+with `z.infer`; no `as`. `defineSchema` carries the malformed input as part of the
+definition, and `lint:schemas` runs in the CI gate.
 
 Acceptance: `bun test test/schema-kit.test.ts`.
 

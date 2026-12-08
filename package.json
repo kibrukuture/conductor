@@ -25,6 +25,7 @@
     "lint:strict": "node tools/typecheck/node_modules/eslint/bin/eslint.js -c tools/typecheck/eslint.config.mjs --max-warnings=0 src test bench scripts bin demo",
     "lint:imports": "bun run scripts/imports.ts --mode=error",
     "lint:assertions": "bun run scripts/assertions.ts --check",
+    "lint:schemas": "bun run scripts/schemas.ts --check",
     "lint:assertions:update": "bun run scripts/assertions.ts --update",
     "tools:install": "bun install --cwd tools/typecheck"
   },
@@ -49,5 +50,8 @@
     "#test/*": "./test/*",
     "#bench/*": "./bench/*",
     "#scripts/*": "./scripts/*"
+  },
+  "dependencies": {
+    "zod": "^4"
   }
 }
