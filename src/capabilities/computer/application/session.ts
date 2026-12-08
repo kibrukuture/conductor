@@ -49,7 +49,10 @@ const DEFAULT_IMAGE = "ghcr.io/trycua/linux:24.04";
 export function sandboxSkipReason(): string | null {
   const dockerPath = Bun.which("docker");
   if (!dockerPath) return "no container engine: docker is not on PATH";
-  const engineCheck = Bun.spawnSync([dockerPath, "info", "--format", "{{.ServerVersion}}"], { stdout: "pipe", stderr: "pipe" });
+  const engineCheck = Bun.spawnSync([dockerPath, "info", "--format", "{{.ServerVersion}}"], {
+    stdout: "pipe",
+    stderr: "pipe",
+  });
   if (engineCheck.exitCode !== 0) {
     return "the docker daemon is not reachable; start Docker Desktop or another local engine";
   }
