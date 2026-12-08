@@ -9,7 +9,13 @@ import { indexFor } from "#src/engine/domain/search.ts";
 import { ConductorError, mustExist, row as rowOf, toJson, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 
-export { evaluatePlan, hasMergeEvent } from "#src/engine/domain/plan-status.ts";
+export type { FinishCheck, MergeFacts } from "#src/engine/domain/plan-status.ts";
+export {
+  evaluatePlan,
+  hasMergeEvent,
+  readMergeEvent,
+  setPlanFinishStatus,
+} from "#src/engine/domain/plan-status.ts";
 
 export function createPlan(
   db: Database,

@@ -1,9 +1,8 @@
 import type { Database } from "bun:sqlite";
-import { setPlanFinishStatus } from "#src/capabilities/plans/application/finish-status.ts";
-import { awaitGateState } from "#src/capabilities/truth/application/plan-gate.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
-import { audit, evaluatePlan } from "#src/engine/domain.ts";
-import { parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { readMergeEvent, setPlanFinishStatus } from "#src/engine/domain/plan-status.ts";
+import { audit, evaluatePlan, transition } from "#src/engine/domain.ts";
+import { row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 
 /**
  * The finish is the only path from a green plan to a merge. It reuses or opens
@@ -96,34 +95,8 @@ interface StepFacts {
   readonly status: string;
 }
 
-interface MergeFacts {
-  readonly head: string;
-  readonly mergeCommit: string;
-  readonly prNumber: number;
-  readonly url: string;
-}
-
 function failure(kind: FinishFailure, reason: string): FinishOutcome {
   return { merged: false, kind, reason };
-}
-
-/** A merge recorded by an earlier finish attempt, so a retry never duplicates it. */
-function readMergeEvent(db: Database, planId: string): MergeFacts | null {
-  const event = rowOf<{ payload_json: string }>(
-    db
-      .query(
-        "SELECT payload_json FROM truth_events WHERE event = 'plan.merged' AND json_extract(payload_json, '$.planId') = ? ORDER BY created_at DESC LIMIT 1",
-      )
-      .get(planId),
-  );
-  if (!event) return null;
-  const payload = parseJson<Record<string, unknown>>(event.payload_json, {});
-  return {
-    head: typeof payload["head"] === "string" ? payload["head"] : "",
-    mergeCommit: typeof payload["mergeCommit"] === "string" ? payload["mergeCommit"] : "",
-    prNumber: typeof payload["pr"] === "number" ? payload["pr"] : 0,
-    url: typeof payload["url"] === "string" ? payload["url"] : "",
-  };
 }
 
 function blockPlanOnCheck(
@@ -136,6 +109,16 @@ function blockPlanOnCheck(
   setPlanFinishStatus(request.db, planId, "failed", request.now, { check, owner: "owner" });
   audit(request.db, request.now, "system", "plan.finish_blocked", "plan", planId, undefined, { kind, check, reason });
   return failure(kind, reason);
+}
+
+async function awaitGateState(request: FinishRequest, prNumber: number): Promise<"pending" | "success" | "failure"> {
+  const deadlineMs = Date.now() + (request.waitMs ?? 0);
+  let gate = await request.port.gateState(prNumber);
+  while (gate === "pending" && Date.now() < deadlineMs) {
+    await Bun.sleep(request.pollMs ?? 5_000);
+    gate = await request.port.gateState(prNumber);
+  }
+  return gate;
 }
 
 export async function finishPlan(request: FinishRequest): Promise<FinishOutcome> {
@@ -176,6 +159,7 @@ export async function finishPlan(request: FinishRequest): Promise<FinishOutcome>
 
   const base = request.baseRef ?? "master";
   const remoteBase = `origin/${base}`;
+  if (plan.status === "blocked") transition(request.db, "plans", plan.id, ["blocked"], "active", {}, request.now);
   setPlanFinishStatus(request.db, plan.id, "pending", request.now);
   let fetchError: string | null = null;
   try {

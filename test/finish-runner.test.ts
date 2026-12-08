@@ -22,6 +22,7 @@ interface Fixture {
   readonly port: FinishPullRequestPort;
   readonly repo: FinishRepo;
   readonly calls: { opened: number; merged: number; deletedRemote: number; deletedLocal: number; fetched: number };
+  allowDelete(): void;
 }
 
 function fixture(options: Options = {}): Fixture {
@@ -44,6 +45,7 @@ function fixture(options: Options = {}): Fixture {
 
   const calls = { opened: 0, merged: 0, deletedRemote: 0, deletedLocal: 0, fetched: 0 };
   let hasMerged = options.merged === true;
+  let branchDeleteFails = options.branchDeleteFails === true;
   const port: FinishPullRequestPort = {
     openOrFind: (input) => {
       calls.opened += 1;
@@ -73,11 +75,19 @@ function fixture(options: Options = {}): Fixture {
     branchHead: () => "head-sha",
     isAncestor: () => hasMerged,
     deleteLocal: () => {
-      if (options.branchDeleteFails === true) throw new Error("cannot delete local branch");
+      if (branchDeleteFails) throw new Error("cannot delete local branch");
       calls.deletedLocal += 1;
     },
   };
-  return { db, port, repo, calls };
+  return {
+    db,
+    port,
+    repo,
+    calls,
+    allowDelete: () => {
+      branchDeleteFails = false;
+    },
+  };
 }
 
 function request(setup: Fixture) {
@@ -122,6 +132,19 @@ describe("finish runner", () => {
     expect(plan.finish_status).toBe("failed");
     expect(plan.status).toBe("blocked");
     expect(mergeEvents(setup.db)).toHaveLength(0);
+  });
+
+  test("a failed finish can be retried after the cause is fixed", async () => {
+    const setup = fixture({ branchDeleteFails: true });
+    const first = await finishPlan(request(setup));
+    expect(first.merged ? "" : first.kind).toBe("branch_delete");
+    expect(planOf(setup.db).status).toBe("blocked");
+    setup.allowDelete();
+    const retry = await finishPlan(request(setup));
+    expect(retry.merged).toBe(true);
+    const plan = planOf(setup.db);
+    expect(plan.finish_status).toBe("merged");
+    expect(plan.status).toBe("done");
   });
 
   test("the merge is verified on origin after a fetch, not a stale ref", async () => {

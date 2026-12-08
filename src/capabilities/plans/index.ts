@@ -19,7 +19,6 @@ export {
 } from "#src/capabilities/plans/application/delegation.ts";
 export { type EscalationHost, escalateBlockedSteps } from "#src/capabilities/plans/application/escalation.ts";
 export { type FinalGateHost, runFinalGates } from "#src/capabilities/plans/application/final-gates.ts";
-export { type FinishCheck, setPlanFinishStatus } from "#src/capabilities/plans/application/finish-status.ts";
 export type { PlanDraftHost } from "#src/capabilities/plans/application/plan-draft.ts";
 export { planNewTasks, proposePlan, settlePlanningRequest } from "#src/capabilities/plans/application/plan-draft.ts";
 export type { PlanLifecycleHost } from "#src/capabilities/plans/application/plan-lifecycle.ts";

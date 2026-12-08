@@ -1,8 +1,8 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
-import { getPlan, setPlanFinishStatus } from "#src/capabilities/plans/index.ts";
+import { getPlan } from "#src/capabilities/plans/index.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/index.ts";
-import { evaluatePlan } from "#src/engine/domain.ts";
+import { evaluatePlan, setPlanFinishStatus } from "#src/engine/domain.ts";
 import { mustExist, row, rows } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 

@@ -31,6 +31,7 @@ import * as sessionAttachment from "#src/capabilities/sessions/index.ts";
 import { rematerializeLostSessions } from "#src/capabilities/sessions/index.ts";
 import { finishPlan, GitHubPullRequestPort, GitPlanRepo, reconcileTruth } from "#src/capabilities/truth/index.ts";
 import { audit } from "#src/engine/domain/audit.ts";
+import { setPlanFinishStatus } from "#src/engine/domain/plan-status.ts";
 import { ServicePlans } from "#src/engine/service-plans.ts";
 import type { ConnectionHealth } from "#src/runtime/health.ts";
 import type { SessionPool } from "#src/runtime/pool.ts";
@@ -99,7 +100,7 @@ export abstract class ServiceRuntime extends ServicePlans {
       } catch (error) {
         // A thrown provider error must block the plan, never crash the tick or
         // leave the plan active with no record.
-        planLifecycle.setPlanFinishStatus(this.db, planId, "failed", this.now, {
+        setPlanFinishStatus(this.db, planId, "failed", this.now, {
           check: "finish",
           owner: "owner",
         });
