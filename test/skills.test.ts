@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { loadSkills, parseSkill, renderSkills, type Skill, scoreSkill, selectSkills } from "#src/agent/skills.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
-import { FixedClock, mustExist } from "#src/shared/core.ts";
+import { FixedClock, isRecord, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 const skillText = (name: string, description: string, body: string) =>
@@ -33,10 +33,11 @@ describe("skills", () => {
       "observability-for-agents",
       "naming-and-structure",
       "dogfood",
+      "type-safety",
     ]) {
       expect(names).toContain(name);
     }
-    expect(loaded.length).toBe(12);
+    expect(loaded.length).toBe(13);
   });
 
   test("the added skills carry their required content", () => {
@@ -63,6 +64,20 @@ describe("skills", () => {
     const dogfood = bodyOf("dogfood");
     for (const surface of ["CLI", "HTTP", "MCP", "UI", "Error path"]) expect(dogfood).toContain(surface);
     expect(dogfood).toContain(".conductor/dogfood/<step>.json");
+
+    const types = bodyOf("type-safety");
+    for (const rule of ["as const", "non-null", "noUncheckedIndexedAccess", "z.unknown", "assertNever", "decode", "row"]) {
+      expect(types).toContain(rule);
+    }
+    // Every gate the skill names must exist in package.json; a skill that
+    // invents a check is worse than no skill.
+    const pkg: unknown = JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8"));
+    const scripts = isRecord(pkg) && isRecord(pkg.scripts) ? pkg.scripts : {};
+    const namedGates = [...types.matchAll(/bun run (lint:[a-z-]+|typecheck:strict)/g)].flatMap((match) =>
+      match[1] === undefined ? [] : [match[1]],
+    );
+    expect(namedGates.length).toBeGreaterThan(0);
+    for (const gate of namedGates) expect(scripts[gate]).toBeDefined();
   });
 
   test("each added skill is selected for the task it describes", () => {
@@ -72,6 +87,7 @@ describe("skills", () => {
     expect(pick("metrics spans logs for dispatch")).toContain("observability-for-agents");
     expect(pick("rename this variable and fix the naming gate")).toContain("naming-and-structure");
     expect(pick("dogfood the new cli command")).toContain("dogfood");
+    expect(pick("type-safety for the strict type gate")).toContain("type-safety");
   });
 
   test("AGENTS.md stays short enough to be read every turn", () => {
