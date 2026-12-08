@@ -22,7 +22,7 @@ function setup() {
     sessionId: ctx.sessionId,
     title: "canary loop",
     goal: "keep the parser honest",
-    steps: [{ key: "s1", title: "fix it", description: "d", acceptance: [{ kind: "command", command: "bun test" }] }],
+    steps: [{ key: "s1", title: "fix it", description: "d", acceptance: [{ kind: "command", command: "true" }] }],
   });
   const submitted = conductor.submitPlan(plan.id);
   return { ctx, conductor, plan, submitted };
