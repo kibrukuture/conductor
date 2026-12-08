@@ -183,7 +183,7 @@ export function evaluatePlan(
       unfinished.length === 0 &&
       blocked.length === 0 &&
       steps.every((s) => s.status === "done" || s.status === "cancelled") &&
-      hasMergeEvent(db, planId)
+      (plan.base_commit === null || hasMergeEvent(db, planId))
     ) {
       transition(db, "plans", planId, ["active", "blocked", "paused"], "done", { completed_at: now }, now);
       return mustExist(getPlan(db, planId), "row").status;

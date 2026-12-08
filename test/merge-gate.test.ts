@@ -36,7 +36,7 @@ describe("merge gate", () => {
     const plan = ctx.conductor.createPlan({ sessionId: ctx.sessionId, ...PLAN });
     ctx.db.query("UPDATE steps SET status = 'done' WHERE plan_id = ?").run(plan.id);
     ctx.db
-      .query("UPDATE plans SET status = 'active', final_check_status = 'passed' WHERE id = ?")
+      .query("UPDATE plans SET status = 'active', final_check_status = 'passed', base_commit = 'base' WHERE id = ?")
       .run(plan.id);
 
     expect(evaluatePlan(ctx.db, plan.id, NOW)).toBe("active");
@@ -55,6 +55,7 @@ describe("merge gate", () => {
   test("activation is refused while a prior plan in the workspace is unmerged", () => {
     const ctx = makeCtx({ attach: true, config: AUTO });
     const first = ctx.conductor.createPlan({ sessionId: ctx.sessionId, ...PLAN });
+    ctx.db.query("UPDATE plans SET base_commit = 'base' WHERE id = ?").run(first.id);
     ctx.conductor.submitPlan(first.id);
 
     const second = ctx.conductor.createPlan({ sessionId: ctx.sessionId, ...PLAN });

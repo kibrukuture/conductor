@@ -1,10 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
-import {
-  type FinishPullRequestPort,
-  type FinishRepo,
-  finishPlan,
-} from "#src/capabilities/truth/index.ts";
+import { type FinishPullRequestPort, type FinishRepo, finishPlan } from "#src/capabilities/truth/index.ts";
 import { parseJson, rows } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
@@ -40,7 +36,13 @@ function fixture(options: FixtureOptions = {}): Fixture {
   db.query(
     `INSERT INTO plans (id, session_id, version, title, goal, status, branch, final_check_status, created_at, updated_at)
      VALUES (?, 'se', 1, 'finish', 'goal', 'done', ?, ?, ?, ?)`,
-  ).run(PLAN_ID, options.branch === undefined ? "conductor/pl-finish" : options.branch, options.finalCheck ?? "passed", NOW, NOW);
+  ).run(
+    PLAN_ID,
+    options.branch === undefined ? "conductor/pl-finish" : options.branch,
+    options.finalCheck ?? "passed",
+    NOW,
+    NOW,
+  );
   db.query(
     `INSERT INTO steps (id, plan_id, plan_version, key, title, description, acceptance_json, depends_on_json, status, created_at, updated_at)
      VALUES ('st-one', ?, 1, 'one', 'one', 'd', '[]', '[]', ?, ?, ?)`,

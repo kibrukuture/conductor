@@ -27,7 +27,16 @@ import type { ApprovalRow, PlanRow, StepInput, StepRow } from "#src/engine/rows.
 import { getPlan, getPlanSteps, getSession, validatePlanSteps } from "#src/engine/store.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { ConductorError, hashString, isRecord, mustExist, parseJson, rows as rowsOf, toJson, ulid } from "#src/shared/core.ts";
+import {
+  ConductorError,
+  hashString,
+  isRecord,
+  mustExist,
+  parseJson,
+  rows as rowsOf,
+  toJson,
+  ulid,
+} from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import type { Logger } from "#src/shared/logging.ts";
 
@@ -387,6 +396,7 @@ function assertPriorPlansMerged(host: PlanLifecycleHost, planId: string, session
                      AND json_extract(e.payload_json, '$.planId') = p.id) AS has_abandoned
        FROM plans p JOIN sessions s ON s.id = p.session_id
          WHERE s.workspace_id = ? AND p.id != ? AND p.branch IS NOT NULL
+           AND p.base_commit IS NOT NULL
            AND p.status IN ('active','blocked','paused','done')`,
       )
       .all(session.workspace_id, planId),
