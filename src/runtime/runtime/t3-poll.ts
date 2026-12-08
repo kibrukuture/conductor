@@ -37,12 +37,12 @@ export interface T3PollHost {
   }
 
 
-  export async function pollT3(host: T3PollHost, tracked?: TrackedRun[]): Promise<RuntimeEvent[]> {
+  export async function pollT3(host: T3PollHost, trackedRuns?: TrackedRun[]): Promise<RuntimeEvent[]> {
     const events: RuntimeEvent[] = [];
     // Process memory plus the database: a restarted process still watches
     // runs that another process dispatched.
     const work = new Map<string, PendingThreadTurn & { tracked?: boolean }>(host.pending);
-    for (const entry of tracked ?? []) {
+    for (const entry of trackedRuns ?? []) {
       if (!work.has(entry.sessionId)) {
         work.set(entry.sessionId, { idempotencyKey: entry.runId, asked: false, tracked: true });
       }

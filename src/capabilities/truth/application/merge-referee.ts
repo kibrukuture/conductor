@@ -96,7 +96,7 @@ export const GATE_PATHS: readonly string[] = [
   "scripts/protect-master.ts",
   "scripts/structure.ts",
   "structure-baseline.json",
-  "structure-cohesion.json",
+  "scripts/cohesion.ts",
   "test/merge-referee.test.ts",
   "scripts/schemas.ts",
   "tsconfig.strict-baseline.json",

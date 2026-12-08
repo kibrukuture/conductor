@@ -107,7 +107,7 @@ describe("canary loop", () => {
       "row",
     );
     expect(failed).not.toBeNull();
-    expect(listIn(jsonRecord(failed.after_json), "wrong").length).toBeGreaterThan(0);
+    expect(listIn(jsonRecord(failed.after_json), "wrongSections").length).toBeGreaterThan(0);
     // The re-injected handoff flag is consumed by the dispatch in the same
     // tick, so the audit is the durable proof that it was re-armed.
     const session = mustExistRow(

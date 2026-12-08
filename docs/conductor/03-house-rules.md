@@ -51,10 +51,9 @@ How Conductor's code should look. These are enforced by review and, where possib
   `naming-vocabulary.json`), suppressions and the TypeScript config. Changing
   one without declaring it makes earlier steps stale, because they are
   re-proved against today's gate.
-- `structure-cohesion.json` is not a gate. Each entry is checked against the
-  file's line count and hash, so a refresh cannot hide a breach; it is a
-  reviewed proof, not a threshold. Treating it as a gate made every edit to a
-  large file invalidate the history of the whole plan.
+- File size is one rule, computed by `scripts/structure.ts`: a file may be at
+  most 300 lines, unless it exports one concept (then up to 600). The concept
+  graph is read from the file, so there is no proof or baseline to refresh.
 - A change to a gate file names it in the commit's `Conductor-Gate-Work:`
   trailer. `validateGateChanges` checks this before the commit exists, so the
   declaration cannot be forgotten and discovered as a stale plan later.

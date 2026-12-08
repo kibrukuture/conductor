@@ -244,17 +244,6 @@ describe("truth reconciler", () => {
     expect(statusOf(seedData, "paths")).toBe("done");
   });
 
-  test("a cohesion proof refresh does not invalidate earlier steps", async () => {
-    const target = repo();
-    const seedData = seed([{ key: "first", status: "done" }], target.dir);
-    const step = commitFile(target, "src/a.ts", "a");
-    bindRun(seedData, { step: "first", commit: step });
-    commitFile(target, "structure-cohesion.json", "{}", "refresh the proof");
-
-    const report = await reconcileTruth(seedData.db, { now: NOW });
-    expect(report.findings).toEqual([]);
-    expect(statusOf(seedData, "first")).toBe("done");
-  });
 
   test("a later declaration can approve the path a step tripped over", async () => {
     const target = repo();

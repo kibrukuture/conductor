@@ -63,9 +63,9 @@ export async function handleWebhookRequest(
           401,
         );
       }
-      let ok = false;
+      let isValid = false;
       if (integration === "github") {
-        ok = verifySignature(secret, raw, req.headers.get("x-hub-signature-256"));
+        isValid = verifySignature(secret, raw, req.headers.get("x-hub-signature-256"));
       } else if (integration === "slack") {
         const timestamp = req.headers.get("x-slack-request-timestamp") ?? "";
         // A signed request is only fresh for five minutes, otherwise it can be replayed.
@@ -73,11 +73,11 @@ export async function handleWebhookRequest(
         const fresh =
           Number.isFinite(Number(timestamp)) &&
           Math.abs(nowSeconds - Number(timestamp)) <= (options.webhookFreshnessSeconds ?? 300);
-        ok = fresh && verifySignature(secret, `v0:${timestamp}:${raw}`, req.headers.get("x-slack-signature"));
+        isValid = fresh && verifySignature(secret, `v0:${timestamp}:${raw}`, req.headers.get("x-slack-signature"));
       } else {
-        ok = constantTimeEquals(secret, req.headers.get("x-webhook-secret"));
+        isValid = constantTimeEquals(secret, req.headers.get("x-webhook-secret"));
       }
-      if (!ok) return json({ error: { code: "unauthorized", message: "bad webhook signature" } }, 401);
+      if (!isValid) return json({ error: { code: "unauthorized", message: "bad webhook signature" } }, 401);
       const challenge = extractChallenge(raw);
       if (challenge) return json({ challenge });
       const events = normalizeWebhook(integration, req.headers, raw, conductor.clock.now());

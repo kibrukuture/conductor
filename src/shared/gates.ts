@@ -2,8 +2,7 @@
  * Files whose change can alter what a proof means, so an earlier step is
  * re-checked against today's gate. This is deliberately short: it holds the
  * gate implementations, their thresholds and the schema, not derived evidence.
- * `structure-cohesion.json` is absent on purpose; it is proof metadata that is
- * validated against the file it describes and cannot weaken a check.
+ * File size is computed from the file itself, so it has no proof or baseline.
  */
 export const PROTECTED_GATE_FILES = [
   ".github/workflows/ci.yml",
@@ -11,6 +10,7 @@ export const PROTECTED_GATE_FILES = [
   "eslint-suppressions.json",
   "package.json",
   "scripts/assertions.ts",
+  "scripts/cohesion.ts",
   "scripts/ci-workflow.ts",
   "scripts/imports.ts",
   "scripts/naming-rules.ts",

@@ -1,0 +1,129 @@
+import type { Database } from "bun:sqlite";
+import { audit } from "#src/engine/domain.ts";
+import { parseJson, row as rowOf, rows as rowsOf, toJson } from "#src/shared/core.ts";
+import type { DispatchDecision, DispatchGate } from "#src/capabilities/runs/application/dispatch-diagnostics-types.ts";
+
+export interface BlockedRecord {
+  readonly gate: DispatchGate;
+  readonly detail: string;
+  readonly since?: number;
+  readonly at: number;
+}
+
+function blockedJson(decision: DispatchDecision, now: number): string {
+  if (decision.ok) return "{}";
+  return toJson({
+    gate: decision.gate,
+    detail: decision.detail,
+    ...(decision.since === undefined ? {} : { since: decision.since }),
+    at: now,
+  });
+}
+
+/**
+ * Attaches the refusal to every step that could have run, so status and the
+ * plan document can name it. Audits once per distinct refusal, not per tick.
+ */
+export function recordDispatchBlocked(
+  db: Database,
+  planId: string,
+  decision: DispatchDecision,
+  now: number,
+  action = "dispatch.blocked",
+): void {
+  if (decision.ok) return;
+  const payloadJson = blockedJson(decision, now);
+  db.query(
+    "UPDATE steps SET dispatch_blocked_json = ?, updated_at = ? WHERE plan_id = ? AND status IN ('ready','repairing')",
+  ).run(payloadJson, now, planId);
+  // One row per action per minute: the tick repeats every second, a refusal
+  // does not need a row every second.
+  const last = rowOf<{ at: number | null }>(
+    db.query("SELECT MAX(at) AS at FROM audit_log WHERE action = ? AND entity_id = ?").get(action, planId),
+  );
+  if (last?.at && now - last.at < 60_000) return;
+  audit(db, now, "system", action, "plan", planId, undefined, {
+    gate: decision.gate,
+    detail: decision.detail,
+    since: decision.since ?? null,
+  });
+}
+
+export function clearDispatchBlocked(db: Database, planId: string, now: number): void {
+  db.query(
+    "UPDATE steps SET dispatch_blocked_json = NULL, updated_at = ? WHERE plan_id = ? AND dispatch_blocked_json IS NOT NULL",
+  ).run(now, planId);
+}
+
+/** The refusal shown by status and the plan document, if any step carries one. */
+export function readDispatchBlocked(
+  db: Database,
+): { stepKey: string; planId: string; gate: DispatchGate; detail: string; at: number } | null {
+  const entry = rowOf<{ key: string; plan_id: string; dispatch_blocked_json: string | null }>(
+    db
+      .query(
+        `SELECT s.key, s.plan_id, s.dispatch_blocked_json FROM steps s
+         JOIN plans p ON p.id = s.plan_id
+         WHERE p.status IN ('active','blocked') AND s.dispatch_blocked_json IS NOT NULL
+         ORDER BY s.priority DESC, s.updated_at DESC LIMIT 1`,
+      )
+      .get(),
+  );
+  if (!entry) return null;
+  const stored = parseJson<{ gate?: DispatchGate; detail?: string; at?: number } | null>(
+    entry.dispatch_blocked_json,
+    null,
+  );
+  if (!stored?.gate) return null;
+  return {
+    stepKey: entry.key,
+    planId: entry.plan_id,
+    gate: stored.gate,
+    detail: stored.detail ?? "",
+    at: stored.at ?? 0,
+  };
+}
+
+/**
+ * A session still marked busy after the stall window, with no run activity
+ * since, is stale. Record it once and let the run reaper reconcile it.
+ */
+export function reapStaleThreads(db: Database, now: number, stallMs: number): number {
+  const staleSessions = rowsOf<{ id: string; thread_busy_since: number }>(
+    db
+      .query(
+        "SELECT id, thread_busy_since FROM sessions WHERE thread_busy_since IS NOT NULL AND thread_busy_since <= ?",
+      )
+      .all(now - stallMs),
+  );
+  let reaped = 0;
+  for (const session of staleSessions) {
+    const run = rowOf<{ id: string; updated_at: number }>(
+      db
+        .query(
+          "SELECT id, updated_at FROM runs WHERE session_id = ? AND status IN ('running','queued') ORDER BY id DESC LIMIT 1",
+        )
+        .get(session.id),
+    );
+    if (run && run.updated_at > session.thread_busy_since) continue;
+    const seen = rowOf<{ at: number }>(
+      db
+        .query("SELECT MAX(at) AS at FROM audit_log WHERE action = 'thread.stale_running' AND entity_id = ? AND at > ?")
+        .get(session.id, now - 60_000),
+    );
+    if (!seen?.at) {
+      audit(db, now, "system", "thread.stale_running", "session", session.id, undefined, {
+        busySince: session.thread_busy_since,
+        runId: run?.id ?? null,
+      });
+    }
+    db.query("UPDATE sessions SET thread_busy_since = NULL, updated_at = ? WHERE id = ? AND thread_busy_since = ?").run(
+      now,
+      session.id,
+      session.thread_busy_since,
+    );
+    reaped++;
+  }
+  return reaped;
+}
+

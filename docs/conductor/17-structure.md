@@ -959,7 +959,7 @@ enforcement they do not provide.
 `scripts/structure.ts` enforces the tiers directly:
 
 - over 600 lines fails as a hard breach;
-- 300 to 600 needs an entry in `structure-cohesion.json` with the line count,
-  the file hash and the proof, so an edit reopens the decision;
-- folders over 15 files, depth over 4, dependency violations and cycles fail;
+- 300 to 600 is allowed only when the file exports one concept, measured from
+  its own call graph; several unrelated exports are a grab bag and fail;
+- folders over 20 files, depth over 4, dependency violations and cycles fail;
 - `structure-baseline.json` holds no keys and is committed.

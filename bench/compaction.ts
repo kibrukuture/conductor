@@ -190,7 +190,7 @@ function canaryFromProjection(text: string, expected: CanaryExpected): boolean {
   const allPresent = [expected.goal, expected.stepKey, expected.acceptance, expected.nextAction].every((fact) =>
     normalized.includes(fact.toLowerCase()),
   );
-  return allPresent && checkCanary(reply, expected).ok;
+  return allPresent && checkCanary(reply, expected).isOk;
 }
 
 export function runCase(spec: CaseSpec): CaseResult {

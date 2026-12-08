@@ -84,12 +84,12 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
         dbPath: flag(parsed.flags, "db"),
         database: flag(parsed.flags, "database"),
       });
-  const sessionResult = handleSessionCommand(ctx, parsed, command, sub);
-  if (sessionResult !== null) return sessionResult;
-  const planResult = await handlePlanCommand(ctx, parsed, command, sub);
-  if (planResult !== null) return planResult;
-  const systemResult = await handleSystemCommand(ctx, parsed, command, sub);
-  if (systemResult !== null) return systemResult;
+  const sessionCode = handleSessionCommand(ctx, parsed, command, sub);
+  if (sessionCode !== null) return sessionCode;
+  const planCode = await handlePlanCommand(ctx, parsed, command, sub);
+  if (planCode !== null) return planCode;
+  const systemCode = await handleSystemCommand(ctx, parsed, command, sub);
+  if (systemCode !== null) return systemCode;
   ctx.err(`unknown command: ${parsed.positional.join(" ")}`);
   return 2;
 }
