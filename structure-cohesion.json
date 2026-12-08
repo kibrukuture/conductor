@@ -42,12 +42,12 @@
     },
     "src/app/mcp/tools.ts": {
       "lines": 403,
-      "sha256": "3560b147c7a9aa86c825bb452c86d974ddb18f7f29d8800b6765adab880b0e28",
+      "sha256": "a97e14b016c675c6a794e99a548ead984a427625cbd09a6076d41fd3bb182e35",
       "proof": "The MCP tool catalog: one table of tool names, schemas and handlers. It is data, not logic."
     },
     "src/app/cli/run.ts": {
-      "lines": 478,
-      "sha256": "e62fdf3f0e8abe75a707226cdf4735b8cf56a62f3e94b181e80b99b282749619",
+      "lines": 483,
+      "sha256": "81f8e92f2e4598d0df5eb0393ab974be69ff690da24bd44133f543dbd7e6062d",
       "proof": "The CLI command dispatcher: one switch over the command tree, with each branch delegating immediately."
     },
     "src/capabilities/compaction/application/compaction.ts": {
@@ -76,8 +76,8 @@
       "proof": "The configuration schema and its defaults: every key and its default must be read and changed in one place."
     },
     "src/capabilities/plans/application/plan-lifecycle.ts": {
-      "lines": 316,
-      "sha256": "ca032c2a1aad5b9ef5341f2e34953844cb38f647bb9d53ac09a021c82a4d1ba3",
+      "lines": 319,
+      "sha256": "0365eebb2b7f76902f355d279f46f835b1407d2043c952b6048cf6934963f5a1",
       "proof": "The plan lifecycle: create, update, submit, approve and cancel share one set of transition and approval rules."
     },
     "src/agent/research.ts": {

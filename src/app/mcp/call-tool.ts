@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { lintAcceptance } from "#src/agent/acceptance.ts";
+import { lintStepAcceptance } from "#src/agent/acceptance.ts";
 import { createDraftPlan, parsePlanProposal } from "#src/agent/planner.ts";
 import { instantiateTemplate, listTemplates } from "#src/agent/templates.ts";
 import {
@@ -173,10 +173,14 @@ export async function callTool(conductor: Conductor, name: string, args: Record<
     }
     case "conductor_plan_lint": {
       const steps = lintStepsArg(args, "steps");
-      return steps.map((step) => ({
-        key: step.key ?? null,
-        ...lintAcceptance(step.acceptance),
-      }));
+      const strong = conductor.config.policy.requireStrongAcceptance;
+      return steps.map((step) => {
+        const lint = lintStepAcceptance(
+          { description: `${step.key ?? ""} ${step.description ?? ""}`, acceptance: step.acceptance },
+          { requireNegative: strong },
+        );
+        return { key: step.key ?? null, ok: lint.level === "ok", ...lint };
+      });
     }
     case "conductor_plan_propose": {
       const sessionId = String(args.sessionId ?? "");

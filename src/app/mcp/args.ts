@@ -80,10 +80,14 @@ export function mountsArg(
 
 const lintStepSchema = z.object({
   key: z.string().optional(),
+  description: z.string().optional(),
   acceptance: z.array(acceptanceSchema).optional(),
 });
 
-export function lintStepsArg(args: Record<string, unknown>, key: string): { key?: string; acceptance?: unknown[] }[] {
+export function lintStepsArg(
+  args: Record<string, unknown>,
+  key: string,
+): { key?: string; description?: string; acceptance?: unknown[] }[] {
   const candidate = args[key] ?? [];
   const parsed = z.array(lintStepSchema).safeParse(candidate);
   if (!parsed.success) throw new ConductorError("invalid_input", `${key} must be an array of steps`);

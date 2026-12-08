@@ -236,7 +236,7 @@ export const MCP_TOOLS: McpTool[] = [
   {
     name: "conductor_plan_lint",
     description:
-      "Lint step acceptance criteria before proposing a plan. Warns on grep-only commands, empty criteria and file checks with no assertion.",
+      "Lint step acceptance criteria before proposing a plan. Reports weak commands, empty criteria, file checks with no assertion, and (under the strong policy) a step that names an external boundary without a negative criterion.",
     inputSchema: objectSchema(
       {
         steps: {

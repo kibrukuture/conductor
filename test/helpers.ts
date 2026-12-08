@@ -5,6 +5,7 @@ import type { z } from "zod";
 import { Conductor } from "#src/engine/service.ts";
 import { contentOf, decodeMcpReply, decodeToolCall, recordOf } from "#src/runtime/payloads.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
+import type { ConductorConfig } from "#src/shared/config.ts";
 import { ConductorError, FixedClock, mustExist } from "#src/shared/core.ts";
 import { type Database, openDatabase } from "#src/shared/db.ts";
 
@@ -28,6 +29,7 @@ export function makeCtx(
     ownerId?: string;
     attach?: boolean;
     sessionRuntimeId?: string;
+    config?: ConductorConfig;
   } = {},
 ): TestCtx {
   const db = options.db ?? openDatabase(options.dbPath ?? ":memory:");
@@ -53,6 +55,7 @@ export function makeCtx(
     runtime,
     ownerId: options.ownerId ?? "daemon-a",
     workspaceRoot: root,
+    ...(options.config ? { config: options.config } : {}),
   });
   const workspace = mustExist(
     conductor.registerWorkspace({ name: "test", rootPath: root }),

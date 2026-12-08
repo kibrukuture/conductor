@@ -35,7 +35,8 @@
     "requireVisualEvidence": true,
     "requireDesignReview": true,
     "rematerializeSession": true,
-    "requireResearchEvidence": true
+    "requireResearchEvidence": true,
+    "requireStrongAcceptance": true
   },
   "approvals": {
     "channels": [

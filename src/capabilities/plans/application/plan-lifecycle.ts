@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { lintAcceptance } from "#src/agent/acceptance.ts";
+import { lintStepAcceptance } from "#src/agent/acceptance.ts";
 import type { AcceptanceCriterion } from "#src/agent/verify.ts";
 import type { createApproval } from "#src/capabilities/approvals/index.ts";
 import { decideApproval, getApproval, listApprovals } from "#src/capabilities/approvals/index.ts";
@@ -209,7 +209,10 @@ export function createPlan(
   );
   if (host.config.policy.requireStrongAcceptance) {
     for (const step of withEvidence) {
-      const lint = lintAcceptance(step.acceptance);
+      const lint = lintStepAcceptance(
+        { description: `${step.key} ${step.title} ${step.description}`, acceptance: step.acceptance },
+        { requireNegative: true },
+      );
       if (lint.level === "warn") {
         throw new ConductorError("invalid_input", `step ${step.key} has weak acceptance criteria`, lint.findings);
       }
