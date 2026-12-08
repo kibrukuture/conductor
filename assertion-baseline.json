@@ -1,11 +1,11 @@
 {
-  "generatedAt": "2026-12-08T01:40:36.386Z",
+  "generatedAt": "2026-12-08T01:48:37.348Z",
   "counts": {
     "src/capabilities/artifacts/application/artifact-store.ts": {
       "as-cast": 4
     },
     "src/capabilities/plans/adapters/plan-repository.ts": {
-      "as-cast": 7
+      "as-cast": 1
     },
     "src/capabilities/plans/application/delegation.ts": {
       "as-cast": 3
@@ -62,9 +62,6 @@
     "src/capabilities/leases/application/lease-store.ts": {
       "as-cast": 3
     },
-    "src/capabilities/sessions/adapters/session-repository.ts": {
-      "as-cast": 4
-    },
     "src/capabilities/sessions/application/health-probe.ts": {
       "as-cast": 1
     },
@@ -114,7 +111,7 @@
       "as-cast": 4
     },
     "src/capabilities/runs/adapters/run-repository.ts": {
-      "as-cast": 8
+      "as-cast": 3
     },
     "src/capabilities/runs/application/dispatch-target.ts": {
       "as-cast": 1
@@ -220,7 +217,7 @@
       "as-cast": 8
     },
     "src/engine/domain/workspace.ts": {
-      "as-cast": 4
+      "as-cast": 1
     },
     "src/engine/domain/search.ts": {
       "as-cast": 2

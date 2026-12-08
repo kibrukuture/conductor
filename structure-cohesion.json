@@ -96,8 +96,8 @@
       "proof": "The landing operation: completeness, ancestry, rebase, gate, compare-and-swap push and the truth event are one transaction."
     },
     "src/capabilities/truth/application/merge-referee.ts": {
-      "lines": 582,
-      "sha256": "0a245008136b35379c890303de956040d505d0ffc74ba0c2d4dbd111e6eb6c05",
+      "lines": 585,
+      "sha256": "d65a55187c4d360aef213badaa15800a59cb8236ad61aee718478e18c1984ac4",
       "proof": "The merge referee: deterministic hard checks, bootstrap-aware gate-file additions, chunk orchestration, adjudicated model findings and one truth event are one decision about whether a merge may land."
     },
     "src/capabilities/truth/application/conflict-resolver.ts": {

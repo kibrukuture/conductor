@@ -364,7 +364,7 @@
   },
   "src/capabilities/plans/adapters/plan-repository.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 7
+      "count": 1
     }
   },
   "src/capabilities/plans/application/delegation.ts": {
@@ -417,7 +417,7 @@
   },
   "src/capabilities/runs/adapters/run-repository.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 8
+      "count": 3
     }
   },
   "src/capabilities/runs/application/dispatch-target.ts": {
@@ -443,11 +443,6 @@
   "src/capabilities/runs/application/sound.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 2
-    }
-  },
-  "src/capabilities/sessions/adapters/session-repository.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 4
     }
   },
   "src/capabilities/sessions/application/attachment.ts": {
@@ -507,7 +502,7 @@
   },
   "src/engine/domain/workspace.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 4
+      "count": 1
     }
   },
   "src/engine/handlers.ts": {

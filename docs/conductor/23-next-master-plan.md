@@ -343,7 +343,8 @@ Depends: C1.
 ### C3 `row-decoders-core`
 
 Decoders for plans, steps, runs, sessions and workspaces; replace the row casts in those
-adapters. A bad row is a typed error with the table and column, not a cast.
+adapters. A bad row is a typed error with the table and column, not a cast. The assertion
+ratchet dropped from 1,280 to 1,262 sites when the casts were removed.
 
 Acceptance: `bun test test/row-decoders-core.test.ts`; assertion ratchet drops by the
 removed count.

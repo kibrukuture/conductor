@@ -1,35 +1,34 @@
 import type { Database } from "bun:sqlite";
 import type { RunRow, RunStatus } from "#src/capabilities/runs/domain/run.ts";
 import { audit, evaluatePlan, transition } from "#src/engine/domain.ts";
+import { decodeRunRow, decodeRunRows } from "#src/engine/row-decoders.ts";
 import type { StepRow } from "#src/engine/rows.ts";
 import { getStep } from "#src/engine/store.ts";
 import { ConductorError, mustExist, toJson, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 
 export function getRun(db: Database, id: string): RunRow | null {
-  return (db.query("SELECT * FROM runs WHERE id = ?").get(id) as RunRow | null) ?? null;
+  const raw = db.query("SELECT * FROM runs WHERE id = ?").get(id);
+  return raw === null ? null : decodeRunRow(raw);
 }
 
 export function getLatestRunForStep(db: Database, stepId: string): RunRow | null {
-  return (
-    (db.query("SELECT * FROM runs WHERE step_id = ? ORDER BY attempt DESC LIMIT 1").get(stepId) as RunRow | null) ??
-    null
-  );
+  const raw = db.query("SELECT * FROM runs WHERE step_id = ? ORDER BY attempt DESC LIMIT 1").get(stepId);
+  return raw === null ? null : decodeRunRow(raw);
 }
 
 export function getActiveRunForSession(db: Database, sessionId: string): RunRow | null {
-  return (
-    (db
-      .query(
-        "SELECT * FROM runs WHERE session_id = ? AND status IN ('queued','running','uncertain') ORDER BY created_at DESC LIMIT 1",
-      )
-      .get(sessionId) as RunRow | null) ?? null
-  );
+  const raw = db
+    .query(
+      "SELECT * FROM runs WHERE session_id = ? AND status IN ('queued','running','uncertain') ORDER BY created_at DESC LIMIT 1",
+    )
+    .get(sessionId);
+  return raw === null ? null : decodeRunRow(raw);
 }
 
 export function listRuns(db: Database, status?: RunStatus): RunRow[] {
-  if (status) return db.query("SELECT * FROM runs WHERE status = ? ORDER BY created_at").all(status) as RunRow[];
-  return db.query("SELECT * FROM runs ORDER BY created_at").all() as RunRow[];
+  if (status) return decodeRunRows(db.query("SELECT * FROM runs WHERE status = ? ORDER BY created_at").all(status));
+  return decodeRunRows(db.query("SELECT * FROM runs ORDER BY created_at").all());
 }
 
 export function beginStepAttempt(db: Database, input: { stepId: string; sessionId: string; now: number }): RunRow {
