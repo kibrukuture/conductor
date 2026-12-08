@@ -47,6 +47,9 @@ const DEFAULT_IMAGE = "ghcr.io/trycua/linux:24.04";
  * reachable engine skips with this reason; it is never a silent pass.
  */
 export function sandboxSkipReason(): string | null {
+  if (process.env["CONDUCTOR_SKIP_SANDBOX_TESTS"] === "1") {
+    return "the CUA sandbox surface is disabled by CONDUCTOR_SKIP_SANDBOX_TESTS";
+  }
   const dockerPath = Bun.which("docker");
   if (!dockerPath) return "no container engine: docker is not on PATH";
   const engineCheck = Bun.spawnSync([dockerPath, "info", "--format", "{{.ServerVersion}}"], {
