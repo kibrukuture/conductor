@@ -1,0 +1,149 @@
+import type { Database } from "bun:sqlite";
+import { describe, expect, test } from "bun:test";
+import { getPlan } from "#src/capabilities/plans/index.ts";
+import { type FinishPullRequestPort, type FinishRepo, finishPlan } from "#src/capabilities/truth/index.ts";
+import { mustExist, rows } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
+
+const NOW = 1_700_000_000_000;
+const PLAN = "pl-finish-runner";
+
+interface Options {
+  readonly gate?: "pending" | "success" | "failure";
+  readonly mergeLands?: boolean;
+  readonly branchDeleteFails?: boolean;
+  readonly merged?: boolean;
+  readonly mergeVisibleAfterFetch?: boolean;
+  readonly fetchSeesMerge?: boolean;
+}
+
+interface Fixture {
+  readonly db: Database;
+  readonly port: FinishPullRequestPort;
+  readonly repo: FinishRepo;
+  readonly calls: { opened: number; merged: number; deletedRemote: number; deletedLocal: number; fetched: number };
+}
+
+function fixture(options: Options = {}): Fixture {
+  const db = openDatabase(":memory:");
+  db.query("INSERT INTO workspaces (id, name, root_path, created_at, updated_at) VALUES ('ws','ws','/tmp',?,?)").run(
+    NOW,
+    NOW,
+  );
+  db.query(
+    "INSERT INTO sessions (id, workspace_id, runtime, runtime_session_id, created_at, updated_at) VALUES ('se','ws','opencode','rt',?,?)",
+  ).run(NOW, NOW);
+  db.query(
+    `INSERT INTO plans (id, session_id, version, title, goal, status, branch, base_commit, final_check_status, created_at, updated_at)
+     VALUES (?, 'se', 1, 'finish', 'goal', 'active', 'conductor/x', 'base-sha', 'passed', ?, ?)`,
+  ).run(PLAN, NOW, NOW);
+  db.query(
+    `INSERT INTO steps (id, plan_id, plan_version, key, title, description, acceptance_json, depends_on_json, status, created_at, updated_at)
+     VALUES ('st-one', ?, 1, 'one', 'one', 'd', '[]', '[]', 'done', ?, ?)`,
+  ).run(PLAN, NOW, NOW);
+
+  const calls = { opened: 0, merged: 0, deletedRemote: 0, deletedLocal: 0, fetched: 0 };
+  let hasMerged = options.merged === true;
+  const port: FinishPullRequestPort = {
+    openOrFind: (input) => {
+      calls.opened += 1;
+      return Promise.resolve({ number: 7, headSha: input.headSha, url: "https://example/7" });
+    },
+    findMerged: () =>
+      Promise.resolve(
+        options.merged ? { commit: "merge-sha", head: "head-sha", number: 7, url: "https://example/7" } : null,
+      ),
+    gateState: () => Promise.resolve(options.gate ?? "success"),
+    merge: () => {
+      calls.merged += 1;
+      if (options.mergeLands !== false && options.mergeVisibleAfterFetch !== true) hasMerged = true;
+      return Promise.resolve(options.mergeLands === false ? "" : "merge-sha");
+    },
+    deleteBranch: () => {
+      calls.deletedRemote += 1;
+      return Promise.resolve();
+    },
+  };
+  const repo: FinishRepo = {
+    fetch: () => {
+      calls.fetched += 1;
+      if (options.fetchSeesMerge !== false) hasMerged = true;
+    },
+    pushBranch: () => undefined,
+    branchHead: () => "head-sha",
+    isAncestor: () => hasMerged,
+    deleteLocal: () => {
+      if (options.branchDeleteFails === true) throw new Error("cannot delete local branch");
+      calls.deletedLocal += 1;
+    },
+  };
+  return { db, port, repo, calls };
+}
+
+function request(setup: Fixture) {
+  return { db: setup.db, planId: PLAN, now: NOW, waitMs: 0, port: setup.port, repo: setup.repo };
+}
+
+function planOf(db: Database) {
+  return mustExist(getPlan(db, PLAN), "plan");
+}
+
+function mergeEvents(db: Database): { id: string }[] {
+  return rows<{ id: string }>(db.query("SELECT id FROM truth_events WHERE event = 'plan.merged'").all());
+}
+
+describe("finish runner", () => {
+  test("a pending gate is waiting, not done", async () => {
+    const setup = fixture({ gate: "pending" });
+    const outcome = await finishPlan(request(setup));
+    expect(outcome.merged ? "" : outcome.kind).toBe("gate_pending");
+    expect(planOf(setup.db).finish_status).toBe("waiting");
+    expect(planOf(setup.db).status).toBe("active");
+  });
+
+  test("a green gate merges, then records and deletes", async () => {
+    const setup = fixture();
+    const outcome = await finishPlan(request(setup));
+    expect(outcome.merged).toBe(true);
+    const plan = planOf(setup.db);
+    expect(plan.finish_status).toBe("merged");
+    expect(plan.status).toBe("done");
+    expect(setup.calls.deletedRemote).toBe(1);
+    expect(setup.calls.deletedLocal).toBe(1);
+    expect(setup.calls.fetched).toBeGreaterThanOrEqual(2);
+    expect(mergeEvents(setup.db)).toHaveLength(1);
+  });
+
+  test("a failed branch delete blocks and records nothing", async () => {
+    const setup = fixture({ branchDeleteFails: true });
+    const outcome = await finishPlan(request(setup));
+    expect(outcome.merged ? "" : outcome.kind).toBe("branch_delete");
+    const plan = planOf(setup.db);
+    expect(plan.finish_status).toBe("failed");
+    expect(plan.status).toBe("blocked");
+    expect(mergeEvents(setup.db)).toHaveLength(0);
+  });
+
+  test("the merge is verified on origin after a fetch, not a stale ref", async () => {
+    const setup = fixture({ mergeVisibleAfterFetch: true });
+    const outcome = await finishPlan(request(setup));
+    expect(outcome.merged).toBe(true);
+    expect(setup.calls.fetched).toBeGreaterThanOrEqual(1);
+  });
+
+  test("a merge that never reaches origin is refused", async () => {
+    const setup = fixture({ mergeVisibleAfterFetch: true, fetchSeesMerge: false });
+    const outcome = await finishPlan(request(setup));
+    expect(outcome.merged ? "" : outcome.kind).toBe("unmerged");
+    expect(planOf(setup.db).finish_status).toBe("failed");
+  });
+
+  test("an already merged pull request is reused, not reopened", async () => {
+    const setup = fixture({ merged: true });
+    const outcome = await finishPlan(request(setup));
+    expect(outcome.merged).toBe(true);
+    expect(setup.calls.opened).toBe(0);
+    expect(setup.calls.merged).toBe(0);
+    expect(setup.calls.deletedRemote).toBe(1);
+  });
+});

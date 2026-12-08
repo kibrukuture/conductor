@@ -2,6 +2,7 @@ import { z } from "zod";
 import type {
   FinishPullRequestPort,
   FinishRepo,
+  MergedPullRequest,
   OpenPullRequest,
 } from "#src/capabilities/truth/application/plan-finish.ts";
 import { ConductorError } from "#src/shared/core.ts";
@@ -34,6 +35,14 @@ function decoded<T>(text: string, schema: z.ZodType<T>): T {
 }
 
 const PR_LIST = z.array(z.object({ number: z.number(), headRefOid: z.string(), url: z.string() }));
+const MERGED_LIST = z.array(
+  z.object({
+    number: z.number(),
+    headRefOid: z.string(),
+    url: z.string(),
+    mergeCommit: z.object({ oid: z.string() }).nullable(),
+  }),
+);
 const CHECK = z.object({
   name: z.string().optional(),
   context: z.string().optional(),
@@ -79,6 +88,30 @@ export class GitHubPullRequestPort implements FinishPullRequestPort {
     return Promise.resolve({ number, headSha: input.headSha, url });
   }
 
+  findMerged(branch: string): Promise<MergedPullRequest | null> {
+    const list = decoded(
+      gh(this.root, [
+        "pr",
+        "list",
+        "--head",
+        branch,
+        "--state",
+        "merged",
+        "--json",
+        "number,headRefOid,mergeCommit,url",
+      ]),
+      MERGED_LIST,
+    );
+    const pullRequest = list[0];
+    if (!pullRequest?.mergeCommit?.oid) return Promise.resolve(null);
+    return Promise.resolve({
+      commit: pullRequest.mergeCommit.oid,
+      head: pullRequest.headRefOid,
+      number: pullRequest.number,
+      url: pullRequest.url,
+    });
+  }
+
   gateState(prNumber: number): Promise<"pending" | "success" | "failure"> {
     const pullJson = decoded(gh(this.root, ["pr", "view", String(prNumber), "--json", "statusCheckRollup"]), PR_JSON);
     const gate = pullJson.statusCheckRollup.filter(
@@ -106,12 +139,17 @@ export class GitHubPullRequestPort implements FinishPullRequestPort {
     return Promise.resolve("pending");
   }
 
-  merge(prNumber: number, headSha: string): Promise<string> {
+  async merge(prNumber: number, headSha: string): Promise<string> {
     gh(this.root, ["pr", "merge", String(prNumber), "--merge", "--match-head-commit", headSha]);
-    const mergeCommit = decoded(gh(this.root, ["pr", "view", String(prNumber), "--json", "mergeCommit"]), MERGE_JSON);
-    const mergeCommitId = mergeCommit.mergeCommit?.oid ?? "";
-    if (!mergeCommitId) throw new ConductorError("internal", `pull request ${prNumber} has no merge commit`);
-    return Promise.resolve(mergeCommitId);
+    // gh can return before the merge commit is visible. Poll, rather than
+    // reading once and calling a landed merge unmerged.
+    for (let attempt = 0; attempt < 40; attempt++) {
+      const mergeCommit = decoded(gh(this.root, ["pr", "view", String(prNumber), "--json", "mergeCommit"]), MERGE_JSON);
+      const mergeCommitId = mergeCommit.mergeCommit?.oid ?? "";
+      if (mergeCommitId) return mergeCommitId;
+      await Bun.sleep(500);
+    }
+    throw new ConductorError("internal", `pull request ${prNumber} has no merge commit`);
   }
 
   deleteBranch(branch: string): Promise<void> {
@@ -119,7 +157,6 @@ export class GitHubPullRequestPort implements FinishPullRequestPort {
     if (remoteRun.code !== 0) {
       throw new ConductorError("internal", `cannot delete origin/${branch}`);
     }
-    git(this.root, ["branch", "-D", branch]);
     return Promise.resolve();
   }
 }
@@ -127,6 +164,11 @@ export class GitHubPullRequestPort implements FinishPullRequestPort {
 /** The local ref surface finish needs. */
 export class GitPlanRepo implements FinishRepo {
   constructor(private readonly root: string) {}
+
+  fetch(): void {
+    const fetchRun = git(this.root, ["fetch", "origin"]);
+    if (fetchRun.code !== 0) throw new ConductorError("internal", "cannot fetch origin");
+  }
 
   pushBranch(branch: string): void {
     const pushRun = git(this.root, ["push", "-u", "origin", branch]);
@@ -142,7 +184,15 @@ export class GitPlanRepo implements FinishRepo {
     return git(this.root, ["merge-base", "--is-ancestor", commit, base]).code === 0;
   }
 
-  deleteLocal(branch: string): void {
-    git(this.root, ["branch", "-D", branch]);
+  deleteLocal(branch: string, base = "master"): void {
+    const current = git(this.root, ["rev-parse", "--abbrev-ref", "HEAD"]);
+    if (current.code === 0 && current.stdout === branch) {
+      const checkoutRun = git(this.root, ["checkout", base]);
+      if (checkoutRun.code !== 0) {
+        throw new ConductorError("internal", `cannot check out ${base} before deleting ${branch}`);
+      }
+    }
+    const deleteRun = git(this.root, ["branch", "-D", branch]);
+    if (deleteRun.code !== 0) throw new ConductorError("internal", `cannot delete local branch ${branch}`);
   }
 }
