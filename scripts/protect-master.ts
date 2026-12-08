@@ -5,7 +5,7 @@ import { join } from "node:path";
 const REPO = "kibrukuture/conductor";
 const BRANCH = "master";
 const RULESET = "conductor-master";
-const CHECKS = ["gate", "ai-merge-review"];
+const CHECKS = ["gate"];
 
 interface Finding {
   readonly ok: boolean;

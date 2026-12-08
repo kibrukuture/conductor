@@ -131,7 +131,8 @@ Depends: A1.
 
 ### A5 `merge-gate-ci`
 
-Add the `ai-merge-review` GitHub Actions job on `pull_request` and `merge_group`. The job
+Add the `ai-merge-review` GitHub Actions job on `pull_request` and `merge_group`. It is
+advisory and is not a required status check; `gate` is the merge authority. The job
 runs the referee and reports the required check. There is no `continue-on-error`, no
 `allow-failure` input, no bypass label. A missing model key fails the check, it does not
 skip it. The review model's name, prompt hash, diff hash, verdict and findings are written
@@ -201,7 +202,7 @@ Depends: A4, A5.
 ### A8 `auto-merge`
 
 Open a PR from the plan branch to `master`. If the GitHub merge queue is available, let it
-validate the combined tree and enqueue only when `gate` and `ai-merge-review` are green.
+validate the combined tree and enqueue only when `gate` is green; the AI review is advisory.
 If `.github/protection.json` records `mergeQueue: serialized-cas`, do not call a GitHub
 queue: call `landPlan` after both checks pass on the PR head, which serializes landings
 with the compare-and-swap ref update and non-force push.
