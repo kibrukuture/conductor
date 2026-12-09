@@ -165,6 +165,23 @@ the plan: a gate refusal or a claim conflict leaves the draft a draft for the ne
 - Witness: `AdmissionDeferral`, `advancePlanGraph`.
 - Not: a blocked plan, which is a durable state.
 
+## Seat
+
+One session, one lease, one worktree and one plan. A seat exists only between
+admission and release; `ux_seats_active_plan` and `ux_seats_active_worktree` make
+the one-plan and one-writer rules database facts.
+
+- Witness: `seats`, `Seat`, `createSeat`, `bindSeatToPlan`.
+- Not: a plan, which outlives its seat.
+
+## Cohort
+
+A label on a plan bound by one objective. A cohort has its own quota, so a large
+cohort cannot starve a small one.
+
+- Witness: `plans.cohort`, `seats.cohort`, `conflictingActivePlans`.
+- Not: a campaign, which owns the planner and the budget.
+
 ## Step
 
 The unit of work in a plan: one key, one description, one acceptance list, and a dependency
