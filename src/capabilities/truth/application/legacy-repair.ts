@@ -25,6 +25,7 @@ export interface LegacyPlanResult {
   readonly status: string;
   readonly rebound: number;
   readonly archived: number;
+  readonly archivedPlan?: boolean;
 }
 
 export interface LegacyRepairReport {
@@ -32,6 +33,7 @@ export interface LegacyRepairReport {
   readonly plans: number;
   readonly rebound: number;
   readonly archived: number;
+  readonly archivedPlans: number;
   readonly results: readonly LegacyPlanResult[];
 }
 
@@ -59,6 +61,38 @@ function readLegacySteps(db: Database): LegacyRow[] {
       )
       .all(),
   );
+}
+
+/** A base commit is required only inside a repository. */
+function isRepoRoot(rootPath: string): boolean {
+  const gitRun = Bun.spawnSync(["git", "-C", rootPath, "rev-parse", "--is-inside-work-tree"], {
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  return gitRun.exitCode === 0 && gitRun.stdout.toString().trim() === "true";
+}
+
+interface UnboundDoneRow {
+  readonly plan_id: string;
+}
+
+/**
+ * A done plan in a repository with no base cannot ever satisfy the landed
+ * predicate. The legacy path archives it instead of leaving it in the slot.
+ */
+function readUnboundDonePlans(db: Database): UnboundDoneRow[] {
+  const planList = rowsOf<{ plan_id: string; root_path: string }>(
+    db
+      .query(
+        `SELECT p.id AS plan_id, w.root_path FROM plans p
+         JOIN sessions s ON s.id = p.session_id
+         JOIN workspaces w ON w.id = s.workspace_id
+         WHERE p.status = 'done' AND p.base_commit IS NULL
+         ORDER BY p.id`,
+      )
+      .all(),
+  );
+  return planList.filter((plan) => isRepoRoot(plan.root_path)).map((plan) => ({ plan_id: plan.plan_id }));
 }
 
 function factsOf(legacyRow: LegacyRow): RepairStepFacts {
@@ -101,6 +135,7 @@ export function repairLegacyUnverified(db: Database, options: LegacyRepairOption
   }
   let totalReboundCount = 0;
   let totalArchivedCount = 0;
+  let archivedPlanCount = 0;
   const planList: LegacyPlanResult[] = [];
   for (const [planId, planRows] of byPlan) {
     const planStatus = planRows[0]?.plan_status ?? "cancelled";
@@ -154,11 +189,47 @@ export function repairLegacyUnverified(db: Database, options: LegacyRepairOption
     totalArchivedCount += counts.archived;
     planList.push({ planId, status: counts.status, rebound: counts.rebound, archived: counts.archived });
   }
+  for (const unboundPlan of readUnboundDonePlans(db)) {
+    if (!options.apply) {
+      archivedPlanCount += 1;
+      planList.push({ planId: unboundPlan.plan_id, status: "cancelled", rebound: 0, archived: 0, archivedPlan: true });
+      continue;
+    }
+    const updatedCount = tx(db, () => {
+      const updateCount = db
+        .query(
+          "UPDATE plans SET status = 'cancelled', completed_at = COALESCE(completed_at, ?), updated_at = ? WHERE id = ? AND status = 'done'",
+        )
+        .run(options.now, options.now, unboundPlan.plan_id).changes;
+      if (updateCount !== 1) return false;
+      appendTruthEvent(db, {
+        stepId: null,
+        runId: null,
+        event: "plan.legacy_archived",
+        commitSha: null,
+        payload: {
+          planId: unboundPlan.plan_id,
+          status: "cancelled",
+          rebound: 0,
+          archived: 0,
+          reason: "legacy_unbound",
+          proof: "absent",
+        },
+        now: options.now,
+      });
+      return true;
+    });
+    if (!updatedCount) continue;
+    archivedPlanCount += 1;
+    planList.push({ planId: unboundPlan.plan_id, status: "cancelled", rebound: 0, archived: 0, archivedPlan: true });
+  }
+
   return {
     applied: options.apply,
     plans: planList.length,
     rebound: totalReboundCount,
     archived: totalArchivedCount,
+    archivedPlans: archivedPlanCount,
     results: planList,
   };
 }

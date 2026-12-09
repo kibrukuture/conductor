@@ -65,7 +65,7 @@ export interface PlanLifecycleHost {
 export function updatePlan(
   host: PlanLifecycleHost,
   planId: string,
-  input: { title?: string | undefined; goal?: string | undefined; steps: StepInput[] },
+  input: { title?: string | undefined; goal?: string | undefined; steps: StepInput[]; reason?: string | undefined },
   actor: string,
 ): PlanRow {
   const now = host.now;
@@ -85,6 +85,17 @@ export function updatePlan(
       );
     }
     const canUpdateVersion = plan.status === "active" || plan.status === "blocked" || plan.status === "paused";
+    // A revision cancels prior-version blocked steps and can reopen a blocked
+    // plan. That erases the blocker the Steward is waiting on, so it needs a
+    // recorded reason. An already cancelled step is not a blocker and needs none.
+    const blockedStepList = getPlanSteps(host.db, planId).filter((step) => step.status === "blocked");
+    if (blockedStepList.length > 0 && (input.reason ?? "").trim() === "") {
+      throw new ConductorError(
+        "policy_denied",
+        `plan ${planId} has blocked steps; record a reason or cancel the blocker before revising`,
+        { blockedKeys: blockedStepList.map((step) => step.key) },
+      );
+    }
     const withEvidence = ensureRecordingEvidence(
       ensureDogfoodEvidence(
         ensureResearchEvidence(
@@ -166,7 +177,7 @@ export function updatePlan(
         version,
         toJson({ ...input, steps: withEvidence, kept: [...doneKeys] }),
         actor,
-        "plan update",
+        input.reason ?? "plan update",
         now,
         now,
       );
@@ -174,7 +185,10 @@ export function updatePlan(
     if (plan.status === "blocked") {
       transition(host.db, "plans", planId, ["blocked"], "active", {}, now);
     }
-    audit(host.db, now, actor, "plan.updated", "plan", planId, undefined, { version });
+    audit(host.db, now, actor, "plan.updated", "plan", planId, undefined, {
+      version,
+      reason: input.reason ?? null,
+    });
     return mustExist(getPlan(host.db, planId), "row");
   });
 }

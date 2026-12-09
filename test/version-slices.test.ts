@@ -88,7 +88,11 @@ describe("version slices", () => {
     ctx.db.query("UPDATE plans SET status = 'blocked' WHERE id = ?").run(plan.id);
     ctx.db.query("UPDATE steps SET status = 'blocked' WHERE id = ?").run(stepIdOf(ctx, plan.id, "one"));
 
-    const updated = ctx.conductor.updatePlan(plan.id, { steps: [step("two")] }, "owner");
+    const updated = ctx.conductor.updatePlan(
+      plan.id,
+      { steps: [step("two")], reason: "the blocker is replaced by a new slice" },
+      "owner",
+    );
 
     expect(updated.status).toBe("active");
     expect(getPlanSteps(ctx.db, plan.id)[0]?.status).toBe("ready");

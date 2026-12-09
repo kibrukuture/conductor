@@ -124,6 +124,26 @@ describe("the Steward bootstrap", () => {
     expect(decisions(ctx)).not.toContain("handoff");
   });
 
+  test("a done plan with no base records finish_gap and is not handed off", async () => {
+    const ctx = advanceCtx();
+    const done = createPlan(ctx, "done");
+    landPlan(ctx, done.id);
+    ctx.db.query("UPDATE plans SET base_commit = NULL WHERE id = ?").run(done.id);
+    const draft = createPlan(ctx, "draft");
+
+    expect(await advanceStewardState(ctx.conductor, fakePorts())).toBe(0);
+
+    expect(getPlan(ctx.db, draft.id)?.status).toBe("draft");
+    expect(decisions(ctx)).toContain("finish_gap");
+    expect(
+      rowsOf<{ reason: string | null }>(
+        ctx.db.query("SELECT reason FROM steward_decisions WHERE action = 'finish_gap'").all(),
+      )[0]?.reason,
+    ).toContain("base_commit");
+    expect(decisions(ctx)).not.toContain("landed");
+    expect(decisions(ctx)).not.toContain("handoff");
+  });
+
   test("a done lastPlanId with an unrelated blocked plan lands and hands off", async () => {
     const ctx = advanceCtx();
     const done = createPlan(ctx, "done");
