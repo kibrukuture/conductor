@@ -1,5 +1,5 @@
-import { describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { admitPlan, reserveAdmissionClaims } from "#src/capabilities/plans/application/graph/graph-admission.ts";
@@ -10,6 +10,15 @@ import { openDatabase } from "#src/shared/db.ts";
 import { errorOf, makeCtx } from "#test/helpers.ts";
 
 const NOW = 1_700_000_000_000;
+
+// The file covers the five admission guarantees: a claim reservation and its
+// conflict, activation through the existing path, a base refresh, the wave
+// replay and the stale-base refusal. Every git case runs against a real repo.
+const createdRoots: string[] = [];
+
+afterEach(() => {
+  for (const root of createdRoots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
 
 function seed(db: ReturnType<typeof openDatabase>): void {
   db.query("INSERT INTO workspaces (id, name, root_path, created_at, updated_at) VALUES (?, ?, ?, ?, ?)").run(
@@ -128,6 +137,7 @@ function git(root: string, ...args: string[]): string {
 
 function makeRepo(): string {
   const root = mkdtempSync(join(tmpdir(), "conductor-admission-"));
+  createdRoots.push(root);
   git(root, "init", "-q", "-b", "master");
   git(root, "config", "user.email", "test@example.com");
   git(root, "config", "user.name", "Test");
