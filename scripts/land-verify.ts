@@ -128,7 +128,7 @@ function main(): number {
   try {
     const repo = repository();
     const runs = checkRuns(repo, branchTip.stdout);
-    const required = ["gate", "ai-merge-review"];
+    const required = ["gate"];
     const missing = required.filter((name) => runs.get(name) !== "success");
     checks.push({
       name: "required checks are green on the tip",

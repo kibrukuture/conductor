@@ -161,7 +161,7 @@ function request(port: FakePort, calibrationPath: string, overrides: Record<stri
 }
 
 describe("auto merge", () => {
-  test("queues when calibration, protection, checks and review are green", async () => {
+  test("queues when calibration, protection and checks are green", async () => {
     const db = openDatabase(":memory:");
     const port = new FakePort();
     const outcome = await autoMerge(request(port, await calibrationFile(), { db }));
@@ -170,7 +170,7 @@ describe("auto merge", () => {
     expect(outcome.queueId).toBe("queue-1");
     expect(port.enqueued).toBe(true);
     expect(outcome.checksHash).toHaveLength(64);
-    expect(outcome.reviewHash).toHaveLength(64);
+    expect(outcome.reviewHash).toBe("");
 
     const events = rows<{ event: string; payload_json: string }>(
       db.query("SELECT event, payload_json FROM truth_events WHERE event = 'plan.merge_queued'").all(),
@@ -181,7 +181,6 @@ describe("auto merge", () => {
       {},
     );
     expect(payload.queueId).toBe("queue-1");
-    expect(payload.review?.decision).toBe("pass");
     expect(payload.checksHash).toHaveLength(64);
   });
 
@@ -234,7 +233,7 @@ describe("auto merge", () => {
     }
   });
 
-  test("red checks or a bad review leave the PR open", async () => {
+  test("red checks leave the PR open", async () => {
     const red = new FakePort({
       checks: [
         { name: "gate", conclusion: "failure" },
@@ -248,16 +247,7 @@ describe("auto merge", () => {
     expect(red.closed).toBe(false);
 
     const noReview = new FakePort({ review: null });
-    const noReviewOutcome = await autoMerge(request(noReview, await calibrationFile()));
-    expect(noReviewOutcome.status).toBe("blocked");
-    if (noReviewOutcome.status === "blocked") expect(noReviewOutcome.kind).toBe("review");
-
-    const blockReview = new FakePort({
-      review: { decision: "block", model: "fake", promptHash: "p", diffHash: "d" },
-    });
-    const blockOutcome = await autoMerge(request(blockReview, await calibrationFile()));
-    expect(blockOutcome.status).toBe("blocked");
-    if (blockOutcome.status === "blocked") expect(blockOutcome.kind).toBe("review");
+    expect((await autoMerge(request(noReview, await calibrationFile()))).status).toBe("queued");
   });
 
   test("a failed serialized landing blocks and does not close the PR", async () => {

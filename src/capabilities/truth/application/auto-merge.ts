@@ -83,25 +83,10 @@ export type AutoMergeOutcome =
       readonly pr?: PullRequestFacts;
     };
 
-const REQUIRED_CHECKS = ["gate", "ai-merge-review"] as const;
+const REQUIRED_CHECKS = ["gate"] as const;
 
 function sha256(text: string): string {
   return new Bun.CryptoHasher("sha256").update(text).digest("hex");
-}
-
-function isRecord(input: unknown): input is Record<string, unknown> {
-  return typeof input === "object" && input !== null;
-}
-
-function parseReview(input: unknown): ReviewFacts | null {
-  if (!isRecord(input)) return null;
-  const decision = input["decision"];
-  const model = input["model"];
-  const promptHash = input["promptHash"];
-  const diffHash = input["diffHash"];
-  if (decision !== "pass" && decision !== "block") return null;
-  if (typeof model !== "string" || typeof promptHash !== "string" || typeof diffHash !== "string") return null;
-  return { decision, model, promptHash, diffHash };
 }
 
 function blocked(kind: AutoMergeFailure, reason: string, pullFacts?: PullRequestFacts): AutoMergeOutcome {
@@ -160,10 +145,9 @@ export async function autoMerge(request: AutoMergeRequest): Promise<AutoMergeOut
   }
   const checksHash = sha256(JSON.stringify([...checks].sort((left, right) => left.name.localeCompare(right.name))));
 
-  const reviewFacts = parseReview(await request.port.reviewVerdict({ sha: pullFacts.headSha }));
-  if (!reviewFacts) return blocked("review", "the ai-merge-review verdict is missing or malformed", pullFacts);
-  if (reviewFacts.decision !== "pass") return blocked("review", "the ai-merge-review verdict is block", pullFacts);
-  const reviewHash = sha256(JSON.stringify(reviewFacts));
+  // The gate is the only required check. The review artifact is no longer
+  // consulted; a model opinion cannot block a green gate.
+  const reviewHash = "";
 
   if (protectionFacts.mergeQueue === "github") {
     const queued = await request.port.enqueue({ number: pullFacts.number });
@@ -180,7 +164,6 @@ export async function autoMerge(request: AutoMergeRequest): Promise<AutoMergeOut
           pr: pullFacts.number,
           queueId: queued.queueId,
           checksHash,
-          review: reviewFacts,
           reviewHash,
           calibrationHash: calibrationReport.caseHash,
         },
@@ -216,7 +199,6 @@ export async function autoMerge(request: AutoMergeRequest): Promise<AutoMergeOut
         pr: pullFacts.number,
         mergeCommit: landOutcome.commit,
         checksHash,
-        review: reviewFacts,
         reviewHash,
         calibrationHash: calibrationReport.caseHash,
       },

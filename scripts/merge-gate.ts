@@ -130,9 +130,17 @@ function parseModelReply(text: string): unknown {
 async function chat(settings: ReviewSettings, model: string, prompt: string): Promise<unknown> {
   const response = await fetch(`${settings.baseUrl}/chat/completions`, {
     method: "POST",
-    headers: { "content-type": "application/json", authorization: `Bearer ${settings.apiKey}` },
+    headers: {
+      "content-type": "application/json",
+      authorization: `Bearer ${settings.apiKey}`,
+      // OpenCode Go requires a stable session id for routing and prompt caching,
+      // and a client-specific user agent. The PR head is stable across the
+      // review, critique and adjudication calls.
+      "x-opencode-session": process.env["HEAD_SHA"] ?? "conductor-merge-review",
+      "user-agent": "conductor-merge-referee/1.0",
+    },
     body: JSON.stringify({ model, messages: [{ role: "user", content: prompt }], temperature: 0 }),
-    signal: AbortSignal.timeout(120_000),
+    signal: AbortSignal.timeout(300_000),
   });
   if (!response.ok) {
     const body = await response.text();

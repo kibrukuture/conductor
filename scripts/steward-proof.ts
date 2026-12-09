@@ -189,16 +189,20 @@ export async function readStewardProofSnapshot(db: Database, root: string): Prom
   const first = facts.find((fact) => fact.title === titleOf(1)) ?? null;
   const others = facts.filter((fact) => fact.id !== first?.id);
   const proofIds = facts.map((fact) => fact.id);
+  // The first proof plan is admitted by the harness itself. The handoff under
+  // test is the one that picks a successor after the first lands, so the first
+  // plan's own admission is not counted.
+  const handoffIds = first === null ? proofIds : proofIds.filter((id) => id !== first.id);
   const handoffs =
-    proofIds.length === 0
+    handoffIds.length === 0
       ? []
       : rowsOf<{ chosen_plan_id: string | null; idempotency_key: string }>(
           db
             .query(
               `SELECT chosen_plan_id, idempotency_key FROM steward_decisions
-               WHERE action = 'handoff' AND chosen_plan_id IN (${proofIds.map(() => "?").join(",")})`,
+               WHERE action = 'handoff' AND chosen_plan_id IN (${handoffIds.map(() => "?").join(",")})`,
             )
-            .all(...proofIds),
+            .all(...handoffIds),
         ).map((row) => ({ chosenPlanId: row.chosen_plan_id, idempotencyKey: row.idempotency_key }));
   return {
     first,
