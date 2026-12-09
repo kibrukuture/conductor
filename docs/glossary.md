@@ -93,6 +93,14 @@ A path in the plan graph that returns to its start. A cycle is refused with its 
 - Witness: `validateGraph`, `PlanGraphProblem`.
 - Not: a retry loop, which is a run concern.
 
+## Claim
+
+A reservation on one surface held by one plan. The claim key is plan, surface and kind; a surface
+has one active holder, and a conflict names that holder.
+
+- Witness: `plan_claims`, `PlanClaim`, `reserveClaims`.
+- Not: a worktree claim, which is a run lock.
+
 ## Step
 
 The unit of work in a plan: one key, one description, one acceptance list, and a dependency

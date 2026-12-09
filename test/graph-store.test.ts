@@ -5,6 +5,8 @@ import {
   deleteGraph,
   listEdges,
   type PlanEdgeInput,
+  releaseClaims,
+  reserveClaims,
   validateGraph,
 } from "#src/capabilities/plans/application/graph-store.ts";
 import { mustExist, row as rowOf } from "#src/shared/core.ts";
@@ -157,5 +159,72 @@ describe("validateGraph", () => {
     });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.problems.some((problem) => problem.kind === "self-edge")).toBe(true);
+  });
+});
+
+describe("claims", () => {
+  test("reserves a free surface and names the holder on conflict", () => {
+    const db = openDatabase(":memory:");
+    seed(db);
+
+    const first = reserveClaims(db, {
+      campaignId: "c1",
+      planId: "p1",
+      claims: [{ surface: "src/a.ts", kind: "path" }],
+      now: NOW,
+    });
+    expect(first.reserved.length).toBe(1);
+    expect(first.conflicts).toEqual([]);
+
+    const second = reserveClaims(db, {
+      campaignId: "c1",
+      planId: "p2",
+      claims: [{ surface: "src/a.ts", kind: "path" }],
+      now: NOW,
+    });
+    expect(second.reserved).toEqual([]);
+    expect(second.conflicts[0]?.holderPlanId).toBe("p1");
+  });
+
+  test("a repeated claim by the same plan is idempotent", () => {
+    const db = openDatabase(":memory:");
+    seed(db);
+    reserveClaims(db, {
+      campaignId: "c1",
+      planId: "p1",
+      claims: [{ surface: "src/a.ts", kind: "path" }],
+      now: NOW,
+    });
+
+    const again = reserveClaims(db, {
+      campaignId: "c1",
+      planId: "p1",
+      claims: [{ surface: "src/a.ts", kind: "path" }],
+      now: NOW,
+    });
+    expect(again.reserved).toEqual([]);
+    expect(again.conflicts).toEqual([]);
+  });
+
+  test("release lets the next plan reserve", () => {
+    const db = openDatabase(":memory:");
+    seed(db);
+    reserveClaims(db, {
+      campaignId: "c1",
+      planId: "p1",
+      claims: [{ surface: "src/a.ts", kind: "path" }],
+      now: NOW,
+    });
+
+    expect(releaseClaims(db, "p1", NOW + 1)).toBe(1);
+    const next = reserveClaims(db, {
+      campaignId: "c1",
+      planId: "p2",
+      claims: [{ surface: "src/a.ts", kind: "path" }],
+      now: NOW + 2,
+    });
+    expect(next.reserved.length).toBe(1);
+    expect(next.conflicts).toEqual([]);
+    expect(releaseClaims(db, "p1", NOW + 3)).toBe(0);
   });
 });
