@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { admitPlan, reserveAdmissionClaims } from "#src/capabilities/plans/application/graph/graph-admission.ts";
 import { reserveClaims } from "#src/capabilities/plans/application/graph/graph-store.ts";
+import { getPlan } from "#src/capabilities/plans/index.ts";
 import { mustExist, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { errorOf, makeCtx } from "#test/helpers.ts";
@@ -108,5 +112,104 @@ describe("admitPlan", () => {
     });
     expect(result.plan.status).toBe("active");
     expect(result.reservation.reserved.length).toBe(1);
+  });
+});
+
+function git(root: string, ...args: string[]): string {
+  const run = Bun.spawnSync(["git", "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
+  if (run.exitCode !== 0) throw new Error(run.stderr.toString());
+  return run.stdout.toString().trim();
+}
+
+function makeRepo(): string {
+  const root = mkdtempSync(join(tmpdir(), "conductor-admission-"));
+  git(root, "init", "-q", "-b", "master");
+  git(root, "config", "user.email", "test@example.com");
+  git(root, "config", "user.name", "Test");
+  writeFileSync(join(root, "README.md"), "A\n");
+  git(root, "add", ".");
+  git(root, "commit", "-q", "-m", "A");
+  return root;
+}
+
+function startRepoPlan() {
+  const root = makeRepo();
+  const ctx = makeCtx({ root, attach: true });
+  const campaign = ctx.conductor.startCampaign({
+    workspaceId: ctx.workspaceId,
+    sessionId: ctx.sessionId,
+    goal: "g",
+    maxPlans: 10,
+  });
+  const plan = ctx.conductor.createPlan({
+    sessionId: ctx.sessionId,
+    title: "p",
+    goal: "g",
+    steps: [
+      {
+        key: "s1",
+        title: "s1",
+        description: "s1",
+        acceptance: [{ kind: "command", command: "bun -e 'process.exit(0)'" }],
+      },
+    ],
+    campaignId: campaign.id,
+    contractKey: "p",
+    surfaces: ["src/p.ts"],
+  });
+  return { root, ctx, campaign, plan };
+}
+
+describe("admission base", () => {
+  test("refreshes a stale draft branch to the dependency merge", async () => {
+    const { root, ctx, campaign, plan } = startRepoPlan();
+    writeFileSync(join(root, "README.md"), "B\n");
+    git(root, "add", ".");
+    git(root, "commit", "-q", "-m", "B");
+    const mergeCommit = git(root, "rev-parse", "master");
+
+    const result = await admitPlan(ctx.conductor, {
+      campaignId: campaign.id,
+      planId: plan.id,
+      claims: [{ surface: "src/p.ts", kind: "path" }],
+      now: ctx.clock.now(),
+    });
+    expect(result.plan.status).toBe("active");
+    expect(result.plan.base_commit).toBe(mergeCommit);
+    expect(git(root, "rev-parse", `conductor/${plan.id}`)).toBe(mergeCommit);
+  });
+
+  test("refuses a branch that already has commits and releases the claims", async () => {
+    const { root, ctx, campaign, plan } = startRepoPlan();
+    const branch = `conductor/${plan.id}`;
+    git(root, "checkout", branch);
+    writeFileSync(join(root, "work.txt"), "work\n");
+    git(root, "add", ".");
+    git(root, "commit", "-q", "-m", "work");
+    git(root, "checkout", "master");
+    writeFileSync(join(root, "README.md"), "B\n");
+    git(root, "add", ".");
+    git(root, "commit", "-q", "-m", "B");
+
+    let caught: unknown;
+    try {
+      await admitPlan(ctx.conductor, {
+        campaignId: campaign.id,
+        planId: plan.id,
+        claims: [{ surface: "src/p.ts", kind: "path" }],
+        now: ctx.clock.now(),
+      });
+    } catch (error) {
+      caught = error;
+    }
+    expect(errorOf(caught).code).toBe("policy_denied");
+    const active = mustExist(
+      rowOf<{ n: number }>(
+        ctx.db.query("SELECT COUNT(*) AS n FROM plan_claims WHERE plan_id = ? AND released_at IS NULL").get(plan.id),
+      ),
+      "row",
+    );
+    expect(active.n).toBe(0);
+    expect(mustExist(getPlan(ctx.db, plan.id), "row").status).toBe("draft");
   });
 });
