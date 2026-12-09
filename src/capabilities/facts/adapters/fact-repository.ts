@@ -5,6 +5,9 @@ import { tx } from "#src/shared/db.ts";
 
 const FACT_SCOPES: ReadonlySet<string> = new Set(["node", "cohort", "tree", "global"]);
 
+/** A more specific scope sees the broader ones: node sees cohort, tree and global. */
+const SCOPE_RANK: Readonly<Record<FactScope, number>> = { global: 0, tree: 1, cohort: 2, node: 3 };
+
 export interface PublishFactInput {
   readonly author: string;
   readonly scope: FactScope;
@@ -130,18 +133,21 @@ export function publishFact(db: Database, input: PublishFactInput): Fact {
   });
 }
 
-/** Every matching version, newest first. */
+/** Every matching version visible at the query scope, newest first. */
 export function listFacts(db: Database, query: FactQuery = {}): Fact[] {
-  const scope = query.scope ?? null;
   const subject = query.subject ?? null;
+  const maxRank = query.scope ? SCOPE_RANK[query.scope] : SCOPE_RANK.node;
   return rowsOf<FactRow>(
     db
       .query(
         `SELECT * FROM facts
-         WHERE (? IS NULL OR scope = ?) AND (? IS NULL OR subject = ?)
+         WHERE (? IS NULL OR (CASE scope
+             WHEN 'global' THEN 0 WHEN 'tree' THEN 1 WHEN 'cohort' THEN 2 WHEN 'node' THEN 3
+           END) <= ?)
+           AND (? IS NULL OR subject = ?)
          ORDER BY subject ASC, version DESC, created_at DESC, id ASC`,
       )
-      .all(scope, scope, subject, subject),
+      .all(query.scope ?? null, maxRank, subject, subject),
   ).map(toFact);
 }
 

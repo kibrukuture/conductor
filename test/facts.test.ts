@@ -31,14 +31,26 @@ describe("the fact store", () => {
     expect(listFacts(db).length).toBe(2);
   });
 
-  test("a query filters by scope and keeps every version", () => {
+  test("a query returns only the facts visible at its scope", () => {
     const db = openDatabase(":memory:");
-    publish(db, { scope: "cohort" });
-    publish(db, { scope: "global", subject: "release", claim: "the branch is green" });
+    publish(db, { scope: "node", subject: "node-only" });
+    publish(db, { scope: "cohort", subject: "cohort-only" });
+    publish(db, { scope: "tree", subject: "tree-only" });
+    publish(db, { scope: "global", subject: "global-only" });
 
-    expect(listFacts(db, { scope: "cohort" }).map((fact) => fact.subject)).toEqual(["seat-quota"]);
-    expect(listFacts(db, { scope: "global" }).map((fact) => fact.subject)).toEqual(["release"]);
-    expect(listFacts(db, { scope: "tree" })).toEqual([]);
+    expect(listFacts(db, { scope: "node" }).map((fact) => fact.subject)).toEqual([
+      "cohort-only",
+      "global-only",
+      "node-only",
+      "tree-only",
+    ]);
+    expect(listFacts(db, { scope: "cohort" }).map((fact) => fact.subject)).toEqual([
+      "cohort-only",
+      "global-only",
+      "tree-only",
+    ]);
+    expect(listFacts(db, { scope: "tree" }).map((fact) => fact.subject)).toEqual(["global-only", "tree-only"]);
+    expect(listFacts(db, { scope: "global" }).map((fact) => fact.subject)).toEqual(["global-only"]);
   });
 
   test("the evidence round-trips and the append keeps the old row", () => {
