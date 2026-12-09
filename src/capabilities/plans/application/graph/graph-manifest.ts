@@ -189,6 +189,9 @@ export function createManifest(host: PlanLifecycleHost, input: ManifestCreateInp
         surfaces: plan.surfaces,
         author: "manifest",
       });
+      host.db
+        .query("UPDATE plans SET cohort = ?, graph_priority = ?, isolation = ? WHERE id = ?")
+        .run(plan.cohort, plan.priority, plan.isolation, created.id);
       createdPlans.push({ key: plan.key, planId: created.id });
       planIds.set(plan.key, created.id);
     }

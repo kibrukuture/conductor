@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { admitPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
+import { admitPlan, createManifest, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { checkSeatQuota } from "#src/capabilities/runs/application/seat-quota.ts";
 import { explainDispatch } from "#src/capabilities/runs/index.ts";
 import { allocateSeat } from "#src/capabilities/sessions/index.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 import { loadConfig } from "#src/shared/config.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config-defaults.ts";
-import { mustExist, row as rowOf } from "#src/shared/core.ts";
+import { mustExist, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { makeCtx } from "#test/helpers.ts";
 
@@ -182,5 +182,92 @@ describe("the config file", () => {
     expect(config.seats).toEqual({ maxActiveSeats: 4, cohortQuota: 2 });
     expect(config.budgets.workspace?.maxConcurrent).toBe(2);
     expect(config.budgets.day?.maxConcurrent).toBe(2);
+  });
+});
+
+describe("cohort fairness", () => {
+  test("a full large cohort cannot spend the small cohort's slot", () => {
+    const db = seedSeat({ cohort: "large" });
+    const largeAgain = checkSeatQuota({
+      db,
+      workspaceId: "ws",
+      cohort: "large",
+      maxActiveSeats: 2,
+      cohortQuota: 1,
+    });
+    expect(largeAgain.ok).toBe(false);
+    if (!largeAgain.ok) expect(largeAgain.reason).toContain("cohort large quota 1/1");
+
+    const small = checkSeatQuota({
+      db,
+      workspaceId: "ws",
+      cohort: "small",
+      maxActiveSeats: 2,
+      cohortQuota: 1,
+    });
+    expect(small).toEqual({ ok: true, workspaceSeats: 1, cohortSeats: 0 });
+  });
+
+  test("the manifest persists the cohort and priority it validates", () => {
+    const ctx = makeCtx({ attach: true, config: configWithSeats(4, 2) });
+    const campaign = ctx.conductor.startCampaign({
+      workspaceId: ctx.workspaceId,
+      sessionId: ctx.sessionId,
+      goal: "g",
+      maxPlans: 10,
+    });
+    const steps = [
+      {
+        key: "s1",
+        title: "s1",
+        description: "s1",
+        acceptance: [{ kind: "command" as const, command: "bun -e 'process.exit(0)'" }],
+      },
+    ];
+    const manifest = {
+      program: "fairness",
+      goal: "g",
+      plans: [
+        {
+          key: "large",
+          title: "large",
+          goal: "g",
+          cohort: "large",
+          isolation: "own-worktree" as const,
+          priority: 5,
+          dependsOnPlans: [],
+          surfaces: ["src/large.ts"],
+          steps,
+        },
+        {
+          key: "small",
+          title: "small",
+          goal: "g",
+          cohort: "small",
+          isolation: "own-worktree" as const,
+          priority: 1,
+          dependsOnPlans: [],
+          surfaces: ["src/small.ts"],
+          steps,
+        },
+      ],
+    };
+
+    const created = createManifest(ctx.conductor, {
+      campaignId: campaign.id,
+      sessionId: ctx.sessionId,
+      manifest,
+    });
+
+    const rows = rowsOf<{ cohort: string; graph_priority: number; isolation: string }>(
+      ctx.db
+        .query("SELECT cohort, graph_priority, isolation FROM plans WHERE campaign_id = ? ORDER BY contract_key")
+        .all(campaign.id),
+    );
+    expect(rows).toEqual([
+      { cohort: "large", graph_priority: 5, isolation: "own-worktree" },
+      { cohort: "small", graph_priority: 1, isolation: "own-worktree" },
+    ]);
+    expect(created.created.length).toBe(2);
   });
 });
