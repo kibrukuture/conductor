@@ -202,6 +202,11 @@ export function reserveClaims(db: Database, input: ClaimReservationInput): Claim
         }
         continue;
       }
+      // The key is per plan, surface and kind, so a plan that re-admits after a
+      // release must replace its own released row instead of colliding with it.
+      db.query(
+        "DELETE FROM plan_claims WHERE plan_id = ? AND surface = ? AND kind = ? AND released_at IS NOT NULL",
+      ).run(input.planId, claim.surface, claim.kind);
       const claimId = ulid();
       const inserted = db
         .query(

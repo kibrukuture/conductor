@@ -149,6 +149,22 @@ replay of the same wave records no second activation and no second claim.
 - Witness: `plan_admissions`, `hasAdmission`, `admitPlan`.
 - Not: a run, which is one attempt at one step.
 
+## Quota
+
+The active-plan ceiling for a workspace. Until the seat quota exists, `advancePlanGraph`
+reads `budgets.workspace.maxConcurrent`; the seat program replaces it with `maxActiveSeats`.
+
+- Witness: `activePlanQuota`, `capacity` in `advancePlanGraph`.
+- Not: the campaign plan budget, which caps admissions rather than concurrency.
+
+## Deferral
+
+A draft the driver did not admit this tick, with the reason. A deferral is not a failure of
+the plan: a gate refusal or a claim conflict leaves the draft a draft for the next tick.
+
+- Witness: `AdmissionDeferral`, `advancePlanGraph`.
+- Not: a blocked plan, which is a durable state.
+
 ## Step
 
 The unit of work in a plan: one key, one description, one acceptance list, and a dependency

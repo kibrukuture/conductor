@@ -208,6 +208,34 @@ describe("claims", () => {
     expect(again.conflicts).toEqual([]);
   });
 
+  test("a released claim can be reserved again by the same plan", () => {
+    const db = openDatabase(":memory:");
+    seed(db);
+    reserveClaims(db, {
+      campaignId: "c1",
+      planId: "p1",
+      claims: [{ surface: "src/a.ts", kind: "path" }],
+      now: NOW,
+    });
+    expect(releaseClaims(db, "p1", NOW + 1)).toBe(1);
+
+    const again = reserveClaims(db, {
+      campaignId: "c1",
+      planId: "p1",
+      claims: [{ surface: "src/a.ts", kind: "path" }],
+      now: NOW + 2,
+    });
+    expect(again.conflicts).toEqual([]);
+    expect(again.reserved.length).toBe(1);
+    const active = mustExist(
+      rowOf<{ n: number }>(
+        db.query("SELECT COUNT(*) AS n FROM plan_claims WHERE plan_id = 'p1' AND released_at IS NULL").get(),
+      ),
+      "row",
+    );
+    expect(active.n).toBe(1);
+  });
+
   test("release lets the next plan reserve", () => {
     const db = openDatabase(":memory:");
     seed(db);
