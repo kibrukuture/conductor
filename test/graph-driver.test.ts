@@ -150,3 +150,16 @@ describe("advancePlanGraph", () => {
     expect(statusOf(ctx, plan.id)).toBe("draft");
   });
 });
+
+describe("the tick", () => {
+  test("admits the frontier before dispatch and reports the count", async () => {
+    const ctx = makeCtx({ attach: true, config: configWithConcurrency(2) });
+    const campaign = startGraphCampaign(ctx);
+    const plan = addPlan(ctx, campaign.id, "a");
+
+    const result = await ctx.conductor.tick();
+
+    expect(result.admittedPlans).toBe(1);
+    expect(statusOf(ctx, plan.id)).toBe("active");
+  });
+});

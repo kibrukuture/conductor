@@ -46,6 +46,10 @@ function tickHarness(ctx: TestCtx, overrides: Partial<TickHost> = {}): TickHarne
       calls.push("truth");
       return Promise.resolve(0);
     },
+    advancePlanGraph: () => {
+      calls.push("graph");
+      return Promise.resolve(0);
+    },
     rematerializeLostSessions: () => Promise.resolve({ replaced: 0, paused: 0 }),
     autoDecideApprovals: () => {
       calls.push("approvals");
@@ -88,7 +92,19 @@ describe("the tick order", () => {
 
     await new TickLoop(host).tick();
 
-    expect(calls).toEqual(["truth", "approvals", "final-gates", "finish", "steward", "escalate", "verify", "dispatch"]);
+    expect(calls).toEqual([
+      "truth",
+      "graph",
+      "approvals",
+      "final-gates",
+      "finish",
+      "steward",
+      "escalate",
+      "verify",
+      "dispatch",
+    ]);
+    expect(calls.indexOf("truth")).toBeLessThan(calls.indexOf("graph"));
+    expect(calls.indexOf("graph")).toBeLessThan(calls.indexOf("dispatch"));
     expect(calls.filter((call) => call === "steward")).toHaveLength(1);
     expect(calls.indexOf("finish")).toBeLessThan(calls.indexOf("steward"));
     expect(calls.indexOf("steward")).toBeLessThan(calls.indexOf("dispatch"));
@@ -105,7 +121,17 @@ describe("the tick order", () => {
 
     const result = await new TickLoop(host).tick();
 
-    expect(calls).toEqual(["truth", "approvals", "final-gates", "finish", "steward", "escalate", "verify", "dispatch"]);
+    expect(calls).toEqual([
+      "truth",
+      "graph",
+      "approvals",
+      "final-gates",
+      "finish",
+      "steward",
+      "escalate",
+      "verify",
+      "dispatch",
+    ]);
     expect(logs).toHaveLength(1);
     expect(logs[0]?.message).toBe("steward phase failed");
     expect(logs[0]?.fields).toEqual({

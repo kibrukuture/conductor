@@ -40,6 +40,12 @@ export abstract class ServicePlans extends ServiceModels {
     return campaignLifecycle.advanceCampaigns(this);
   }
 
+  /** Admits the ready frontier of every active graph campaign. */
+  async advancePlanGraph(): Promise<number> {
+    const advances = await planLifecycle.advancePlanGraph(this);
+    return advances.reduce((total, advance) => total + advance.admittedPlanIds.length, 0);
+  }
+
   /** Gives the planner the goal, what is finished, and how to stop. */
 
   stopCampaign(campaignId: string, reason = "stopped by user"): CampaignRow {
