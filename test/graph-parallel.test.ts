@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { createProofHarness, type ProofHarness } from "#scripts/graph-proof.ts";
 import { advancePlanGraph, getPlan, listActiveClaims, listEdges } from "#src/capabilities/plans/index.ts";
 import { allocateSeat } from "#src/capabilities/sessions/index.ts";
+import { appendTruthEvent } from "#src/capabilities/truth/index.ts";
 import { mustExist } from "#src/shared/core.ts";
 
 const harnesses: ProofHarness[] = [];
@@ -68,5 +69,39 @@ describe("the roots", () => {
       .map((claim) => claim.surface)
       .sort();
     expect(claims).toEqual(["src/root-a.ts", "src/root-b.ts"]);
+  });
+});
+
+describe("the join", () => {
+  test("waits for both roots and admits after the second merge", async () => {
+    const proof = harness();
+    await advancePlanGraph(proof.conductor);
+
+    const merge = (planId: string) => {
+      appendTruthEvent(proof.conductor.db, {
+        stepId: null,
+        runId: null,
+        event: "plan.merged",
+        payload: { planId },
+        now: proof.conductor.now,
+      });
+      proof.conductor.db.query("UPDATE plans SET status = 'done' WHERE id = ?").run(planId);
+    };
+
+    merge(proof.plans.rootA.id);
+    const afterFirst = await advancePlanGraph(proof.conductor);
+    expect(afterFirst.flatMap((advance) => advance.admittedPlanIds)).toEqual([]);
+    expect(getPlan(proof.conductor.db, proof.plans.join.id)?.status).toBe("draft");
+    const claimsAfterFirst = listActiveClaims(proof.conductor.db, proof.campaign.id).map((claim) => claim.surface);
+    expect(claimsAfterFirst).not.toContain("src/root-a.ts");
+    expect(claimsAfterFirst).toContain("src/root-b.ts");
+
+    merge(proof.plans.rootB.id);
+    const afterSecond = await advancePlanGraph(proof.conductor);
+    expect(afterSecond.flatMap((advance) => advance.admittedPlanIds)).toEqual([proof.plans.join.id]);
+    expect(getPlan(proof.conductor.db, proof.plans.join.id)?.status).toBe("active");
+    const claimsAfterSecond = listActiveClaims(proof.conductor.db, proof.campaign.id).map((claim) => claim.surface);
+    expect(claimsAfterSecond).not.toContain("src/root-b.ts");
+    expect(claimsAfterSecond).toContain("src/join.ts");
   });
 });
