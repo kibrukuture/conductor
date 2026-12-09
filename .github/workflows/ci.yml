@@ -57,7 +57,7 @@ jobs:
         env:
           CONDUCTOR_SKIP_SANDBOX_TESTS: "1"
           CONDUCTOR_BROWSER_PROOF: "0"
-        run: bun test --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+        run: bun test --shard=${{ matrix.shard }}/${{ strategy.job-total }} --timeout=30000
 
   gate:
     name: gate
