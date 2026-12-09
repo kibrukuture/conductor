@@ -19,8 +19,12 @@ export {
 } from "#src/capabilities/plans/application/delegation.ts";
 export { type EscalationHost, escalateBlockedSteps } from "#src/capabilities/plans/application/escalation.ts";
 export { type FinalGateHost, runFinalGates } from "#src/capabilities/plans/application/final-gates.ts";
-export type { AdmissionClaimInput } from "#src/capabilities/plans/application/graph/graph-admission.ts";
-export { reserveAdmissionClaims } from "#src/capabilities/plans/application/graph/graph-admission.ts";
+export type {
+  AdmissionClaimInput,
+  AdmitPlanInput,
+  AdmitPlanResult,
+} from "#src/capabilities/plans/application/graph/graph-admission.ts";
+export { admitPlan, reserveAdmissionClaims } from "#src/capabilities/plans/application/graph/graph-admission.ts";
 export type { ClaimConflict } from "#src/capabilities/plans/application/graph/graph-frontier.ts";
 export { claimConflicts, readyDrafts } from "#src/capabilities/plans/application/graph/graph-frontier.ts";
 export type {
