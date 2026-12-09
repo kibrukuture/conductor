@@ -135,6 +135,21 @@ export class GitHubPullRequestPort implements FinishPullRequestPort {
     });
   }
 
+  findOpenPr(branch: string): Promise<OpenPullRequest | null> {
+    const list = decoded(
+      gh(this.root, ["pr", "list", "--head", branch, "--state", "open", "--json", "number,headRefOid,url"]),
+      PR_LIST,
+    );
+    const pullRequest = list[0];
+    return Promise.resolve(
+      pullRequest ? { number: pullRequest.number, headSha: pullRequest.headRefOid, url: pullRequest.url } : null,
+    );
+  }
+
+  findMergedPr(branch: string): Promise<MergedPullRequest | null> {
+    return this.findMerged(branch);
+  }
+
   gateState(prNumber: number): Promise<"pending" | "success" | "failure"> {
     return Promise.resolve(gateStatus(this.gateEntries(prNumber)));
   }
@@ -200,6 +215,15 @@ export class GitPlanRepo implements FinishRepo {
   branchHead(branch: string): string | null {
     const outcome = git(this.root, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]);
     return outcome.code === 0 && outcome.stdout ? outcome.stdout : null;
+  }
+
+  localBranchExists(branch: string): boolean {
+    return this.branchHead(branch) !== null;
+  }
+
+  originBranchExists(branch: string): boolean {
+    const output = run("git", ["ls-remote", "--heads", "origin", `refs/heads/${branch}`], this.root);
+    return output.length > 0;
   }
 
   isAncestor(commit: string, base: string): boolean {
