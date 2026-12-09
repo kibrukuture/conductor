@@ -102,7 +102,7 @@ function blockPlanOnCheck(
   check: string,
   reason: string,
 ): FinishOutcome {
-  setPlanFinishStatus(request.db, planId, "failed", request.now, { check, owner: "owner" });
+  setPlanFinishStatus(request.db, planId, "failed", request.now, { check, owner: "owner", reason });
   audit(request.db, request.now, "system", "plan.finish_blocked", "plan", planId, undefined, { kind, check, reason });
   return failure(kind, reason);
 }

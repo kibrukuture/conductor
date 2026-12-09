@@ -176,7 +176,7 @@ ALTER TABLE plans ADD COLUMN finish_error_json TEXT
 `,
   },
   {
-    version: 28,
+    version: 29,
     name: "plan_finish_record",
     sql: `
 CREATE TABLE plan_finish (
@@ -239,6 +239,15 @@ FROM plans p;
 UPDATE plan_finish
 SET finish_branch_deleted_at = finish_merged_at
 WHERE finish_status = 'merged' AND finish_merged_at IS NOT NULL;
+`,
+  },
+  {
+    version: 30,
+    name: "runs_attempt_index",
+    sql: `
+DROP INDEX IF EXISTS ux_runs_step_attempt;
+CREATE UNIQUE INDEX ux_runs_step_attempt ON runs(step_id, attempt);
+DROP INDEX IF EXISTS ix_runs_step_attempt;
 `,
   },
 ];

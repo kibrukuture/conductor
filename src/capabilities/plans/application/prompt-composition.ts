@@ -16,6 +16,7 @@ import { getLatestRunForStep } from "#src/capabilities/runs/index.ts";
 import { getWorkspace, recall } from "#src/engine/domain.ts";
 import type { PlanRow, SessionRow, StepRow } from "#src/engine/rows.ts";
 import { statusLine } from "#src/engine/status-line.ts";
+import { finishLine, statusPlan } from "#src/engine/status-model.ts";
 import { getPlanSteps, getSession } from "#src/engine/store.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 import { parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
@@ -56,6 +57,7 @@ export function writePlanDocument(
   const blocked = blockedStep
     ? parseJson<{ gate?: string; detail?: string } | null>(blockedStep.dispatch_blocked_json, null)
     : null;
+  const planProjection = statusPlan(host.db, plan.id);
   const lines = [
     `# Plan: ${plan.title}`,
     "",
@@ -63,6 +65,7 @@ export function writePlanDocument(
     `Status: ${plan.status} (version ${plan.version})`,
     `Branch: ${plan.branch ?? "unrecorded"}${plan.base_commit ? ` (base ${plan.base_commit.slice(0, 12)})` : ""}`,
     `Current step: ${currentStep.key}`,
+    `Finish: ${planProjection ? finishLine(planProjection) : "no record"}`,
     ...(blocked?.gate ? [`Dispatch: waiting on ${blocked.gate} (${blocked.detail ?? ""})`] : []),
     "",
     "## Steps (authoritative)",

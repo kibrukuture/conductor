@@ -1,15 +1,15 @@
 import type { Database } from "bun:sqlite";
 import type { AcceptanceCriterion } from "#src/agent/verify.ts";
-import type { StepRow } from "#src/capabilities/plans/domain/plan.ts";
-import { getPlanSteps } from "#src/capabilities/plans/index.ts";
+import { getPlanSteps } from "#src/capabilities/plans/adapters/plan-repository.ts";
+import type { FinishStatus, StepRow } from "#src/capabilities/plans/domain/plan.ts";
 import { assertStepBound, getLatestRunForStep } from "#src/capabilities/runs/index.ts";
 import { parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 
 /**
- * The one plan and step view the status surfaces read. The card, the status
- * command and the tool result all render this, so there is no second status
- * logic. Times and results come from the latest run; truth comes from the
- * engine's own step binding, never from a status guess.
+ * The one plan and step view every status surface reads. The card, the status
+ * command, the plan document and the MCP status render this; no surface builds
+ * a second plan shape. Times and results come from the latest run, truth comes
+ * from the engine's step binding, and the finish comes from its record.
  */
 
 export type StepTruth = "proven" | "unproven" | "none";
@@ -35,18 +35,47 @@ export interface StatusStep {
   readonly acceptance: string | null;
 }
 
+export interface StatusFinishError {
+  readonly check: string;
+  readonly owner: string;
+  readonly reason: string | null;
+  readonly at: number | null;
+}
+
+export interface StatusFinishPullRequest {
+  readonly number: number | null;
+  readonly url: string | null;
+  readonly headSha: string | null;
+  readonly state: string | null;
+}
+
+export interface StatusFinishGate {
+  readonly status: string | null;
+  readonly runUrl: string | null;
+  readonly startedAt: number | null;
+}
+
 export interface StatusPlan {
   readonly id: string;
   readonly title: string;
   readonly status: string;
   readonly finalCheck: string;
-  readonly mergeCommit: string | null;
+  readonly branch: string | null;
   readonly currentStep: string | null;
   readonly currentStatus: string | null;
   readonly currentStepId: string | null;
-  readonly branch: string | null;
   readonly doneSteps: number;
   readonly totalSteps: number;
+  readonly finishStatus: FinishStatus;
+  readonly finishError: StatusFinishError | null;
+  readonly finishStartedAt: number | null;
+  readonly finishWaitingReason: string | null;
+  readonly finishNextRetryAt: number | null;
+  readonly finishPullRequest: StatusFinishPullRequest | null;
+  readonly finishGate: StatusFinishGate | null;
+  readonly mergeCommit: string | null;
+  readonly mergedAt: number | null;
+  readonly branchDeletedAt: number | null;
   readonly steps: readonly StatusStep[];
 }
 
@@ -56,22 +85,31 @@ interface CurrentStep {
   readonly status: string;
 }
 
-function mergeCommits(db: Database): Map<string, string> {
-  const mergeRows = rowsOf<{ plan_id: string; merge_commit: string | null }>(
-    db
-      .query(
-        `SELECT json_extract(payload_json,'$.planId') AS plan_id,
-                json_extract(payload_json,'$.mergeCommit') AS merge_commit
-         FROM truth_events WHERE event = 'plan.merged'`,
-      )
-      .all(),
-  );
-  const mergeMap = new Map<string, string>();
-  for (const entry of mergeRows) {
-    if (entry.merge_commit) mergeMap.set(entry.plan_id, entry.merge_commit);
-  }
-  return mergeMap;
+interface PlanViewRow {
+  readonly id: string;
+  readonly title: string;
+  readonly status: string;
+  readonly version: number;
+  readonly final_check_status: string;
+  readonly branch: string | null;
+  readonly finish_status: FinishStatus;
+  readonly finish_error_json: string | null;
+  readonly finish_started_at: number | null;
+  readonly finish_waiting_reason: string | null;
+  readonly finish_next_retry_at: number | null;
+  readonly finish_pr_json: string | null;
+  readonly finish_gate_json: string | null;
+  readonly finish_merge_commit: string | null;
+  readonly finish_merged_at: number | null;
+  readonly finish_branch_deleted_at: number | null;
 }
+
+const PLAN_VIEW_FIELDS = `p.id, p.title, p.status, p.version, p.final_check_status, p.branch,
+  f.finish_status, f.finish_error_json, f.finish_started_at, f.finish_waiting_reason,
+  f.finish_next_retry_at, f.finish_pr_json, f.finish_gate_json, f.finish_merge_commit,
+  f.finish_merged_at, f.finish_branch_deleted_at`;
+
+const PLAN_VIEW_FROM = "FROM plans p JOIN plan_finish f ON f.plan_id = p.id";
 
 function currentStep(db: Database, planId: string, version: number): CurrentStep | null {
   return rowOf<CurrentStep>(
@@ -141,58 +179,100 @@ function stepView(db: Database, step: StepRow): StatusStep {
   };
 }
 
+function finishError(json: string | null): StatusFinishError | null {
+  if (!json) return null;
+  const parsed = parseJson<{ check?: string; owner?: string; reason?: string; at?: number }>(json, {});
+  return {
+    check: parsed.check ?? "finish",
+    owner: parsed.owner ?? "owner",
+    reason: parsed.reason ?? null,
+    at: typeof parsed.at === "number" ? parsed.at : null,
+  };
+}
+
+function finishPullRequest(json: string | null): StatusFinishPullRequest | null {
+  if (!json) return null;
+  const parsed = parseJson<{ number?: number; url?: string; headSha?: string; state?: string }>(json, {});
+  return {
+    number: typeof parsed.number === "number" ? parsed.number : null,
+    url: parsed.url ?? null,
+    headSha: parsed.headSha ?? null,
+    state: parsed.state ?? null,
+  };
+}
+
+function finishGate(json: string | null): StatusFinishGate | null {
+  if (!json) return null;
+  const parsed = parseJson<{ status?: string; runUrl?: string; startedAt?: number }>(json, {});
+  return {
+    status: parsed.status ?? null,
+    runUrl: parsed.runUrl ?? null,
+    startedAt: typeof parsed.startedAt === "number" ? parsed.startedAt : null,
+  };
+}
+
+function buildPlan(db: Database, plan: PlanViewRow): StatusPlan {
+  const steps = getPlanSteps(db, plan.id, plan.version);
+  const step = currentStep(db, plan.id, plan.version);
+  return {
+    id: plan.id,
+    title: plan.title,
+    status: plan.status,
+    finalCheck: plan.final_check_status,
+    branch: plan.branch,
+    currentStep: step?.key ?? null,
+    currentStatus: step?.status ?? null,
+    currentStepId: step?.id ?? null,
+    doneSteps: steps.filter((entry) => entry.status === "done").length,
+    totalSteps: steps.length,
+    finishStatus: plan.finish_status,
+    finishError: finishError(plan.finish_error_json),
+    finishStartedAt: plan.finish_started_at,
+    finishWaitingReason: plan.finish_waiting_reason,
+    finishNextRetryAt: plan.finish_next_retry_at,
+    finishPullRequest: finishPullRequest(plan.finish_pr_json),
+    finishGate: finishGate(plan.finish_gate_json),
+    mergeCommit: plan.finish_merge_commit,
+    mergedAt: plan.finish_merged_at,
+    branchDeletedAt: plan.finish_branch_deleted_at,
+    steps: steps.map((entry) => stepView(db, entry)),
+  };
+}
+
+/** One plan by id, in the same shape as the plan set. */
+export function statusPlan(db: Database, planId: string): StatusPlan | null {
+  const plan = rowOf<PlanViewRow>(db.query(`SELECT ${PLAN_VIEW_FIELDS} ${PLAN_VIEW_FROM} WHERE p.id = ?`).get(planId));
+  return plan ? buildPlan(db, plan) : null;
+}
+
 /**
  * The plan set the status surfaces share: active and paused plans, plus blocked
- * plans touched in the last day. Each plan carries its ordered steps.
+ * plans touched in the last day. Each plan carries its ordered steps and finish.
  */
 export function statusPlans(db: Database, now: number, limit = 6): StatusPlan[] {
-  const mergeRows = mergeCommits(db);
-  const stepCountByPlan = new Map(
-    rowsOf<{ plan_id: string; done: number; total: number }>(
-      db
-        .query(
-          `SELECT s.plan_id AS plan_id,
-                  SUM(CASE WHEN s.status = 'done' THEN 1 ELSE 0 END) AS done,
-                  COUNT(*) AS total
-           FROM steps s JOIN plans p ON p.id = s.plan_id AND s.plan_version = p.version
-           GROUP BY s.plan_id`,
-        )
-        .all(),
-    ).map((entry) => [entry.plan_id, { done: entry.done, total: entry.total }] as const),
-  );
-  return rowsOf<{
-    id: string;
-    title: string;
-    status: string;
-    version: number;
-    final_check_status: string;
-    branch: string | null;
-  }>(
+  return rowsOf<PlanViewRow>(
     db
       .query(
-        `SELECT id, title, status, version, final_check_status, branch FROM plans
-         WHERE status IN ('active','paused')
-            OR (status = 'blocked' AND updated_at > ?)
-         ORDER BY CASE status WHEN 'active' THEN 0 WHEN 'paused' THEN 1 WHEN 'blocked' THEN 2 ELSE 3 END,
-                  updated_at DESC LIMIT ?`,
+        `SELECT ${PLAN_VIEW_FIELDS} ${PLAN_VIEW_FROM}
+         WHERE p.status IN ('active','paused')
+            OR (p.status = 'blocked' AND p.updated_at > ?)
+         ORDER BY CASE p.status WHEN 'active' THEN 0 WHEN 'paused' THEN 1 WHEN 'blocked' THEN 2 ELSE 3 END,
+                  p.updated_at DESC LIMIT ?`,
       )
       .all(now - 24 * 60 * 60_000, limit),
-  ).map((plan) => {
-    const step = currentStep(db, plan.id, plan.version);
-    const count = stepCountByPlan.get(plan.id);
-    return {
-      id: plan.id,
-      title: plan.title,
-      status: plan.status,
-      finalCheck: plan.final_check_status,
-      mergeCommit: mergeRows.get(plan.id) ?? null,
-      currentStep: step?.key ?? null,
-      currentStatus: step?.status ?? null,
-      currentStepId: step?.id ?? null,
-      branch: plan.branch,
-      doneSteps: count?.done ?? 0,
-      totalSteps: count?.total ?? 0,
-      steps: getPlanSteps(db, plan.id, plan.version).map((entry) => stepView(db, entry)),
-    };
-  });
+  ).map((plan) => buildPlan(db, plan));
+}
+
+/** One line for the plan document and the card, from the same state. */
+export function finishLine(plan: StatusPlan): string {
+  const pr = plan.finishPullRequest ? ` PR #${plan.finishPullRequest.number ?? 0}` : "";
+  if (plan.finishStatus === "merged") {
+    return `merged ${plan.mergeCommit ?? "the pull request"}${pr}, branch deleted`;
+  }
+  if (plan.finishStatus === "waiting") return `waiting on${pr || " the pull request"} gate`;
+  if (plan.finishStatus === "pending") return `opening${pr || " the pull request"}`;
+  if (plan.finishStatus === "failed") {
+    return `failed at ${plan.finishError?.check ?? "the finish"}, ${plan.finishError?.owner ?? "owner"} must fix`;
+  }
+  return "after the final check";
 }

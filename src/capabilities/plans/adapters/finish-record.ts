@@ -28,6 +28,7 @@ export interface PlanFinishRow {
 export interface FinishCheck {
   readonly check: string;
   readonly owner: string;
+  readonly reason?: string;
 }
 
 export interface FinishDetails {
@@ -173,7 +174,12 @@ export function movePlanFinishStatus(
     if (from.length === 0) return false;
     const errorJson =
       status === "failed"
-        ? toJson({ check: finishCheck?.check ?? "finish", owner: finishCheck?.owner ?? "owner", at: now })
+        ? toJson({
+            check: finishCheck?.check ?? "finish",
+            owner: finishCheck?.owner ?? "owner",
+            reason: finishCheck?.reason ?? null,
+            at: now,
+          })
         : null;
     const placeholders = from.map(() => "?").join(", ");
     const changed = db
