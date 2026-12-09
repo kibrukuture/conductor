@@ -35,6 +35,19 @@ import type { Logger } from "#src/shared/logging.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";
 import type { Tracer } from "#src/telemetry/tracing.ts";
 
+function gitText(root: string, args: readonly string[]): string | null {
+  const run = Bun.spawnSync(["git", "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
+  return run.exitCode === 0 ? run.stdout.toString().trim() : null;
+}
+
+function isAncestor(root: string, ancestor: string, descendant: string): boolean {
+  const run = Bun.spawnSync(["git", "-C", root, "merge-base", "--is-ancestor", ancestor, descendant], {
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  return run.exitCode === 0;
+}
+
 /** Everything a single step dispatch reads from the engine. */
 export interface RunStepHost {
   readonly db: Database;
@@ -116,14 +129,37 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
     return false;
   }
 
-  // The attempt's base is a fact of dispatch, not a value inferred later. Read
-  // HEAD once here, in the workspace root, and record it on the run. A
-  // workspace without git records no base and binding never guesses one.
-  const headRun = Bun.spawnSync(["git", "-C", host.workspaceRoot, "rev-parse", "--verify", "HEAD"], {
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const dispatchBase = headRun.exitCode === 0 ? headRun.stdout.toString().trim() : null;
+  // The attempt's base is a fact of dispatch, not a value inferred later. A
+  // plan branch records its fork point; a plan with no branch falls back to its
+  // recorded base; only a brand-new plan with neither reads the workspace HEAD.
+  const baseRef = "master";
+  const branchHead = plan.branch
+    ? gitText(host.workspaceRoot, ["rev-parse", "--verify", plan.branch])
+    : gitText(host.workspaceRoot, ["rev-parse", "--verify", "HEAD"]);
+  let dispatchBase: string | null = null;
+  let baseKind: "branch_merge_base" | "plan_base" | "workspace_head" = "workspace_head";
+  if (plan.branch) {
+    const mergeBase =
+      gitText(host.workspaceRoot, ["merge-base", `origin/${baseRef}`, plan.branch]) ??
+      gitText(host.workspaceRoot, ["merge-base", baseRef, plan.branch]);
+    if (mergeBase) {
+      dispatchBase = mergeBase;
+      baseKind = "branch_merge_base";
+    }
+  }
+  if (!dispatchBase && plan.base_commit) {
+    dispatchBase = plan.base_commit;
+    baseKind = "plan_base";
+  }
+  if (!dispatchBase) {
+    dispatchBase = gitText(host.workspaceRoot, ["rev-parse", "--verify", "HEAD"]);
+    baseKind = "workspace_head";
+  }
+  if (dispatchBase && branchHead && !isAncestor(host.workspaceRoot, dispatchBase, branchHead)) {
+    const detail = `stale_plan_base: plan ${plan.id} branch ${branchHead.slice(0, 12)} does not contain base ${dispatchBase.slice(0, 12)}`;
+    recordDispatchBlocked(host.db, plan.id, { ok: false, gate: "stale_plan_base", detail }, now);
+    return false;
+  }
 
   if (host.config.policy.isolateWorktrees) {
     if (!adapter.capabilities().worktrees) {
@@ -221,7 +257,13 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
   });
   let run: RunRow;
   try {
-    run = host.runs.beginAttempt({ stepId: step.id, sessionId: target.id, now, baseCommit: dispatchBase });
+    run = host.runs.beginAttempt({
+      stepId: step.id,
+      sessionId: target.id,
+      now,
+      baseCommit: dispatchBase,
+      baseKind,
+    });
   } catch {
     return false;
   }

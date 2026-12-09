@@ -33,7 +33,13 @@ export function listRuns(db: Database, status?: RunStatus): RunRow[] {
 
 export function startStepAttempt(
   db: Database,
-  input: { stepId: string; sessionId: string; now: number; baseCommit?: string | null },
+  input: {
+    stepId: string;
+    sessionId: string;
+    now: number;
+    baseCommit?: string | null;
+    baseKind?: "branch_merge_base" | "plan_base" | "workspace_head" | null;
+  },
 ): RunRow {
   return tx(db, () => {
     const step = getStep(db, input.stepId);
@@ -64,9 +70,18 @@ export function startStepAttempt(
     if (!ok) throw new ConductorError("conflict", "lost the step race");
     const runId = ulid();
     db.query(
-      `INSERT INTO runs (id, step_id, session_id, attempt, status, base_commit, created_at, updated_at)
-       VALUES (?, ?, ?, ?, 'queued', ?, ?, ?)`,
-    ).run(runId, step.id, input.sessionId, attempt, input.baseCommit ?? null, input.now, input.now);
+      `INSERT INTO runs (id, step_id, session_id, attempt, status, base_commit, base_kind, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 'queued', ?, ?, ?, ?)`,
+    ).run(
+      runId,
+      step.id,
+      input.sessionId,
+      attempt,
+      input.baseCommit ?? null,
+      input.baseKind ?? null,
+      input.now,
+      input.now,
+    );
     return mustExist(getRun(db, runId), "row");
   });
 }
