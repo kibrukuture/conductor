@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { reserveAdmissionClaims } from "#src/capabilities/plans/application/graph/graph-admission.ts";
+import { admitPlan, reserveAdmissionClaims } from "#src/capabilities/plans/application/graph/graph-admission.ts";
 import { reserveClaims } from "#src/capabilities/plans/application/graph/graph-store.ts";
 import { mustExist, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
-import { errorOf } from "#test/helpers.ts";
+import { errorOf, makeCtx } from "#test/helpers.ts";
 
 const NOW = 1_700_000_000_000;
 
@@ -71,5 +71,42 @@ describe("reserveAdmissionClaims", () => {
       "row",
     );
     expect(active.n).toBe(1);
+  });
+});
+
+describe("admitPlan", () => {
+  test("uses the existing submit and activate path", async () => {
+    const ctx = makeCtx({ attach: true });
+    const campaign = ctx.conductor.startCampaign({
+      workspaceId: ctx.workspaceId,
+      sessionId: ctx.sessionId,
+      goal: "g",
+      maxPlans: 10,
+    });
+    const plan = ctx.conductor.createPlan({
+      sessionId: ctx.sessionId,
+      title: "p",
+      goal: "g",
+      steps: [
+        {
+          key: "s1",
+          title: "s1",
+          description: "s1",
+          acceptance: [{ kind: "command", command: "bun -e 'process.exit(0)'" }],
+        },
+      ],
+      campaignId: campaign.id,
+      contractKey: "p",
+      surfaces: ["src/p.ts"],
+    });
+
+    const result = await admitPlan(ctx.conductor, {
+      campaignId: campaign.id,
+      planId: plan.id,
+      claims: [{ surface: "src/p.ts", kind: "path" }],
+      now: ctx.clock.now(),
+    });
+    expect(result.plan.status).toBe("active");
+    expect(result.reservation.reserved.length).toBe(1);
   });
 });
