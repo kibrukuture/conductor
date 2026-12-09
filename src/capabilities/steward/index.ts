@@ -1,6 +1,9 @@
 export { advanceStewardState } from "#src/capabilities/steward/application/advance.ts";
 export { deferStewardPlan, undeferStewardPlan } from "#src/capabilities/steward/application/deferrals.ts";
+export type { StewardEventDecision } from "#src/capabilities/steward/application/events.ts";
+export { emitStewardEvent } from "#src/capabilities/steward/application/events.ts";
 export { isPlanLanded } from "#src/capabilities/steward/application/landed.ts";
+export { clearStewardLastPlan } from "#src/capabilities/steward/application/last-plan.ts";
 export { setStewardPaused } from "#src/capabilities/steward/application/pause.ts";
 export type { StewardSelectionResult } from "#src/capabilities/steward/application/policy.ts";
 export { selectNext } from "#src/capabilities/steward/application/policy.ts";
@@ -14,7 +17,6 @@ export type {
 export {
   acquireStewardLease,
   assertFenceToken,
-  clearStewardLastPlan,
   listStewardDecisions,
   readStewardState,
   recordDecision,

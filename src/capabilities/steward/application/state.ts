@@ -1,22 +1,12 @@
 import type { Database } from "bun:sqlite";
+import { emitStewardEvent } from "#src/capabilities/steward/application/events.ts";
+import type { StewardAction } from "#src/capabilities/steward/domain/decision.ts";
+
+export type { StewardAction } from "#src/capabilities/steward/domain/decision.ts";
+
 import type { StewardDecision, StewardState } from "#src/capabilities/steward/application/view.ts";
 import { ConductorError, hashString, mustExist, row as rowOf, rows as rowsOf, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
-
-export type StewardAction =
-  | "handoff"
-  | "waiting"
-  | "landed"
-  | "abandoned"
-  | "finish_gap"
-  | "pool_empty"
-  | "multiple_active"
-  | "waiting_for_capacity"
-  | "awaiting_approval"
-  | "refused"
-  | "circuit_open"
-  | "paused"
-  | "stalled";
 
 export interface StewardDecisionInput {
   readonly campaignId: string | null;
@@ -166,14 +156,6 @@ export function readStewardState(db: Database, workspaceId: string): StewardStat
   return stateRow ? mapState(stateRow) : null;
 }
 
-/** Clears the handed-off plan once it has landed or been abandoned. */
-export function clearStewardLastPlan(db: Database, workspaceId: string, token: number, now: number): boolean {
-  const changed = db
-    .query("UPDATE steward_state SET last_plan_id = NULL, updated_at = ? WHERE workspace_id = ? AND fencing_token = ?")
-    .run(now, workspaceId, token).changes;
-  return changed === 1;
-}
-
 /** Writes the consecutive failure count that the circuit breaker reads. */
 export function setStewardFailureCount(
   db: Database,
@@ -292,6 +274,20 @@ export function recordDecision(
       ),
       "decision",
     );
+    if (isInserted) {
+      emitStewardEvent(db, {
+        action: input.action,
+        workspaceId,
+        planId: input.observedPlanId ?? input.chosenPlanId,
+        chosenPlanId: input.chosenPlanId,
+        mergeCommit: input.mergeCommit,
+        token,
+        key: idempotencyKey,
+        reason: input.reason,
+        missing: input.action === "finish_gap" ? input.reason : null,
+        now,
+      });
+    }
     return { decision: mapDecision(decisionRow), isInserted };
   });
 }

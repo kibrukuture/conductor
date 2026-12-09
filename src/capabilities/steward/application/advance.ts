@@ -1,11 +1,11 @@
 import { type PlanLifecycleHost, submitPlan } from "#src/capabilities/plans/index.ts";
 import { isPlanLanded } from "#src/capabilities/steward/application/landed.ts";
+import { clearStewardLastPlan } from "#src/capabilities/steward/application/last-plan.ts";
 import { selectNext } from "#src/capabilities/steward/application/policy.ts";
 import { observeStewardPlan } from "#src/capabilities/steward/application/slot.ts";
 import type { StewardAction, StewardDecisionInput } from "#src/capabilities/steward/application/state.ts";
 import {
   acquireStewardLease,
-  clearStewardLastPlan,
   readStewardState,
   recordDecision,
   renewStewardLease,
@@ -13,7 +13,7 @@ import {
 } from "#src/capabilities/steward/application/state.ts";
 import { stewardView } from "#src/capabilities/steward/application/view.ts";
 import type { LandedPorts, LandedResult } from "#src/capabilities/steward/domain/landed.ts";
-import { appendTruthEvent, GitHubPullRequestPort, GitPlanRepo } from "#src/capabilities/truth/index.ts";
+import { GitHubPullRequestPort, GitPlanRepo } from "#src/capabilities/truth/index.ts";
 import { getWorkspaceByRoot } from "#src/engine/domain.ts";
 
 function decisionInput(action: StewardAction, input: Partial<StewardDecisionInput>): StewardDecisionInput {
@@ -268,7 +268,7 @@ export async function advanceStewardState(host: PlanLifecycleHost, ports?: Lande
       );
       return 0;
     }
-    const handoffDecision = recordDecision(
+    recordDecision(
       host.db,
       workspace.id,
       token,
@@ -279,22 +279,6 @@ export async function advanceStewardState(host: PlanLifecycleHost, ports?: Lande
       now,
     );
     setStewardFailureCount(host.db, workspace.id, token, 0, now);
-    if (handoffDecision.isInserted) {
-      appendTruthEvent(host.db, {
-        stepId: null,
-        runId: null,
-        event: "steward.handoff",
-        commitSha: null,
-        payload: {
-          workspaceId: workspace.id,
-          planId: selectionDecision.planId,
-          chosenPlanId: selectionDecision.planId,
-          token,
-          key: handoffDecision.decision.idempotencyKey,
-        },
-        now,
-      });
-    }
     return 1;
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
