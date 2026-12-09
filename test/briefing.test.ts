@@ -1,6 +1,10 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { handleMcpMessage } from "#src/app/mcp.ts";
-import { briefingInput, publishBriefing, renderBriefing } from "#src/capabilities/plans/application/briefing.ts";
+import { briefingInput } from "#src/capabilities/plans/application/briefing.ts";
+import { publishBriefing, renderBriefing } from "#src/capabilities/plans/application/briefing-render.ts";
 import { allocateSeat } from "#src/capabilities/sessions/index.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
@@ -8,11 +12,19 @@ import { mustExist, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { jsonRecord, makeCtx, recordsOf, toolResultOf } from "#test/helpers.ts";
 
+// The file covers the briefing contract: every field has a durable source, the
+// five questions are answered, the briefing is versioned, and a restart keeps
+// the same version.
+
 const NOW = 1_700_000_000_000;
+const createdRoots: string[] = [];
+
+afterEach(() => {
+  for (const root of createdRoots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
 const DEADLINE = NOW + 60_000;
 
-function seed() {
-  const db = openDatabase(":memory:");
+function seed(db = openDatabase(":memory:")) {
   db.query(
     "INSERT INTO workspaces (id, name, root_path, created_at, updated_at) VALUES ('ws', 'ws', '/tmp/ws', ?, ?)",
   ).run(NOW, NOW);
@@ -219,5 +231,25 @@ describe("the five questions", () => {
     const facts = recordsOf(JSON.parse(mustExist(listResult.content[0], "content").text));
     expect(facts.length).toBe(1);
     expect(facts[0]?.["author"]).toBe("seat");
+  });
+});
+
+describe("the briefing restart", () => {
+  test("reopening the database keeps the same version", () => {
+    const root = mkdtempSync(join(tmpdir(), "conductor-briefing-"));
+    createdRoots.push(root);
+    const path = join(root, "conductor.db");
+    const db = seed(openDatabase(path));
+    const first = publishBriefing({ db, config: DEFAULT_CONFIG, now: NOW }, "p-main");
+    db.close();
+
+    const reopened = openDatabase(path);
+    const again = publishBriefing({ db: reopened, config: DEFAULT_CONFIG, now: NOW + 1 }, "p-main");
+    expect(again?.version).toBe(first?.version);
+    expect(again?.text).toBe(first?.text);
+    expect(
+      reopened.query("SELECT COUNT(*) AS n FROM facts WHERE author = 'briefing' AND subject = 'p-main'").get(),
+    ).toEqual({ n: 1 });
+    reopened.close();
   });
 });
