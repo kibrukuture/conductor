@@ -1,10 +1,10 @@
 import type { Database } from "bun:sqlite";
 import { type AcceptanceCriterion, attributeFailure, type JudgeContext, runAcceptance } from "#src/agent/verify.ts";
 import { designReviewSections } from "#src/capabilities/compaction/index.ts";
-import { stepEvidenceGap } from "#src/capabilities/plans/application/step-evidence.ts";
+import { stepEvidenceGap } from "#src/capabilities/plans/application/evidence/step-evidence.ts";
+import { touchesUiSurface } from "#src/capabilities/plans/application/evidence/visual-evidence.ts";
 import { VERDICT_DIR } from "#src/capabilities/plans/application/verdict-read.ts";
 import { acceptancePaths } from "#src/capabilities/plans/application/verification-paths.ts";
-import { touchesUiSurface } from "#src/capabilities/plans/application/visual-evidence.ts";
 import { verifyWithFrames } from "#src/capabilities/plans/application/visual-frames.ts";
 import {
   assertStepBound,

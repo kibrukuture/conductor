@@ -7,7 +7,7 @@ import {
   recordingArtifactPath,
   recordingGap,
   touchesRecordingSession,
-} from "#src/capabilities/plans/application/step-evidence.ts";
+} from "#src/capabilities/plans/application/evidence/step-evidence.ts";
 import { getPlanSteps, type VerificationHost, verifyStep } from "#src/capabilities/plans/index.ts";
 import {
   auditRecordingBundle,

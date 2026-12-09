@@ -167,7 +167,22 @@ describe("migrations 32 to 34: the plan graph, seats and facts", () => {
              runtime, runtime_session_id, created_at, updated_at, released_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .run(id, planId, "s1", "core", status, `conductor/${planId}`, null, worktree, null, "opencode", "rt-1", NOW, NOW, null);
+        .run(
+          id,
+          planId,
+          "s1",
+          "core",
+          status,
+          `conductor/${planId}`,
+          null,
+          worktree,
+          null,
+          "opencode",
+          "rt-1",
+          NOW,
+          NOW,
+          null,
+        );
 
     insertSeat("seat1", "p1", "/tmp/w1");
     expect(() => insertSeat("seat2", "p1", "/tmp/w2")).toThrow();
@@ -263,9 +278,7 @@ describe("migrations 32 to 34: the plan graph, seats and facts", () => {
       "INSERT INTO plan_claims (id, plan_id, campaign_id, surface, kind, created_at) VALUES (?, ?, ?, ?, ?, ?)",
     ).run("cl2", "p2", "c1", "src/a.ts", "path", NOW);
     const active = mustExist(
-      rowOf<{ n: number }>(
-        db.query("SELECT COUNT(*) AS n FROM plan_claims WHERE released_at IS NULL").get(),
-      ),
+      rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM plan_claims WHERE released_at IS NULL").get()),
       "row",
     );
     expect(active.n).toBe(1);

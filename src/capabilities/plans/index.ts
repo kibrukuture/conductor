@@ -7,13 +7,6 @@ export {
   listPlans,
 } from "#src/capabilities/plans/adapters/plan-repository.ts";
 export type {
-  AdmissionDecision,
-  PlanClaim,
-  PlanClaimKind,
-  PlanEdge,
-  PlanEdgeKind,
-} from "#src/capabilities/plans/domain/plan-graph.ts";
-export type {
   BranchCleanupFailure,
   BranchCleanupOutcome,
   BranchCleanupRequest,
@@ -64,3 +57,10 @@ export {
   type WriteBackHost,
 } from "#src/capabilities/plans/application/write-back.ts";
 export type { PlanRow, PlanStatus, StepInput, StepRow, StepStatus } from "#src/capabilities/plans/domain/plan.ts";
+export type {
+  AdmissionDecision,
+  PlanClaim,
+  PlanClaimKind,
+  PlanEdge,
+  PlanEdgeKind,
+} from "#src/capabilities/plans/domain/plan-graph.ts";

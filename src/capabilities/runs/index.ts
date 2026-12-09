@@ -13,7 +13,6 @@ export {
   markRunRunning,
   startStepAttempt,
 } from "#src/capabilities/runs/adapters/run-repository.ts";
-export type { Seat, SeatStatus } from "#src/capabilities/runs/domain/seat.ts";
 export type { BindingRequest, BindingResult } from "#src/capabilities/runs/application/binding.ts";
 export { assertStepBound, recordRunBinding } from "#src/capabilities/runs/application/binding.ts";
 export { ensureDayBudget } from "#src/capabilities/runs/application/budget.ts";
@@ -62,6 +61,7 @@ export {
   mergeRunWorktree,
 } from "#src/capabilities/runs/application/worktree.ts";
 export type { RunRow, RunStatus, TruthEventRow } from "#src/capabilities/runs/domain/run.ts";
+export type { Seat, SeatStatus } from "#src/capabilities/runs/domain/seat.ts";
 export type {
   MergeFailure,
   MergeKind,

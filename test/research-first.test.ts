@@ -13,7 +13,7 @@ import {
 } from "#src/agent/research.ts";
 import type { AcceptanceCriterion } from "#src/agent/verify.ts";
 import { runAcceptance } from "#src/agent/verify.ts";
-import { ensureResearchEvidence } from "#src/capabilities/plans/application/research-evidence.ts";
+import { ensureResearchEvidence } from "#src/capabilities/plans/application/evidence/research-evidence.ts";
 import { getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime/fake.ts";
