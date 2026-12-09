@@ -209,3 +209,51 @@ describe("the seat worktree", () => {
     expect(run.base_commit).toBe(mustExist(seat.baseCommit, "base"));
   });
 });
+
+describe("a failed launch", () => {
+  test("writes no seat and dispatches nothing on the parent", async () => {
+    const ctx = makeCtx({ attach: true });
+    const plan = ctx.conductor.createPlan({
+      sessionId: ctx.sessionId,
+      title: "fails",
+      goal: "goal",
+      steps: [
+        {
+          key: "s1",
+          title: "s1",
+          description: "s1",
+          acceptance: [{ kind: "command", command: "bun -e 'process.exit(0)'" }],
+        },
+      ],
+    });
+    ctx.runtime.createSession = () => Promise.reject(new Error("seat launch refused"));
+
+    let caught: unknown;
+    try {
+      await allocateSeat(ctx.conductor, plan.id);
+    } catch (error) {
+      caught = error;
+    }
+    expect(String(caught)).toContain("seat launch refused");
+
+    expect(getActiveSeatForPlan(ctx.db, plan.id)).toBeNull();
+    const seats = mustExist(
+      rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM seats WHERE plan_id = ?").get(plan.id)),
+      "row",
+    );
+    expect(seats.n).toBe(0);
+    const parentRuns = mustExist(
+      rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM runs WHERE session_id = ?").get(ctx.sessionId)),
+      "row",
+    );
+    expect(parentRuns.n).toBe(0);
+    const sessions = mustExist(
+      rowOf<{ n: number }>(
+        ctx.db.query("SELECT COUNT(*) AS n FROM sessions WHERE workspace_id = ?").get(ctx.workspaceId),
+      ),
+      "row",
+    );
+    expect(sessions.n).toBe(1);
+    expect(mustExist(getPlan(ctx.db, plan.id), "row").session_id).toBe(ctx.sessionId);
+  });
+});
