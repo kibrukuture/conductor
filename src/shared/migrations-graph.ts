@@ -103,4 +103,17 @@ CREATE UNIQUE INDEX ux_plans_campaign_contract ON plans(campaign_id, contract_ke
 ALTER TABLE plans ADD COLUMN surfaces_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(surfaces_json));
 `,
   },
+  {
+    version: 37,
+    name: "plan_admissions",
+    sql: `
+CREATE TABLE plan_admissions (
+  plan_id     TEXT NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+  wave_id     TEXT NOT NULL,
+  admitted_at INTEGER NOT NULL,
+  PRIMARY KEY (plan_id, wave_id)
+);
+CREATE INDEX ix_plan_admissions_wave ON plan_admissions(wave_id);
+`,
+  },
 ];

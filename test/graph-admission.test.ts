@@ -78,6 +78,10 @@ describe("reserveAdmissionClaims", () => {
   });
 });
 
+function countOf(ctx: ReturnType<typeof makeCtx>, sql: string, ...values: string[]): number {
+  return mustExist(rowOf<{ n: number }>(ctx.db.query(sql).get(...values)), "row").n;
+}
+
 describe("admitPlan", () => {
   test("uses the existing submit and activate path", async () => {
     const ctx = makeCtx({ attach: true });
@@ -107,6 +111,7 @@ describe("admitPlan", () => {
     const result = await admitPlan(ctx.conductor, {
       campaignId: campaign.id,
       planId: plan.id,
+      waveId: "w1",
       claims: [{ surface: "src/p.ts", kind: "path" }],
       now: ctx.clock.now(),
     });
@@ -171,6 +176,7 @@ describe("admission base", () => {
     const result = await admitPlan(ctx.conductor, {
       campaignId: campaign.id,
       planId: plan.id,
+      waveId: "w1",
       claims: [{ surface: "src/p.ts", kind: "path" }],
       now: ctx.clock.now(),
     });
@@ -196,6 +202,7 @@ describe("admission base", () => {
       await admitPlan(ctx.conductor, {
         campaignId: campaign.id,
         planId: plan.id,
+        waveId: "w1",
         claims: [{ surface: "src/p.ts", kind: "path" }],
         now: ctx.clock.now(),
       });
@@ -211,5 +218,79 @@ describe("admission base", () => {
     );
     expect(active.n).toBe(0);
     expect(mustExist(getPlan(ctx.db, plan.id), "row").status).toBe("draft");
+  });
+});
+
+describe("admission wave", () => {
+  test("a replay of the same wave neither activates nor claims again", async () => {
+    const ctx = makeCtx({ attach: true });
+    const campaign = ctx.conductor.startCampaign({
+      workspaceId: ctx.workspaceId,
+      sessionId: ctx.sessionId,
+      goal: "g",
+      maxPlans: 10,
+    });
+    const plan = ctx.conductor.createPlan({
+      sessionId: ctx.sessionId,
+      title: "p",
+      goal: "g",
+      steps: [
+        {
+          key: "s1",
+          title: "s1",
+          description: "s1",
+          acceptance: [{ kind: "command", command: "bun -e 'process.exit(0)'" }],
+        },
+      ],
+      campaignId: campaign.id,
+      contractKey: "p",
+      surfaces: ["src/p.ts"],
+    });
+    const input = {
+      campaignId: campaign.id,
+      planId: plan.id,
+      waveId: "w1",
+      claims: [{ surface: "src/p.ts", kind: "path" as const }],
+      now: ctx.clock.now(),
+    };
+
+    const first = await admitPlan(ctx.conductor, input);
+    expect(first.plan.status).toBe("active");
+    const admissionCount = countOf(ctx, "SELECT COUNT(*) AS n FROM plan_admissions WHERE plan_id = ?", plan.id);
+    const claimCount = countOf(
+      ctx,
+      "SELECT COUNT(*) AS n FROM plan_claims WHERE plan_id = ? AND released_at IS NULL",
+      plan.id,
+    );
+    const activationCount = countOf(
+      ctx,
+      "SELECT COUNT(*) AS n FROM audit_log WHERE action = 'plan.activated' AND entity_id = ?",
+      plan.id,
+    );
+    const planCount = countOf(ctx, "SELECT plan_count AS n FROM campaigns WHERE id = ?", campaign.id);
+
+    const replay = await admitPlan(ctx.conductor, input);
+    expect(replay.plan.status).toBe("active");
+    expect(replay.approval).toBeNull();
+    expect(replay.reservation.reserved.length).toBe(1);
+    expect(replay.reservation.conflicts).toEqual([]);
+
+    expect(countOf(ctx, "SELECT COUNT(*) AS n FROM plan_admissions WHERE plan_id = ?", plan.id)).toBe(admissionCount);
+    expect(claimCount).toBe(1);
+    expect(
+      countOf(ctx, "SELECT COUNT(*) AS n FROM plan_claims WHERE plan_id = ? AND released_at IS NULL", plan.id),
+    ).toBe(claimCount);
+    expect(
+      countOf(ctx, "SELECT COUNT(*) AS n FROM audit_log WHERE action = 'plan.activated' AND entity_id = ?", plan.id),
+    ).toBe(activationCount);
+    expect(activationCount).toBe(1);
+    expect(countOf(ctx, "SELECT plan_count AS n FROM campaigns WHERE id = ?", campaign.id)).toBe(planCount);
+
+    const otherWave = await admitPlan(ctx.conductor, { ...input, waveId: "w2" });
+    expect(otherWave.plan.status).toBe("active");
+    expect(countOf(ctx, "SELECT plan_count AS n FROM campaigns WHERE id = ?", campaign.id)).toBe(planCount);
+    expect(
+      countOf(ctx, "SELECT COUNT(*) AS n FROM plan_claims WHERE plan_id = ? AND released_at IS NULL", plan.id),
+    ).toBe(1);
   });
 });

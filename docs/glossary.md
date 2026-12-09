@@ -141,6 +141,14 @@ another plan's admission until it is released.
 - Witness: `plan_claims`, `ClaimReservation`, `reserveAdmissionClaims`.
 - Not: a lease, which is session ownership.
 
+## Wave
+
+One admission attempt for a set of drafts. Admission is idempotent by plan and wave: a
+replay of the same wave records no second activation and no second claim.
+
+- Witness: `plan_admissions`, `hasAdmission`, `admitPlan`.
+- Not: a run, which is one attempt at one step.
+
 ## Step
 
 The unit of work in a plan: one key, one description, one acceptance list, and a dependency
