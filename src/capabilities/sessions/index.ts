@@ -31,6 +31,9 @@ export {
   rematerializeLostSessions,
 } from "#src/capabilities/sessions/application/rematerialize.ts";
 export {
+  type ActivateSeatInput,
+  activateSeat,
+  allocateSeat,
   type BindSeatToPlanInput,
   bindSeatToPlan,
   type CreateSeatInput,
@@ -39,6 +42,7 @@ export {
   getSeat,
   listActiveSeats,
   releaseSeat,
+  type SeatHost,
 } from "#src/capabilities/sessions/application/seat.ts";
 export type { Seat, SeatStatus } from "#src/capabilities/sessions/domain/seat.ts";
 export type { SessionMode, SessionRow } from "#src/capabilities/sessions/domain/session.ts";

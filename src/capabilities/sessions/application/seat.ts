@@ -1,7 +1,20 @@
 import type { Database } from "bun:sqlite";
+import { acquireLease } from "#src/capabilities/leases/index.ts";
 import type { Seat, SeatStatus } from "#src/capabilities/sessions/domain/seat.ts";
+
+import { getPlan, getSession, markSessionAttached, upsertSession } from "#src/engine/store.ts";
+import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
+import type { ConductorConfig } from "#src/shared/config.ts";
 import { ConductorError, row as rowOf, rows as rowsOf, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
+
+export interface SeatHost {
+  readonly db: Database;
+  readonly config: ConductorConfig;
+  readonly now: number;
+  readonly runtime: RuntimeAdapter;
+  readonly ownerId?: string;
+}
 
 export interface CreateSeatInput {
   readonly planId: string;
@@ -143,4 +156,95 @@ function mustSeat(db: Database, seatId: string): Seat {
   const seat = getSeat(db, seatId);
   if (!seat) throw new ConductorError("not_found", `seat ${seatId}`);
   return seat;
+}
+
+export interface ActivateSeatInput {
+  readonly sessionId: string;
+  readonly leaseId: string | null;
+  readonly runtime: string;
+  readonly runtimeSessionId: string;
+  readonly now: number;
+}
+
+/** Promotes a reserved seat to active with its launched session and lease. */
+export function activateSeat(db: Database, seatId: string, input: ActivateSeatInput): Seat {
+  const changed = db
+    .query(
+      `UPDATE seats SET session_id = ?, lease_id = ?, runtime = ?, runtime_session_id = ?,
+         status = 'active', updated_at = ?
+       WHERE id = ? AND released_at IS NULL AND status IN ('reserved','launching')`,
+    )
+    .run(input.sessionId, input.leaseId, input.runtime, input.runtimeSessionId, input.now, seatId).changes;
+  if (changed !== 1) throw new ConductorError("conflict", `seat ${seatId} cannot be activated`);
+  return mustSeat(db, seatId);
+}
+
+/**
+ * Launches the plan's own seat: a new runtime thread, its session row, a lease
+ * and the active seat. A failure throws before the seat row exists and never
+ * falls back to the plan's parent session.
+ */
+export async function allocateSeat(host: SeatHost, planId: string): Promise<Seat> {
+  const plan = getPlan(host.db, planId);
+  if (!plan) throw new ConductorError("not_found", `plan ${planId}`);
+
+  const existing = getActiveSeatForPlan(host.db, planId);
+  if (existing && existing.status !== "reserved" && existing.status !== "launching") return existing;
+
+  const planSession = getSession(host.db, plan.session_id);
+  if (!planSession) throw new ConductorError("not_found", `session ${plan.session_id}`);
+  const workspace = rowOf<{ id: string; root_path: string }>(
+    host.db.query("SELECT id, root_path FROM workspaces WHERE id = ?").get(planSession.workspace_id),
+  );
+  if (!workspace) throw new ConductorError("not_found", `workspace ${planSession.workspace_id}`);
+  if (!host.runtime.createSession) {
+    throw new ConductorError(
+      "policy_denied",
+      "the runtime cannot create a seat session; refusing to reuse the parent session",
+    );
+  }
+
+  const createdSession = await host.runtime.createSession(
+    { id: workspace.id, rootPath: workspace.root_path },
+    { title: `Seat: ${plan.title}`, message: "Reply with exactly: ready" },
+  );
+  const seatSession = upsertSession(host.db, {
+    workspaceId: workspace.id,
+    runtime: host.runtime.id,
+    runtimeSessionId: createdSession.id,
+    now: host.now,
+  });
+  markSessionAttached(host.db, seatSession.id, host.now);
+  const lease = acquireLease(host.db, {
+    sessionId: seatSession.id,
+    ownerId: host.ownerId ?? "seat",
+    ttlMs: host.config.daemon.leaseTtlMs,
+    now: host.now,
+  });
+  if (!lease) throw new ConductorError("conflict", `session ${seatSession.id} already holds a lease`);
+
+  const cohort = rowOf<{ cohort: string | null }>(
+    host.db.query("SELECT cohort FROM plans WHERE id = ?").get(planId),
+  )?.cohort;
+  if (existing) {
+    return activateSeat(host.db, existing.id, {
+      sessionId: seatSession.id,
+      leaseId: lease.id,
+      runtime: host.runtime.id,
+      runtimeSessionId: createdSession.id,
+      now: host.now,
+    });
+  }
+  return createSeat(host.db, {
+    planId,
+    sessionId: seatSession.id,
+    cohort: cohort ?? "default",
+    runtime: host.runtime.id,
+    runtimeSessionId: createdSession.id,
+    branch: plan.branch,
+    baseCommit: plan.base_commit,
+    leaseId: lease.id,
+    status: "active",
+    now: host.now,
+  });
 }

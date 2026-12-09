@@ -1,14 +1,19 @@
 import { describe, expect, test } from "bun:test";
+import { getPlan } from "#src/capabilities/plans/index.ts";
 import type { SeatStatus } from "#src/capabilities/sessions/index.ts";
 import {
+  allocateSeat,
   bindSeatToPlan,
   createSeat,
   getActiveSeatForPlan,
   getSeat,
+  getSession,
   listActiveSeats,
   releaseSeat,
 } from "#src/capabilities/sessions/index.ts";
+import { mustExist, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { makeCtx } from "#test/helpers.ts";
 
 const NOW = 1_700_000_000_000;
 
@@ -92,5 +97,47 @@ describe("the seat repository", () => {
     releaseSeat(db, first.id, NOW + 2);
 
     expect(listActiveSeats(db, "ws").map((seat) => seat.id)).toEqual([second.id]);
+  });
+});
+
+describe("allocating a seat", () => {
+  test("creates a new session, a lease and an active seat", async () => {
+    const ctx = makeCtx({ attach: true });
+    const plan = ctx.conductor.createPlan({
+      sessionId: ctx.sessionId,
+      title: "launch",
+      goal: "goal",
+      steps: [
+        {
+          key: "s1",
+          title: "s1",
+          description: "s1",
+          acceptance: [{ kind: "command", command: "bun -e 'process.exit(0)'" }],
+        },
+      ],
+    });
+
+    const seat = await allocateSeat(ctx.conductor, plan.id);
+
+    expect(seat.status).toBe("active");
+    expect(seat.planId).toBe(plan.id);
+    expect(seat.sessionId).not.toBe(ctx.sessionId);
+    expect(seat.leaseId).not.toBeNull();
+
+    const seatSession = mustExist(getSession(ctx.db, seat.sessionId), "row");
+    expect(seatSession.attached_at).not.toBeNull();
+    expect(seatSession.runtime_session_id).toBe(seat.runtimeSessionId);
+    expect(seatSession.workspace_id).toBe(ctx.workspaceId);
+
+    const lease = mustExist(
+      rowOf<{ session_id: string }>(ctx.db.query("SELECT session_id FROM leases WHERE id = ?").get(seat.leaseId)),
+      "row",
+    );
+    expect(lease.session_id).toBe(seat.sessionId);
+
+    const again = await allocateSeat(ctx.conductor, plan.id);
+    expect(again.id).toBe(seat.id);
+    expect(listActiveSeats(ctx.db, ctx.workspaceId).map((entry) => entry.id)).toEqual([seat.id]);
+    expect(mustExist(getPlan(ctx.db, plan.id), "row").session_id).toBe(ctx.sessionId);
   });
 });

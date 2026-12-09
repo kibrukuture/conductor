@@ -174,6 +174,14 @@ the one-plan and one-writer rules database facts.
 - Witness: `seats`, `Seat`, `createSeat`, `bindSeatToPlan`.
 - Not: a plan, which outlives its seat.
 
+## Cohort
+
+A label on a plan bound by one objective. A cohort has its own quota, so a large
+cohort cannot starve a small one.
+
+- Witness: `plans.cohort`, `seats.cohort`, `conflictingActivePlans`.
+- Not: a campaign, which owns the planner and the budget.
+
 ## Step
 
 The unit of work in a plan: one key, one description, one acceptance list, and a dependency
