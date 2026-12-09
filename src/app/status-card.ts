@@ -1,25 +1,12 @@
-import type { Database } from "bun:sqlite";
 import type { Conductor } from "#src/engine/service.ts";
-import { isRecord, parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { type StatusPlan, statusPlans } from "#src/engine/status-model.ts";
+import { parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 
 /**
  * The compact live status surface. It is part of the daemon: the same process
  * that drives plans serves the page and its JSON, so the card cannot drift from
  * the engine and no second loop is needed. Read-only and localhost-only.
  */
-
-interface CardPlan {
-  readonly id: string;
-  readonly title: string;
-  readonly status: string;
-  readonly finalCheck: string;
-  readonly mergeCommit: string | null;
-  readonly currentStep: string | null;
-  readonly currentStatus: string | null;
-  readonly branch: string | null;
-  readonly doneSteps: number;
-  readonly totalSteps: number;
-}
 
 interface CardCounts {
   readonly activePlans: number;
@@ -54,7 +41,7 @@ interface CardSnapshot {
   readonly daemon: { readonly pid: number; readonly isKilled: boolean; readonly state: CardState };
   readonly counts: CardCounts;
   readonly mergedCount: number;
-  readonly plans: readonly CardPlan[];
+  readonly plans: readonly StatusPlan[];
   readonly blockers: readonly CardBlocker[];
   readonly errors: readonly CardError[];
   readonly attention: readonly string[];
@@ -63,41 +50,10 @@ interface CardSnapshot {
   readonly lastEvent: CardEvent | null;
 }
 
-function mergeCommits(db: Database): Map<string, string> {
-  const mergeRows = rowsOf<{ plan_id: string; merge_commit: string | null }>(
-    db
-      .query(
-        `SELECT json_extract(payload_json,'$.planId') AS plan_id,
-                json_extract(payload_json,'$.mergeCommit') AS merge_commit
-         FROM truth_events WHERE event = 'plan.merged'`,
-      )
-      .all(),
-  );
-  const mergeMap = new Map<string, string>();
-  for (const entry of mergeRows) {
-    if (entry.merge_commit) mergeMap.set(entry.plan_id, entry.merge_commit);
-  }
-  return mergeMap;
-}
-
-function currentStep(db: Database, planId: string, version: number): { key: string; status: string } | null {
-  return rowOf<{ key: string; status: string }>(
-    db
-      .query(
-        `SELECT key, status FROM steps WHERE plan_id = ? AND plan_version = ?
-         ORDER BY CASE status WHEN 'running' THEN 0 WHEN 'verifying' THEN 1 WHEN 'ready' THEN 2
-                              WHEN 'blocked' THEN 3 WHEN 'repairing' THEN 4 ELSE 5 END, priority DESC, created_at
-         LIMIT 1`,
-      )
-      .get(planId, version),
-  );
-}
-
 export function statusSnapshot(conductor: Conductor): CardSnapshot {
   const db = conductor.db;
   const now = conductor.clock.now();
-  const status = conductor.status();
-  const isKillSet = isRecord(status) && status["killed"] === true;
+  const isKillSet = conductor.isKilled();
   const counts = rowOf<CardCounts>(
     db
       .query(
@@ -121,53 +77,7 @@ export function statusSnapshot(conductor: Conductor): CardSnapshot {
     pendingApprovals: 0,
     uncertainRuns: 0,
   };
-  const mergeRows = mergeCommits(db);
-  const stepCountByPlan = new Map(
-    rowsOf<{ plan_id: string; done: number; total: number }>(
-      db
-        .query(
-          `SELECT s.plan_id AS plan_id,
-                  SUM(CASE WHEN s.status = 'done' THEN 1 ELSE 0 END) AS done,
-                  COUNT(*) AS total
-           FROM steps s JOIN plans p ON p.id = s.plan_id AND s.plan_version = p.version
-           GROUP BY s.plan_id`,
-        )
-        .all(),
-    ).map((entry) => [entry.plan_id, { done: entry.done, total: entry.total }] as const),
-  );
-  const plans = rowsOf<{
-    id: string;
-    title: string;
-    status: string;
-    version: number;
-    final_check_status: string;
-    branch: string | null;
-  }>(
-    db
-      .query(
-        `SELECT id, title, status, version, final_check_status, branch FROM plans
-         WHERE status IN ('active','paused')
-            OR (status = 'blocked' AND updated_at > ?)
-         ORDER BY CASE status WHEN 'active' THEN 0 WHEN 'paused' THEN 1 WHEN 'blocked' THEN 2 ELSE 3 END,
-                  updated_at DESC LIMIT 6`,
-      )
-      .all(now - 24 * 60 * 60_000),
-  ).map((plan) => {
-    const step = currentStep(db, plan.id, plan.version);
-    const stepCount = stepCountByPlan.get(plan.id);
-    return {
-      id: plan.id,
-      title: plan.title,
-      status: plan.status,
-      finalCheck: plan.final_check_status,
-      mergeCommit: mergeRows.get(plan.id) ?? null,
-      currentStep: step?.key ?? null,
-      currentStatus: step?.status ?? null,
-      branch: plan.branch,
-      doneSteps: stepCount?.done ?? 0,
-      totalSteps: stepCount?.total ?? 0,
-    };
-  });
+  const plans = statusPlans(db, now);
   const lastEvent = rowOf<CardEvent>(db.query("SELECT action, at FROM audit_log ORDER BY at DESC LIMIT 1").get());
   const blockerList = rowsOf<{ plan_id: string; title: string; key: string; dispatch_blocked_json: string }>(
     db

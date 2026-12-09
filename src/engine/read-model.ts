@@ -13,6 +13,7 @@ import {
 } from "#src/engine/domain.ts";
 import type { PlanRow, TaskRow } from "#src/engine/rows.ts";
 import { statusLine } from "#src/engine/status-line.ts";
+import { statusPlans } from "#src/engine/status-model.ts";
 import type { ConnectionHealth } from "#src/runtime/health.ts";
 import { mustExist, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";
@@ -77,6 +78,7 @@ export function status(host: ReadModelHost): Record<string, unknown> {
     killed: host.isKilled(),
     ...counts,
     active_plan_branches: activeBranchList,
+    plans: statusPlans(host.db, host.now),
     budget_period: period,
     budget_attempts_used: budget?.used_attempts ?? null,
     budget_attempts_max: budget?.max_attempts ?? null,
