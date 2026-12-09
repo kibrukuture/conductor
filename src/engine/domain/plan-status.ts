@@ -62,7 +62,8 @@ export function evaluatePlan(
     if (
       plan.parent_plan_id === null &&
       plan.base_commit === null &&
-      plan.final_check_status === "passed" &&
+      plan.final_check_status !== "pending" &&
+      plan.final_check_status !== "failed" &&
       steps.length > 0 &&
       steps.every((step) => step.status === "done" || step.status === "cancelled") &&
       isRepositoryPlan(db, planId)
@@ -71,6 +72,16 @@ export function evaluatePlan(
         check: "no_base_commit",
         owner: "owner",
         reason: "the plan is in a repository but recorded no base commit",
+      });
+      // A plan that was already done under the old base-NULL exemption is
+      // moved to blocked. The final check is marked failed so the old
+      // evaluator cannot reopen it before the new rule is deployed.
+      db.query(
+        "UPDATE plans SET final_check_status = 'failed', updated_at = ? WHERE id = ? AND final_check_status IN ('none','passed')",
+      ).run(now, planId);
+      transition(db, "plans", planId, ["active", "done", "paused"], "blocked", {}, now);
+      audit(db, now, "system", "plan.no_base_blocked", "plan", planId, undefined, {
+        check: "no_base_commit",
       });
       return mustExist(getPlan(db, planId), "row").status;
     }

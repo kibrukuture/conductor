@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ensurePlanFinish } from "#src/capabilities/plans/adapters/finish-record.ts";
 import { getStep } from "#src/capabilities/plans/index.ts";
 import { reconcileTruth } from "#src/capabilities/truth/index.ts";
 import { evaluatePlan } from "#src/engine/domain/plans.ts";
@@ -59,6 +60,9 @@ function seed(steps: readonly SeedStep[], root: string, db = openDatabase(":memo
     `INSERT INTO plans (id, session_id, version, title, goal, status, created_at, updated_at)
      VALUES ('pl', 'se', 1, 'plan', 'goal', 'active', ?, ?)`,
   ).run(NOW, NOW);
+  if (db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'plan_finish'").get()) {
+    ensurePlanFinish(db, "pl", NOW);
+  }
   const ids = new Map<string, string>();
   for (const step of steps) {
     const id = `st-${step.key}`;

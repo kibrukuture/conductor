@@ -61,6 +61,7 @@ function readCandidates(db: Database): TruthCandidate[] {
            ORDER BY attempt DESC, created_at DESC LIMIT 1
          )
          WHERE s.status IN ('done','stale')
+           AND p.status != 'cancelled'
          ORDER BY s.plan_id, s.key`,
       )
       .all(),

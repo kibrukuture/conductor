@@ -53,7 +53,7 @@ function readLegacySteps(db: Database): LegacyRow[] {
          JOIN plans p ON p.id = s.plan_id AND p.version = s.plan_version
          JOIN sessions se ON se.id = p.session_id
          JOIN workspaces w ON w.id = se.workspace_id
-         WHERE s.status = 'unverified'
+         WHERE (s.status = 'unverified' OR (s.status = 'stale' AND s.stale_reason = 'protected_path_changed'))
            AND (p.base_commit IS NULL OR p.status IN ('cancelled','paused'))
          ORDER BY s.plan_id, s.created_at`,
       )
@@ -78,7 +78,13 @@ function archiveStep(db: Database, legacyRow: LegacyRow, now: number): boolean {
       runId: null,
       event: "step.legacy_unbound",
       commitSha: null,
-      payload: { key: legacyRow.key, previous: "unverified", reason: "legacy_unbound", proof: "absent" },
+      payload: {
+        stepId: legacyRow.step_id,
+        key: legacyRow.key,
+        previous: "unverified",
+        reason: "legacy_unbound",
+        proof: "absent",
+      },
       now,
     });
     return true;

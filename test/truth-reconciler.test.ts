@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { ensurePlanFinish } from "#src/capabilities/plans/adapters/finish-record.ts";
 import { reconcileTruth, verifyTruthChain } from "#src/capabilities/truth/index.ts";
 import { evaluatePlan } from "#src/engine/domain/plans.ts";
 import { mustExist, row, rows } from "#src/shared/core.ts";
@@ -86,6 +87,7 @@ function seed(steps: StepSeed[], root = mkdtempSync(join(tmpdir(), "conductor-wo
   db.query(
     "INSERT INTO plans (id, session_id, version, title, goal, status, created_at, updated_at) VALUES (?, ?, 1, 'truth', 'goal', 'active', ?, ?)",
   ).run("pl1", "se1", NOW, NOW);
+  ensurePlanFinish(db, "pl1", NOW);
   const ids = new Map<string, string>();
   for (const step of steps) {
     const id = `st-${step.key}`;

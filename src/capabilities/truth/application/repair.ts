@@ -113,10 +113,13 @@ function rebind(db: Database, stepFacts: RepairStepFacts, commitRef: string, run
     .sort();
   const message = gitText(stepFacts.rootPath, ["log", "-1", "--format=%B", commitRef]) ?? "";
   const evidenceHash = parseTrailers(message)["Conductor-Evidence"]?.replace(/^sha256:/, "") ?? null;
+  const previous =
+    rowOf<{ status: string }>(db.query("SELECT status FROM steps WHERE id = ?").get(stepFacts.stepId))?.status ??
+    "unverified";
   return tx(db, () => {
     const changed = db
       .query(
-        "UPDATE steps SET status = 'done', stale_reason = NULL, updated_at = ? WHERE id = ? AND status = 'unverified'",
+        "UPDATE steps SET status = 'done', stale_reason = NULL, updated_at = ? WHERE id = ? AND status IN ('unverified','stale')",
       )
       .run(now, stepFacts.stepId).changes;
     if (changed !== 1) return false;
@@ -129,7 +132,7 @@ function rebind(db: Database, stepFacts: RepairStepFacts, commitRef: string, run
       runId,
       event: "step.rebound",
       commitSha: commitRef,
-      payload: { key: stepFacts.key, previous: "unverified", source: "trailer", paths },
+      payload: { stepId: stepFacts.stepId, key: stepFacts.key, previous, source: "trailer", paths },
       now,
     });
     return true;
@@ -186,6 +189,7 @@ function requeue(db: Database, unverifiedRow: UnverifiedRow, now: number): boole
       event: "step.requeued",
       commitSha: null,
       payload: {
+        stepId: unverifiedRow.step_id,
         key: unverifiedRow.key,
         previous: "unverified",
         reason: "no_trailer_commit",
@@ -210,7 +214,12 @@ function blockNoRepository(db: Database, unverifiedRow: UnverifiedRow, now: numb
       runId: null,
       event: "step.blocked",
       commitSha: null,
-      payload: { key: unverifiedRow.key, previous: "unverified", reason: "no_repository" },
+      payload: {
+        stepId: unverifiedRow.step_id,
+        key: unverifiedRow.key,
+        previous: "unverified",
+        reason: "no_repository",
+      },
       now,
     });
     return true;
