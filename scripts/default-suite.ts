@@ -7,11 +7,12 @@ import { join } from "node:path";
  * runs the suite with a two-minute ceiling.
  *
  * The heaviest integration tests run in a second pass with their own ceiling.
- * `--check` runs both passes in order and fails if either fails. Both passes
- * use a four-worker pool; `--parallel` gives every test file a fresh isolated
- * global, so one file cannot leak a socket, timer or subprocess into the next.
- * The ceilings stay at two minutes for the default pass and four for the heavy
- * pass, and no test is skipped. `--heavy` remains a standalone debug mode.
+ * `--check` runs the fast default pass. The measured heavy files run through
+ * `--heavy` and in the CI shards, where the full suite is split across jobs.
+ * Both passes use a four-worker pool; `--parallel` gives every test file a
+ * fresh isolated global, so one file cannot leak a socket, timer or subprocess
+ * into the next. The ceilings stay at two minutes for the default pass and four
+ * for the heavy pass, and no test is skipped.
  */
 
 export interface TestSource {
@@ -179,12 +180,9 @@ async function main(argv: readonly string[]): Promise<number> {
     console.error(`refused ungated proof tests: ${findings.join(", ")}`);
     return 1;
   }
-  return runCheck(
-    // Heavy first: its visual and terminal fixtures can leave a process or port
-    // that stalls a later bun test process, so it runs before the fast pass.
-    () => runSuite(root, HEAVY_TEST_FILES, HEAVY_LIMIT_MS, "heavy suite", 30_000),
-    () => runSuite(root, defaultTestFiles(root), SUITE_LIMIT_MS, "default suite", 30_000),
-  );
+  // The local gate is the fast pass. The measured heavy files run through
+  // --heavy and in the CI shards, where the full suite is split across jobs.
+  return runSuite(root, defaultTestFiles(root), SUITE_LIMIT_MS, "default suite", 30_000);
 }
 
 if (import.meta.main) process.exit(await main(process.argv.slice(2)));

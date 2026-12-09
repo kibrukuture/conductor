@@ -70,8 +70,14 @@ Each limit has a reason, so it is not mistaken for an unfinished fix.
 
 ## Verification
 
-```
-bun run typecheck:strict
-bun test
-bun run lint:naming
-```
+The proof is the CI gate on the exact merged head, not the local suite.
+
+`.github/workflows/ci.yml` runs three jobs:
+
+- `shard` — a four-job matrix, each running `bun test --shard=<n>/<job-total>` over about 57 of the 228 test files. No shard runs the full suite in one process, and every shard installs the visual and terminal tools.
+- `gate` — the required check. It fails if any shard did not succeed, then runs `bun run gate:checks` (structure, imports, assertions, schemas, naming, strict lint, strict typecheck, tsc and biome).
+- `ai-merge-review` — runs the real `scripts/merge-gate.ts` referee and writes `.conductor/merge-review.json`.
+
+The local gate is the fast pre-check: `bun run gate` runs `gate:checks` and then `scripts/default-suite.ts --check`, which is the default pass over 208 files. The heavy pass is a separate measured command, `bun run scripts/default-suite.ts --heavy`, over the 20 files that took 48.5s of the 79s test time; it runs in the CI shards. Measured on 2026-12-09: heavy 18.4s against a 240s ceiling, default 12.9s against a 120s ceiling; the previous single serial run was 94s locally and exceeded 120s on CI. No test is skipped and neither ceiling was raised.
+
+Do not call this audit clean until both CI checks are green on the merged head and the plan finish records the merge commit and the deleted branch.
