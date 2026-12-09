@@ -44,6 +44,7 @@ interface BindingFields {
   readonly resultCommit: string | null;
   readonly resultTree: string | null;
   readonly changedPaths: string;
+  readonly untrackedPaths: string;
   readonly evidenceHash: string | null;
   readonly evidencePath: string | null;
   readonly worktreePath: string;
@@ -53,13 +54,15 @@ interface BindingFields {
 function updateRun(db: Database, runId: string, fields: BindingFields, now: number): void {
   db.query(
     `UPDATE runs SET base_commit = ?, result_commit = ?, result_tree = ?, changed_paths_json = ?,
-       evidence_hash = ?, evidence_path = ?, worktree_path = ?, no_code_change = ?, updated_at = ?
+       untracked_paths_json = ?, evidence_hash = ?, evidence_path = ?, worktree_path = ?, no_code_change = ?,
+       updated_at = ?
      WHERE id = ?`,
   ).run(
     fields.baseCommit,
     fields.resultCommit,
     fields.resultTree,
     fields.changedPaths,
+    fields.untrackedPaths,
     fields.evidenceHash,
     fields.evidencePath,
     fields.worktreePath,
@@ -90,6 +93,7 @@ export function recordRunBinding(db: Database, request: BindingRequest): Binding
         resultCommit: null,
         resultTree: null,
         changedPaths: toJson([]),
+        untrackedPaths: toJson([]),
         evidenceHash: evidence?.hash ?? null,
         evidencePath: evidence?.path ?? null,
         worktreePath: run.worktree_path ?? request.root,
@@ -110,6 +114,7 @@ export function recordRunBinding(db: Database, request: BindingRequest): Binding
         resultCommit: null,
         resultTree: null,
         changedPaths: toJson([]),
+        untrackedPaths: toJson([]),
         evidenceHash: evidence?.hash ?? null,
         evidencePath: evidence?.path ?? null,
         worktreePath: run.worktree_path ?? request.root,
@@ -153,12 +158,48 @@ export function recordRunBinding(db: Database, request: BindingRequest): Binding
       return { bound: false, noCodeChange: false, reason: `gate change refused: ${verdict.reason}` };
     }
   }
-  const dirtyState = git(request.root, ["status", "--porcelain"]);
-  const hasDirtyFiles = dirtyState.code === 0 && dirtyState.stdout.length > 0;
-  // Refuse before writing a result: a dirty tree has no commit to bind, and
-  // pinning HEAD here would hide the commit the next attempt makes.
-  if (hasDirtyFiles) {
-    return { bound: false, noCodeChange: false, reason: "the worktree has uncommitted changes" };
+  const untrackedRun = git(request.root, ["ls-files", "--others", "--exclude-standard"]);
+  const untrackedPaths =
+    untrackedRun.code === 0 ? untrackedRun.stdout.split("\n").filter((entry) => entry.length > 0) : [];
+  // Porcelain keeps a leading status space, so read the raw stdout; the
+  // trimmed git() helper would eat the first path's first character.
+  const dirtyRun = Bun.spawnSync(["git", "-C", request.root, "status", "--porcelain", "--untracked-files=no"], {
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const dirtyPaths =
+    dirtyRun.exitCode === 0
+      ? dirtyRun.stdout
+          .toString()
+          .split("\n")
+          .filter((entry) => entry.length > 0)
+          .map((entry) => entry.slice(3))
+      : [];
+  // Refuse before writing a result: a tracked dirty tree has no commit to bind,
+  // and pinning HEAD here would hide the commit the next attempt makes. An
+  // unrelated untracked file is recorded, never fatal.
+  if (dirtyPaths.length > 0) {
+    updateRun(
+      db,
+      request.runId,
+      {
+        baseCommit: base,
+        resultCommit: null,
+        resultTree: null,
+        changedPaths: toJson(changedPaths),
+        untrackedPaths: toJson(untrackedPaths),
+        evidenceHash: evidence?.hash ?? null,
+        evidencePath: evidence?.path ?? null,
+        worktreePath: run.worktree_path ?? request.root,
+        noCodeChange: 0,
+      },
+      request.now,
+    );
+    return {
+      bound: false,
+      noCodeChange: false,
+      reason: `the worktree has uncommitted tracked changes: ${dirtyPaths.join(", ")}`,
+    };
   }
   const isNoCodeChange = changedPaths.length === 0;
 
@@ -170,6 +211,7 @@ export function recordRunBinding(db: Database, request: BindingRequest): Binding
       resultCommit: head.stdout,
       resultTree: treeHash.code === 0 ? treeHash.stdout : null,
       changedPaths: toJson(changedPaths),
+      untrackedPaths: toJson(untrackedPaths),
       evidenceHash: evidence?.hash ?? null,
       evidencePath: evidence?.path ?? null,
       worktreePath: run.worktree_path ?? request.root,

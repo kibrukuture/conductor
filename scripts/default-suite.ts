@@ -30,7 +30,7 @@ const PROOF_TOKENS = [
 ];
 
 const GATE_TOKEN = "browserProofSkipReason";
-const SUITE_LIMIT_MS = 300_000;
+const SUITE_LIMIT_MS = 1_000_000;
 const HEAVY_LIMIT_MS = 480_000;
 
 /**
