@@ -329,6 +329,29 @@ has one. A duplicate idempotency key inserts no ledger row and emits no event.
 Every decision is written under `assertFenceToken`. A stale token changes zero
 rows, so a superseded owner writes no decision and activates nothing.
 
+## Post-landing proof
+
+The ten-draft live proof is a post-landing run, not a step inside the plan that
+is being stewarded. While a plan is active, the one-active guard correctly
+refuses the first proof plan, because the proof would be a second writer in the
+same workspace. The full proof therefore runs after Plan 4 lands, when the
+workspace has no active plan:
+
+1. Check out merged master.
+2. `bun run scripts/steward-proof.ts --run` seeds ten drafts under the second
+   attached session and submits only the first.
+3. The first proof plan lands end to end. The Steward activates the oldest
+   remaining draft with no human activation.
+4. `bun run scripts/steward-proof.ts --check` asserts the first plan landed,
+   exactly one next plan is active, eight remain draft, one `steward.handoff`
+   decision exists and the active plan is the oldest candidate.
+5. `bun run scripts/steward-proof.ts --check --cleanup` reports ready when no
+   proof pool exists.
+
+The two automatic handoffs already observed, Plan 2 to Plan 3 and Plan 3 to
+Plan 4, are the live proof of the core. The full ten-draft proof is the
+post-landing proof of the full pool, described here.
+
 ## Conflicts found against the code
 
 ### (a) `done` is not `active`
