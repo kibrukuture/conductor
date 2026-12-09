@@ -5,7 +5,7 @@ import { isPlanLanded } from "#src/capabilities/steward/application/landed.ts";
 import { clearStewardLastPlan, setStewardLastPlan } from "#src/capabilities/steward/application/last-plan.ts";
 import { selectNext } from "#src/capabilities/steward/application/policy.ts";
 import { setStewardProgressAt } from "#src/capabilities/steward/application/progress.ts";
-import { observeStewardPlan } from "#src/capabilities/steward/application/slot.ts";
+import { competingStewardPlans, observeStewardPlan } from "#src/capabilities/steward/application/slot.ts";
 import type { StewardAction, StewardDecisionInput } from "#src/capabilities/steward/application/state.ts";
 import {
   acquireStewardLease,
@@ -19,6 +19,7 @@ import { stewardView } from "#src/capabilities/steward/application/view.ts";
 import type { LandedPorts, LandedResult } from "#src/capabilities/steward/domain/landed.ts";
 import { STEWARD_STALL_MS } from "#src/capabilities/steward/domain/timing.ts";
 import { GitHubPullRequestPort, GitPlanRepo } from "#src/capabilities/truth/index.ts";
+import { audit, transition } from "#src/engine/domain/audit.ts";
 import { getWorkspaceByRoot } from "#src/engine/domain.ts";
 import { row as rowOf } from "#src/shared/core.ts";
 
@@ -227,15 +228,43 @@ export async function advanceStewardState(host: PlanLifecycleHost, ports?: Lande
 
   if (slotState.kind === "active") {
     if (slotState.hasMultipleActivePlans) {
-      const activeCount = stewardSnapshot.plans.filter((plan) => plan.status === "active").length;
+      const activePlans = competingStewardPlans(stewardSnapshot);
+      const keptPlan = activePlans[0];
+      if (!keptPlan) return 0;
+      const blockedPlanList: string[] = [];
+      for (const plan of activePlans.slice(1)) {
+        if (!transition(host.db, "plans", plan.id, ["active"], "blocked", {}, now)) continue;
+        audit(
+          host.db,
+          now,
+          owner,
+          "plan.blocked",
+          "plan",
+          plan.id,
+          { status: "active" },
+          {
+            status: "blocked",
+            owner: keptPlan.id,
+            reason: "another active plan owns the workspace",
+          },
+        );
+        blockedPlanList.push(plan.id);
+      }
+      // The blocked plan cannot be the Steward's slot, or every later tick would
+      // wait on the plan it just stopped. The kept plan owns the workspace now.
+      if (lastPlanId && lastPlanId !== keptPlan.id && blockedPlanList.includes(lastPlanId)) {
+        if (!clearStewardLastPlan(host.db, workspace.id, token, now)) return 0;
+      }
       recordDecision(
         host.db,
         workspace.id,
         token,
         decisionInput("multiple_active", {
-          observedPlanId: slotState.plan.id,
-          observedStatus: slotState.plan.status,
-          reason: `${activeCount} active plans in the workspace; kept ${slotState.plan.id}`,
+          observedPlanId: keptPlan.id,
+          observedStatus: keptPlan.status,
+          reason: `${activePlans.length} active plans in the workspace; kept ${keptPlan.id}; blocked ${
+            blockedPlanList.join(", ") || "none"
+          }`,
         }),
         now,
       );

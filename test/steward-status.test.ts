@@ -99,12 +99,20 @@ describe("the Steward status row", () => {
     expect(row?.lastMissing).toBe("missing: finish_merge_commit");
   });
 
-  test("multiple active plans are blocked", () => {
+  test("a resolved multiple-active anomaly is blocked and names the kept plan", () => {
     const ctx = statusCtx();
-    createPlan(ctx, "first", "active");
-    createPlan(ctx, "second", "active");
-    addDecision(ctx, "d-multi", "multiple_active", "2 active plans", ctx.clock.now());
-    expect(stewardStatus(ctx.db, ctx.workspaceId, ctx.clock.now())?.state).toBe("blocked");
+    const kept = createPlan(ctx, "kept", "active");
+    const blocked = createPlan(ctx, "blocked", "blocked");
+    addDecision(
+      ctx,
+      "d-multi",
+      "multiple_active",
+      `2 active plans in the workspace; kept ${kept.id}; blocked ${blocked.id}`,
+      ctx.clock.now(),
+    );
+    const row = stewardStatus(ctx.db, ctx.workspaceId, ctx.clock.now());
+    expect(row?.state).toBe("blocked");
+    expect(row?.activePlanId).toBe(kept.id);
   });
 
   test("an awaiting approval is waiting", () => {

@@ -7,7 +7,7 @@ import {
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/adapters/plan-repository.ts";
 import type { FinishStatus, PlanStatus } from "#src/capabilities/plans/domain/plan.ts";
 import { audit, transition } from "#src/engine/domain/audit.ts";
-import { ConductorError, mustExist, parseJson, row as rowOf } from "#src/shared/core.ts";
+import { ConductorError, mustExist, parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 
 export type { FinishCheck } from "#src/capabilities/plans/adapters/finish-record.ts";
@@ -28,6 +28,45 @@ function isRepositoryPlan(db: Database, planId: string): boolean {
     stderr: "pipe",
   });
   return gitRun.exitCode === 0 && gitRun.stdout.toString().trim() === "true";
+}
+
+interface PlanFamilyRow {
+  readonly id: string;
+  readonly parent_plan_id: string | null;
+  readonly status: string;
+}
+
+function isPlanOnPath(parentMap: ReadonlyMap<string, string | null>, ancestorId: string, planId: string): boolean {
+  let currentPlan = parentMap.get(planId) ?? null;
+  while (currentPlan) {
+    if (currentPlan === ancestorId) return true;
+    currentPlan = parentMap.get(currentPlan) ?? null;
+  }
+  return false;
+}
+
+/** True when another active plan outside this plan's family owns the workspace. */
+function hasOtherActivePlan(db: Database, planId: string): boolean {
+  const planRow = rowOf<{ workspace_id: string }>(
+    db.query("SELECT s.workspace_id FROM plans p JOIN sessions s ON s.id = p.session_id WHERE p.id = ?").get(planId),
+  );
+  if (!planRow) return false;
+  const planList = rowsOf<PlanFamilyRow>(
+    db
+      .query(
+        `SELECT p.id, p.parent_plan_id, p.status FROM plans p JOIN sessions s ON s.id = p.session_id
+         WHERE s.workspace_id = ?`,
+      )
+      .all(planRow.workspace_id),
+  );
+  const parentMap = new Map(planList.map((plan) => [plan.id, plan.parent_plan_id]));
+  return planList.some(
+    (plan) =>
+      plan.status === "active" &&
+      plan.id !== planId &&
+      !isPlanOnPath(parentMap, plan.id, planId) &&
+      !isPlanOnPath(parentMap, planId, plan.id),
+  );
 }
 
 export function evaluatePlan(
@@ -52,8 +91,15 @@ export function evaluatePlan(
       transition(db, "plans", planId, ["active", "done"], "blocked", {}, now);
       return mustExist(getPlan(db, planId), "row").status;
     }
-    // Drift-caused blocking is temporary; a failed final gate is not.
-    if (plan.status === "blocked" && plan.final_check_status !== "failed" && unfinished.length > 0) {
+    // Drift-caused blocking is temporary; a failed final gate is not. A plan
+    // blocked while another plan owns the workspace stays blocked, or the one
+    // active invariant would be broken by an evaluation instead of a submit.
+    if (
+      plan.status === "blocked" &&
+      plan.final_check_status !== "failed" &&
+      unfinished.length > 0 &&
+      !hasOtherActivePlan(db, planId)
+    ) {
       transition(db, "plans", planId, ["blocked"], "active", {}, now);
       return mustExist(getPlan(db, planId), "row").status;
     }

@@ -34,6 +34,7 @@ export interface StewardPlan {
   readonly title: string;
   readonly status: string;
   readonly campaignId: string | null;
+  readonly parentPlanId: string | null;
   readonly createdAt: number;
   readonly branch: string | null;
   readonly baseCommit: string | null;
@@ -122,6 +123,7 @@ interface PlanRow {
   readonly title: string;
   readonly status: string;
   readonly campaign_id: string | null;
+  readonly parent_plan_id: string | null;
   readonly created_at: number;
   readonly branch: string | null;
   readonly base_commit: string | null;
@@ -243,7 +245,7 @@ export function stewardView(db: Database, workspaceId: string, now: number): Ste
   const planRows = rowsOf<PlanRow>(
     db
       .query(
-        `SELECT p.id, p.title, p.status, p.campaign_id, p.created_at, p.branch, p.base_commit,
+        `SELECT p.id, p.title, p.status, p.campaign_id, p.parent_plan_id, p.created_at, p.branch, p.base_commit,
                 p.final_check_status, p.version,
                 f.plan_id AS finish_plan_id, f.finish_status, f.finish_error_json,
                 f.finish_started_at, f.finish_waiting_reason, f.finish_next_retry_at,
@@ -292,6 +294,7 @@ export function stewardView(db: Database, workspaceId: string, now: number): Ste
     title: row.title,
     status: row.status,
     campaignId: row.campaign_id,
+    parentPlanId: row.parent_plan_id,
     createdAt: row.created_at,
     branch: row.branch,
     baseCommit: row.base_commit,

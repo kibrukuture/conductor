@@ -29,14 +29,25 @@ function kindOf(status: string): Exclude<StewardSlotKind, "none"> | null {
 }
 
 /**
+ * Active plans that compete for the workspace. A delegated child runs inside
+ * its parent's slot, so a parent and its active child are one unit, not two
+ * active plans.
+ */
+export function competingStewardPlans(stewardSnapshot: StewardView): StewardPlan[] {
+  const activePlans = stewardSnapshot.plans.filter((plan) => plan.status === "active");
+  const activePlanIds = new Set(activePlans.map((plan) => plan.id));
+  return activePlans.filter((plan) => plan.parentPlanId === null || !activePlanIds.has(plan.parentPlanId));
+}
+
+/**
  * Observes the one plan the Steward is responsible for. The handed-off plan
  * comes first, whatever its status. Without one, only the oldest active plan is
  * a slot; an unrelated blocked, paused or awaiting plan is not the Steward's
  * work and cannot stall the pool.
  */
 export function observeStewardPlan(stewardSnapshot: StewardView, lastPlanId: string | null): StewardSlotState {
-  const activePlans = stewardSnapshot.plans.filter((plan) => plan.status === "active");
-  const hasMultipleActivePlans = activePlans.length > 1;
+  const competingPlans = competingStewardPlans(stewardSnapshot);
+  const hasMultipleActivePlans = competingPlans.length > 1;
 
   const rememberedPlan = lastPlanId ? stewardSnapshot.plans.find((plan) => plan.id === lastPlanId) : undefined;
   if (rememberedPlan) {
@@ -50,7 +61,7 @@ export function observeStewardPlan(stewardSnapshot: StewardView, lastPlanId: str
     }
   }
 
-  const activePlan = activePlans[0];
+  const activePlan = competingPlans[0];
   if (activePlan) return { kind: "active", plan: activePlan, hasMultipleActivePlans };
 
   return { kind: "none", plan: null, hasMultipleActivePlans: false };
