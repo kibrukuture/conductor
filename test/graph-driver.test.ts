@@ -10,6 +10,11 @@ import { DEFAULT_CONFIG } from "#src/shared/config-defaults.ts";
 import { mustExist, row as rowOf } from "#src/shared/core.ts";
 import { makeCtx } from "#test/helpers.ts";
 
+// The file covers the four driver guarantees: the ready frontier admits within
+// the quota and plan budget, a merge releases the claim and admits the
+// successor, a finish gap keeps its claim, and a restart on the same database
+// neither duplicates an admission nor loses a draft.
+
 const createdRoots: string[] = [];
 
 afterEach(() => {
@@ -142,6 +147,20 @@ describe("advancePlanGraph", () => {
     const third = await advanceAfterMerge(right.id);
     expect(third[0]?.admittedPlanIds).toEqual([join.id]);
     expect(statusOf(ctx, join.id)).toBe("active");
+  });
+
+  test("admits one of two drafts that share a surface and defers the other", async () => {
+    const ctx = makeCtx({ attach: true, config: configWithConcurrency(5) });
+    const campaign = startGraphCampaign(ctx);
+    const first = addPlan(ctx, campaign.id, "a", "src/shared.ts");
+    const second = addPlan(ctx, campaign.id, "b", "src/shared.ts");
+
+    const results = await advancePlanGraph(ctx.conductor);
+
+    expect(results[0]?.admittedPlanIds).toEqual([first.id]);
+    expect(results[0]?.deferrals).toEqual([{ planId: second.id, reason: "conflict" }]);
+    expect(statusOf(ctx, first.id)).toBe("active");
+    expect(statusOf(ctx, second.id)).toBe("draft");
   });
 
   test("leaves a serial campaign alone", async () => {
