@@ -20,11 +20,13 @@ import {
   listActiveClaims,
   listEdges,
   parseManifest,
+  readyDrafts,
 } from "#src/capabilities/plans/index.ts";
 
 import { getSession } from "#src/capabilities/sessions/index.ts";
 
-import { ConductorError, flag, isOneOf, mustExist } from "#src/shared/core.ts";
+import { graphStatus } from "#src/engine/graph-status.ts";
+import { ConductorError, flag, isOneOf, mustExist, rows as rowsOf } from "#src/shared/core.ts";
 import { HttpMetricsExporter } from "#src/telemetry/metrics.ts";
 
 export async function handleSystemCommand(
@@ -70,18 +72,27 @@ export async function handleSystemCommand(
           );
           return 0;
         }
-        if (action === "list") {
+        if (action === "list" || action === "status" || action === undefined) {
           const campaign = campaignId ? getCampaign(ctx.db, campaignId) : conductor.listCampaigns("active")[0];
           if (!campaign) {
             ctx.err("no active campaign; pass --campaign <id>");
             return 1;
           }
+          const plans = rowsOf<{ id: string; title: string; status: string }>(
+            ctx.db
+              .query("SELECT id, title, status FROM plans WHERE campaign_id = ? ORDER BY created_at ASC, id ASC")
+              .all(campaign.id),
+          );
           print(
             {
               campaignId: campaign.id,
-              dag: listEdges(ctx.db, campaign.id),
-              frontier: frontierInput(ctx.db, campaign.id),
-              claims: listActiveClaims(ctx.db, campaign.id),
+              dag: { plans, edges: listEdges(ctx.db, campaign.id) },
+              frontier: readyDrafts(frontierInput(ctx.db, campaign.id)).map((draft) => draft.planId),
+              claims: listActiveClaims(ctx.db, campaign.id).map((claim) => ({
+                planId: claim.planId,
+                surface: claim.surface,
+              })),
+              status: graphStatus(ctx.db, campaign.workspace_id, conductor.config.seats),
             },
             ctx.out,
           );
