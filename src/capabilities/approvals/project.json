@@ -1,0 +1,20 @@
+{
+  "name": "capability-approvals",
+  "root": "src/capabilities/approvals",
+  "projectType": "library",
+  "targets": {
+    "test": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "default",
+        "^production",
+        "{workspaceRoot}/test/gate-tamper-guard.test.ts",
+        "{workspaceRoot}/test/slack-approvals.test.ts"
+      ],
+      "options": {
+        "command": "bun test test/gate-tamper-guard.test.ts test/slack-approvals.test.ts"
+      }
+    }
+  }
+}

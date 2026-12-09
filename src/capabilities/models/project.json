@@ -1,0 +1,18 @@
+{
+  "name": "capability-models",
+  "root": "src/capabilities/models",
+  "projectType": "library",
+  "targets": {
+    "test": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "default",
+        "^production"
+      ],
+      "options": {
+        "command": "bun test --test-name-pattern '^$'"
+      }
+    }
+  }
+}

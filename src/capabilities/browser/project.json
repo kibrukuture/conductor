@@ -1,0 +1,20 @@
+{
+  "name": "capability-browser",
+  "root": "src/capabilities/browser",
+  "projectType": "library",
+  "targets": {
+    "test": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "default",
+        "^production",
+        "{workspaceRoot}/test/browser-dogfood.test.ts",
+        "{workspaceRoot}/test/default-suite.test.ts"
+      ],
+      "options": {
+        "command": "bun test test/browser-dogfood.test.ts test/default-suite.test.ts"
+      }
+    }
+  }
+}

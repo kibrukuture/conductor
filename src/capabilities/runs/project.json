@@ -1,0 +1,20 @@
+{
+  "name": "capability-runs",
+  "root": "src/capabilities/runs",
+  "projectType": "library",
+  "targets": {
+    "test": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "default",
+        "^production",
+        "{workspaceRoot}/test/run-dispatch-base.test.ts",
+        "{workspaceRoot}/test/steward-tick-order.test.ts"
+      ],
+      "options": {
+        "command": "bun test test/run-dispatch-base.test.ts test/steward-tick-order.test.ts"
+      }
+    }
+  }
+}

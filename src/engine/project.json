@@ -1,0 +1,35 @@
+{
+  "name": "root-engine",
+  "root": "src/engine",
+  "projectType": "library",
+  "targets": {
+    "test": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "default",
+        "^production",
+        "{workspaceRoot}/test/bench-b-engine.test.ts",
+        "{workspaceRoot}/test/chaos.test.ts",
+        "{workspaceRoot}/test/e2e.test.ts",
+        "{workspaceRoot}/test/event-cursor.test.ts",
+        "{workspaceRoot}/test/finish-surfaces.test.ts",
+        "{workspaceRoot}/test/notify.test.ts",
+        "{workspaceRoot}/test/plan-finish-record.test.ts",
+        "{workspaceRoot}/test/plan-guards.test.ts",
+        "{workspaceRoot}/test/plan-readiness.test.ts",
+        "{workspaceRoot}/test/registry.test.ts",
+        "{workspaceRoot}/test/row-decoders-core.test.ts",
+        "{workspaceRoot}/test/row-decoders-rest.test.ts",
+        "{workspaceRoot}/test/service.test.ts",
+        "{workspaceRoot}/test/state-machines.test.ts",
+        "{workspaceRoot}/test/status-card.test.ts",
+        "{workspaceRoot}/test/takeover.test.ts",
+        "{workspaceRoot}/test/task-to-plan.test.ts"
+      ],
+      "options": {
+        "command": "bun test test/bench-b-engine.test.ts test/chaos.test.ts test/e2e.test.ts test/event-cursor.test.ts test/finish-surfaces.test.ts test/notify.test.ts test/plan-finish-record.test.ts test/plan-guards.test.ts test/plan-readiness.test.ts test/registry.test.ts test/row-decoders-core.test.ts test/row-decoders-rest.test.ts test/service.test.ts test/state-machines.test.ts test/status-card.test.ts test/takeover.test.ts test/task-to-plan.test.ts"
+      }
+    }
+  }
+}

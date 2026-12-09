@@ -1,0 +1,19 @@
+{
+  "name": "capability-campaigns",
+  "root": "src/capabilities/campaigns",
+  "projectType": "library",
+  "targets": {
+    "test": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "default",
+        "^production",
+        "{workspaceRoot}/test/campaign-thread-lock.test.ts"
+      ],
+      "options": {
+        "command": "bun test test/campaign-thread-lock.test.ts"
+      }
+    }
+  }
+}
