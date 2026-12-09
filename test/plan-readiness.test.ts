@@ -68,6 +68,12 @@ describe("readiness follows state", () => {
     setStep(ctx, chain.second.id, "blocked", "dependency_stale");
     setStep(ctx, chain.first.id, "verifying");
     ctx.conductor.db.query("UPDATE steps SET attempt_count = 0 WHERE id = ?").run(chain.first.id);
+    ctx.db
+      .query(
+        `INSERT INTO runs (id, step_id, session_id, attempt, status, result_commit, no_code_change, created_at, updated_at)
+         VALUES ('run-bound', ?, ?, 1, 'succeeded', 'bound-commit', 0, ?, ?)`,
+      )
+      .run(chain.first.id, ctx.sessionId, ctx.clock.now(), ctx.clock.now());
 
     completeVerification(ctx.db, { stepId: chain.first.id, hasPassed: true, now: ctx.clock.now() });
 

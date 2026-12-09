@@ -113,6 +113,7 @@ function currentStep(db: Database, planId: string, version: number): CurrentStep
     db
       .query(
         `SELECT id, key, status FROM steps WHERE plan_id = ? AND plan_version = ?
+           AND status IN ('running','verifying','ready','blocked','repairing','pending')
          ORDER BY CASE status WHEN 'running' THEN 0 WHEN 'verifying' THEN 1 WHEN 'ready' THEN 2
                               WHEN 'blocked' THEN 3 WHEN 'repairing' THEN 4 ELSE 5 END, priority DESC, created_at
          LIMIT 1`,

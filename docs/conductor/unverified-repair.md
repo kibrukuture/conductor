@@ -111,8 +111,9 @@ and the per-plan split, not those ambiguous totals.
 
 ## The guard for new plans
 
-- A plan with `base_commit` NULL inside a git repository can never be done. It
-  blocks the finish with `no_base_commit`.
+- A top-level plan with `base_commit` NULL inside a git repository can never be
+  done. It blocks the finish with `no_base_commit`. A child or verifier plan is
+  not merge-bearing; it inherits the parent branch, so the guard does not apply.
 - `currentStep` selects only dispatchable states: `running`, `verifying`,
   `ready`, `blocked`, `repairing`, `pending`.
 - The prompt names the actual step key.
