@@ -2,8 +2,15 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { allocateSeat, getSeat, getSession, recoverSeat } from "#src/capabilities/sessions/index.ts";
-import { mustExist } from "#src/shared/core.ts";
+import {
+  allocateSeat,
+  getSeat,
+  getSession,
+  recoverSeat,
+  SEAT_RESTART_LIMIT,
+  SEAT_RESTART_WINDOW_MS,
+} from "#src/capabilities/sessions/index.ts";
+import { mustExist, row as rowOf } from "#src/shared/core.ts";
 import { makeCtx } from "#test/helpers.ts";
 
 const createdRoots: string[] = [];
@@ -94,5 +101,54 @@ describe("seat recovery", () => {
     expect(mustExist(getSession(ctx.db, replacement.sessionId), "row").attached_at).not.toBeNull();
     await ctx.runtime.getSession(replacement.runtimeSessionId);
     expect(mustExist(getSession(ctx.db, plan.session_id), "row").id).toBe(ctx.sessionId);
+  });
+});
+
+describe("restart intensity", () => {
+  test("the fourth restart in the window quarantines the seat", async () => {
+    const { ctx, plan } = setup();
+    let seat = await allocateSeat(ctx.conductor, plan.id);
+    for (let attempt = 0; attempt < SEAT_RESTART_LIMIT; attempt++) {
+      ctx.runtime.deleteSession(seat.runtimeSessionId);
+      const result = await recoverSeat(ctx.conductor, seat.id);
+      expect(result?.action).toBe("reallocated");
+      seat = mustExist(result?.seat, "seat");
+    }
+
+    ctx.runtime.deleteSession(seat.runtimeSessionId);
+    const result = await recoverSeat(ctx.conductor, seat.id);
+
+    expect(result?.action).toBe("quarantined");
+    expect(result?.seat.status).toBe("quarantined");
+    expect(result?.seat.releasedAt).toBeNull();
+    const quarantined = mustExist(
+      rowOf<{ n: number }>(
+        ctx.db
+          .query(
+            "SELECT COUNT(*) AS n FROM audit_log WHERE action = 'seat.quarantined' AND json_extract(after_json, '$.planId') = ?",
+          )
+          .get(plan.id),
+      ),
+      "row",
+    );
+    expect(quarantined.n).toBe(1);
+  });
+
+  test("restarts older than the window do not count", async () => {
+    const { ctx, plan } = setup();
+    const seat = await allocateSeat(ctx.conductor, plan.id);
+    const old = ctx.clock.now() - SEAT_RESTART_WINDOW_MS - 1;
+    for (let index = 0; index < SEAT_RESTART_LIMIT; index++) {
+      ctx.db
+        .query(
+          `INSERT INTO audit_log (id, actor, action, entity_type, entity_id, after_json, at, created_at, updated_at)
+           VALUES (?, 'system', 'seat.reallocated', 'seat', ?, ?, ?, ?, ?)`,
+        )
+        .run(`old-${index}`, `old-seat-${index}`, JSON.stringify({ planId: plan.id }), old, old, old);
+    }
+    ctx.runtime.deleteSession(seat.runtimeSessionId);
+
+    const result = await recoverSeat(ctx.conductor, seat.id);
+    expect(result?.action).toBe("reallocated");
   });
 });

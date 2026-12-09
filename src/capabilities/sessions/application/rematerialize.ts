@@ -6,7 +6,7 @@ import { audit, getWorkspace, pausePlan } from "#src/engine/domain.ts";
 import { getSession, listPlans, markSessionAttached, markSessionDetached } from "#src/engine/store.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { ConductorError } from "#src/shared/core.ts";
+import { ConductorError, mustExist, row as rowOf } from "#src/shared/core.ts";
 
 /** The state a lost-session repair reads. */
 export interface RematerializeHost {
@@ -78,13 +78,31 @@ export async function rematerializeLostSessions(
   return { replaced, paused };
 }
 
+export const SEAT_RESTART_LIMIT = 3;
+export const SEAT_RESTART_WINDOW_MS = 10 * 60_000;
+
 export interface SeatRecoveryHost extends SeatHost {
   readonly runtimes?: Record<string, RuntimeAdapter>;
 }
 
 export interface SeatRecoveryResult {
   readonly seat: Seat;
-  readonly action: "reattached" | "reallocated";
+  readonly action: "reattached" | "reallocated" | "quarantined";
+}
+
+function recentRestarts(db: Database, planId: string, now: number): number {
+  return (
+    rowOf<{ n: number }>(
+      db
+        .query(
+          `SELECT COUNT(*) AS n FROM audit_log
+           WHERE action = 'seat.reallocated'
+             AND json_extract(after_json, '$.planId') = ?
+             AND at >= ?`,
+        )
+        .get(planId, now - SEAT_RESTART_WINDOW_MS),
+    )?.n ?? 0
+  );
 }
 
 /**
@@ -104,6 +122,19 @@ export async function recoverSeat(host: SeatRecoveryHost, seatId: string): Promi
     return { seat, action: "reattached" };
   } catch (error) {
     if (!(error instanceof ConductorError) || error.code !== "not_found") throw error;
+  }
+
+  const restartCount = recentRestarts(host.db, seat.planId, host.now);
+  if (restartCount >= SEAT_RESTART_LIMIT) {
+    host.db
+      .query("UPDATE seats SET status = 'quarantined', updated_at = ? WHERE id = ? AND released_at IS NULL")
+      .run(host.now, seat.id);
+    audit(host.db, host.now, "system", "seat.quarantined", "seat", seat.id, undefined, {
+      planId: seat.planId,
+      restarts: restartCount,
+      windowMs: SEAT_RESTART_WINDOW_MS,
+    });
+    return { seat: mustExist(getSeat(host.db, seat.id), "seat"), action: "quarantined" };
   }
 
   releaseSeat(host.db, seat.id, host.now);

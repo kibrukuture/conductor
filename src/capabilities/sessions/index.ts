@@ -30,6 +30,8 @@ export {
   type RematerializeHost,
   recoverSeat,
   rematerializeLostSessions,
+  SEAT_RESTART_LIMIT,
+  SEAT_RESTART_WINDOW_MS,
   type SeatRecoveryHost,
   type SeatRecoveryResult,
 } from "#src/capabilities/sessions/application/rematerialize.ts";
