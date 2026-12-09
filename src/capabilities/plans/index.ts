@@ -12,7 +12,13 @@ export type {
   BranchCleanupRequest,
 } from "#src/capabilities/plans/application/branch-cleanup.ts";
 export { cleanupBranch } from "#src/capabilities/plans/application/branch-cleanup.ts";
-export { type BriefingInput, briefingInput, renderBriefing } from "#src/capabilities/plans/application/briefing.ts";
+export {
+  type BriefingInput,
+  type BriefingVersion,
+  briefingInput,
+  publishBriefing,
+  renderBriefing,
+} from "#src/capabilities/plans/application/briefing.ts";
 export {
   advanceDelegations,
   type DelegationHost,

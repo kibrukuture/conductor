@@ -42,12 +42,9 @@ export abstract class ServicePlans extends ServiceModels {
 
   /** The first message a new seat receives: the rendered briefing. */
   renderSeatSeed(planId: string): { title: string; message: string } | null {
-    const briefing = planLifecycle.briefingInput(this, planId);
+    const briefing = planLifecycle.publishBriefing(this, planId);
     if (!briefing) return null;
-    return {
-      title: `Contract: ${briefing.contractKey ?? briefing.title}`,
-      message: planLifecycle.renderBriefing(briefing),
-    };
+    return { title: `Contract: ${briefing.contractKey ?? briefing.title}`, message: briefing.text };
   }
 
   /** Admits the ready frontier of every active graph campaign. */

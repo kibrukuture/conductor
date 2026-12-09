@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { handleMcpMessage } from "#src/app/mcp.ts";
-import { briefingInput, renderBriefing } from "#src/capabilities/plans/application/briefing.ts";
+import { briefingInput, publishBriefing, renderBriefing } from "#src/capabilities/plans/application/briefing.ts";
 import { allocateSeat } from "#src/capabilities/sessions/index.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { mustExist } from "#src/shared/core.ts";
+import { mustExist, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { jsonRecord, makeCtx, recordsOf, toolResultOf } from "#test/helpers.ts";
 
@@ -147,6 +147,37 @@ describe("the briefing render", () => {
     expect(captured[0]?.message).toContain("Contract: seed");
     expect(captured[0]?.message).toContain("Where am I");
     expect(captured[0]?.message).not.toMatch(/^#/);
+
+    const persisted = mustExist(
+      rowOf<{ version: number; claim: string }>(
+        ctx.db.query("SELECT version, claim FROM facts WHERE author = 'briefing' AND subject = ?").get(plan.id),
+      ),
+      "fact",
+    );
+    expect(persisted).toEqual({ version: 1, claim: mustExist(captured[0]?.message, "message") });
+  });
+});
+
+describe("the briefing version", () => {
+  test("a restart keeps the version and a change appends a new one", () => {
+    const db = seed();
+    const first = publishBriefing({ db, config: DEFAULT_CONFIG, now: NOW }, "p-main");
+    expect(first?.version).toBe(1);
+
+    const again = publishBriefing({ db, config: DEFAULT_CONFIG, now: NOW + 1 }, "p-main");
+    expect(again?.version).toBe(1);
+    expect(again?.text).toBe(first?.text);
+
+    db.query(
+      "INSERT INTO plan_claims (id, plan_id, campaign_id, surface, kind, created_at) VALUES ('cl3', 'p-peer', 'c1', 'src/peer2.ts', 'path', ?)",
+    ).run(NOW);
+    const next = publishBriefing({ db, config: DEFAULT_CONFIG, now: NOW + 2 }, "p-main");
+    expect(next?.version).toBe(2);
+
+    const versions = db
+      .query("SELECT version FROM facts WHERE author = 'briefing' AND subject = 'p-main' ORDER BY version")
+      .all();
+    expect(versions).toEqual([{ version: 1 }, { version: 2 }]);
   });
 });
 
