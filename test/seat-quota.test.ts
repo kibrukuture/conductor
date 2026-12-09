@@ -4,6 +4,7 @@ import { checkSeatQuota } from "#src/capabilities/runs/application/seat-quota.ts
 import { explainDispatch } from "#src/capabilities/runs/index.ts";
 import { allocateSeat } from "#src/capabilities/sessions/index.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
+import { loadConfig } from "#src/shared/config.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config-defaults.ts";
 import { mustExist, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
@@ -172,5 +173,14 @@ describe("dispatch under the seat quota", () => {
       "row",
     );
     expect(plans.n).toBe(2);
+  });
+});
+
+describe("the config file", () => {
+  test("carries the seat quota keys and keeps the serial budget keys", () => {
+    const config = loadConfig("conductor.json");
+    expect(config.seats).toEqual({ maxActiveSeats: 4, cohortQuota: 2 });
+    expect(config.budgets.workspace?.maxConcurrent).toBe(2);
+    expect(config.budgets.day?.maxConcurrent).toBe(2);
   });
 });
