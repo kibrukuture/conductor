@@ -14,6 +14,10 @@ import {
 import { mustExist, row as rowOf } from "#src/shared/core.ts";
 import { makeCtx } from "#test/helpers.ts";
 
+// The file covers the recovery contract: a live seat reattaches, a dead thread
+// gets a new seat on the same worktree, restarts are bounded, quarantine blocks
+// the plan instead of cancelling it, and the claims stay until an owner acts.
+
 const createdRoots: string[] = [];
 
 afterEach(() => {
@@ -208,5 +212,25 @@ describe("quarantine", () => {
     );
     expect(claims.n).toBe(1);
     expect(mustExist(getPlanSteps(ctx.db, plan.id)[0], "step").status).toBe("blocked");
+
+    const quarantineResult = mustExist(quarantined, "quarantined");
+    const again = await recoverSeat(ctx.conductor, quarantineResult.seat.id);
+    expect(again?.action).toBe("quarantined");
+    const quarantineAudits = mustExist(
+      rowOf<{ n: number }>(
+        ctx.db
+          .query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'seat.quarantined' AND entity_id = ?")
+          .get(quarantineResult.seat.id),
+      ),
+      "row",
+    );
+    expect(quarantineAudits.n).toBe(1);
+    const claimsAfter = mustExist(
+      rowOf<{ n: number }>(
+        ctx.db.query("SELECT COUNT(*) AS n FROM plan_claims WHERE plan_id = ? AND released_at IS NULL").get(plan.id),
+      ),
+      "row",
+    );
+    expect(claimsAfter.n).toBe(1);
   });
 });
