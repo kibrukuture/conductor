@@ -8,6 +8,9 @@ import { parseJson } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { jsonRecord, listIn, makeCtx, recordIn, recordsOf, toolResultOf } from "#test/helpers.ts";
 
+// The file covers the graph status contract: the status shape, the command line,
+// the tool surface, the 500-draft pagination and the agreement between them.
+
 const NOW = 1_700_000_000_000;
 
 function seed() {
@@ -215,7 +218,8 @@ describe("the graph tools", () => {
     expect(listed.isError).toBe(false);
     const view = jsonRecord(mustText(listed));
     expect(listIn(view, "frontier")).toContain(c.id);
-    expect(recordIn(view, "status")).toBeDefined();
+    const status = graphStatus(ctx.db, ctx.workspaceId, ctx.conductor.config.seats);
+    expect(recordIn(view, "status")).toEqual(parseJson<Record<string, unknown>>(JSON.stringify(status), {}));
 
     const claimsReply = toolResultOf(await call("conductor_graph_claims", { campaignId: campaign.id }));
     expect(claimsReply.isError).toBe(false);
