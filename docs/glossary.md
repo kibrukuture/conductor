@@ -117,6 +117,14 @@ The length of the longest dependency chain from a root to a plan. It is computed
 - Witness: `frontierInput`, `FrontierDraft.depth`.
 - Not: a plan version or an attempt number.
 
+## Ancestor
+
+A plan reached by following `depends_on` from a draft. A blocked ancestor blocks its descendants;
+an unrelated draft still admits.
+
+- Witness: `frontierInput`, `hasBlockedAncestor`.
+- Not: a parent plan from delegation.
+
 ## Step
 
 The unit of work in a plan: one key, one description, one acceptance list, and a dependency

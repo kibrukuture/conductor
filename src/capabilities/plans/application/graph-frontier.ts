@@ -1,4 +1,5 @@
 import type { FrontierDraft, FrontierInput } from "#src/capabilities/plans/application/graph-frontier-input.ts";
+import type { PlanEdge } from "#src/capabilities/plans/domain/plan-graph.ts";
 
 function claimHolderBySurface(input: FrontierInput): Map<string, string> {
   const holderBySurface = new Map<string, string>();
@@ -27,12 +28,31 @@ export function claimConflicts(input: FrontierInput): ClaimConflict[] {
   return conflicts;
 }
 
+function hasBlockedAncestor(
+  planId: string,
+  edges: readonly PlanEdge[],
+  blockedPlanIds: ReadonlySet<string>,
+  visitingPlanIds: Set<string>,
+): boolean {
+  if (visitingPlanIds.has(planId)) return false;
+  visitingPlanIds.add(planId);
+  const dependencyIds = edges.filter((edge) => edge.fromPlanId === planId).map((edge) => edge.toPlanId);
+  const isBlocked = dependencyIds.some(
+    (dependency) =>
+      blockedPlanIds.has(dependency) || hasBlockedAncestor(dependency, edges, blockedPlanIds, visitingPlanIds),
+  );
+  visitingPlanIds.delete(planId);
+  return isBlocked;
+}
+
 /** The drafts whose every depends_on predecessor is merged and whose surfaces are free. */
 export function readyDrafts(input: FrontierInput): FrontierDraft[] {
   const mergedPlanIds = new Set(input.mergedPlanIds);
+  const blockedPlanIds = new Set(input.blockedPlanIds);
   const holderBySurface = claimHolderBySurface(input);
   return input.drafts
     .filter((draft) => {
+      if (hasBlockedAncestor(draft.planId, input.edges, blockedPlanIds, new Set())) return false;
       const dependencyIds = input.edges
         .filter((edge) => edge.fromPlanId === draft.planId && edge.kind === "depends_on")
         .map((edge) => edge.toPlanId);

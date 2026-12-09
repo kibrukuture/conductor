@@ -17,6 +17,7 @@ export interface FrontierInput {
   readonly campaignId: string;
   readonly drafts: readonly FrontierDraft[];
   readonly mergedPlanIds: readonly string[];
+  readonly blockedPlanIds: readonly string[];
   readonly activeClaims: readonly PlanClaim[];
   readonly edges: readonly PlanEdge[];
 }
@@ -88,10 +89,17 @@ export function frontierInput(db: Database, campaignId: string): FrontierInput {
       .all(campaignId),
   ).map((plan) => plan.id);
 
+  const blockedPlanIds = rowsOf<{ id: string }>(
+    db
+      .query("SELECT id FROM plans WHERE campaign_id = ? AND status = 'blocked' ORDER BY created_at ASC, id ASC")
+      .all(campaignId),
+  ).map((plan) => plan.id);
+
   return {
     campaignId,
     drafts,
     mergedPlanIds,
+    blockedPlanIds,
     activeClaims: listActiveClaims(db, campaignId),
     edges,
   };

@@ -125,3 +125,26 @@ describe("deterministic order", () => {
     expect(second).toEqual(first);
   });
 });
+
+describe("blocked ancestors", () => {
+  test("a blocked plan blocks only its descendants", () => {
+    const db = openDatabase(":memory:");
+    seed(db);
+    db.query("UPDATE plans SET status = 'blocked' WHERE id = 'a'").run();
+    db.query(
+      "INSERT INTO plans (id, session_id, campaign_id, title, goal, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    ).run("d", "s1", "c1", "d", "d", "draft", NOW, NOW);
+    createGraph(db, {
+      campaignId: "c1",
+      edges: [
+        { fromPlanId: "b", toPlanId: "a", kind: "depends_on" },
+        { fromPlanId: "d", toPlanId: "b", kind: "depends_on" },
+      ],
+      now: NOW,
+    });
+
+    const input = frontierInput(db, "c1");
+    expect(input.blockedPlanIds).toEqual(["a"]);
+    expect(readyDrafts(input).map((draft) => draft.planId)).toEqual(["c"]);
+  });
+});
