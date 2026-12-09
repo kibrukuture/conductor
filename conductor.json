@@ -109,5 +109,9 @@
       "maxAttempts": 1000,
       "maxConcurrent": 2
     }
+  },
+  "seats": {
+    "maxActiveSeats": 4,
+    "cohortQuota": 2
   }
 }

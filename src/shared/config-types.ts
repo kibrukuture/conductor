@@ -33,6 +33,8 @@ export interface ConductorConfig {
   integrations: Record<string, { enabled: boolean; options?: Record<string, unknown>; writeBack?: boolean }>;
   classifier: { askThreshold: number; proposeThreshold: number; version?: string };
   budgets: { workspace?: BudgetLimits; plan?: BudgetLimits; day?: BudgetLimits };
+  /** Graph campaign seat quotas: per workspace and per cohort. */
+  seats: { maxActiveSeats: number; cohortQuota: number };
   approvals: {
     channels: string[];
     planExpiryMinutes: number;
