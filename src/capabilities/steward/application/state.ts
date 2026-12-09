@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { StewardDecision, StewardState } from "#src/capabilities/steward/application/view.ts";
-import { ConductorError, hashString, mustExist, row as rowOf, ulid } from "#src/shared/core.ts";
+import { ConductorError, hashString, mustExist, row as rowOf, rows as rowsOf, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 
 export type StewardAction =
@@ -190,8 +190,21 @@ export function setStewardFailureCount(
   return changed === 1;
 }
 
-/**
- * The fence check. A stale token changes zero rows, so it can write neither a
+/** The decision history every surface reads, newest first. */
+export function listStewardDecisions(db: Database, workspaceId: string, limit = 50): StewardDecision[] {
+  const boundedLimit = Math.max(1, Math.min(Math.trunc(limit), 200));
+  return rowsOf<DecisionRow>(
+    db
+      .query(
+        `SELECT ${DECISION_FIELDS} FROM steward_decisions
+         WHERE workspace_id = ?
+         ORDER BY created_at DESC, rowid DESC LIMIT ?`,
+      )
+      .all(workspaceId, boundedLimit),
+  ).map(mapDecision);
+}
+
+/** The fence check. A stale token changes zero rows, so it can write neither a
  * decision nor a last-decision timestamp. The caller treats false as terminal.
  */
 export function assertFenceToken(db: Database, workspaceId: string, token: number, now: number): boolean {
