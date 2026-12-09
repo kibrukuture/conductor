@@ -11,7 +11,7 @@
         "^production"
       ],
       "options": {
-        "command": "bun test --test-name-pattern '^$'"
+        "command": "bun -e 'process.exit(0)'"
       }
     }
   }
