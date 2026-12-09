@@ -135,6 +135,7 @@ export type {
 } from "#src/capabilities/truth/application/plan-finish.ts";
 export { type FinishPorts, finishPlan } from "#src/capabilities/truth/application/plan-finish.ts";
 export { reconcileTruth } from "#src/capabilities/truth/application/reconcile.ts";
+export { type RepairStepFacts, rebindStepFromTrailer } from "#src/capabilities/truth/application/repair.ts";
 export type { TruthChainIssue, TruthEventInput } from "#src/capabilities/truth/application/truth-log.ts";
 export {
   appendTruthEvent,
