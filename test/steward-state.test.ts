@@ -19,6 +19,10 @@ function rowCount(db: Database, table: string): number {
   return rowOf<{ n: number }>(db.query(`SELECT COUNT(*) AS n FROM ${table}`).get())?.n ?? 0;
 }
 
+function expectContains(actual: readonly string[], expected: readonly string[]): void {
+  for (const name of expected) expect(actual).toContain(name);
+}
+
 function seed(db: Database): void {
   db.query("INSERT INTO workspaces (id, name, root_path, created_at, updated_at) VALUES ('ws','ws','/tmp',?,?)").run(
     NOW,
@@ -50,51 +54,45 @@ function insertDeferral(db: Database, planId: string): void {
 describe("the Steward state migration", () => {
   test("a fresh database applies the migration", () => {
     const db = openDatabase(":memory:");
-    expect(tableNames(db)).toEqual(expect.arrayContaining(["steward_state", "steward_decisions", "steward_deferrals"]));
+    expectContains(tableNames(db), ["steward_state", "steward_decisions", "steward_deferrals"]);
     const applied = rowOf<{ name: string }>(db.query("SELECT name FROM schema_migrations WHERE version = 31").get());
     expect(applied?.name).toBe("steward_state");
-    expect(columnNames(db, "steward_state")).toEqual(
-      expect.arrayContaining([
-        "workspace_id",
-        "lease_owner",
-        "lease_expires_at",
-        "fencing_token",
-        "paused",
-        "consecutive_failures",
-        "last_decision_at",
-        "last_plan_id",
-        "last_progress_at",
-        "last_progress_plan_id",
-        "updated_at",
-      ]),
-    );
-    expect(columnNames(db, "steward_decisions")).toEqual(
-      expect.arrayContaining([
-        "id",
-        "workspace_id",
-        "campaign_id",
-        "observed_plan_id",
-        "observed_status",
-        "observed_finish",
-        "chosen_plan_id",
-        "action",
-        "reason",
-        "fencing_token",
-        "idempotency_key",
-        "created_at",
-      ]),
-    );
-    expect(columnNames(db, "steward_deferrals")).toEqual(
-      expect.arrayContaining([
-        "plan_id",
-        "workspace_id",
-        "deferred_by",
-        "reason",
-        "deferred_at",
-        "created_at",
-        "updated_at",
-      ]),
-    );
+    expectContains(columnNames(db, "steward_state"), [
+      "workspace_id",
+      "lease_owner",
+      "lease_expires_at",
+      "fencing_token",
+      "paused",
+      "consecutive_failures",
+      "last_decision_at",
+      "last_plan_id",
+      "last_progress_at",
+      "last_progress_plan_id",
+      "updated_at",
+    ]);
+    expectContains(columnNames(db, "steward_decisions"), [
+      "id",
+      "workspace_id",
+      "campaign_id",
+      "observed_plan_id",
+      "observed_status",
+      "observed_finish",
+      "chosen_plan_id",
+      "action",
+      "reason",
+      "fencing_token",
+      "idempotency_key",
+      "created_at",
+    ]);
+    expectContains(columnNames(db, "steward_deferrals"), [
+      "plan_id",
+      "workspace_id",
+      "deferred_by",
+      "reason",
+      "deferred_at",
+      "created_at",
+      "updated_at",
+    ]);
   });
 
   test("the requested indexes exist", () => {
@@ -102,13 +100,11 @@ describe("the Steward state migration", () => {
     const indexes = rowsOf<{ name: string }>(
       db.query("SELECT name FROM sqlite_master WHERE type = 'index' ORDER BY name").all(),
     ).map((row) => row.name);
-    expect(indexes).toEqual(
-      expect.arrayContaining([
-        "ix_steward_state_lease",
-        "ix_steward_decisions_workspace",
-        "ix_steward_deferrals_workspace",
-      ]),
-    );
+    expectContains(indexes, [
+      "ix_steward_state_lease",
+      "ix_steward_decisions_workspace",
+      "ix_steward_deferrals_workspace",
+    ]);
   });
 
   test("an unknown action is rejected", () => {
@@ -166,8 +162,6 @@ describe("the Steward state migration", () => {
 
   test("the progress columns exist for the dead-man switch", () => {
     const db = openDatabase(":memory:");
-    expect(columnNames(db, "steward_state")).toEqual(
-      expect.arrayContaining(["last_progress_at", "last_progress_plan_id"]),
-    );
+    expectContains(columnNames(db, "steward_state"), ["last_progress_at", "last_progress_plan_id"]);
   });
 });
