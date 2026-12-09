@@ -64,3 +64,28 @@ export async function readGateDetail(port: FinishPullRequestPort, prNumber: numb
   if (!port.gateDetail) return null;
   return port.gateDetail(prNumber);
 }
+
+/**
+ * The merge is on origin; the local base must follow, or step commits read as
+ * unreachable on the next truth pass. A sync failure is a warning, never a bad
+ * merge; the next plan still branches from origin/<base>.
+ */
+export function syncFinishBase(
+  db: Database,
+  repo: { syncBase?(base: string): void },
+  planId: string,
+  base: string,
+  mergeCommit: string,
+  now: number,
+): void {
+  try {
+    repo.syncBase?.(base);
+    audit(db, now, "system", "plan.base_synced", "plan", planId, undefined, { base, mergeCommit });
+  } catch (error) {
+    audit(db, now, "system", "plan.base_stale", "plan", planId, undefined, {
+      base,
+      mergeCommit,
+      reason: String(error),
+    });
+  }
+}

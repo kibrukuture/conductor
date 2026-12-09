@@ -59,6 +59,14 @@ function git(root: string, args: readonly string[]): GitRun {
   };
 }
 
+/** The base a plan branches from: origin/<base> when present, else local. */
+function resolveBase(root: string, baseRef: string): string {
+  const remoteRef = git(root, ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${baseRef}`]);
+  if (remoteRef.code === 0 && remoteRef.stdout) return remoteRef.stdout;
+  const local = git(root, ["rev-parse", "--verify", "--quiet", `refs/heads/${baseRef}`]);
+  return local.code === 0 ? local.stdout : "";
+}
+
 function planRow(db: Database, planId: string): PlanBranchRow {
   const planState = rowOf<PlanBranchRow>(
     db.query("SELECT id, status, branch, base_commit FROM plans WHERE id = ?").get(planId),
@@ -96,8 +104,7 @@ export function createPlanBranch(request: PlanBranchRequest): PlanBranchRecord {
   }
 
   const baseRef = request.baseRef ?? "master";
-  const baseRun = git(request.root, ["rev-parse", "--verify", "--quiet", `refs/heads/${baseRef}`]);
-  const baseCommit = baseRun.code === 0 ? baseRun.stdout : "";
+  const baseCommit = resolveBase(request.root, baseRef);
   if (!baseCommit) throw new ConductorError("invalid_input", `cannot resolve base branch ${baseRef}`);
 
   const created = git(request.root, ["branch", branchRef, baseCommit]);
@@ -149,22 +156,22 @@ export function ensurePlanBranch(request: PlanBranchEnsureRequest): PlanBranchSt
   if (!isRepo || plan.base_commit) return { planId, branch: branchRef, baseCommit: plan.base_commit, isRepo };
 
   const baseRef = request.baseRef ?? "master";
-  const baseRun = git(request.root, ["rev-parse", "--verify", "--quiet", `refs/heads/${baseRef}`]);
-  if (baseRun.code !== 0 || !baseRun.stdout) return { planId, branch: branchRef, baseCommit: null, isRepo };
+  const baseCommit = resolveBase(request.root, baseRef);
+  if (!baseCommit) return { planId, branch: branchRef, baseCommit: null, isRepo };
 
   const existing = branchCommit(request.root, branchRef);
-  let baseCommit = baseRun.stdout;
+  let planBase = baseCommit;
   if (existing) {
     if (!request.adoptExisting) {
       throw new ConductorError("conflict", `branch ${branchRef} already exists at ${existing}`);
     }
-    const mergeBase = git(request.root, ["merge-base", baseRun.stdout, branchRef]);
+    const mergeBase = git(request.root, ["merge-base", baseCommit, branchRef]);
     if (mergeBase.code !== 0 || !mergeBase.stdout) {
       throw new ConductorError("conflict", `branch ${branchRef} does not descend from ${baseRef}`);
     }
-    baseCommit = mergeBase.stdout;
+    planBase = mergeBase.stdout;
   } else {
-    const created = git(request.root, ["branch", branchRef, baseRun.stdout]);
+    const created = git(request.root, ["branch", branchRef, baseCommit]);
     if (created.code !== 0) {
       throw new ConductorError("internal", `git could not create ${branchRef}: ${created.stderr}`);
     }
@@ -172,9 +179,9 @@ export function ensurePlanBranch(request: PlanBranchEnsureRequest): PlanBranchSt
 
   const recorded = request.db
     .query("UPDATE plans SET branch = ?, base_commit = ?, updated_at = ? WHERE id = ? AND base_commit IS NULL")
-    .run(branchRef, baseCommit, request.now, planId).changes;
+    .run(branchRef, planBase, request.now, planId).changes;
   if (recorded !== 1) {
-    if (!existing) git(request.root, ["update-ref", "-d", `refs/heads/${branchRef}`, baseRun.stdout]);
+    if (!existing) git(request.root, ["update-ref", "-d", `refs/heads/${branchRef}`, baseCommit]);
     throw new ConductorError("conflict", `plan ${planId} recorded a branch while activation ran`);
   }
   appendTruthEvent(request.db, {
