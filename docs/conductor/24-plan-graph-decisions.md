@@ -105,7 +105,7 @@ Rejected: one cohort per campaign. That is a rename of the campaign and does not
 - The seat owns `conductor/<planId>` at the refreshed base.
 - The worktree path is `.conductor/worktrees/<planId>/seat-<seatId>`.
 - `ux_runs_live_worktree` (`src/shared/truth-migrations.ts:82-85`) remains the one-writer guarantee.
-- `shared-worktree` is deferred. It contradicts the unique index and the guarantee. A cohort worktree with one writer is a later change with its own proof.
+- `shared-worktree` is not built. It contradicts the unique index and the guarantee, so a cohort worktree with one writer is outside this program.
 - A seat worktree is removed on release; the branch is deleted after the merge.
 
 ## The four gates
@@ -196,12 +196,17 @@ graph run on the existing SQLite database, and the live proof passes.
 - The proof harness copies the database when a source is given and uses a fresh
   git workspace; it does not copy the live repository.
 
-### Deferred
+### Closed without action
 
-- `shared-worktree` isolation. It contradicts the one-writer index.
-- A separate origin row. The campaign is the origin.
-- Seat reuse after release.
-- A full fairness scheduler beyond the per-cohort quota.
-- The Nx affected-test program. Nx files remain inert; the repo stays Bun-sharded.
-- The parallel-suite hang is mitigated by the timeout retry, not root-caused.
-  Every file passes alone; the hang only appears with four workers under load.
+Each item below was considered and is closed, not queued.
+
+- `shared-worktree` isolation: not built. It contradicts the one-writer index.
+- A separate origin row: not built. The campaign is the origin.
+- Seat reuse after release: not built. A released seat is not reused.
+- A fairness scheduler beyond the per-cohort quota: not built. The quota is the
+  fairness rule.
+- The Nx affected-test program: not adopted. Nx files stay inert and the repo
+  stays Bun-sharded.
+- The parallel-suite hang: accepted, not root-caused. Every file passes alone;
+  the hang only appears with four workers under load, and the gate retry
+  absorbs it.
