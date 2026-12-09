@@ -279,7 +279,7 @@ export async function withEffect<T>(
 export function cancelEffect(host: EffectHost, kind: EffectKind, entityId: string): boolean {
   return tx(host.db, () => {
     const lease = activeLease(host.db, kind, entityId);
-    if (!lease || lease.status !== "active") return false;
+    if (lease?.status !== "active") return false;
     const now = host.now();
     const changed = host.db
       .query(

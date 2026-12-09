@@ -187,7 +187,13 @@ describe("completion video from plan finish", () => {
     base.db.query("UPDATE plans SET status = 'active' WHERE id = ?").run(plan.id);
     base.db.query("UPDATE steps SET status = 'done' WHERE plan_id = ?").run(plan.id);
 
-    await runFinalGates({ db: base.db, config: base.conductor.config, now: NOW, logger: jsonLogger("error") });
+    await runFinalGates({
+      db: base.db,
+      config: base.conductor.config,
+      now: NOW,
+      logger: jsonLogger("error"),
+      ownerId: "test",
+    });
 
     const videoPath = join(root, ".conductor", "videos", `${plan.id}.mp4`);
     expect(existsSync(videoPath)).toBe(true);
@@ -211,7 +217,13 @@ describe("completion video from plan finish", () => {
     base.db.query("UPDATE plans SET status = 'active' WHERE id = ?").run(plan.id);
     base.db.query("UPDATE steps SET status = 'done' WHERE plan_id = ?").run(plan.id);
 
-    await runFinalGates({ db: base.db, config: base.conductor.config, now: NOW, logger: jsonLogger("error") });
+    await runFinalGates({
+      db: base.db,
+      config: base.conductor.config,
+      now: NOW,
+      logger: jsonLogger("error"),
+      ownerId: "test",
+    });
 
     expect(existsSync(join(root, ".conductor", "videos", `${plan.id}.mp4`))).toBe(false);
     const skippedModels = audits(base.db, "plan.video_skipped", plan.id)[0];

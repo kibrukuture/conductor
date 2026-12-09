@@ -2,13 +2,14 @@ import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { type AcceptanceCriterion, runAcceptance } from "#src/agent/verify.ts";
+import { withEffect } from "#src/capabilities/effects/index.ts";
 import type { PlanRow } from "#src/capabilities/plans/domain/plan.ts";
 import { captureEvidence } from "#src/capabilities/truth/index.ts";
 import { recordCompletionVideo } from "#src/capabilities/visual/index.ts";
-import { audit, evaluatePlan, getWorkspace, setFinalCheckStatus } from "#src/engine/domain.ts";
+import { audit, evaluatePlan, getWorkspace } from "#src/engine/domain.ts";
 import { getPlanSteps, getSession } from "#src/engine/store.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { parseJson, rows as rowsOf } from "#src/shared/core.ts";
+import { hashString, parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { resolveInside } from "#src/shared/fs.ts";
 import { includeRepoGate } from "#src/shared/gates.ts";
@@ -20,12 +21,48 @@ export interface FinalGateHost {
   readonly config: ConductorConfig;
   readonly now: number;
   readonly logger: Logger;
+  readonly ownerId: string;
+}
+
+/**
+ * A wall clock, a killed child or an infrastructure exit is transient. A failed
+ * acceptance with a stable output is deterministic. The classifier is the only
+ * place that decides, so the tick and the repair command agree.
+ */
+export function classifyFinalGateFailure(summary: string, output: string): "transient" | "deterministic" {
+  const text = `${summary}\n${output}`.toLowerCase();
+  if (
+    /(timed out|timeout|exceeded|killed|sigterm|sigkill|infrastructure|no assertion|econnreset|econnrefused)/.test(text)
+  ) {
+    return "transient";
+  }
+  return "deterministic";
+}
+
+function gitText(root: string, args: readonly string[]): string | null {
+  const run = Bun.spawnSync(["git", "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
+  return run.exitCode === 0 ? run.stdout.toString().trim() : null;
+}
+
+function finalGateHead(plan: PlanRow, root: string): string | null {
+  return plan.branch ? gitText(root, ["rev-parse", "--verify", plan.branch]) : null;
+}
+
+function backoffMs(attempts: number): number {
+  return Math.min(8 * 60_000, 15_000 * 2 ** attempts) * Math.random();
 }
 
 export async function runFinalGates(host: FinalGateHost): Promise<number> {
   const now = host.now;
   const plans = rowsOf<PlanRow>(
-    host.db.query("SELECT * FROM plans WHERE status = 'active' AND final_check_status IN ('none','pending')").all(),
+    host.db
+      .query(
+        `SELECT * FROM plans
+         WHERE status = 'active'
+           AND final_check_status IN ('none','pending')
+           AND (final_check_next_retry_at IS NULL OR final_check_next_retry_at <= ?)`,
+      )
+      .all(now),
   );
   let ran = 0;
   for (const plan of plans) {
@@ -35,6 +72,7 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
     const session = getSession(host.db, plan.session_id);
     const workspace = session ? getWorkspace(host.db, session.workspace_id) : null;
     if (!workspace) continue;
+    const head = finalGateHead(plan, workspace.root_path);
     const criteria = includeRepoGate(
       parseJson<AcceptanceCriterion[]>(plan.final_check_json, []),
       host.config.policy.repoGateCommand,
@@ -44,56 +82,113 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
         criterion.kind === "command" && criterion.record === true,
     );
     const rest = criteria.filter((criterion) => !(criterion.kind === "command" && criterion.record === true));
-    let recordedFailure: string | null = null;
-    if (recordedCriteria.length > 0) {
-      const evidence = await captureEvidence({
-        outputRoot: join(workspace.root_path, ".conductor", "evidence", "plans"),
-        stepId: plan.id,
-        runId: "final",
-        cwd: workspace.root_path,
-        now,
-        commands: recordedCriteria.map((criterion) => ({
-          command: criterion.command,
-          ...(criterion.cwd ? { cwd: criterion.cwd } : {}),
-          ...(criterion.timeoutMs ? { timeoutMs: criterion.timeoutMs } : {}),
-          record: true,
-        })),
-      });
-      recordedCriteria.forEach((criterion, index) => {
-        const exitCode = evidence.manifest.commands[index]?.exitCode ?? null;
-        if (exitCode !== (criterion.expectedExit ?? 0)) {
-          recordedFailure = `recorded command exited ${String(exitCode)}: ${criterion.command}`;
+
+    const effectRun = await withEffect(
+      { db: host.db, owner: host.ownerId, now: () => host.now },
+      {
+        kind: "final-gate",
+        entityId: plan.id,
+        idempotencyKey: `final:${plan.id}:${plan.version}:${head ?? "no-head"}`,
+        ttlMs: 10 * 60_000,
+        heartbeatMs: 30_000,
+        maxAttempts: 1,
+        classify: (error) => classifyFinalGateFailure(String(error), ""),
+      },
+      async () => {
+        let recordedFailure: string | null = null;
+        if (recordedCriteria.length > 0) {
+          const evidence = await captureEvidence({
+            outputRoot: join(workspace.root_path, ".conductor", "evidence", "plans"),
+            stepId: plan.id,
+            runId: "final",
+            cwd: workspace.root_path,
+            now,
+            commands: recordedCriteria.map((criterion) => ({
+              command: criterion.command,
+              ...(criterion.cwd ? { cwd: criterion.cwd } : {}),
+              ...(criterion.timeoutMs ? { timeoutMs: criterion.timeoutMs } : {}),
+              record: true,
+            })),
+          });
+          recordedCriteria.forEach((criterion, index) => {
+            const exitCode = evidence.manifest.commands[index]?.exitCode ?? null;
+            if (exitCode !== (criterion.expectedExit ?? 0)) {
+              recordedFailure = `recorded command exited ${String(exitCode)}: ${criterion.command}`;
+            }
+          });
         }
-      });
-    }
-    if (recordedCriteria.length === 0) {
-      const tapePath = terminalDemoClaim(criteria);
-      if (tapePath) recordedFailure = `terminal demo claims a cast that is missing: ${tapePath}`;
-    }
-    const acceptance = await runAcceptance(rest, {
-      workspaceRoot: workspace.root_path,
-      maxOutputBytes: host.config.tuning.verifyOutputBytes,
-    });
-    const hasPassed = acceptance.hasPassed && recordedFailure === null;
-    ran++;
-    if (hasPassed) await recordPlanVideo(host, plan.id, workspace.root_path);
-    tx(host.db, () => {
-      if (hasPassed) {
-        setFinalCheckStatus(host.db, plan.id, "passed", now);
-        evaluatePlan(host.db, plan.id, now);
-        audit(host.db, now, "system", "plan.final_check_passed", "plan", plan.id);
-      } else {
-        setFinalCheckStatus(host.db, plan.id, "failed", now);
-        host.db
-          .query("UPDATE plans SET status = 'blocked', updated_at = ? WHERE id = ? AND status = 'active'")
-          .run(now, plan.id);
-        audit(host.db, now, "system", "plan.final_check_failed", "plan", plan.id, undefined, {
-          summary: recordedFailure ?? acceptance.failureSummary,
-          output: acceptance.outputTail,
+        if (recordedCriteria.length === 0) {
+          const tapePath = terminalDemoClaim(criteria);
+          if (tapePath) recordedFailure = `terminal demo claims a cast that is missing: ${tapePath}`;
+        }
+        const acceptance = await runAcceptance(rest, {
+          workspaceRoot: workspace.root_path,
+          maxOutputBytes: host.config.tuning.verifyOutputBytes,
         });
-      }
+        const hasPassed = acceptance.hasPassed && recordedFailure === null;
+        const summary = recordedFailure ?? acceptance.failureSummary;
+        const outputHash = hashString(acceptance.outputTail);
+        if (hasPassed) {
+          await recordPlanVideo(host, plan.id, workspace.root_path);
+          tx(host.db, () => {
+            host.db
+              .query(
+                `UPDATE plans SET final_check_status = 'passed', final_check_kind = NULL,
+                   final_check_attempts = 0, final_check_next_retry_at = NULL, final_check_head = ?,
+                   final_check_output_hash = NULL, updated_at = ? WHERE id = ?`,
+              )
+              .run(head, now, plan.id);
+            evaluatePlan(host.db, plan.id, now);
+            audit(host.db, now, "system", "plan.final_check_passed", "plan", plan.id);
+          });
+          return { hasPassed: true };
+        }
+        const kind = classifyFinalGateFailure(summary, acceptance.outputTail);
+        const attemptsRow = rowOf<{ n: number }>(
+          host.db.query("SELECT final_check_attempts AS n FROM plans WHERE id = ?").get(plan.id),
+        );
+        const attempts = (attemptsRow?.n ?? 0) + 1;
+        if (kind === "transient") {
+          const nextRetryAt = now + backoffMs(attempts);
+          tx(host.db, () => {
+            host.db
+              .query(
+                `UPDATE plans SET final_check_status = 'pending', final_check_kind = 'transient',
+                   final_check_attempts = ?, final_check_next_retry_at = ?, final_check_head = ?,
+                   final_check_output_hash = ?, updated_at = ? WHERE id = ?`,
+              )
+              .run(attempts, nextRetryAt, head, outputHash, now, plan.id);
+            audit(host.db, now, "system", "plan.final_check_retried", "plan", plan.id, undefined, {
+              summary,
+              output: acceptance.outputTail,
+              nextRetryAt,
+              attempts,
+            });
+          });
+        } else {
+          tx(host.db, () => {
+            host.db
+              .query(
+                `UPDATE plans SET final_check_status = 'failed', final_check_kind = 'deterministic',
+                   final_check_attempts = ?, final_check_next_retry_at = NULL, final_check_head = ?,
+                   final_check_output_hash = ?, status = 'blocked', updated_at = ?
+                 WHERE id = ? AND status = 'active'`,
+              )
+              .run(attempts, head, outputHash, now, plan.id);
+            audit(host.db, now, "system", "plan.final_check_failed", "plan", plan.id, undefined, {
+              summary,
+              output: acceptance.outputTail,
+            });
+          });
+        }
+        return { hasPassed: false };
+      },
+    );
+    if (effectRun.status === "done") ran++;
+    host.logger.info("final gate ran", {
+      planId: plan.id,
+      hasPassed: effectRun.status === "done" && effectRun.outcome?.hasPassed === true,
     });
-    host.logger.info("final gate ran", { planId: plan.id, hasPassed });
   }
   return ran;
 }
