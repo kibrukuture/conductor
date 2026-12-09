@@ -25,6 +25,7 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
         "conductor step next|done|block|start",
         "conductor task list|create",
         "conductor approvals | approve <id> | deny <id>",
+        "conductor fact publish --subject <text> [--scope node|cohort|tree|global] | list [--scope ...] [--subject ...]",
         "conductor why <step> [--plan <id>] | budget [set --scope day --attempts N --reason <text> [--approval-token T]]",
         "conductor models [set <role> <model...>] | search <query> | compaction-stats [--days N] | stop | resume | tick | selfcheck [--dry-run] | doctor | mcp",
         "conductor repair --legacy [--dry-run] [--yes]",

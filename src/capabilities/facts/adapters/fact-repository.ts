@@ -3,7 +3,8 @@ import type { Fact, FactScope } from "#src/capabilities/facts/domain/fact.ts";
 import { ConductorError, parseJson, row as rowOf, rows as rowsOf, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 
-const FACT_SCOPES: ReadonlySet<string> = new Set(["node", "cohort", "tree", "global"]);
+export const FACT_SCOPE_LIST = ["node", "cohort", "tree", "global"] as const;
+const FACT_SCOPES: ReadonlySet<string> = new Set(FACT_SCOPE_LIST);
 
 /** A more specific scope sees the broader ones: node sees cohort, tree and global. */
 const SCOPE_RANK: Readonly<Record<FactScope, number>> = { global: 0, tree: 1, cohort: 2, node: 3 };
@@ -13,16 +14,16 @@ export interface PublishFactInput {
   readonly scope: FactScope;
   readonly subject: string;
   readonly claim: string;
-  readonly evidence?: readonly unknown[];
-  readonly confidence?: number;
-  readonly version?: number;
-  readonly supersedes?: string | null;
+  readonly evidence?: readonly unknown[] | undefined;
+  readonly confidence?: number | undefined;
+  readonly version?: number | undefined;
+  readonly supersedes?: string | null | undefined;
   readonly now: number;
 }
 
 export interface FactQuery {
-  readonly scope?: FactScope;
-  readonly subject?: string;
+  readonly scope?: FactScope | undefined;
+  readonly subject?: string | undefined;
 }
 
 export interface LatestFactInput {
@@ -68,6 +69,8 @@ function toFact(factRow: FactRow): Fact {
 }
 
 function validate(input: PublishFactInput): void {
+  if (!isFactScope(input.scope))
+    throw new ConductorError("invalid_input", "a fact scope is node, cohort, tree or global");
   if (!input.author.trim()) throw new ConductorError("invalid_input", "a fact needs an author");
   if (!input.subject.trim()) throw new ConductorError("invalid_input", "a fact needs a subject");
   if (!input.claim.trim()) throw new ConductorError("invalid_input", "a fact needs a claim");

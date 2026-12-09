@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { handleMcpMessage } from "#src/app/mcp.ts";
 import { latestFact, listFacts, publishFact } from "#src/capabilities/facts/index.ts";
+import { mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
-import { errorOf } from "#test/helpers.ts";
+import { errorOf, jsonRecord, makeCtx, recordsOf, toolResultOf } from "#test/helpers.ts";
 
 const NOW = 1_700_000_000_000;
 
@@ -106,5 +108,51 @@ describe("the fact store", () => {
       caught = error;
     }
     expect(errorOf(caught).code).toBe("conflict");
+  });
+});
+
+describe("the fact tools", () => {
+  test("publish and list over the tool surface", async () => {
+    const ctx = makeCtx({ attach: true });
+    const published = await handleMcpMessage(ctx.conductor, {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: {
+        name: "conductor_fact_publish",
+        arguments: { author: "mcp", scope: "global", subject: "release", claim: "the branch is green" },
+      },
+    });
+    const publishResult = toolResultOf(published);
+    expect(publishResult.isError).toBe(false);
+    const fact = jsonRecord(mustExist(publishResult.content[0], "content").text);
+    expect(fact["subject"]).toBe("release");
+    expect(fact["version"]).toBe(1);
+
+    const listed = await handleMcpMessage(ctx.conductor, {
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/call",
+      params: { name: "conductor_fact_list", arguments: { scope: "global" } },
+    });
+    const listResult = toolResultOf(listed);
+    expect(listResult.isError).toBe(false);
+    const facts = recordsOf(JSON.parse(mustExist(listResult.content[0], "content").text));
+    expect(facts.length).toBe(1);
+    expect(facts[0]?.["subject"]).toBe("release");
+  });
+
+  test("a bad version is an error over the tool surface", async () => {
+    const ctx = makeCtx({ attach: true });
+    const reply = await handleMcpMessage(ctx.conductor, {
+      jsonrpc: "2.0",
+      id: 3,
+      method: "tools/call",
+      params: {
+        name: "conductor_fact_publish",
+        arguments: { author: "mcp", scope: "global", subject: "x", claim: "x", version: 0 },
+      },
+    });
+    expect(toolResultOf(reply).isError).toBe(true);
   });
 });

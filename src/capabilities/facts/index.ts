@@ -1,4 +1,5 @@
 export {
+  FACT_SCOPE_LIST,
   type FactQuery,
   type LatestFactInput,
   latestFact,
