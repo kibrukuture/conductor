@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { admitPlan } from "#src/capabilities/plans/application/graph/graph-admission.ts";
 import { approvePlan, submitPlan } from "#src/capabilities/plans/application/plan-lifecycle.ts";
 import { getPlan } from "#src/capabilities/plans/index.ts";
+import { evaluatePlan } from "#src/engine/domain.ts";
 import { mustExist } from "#src/shared/core.ts";
 import { errorOf, makeCtx } from "#test/helpers.ts";
 
@@ -124,6 +125,44 @@ describe("surface claims replace the one-active gates", () => {
     ctx.conductor.pausePlan(disjoint.id);
     ctx.conductor.resumePlan(disjoint.id);
     expect(statusOf(ctx, disjoint.id)).toBe("active");
+    expect(statusOf(ctx, holder.id)).toBe("active");
+  });
+});
+
+describe("the blocked-plan gate", () => {
+  test("a blocked plan reopens when its surfaces are free", async () => {
+    const ctx = makeCtx({ attach: true });
+    const campaign = ctx.conductor.startCampaign({
+      workspaceId: ctx.workspaceId,
+      sessionId: ctx.sessionId,
+      goal: "g",
+      maxPlans: 10,
+    });
+    ctx.db.query("UPDATE campaigns SET mode = 'graph' WHERE id = ?").run(campaign.id);
+    const holder = makePlan(ctx, campaign.id, "a", "src/holder.ts");
+    const blocked = makePlan(ctx, campaign.id, "b", "src/blocked.ts");
+    await admit(ctx, campaign.id, holder.id, "src/holder.ts");
+    ctx.db.query("UPDATE plans SET status = 'blocked' WHERE id = ?").run(blocked.id);
+
+    expect(evaluatePlan(ctx.db, blocked.id, ctx.clock.now())).toBe("active");
+    expect(statusOf(ctx, holder.id)).toBe("active");
+  });
+
+  test("a blocked plan stays blocked while an active plan holds its surface", async () => {
+    const ctx = makeCtx({ attach: true });
+    const campaign = ctx.conductor.startCampaign({
+      workspaceId: ctx.workspaceId,
+      sessionId: ctx.sessionId,
+      goal: "g",
+      maxPlans: 10,
+    });
+    ctx.db.query("UPDATE campaigns SET mode = 'graph' WHERE id = ?").run(campaign.id);
+    const holder = makePlan(ctx, campaign.id, "a", "src/shared.ts");
+    const blocked = makePlan(ctx, campaign.id, "b", "src/shared.ts");
+    await admit(ctx, campaign.id, holder.id, "src/shared.ts");
+    ctx.db.query("UPDATE plans SET status = 'blocked' WHERE id = ?").run(blocked.id);
+
+    expect(evaluatePlan(ctx.db, blocked.id, ctx.clock.now())).toBe("blocked");
     expect(statusOf(ctx, holder.id)).toBe("active");
   });
 });
