@@ -247,3 +247,44 @@ export function releaseClaims(db: Database, planId: string, now: number): number
         .changes,
   );
 }
+
+const CLAIM_KINDS = ["path", "migration", "capability", "test-helper"] as const;
+
+interface PlanClaimRow {
+  readonly id: string;
+  readonly plan_id: string;
+  readonly campaign_id: string;
+  readonly surface: string;
+  readonly kind: string;
+  readonly created_at: number;
+  readonly released_at: number | null;
+}
+
+function toClaim(claimRow: PlanClaimRow): PlanClaim {
+  if (!isOneOf(claimRow.kind, CLAIM_KINDS)) {
+    throw new ConductorError("internal", `unknown claim kind ${claimRow.kind}`);
+  }
+  return {
+    id: claimRow.id,
+    planId: claimRow.plan_id,
+    campaignId: claimRow.campaign_id,
+    surface: claimRow.surface,
+    kind: claimRow.kind,
+    createdAt: claimRow.created_at,
+    releasedAt: claimRow.released_at,
+  };
+}
+
+/** Lists one campaign's active claims in a deterministic order. */
+export function listActiveClaims(db: Database, campaignId: string): PlanClaim[] {
+  const rows = rowsOf<PlanClaimRow>(
+    db
+      .query(
+        `SELECT id, plan_id, campaign_id, surface, kind, created_at, released_at
+         FROM plan_claims WHERE campaign_id = ? AND released_at IS NULL
+         ORDER BY surface, plan_id`,
+      )
+      .all(campaignId),
+  );
+  return rows.map(toClaim);
+}

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { frontierInput } from "#src/capabilities/plans/application/graph-frontier-input.ts";
 import {
   addEdges,
   createGraph,
@@ -9,6 +10,7 @@ import {
   reserveClaims,
   validateGraph,
 } from "#src/capabilities/plans/application/graph-store.ts";
+import { appendTruthEvent } from "#src/capabilities/truth/index.ts";
 import { mustExist, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
@@ -28,17 +30,17 @@ function seed(db: ReturnType<typeof openDatabase>): void {
   db.query(
     "INSERT INTO sessions (id, workspace_id, runtime, runtime_session_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
   ).run("s2", "ws", "opencode", "rt-2", NOW, NOW);
-  for (const planId of ["p1", "p2", "p3"]) {
-    db.query(
-      "INSERT INTO plans (id, session_id, title, goal, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-    ).run(planId, "s1", planId, planId, "draft", NOW, NOW);
-  }
   db.query(
     "INSERT INTO campaigns (id, workspace_id, session_id, goal, status, max_plans, started_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
   ).run("c1", "ws", "s1", "goal", "active", 10, NOW, NOW, NOW);
   db.query(
     "INSERT INTO campaigns (id, workspace_id, session_id, goal, status, max_plans, started_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
   ).run("c2", "ws", "s2", "goal", "active", 10, NOW, NOW, NOW);
+  for (const planId of ["p1", "p2", "p3"]) {
+    db.query(
+      "INSERT INTO plans (id, session_id, campaign_id, title, goal, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    ).run(planId, "s1", "c1", planId, planId, "draft", NOW, NOW);
+  }
 }
 
 const EDGES: PlanEdgeInput[] = [{ fromPlanId: "p1", toPlanId: "p2", kind: "depends_on" }];
@@ -226,5 +228,40 @@ describe("claims", () => {
     expect(next.reserved.length).toBe(1);
     expect(next.conflicts).toEqual([]);
     expect(releaseClaims(db, "p1", NOW + 3)).toBe(0);
+  });
+});
+
+describe("frontierInput", () => {
+  test("returns drafts, merged predecessors, claims and edges in order", () => {
+    const db = openDatabase(":memory:");
+    seed(db);
+    createGraph(db, {
+      campaignId: "c1",
+      edges: [
+        { fromPlanId: "p1", toPlanId: "p2", kind: "depends_on" },
+        { fromPlanId: "p2", toPlanId: "p3", kind: "depends_on" },
+      ],
+      now: NOW,
+    });
+    reserveClaims(db, {
+      campaignId: "c1",
+      planId: "p1",
+      claims: [{ surface: "src/a.ts", kind: "path" }],
+      now: NOW,
+    });
+    appendTruthEvent(db, {
+      stepId: null,
+      runId: null,
+      event: "plan.merged",
+      commitSha: "a".repeat(40),
+      payload: { planId: "p1" },
+      now: NOW,
+    });
+
+    const input = frontierInput(db, "c1");
+    expect(input.drafts.map((draft) => draft.planId)).toEqual(["p1", "p2", "p3"]);
+    expect(input.mergedPlanIds).toEqual(["p1"]);
+    expect(input.activeClaims.length).toBe(1);
+    expect(input.edges.length).toBe(2);
   });
 });
