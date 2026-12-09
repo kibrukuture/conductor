@@ -134,7 +134,7 @@ describe("the Steward resolves a multiple-active anomaly", () => {
     expect(audits[0]?.after).toEqual({
       status: "blocked",
       owner: oldest.id,
-      reason: "another active plan owns the workspace",
+      reason: "another active plan holds a claim or the serial slot",
     });
   });
 
