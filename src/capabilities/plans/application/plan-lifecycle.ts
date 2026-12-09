@@ -489,6 +489,16 @@ export function submitPlan(host: PlanLifecycleHost, planId: string): { plan: Pla
   assertNoOtherActivePlan(host.db, planId, draftPlan.session_id);
   assertPriorPlansMerged(host, planId, draftPlan.session_id);
   const plan = submitPlanRow(host.db, planId, now);
+  // The campaign budget counts admissions, not drafts. The Steward and a manual
+  // submit both pass through here, so this is the one place the count moves.
+  const campaignRow = rowOf<{ campaign_id: string | null }>(
+    host.db.query("SELECT campaign_id FROM plans WHERE id = ?").get(planId),
+  );
+  if (campaignRow?.campaign_id) {
+    host.db
+      .query("UPDATE campaigns SET plan_count = plan_count + 1, updated_at = ? WHERE id = ?")
+      .run(now, campaignRow.campaign_id);
+  }
   if (host.config.policy.autoAcceptPlans) {
     attachPlanBranch(host, planId);
     const activatedPlan = activatePlan(host.db, planId, now);

@@ -7,7 +7,7 @@ import {
 } from "#src/agent/planner.ts";
 import { composePrompt } from "#src/agent/prompt.ts";
 import type { PlanLifecycleHost } from "#src/capabilities/plans/application/plan-lifecycle.ts";
-import { createPlan, decide, submitPlan } from "#src/capabilities/plans/application/plan-lifecycle.ts";
+import { createPlan } from "#src/capabilities/plans/application/plan-lifecycle.ts";
 import {
   audit,
   createPlanningRequest,
@@ -161,14 +161,10 @@ export function settlePlanningRequest(
     const plan = createDraftPlan(host.db, (input) => createPlan(host, input), request.session_id, proposal);
     updatePlanningRequest(host.db, request.id, { status: "draft_created", planId: plan.id }, now);
     if (campaign) {
+      // The campaign proposes; the Steward admits. The draft stays a draft and
+      // plan_count moves when the plan is submitted, never when it is drafted.
       host.db.query("UPDATE plans SET campaign_id = ?, updated_at = ? WHERE id = ?").run(campaign.id, now, plan.id);
-      updateCampaign(host.db, campaign.id, { planCount: campaign.plan_count + 1, lastPlanId: plan.id }, now);
-      if (host.config.policy.autoAcceptPlans) {
-        const submitted = submitPlan(host, plan.id);
-        if (submitted.approval) {
-          decide(host, submitted.approval.id, "approved", "campaign").catch(() => {});
-        }
-      }
+      updateCampaign(host.db, campaign.id, { lastPlanId: plan.id }, now);
     }
     if (request.task_id) {
       setTaskStatus(host.db, request.task_id, "planned", now, plan.id);

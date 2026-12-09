@@ -1,11 +1,10 @@
 import type { CampaignRow, CampaignStatus } from "#src/capabilities/campaigns/domain/campaign.ts";
-import { decide, type PlanLifecycleHost, proposePlan, submitPlan } from "#src/capabilities/plans/index.ts";
+import { type PlanLifecycleHost, proposePlan } from "#src/capabilities/plans/index.ts";
 import { audit } from "#src/engine/domain.ts";
 import type { PlanRow } from "#src/engine/rows.ts";
 import {
   activeCampaignForSession,
   createCampaign,
-  getPlan,
   getPlanSteps,
   getSession,
   listCampaigns as listCampaignsRow,
@@ -96,14 +95,18 @@ export async function advanceCampaigns(host: PlanLifecycleHost): Promise<number>
         // Unreadable runtime: try anyway, proposePlan records a failure.
       }
     }
-    const lastPlan = campaign.last_plan_id ? getPlan(host.db, campaign.last_plan_id) : null;
-    if (lastPlan && !["done", "blocked", "cancelled"].includes(lastPlan.status)) {
-      if (lastPlan.status === "draft" && host.config.policy.autoAcceptPlans) {
-        const submitted = submitPlan(host, lastPlan.id);
-        if (submitted.approval) await decide(host, submitted.approval.id, "approved", "campaign");
-      }
-      continue;
-    }
+    // The campaign proposes; the Steward admits. Any open plan (draft, awaiting,
+    // active or paused) belongs to the scheduler, so the campaign waits.
+    const openPlan = rowOf<{ id: string }>(
+      host.db
+        .query(
+          `SELECT id FROM plans WHERE campaign_id = ?
+             AND status IN ('draft','awaiting_approval','active','paused')
+           ORDER BY created_at DESC, id DESC LIMIT 1`,
+        )
+        .get(campaign.id),
+    );
+    if (openPlan) continue;
     await proposePlan(host, {
       sessionId: campaign.session_id,
       campaignId: campaign.id,

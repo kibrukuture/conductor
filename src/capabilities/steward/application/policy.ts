@@ -52,17 +52,29 @@ export function selectNext(db: Database, stewardSnapshot: StewardView): StewardS
   return { planId: selectionRow.id };
 }
 
-/** The oldest campaign that can admit work, or null when the pool is not scoped. */
+/**
+ * The oldest campaign that can admit work and actually has one eligible draft.
+ * An older campaign with an empty pool must not starve a newer one that has a
+ * draft; when no campaign is ready, the caller falls back to campaign-less work.
+ */
 function oldestCampaignId(db: Database, workspaceId: string, now: number): string | null {
   const campaignRow = rowOf<{ id: string }>(
     db
       .query(
-        `SELECT id FROM campaigns
-         WHERE workspace_id = ?
-           AND status = 'active'
-           AND (deadline_at IS NULL OR deadline_at > ?)
-           AND plan_count < max_plans
-         ORDER BY started_at ASC, id ASC
+        `SELECT c.id FROM campaigns c
+         WHERE c.workspace_id = ?
+           AND c.status = 'active'
+           AND (c.deadline_at IS NULL OR c.deadline_at > ?)
+           AND c.plan_count < c.max_plans
+           AND EXISTS (
+             SELECT 1 FROM plans p JOIN sessions s ON s.id = p.session_id
+             WHERE p.campaign_id = c.id
+               AND p.status = 'draft'
+               AND s.attached_at IS NOT NULL
+               AND s.detached_at IS NULL
+               AND NOT EXISTS (SELECT 1 FROM steward_deferrals d WHERE d.plan_id = p.id)
+           )
+         ORDER BY c.started_at ASC, c.id ASC
          LIMIT 1`,
       )
       .get(workspaceId, now),
