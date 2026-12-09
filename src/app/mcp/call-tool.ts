@@ -15,6 +15,12 @@ import {
 import { listApprovals } from "#src/capabilities/approvals/index.ts";
 import { getPlan, getPlanSteps, getStep, listPlans } from "#src/capabilities/plans/index.ts";
 import { getSession, listSessions } from "#src/capabilities/sessions/index.ts";
+import {
+  advanceStewardState,
+  listStewardDecisions,
+  setStewardPaused,
+  stewardStatus,
+} from "#src/capabilities/steward/index.ts";
 import { repairLegacyUnverified } from "#src/capabilities/truth/index.ts";
 import {
   blockStep,
@@ -48,6 +54,33 @@ export async function callTool(conductor: Conductor, name: string, args: Record<
   switch (name) {
     case "conductor_status":
       return conductor.status();
+    case "conductor_steward_status": {
+      const workspaceId = resolveWorkspaceId(conductor, args);
+      return stewardStatus(conductor.db, workspaceId, conductor.clock.now());
+    }
+    case "conductor_steward_run": {
+      const workspaceId = resolveWorkspaceId(conductor, args);
+      const advanced = await advanceStewardState(conductor);
+      return { advanced, decision: listStewardDecisions(conductor.db, workspaceId, 1)[0] ?? null };
+    }
+    case "conductor_steward_pause": {
+      const workspaceId = resolveWorkspaceId(conductor, args);
+      setStewardPaused(conductor.db, workspaceId, true, conductor.clock.now());
+      return stewardStatus(conductor.db, workspaceId, conductor.clock.now());
+    }
+    case "conductor_steward_resume": {
+      const workspaceId = resolveWorkspaceId(conductor, args);
+      setStewardPaused(conductor.db, workspaceId, false, conductor.clock.now());
+      return stewardStatus(conductor.db, workspaceId, conductor.clock.now());
+    }
+    case "conductor_steward_history": {
+      const limit = args["limit"] === undefined ? 50 : Number(args["limit"]);
+      if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
+        throw new ConductorError("invalid_input", "history limit must be between 1 and 50");
+      }
+      const workspaceId = resolveWorkspaceId(conductor, args);
+      return listStewardDecisions(conductor.db, workspaceId, limit);
+    }
     case "conductor_repair_legacy":
       return repairLegacyUnverified(conductor.db, { apply: args["apply"] === true, now: conductor.clock.now() });
     case "conductor_memory_add": {
