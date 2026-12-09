@@ -71,6 +71,14 @@ appends a version; the steps carry the version they belong to.
 - Witness: `plan_versions`, `steps.plan_version`.
 - Not: the plan's current `version` counter alone; the counter names the latest snapshot.
 
+## Edge
+
+A typed dependency between two plans: `depends_on`, `same_surface` or `supersedes`. The edge
+key is from, to and kind; a duplicate is a no-op.
+
+- Witness: `plan_edges`, `PlanEdge`, `PlanEdgeKind`.
+- Not: a step's `depends_on_json` (the intra-plan DAG) or a campaign plan order.
+
 ## Step
 
 The unit of work in a plan: one key, one description, one acceptance list, and a dependency
