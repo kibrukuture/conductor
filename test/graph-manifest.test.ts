@@ -8,7 +8,7 @@ import {
 } from "#src/capabilities/plans/application/graph/graph-manifest.ts";
 import { listEdges } from "#src/capabilities/plans/application/graph/graph-store.ts";
 import { mustExist, row as rowOf } from "#src/shared/core.ts";
-import { jsonRecord, listIn, makeCtx, textIn, toolResultOf } from "#test/helpers.ts";
+import { jsonRecord, listIn, makeCtx, recordIn, textIn, toolResultOf } from "#test/helpers.ts";
 
 const PLAN_A: ManifestPlan = {
   key: "a",
@@ -253,7 +253,9 @@ describe("graph tools", () => {
     const listResult = toolResultOf(listResponse?.result);
     expect(listResult.isError).toBe(false);
     const graph = jsonRecord(textIn(mustExist(listResult.content[0], "listResult.content[0]"), "text"));
-    expect(listIn(graph, "dag").length).toBe(1);
+    const dag = recordIn(graph, "dag");
+    expect(listIn(dag, "plans").length).toBe(2);
+    expect(listIn(dag, "edges").length).toBe(1);
     expect(listIn(graph, "claims").length).toBe(0);
   });
 

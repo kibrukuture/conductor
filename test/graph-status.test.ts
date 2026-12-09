@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { runCli } from "#src/app/cli/run.ts";
+import { handleMcpMessage } from "#src/app/mcp.ts";
 import { createGraph, reserveClaims } from "#src/capabilities/plans/application/graph/graph-store.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/index.ts";
 import { graphStatus } from "#src/engine/graph-status.ts";
 import { parseJson } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
-import { jsonRecord, listIn, makeCtx, recordIn } from "#test/helpers.ts";
+import { jsonRecord, listIn, makeCtx, recordIn, recordsOf, toolResultOf } from "#test/helpers.ts";
 
 const NOW = 1_700_000_000_000;
 
@@ -159,3 +160,87 @@ describe("campaign graph", () => {
     expect(recordIn(view, "status")).toEqual(parseJson<Record<string, unknown>>(JSON.stringify(status), {}));
   });
 });
+
+describe("the graph tools", () => {
+  test("list, admit, defer and claims over the tool surface", async () => {
+    const ctx = makeCtx({ attach: true });
+    const campaign = ctx.conductor.startCampaign({
+      workspaceId: ctx.workspaceId,
+      sessionId: ctx.sessionId,
+      goal: "g",
+      maxPlans: 10,
+    });
+    ctx.db.query("UPDATE campaigns SET mode = 'graph' WHERE id = ?").run(campaign.id);
+    const makePlan = (key: string) =>
+      ctx.conductor.createPlan({
+        sessionId: ctx.sessionId,
+        title: key,
+        goal: key,
+        steps: [
+          {
+            key: "s1",
+            title: "s1",
+            description: "s1",
+            acceptance: [{ kind: "command", command: "bun -e 'process.exit(0)'" }],
+          },
+        ],
+        campaignId: campaign.id,
+        contractKey: key,
+        surfaces: [`src/${key}.ts`],
+      });
+    const a = makePlan("a");
+    const b = makePlan("b");
+    const c = makePlan("c");
+    createGraph(ctx.db, {
+      campaignId: campaign.id,
+      edges: [{ fromPlanId: b.id, toPlanId: a.id, kind: "depends_on" }],
+      now: ctx.clock.now(),
+    });
+    reserveClaims(ctx.db, {
+      campaignId: campaign.id,
+      planId: a.id,
+      claims: [{ surface: "src/a.ts", kind: "path" }],
+      now: ctx.clock.now(),
+    });
+
+    const call = (name: string, args: Record<string, unknown>) =>
+      handleMcpMessage(ctx.conductor, {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name, arguments: args },
+      });
+
+    const listed = toolResultOf(await call("conductor_graph_list", { campaignId: campaign.id }));
+    expect(listed.isError).toBe(false);
+    const view = jsonRecord(mustText(listed));
+    expect(listIn(view, "frontier")).toContain(c.id);
+    expect(recordIn(view, "status")).toBeDefined();
+
+    const claimsReply = toolResultOf(await call("conductor_graph_claims", { campaignId: campaign.id }));
+    expect(claimsReply.isError).toBe(false);
+    const claims = recordsOf(JSON.parse(mustText(claimsReply)));
+    expect(claims.some((claim) => claim["planId"] === a.id && claim["surface"] === "src/a.ts")).toBe(true);
+
+    const admitted = toolResultOf(await call("conductor_graph_admit", { campaignId: campaign.id, planId: c.id }));
+    expect(admitted.isError).toBe(false);
+    const admittedFact = jsonRecord(mustText(admitted));
+    expect(admittedFact["status"]).toBe("active");
+    expect(admittedFact["reserved"]).toBe(1);
+
+    const deferred = toolResultOf(await call("conductor_graph_defer", { planId: b.id, reason: "wait for a" }));
+    expect(deferred.isError).toBe(false);
+    expect(graphStatus(ctx.db, ctx.workspaceId, ctx.conductor.config.seats).deferredPlanIds).toContain(b.id);
+
+    const missingReason = toolResultOf(await call("conductor_graph_defer", { planId: b.id }));
+    expect(missingReason.isError).toBe(true);
+    const missingCampaign = toolResultOf(await call("conductor_graph_list", { campaignId: "missing" }));
+    expect(missingCampaign.isError).toBe(true);
+  });
+});
+
+function mustText(result: ReturnType<typeof toolResultOf>): string {
+  const content = result.content[0];
+  if (!content) throw new Error("the tool returned no content");
+  return content.text;
+}

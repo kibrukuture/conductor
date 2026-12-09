@@ -198,8 +198,29 @@ export const PLAN_TOOLS: McpTool[] = [
   },
   {
     name: "conductor_graph_list",
-    description: "List the plan graph for a campaign: the DAG, the frontier and the active claims.",
+    description: "The campaign graph: plans, edges, the ready frontier, active claims and the same status view.",
     inputSchema: objectSchema({ campaignId: str("Campaign id") }, ["campaignId"]),
     handler: (c, a) => callTool(c, "conductor_graph_list", a),
+  },
+  {
+    name: "conductor_graph_admit",
+    description: "Admit one draft through the guarded path: reserve its surface claims, submit and approve it.",
+    inputSchema: objectSchema({ campaignId: str("Campaign id"), planId: str("Plan id") }, ["campaignId", "planId"]),
+    handler: (c, a) => callTool(c, "conductor_graph_admit", a),
+  },
+  {
+    name: "conductor_graph_defer",
+    description: "Defer a plan from the Steward with a required reason. It stays in the pool and is not cancelled.",
+    inputSchema: objectSchema({ planId: str("Plan id"), reason: str("Why the plan is deferred") }, [
+      "planId",
+      "reason",
+    ]),
+    handler: (c, a) => callTool(c, "conductor_graph_defer", a),
+  },
+  {
+    name: "conductor_graph_claims",
+    description: "List the active surface claims for a campaign.",
+    inputSchema: objectSchema({ campaignId: str("Campaign id") }, ["campaignId"]),
+    handler: (c, a) => callTool(c, "conductor_graph_claims", a),
   },
 ];
