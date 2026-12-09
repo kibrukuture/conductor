@@ -13,9 +13,10 @@ import {
   type PreflightFacts,
 } from "#src/capabilities/runs/application/dispatch-diagnostics-types.ts";
 import { resolveTarget } from "#src/capabilities/runs/application/dispatch-target.ts";
+import { checkSeatQuota } from "#src/capabilities/runs/application/seat-quota.ts";
 import { checkBudget } from "#src/engine/domain.ts";
 import type { StepRow } from "#src/engine/rows.ts";
-import { getPlan, getSession } from "#src/engine/store.ts";
+import { getCampaign, getPlan, getSession } from "#src/engine/store.ts";
 import { mustExist, row as rowOf } from "#src/shared/core.ts";
 
 function localChecks(input: LocalInput, step: StepRow): DispatchCheck[] {
@@ -92,6 +93,45 @@ function localChecks(input: LocalInput, step: StepRow): DispatchCheck[] {
       .query("SELECT id FROM budgets WHERE scope = 'day' AND scope_id = ? AND period = ?")
       .get(workspace.id, dayPeriod(input.now)),
   );
+  const campaignId =
+    rowOf<{ campaign_id: string | null }>(
+      input.db.query("SELECT campaign_id FROM plans WHERE id = ?").get(step.plan_id),
+    )?.campaign_id ?? null;
+  const campaign = campaignId ? getCampaign(input.db, campaignId) : null;
+  const isGraphCampaign = campaign?.mode === "graph";
+
+  if (isGraphCampaign) {
+    if (budget) {
+      const verdict = checkBudget(input.db, budget.id, { attempts: 1 });
+      checks.push(
+        verdict.ok
+          ? hasPassed("budget_exhausted", "budget has room")
+          : failed(budgetGate(verdict.reason ?? "budget exhausted"), verdict.reason ?? "budget exhausted"),
+      );
+    } else {
+      checks.push(hasPassed("budget_exhausted", "no day budget yet"));
+    }
+    const cohort = rowOf<{ cohort: string | null }>(
+      input.db.query("SELECT cohort FROM plans WHERE id = ?").get(step.plan_id),
+    )?.cohort;
+    const quota = checkSeatQuota({
+      db: input.db,
+      workspaceId: workspace.id,
+      cohort: cohort ?? "default",
+      maxActiveSeats: input.config.seats.maxActiveSeats,
+      cohortQuota: input.config.seats.cohortQuota,
+    });
+    checks.push(
+      quota.ok
+        ? hasPassed(
+            "concurrency_limit",
+            `workspace ${quota.workspaceSeats}/${input.config.seats.maxActiveSeats}, cohort ${quota.cohortSeats}/${input.config.seats.cohortQuota}`,
+          )
+        : failed("concurrency_limit", quota.reason),
+    );
+    return checks;
+  }
+
   if (!budget) {
     checks.push(hasPassed("budget_exhausted", "no day budget yet"));
     checks.push(hasPassed("concurrency_limit", "no cap recorded yet"));

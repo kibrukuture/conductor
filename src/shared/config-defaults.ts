@@ -15,6 +15,7 @@ export const DEFAULT_CONFIG: ConductorConfig = {
     workspace: { maxTokens: 4_000_000, maxMinutes: 480, maxAttempts: 500, maxConcurrent: 2 },
     day: { maxTokens: 4_000_000, maxMinutes: 720, maxAttempts: 1000, maxConcurrent: 2 },
   },
+  seats: { maxActiveSeats: 4, cohortQuota: 2 },
   approvals: { channels: ["cli"], planExpiryMinutes: 30, permissionExpiryMinutes: 10, mergeExpiryMinutes: 1440 },
   prompt: { tokenBudget: 12_000, profile: "auto" },
   metrics: { enabled: false, flushMs: 30_000 },
