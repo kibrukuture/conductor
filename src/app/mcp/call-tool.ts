@@ -13,7 +13,17 @@ import {
   stringRecordArg,
 } from "#src/app/mcp/args.ts";
 import { listApprovals } from "#src/capabilities/approvals/index.ts";
-import { getPlan, getPlanSteps, getStep, listPlans } from "#src/capabilities/plans/index.ts";
+import { getCampaign } from "#src/capabilities/campaigns/index.ts";
+import {
+  createManifest,
+  frontierInput,
+  getPlan,
+  getPlanSteps,
+  getStep,
+  listActiveClaims,
+  listEdges,
+  listPlans,
+} from "#src/capabilities/plans/index.ts";
 import { getSession, listSessions } from "#src/capabilities/sessions/index.ts";
 import {
   advanceStewardState,
@@ -146,6 +156,24 @@ export async function callTool(conductor: Conductor, name: string, args: Record<
       return conductor.classifyRequest(textOf(args["request"]), {
         mode: oneOfArg(args, "mode", ["off", "auto", "on"]),
       });
+    case "conductor_graph_create": {
+      const campaignId = textOf(args["campaignId"]);
+      const campaign = getCampaign(conductor.db, campaignId);
+      if (!campaign) throw new ConductorError("not_found", `campaign ${campaignId}`);
+      const sessionId = args["sessionId"] ? textOf(args["sessionId"]) : campaign.session_id;
+      return createManifest(conductor, { campaignId, sessionId, manifest: args["manifest"] });
+    }
+    case "conductor_graph_list": {
+      const campaignId = textOf(args["campaignId"]);
+      const campaign = getCampaign(conductor.db, campaignId);
+      if (!campaign) throw new ConductorError("not_found", `campaign ${campaignId}`);
+      return {
+        campaignId,
+        dag: listEdges(conductor.db, campaignId),
+        frontier: frontierInput(conductor.db, campaignId),
+        claims: listActiveClaims(conductor.db, campaignId),
+      };
+    }
     case "conductor_plan_create":
       return conductor.createPlan({
         sessionId: textOf(args["sessionId"]),

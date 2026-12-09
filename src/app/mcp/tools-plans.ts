@@ -183,4 +183,23 @@ export const PLAN_TOOLS: McpTool[] = [
     destructive: true,
     handler: (c, a) => callTool(c, "conductor_stop", a),
   },
+  {
+    name: "conductor_graph_create",
+    description: "Create every draft and edge from a program manifest, idempotent by contract key.",
+    inputSchema: objectSchema(
+      {
+        campaignId: str("Campaign id"),
+        sessionId: str("Optional session id; defaults to the campaign session"),
+        manifest: { type: "object", description: "The program manifest" },
+      },
+      ["campaignId", "manifest"],
+    ),
+    handler: (c, a) => callTool(c, "conductor_graph_create", a),
+  },
+  {
+    name: "conductor_graph_list",
+    description: "List the plan graph for a campaign: the DAG, the frontier and the active claims.",
+    inputSchema: objectSchema({ campaignId: str("Campaign id") }, ["campaignId"]),
+    handler: (c, a) => callTool(c, "conductor_graph_list", a),
+  },
 ];

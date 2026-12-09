@@ -144,7 +144,7 @@ export function parseManifest(input: unknown): ManifestParseResult {
 export interface ManifestCreateInput {
   readonly campaignId: string;
   readonly sessionId: string;
-  readonly manifest: ProgramManifest;
+  readonly manifest: unknown;
 }
 
 export interface ManifestCreatedPlan {

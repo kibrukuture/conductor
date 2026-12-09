@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { handleMcpMessage } from "#src/app/mcp.ts";
 import {
   createManifest,
   type ManifestPlan,
@@ -7,7 +8,7 @@ import {
 } from "#src/capabilities/plans/application/graph-manifest.ts";
 import { listEdges } from "#src/capabilities/plans/application/graph-store.ts";
 import { mustExist, row as rowOf } from "#src/shared/core.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { jsonRecord, listIn, makeCtx, textIn, toolResultOf } from "#test/helpers.ts";
 
 const PLAN_A: ManifestPlan = {
   key: "a",
@@ -215,4 +216,56 @@ describe("createManifest", () => {
     expect(edges[0]?.fromPlanId).toBe(mustExist(result.created[1], "result.created[1]").planId);
     expect(edges[0]?.toPlanId).toBe(mustExist(result.created[0], "result.created[0]").planId);
   }, 30000);
+});
+
+describe("graph tools", () => {
+  test("create and list call the same application functions", async () => {
+    const ctx = makeCtx({ attach: true });
+    seedCampaign(ctx, "c1");
+
+    const createResponse = await handleMcpMessage(ctx.conductor, {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: {
+        name: "conductor_graph_create",
+        arguments: { campaignId: "c1", manifest: VALID },
+      },
+    });
+    const createResult = toolResultOf(createResponse?.result);
+    expect(createResult.isError).toBe(false);
+    const created = jsonRecord(textIn(mustExist(createResult.content[0], "createResult.content[0]"), "text"));
+    expect(listIn(created, "created").length).toBe(2);
+
+    const listResponse = await handleMcpMessage(ctx.conductor, {
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/call",
+      params: { name: "conductor_graph_list", arguments: { campaignId: "c1" } },
+    });
+    const listResult = toolResultOf(listResponse?.result);
+    expect(listResult.isError).toBe(false);
+    const graph = jsonRecord(textIn(mustExist(listResult.content[0], "listResult.content[0]"), "text"));
+    expect(listIn(graph, "dag").length).toBe(1);
+    expect(listIn(graph, "claims").length).toBe(0);
+  });
+
+  test("a cyclic manifest is an error", async () => {
+    const ctx = makeCtx({ attach: true });
+    seedCampaign(ctx, "c1");
+    const cyclic = manifestWith([
+      { ...PLAN_A, dependsOnPlans: ["b"] },
+      { ...PLAN_B, dependsOnPlans: ["a"] },
+    ]);
+    const response = await handleMcpMessage(ctx.conductor, {
+      jsonrpc: "2.0",
+      id: 3,
+      method: "tools/call",
+      params: {
+        name: "conductor_graph_create",
+        arguments: { campaignId: "c1", manifest: cyclic },
+      },
+    });
+    expect(toolResultOf(response?.result).isError).toBe(true);
+  });
 });
