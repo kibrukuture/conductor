@@ -20,6 +20,8 @@ export {
   setStewardFailureCount,
   stewardIdempotencyKey,
 } from "#src/capabilities/steward/application/state.ts";
+export type { StewardStatusRow, StewardStatusState } from "#src/capabilities/steward/application/status.ts";
+export { stewardStatus } from "#src/capabilities/steward/application/status.ts";
 export type {
   StewardDecision,
   StewardDeferral,

@@ -246,6 +246,37 @@ const connected = () => connection() === "live";
 const state = () => (connection() === "lost" ? "lost" : daemon()?.state ?? "connecting");
 const activePlan = () => plans().find((plan) => plan.status === "active") ?? null;
 const clockText = (ms) => (ms ? new Date(ms).toISOString().slice(11, 19) : "—");
+const steward = () => data()?.steward ?? null;
+const stewardTitle = () => {
+  const row = steward();
+  if (!row) return "No Steward state";
+  if (row.state === "driving") return `Driving ${row.activeTitle ?? row.activePlanId ?? "the active plan"}`;
+  if (row.state === "blocked") {
+    const missing = String(row.lastMissing ?? "").replace(/^missing:\s*/, "");
+    return missing ? `Blocked: ${missing}` : "Blocked. A human must act.";
+  }
+  if (row.state === "paused") return "Paused by the operator";
+  if (row.state === "waiting") {
+    if (row.lastDecision?.action === "awaiting_approval") return "Waiting for approval";
+    if (row.lastDecision?.action === "waiting_for_capacity") return "Waiting for capacity";
+    return "Waiting for the active plan";
+  }
+  return "Idle. No draft is waiting.";
+};
+const stewardDetail = () => {
+  const row = steward();
+  if (!row) return "No Steward state for this workspace.";
+  const parts = [`${row.draftCount} draft${row.draftCount === 1 ? "" : "s"}`];
+  if (row.nextPlanId) parts.push(`next ${row.nextPlanId}`);
+  if (row.lastHandoffAt) parts.push(`last handoff ${clockText(row.lastHandoffAt)} UTC`);
+  if (row.consecutiveFailures > 0) {
+    parts.push(`${row.consecutiveFailures} failure${row.consecutiveFailures === 1 ? "" : "s"}`);
+  }
+  if (row.state === "blocked" || row.state === "paused") parts.push("human action required");
+  else if (row.lastDecision?.action === "awaiting_approval") parts.push("human approval required");
+  else parts.push("no action required");
+  return parts.join(" · ");
+};
 
 const tone = (value) => {
   const word = String(value ?? "").toLowerCase();
@@ -418,6 +449,19 @@ const App = () => tpl`<div class=${() => "panel tone-" + tone(state())}>
     <div class="focus-title" aria-live="polite">${() => focus().title}</div>
     <div class="focus-sub">${() => focus().sub}</div>
     <div class="bar"><div class="bar-fill" style=${() => "width:" + progress().percent + "%"}></div></div>
+  </div>
+
+  <div class="section">
+    <div class="section-head">Steward <span class="count">${() => steward()?.state ?? "none"}</span></div>
+    <div class="rows">
+      <div class="signal">
+        <span class=${() => "signal-tag c-" + tone(steward()?.state ?? "idle")}>${() => steward()?.state ?? "idle"}</span>
+        <div class="signal-main">
+          <div class="signal-title" title=${() => stewardTitle()}>${() => stewardTitle()}</div>
+          <div class="signal-detail" title=${() => stewardDetail()}>${() => stewardDetail()}</div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <div class="section">

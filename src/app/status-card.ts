@@ -1,3 +1,5 @@
+import { type StewardStatusRow, stewardStatus } from "#src/capabilities/steward/index.ts";
+import { getWorkspaceByRoot } from "#src/engine/domain.ts";
 import type { Conductor } from "#src/engine/service.ts";
 import { type StatusPlan, statusPlans } from "#src/engine/status-model.ts";
 import {
@@ -34,12 +36,15 @@ interface CardSnapshot {
   readonly blockedCount: number;
   readonly isAllDone: boolean;
   readonly lastEvent: StatusEvent | null;
+  readonly steward: StewardStatusRow | null;
 }
 
 export function statusSnapshot(conductor: Conductor): CardSnapshot {
   const db = conductor.db;
   const now = conductor.clock.now();
   const isKillSet = conductor.isKilled();
+  const workspace = getWorkspaceByRoot(db, conductor.workspaceRoot);
+  const stewardRow = workspace ? stewardStatus(db, workspace.id, now) : null;
   const counts = statusCounts(db);
   const plans = statusPlans(db, now);
   const attentionList = plans
@@ -69,5 +74,6 @@ export function statusSnapshot(conductor: Conductor): CardSnapshot {
     blockedCount: statusBlockedPlanCount(db),
     isAllDone,
     lastEvent: statusLastEvent(db),
+    steward: stewardRow,
   };
 }
