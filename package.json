@@ -55,6 +55,7 @@
     "#scripts/*": "./scripts/*"
   },
   "dependencies": {
+    "@dagrejs/graphlib": "4.0.8",
     "@trycua/cua": "0.31.18",
     "zod": "^4"
   }

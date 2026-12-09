@@ -33,7 +33,11 @@ function setup(options: { requireApproachPolicy?: boolean; onPrompt?: (key: stri
     workspaceRoot: root,
     config: {
       ...DEFAULT_CONFIG,
-      policy: { ...DEFAULT_CONFIG.policy, requireApproach: options.requireApproachPolicy ?? false },
+      policy: {
+        ...DEFAULT_CONFIG.policy,
+        requireApproach: options.requireApproachPolicy ?? false,
+        repoGateCommand: "true",
+      },
     },
   });
   const workspace = mustExist(
@@ -97,6 +101,7 @@ describe("approach step", () => {
       goal: "g",
       steps: STEPS,
       requireApproach: true,
+      finalCheck: [{ kind: "command", command: "bun -e 'process.exit(1)'" }],
     });
     const submitted = ctx.conductor.submitPlan(plan.id);
     await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
