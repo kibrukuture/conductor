@@ -60,6 +60,12 @@ export {
 } from "#src/capabilities/truth/application/git-policy.ts";
 export type { LandFailure, LandOutcome, LandRequest } from "#src/capabilities/truth/application/land-plan.ts";
 export { landPlan } from "#src/capabilities/truth/application/land-plan.ts";
+export {
+  type LegacyPlanResult,
+  type LegacyRepairOptions,
+  type LegacyRepairReport,
+  repairLegacyUnverified,
+} from "#src/capabilities/truth/application/legacy-repair.ts";
 export type {
   CalibrationCase,
   CalibrationCaseReport,

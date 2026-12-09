@@ -13,6 +13,13 @@ import { tx } from "#src/shared/db.ts";
  * git is the only case that blocks, because there is nothing to search.
  */
 
+export interface RepairStepFacts {
+  readonly stepId: string;
+  readonly key: string;
+  readonly rootPath: string;
+  readonly branch: string | null;
+}
+
 export interface RepairReport {
   readonly rebound: number;
   readonly requeued: number;
@@ -96,39 +103,68 @@ function readUnverified(db: Database): UnverifiedRow[] {
   );
 }
 
-function rebind(db: Database, unverifiedRow: UnverifiedRow, commitRef: string, runId: string, now: number): boolean {
-  const baseCommit = gitText(unverifiedRow.root_path, ["rev-parse", `${commitRef}^`]);
-  const treeHash = gitText(unverifiedRow.root_path, ["rev-parse", `${commitRef}^{tree}`]);
+function rebind(db: Database, stepFacts: RepairStepFacts, commitRef: string, runId: string, now: number): boolean {
+  const baseCommit = gitText(stepFacts.rootPath, ["rev-parse", `${commitRef}^`]);
+  const treeHash = gitText(stepFacts.rootPath, ["rev-parse", `${commitRef}^{tree}`]);
   if (!baseCommit || !treeHash) return false;
-  const paths = (
-    gitText(unverifiedRow.root_path, ["diff-tree", "--no-commit-id", "--name-only", "-r", commitRef]) ?? ""
-  )
+  const paths = (gitText(stepFacts.rootPath, ["diff-tree", "--no-commit-id", "--name-only", "-r", commitRef]) ?? "")
     .split("\n")
     .filter((entry) => entry.length > 0)
     .sort();
-  const message = gitText(unverifiedRow.root_path, ["log", "-1", "--format=%B", commitRef]) ?? "";
+  const message = gitText(stepFacts.rootPath, ["log", "-1", "--format=%B", commitRef]) ?? "";
   const evidenceHash = parseTrailers(message)["Conductor-Evidence"]?.replace(/^sha256:/, "") ?? null;
   return tx(db, () => {
     const changed = db
       .query(
         "UPDATE steps SET status = 'done', stale_reason = NULL, updated_at = ? WHERE id = ? AND status = 'unverified'",
       )
-      .run(now, unverifiedRow.step_id).changes;
+      .run(now, stepFacts.stepId).changes;
     if (changed !== 1) return false;
     db.query(
       `UPDATE runs SET base_commit = ?, result_commit = ?, result_tree = ?, changed_paths_json = ?,
          evidence_hash = ?, no_code_change = 0, updated_at = ? WHERE id = ?`,
     ).run(baseCommit, commitRef, treeHash, JSON.stringify(paths), evidenceHash, now, runId);
     appendTruthEvent(db, {
-      stepId: unverifiedRow.step_id,
+      stepId: stepFacts.stepId,
       runId,
       event: "step.rebound",
       commitSha: commitRef,
-      payload: { key: unverifiedRow.key, previous: "unverified", source: "trailer", paths },
+      payload: { key: stepFacts.key, previous: "unverified", source: "trailer", paths },
       now,
     });
     return true;
   });
+}
+
+function latestSucceededRun(db: Database, stepId: string): string | null {
+  return (
+    rowOf<{ id: string }>(
+      db
+        .query(
+          "SELECT id FROM runs WHERE step_id = ? AND status = 'succeeded' ORDER BY attempt DESC, created_at DESC LIMIT 1",
+        )
+        .get(stepId),
+    )?.id ?? null
+  );
+}
+
+/** True when a rebind is possible now. Reads only; the dry run uses it. */
+export function canRebindFromTrailer(db: Database, stepFacts: RepairStepFacts): boolean {
+  if (!isRepository(stepFacts.rootPath)) return false;
+  const ref = stepFacts.branch ?? "HEAD";
+  const commitRef = findTrailerCommit(stepFacts.rootPath, stepFacts.stepId, ref);
+  return commitRef !== null && latestSucceededRun(db, stepFacts.stepId) !== null;
+}
+
+/** The one rebind path, shared by the truth tick and the legacy command. */
+export function rebindStepFromTrailer(db: Database, stepFacts: RepairStepFacts, now: number): string | null {
+  if (!isRepository(stepFacts.rootPath)) return null;
+  const ref = stepFacts.branch ?? "HEAD";
+  const commitRef = findTrailerCommit(stepFacts.rootPath, stepFacts.stepId, ref);
+  if (!commitRef) return null;
+  const runId = latestSucceededRun(db, stepFacts.stepId);
+  if (!runId) return null;
+  return rebind(db, stepFacts, commitRef, runId, now) ? commitRef : null;
 }
 
 function requeue(db: Database, unverifiedRow: UnverifiedRow, now: number): boolean {
@@ -198,24 +234,13 @@ export function repairUnverifiedSteps(db: Database, now: number): RepairReport {
       if (blockNoRepository(db, unverifiedRow, now)) noRepositoryCount++;
       continue;
     }
-    const ref = unverifiedRow.branch ?? "HEAD";
-    const commitRef = findTrailerCommit(unverifiedRow.root_path, unverifiedRow.step_id, ref);
-    if (!commitRef) {
-      if (requeue(db, unverifiedRow, now)) requeuedCount++;
-      continue;
-    }
-    const runRow = rowOf<{ id: string }>(
-      db
-        .query(
-          "SELECT id FROM runs WHERE step_id = ? AND status = 'succeeded' ORDER BY attempt DESC, created_at DESC LIMIT 1",
-        )
-        .get(unverifiedRow.step_id),
-    );
-    if (!runRow) {
-      if (requeue(db, unverifiedRow, now)) requeuedCount++;
-      continue;
-    }
-    if (rebind(db, unverifiedRow, commitRef, runRow.id, now)) {
+    const stepFacts: RepairStepFacts = {
+      stepId: unverifiedRow.step_id,
+      key: unverifiedRow.key,
+      rootPath: unverifiedRow.root_path,
+      branch: unverifiedRow.branch,
+    };
+    if (rebindStepFromTrailer(db, stepFacts, now)) {
       reboundCount++;
     } else if (requeue(db, unverifiedRow, now)) {
       requeuedCount++;
