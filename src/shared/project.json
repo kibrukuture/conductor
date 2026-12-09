@@ -9,6 +9,20 @@
       "inputs": [
         "default",
         "^production",
+        "{workspaceRoot}/bunfig.toml",
+        "{workspaceRoot}/bun.lock",
+        "{workspaceRoot}/conductor.json",
+        "{workspaceRoot}/package.json",
+        "{workspaceRoot}/tsconfig.json",
+        "{workspaceRoot}/tsconfig.strict.json",
+        "{workspaceRoot}/naming-baseline.json",
+        "{workspaceRoot}/naming-vocabulary.json",
+        "{workspaceRoot}/structure-baseline.json",
+        "{workspaceRoot}/.conductor/structure-baseline.json",
+        "{workspaceRoot}/tsconfig.strict-baseline.json",
+        "{workspaceRoot}/eslint-suppressions.json",
+        "{workspaceRoot}/biome.json",
+        "{workspaceRoot}/test/preload.ts",
         "{workspaceRoot}/test/acceptance-policy.test.ts",
         "{workspaceRoot}/test/approach.test.ts",
         "{workspaceRoot}/test/artifact.test.ts",
@@ -114,7 +128,8 @@
         "{workspaceRoot}/test/visual-wiring.test.ts",
         "{workspaceRoot}/test/worktree-isolation.test.ts",
         "{workspaceRoot}/test/worktree-wiring.test.ts",
-        "{workspaceRoot}/test/write-back.test.ts"
+        "{workspaceRoot}/test/write-back.test.ts",
+        "{workspaceRoot}/test/helpers.ts"
       ],
       "options": {
         "command": "bun test test/acceptance-policy.test.ts test/approach.test.ts test/artifact.test.ts test/audit-redaction.test.ts test/auth-recovery.test.ts test/auto-merge.test.ts test/branch-cleanup.test.ts test/brand.test.ts test/budget-accounting.test.ts test/budget-config.test.ts test/campaign.test.ts test/canary-loop-t3.test.ts test/cli.test.ts test/commit-push-policy.test.ts test/compaction-canary-loop.test.ts test/compaction-reinject.test.ts test/compaction-stats.test.ts test/compaction-strategy.test.ts test/compaction-t3.test.ts test/compaction-trigger.test.ts test/compaction.test.ts test/context-pressure.test.ts test/cost.test.ts test/daemon-config.test.ts test/delegation-kinds.test.ts test/design-review.test.ts test/dispatch-diagnostics.test.ts test/dogfood.test.ts test/effort-escalation.test.ts test/escalation.test.ts test/eval.test.ts test/exhaustive-switch.test.ts test/fan-out.test.ts test/finish-base-sync.test.ts test/fs.test.ts test/hardening.test.ts test/health.test.ts test/import-alias.test.ts test/import-gate.test.ts test/interrupt-recovery.test.ts test/land-policy.test.ts test/legacy-repair.test.ts test/limits.test.ts test/memory-consolidation.test.ts test/memory-prompt.test.ts test/merge-referee.test.ts test/metrics.test.ts test/model-routing.test.ts test/models-mcp.test.ts test/multi-runtime.test.ts test/multi-session.test.ts test/naming-blind-reader.test.ts test/no-exceptions.test.ts test/observability-tools.test.ts test/offline-recovery.test.ts test/outbox-retention.test.ts test/plan-branch.test.ts test/plan-contract.test.ts test/plan-lifecycle.test.ts test/plan-pr.test.ts test/pool.test.ts test/profile.test.ts test/prompt-idempotency.test.ts test/properties-state.test.ts test/query-plans.test.ts test/reconnect-taxonomy.test.ts test/recording-policy.test.ts test/registry-http.test.ts test/registry-isolation.test.ts test/rematerialize.test.ts test/replay.test.ts test/repo-gate.test.ts test/retention.test.ts test/routing.test.ts test/run-binding.test.ts test/schema-kit.test.ts test/search.test.ts test/selfcheck.test.ts test/session-loop.test.ts test/skills.test.ts test/soak.test.ts test/stall-activity.test.ts test/status-line.test.ts test/step-status-contract.test.ts test/steward-cli.test.ts test/steward-mcp.test.ts test/steward-one-active.test.ts test/steward-proof-script.test.ts test/steward-state.test.ts test/steward-view.test.ts test/structure-gate.test.ts test/suppression-gate.test.ts test/t3-login.test.ts test/terminal-wiring.test.ts test/tracing.test.ts test/transport.test.ts test/truth-reconciler.test.ts test/truth-repair-engine.test.ts test/truth-schema.test.ts test/types.test.ts test/ui-evidence.test.ts test/verifier.test.ts test/visual-wiring.test.ts test/worktree-isolation.test.ts test/worktree-wiring.test.ts test/write-back.test.ts"

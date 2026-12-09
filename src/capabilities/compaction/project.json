@@ -9,9 +9,24 @@
       "inputs": [
         "default",
         "^production",
+        "{workspaceRoot}/bunfig.toml",
+        "{workspaceRoot}/bun.lock",
+        "{workspaceRoot}/conductor.json",
+        "{workspaceRoot}/package.json",
+        "{workspaceRoot}/tsconfig.json",
+        "{workspaceRoot}/tsconfig.strict.json",
+        "{workspaceRoot}/naming-baseline.json",
+        "{workspaceRoot}/naming-vocabulary.json",
+        "{workspaceRoot}/structure-baseline.json",
+        "{workspaceRoot}/.conductor/structure-baseline.json",
+        "{workspaceRoot}/tsconfig.strict-baseline.json",
+        "{workspaceRoot}/eslint-suppressions.json",
+        "{workspaceRoot}/biome.json",
+        "{workspaceRoot}/test/preload.ts",
         "{workspaceRoot}/test/checkpoint.test.ts",
         "{workspaceRoot}/test/compaction-canary.test.ts",
-        "{workspaceRoot}/test/compaction-policy.test.ts"
+        "{workspaceRoot}/test/compaction-policy.test.ts",
+        "{workspaceRoot}/test/helpers.ts"
       ],
       "options": {
         "command": "bun test test/checkpoint.test.ts test/compaction-canary.test.ts test/compaction-policy.test.ts"

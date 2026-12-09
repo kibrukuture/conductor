@@ -9,6 +9,20 @@
       "inputs": [
         "default",
         "^production",
+        "{workspaceRoot}/bunfig.toml",
+        "{workspaceRoot}/bun.lock",
+        "{workspaceRoot}/conductor.json",
+        "{workspaceRoot}/package.json",
+        "{workspaceRoot}/tsconfig.json",
+        "{workspaceRoot}/tsconfig.strict.json",
+        "{workspaceRoot}/naming-baseline.json",
+        "{workspaceRoot}/naming-vocabulary.json",
+        "{workspaceRoot}/structure-baseline.json",
+        "{workspaceRoot}/.conductor/structure-baseline.json",
+        "{workspaceRoot}/tsconfig.strict-baseline.json",
+        "{workspaceRoot}/eslint-suppressions.json",
+        "{workspaceRoot}/biome.json",
+        "{workspaceRoot}/test/preload.ts",
         "{workspaceRoot}/test/assertion-gate.test.ts",
         "{workspaceRoot}/test/cohesion.test.ts",
         "{workspaceRoot}/test/naming-cohesion.test.ts",
@@ -17,7 +31,8 @@
         "{workspaceRoot}/test/plan-final-check.test.ts",
         "{workspaceRoot}/test/proof-browser.test.ts",
         "{workspaceRoot}/test/sound.test.ts",
-        "{workspaceRoot}/test/status-accessibility.test.ts"
+        "{workspaceRoot}/test/status-accessibility.test.ts",
+        "{workspaceRoot}/test/helpers.ts"
       ],
       "options": {
         "command": "bun test test/assertion-gate.test.ts test/cohesion.test.ts test/naming-cohesion.test.ts test/naming-hardening.test.ts test/naming.test.ts test/plan-final-check.test.ts test/proof-browser.test.ts test/sound.test.ts test/status-accessibility.test.ts"

@@ -9,6 +9,20 @@
       "inputs": [
         "default",
         "^production",
+        "{workspaceRoot}/bunfig.toml",
+        "{workspaceRoot}/bun.lock",
+        "{workspaceRoot}/conductor.json",
+        "{workspaceRoot}/package.json",
+        "{workspaceRoot}/tsconfig.json",
+        "{workspaceRoot}/tsconfig.strict.json",
+        "{workspaceRoot}/naming-baseline.json",
+        "{workspaceRoot}/naming-vocabulary.json",
+        "{workspaceRoot}/structure-baseline.json",
+        "{workspaceRoot}/.conductor/structure-baseline.json",
+        "{workspaceRoot}/tsconfig.strict-baseline.json",
+        "{workspaceRoot}/eslint-suppressions.json",
+        "{workspaceRoot}/biome.json",
+        "{workspaceRoot}/test/preload.ts",
         "{workspaceRoot}/test/steward-approval.test.ts",
         "{workspaceRoot}/test/steward-bootstrap.test.ts",
         "{workspaceRoot}/test/steward-campaign.test.ts",
@@ -29,7 +43,9 @@
         "{workspaceRoot}/test/steward-order.test.ts",
         "{workspaceRoot}/test/steward-prior-merge.test.ts",
         "{workspaceRoot}/test/steward-restart.test.ts",
-        "{workspaceRoot}/test/steward-revised-plan.test.ts"
+        "{workspaceRoot}/test/steward-revised-plan.test.ts",
+        "{workspaceRoot}/test/helpers.ts",
+        "{workspaceRoot}/test/steward-slot-fixture.ts"
       ],
       "options": {
         "command": "bun test test/steward-approval.test.ts test/steward-bootstrap.test.ts test/steward-campaign.test.ts test/steward-cancelled.test.ts test/steward-capacity.test.ts test/steward-circuit.test.ts test/steward-deadman.test.ts test/steward-empty.test.ts test/steward-events.test.ts test/steward-fencing.test.ts test/steward-handoff-preflight.test.ts test/steward-handoff.test.ts test/steward-idempotent.test.ts test/steward-landed.test.ts test/steward-lease.test.ts test/steward-multiple-active.test.ts test/steward-no-handoff.test.ts test/steward-order.test.ts test/steward-prior-merge.test.ts test/steward-restart.test.ts test/steward-revised-plan.test.ts"

@@ -9,6 +9,20 @@
       "inputs": [
         "default",
         "^production",
+        "{workspaceRoot}/bunfig.toml",
+        "{workspaceRoot}/bun.lock",
+        "{workspaceRoot}/conductor.json",
+        "{workspaceRoot}/package.json",
+        "{workspaceRoot}/tsconfig.json",
+        "{workspaceRoot}/tsconfig.strict.json",
+        "{workspaceRoot}/naming-baseline.json",
+        "{workspaceRoot}/naming-vocabulary.json",
+        "{workspaceRoot}/structure-baseline.json",
+        "{workspaceRoot}/.conductor/structure-baseline.json",
+        "{workspaceRoot}/tsconfig.strict-baseline.json",
+        "{workspaceRoot}/eslint-suppressions.json",
+        "{workspaceRoot}/biome.json",
+        "{workspaceRoot}/test/preload.ts",
         "{workspaceRoot}/test/acceptance.test.ts",
         "{workspaceRoot}/test/http.test.ts",
         "{workspaceRoot}/test/mcp-session.test.ts",
@@ -22,7 +36,8 @@
         "{workspaceRoot}/test/steward-status.test.ts",
         "{workspaceRoot}/test/templates.test.ts",
         "{workspaceRoot}/test/webhooks.test.ts",
-        "{workspaceRoot}/test/workspace-manifest.test.ts"
+        "{workspaceRoot}/test/workspace-manifest.test.ts",
+        "{workspaceRoot}/test/helpers.ts"
       ],
       "options": {
         "command": "bun test test/acceptance.test.ts test/http.test.ts test/mcp-session.test.ts test/mcp-validation.test.ts test/mcp.test.ts test/models.test.ts test/no-subq.test.ts test/oauth.test.ts test/planner.test.ts test/status-checklist.test.ts test/steward-status.test.ts test/templates.test.ts test/webhooks.test.ts test/workspace-manifest.test.ts"
