@@ -1,6 +1,8 @@
 export { isPlanLanded } from "#src/capabilities/steward/application/landed.ts";
 export type { StewardSelectionResult } from "#src/capabilities/steward/application/policy.ts";
 export { selectNext } from "#src/capabilities/steward/application/policy.ts";
+export type { StewardSlotKind, StewardSlotState } from "#src/capabilities/steward/application/slot.ts";
+export { observeStewardPlan } from "#src/capabilities/steward/application/slot.ts";
 export type {
   StewardAction,
   StewardDecisionInput,
