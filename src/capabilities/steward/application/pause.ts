@@ -5,7 +5,10 @@ export function setStewardPaused(db: Database, workspaceId: string, isPaused: bo
   const changed = db
     .query(
       `INSERT INTO steward_state (workspace_id, paused, updated_at) VALUES (?, ?, ?)
-       ON CONFLICT(workspace_id) DO UPDATE SET paused = excluded.paused, updated_at = excluded.updated_at`,
+       ON CONFLICT(workspace_id) DO UPDATE SET
+         paused = excluded.paused,
+         consecutive_failures = CASE WHEN excluded.paused = 0 THEN 0 ELSE consecutive_failures END,
+         updated_at = excluded.updated_at`,
     )
     .run(workspaceId, isPaused ? 1 : 0, now).changes;
   return changed >= 1;

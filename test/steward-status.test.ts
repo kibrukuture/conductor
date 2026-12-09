@@ -86,6 +86,7 @@ describe("the Steward status row", () => {
 
   test("a circuit-open decision is blocked", () => {
     const ctx = statusCtx();
+    setState(ctx, false, 3);
     addDecision(ctx, "d-circuit", "circuit_open", "three handoff failures", ctx.clock.now());
     expect(stewardStatus(ctx.db, ctx.workspaceId, ctx.clock.now())?.state).toBe("blocked");
   });

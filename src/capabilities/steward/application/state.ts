@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { emitStewardEvent } from "#src/capabilities/steward/application/events.ts";
 import type { StewardAction } from "#src/capabilities/steward/domain/decision.ts";
+import { STEWARD_STALL_MS } from "#src/capabilities/steward/domain/timing.ts";
 
 export type { StewardAction } from "#src/capabilities/steward/domain/decision.ts";
 
@@ -202,11 +203,14 @@ export function assertFenceToken(db: Database, workspaceId: string, token: numbe
  * wait is visible without growing the ledger on every tick.
  */
 export function stewardIdempotencyKey(workspaceId: string, input: StewardDecisionInput, now: number): string {
-  const minute = Math.floor(now / 60_000);
   const reason = input.reason ?? "";
-  const reasonHash = hashString(
-    input.action === "waiting" || input.action === "stalled" ? `${reason}@${minute}` : reason,
-  );
+  const reasonKey =
+    input.action === "stalled"
+      ? `${reason}@${Math.floor(now / STEWARD_STALL_MS)}`
+      : input.action === "waiting"
+        ? `${reason}@${Math.floor(now / 60_000)}`
+        : reason;
+  const reasonHash = hashString(reasonKey);
   return [
     "steward",
     workspaceId,

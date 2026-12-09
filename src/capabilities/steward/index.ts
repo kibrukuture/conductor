@@ -7,6 +7,7 @@ export { clearStewardLastPlan } from "#src/capabilities/steward/application/last
 export { setStewardPaused } from "#src/capabilities/steward/application/pause.ts";
 export type { StewardSelectionResult } from "#src/capabilities/steward/application/policy.ts";
 export { selectNext } from "#src/capabilities/steward/application/policy.ts";
+export { setStewardProgressAt } from "#src/capabilities/steward/application/progress.ts";
 export type { StewardSlotKind, StewardSlotState } from "#src/capabilities/steward/application/slot.ts";
 export { observeStewardPlan } from "#src/capabilities/steward/application/slot.ts";
 export type {

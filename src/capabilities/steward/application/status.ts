@@ -61,13 +61,15 @@ export function stewardStatus(db: Database, workspaceId: string, now: number): S
   const nextPlanId = "planId" in selectionDecision ? selectionDecision.planId : null;
   const lastDecision = stewardSnapshot.lastDecision;
   const lastAction = lastDecision?.action ?? null;
+  const failureCount = stewardSnapshot.stewardState?.consecutiveFailures ?? 0;
+  const isCircuitOpen = lastAction === "circuit_open" && failureCount >= 3;
   const paused = stewardSnapshot.stewardState?.paused ?? false;
   const hasBlockedStep = activePlan?.steps.some((step) => step.status === "blocked") ?? false;
   const isFinishPending = activePlan?.finish?.finishStatus === "waiting";
 
   const state: StewardStatusState = paused
     ? "paused"
-    : lastAction === "circuit_open" || lastAction === "finish_gap" || lastAction === "multiple_active" || hasBlockedStep
+    : isCircuitOpen || lastAction === "finish_gap" || lastAction === "multiple_active" || hasBlockedStep
       ? "blocked"
       : lastAction === "awaiting_approval" ||
           lastAction === "waiting_for_capacity" ||
@@ -89,7 +91,7 @@ export function stewardStatus(db: Database, workspaceId: string, now: number): S
     draftCount,
     lastHandoffAt: handoffTime(db, workspaceId),
     lastDecision,
-    consecutiveFailures: stewardSnapshot.stewardState?.consecutiveFailures ?? 0,
+    consecutiveFailures: failureCount,
     paused,
     lastMissing: lastMissingFact(db, workspaceId),
   };
