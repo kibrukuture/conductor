@@ -48,7 +48,7 @@ function planDefaults(db: Database): { cohort: string | null; graph_priority: nu
   );
 }
 
-describe("migration 32: the plan graph", () => {
+describe("migrations 32 and 33: the plan graph and seats", () => {
   test("a fresh database has the columns, the defaults and the tables", () => {
     const db = openDatabase(":memory:");
     seed(db);
@@ -91,6 +91,39 @@ describe("migration 32: the plan graph", () => {
     );
     expect(plans.n).toBe(1);
     db.close();
+  });
+
+  test("a plan has one active seat and a worktree has one active seat", () => {
+    const db = openDatabase(":memory:");
+    seed(db);
+    secondPlan(db);
+
+    const insertSeat = (id: string, planId: string, worktree: string, status = "active") =>
+      db
+        .query(
+          `INSERT INTO seats (id, plan_id, session_id, cohort, status, branch, base_commit, worktree_path, lease_id,
+             runtime, runtime_session_id, created_at, updated_at, released_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(id, planId, "s1", "core", status, `conductor/${planId}`, null, worktree, null, "opencode", "rt-1", NOW, NOW, null);
+
+    insertSeat("seat1", "p1", "/tmp/w1");
+    expect(() => insertSeat("seat2", "p1", "/tmp/w2")).toThrow();
+
+    db.query("UPDATE seats SET released_at = ? WHERE id = 'seat1'").run(NOW);
+    insertSeat("seat2", "p1", "/tmp/w2");
+    expect(() => insertSeat("seat3", "p2", "/tmp/w2")).toThrow();
+
+    db.query("UPDATE seats SET released_at = ? WHERE id = 'seat2'").run(NOW);
+    insertSeat("seat3", "p2", "/tmp/w2");
+    db.query("UPDATE seats SET released_at = ? WHERE id = 'seat3'").run(NOW);
+    expect(() => insertSeat("seat4", "p2", "/tmp/w3", "bogus")).toThrow();
+
+    const active = mustExist(
+      rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM seats WHERE released_at IS NULL").get()),
+      "row",
+    );
+    expect(active.n).toBe(0);
   });
 
   test("an edge is unique and a surface has one active claim", () => {
