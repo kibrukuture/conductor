@@ -20,6 +20,7 @@ export type StewardSelectionResult =
  */
 export function selectNext(db: Database, stewardSnapshot: StewardView): StewardSelectionResult {
   const workspaceId = stewardSnapshot.workspace.id;
+  const baseScope = isRepoWorkspace(stewardSnapshot.workspace.rootPath) ? "p.base_commit IS NOT NULL" : "1 = 1";
   const campaignId = oldestCampaignId(db, workspaceId, stewardSnapshot.now);
   const campaignScope = campaignId
     ? `p.campaign_id = ? AND EXISTS (
@@ -40,6 +41,7 @@ export function selectNext(db: Database, stewardSnapshot: StewardView): StewardS
       AND s.attached_at IS NOT NULL
       AND s.detached_at IS NULL
       AND NOT EXISTS (SELECT 1 FROM steward_deferrals d WHERE d.plan_id = p.id)
+      AND (${baseScope})
       AND (${campaignScope})
     ORDER BY p.created_at ASC, p.id ASC
     LIMIT 1`;
@@ -50,6 +52,15 @@ export function selectNext(db: Database, stewardSnapshot: StewardView): StewardS
   const selectionRow = poolRows[0];
   if (!selectionRow) return { reason: "empty", detail: "no eligible draft" };
   return { planId: selectionRow.id };
+}
+
+/** A base commit is required only inside a repository; elsewhere it is absent by design. */
+function isRepoWorkspace(rootPath: string): boolean {
+  const gitRun = Bun.spawnSync(["git", "-C", rootPath, "rev-parse", "--is-inside-work-tree"], {
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  return gitRun.exitCode === 0 && gitRun.stdout.toString().trim() === "true";
 }
 
 /**

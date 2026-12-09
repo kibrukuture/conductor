@@ -72,6 +72,12 @@ function lastPlanEvent(db: Database, planId: string): { event: string; commitSha
   return event ? { event: event.event, commitSha: event.commit_sha } : null;
 }
 
+function planSessionId(db: Database, planId: string): string | null {
+  return (
+    rowOf<{ session_id: string }>(db.query("SELECT session_id FROM plans WHERE id = ?").get(planId))?.session_id ?? null
+  );
+}
+
 function isSessionBusy(db: Database, planId: string): boolean {
   const busy = rowOf<{ busy: number }>(
     db
@@ -393,14 +399,20 @@ export async function advanceStewardState(host: PlanLifecycleHost, ports?: Lande
     return 0;
   }
 
-  if (stewardSnapshot.runs.length > 0 || isSessionBusy(host.db, selectionDecision.planId)) {
+  const selectedSessionId = planSessionId(host.db, selectionDecision.planId);
+  // Dispatch refuses when the selected session is leased by another driver, so
+  // the Steward waits for the same condition instead of handing off into it.
+  const hasForeignSessionLease = stewardSnapshot.leases.some(
+    (lease) => lease.sessionId === selectedSessionId && lease.ownerId !== owner,
+  );
+  if (stewardSnapshot.runs.length > 0 || hasForeignSessionLease || isSessionBusy(host.db, selectionDecision.planId)) {
     recordDecision(
       host.db,
       workspace.id,
       token,
       decisionInput("waiting_for_capacity", {
         chosenPlanId: selectionDecision.planId,
-        reason: "a run is queued or running, or the plan session is busy",
+        reason: "a run is queued or running, a workspace lease is held, or the plan session is busy",
       }),
       now,
     );

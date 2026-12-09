@@ -67,6 +67,27 @@ describe("the Steward capacity backpressure", () => {
     );
   });
 
+  test("a session leased by another driver records waiting_for_capacity", async () => {
+    const ctx = advanceCtx();
+    const plan = createPlan(ctx);
+    const now = ctx.clock.now();
+    ctx.db.query("DELETE FROM leases WHERE session_id = ?").run(ctx.sessionId);
+    ctx.db
+      .query(
+        `INSERT INTO leases (id, session_id, owner_id, acquired_at, heartbeat_at, expires_at,
+           released_at, created_at, updated_at)
+         VALUES ('lease-held', ?, 'other-owner', ?, ?, ?, NULL, ?, ?)`,
+      )
+      .run(ctx.sessionId, now, now, now + 60_000, now, now);
+
+    expect(await advanceStewardState(ctx.conductor, fakePorts())).toBe(0);
+    expect(latestDecision(ctx)?.action).toBe("waiting_for_capacity");
+    expect(latestDecision(ctx)?.reason).toContain("lease");
+    expect(rowOf<{ status: string }>(ctx.db.query("SELECT status FROM plans WHERE id = ?").get(plan.id))?.status).toBe(
+      "draft",
+    );
+  });
+
   test("a busy session thread records waiting_for_capacity", async () => {
     const ctx = advanceCtx();
     const plan = createPlan(ctx);
