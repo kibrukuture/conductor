@@ -131,3 +131,36 @@ describe("the busy gate", () => {
     expect(originRuns.n).toBe(0);
   });
 });
+
+describe("the origin session", () => {
+  test("keeps planning while the plan's work runs on its seat", async () => {
+    const ctx = makeCtx({ attach: true });
+    const plan = makePlan(ctx, "origin");
+    const seat = await allocateSeat(ctx.conductor, plan.id);
+    await activate(ctx, plan.id);
+
+    expect(await ctx.conductor.dispatchReadySteps()).toBe(1);
+
+    const runs = mustExist(
+      rowOf<{ n: number }>(
+        ctx.db
+          .query("SELECT COUNT(*) AS n FROM runs WHERE session_id = ? AND status IN ('queued','running')")
+          .get(seat.sessionId),
+      ),
+      "row",
+    );
+    expect(runs.n).toBe(1);
+    const originRuns = mustExist(
+      rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM runs WHERE session_id = ?").get(ctx.sessionId)),
+      "row",
+    );
+    expect(originRuns.n).toBe(0);
+
+    const origin = mustExist(getSession(ctx.db, ctx.sessionId), "row");
+    const originStatus = await ctx.runtime.getSession(origin.runtime_session_id);
+    expect(originStatus.status).toBe("idle");
+
+    const next = makePlan(ctx, "next");
+    expect(next.session_id).toBe(ctx.sessionId);
+  });
+});
