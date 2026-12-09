@@ -293,17 +293,9 @@ const durationText = (ms) => {
   const minutes = Math.floor(seconds / 60);
   return `${minutes}m ${String(seconds % 60).padStart(2, "0")}s`;
 };
-const stepCheck = (step) => {
-  if (step.truth === "proven") return "checked";
-  if (step.truth === "unproven") return "warn";
-  if (step.status === "running" || step.status === "verifying") return "mixed";
-  if (["blocked", "unverified", "stale"].includes(step.status)) return "warn";
-  return "unchecked";
-};
 const stepAria = (step) => {
-  const mark = stepCheck(step);
-  if (mark === "checked") return "true";
-  if (mark === "mixed") return "mixed";
+  if (step.check === "checked") return "true";
+  if (step.check === "mixed") return "mixed";
   return "false";
 };
 const stepSub = (step, plan) => {
@@ -427,8 +419,8 @@ const App = () => tpl`<div class=${() => "panel tone-" + tone(state())}>
               ${(step) => tpl`<div class=${() => "step" + (plan().currentStepId === step().id ? " current" : "")}
                 data-step-id=${() => step().id}
                 aria-current=${() => (plan().currentStepId === step().id ? "step" : undefined)}>
-                <span class=${() => "check " + stepCheck(step())} role="checkbox"
-                  aria-checked=${() => stepAria(step())} aria-label=${() => step().title}></span>
+                <span class=${() => "check " + (step().check === "warning" ? "warn" : step().check)}
+                  role="checkbox" aria-checked=${() => stepAria(step())} aria-label=${() => step().title}></span>
                 <span class="step-main">
                   <span class="step-title">${() => step().title}</span>
                   <span class="step-sub">${() => stepSub(step(), plan())}</span>

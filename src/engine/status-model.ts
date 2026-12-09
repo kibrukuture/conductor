@@ -13,6 +13,7 @@ import { parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
  */
 
 export type StepTruth = "proven" | "unproven" | "none";
+export type StepCheck = "checked" | "mixed" | "unchecked" | "warning";
 
 export interface StatusStep {
   readonly id: string;
@@ -30,6 +31,7 @@ export interface StatusStep {
   readonly blockedReason: string | null;
   readonly dependsOn: readonly string[];
   readonly truth: StepTruth;
+  readonly check: StepCheck;
   readonly acceptance: string | null;
 }
 
@@ -95,6 +97,16 @@ function stepView(db: Database, step: StepRow): StatusStep {
       : step.status === "done"
         ? "unproven"
         : "none";
+  const check: StepCheck =
+    truth === "proven"
+      ? "checked"
+      : truth === "unproven"
+        ? "warning"
+        : step.status === "running" || step.status === "verifying"
+          ? "mixed"
+          : step.status === "blocked" || step.status === "unverified" || step.status === "stale"
+            ? "warning"
+            : "unchecked";
   const gate = step.dispatch_blocked_json
     ? parseJson<{ gate?: string; detail?: string }>(step.dispatch_blocked_json, {})
     : null;
@@ -124,6 +136,7 @@ function stepView(db: Database, step: StepRow): StatusStep {
     blockedReason,
     dependsOn: parseJson<string[]>(step.depends_on_json, []),
     truth,
+    check,
     acceptance: acceptance?.command ?? null,
   };
 }

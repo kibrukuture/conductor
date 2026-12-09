@@ -16,7 +16,7 @@ describe("status checklist", () => {
     expect(PAGE).toContain("data-step-id");
     expect(PAGE).toContain("aria-current");
     expect(PAGE).toContain("stepSub");
-    expect(PAGE).toContain("stepCheck");
+    expect(PAGE).toContain("step.check");
     expect(PAGE).toContain("steps-");
   });
 
