@@ -61,7 +61,7 @@ describe("readyDrafts", () => {
     merge(db, "a");
     const after = frontierInput(db, "c1");
     expect(after.mergedPlanIds).toEqual(["a"]);
-    expect(readyDrafts(after).map((draft) => draft.planId)).toEqual(["b", "c"]);
+    expect(readyDrafts(after).map((draft) => draft.planId)).toEqual(["c", "b"]);
   });
 
   test("every predecessor must be merged", () => {
@@ -79,7 +79,7 @@ describe("readyDrafts", () => {
     expect(readyDrafts(frontierInput(db, "c1")).map((draft) => draft.planId)).toEqual(["c"]);
 
     merge(db, "c");
-    expect(readyDrafts(frontierInput(db, "c1")).map((draft) => draft.planId)).toEqual(["b", "c"]);
+    expect(readyDrafts(frontierInput(db, "c1")).map((draft) => draft.planId)).toEqual(["c", "b"]);
   });
 });
 
@@ -99,5 +99,29 @@ describe("claim conflicts", () => {
     expect(conflicts[0]?.draft.planId).toBe("b");
     expect(conflicts[0]?.surface).toBe("src/b.ts");
     expect(conflicts[0]?.holderPlanId).toBe("c");
+  });
+});
+
+describe("deterministic order", () => {
+  test("two ticks return the same order by priority, depth, created_at and id", () => {
+    const db = openDatabase(":memory:");
+    seed(db);
+    createGraph(db, {
+      campaignId: "c1",
+      edges: [{ fromPlanId: "b", toPlanId: "a", kind: "depends_on" }],
+      now: NOW,
+    });
+    merge(db, "a");
+    db.query(
+      "INSERT INTO plans (id, session_id, campaign_id, title, goal, status, graph_priority, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    ).run("d", "s1", "c1", "d", "d", "draft", 1, NOW, NOW);
+    for (const planId of ["b", "c", "d"]) {
+      db.query("UPDATE plans SET graph_priority = 1 WHERE id = ?").run(planId);
+    }
+
+    const first = readyDrafts(frontierInput(db, "c1")).map((draft) => draft.planId);
+    const second = readyDrafts(frontierInput(db, "c1")).map((draft) => draft.planId);
+    expect(first).toEqual(["c", "d", "b"]);
+    expect(second).toEqual(first);
   });
 });

@@ -109,6 +109,14 @@ without a dependency edge.
 - Witness: `plans.surfaces`, `plan_claims`, `PlanClaim`.
 - Not: a branch or a worktree, which are isolation, not scope.
 
+## Depth
+
+The length of the longest dependency chain from a root to a plan. It is computed from the
+`depends_on` edges and used to order the ready frontier after priority.
+
+- Witness: `frontierInput`, `FrontierDraft.depth`.
+- Not: a plan version or an attempt number.
+
 ## Step
 
 The unit of work in a plan: one key, one description, one acceptance list, and a dependency

@@ -31,14 +31,22 @@ export function claimConflicts(input: FrontierInput): ClaimConflict[] {
 export function readyDrafts(input: FrontierInput): FrontierDraft[] {
   const mergedPlanIds = new Set(input.mergedPlanIds);
   const holderBySurface = claimHolderBySurface(input);
-  return input.drafts.filter((draft) => {
-    const dependencyIds = input.edges
-      .filter((edge) => edge.fromPlanId === draft.planId && edge.kind === "depends_on")
-      .map((edge) => edge.toPlanId);
-    if (!dependencyIds.every((planId) => mergedPlanIds.has(planId))) return false;
-    return draft.surfaces.every((surface) => {
-      const holderPlanId = holderBySurface.get(surface);
-      return holderPlanId === undefined || holderPlanId === draft.planId;
-    });
-  });
+  return input.drafts
+    .filter((draft) => {
+      const dependencyIds = input.edges
+        .filter((edge) => edge.fromPlanId === draft.planId && edge.kind === "depends_on")
+        .map((edge) => edge.toPlanId);
+      if (!dependencyIds.every((planId) => mergedPlanIds.has(planId))) return false;
+      return draft.surfaces.every((surface) => {
+        const holderPlanId = holderBySurface.get(surface);
+        return holderPlanId === undefined || holderPlanId === draft.planId;
+      });
+    })
+    .sort(
+      (left, right) =>
+        right.graphPriority - left.graphPriority ||
+        left.depth - right.depth ||
+        left.createdAt - right.createdAt ||
+        left.planId.localeCompare(right.planId),
+    );
 }

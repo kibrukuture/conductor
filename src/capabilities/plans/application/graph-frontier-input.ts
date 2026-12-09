@@ -9,6 +9,7 @@ export interface FrontierDraft {
   readonly graphPriority: number;
   readonly isolation: string;
   readonly surfaces: readonly string[];
+  readonly depth: number;
   readonly createdAt: number;
 }
 
@@ -29,12 +30,33 @@ interface FrontierDraftRow {
   readonly created_at: number;
 }
 
+function depthOf(
+  planId: string,
+  edges: readonly PlanEdge[],
+  depthByPlan = new Map<string, number>(),
+  visitingPlanIds = new Set<string>(),
+): number {
+  const knownDepth = depthByPlan.get(planId);
+  if (knownDepth !== undefined) return knownDepth;
+  if (visitingPlanIds.has(planId)) return 0;
+  visitingPlanIds.add(planId);
+  const dependencyIds = edges.filter((edge) => edge.fromPlanId === planId).map((edge) => edge.toPlanId);
+  const depth =
+    dependencyIds.length === 0
+      ? 0
+      : 1 + Math.max(...dependencyIds.map((dependency) => depthOf(dependency, edges, depthByPlan, visitingPlanIds)));
+  visitingPlanIds.delete(planId);
+  depthByPlan.set(planId, depth);
+  return depth;
+}
+
 /**
  * Reads the rows the frontier needs. Readiness is not decided here: the caller
  * gets the drafts, the merged predecessors, the active claims and the edges,
  * each in a deterministic order.
  */
 export function frontierInput(db: Database, campaignId: string): FrontierInput {
+  const edges = listEdges(db, campaignId).filter((edge) => edge.kind === "depends_on");
   const drafts = rowsOf<FrontierDraftRow>(
     db
       .query(
@@ -49,6 +71,7 @@ export function frontierInput(db: Database, campaignId: string): FrontierInput {
     graphPriority: draft.graph_priority,
     isolation: draft.isolation,
     surfaces: parseJson<string[]>(draft.surfaces_json, []),
+    depth: depthOf(draft.id, edges),
     createdAt: draft.created_at,
   }));
 
@@ -70,6 +93,6 @@ export function frontierInput(db: Database, campaignId: string): FrontierInput {
     drafts,
     mergedPlanIds,
     activeClaims: listActiveClaims(db, campaignId),
-    edges: listEdges(db, campaignId).filter((edge) => edge.kind === "depends_on"),
+    edges,
   };
 }
