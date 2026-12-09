@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { refreshPlanBranch } from "#src/capabilities/truth/index.ts";
 import { mustExist, row as rowOf } from "#src/shared/core.ts";
-import { errorOf, makeCtx } from "./helpers.ts";
+import { errorOf, makeCtx } from "#test/helpers.ts";
 
 function git(root: string, ...args: string[]): string {
   const run = Bun.spawnSync(["git", "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });

@@ -281,9 +281,9 @@ export function refreshPlanBranch(request: PlanBranchRefreshRequest): PlanBranch
     };
   }
 
-  const baseIsAncestor = isAncestor(request.root, plan.base_commit, branchRef);
-  const headIsAncestor = git(request.root, ["merge-base", "--is-ancestor", head, plan.base_commit]).code === 0;
-  if (head !== plan.base_commit && (baseIsAncestor || !headIsAncestor)) {
+  const isBaseBeforeHead = isAncestor(request.root, plan.base_commit, branchRef);
+  const isHeadBeforeBase = git(request.root, ["merge-base", "--is-ancestor", head, plan.base_commit]).code === 0;
+  if (head !== plan.base_commit && (isBaseBeforeHead || !isHeadBeforeBase)) {
     throw new ConductorError(
       "policy_denied",
       `branch ${branchRef} has commits beyond ${plan.base_commit}; refusing to move it to ${baseRef}`,
