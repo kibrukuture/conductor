@@ -12,6 +12,24 @@ import { tx } from "#src/shared/db.ts";
 
 export type { FinishCheck } from "#src/capabilities/plans/adapters/finish-record.ts";
 
+/** True when the plan's workspace is inside a git work tree. */
+function isRepositoryPlan(db: Database, planId: string): boolean {
+  const workspace = rowOf<{ root_path: string }>(
+    db
+      .query(
+        `SELECT w.root_path FROM plans p JOIN sessions s ON s.id = p.session_id
+         JOIN workspaces w ON w.id = s.workspace_id WHERE p.id = ?`,
+      )
+      .get(planId),
+  );
+  if (!workspace) return false;
+  const gitRun = Bun.spawnSync(["git", "-C", workspace.root_path, "rev-parse", "--is-inside-work-tree"], {
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  return gitRun.exitCode === 0 && gitRun.stdout.toString().trim() === "true";
+}
+
 export function evaluatePlan(
   db: Database,
   planId: string,
@@ -37,6 +55,34 @@ export function evaluatePlan(
     // Drift-caused blocking is temporary; a failed final gate is not.
     if (plan.status === "blocked" && plan.final_check_status !== "failed" && unfinished.length > 0) {
       transition(db, "plans", planId, ["blocked"], "active", {}, now);
+      return mustExist(getPlan(db, planId), "row").status;
+    }
+    // A plan in a repository with no base has no branch and no merge to prove.
+    // Outside a repository the no-base exception is explicit and remains.
+    if (
+      plan.parent_plan_id === null &&
+      plan.base_commit === null &&
+      plan.final_check_status !== "pending" &&
+      plan.final_check_status !== "failed" &&
+      steps.length > 0 &&
+      steps.every((step) => step.status === "done" || step.status === "cancelled") &&
+      isRepositoryPlan(db, planId)
+    ) {
+      setPlanFinishStatus(db, planId, "failed", now, {
+        check: "no_base_commit",
+        owner: "owner",
+        reason: "the plan is in a repository but recorded no base commit",
+      });
+      // A plan that was already done under the old base-NULL exemption is
+      // moved to blocked. The final check is marked failed so the old
+      // evaluator cannot reopen it before the new rule is deployed.
+      db.query(
+        "UPDATE plans SET final_check_status = 'failed', updated_at = ? WHERE id = ? AND final_check_status IN ('none','passed')",
+      ).run(now, planId);
+      transition(db, "plans", planId, ["active", "done", "paused"], "blocked", {}, now);
+      audit(db, now, "system", "plan.no_base_blocked", "plan", planId, undefined, {
+        check: "no_base_commit",
+      });
       return mustExist(getPlan(db, planId), "row").status;
     }
     // A plan with an unrun or failed final gate is not done, even when every step is.

@@ -1,3 +1,4 @@
+import type { Database } from "bun:sqlite";
 import {
   MAX_CHUNKS,
   MAX_TOTAL_DIFF_CHARS,
@@ -13,7 +14,7 @@ import type {
   MergeVerdict,
 } from "#src/capabilities/truth/application/merge-referee-types.ts";
 import { hardFindings, modelReview } from "#src/capabilities/truth/application/merge-review.ts";
-import { recordReview } from "#src/capabilities/truth/application/merge-review-log.ts";
+import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
 
 function sha256(text: string): string {
   return new Bun.CryptoHasher("sha256").update(text).digest("hex");
@@ -174,4 +175,40 @@ export async function reviewMergeChunks(facts: MergeFacts, options: MergeReviewO
   };
   if (options.db) recordReview(options.db, facts, verdict, options.now);
   return verdict;
+}
+
+interface ReviewFacts {
+  readonly planId: string;
+  readonly branch: string;
+  readonly commit: string;
+}
+
+interface ReviewVerdict {
+  readonly decision: "pass" | "block";
+  readonly model: string;
+  readonly promptHash: string;
+  readonly critiqueHash: string | null;
+  readonly diffHash: string;
+  readonly findings: unknown;
+}
+
+/** One review produces one hash-chained truth event, whatever its chunk count. */
+export function recordReview(db: Database, facts: ReviewFacts, verdict: ReviewVerdict, now: number): void {
+  appendTruthEvent(db, {
+    stepId: null,
+    runId: null,
+    event: "merge.reviewed",
+    commitSha: facts.commit || null,
+    payload: {
+      planId: facts.planId,
+      branch: facts.branch,
+      decision: verdict.decision,
+      model: verdict.model,
+      promptHash: verdict.promptHash,
+      critiqueHash: verdict.critiqueHash,
+      diffHash: verdict.diffHash,
+      findings: verdict.findings,
+    },
+    now,
+  });
 }

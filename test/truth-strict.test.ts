@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ensurePlanFinish } from "#src/capabilities/plans/adapters/finish-record.ts";
 import { getStep } from "#src/capabilities/plans/index.ts";
 import { reconcileTruth } from "#src/capabilities/truth/index.ts";
 import { evaluatePlan } from "#src/engine/domain/plans.ts";
@@ -59,6 +60,9 @@ function seed(steps: readonly SeedStep[], root: string, db = openDatabase(":memo
     `INSERT INTO plans (id, session_id, version, title, goal, status, created_at, updated_at)
      VALUES ('pl', 'se', 1, 'plan', 'goal', 'active', ?, ?)`,
   ).run(NOW, NOW);
+  if (db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'plan_finish'").get()) {
+    ensurePlanFinish(db, "pl", NOW);
+  }
   const ids = new Map<string, string>();
   for (const step of steps) {
     const id = `st-${step.key}`;
@@ -121,28 +125,36 @@ function statusOf(setup: Seed, key: string): { status: string; stale_reason: str
 }
 
 describe("strict truth", () => {
-  test("an unbound done step becomes unverified and blocks dependents", async () => {
+  test("an unbound step without a trailer is requeued, not left unverified", async () => {
     const code = repo();
     const setup = seed([{ key: "first" }, { key: "second", dependsOn: "first", status: "pending" }], code.root);
+    setup.db.query("UPDATE plans SET base_commit = ?, branch = 'main' WHERE id = 'pl'").run(code.commit);
     bind(setup, "first", { existingRun: false });
 
     const report = await reconcileTruth(setup.db, { now: NOW });
     expect(report.unboundSteps).toBe(1);
     expect(report.unverifiedSteps).toBe(1);
+    expect(report.requeuedSteps).toBe(1);
     expect(report.findings.map((finding) => finding.reason)).toEqual(["unbound"]);
-    expect(statusOf(setup, "first")).toEqual({ status: "unverified", stale_reason: "unbound" });
+    expect(["pending", "ready"]).toContain(statusOf(setup, "first").status);
+    expect(statusOf(setup, "first").stale_reason).toBeNull();
     expect(statusOf(setup, "second")).toEqual({ status: "blocked", stale_reason: "dependency_stale" });
+    const plan = row<{ status: string }>(setup.db.query("SELECT status FROM plans WHERE id = 'pl'").get());
+    expect(plan?.status).toBe("active");
   });
 
-  test("a succeeded run without a commit is unbound", async () => {
+  test("a succeeded run without a commit is requeued", async () => {
     const code = repo();
     const setup = seed([{ key: "first" }], code.root);
+    setup.db.query("UPDATE plans SET base_commit = ?, branch = 'main' WHERE id = 'pl'").run(code.commit);
     bind(setup, "first", { commit: null });
 
     const report = await reconcileTruth(setup.db, { now: NOW });
     expect(report.checkedSteps).toBe(0);
     expect(report.unverifiedSteps).toBe(1);
-    expect(statusOf(setup, "first").status).toBe("unverified");
+    expect(report.requeuedSteps).toBe(1);
+    expect(["pending", "ready"]).toContain(statusOf(setup, "first").status);
+    expect(statusOf(setup, "first").stale_reason).toBeNull();
   });
 
   test("a no-code-change run is a valid binding", async () => {

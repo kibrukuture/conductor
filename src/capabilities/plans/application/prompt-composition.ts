@@ -109,7 +109,7 @@ export function writePlanDocument(
       s.depends_on_json !== "[]" ? `Depends on: ${s.depends_on_json}` : "",
       "",
     ]),
-    "Continue from the currentStep step. Do not restart completed steps.",
+    `Continue from the ${currentStep.key} step. Do not restart completed steps.`,
   ].filter((line) => line !== "");
   mkdirSync(join(absolute, ".."), { recursive: true });
   writeFileSync(absolute, `${lines.join("\n")}\n`);

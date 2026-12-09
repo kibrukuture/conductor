@@ -9,6 +9,18 @@ export const OBSERVABILITY_TOOLS: McpTool[] = [
     handler: (c) => callTool(c, "conductor_status", {}),
   },
   {
+    name: "conductor_repair_legacy",
+    description:
+      "One-time legacy unverified repair. Dry run by default; apply archives steps without proof as legacy_unbound. It never marks an unproven step done.",
+    inputSchema: objectSchema({
+      apply: {
+        type: "boolean",
+        description: "Actually apply the repair. Omit or false for a dry run.",
+      },
+    }),
+    handler: (c, a) => callTool(c, "conductor_repair_legacy", a),
+  },
+  {
     name: "conductor_memory_add",
     description: "Remember a fact, decision or outcome so later plans can recall it.",
     inputSchema: objectSchema(

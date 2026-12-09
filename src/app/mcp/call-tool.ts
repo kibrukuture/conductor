@@ -15,6 +15,7 @@ import {
 import { listApprovals } from "#src/capabilities/approvals/index.ts";
 import { getPlan, getPlanSteps, getStep, listPlans } from "#src/capabilities/plans/index.ts";
 import { getSession, listSessions } from "#src/capabilities/sessions/index.ts";
+import { repairLegacyUnverified } from "#src/capabilities/truth/index.ts";
 import {
   blockStep,
   completeStepManually,
@@ -47,6 +48,8 @@ export async function callTool(conductor: Conductor, name: string, args: Record<
   switch (name) {
     case "conductor_status":
       return conductor.status();
+    case "conductor_repair_legacy":
+      return repairLegacyUnverified(conductor.db, { apply: args["apply"] === true, now: conductor.clock.now() });
     case "conductor_memory_add": {
       const workspaceId = resolveWorkspaceId(conductor, args);
       return conductor.remember({

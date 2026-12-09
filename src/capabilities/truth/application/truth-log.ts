@@ -1,5 +1,20 @@
 import type { Database } from "bun:sqlite";
-import type { TruthEventRow } from "#src/capabilities/runs/index.ts";
+
+interface TruthEventRow {
+  readonly id: string;
+  readonly step_id: string | null;
+  readonly run_id: string | null;
+  readonly event: string;
+  readonly commit_sha: string | null;
+  readonly tree_sha: string | null;
+  readonly evidence_hash: string | null;
+  readonly payload_json: string | null;
+  readonly prev_hash: string | null;
+  readonly hash: string;
+  readonly created_at: number;
+  readonly updated_at: number;
+}
+
 import { parseJson, row as rowOf, rows as rowsOf, ulid } from "#src/shared/core.ts";
 
 export interface TruthEventInput {

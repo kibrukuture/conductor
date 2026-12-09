@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { ensurePlanFinish } from "#src/capabilities/plans/adapters/finish-record.ts";
 import { assertStepBound, recordRunBinding } from "#src/capabilities/runs/index.ts";
 import { mustExist, row } from "#src/shared/core.ts";
 import { type Database, openDatabase } from "#src/shared/db.ts";
@@ -52,6 +53,7 @@ function fixture(root?: string): Fixture {
     `INSERT INTO plans (id, session_id, version, title, goal, status, created_at, updated_at)
      VALUES ('plan', 'session', 1, 'plan', 'goal', 'active', ?, ?)`,
   ).run(NOW, NOW);
+  ensurePlanFinish(db, "plan", NOW);
   db.query(
     `INSERT INTO steps (id, plan_id, plan_version, key, title, description, status, created_at, updated_at)
      VALUES (?, 'plan', 1, 's1', 'step', 'description', 'verifying', ?, ?)`,

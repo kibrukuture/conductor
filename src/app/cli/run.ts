@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { handlePlanCommand } from "#src/app/cli/commands-plan.ts";
+import { handleRepairCommand } from "#src/app/cli/commands-repair.ts";
 import { handleSessionCommand } from "#src/app/cli/commands-session.ts";
 import { handleSystemCommand } from "#src/app/cli/commands-system.ts";
 import { buildConductor, type CliContext, defaultConfigPath, parseArgs, print } from "#src/app/cli/setup.ts";
@@ -25,6 +26,7 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
         "conductor approvals | approve <id> | deny <id>",
         "conductor why <step> [--plan <id>] | budget [set --scope day --attempts N --reason <text> [--approval-token T]]",
         "conductor models [set <role> <model...>] | search <query> | compaction-stats [--days N] | stop | resume | tick | selfcheck [--dry-run] | doctor | mcp",
+        "conductor repair --legacy [--dry-run] [--yes]",
         "conductor campaign start --session <id> --goal <text> [--max-plans N] [--hours H] | status | stop <id>",
         "conductor t3 login|tools|status --url <mcp url>",
       ].join("\n"),
@@ -85,6 +87,8 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
   if (sessionCode !== null) return sessionCode;
   const planCode = await handlePlanCommand(ctx, parsed, command, sub);
   if (planCode !== null) return planCode;
+  const repairCode = handleRepairCommand(ctx, parsed, command);
+  if (repairCode !== null) return repairCode;
   const systemCode = await handleSystemCommand(ctx, parsed, command, sub);
   if (systemCode !== null) return systemCode;
   ctx.err(`unknown command: ${parsed.positionalArgs.join(" ")}`);

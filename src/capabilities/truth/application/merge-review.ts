@@ -1,14 +1,12 @@
-import {
-  type AdjudicationReply,
-  buildAdjudicationPrompt,
-  parseAdjudicationReply,
-} from "#src/capabilities/truth/application/merge-adjudication.ts";
 import { hunkAt, MAX_DIFF_CHARS } from "#src/capabilities/truth/application/merge-diff.ts";
 import { finding, type ReviewFinding, reviewFindings } from "#src/capabilities/truth/application/merge-findings.ts";
 import type { CritiqueReply, ReviewReply } from "#src/capabilities/truth/application/merge-referee-prompt.ts";
 import {
+  type AdjudicationReply,
+  buildAdjudicationPrompt,
   buildCritiquePrompt,
   buildReviewPrompt,
+  parseAdjudicationReply,
   parseCritiqueReply,
   parseReviewReply,
 } from "#src/capabilities/truth/application/merge-referee-prompt.ts";
