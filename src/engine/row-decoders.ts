@@ -17,6 +17,7 @@ const planRowSchema = z.object({
   title: z.string(),
   goal: z.string(),
   contract_key: z.string().nullable(),
+  surfaces_json: z.string(),
   status: z.enum(["draft", "awaiting_approval", "active", "paused", "blocked", "done", "cancelled"]),
   budget_id: z.string().nullable(),
   parent_plan_id: z.string().nullable(),

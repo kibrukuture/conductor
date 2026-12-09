@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readyDrafts } from "#src/capabilities/plans/application/graph-frontier.ts";
+import { claimConflicts, readyDrafts } from "#src/capabilities/plans/application/graph-frontier.ts";
 import { frontierInput } from "#src/capabilities/plans/application/graph-frontier-input.ts";
 import { createGraph } from "#src/capabilities/plans/application/graph-store.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/index.ts";
@@ -80,5 +80,24 @@ describe("readyDrafts", () => {
 
     merge(db, "c");
     expect(readyDrafts(frontierInput(db, "c1")).map((draft) => draft.planId)).toEqual(["b", "c"]);
+  });
+});
+
+describe("claim conflicts", () => {
+  test("a draft is excluded when an active claim holds its surface and the holder is returned", () => {
+    const db = openDatabase(":memory:");
+    seed(db);
+    db.query("UPDATE plans SET surfaces_json = ? WHERE id = 'b'").run('["src/b.ts"]');
+    db.query(
+      "INSERT INTO plan_claims (id, plan_id, campaign_id, surface, kind, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+    ).run("cl1", "c", "c1", "src/b.ts", "path", NOW);
+
+    const input = frontierInput(db, "c1");
+    expect(readyDrafts(input).map((draft) => draft.planId)).toEqual(["c"]);
+    const conflicts = claimConflicts(input);
+    expect(conflicts.length).toBe(1);
+    expect(conflicts[0]?.draft.planId).toBe("b");
+    expect(conflicts[0]?.surface).toBe("src/b.ts");
+    expect(conflicts[0]?.holderPlanId).toBe("c");
   });
 });

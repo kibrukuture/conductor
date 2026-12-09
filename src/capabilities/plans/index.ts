@@ -19,7 +19,8 @@ export {
 } from "#src/capabilities/plans/application/delegation.ts";
 export { type EscalationHost, escalateBlockedSteps } from "#src/capabilities/plans/application/escalation.ts";
 export { type FinalGateHost, runFinalGates } from "#src/capabilities/plans/application/final-gates.ts";
-export { readyDrafts } from "#src/capabilities/plans/application/graph-frontier.ts";
+export type { ClaimConflict } from "#src/capabilities/plans/application/graph-frontier.ts";
+export { claimConflicts, readyDrafts } from "#src/capabilities/plans/application/graph-frontier.ts";
 export type {
   FrontierDraft,
   FrontierInput,

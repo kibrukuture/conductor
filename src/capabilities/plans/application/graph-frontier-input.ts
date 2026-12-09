@@ -1,13 +1,14 @@
 import type { Database } from "bun:sqlite";
 import { listActiveClaims, listEdges } from "#src/capabilities/plans/application/graph-store.ts";
 import type { PlanClaim, PlanEdge } from "#src/capabilities/plans/domain/plan-graph.ts";
-import { rows as rowsOf } from "#src/shared/core.ts";
+import { parseJson, rows as rowsOf } from "#src/shared/core.ts";
 
 export interface FrontierDraft {
   readonly planId: string;
   readonly cohort: string | null;
   readonly graphPriority: number;
   readonly isolation: string;
+  readonly surfaces: readonly string[];
   readonly createdAt: number;
 }
 
@@ -24,6 +25,7 @@ interface FrontierDraftRow {
   readonly cohort: string | null;
   readonly graph_priority: number;
   readonly isolation: string;
+  readonly surfaces_json: string;
   readonly created_at: number;
 }
 
@@ -36,7 +38,7 @@ export function frontierInput(db: Database, campaignId: string): FrontierInput {
   const drafts = rowsOf<FrontierDraftRow>(
     db
       .query(
-        `SELECT id, cohort, graph_priority, isolation, created_at
+        `SELECT id, cohort, graph_priority, isolation, surfaces_json, created_at
          FROM plans WHERE campaign_id = ? AND status = 'draft'
          ORDER BY graph_priority DESC, created_at ASC, id ASC`,
       )
@@ -46,6 +48,7 @@ export function frontierInput(db: Database, campaignId: string): FrontierInput {
     cohort: draft.cohort,
     graphPriority: draft.graph_priority,
     isolation: draft.isolation,
+    surfaces: parseJson<string[]>(draft.surfaces_json, []),
     createdAt: draft.created_at,
   }));
 
