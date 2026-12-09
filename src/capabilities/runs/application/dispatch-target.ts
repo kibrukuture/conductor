@@ -10,6 +10,18 @@ export interface RunTargetHost {
   readonly runtimes: Record<string, RuntimeAdapter>;
 }
 
+function liveSeatStatus(db: Database, planId: string): string | null {
+  return (
+    rowOf<{ status: string }>(
+      db
+        .query(
+          "SELECT status FROM seats WHERE plan_id = ? AND released_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 1",
+        )
+        .get(planId),
+    )?.status ?? null
+  );
+}
+
 function activeSeatSession(db: Database, planId: string): SessionRow | null {
   return rowOf<SessionRow>(
     db
@@ -34,6 +46,10 @@ export function resolveTarget(
   session: SessionRow,
 ): { adapter: RuntimeAdapter; target: SessionRow } | { error: string } {
   const seatSession = activeSeatSession(host.db, step.plan_id);
+  const seatStatus = liveSeatStatus(host.db, step.plan_id);
+  if (!seatSession && seatStatus !== null) {
+    return { error: `plan ${step.plan_id} has a ${seatStatus} seat; refusing the origin session` };
+  }
   const base = seatSession ?? session;
   const runtimeName = step.runtime ?? base.runtime;
   const adapter = host.runtimes[runtimeName] ?? (host.runtime.id === runtimeName ? host.runtime : null);

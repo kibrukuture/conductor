@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { admitPlan, getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { explainDispatch, resolveTarget } from "#src/capabilities/runs/index.ts";
-import { allocateSeat, getActiveSeatForPlan, getSession } from "#src/capabilities/sessions/index.ts";
+import { allocateSeat, bindSeatToPlan, getActiveSeatForPlan, getSession } from "#src/capabilities/sessions/index.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { mustExist, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { makeCtx } from "#test/helpers.ts";
@@ -32,6 +32,10 @@ function makeRepo(): string {
   git(root, "commit", "-q", "-m", "A");
   return root;
 }
+
+// The file covers the four dispatch guarantees: each plan resolves its own
+// seat session, a busy seat blocks only its own plan, the origin stays idle and
+// two disjoint plans dispatch concurrently on two seats.
 
 function makePlan(ctx: ReturnType<typeof makeCtx>, key: string) {
   return ctx.conductor.createPlan({
@@ -269,5 +273,23 @@ describe("two seats", () => {
       "row",
     );
     expect(originRuns.n).toBe(0);
+  });
+});
+
+describe("an unready seat", () => {
+  test("a reserved seat does not fall back to the origin session", () => {
+    const ctx = makeCtx({ attach: true });
+    const plan = makePlan(ctx, "reserved");
+    bindSeatToPlan(ctx.db, {
+      planId: plan.id,
+      sessionId: ctx.sessionId,
+      cohort: "core",
+      runtime: "opencode",
+      runtimeSessionId: "rt-1",
+      now: ctx.clock.now(),
+    });
+
+    const target = resolveFor(ctx, plan.id);
+    expect("error" in target && target.error).toContain("refusing the origin session");
   });
 });
