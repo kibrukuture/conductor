@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { createProofHarness, type ProofHarness } from "#scripts/graph-proof.ts";
-import { listEdges } from "#src/capabilities/plans/application/graph/graph-store.ts";
+import { advancePlanGraph, getPlan, listActiveClaims, listEdges } from "#src/capabilities/plans/index.ts";
+import { allocateSeat } from "#src/capabilities/sessions/index.ts";
+import { mustExist } from "#src/shared/core.ts";
 
 const harnesses: ProofHarness[] = [];
 
@@ -40,5 +42,31 @@ describe("the proof harness", () => {
         `${proof.plans.dependentB.id}->${proof.plans.join.id}`,
       ].sort(),
     );
+  });
+});
+
+describe("the roots", () => {
+  test("the frontier admits two roots in two worktrees with disjoint claims", async () => {
+    const proof = harness();
+    const advances = await advancePlanGraph(proof.conductor);
+    const admitted = advances.flatMap((advance) => advance.admittedPlanIds);
+
+    expect(new Set(admitted)).toEqual(new Set([proof.plans.rootA.id, proof.plans.rootB.id]));
+    expect(getPlan(proof.conductor.db, proof.plans.rootA.id)?.status).toBe("active");
+    expect(getPlan(proof.conductor.db, proof.plans.rootB.id)?.status).toBe("active");
+    expect(getPlan(proof.conductor.db, proof.plans.join.id)?.status).toBe("draft");
+
+    const seatA = await allocateSeat(proof.conductor, proof.plans.rootA.id);
+    const seatB = await allocateSeat(proof.conductor, proof.plans.rootB.id);
+    const worktreeA = mustExist(seatA.worktreePath, "worktreeA");
+    const worktreeB = mustExist(seatB.worktreePath, "worktreeB");
+    expect(worktreeA).not.toBe(worktreeB);
+    expect(existsSync(worktreeA)).toBe(true);
+    expect(existsSync(worktreeB)).toBe(true);
+
+    const claims = listActiveClaims(proof.conductor.db, proof.campaign.id)
+      .map((claim) => claim.surface)
+      .sort();
+    expect(claims).toEqual(["src/root-a.ts", "src/root-b.ts"]);
   });
 });
