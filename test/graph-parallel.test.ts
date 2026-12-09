@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { createProofHarness, type ProofHarness } from "#scripts/graph-proof.ts";
+import { runCli } from "#src/app/cli/run.ts";
 import { admitPlan, advancePlanGraph, getPlan, listActiveClaims, listEdges } from "#src/capabilities/plans/index.ts";
 import { allocateSeat } from "#src/capabilities/sessions/index.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/index.ts";
 import { mustExist, row as rowOf } from "#src/shared/core.ts";
-import { errorOf } from "#test/helpers.ts";
+import { errorOf, jsonRecord, listIn, recordIn } from "#test/helpers.ts";
 
 const harnesses: ProofHarness[] = [];
 
@@ -182,5 +183,34 @@ describe("the restart", () => {
     for (const plan of [proof.plans.join, proof.plans.dependentA, proof.plans.dependentB]) {
       expect(getPlan(restarted.db, plan.id)?.status).toBe("draft");
     }
+  });
+});
+
+describe("the status view", () => {
+  test("the status view and the command line agree on the frontier", async () => {
+    const proof = harness();
+    const planIds = [
+      proof.plans.rootA.id,
+      proof.plans.rootB.id,
+      proof.plans.join.id,
+      proof.plans.dependentA.id,
+      proof.plans.dependentB.id,
+    ];
+    const status = recordIn(proof.conductor.status(), "graphStatus");
+    const statusFrontier = listIn(status, "frontierPlanIds").filter((id) => planIds.includes(String(id)));
+
+    const output: string[] = [];
+    const code = await runCli(["campaign", "graph", "status", "--campaign", proof.campaign.id], {
+      conductor: proof.conductor,
+      db: proof.conductor.db,
+      config: proof.conductor.config,
+      out: (text) => output.push(text),
+      err: (text) => output.push(text),
+    });
+
+    expect(code).toBe(0);
+    const cli = jsonRecord(output.join(""));
+    expect(listIn(cli, "frontier")).toEqual(statusFrontier);
+    expect(statusFrontier.length).toBe(2);
   });
 });
