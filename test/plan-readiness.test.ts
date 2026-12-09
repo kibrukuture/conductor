@@ -1,11 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { getPlanSteps } from "#src/capabilities/plans/index.ts";
-import {
-  advancePlanReadiness,
-  completeStepManually,
-  completeVerification,
-  releaseDependentSteps,
-} from "#src/engine/domain.ts";
+import { repair } from "#src/capabilities/repairs/index.ts";
+import { advancePlanReadiness, completeVerification, releaseDependentSteps } from "#src/engine/domain.ts";
 import type { StepRow } from "#src/engine/rows.ts";
 import { rows as rowsOf } from "#src/shared/core.ts";
 import { makeCtx } from "#test/helpers.ts";
@@ -90,7 +86,10 @@ describe("readiness follows state", () => {
     setStep(ctx, chain.second.id, "blocked", "dependency_stale");
     setStep(ctx, chain.first.id, "ready");
 
-    completeStepManually(ctx.db, chain.first.id, ctx.clock.now());
+    repair(
+      { db: ctx.db, now: ctx.clock.now() },
+      { entity: "step", entityId: chain.first.id, action: "complete", actor: "test", reason: "manual" },
+    );
 
     expect(statusOf(ctx, chain.first.id).status).toBe("done");
     expect(statusOf(ctx, chain.second.id)).toEqual({ status: "ready", stale_reason: null });

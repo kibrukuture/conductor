@@ -44,6 +44,7 @@ export interface StatusStep {
   readonly evidence: string | null;
   readonly isNoCodeChange: boolean;
   readonly blockedReason: string | null;
+  readonly manualReason: string | null;
   readonly dependsOn: readonly string[];
   readonly truth: StepTruth;
   readonly check: StepCheck;
@@ -151,6 +152,13 @@ function stepView(db: Database, step: StepRow): StatusStep {
     (gateReason.length > 0 ? gateReason.join(": ") : null) ??
     step.stale_reason ??
     (truth === "unproven" ? (binding?.reason ?? "not proven") : null);
+  const manualRepair = rowOf<{ reason: string }>(
+    db
+      .query(
+        "SELECT reason FROM repairs WHERE entity_type = 'step' AND entity_id = ? AND action = 'complete' AND to_status = 'done' ORDER BY created_at DESC LIMIT 1",
+      )
+      .get(step.id),
+  );
   const acceptance = parseJson<AcceptanceCriterion[]>(step.acceptance_json, []).find(
     (criterion): criterion is Extract<AcceptanceCriterion, { kind: "command" }> => criterion.kind === "command",
   );
@@ -170,6 +178,7 @@ function stepView(db: Database, step: StepRow): StatusStep {
     evidence: run?.evidence_path ?? run?.evidence_hash ?? null,
     isNoCodeChange: (run?.no_code_change ?? 0) === 1,
     blockedReason,
+    manualReason: step.status === "done" && manualRepair ? manualRepair.reason : null,
     dependsOn: parseJson<string[]>(step.depends_on_json, []),
     truth,
     check,

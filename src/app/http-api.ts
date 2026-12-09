@@ -3,8 +3,9 @@ import { stepInputsArg, stringArg } from "#src/app/mcp/args.ts";
 import { listApprovals } from "#src/capabilities/approvals/index.ts";
 import { listEvents } from "#src/capabilities/events/index.ts";
 import { getPlan, getPlanSteps, getStep, listPlans } from "#src/capabilities/plans/index.ts";
+import { repair } from "#src/capabilities/repairs/index.ts";
 import { getSession, listSessions } from "#src/capabilities/sessions/index.ts";
-import { blockStep, completeStepManually, listBudgets, listTasks } from "#src/engine/domain.ts";
+import { blockStep, listBudgets, listTasks } from "#src/engine/domain.ts";
 import type { Conductor } from "#src/engine/service.ts";
 import { constantTimeEquals } from "#src/runtime/webhooks.ts";
 import { ConductorError, isOneOf, mustExist, parseJson, row as rowOf, textOf } from "#src/shared/core.ts";
@@ -96,7 +97,25 @@ export async function handleApiRequest(
         const payload = await body(req, options.maxBodyBytes);
         const step = getStep(conductor.db, parts[1] ?? "");
         if (!step) throw new ConductorError("not_found", `step ${parts[1]}`);
-        if (parts[2] === "done") return json(completeStepManually(conductor.db, step.id, conductor.clock.now()));
+        if (parts[2] === "done") {
+          const commit = stringArg(payload, "commit");
+          return json(
+            repair(
+              { db: conductor.db, now: conductor.clock.now() },
+              {
+                entity: "step",
+                entityId: step.id,
+                action: "complete",
+                actor: "http",
+                reason: stringArg(payload, "reason") ?? "",
+                evidence: {
+                  ...(commit ? { commit } : {}),
+                  ...(payload["noCommit"] === true ? { no_commit: true } : {}),
+                },
+              },
+            ),
+          );
+        }
         if (parts[2] === "block") {
           return json(blockStep(conductor.db, step.id, conductor.clock.now(), stringArg(payload, "reason")));
         }

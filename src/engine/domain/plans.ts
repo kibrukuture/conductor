@@ -4,8 +4,7 @@ import { getPlan, getPlanSteps, getStep } from "#src/capabilities/plans/adapters
 import { validatePlanSteps } from "#src/capabilities/plans/application/validate-plan.ts";
 import type { PlanRow, StepInput, StepRow } from "#src/capabilities/plans/domain/plan.ts";
 import { audit, transition } from "#src/engine/domain/audit.ts";
-import { advancePlanReadiness, refreshReadySteps } from "#src/engine/domain/plan-readiness.ts";
-import { evaluatePlan } from "#src/engine/domain/plan-status.ts";
+import { refreshReadySteps } from "#src/engine/domain/plan-readiness.ts";
 import { indexFor } from "#src/engine/domain/search.ts";
 import { ConductorError, mustExist, row as rowOf, toJson, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
@@ -224,43 +223,6 @@ export function unblockStep(db: Database, stepId: string, now: number): StepRow 
   }
   audit(db, now, "system", "step.unblocked", "step", stepId);
   return step;
-}
-
-export function completeStepManually(db: Database, stepId: string, now: number): StepRow {
-  const step = getStep(db, stepId);
-  if (!step) throw new ConductorError("not_found", `step ${stepId}`);
-  const run = rowOf<{
-    no_code_change: number;
-    result_commit: string | null;
-    result_tree: string | null;
-    changed_paths_json: string | null;
-  }>(
-    db
-      .query(
-        "SELECT no_code_change, result_commit, result_tree, changed_paths_json FROM runs WHERE step_id = ? ORDER BY attempt DESC LIMIT 1",
-      )
-      .get(stepId),
-  );
-  if (run && !(run.no_code_change === 1 || (run.result_commit && run.result_tree && run.changed_paths_json !== null))) {
-    throw new ConductorError("conflict", `step ${stepId} has a run with no commit binding`);
-  }
-  const ok = transition(
-    db,
-    "steps",
-    stepId,
-    ["pending", "ready", "running", "verifying", "repairing", "blocked"],
-    "done",
-    {},
-    now,
-  );
-  if (!ok) throw new ConductorError("conflict", `step is ${step.status}`);
-  db.query(
-    "UPDATE runs SET status = 'cancelled', ended_at = ?, updated_at = ? WHERE step_id = ? AND status IN ('queued','running','uncertain')",
-  ).run(now, now, stepId);
-  advancePlanReadiness(db, step.plan_id, now);
-  evaluatePlan(db, step.plan_id, now);
-  audit(db, now, "system", "step.done_manually", "step", stepId);
-  return mustExist(getStep(db, stepId), "row");
 }
 
 // ---------------------------------------------------------------------- runs

@@ -27,6 +27,7 @@ import {
   listPlans,
   readyDrafts,
 } from "#src/capabilities/plans/index.ts";
+import { repair } from "#src/capabilities/repairs/index.ts";
 import { getSession, listSessions } from "#src/capabilities/sessions/index.ts";
 import {
   advanceStewardState,
@@ -36,14 +37,7 @@ import {
   stewardStatus,
 } from "#src/capabilities/steward/index.ts";
 import { repairLegacyUnverified } from "#src/capabilities/truth/index.ts";
-import {
-  blockStep,
-  completeStepManually,
-  getWorkspace,
-  listBudgets,
-  listTasks,
-  upsertTask,
-} from "#src/engine/domain.ts";
+import { blockStep, getWorkspace, listBudgets, listTasks, upsertTask } from "#src/engine/domain.ts";
 import { graphStatus } from "#src/engine/graph-status.ts";
 import type { Conductor } from "#src/engine/service.ts";
 import { materializeManifest } from "#src/runtime/runtime.ts";
@@ -373,7 +367,21 @@ export async function callTool(conductor: Conductor, name: string, args: Record<
         stepId: step.id,
         payload: { action: "step_done", stepId: step.id },
       });
-      return completeStepManually(conductor.db, step.id, conductor.clock.now());
+      const commit = stringArg(args, "commit");
+      return repair(
+        { db: conductor.db, now: conductor.clock.now() },
+        {
+          entity: "step",
+          entityId: step.id,
+          action: "complete",
+          actor: "mcp",
+          reason: stringArg(args, "reason") ?? "",
+          evidence: {
+            ...(commit ? { commit } : {}),
+            ...(args["noCommit"] === true ? { no_commit: true } : {}),
+          },
+        },
+      );
     }
     case "conductor_step_block": {
       const step = getStep(conductor.db, textOf(args["stepId"]));
