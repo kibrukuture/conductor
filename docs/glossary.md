@@ -79,6 +79,20 @@ key is from, to and kind; a duplicate is a no-op.
 - Witness: `plan_edges`, `PlanEdge`, `PlanEdgeKind`.
 - Not: a step's `depends_on_json` (the intra-plan DAG) or a campaign plan order.
 
+## Plan graph
+
+The DAG of plan edges for one campaign. The rows live in `plan_edges`; the library validates the graph in memory.
+
+- Witness: `plan_edges`, `PlanEdge`, `graph-store.ts`.
+- Not: a campaign (the sequence of plans) or a plan (one node).
+
+## Cycle
+
+A path in the plan graph that returns to its start. A cycle is refused with its node set.
+
+- Witness: `validateGraph`, `PlanGraphProblem`.
+- Not: a retry loop, which is a run concern.
+
 ## Step
 
 The unit of work in a plan: one key, one description, one acceptance list, and a dependency

@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { alg, Graph } from "@dagrejs/graphlib";
 import type { PlanEdge, PlanEdgeKind } from "#src/capabilities/plans/domain/plan-graph.ts";
 import { ConductorError, isOneOf, rows as rowsOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
@@ -81,4 +82,78 @@ export function listEdges(db: Database, campaignId: string): PlanEdge[] {
 /** Deletes one campaign's edges. Returns the number deleted. */
 export function deleteGraph(db: Database, campaignId: string): number {
   return tx(db, () => db.query("DELETE FROM plan_edges WHERE campaign_id = ?").run(campaignId).changes);
+}
+
+export interface PlanGraphValidationInput {
+  readonly planIds: readonly string[];
+  readonly edges: readonly PlanEdgeInput[];
+}
+
+export type PlanGraphProblemKind = "cycle" | "duplicate-plan" | "duplicate-edge" | "missing-plan" | "self-edge";
+
+export interface PlanGraphProblem {
+  readonly kind: PlanGraphProblemKind;
+  readonly planIds: readonly string[];
+  readonly detail: string;
+}
+
+export type PlanGraphValidation =
+  | { readonly ok: true; readonly order: readonly string[] }
+  | { readonly ok: false; readonly problems: readonly PlanGraphProblem[] };
+
+const NODE_PREFIX = "n:";
+
+function nodeId(planId: string): string {
+  return `${NODE_PREFIX}${planId}`;
+}
+
+function planIdOf(node: string): string {
+  return node.startsWith(NODE_PREFIX) ? node.slice(NODE_PREFIX.length) : node;
+}
+
+/** Validates a plan DAG and returns a deterministic topological order or every problem. */
+export function validateGraph(input: PlanGraphValidationInput): PlanGraphValidation {
+  const problems: PlanGraphProblem[] = [];
+  const knownPlanIds = new Set<string>();
+  for (const planId of input.planIds) {
+    if (knownPlanIds.has(planId)) {
+      problems.push({ kind: "duplicate-plan", planIds: [planId], detail: `duplicate plan ${planId}` });
+    }
+    knownPlanIds.add(planId);
+  }
+
+  const graph = new Graph({ directed: true });
+  for (const planId of input.planIds) graph.setNode(nodeId(planId));
+  const edgeKeys = new Set<string>();
+  for (const edge of input.edges) {
+    if (edge.fromPlanId === edge.toPlanId) {
+      problems.push({ kind: "self-edge", planIds: [edge.fromPlanId], detail: `self edge on ${edge.fromPlanId}` });
+      continue;
+    }
+    const missing = [edge.fromPlanId, edge.toPlanId].filter((planId) => !knownPlanIds.has(planId));
+    if (missing.length > 0) {
+      problems.push({ kind: "missing-plan", planIds: missing, detail: `missing plan ${missing.join(", ")}` });
+      continue;
+    }
+    const key = `${edge.fromPlanId}->${edge.toPlanId}:${edge.kind}`;
+    if (edgeKeys.has(key)) {
+      problems.push({
+        kind: "duplicate-edge",
+        planIds: [edge.fromPlanId, edge.toPlanId],
+        detail: `duplicate edge ${key}`,
+      });
+      continue;
+    }
+    edgeKeys.add(key);
+    graph.setEdge(nodeId(edge.fromPlanId), nodeId(edge.toPlanId));
+  }
+
+  if (!alg.isAcyclic(graph)) {
+    for (const cycle of alg.findCycles(graph)) {
+      const planIds = cycle.map(planIdOf);
+      problems.push({ kind: "cycle", planIds, detail: `cycle ${planIds.join(" -> ")}` });
+    }
+  }
+  if (problems.length > 0) return { ok: false, problems };
+  return { ok: true, order: alg.topsort(graph).map(planIdOf) };
 }

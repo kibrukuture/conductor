@@ -33,7 +33,11 @@ function setup(options: { requireApproachPolicy?: boolean; onPrompt?: (key: stri
     workspaceRoot: root,
     config: {
       ...DEFAULT_CONFIG,
-      policy: { ...DEFAULT_CONFIG.policy, requireApproach: options.requireApproachPolicy ?? false },
+      policy: {
+        ...DEFAULT_CONFIG.policy,
+        requireApproach: options.requireApproachPolicy ?? false,
+        repoGateCommand: "true",
+      },
     },
   });
   const workspace = mustExist(

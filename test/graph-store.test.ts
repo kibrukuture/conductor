@@ -5,6 +5,7 @@ import {
   deleteGraph,
   listEdges,
   type PlanEdgeInput,
+  validateGraph,
 } from "#src/capabilities/plans/application/graph-store.ts";
 import { mustExist, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
@@ -92,5 +93,69 @@ describe("graph-store", () => {
       }),
     ).toThrow();
     expect(listEdges(db, "c1")).toEqual([]);
+  });
+});
+
+describe("validateGraph", () => {
+  test("returns a topological order for a valid DAG", () => {
+    const result = validateGraph({
+      planIds: ["p1", "p2", "p3"],
+      edges: [
+        { fromPlanId: "p1", toPlanId: "p2", kind: "depends_on" },
+        { fromPlanId: "p2", toPlanId: "p3", kind: "depends_on" },
+      ],
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect([...result.order].sort()).toEqual(["p1", "p2", "p3"]);
+  });
+
+  test("rejects a cycle with the node set", () => {
+    const result = validateGraph({
+      planIds: ["p1", "p2"],
+      edges: [
+        { fromPlanId: "p1", toPlanId: "p2", kind: "depends_on" },
+        { fromPlanId: "p2", toPlanId: "p1", kind: "depends_on" },
+      ],
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      const cycle = result.problems.find((problem) => problem.kind === "cycle");
+      expect(cycle).toBeDefined();
+      if (cycle) expect([...cycle.planIds].sort()).toEqual(["p1", "p2"]);
+    }
+  });
+
+  test("rejects a duplicate plan key", () => {
+    const result = validateGraph({ planIds: ["p1", "p1"], edges: [] });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.problems.some((problem) => problem.kind === "duplicate-plan")).toBe(true);
+  });
+
+  test("rejects a duplicate edge", () => {
+    const edge: PlanEdgeInput = { fromPlanId: "p1", toPlanId: "p2", kind: "depends_on" };
+    const result = validateGraph({ planIds: ["p1", "p2"], edges: [edge, edge] });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.problems.some((problem) => problem.kind === "duplicate-edge")).toBe(true);
+  });
+
+  test("rejects a missing plan", () => {
+    const result = validateGraph({
+      planIds: ["p1"],
+      edges: [{ fromPlanId: "p1", toPlanId: "missing", kind: "depends_on" }],
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      const missing = result.problems.find((problem) => problem.kind === "missing-plan");
+      expect(missing?.planIds).toEqual(["missing"]);
+    }
+  });
+
+  test("rejects a self edge", () => {
+    const result = validateGraph({
+      planIds: ["p1"],
+      edges: [{ fromPlanId: "p1", toPlanId: "p1", kind: "depends_on" }],
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.problems.some((problem) => problem.kind === "self-edge")).toBe(true);
   });
 });
