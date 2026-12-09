@@ -9,16 +9,34 @@
       "inputs": [
         "default",
         "^production",
+        "{workspaceRoot}/bunfig.toml",
+        "{workspaceRoot}/bun.lock",
+        "{workspaceRoot}/conductor.json",
+        "{workspaceRoot}/package.json",
+        "{workspaceRoot}/tsconfig.json",
+        "{workspaceRoot}/tsconfig.strict.json",
+        "{workspaceRoot}/naming-baseline.json",
+        "{workspaceRoot}/naming-vocabulary.json",
+        "{workspaceRoot}/structure-baseline.json",
+        "{workspaceRoot}/.conductor/structure-baseline.json",
+        "{workspaceRoot}/tsconfig.strict-baseline.json",
+        "{workspaceRoot}/eslint-suppressions.json",
+        "{workspaceRoot}/biome.json",
+        "{workspaceRoot}/test/preload.ts",
         "{workspaceRoot}/test/browser-doctor.test.ts",
         "{workspaceRoot}/test/terminal-evidence.test.ts",
         "{workspaceRoot}/test/visual-assert.test.ts",
         "{workspaceRoot}/test/visual-capture.test.ts",
         "{workspaceRoot}/test/visual-failure.test.ts",
-        "{workspaceRoot}/test/visual-video.test.ts"
+        "{workspaceRoot}/test/visual-video.test.ts",
+        "{workspaceRoot}/test/browser-proof-gate.ts",
+        "{workspaceRoot}/test/helpers.ts"
       ],
       "options": {
         "command": "bun test test/browser-doctor.test.ts test/terminal-evidence.test.ts test/visual-assert.test.ts test/visual-capture.test.ts test/visual-failure.test.ts test/visual-video.test.ts"
-      }
+      },
+      "dependsOn": []
     }
-  }
+  },
+  "implicitDependencies": ["root-shared"]
 }

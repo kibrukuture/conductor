@@ -9,6 +9,20 @@
       "inputs": [
         "default",
         "^production",
+        "{workspaceRoot}/bunfig.toml",
+        "{workspaceRoot}/bun.lock",
+        "{workspaceRoot}/conductor.json",
+        "{workspaceRoot}/package.json",
+        "{workspaceRoot}/tsconfig.json",
+        "{workspaceRoot}/tsconfig.strict.json",
+        "{workspaceRoot}/naming-baseline.json",
+        "{workspaceRoot}/naming-vocabulary.json",
+        "{workspaceRoot}/structure-baseline.json",
+        "{workspaceRoot}/.conductor/structure-baseline.json",
+        "{workspaceRoot}/tsconfig.strict-baseline.json",
+        "{workspaceRoot}/eslint-suppressions.json",
+        "{workspaceRoot}/biome.json",
+        "{workspaceRoot}/test/preload.ts",
         "{workspaceRoot}/test/delegation.test.ts",
         "{workspaceRoot}/test/dispatch-continuity.test.ts",
         "{workspaceRoot}/test/final-gate.test.ts",
@@ -26,11 +40,25 @@
         "{workspaceRoot}/test/status-truth.test.ts",
         "{workspaceRoot}/test/truth-strict.test.ts",
         "{workspaceRoot}/test/version-slices.test.ts",
-        "{workspaceRoot}/test/work-only-plans.test.ts"
+        "{workspaceRoot}/test/work-only-plans.test.ts",
+        "{workspaceRoot}/test/helpers.ts"
       ],
       "options": {
         "command": "bun test test/delegation.test.ts test/dispatch-continuity.test.ts test/final-gate.test.ts test/finish-row.test.ts test/finish-runner.test.ts test/memory.test.ts test/plan-document-finish.test.ts test/plan-finish-phase.test.ts test/plan-version.test.ts test/plan-view.test.ts test/planner-finish-contract.test.ts test/planning-turn.test.ts test/status-live.test.ts test/status-model.test.ts test/status-truth.test.ts test/truth-strict.test.ts test/version-slices.test.ts test/work-only-plans.test.ts"
-      }
+      },
+      "dependsOn": []
     }
-  }
+  },
+  "implicitDependencies": [
+    "capability-approvals",
+    "capability-compaction",
+    "capability-models",
+    "capability-runs",
+    "capability-truth",
+    "capability-visual",
+    "root-agent",
+    "root-engine",
+    "root-runtime",
+    "root-shared"
+  ]
 }

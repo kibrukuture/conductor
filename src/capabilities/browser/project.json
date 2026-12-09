@@ -9,12 +9,29 @@
       "inputs": [
         "default",
         "^production",
+        "{workspaceRoot}/bunfig.toml",
+        "{workspaceRoot}/bun.lock",
+        "{workspaceRoot}/conductor.json",
+        "{workspaceRoot}/package.json",
+        "{workspaceRoot}/tsconfig.json",
+        "{workspaceRoot}/tsconfig.strict.json",
+        "{workspaceRoot}/naming-baseline.json",
+        "{workspaceRoot}/naming-vocabulary.json",
+        "{workspaceRoot}/structure-baseline.json",
+        "{workspaceRoot}/.conductor/structure-baseline.json",
+        "{workspaceRoot}/tsconfig.strict-baseline.json",
+        "{workspaceRoot}/eslint-suppressions.json",
+        "{workspaceRoot}/biome.json",
+        "{workspaceRoot}/test/preload.ts",
         "{workspaceRoot}/test/browser-dogfood.test.ts",
-        "{workspaceRoot}/test/default-suite.test.ts"
+        "{workspaceRoot}/test/default-suite.test.ts",
+        "{workspaceRoot}/test/browser-proof-gate.ts"
       ],
       "options": {
         "command": "bun test test/browser-dogfood.test.ts test/default-suite.test.ts"
-      }
+      },
+      "dependsOn": []
     }
-  }
+  },
+  "implicitDependencies": ["capability-computer", "capability-visual", "root-shared"]
 }

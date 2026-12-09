@@ -9,6 +9,20 @@
       "inputs": [
         "default",
         "^production",
+        "{workspaceRoot}/bunfig.toml",
+        "{workspaceRoot}/bun.lock",
+        "{workspaceRoot}/conductor.json",
+        "{workspaceRoot}/package.json",
+        "{workspaceRoot}/tsconfig.json",
+        "{workspaceRoot}/tsconfig.strict.json",
+        "{workspaceRoot}/naming-baseline.json",
+        "{workspaceRoot}/naming-vocabulary.json",
+        "{workspaceRoot}/structure-baseline.json",
+        "{workspaceRoot}/.conductor/structure-baseline.json",
+        "{workspaceRoot}/tsconfig.strict-baseline.json",
+        "{workspaceRoot}/eslint-suppressions.json",
+        "{workspaceRoot}/biome.json",
+        "{workspaceRoot}/test/preload.ts",
         "{workspaceRoot}/test/bench-b-engine.test.ts",
         "{workspaceRoot}/test/chaos.test.ts",
         "{workspaceRoot}/test/e2e.test.ts",
@@ -25,11 +39,30 @@
         "{workspaceRoot}/test/state-machines.test.ts",
         "{workspaceRoot}/test/status-card.test.ts",
         "{workspaceRoot}/test/takeover.test.ts",
-        "{workspaceRoot}/test/task-to-plan.test.ts"
+        "{workspaceRoot}/test/task-to-plan.test.ts",
+        "{workspaceRoot}/test/helpers.ts"
       ],
       "options": {
         "command": "bun test test/bench-b-engine.test.ts test/chaos.test.ts test/e2e.test.ts test/event-cursor.test.ts test/finish-surfaces.test.ts test/notify.test.ts test/plan-finish-record.test.ts test/plan-guards.test.ts test/plan-readiness.test.ts test/registry.test.ts test/row-decoders-core.test.ts test/row-decoders-rest.test.ts test/service.test.ts test/state-machines.test.ts test/status-card.test.ts test/takeover.test.ts test/task-to-plan.test.ts"
-      }
+      },
+      "dependsOn": []
     }
-  }
+  },
+  "implicitDependencies": [
+    "capability-approvals",
+    "capability-artifacts",
+    "capability-campaigns",
+    "capability-compaction",
+    "capability-events",
+    "capability-leases",
+    "capability-models",
+    "capability-plans",
+    "capability-runs",
+    "capability-sessions",
+    "capability-steward",
+    "capability-truth",
+    "root-agent",
+    "root-runtime",
+    "root-shared"
+  ]
 }

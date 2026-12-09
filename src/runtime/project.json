@@ -9,16 +9,33 @@
       "inputs": [
         "default",
         "^production",
+        "{workspaceRoot}/bunfig.toml",
+        "{workspaceRoot}/bun.lock",
+        "{workspaceRoot}/conductor.json",
+        "{workspaceRoot}/package.json",
+        "{workspaceRoot}/tsconfig.json",
+        "{workspaceRoot}/tsconfig.strict.json",
+        "{workspaceRoot}/naming-baseline.json",
+        "{workspaceRoot}/naming-vocabulary.json",
+        "{workspaceRoot}/structure-baseline.json",
+        "{workspaceRoot}/.conductor/structure-baseline.json",
+        "{workspaceRoot}/tsconfig.strict-baseline.json",
+        "{workspaceRoot}/eslint-suppressions.json",
+        "{workspaceRoot}/biome.json",
+        "{workspaceRoot}/test/preload.ts",
         "{workspaceRoot}/test/integrations.test.ts",
         "{workspaceRoot}/test/interrupt-accounting.test.ts",
         "{workspaceRoot}/test/payload-decoders.test.ts",
         "{workspaceRoot}/test/recover-on-tick.test.ts",
         "{workspaceRoot}/test/runtime.test.ts",
-        "{workspaceRoot}/test/t3-cli.test.ts"
+        "{workspaceRoot}/test/t3-cli.test.ts",
+        "{workspaceRoot}/test/helpers.ts"
       ],
       "options": {
         "command": "bun test test/integrations.test.ts test/interrupt-accounting.test.ts test/payload-decoders.test.ts test/recover-on-tick.test.ts test/runtime.test.ts test/t3-cli.test.ts"
-      }
+      },
+      "dependsOn": []
     }
-  }
+  },
+  "implicitDependencies": ["root-engine", "root-shared"]
 }

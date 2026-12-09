@@ -53,21 +53,57 @@ Each capability project owns the test files that exercise it. `test/` owns only 
 
 The import graph has 121 edges. It is dense in the roots: `src/engine` imports 15 projects, `test` imports 20, `src/app` imports 11, `src/capabilities/plans` imports 10, `src/capabilities/runs` imports 8. A change to `src/shared`, `src/engine` or `test` selects every project. That is the conservative, correct behavior and it is why affected alone is not the merge gate.
 
-## Affected simulation over the last 30 commits
+## Real nx affected over the last 30 commits
 
-Nx is not installed in the planning phase, so these counts come from the import graph and the changed paths. They are a conservative simulation, not an `nx affected` result. The `nx-baseline` and `inputs-and-graph` plans replace this table with real Nx output.
+Measured with `nx show projects --affected` on the same 30 commits the simulation used (ending at `1af565b`), against the real graph: 21 projects, 121 edges. These are the real nx affected results, not a simulation.
 
 | Result | Count |
 |---|---|
 | Commits analyzed | 30 |
-| Commits where every project is affected | 13 |
-| Commits where only the changed project or none is affected | 17 |
-| Average affected projects | 9.17 of 21 |
+| Commits where every project is affected | 19 |
+| Commits where no project is affected | 11 |
+| Commits with a partial set | 0 |
+| Average affected projects | 13.3 of 21 |
 | Minimum / maximum | 0 / 21 |
 
-Examples: `6f2d3fa` changed only `scripts/default-suite.ts` and selected 1 of 21; `616044e` selected 1; the audit commits that touched `src/shared`, `src/engine` or `test` selected 21. The simulation over-approximates because it treats all of `test/` as one project; real Nx will map each test file to its capability and select fewer projects for capability-only changes.
+The distribution is bimodal: 0 or 21, nothing in between. The 11 zero rows are docs, CI and branch-sync commits that touch no project input. Every commit that changed source selected all 21 projects.
 
-The honest conclusion: affected is a large win for capability-only changes, and no win for shared/engine/test changes. The cache is what makes the broad changes cheaper after the first run.
+| Commit | Affected | Subject |
+|---|---|---|
+| `1af565b` | 21 | Merge pull request #32 from kibrukuture/conductor/steward-proof-handoff-fix |
+| `8bfad58` | 21 | refactor: make the gate the only required merge check |
+| `35a78ae` | 0 | fix: allow the merge referee model call five minutes |
+| `fb05de4` | 21 | fix: print the conductor error message at the CLI boundary |
+| `dec61bd` | 0 | fix: give CI shards the measured visual-test timeout |
+| `01a0370` | 0 | fix: send the OpenCode session header from the merge referee |
+| `2e653d4` | 0 | fix: count only the successor handoff in the Steward proof |
+| `22b1430` | 0 | Merge pull request #31 from kibrukuture/conductor/01M9D57MH30R6R7RQ081XP2C62 |
+| `1789fea` | 0 | proof: write the first marker |
+| `aade517` | 0 | fix: run the Steward proof in the workspace session |
+| `7dcfe95` | 21 | Merge pull request #30 from kibrukuture/conductor/01M9CNY7KM9WF05J90D6GAY0NP |
+| `5adb00c` | 0 | docs: name the CI gate as the proof |
+| `b1577ba` | 21 | feat: run the real merge referee in CI |
+| `6f2d3fa` | 21 | perf: shard the full suite across CI jobs |
+| `bb7a1e2` | 21 | chore: close the audit plan with a clean gate |
+| `71d181a` | 21 | docs: record the verified Steward audit |
+| `bcad5fb` | 21 | fix: bound the legacy base-null plan and the silent blocker revision |
+| `f6b1038` | 21 | fix: close the Steward capacity and status gaps |
+| `9d363fb` | 21 | fix: one scheduler for campaigns and the Steward |
+| `14281ce` | 21 | fix: keep a Steward failure inside its tick phase |
+| `d4140ea` | 21 | fix: keep a revised plan's done steps in the landed proof |
+| `b0c9252` | 21 | fix: resolve the multiple-active anomaly instead of recording it |
+| `1da9a50` | 21 | fix: preflight the Steward fence and handoff key before submit |
+| `278e61c` | 21 | fix: own the Steward slot and seed the bootstrap handoff |
+| `14bec65` | 0 | chore: sync the Steward audit branch with merged master |
+| `519f0ae` | 21 | Merge pull request #29 from kibrukuture/conductor/01M9CE4N8KD0CHJ2R7A1X33CGT |
+| `83afc4a` | 0 | docs: record the post-landing Steward proof |
+| `616044e` | 21 | feat: add the Steward live proof harness |
+| `873843b` | 0 | chore: sync the Steward live-proof branch with merged master |
+| `a9f587c` | 21 | Merge pull request #28 from kibrukuture/conductor/01M9CE457TW43ESDGP9FSKM8MB |
+
+Why there are no partial rows: a capability change reaches `root-engine` or `root-shared`, and those hubs feed nearly every project. Nx walks dependents transitively, so the fan-out selects the whole workspace before any capability stays local. The simulation counted direct import edges and assumed test files would map to one capability; both assumptions were wrong.
+
+The honest conclusion: affected is not a win for this repository. It saves only commits that change no source, which are cheap anyway. The cache is the only remaining candidate, and it cannot help a cold merge queue or a PR that selects all 21 on its first run.
 
 ## Inputs
 
@@ -116,26 +152,21 @@ The merge queue is deliberately cold. Affected and cache make the PR fast; the c
 
 ## Verdict
 
-Not "way better" for this repository as it stands. Better, with real limits.
+The measurement kills the affected case. Keep the current four shards and stop the Nx program after this plan.
 
 The hard evidence:
 
-- 13 of the last 30 commits touch `src/shared`, `src/engine` or `test`, so they select all 21 projects. The average is 9.17 of 21.
-- The graph has 121 edges. `src/engine` imports 15 projects, `test` imports 20, `src/app` imports 11, `plans` imports 10, `runs` imports 8. The hubs dominate.
-- The current suite is 97s serial, 31s split, and about one minute per CI shard. An Nx cold run starts one `bun test` process per project; it may be slower than the current split. The cache is the win, not the cold run.
-- The plan's PR CI uses `nx run-many -t test`, which still runs every project. It is faster only through cache hits. If the goal is "a PR tests only what it changed," the PR CI must use `nx affected` with the cold merge as the backstop. The plan does not do that yet.
-- The `test/` helpers and fixtures are a shared input; any test change selects every test target. Splitting them by capability is the only way to reduce that.
+- 19 of 30 commits select all 21 projects. 11 select none. No commit selects a partial set.
+- Every source-changing commit selects all 21, because `root-engine` and `root-shared` are hubs and Nx walks dependents transitively.
+- The current split is 13s default plus 18s heavy; CI shards finish in 42s to 1m10s. The Nx cold run is 49.9s, dominated by `root-shared` at 49.8s.
+- A cache cannot help the merge queue, which is deliberately cold, and cannot help a PR that selects all 21 on its first run. It helps only repeated local runs of unchanged projects.
 
-What I would change:
+Decision:
 
-1. Use `nx affected -t test --base=origin/main --head=HEAD` for PR CI, and keep `nx run-many -t test --skip-nx-cache` for the merge queue. The cold merge is the safety net, so the PR can be incremental.
-2. Gate the program after `inputs-and-graph`. If the real affected set is more than half the projects for most code commits, stop and keep the current shards. Do not build cache and wiring on a graph that selects everything.
-3. Split `test/` helpers and fixtures by capability, keeping a shared helper project only for genuinely shared code.
-4. Measure the Nx cold run before claiming a win. If it is slower than the 31s split, keep the split for cold runs and use Nx only for affected and cache.
-5. Strengthen the step acceptance: the cache step must assert a cache hit, the validation step must assert the selected set, and the affected step must run all 30 commits, not one.
-6. The engine's `PROTECTED_GATE_FILES` covers `package.json` and `conductor.json`, not `nx.json` or the project files. The first plan's gate-approval step covers the two protected files; the nx files need the trailer and a recorded decision, or the protected list must be extended in that same approved change.
-
-The first two plans are worth running. The remaining four should wait for the real affected numbers.
+1. Keep the four native `--shard` jobs and the aggregate gate. Do not wire Nx into CI.
+2. Do not build `cache`, `wiring`, `validation` or `full-proof`. Their premise, a partial affected set, does not exist here.
+3. Keep `nx.json` and the 21 project files only if they are useful for local exploration; they add no gate coverage. Removing them is a separate, deliberate change.
+4. If the graph is ever split (a thin engine core, capability-local tests, no shared test helper), re-run this measurement before reopening the program.
 
 ## Plan order
 
@@ -146,24 +177,21 @@ The first two plans are worth running. The remaining four should wait for the re
 5. `validation` — capability, fixture, shared and no-change cases; cold equals full.
 6. `full-proof` — measure the reduction, prove no missed tests, prove the merge is cold.
 
-Every plan final check is `bun run gate`. The first plan is activated only because the board is clear; the rest stay drafts.
+Every plan final check is `bun run gate`. Plans 1 and 2 ran. Plans 3 to 6 are stopped: the real affected measurement removed their premise.
 
 ## Unverified
 
-- The real `nx affected` counts on the 30 commits. The simulation is not Nx.
-- The real cache hit rate and the cold-run cost after the project graph exists.
-- The exact mapping of each test file to its capability.
-- The Nx install cost and any lockfile change in this workspace.
-
-These are the first measurements the plans must produce.
+- The real cache hit rate. The cold run is measured at 49.9s.
+- The exact mapping of each test file to its capability beyond the partition check.
+- The Nx install cost and the lockfile change, which are now recorded in `package.json` and `bun.lock`.
 
 ## Created plans
 
 | Plan | Id | Status |
 |---|---|---|
-| nx-baseline | `01M9D7X0AT2QE9TWMA6PYGQP9E` | active |
-| inputs-and-graph | `01M9D7X0C2YVXSK3NG9TBRTNEY` | draft |
-| cache | `01M9D7X0D816QGNG01HJJ5SVHS` | draft, deferred |
-| wiring | `01M9D7X0EGTBT63JY9MW6NSN86` | draft, deferred |
-| validation | `01M9D7X0FRPA5CRZG974HYEN52` | draft, deferred |
-| full-proof | `01M9D7X0GYDV4BP2WMZXB8GJQF` | draft, deferred |
+| nx-baseline | `01M9D7X0AT2QE9TWMA6PYGQP9E` | done, merged #33 |
+| inputs-and-graph | `01M9D7X0C2YVXSK3NG9TBRTNEY` | active, this plan |
+| cache | `01M9D7X0D816QGNG01HJJ5SVHS` | stopped: affected selects all 21 |
+| wiring | `01M9D7X0EGTBT63JY9MW6NSN86` | stopped: affected selects all 21 |
+| validation | `01M9D7X0FRPA5CRZG974HYEN52` | stopped: affected selects all 21 |
+| full-proof | `01M9D7X0GYDV4BP2WMZXB8GJQF` | stopped: affected selects all 21 |
