@@ -140,7 +140,7 @@ async function chat(settings: ReviewSettings, model: string, prompt: string): Pr
       "user-agent": "conductor-merge-referee/1.0",
     },
     body: JSON.stringify({ model, messages: [{ role: "user", content: prompt }], temperature: 0 }),
-    signal: AbortSignal.timeout(120_000),
+    signal: AbortSignal.timeout(300_000),
   });
   if (!response.ok) {
     const body = await response.text();
