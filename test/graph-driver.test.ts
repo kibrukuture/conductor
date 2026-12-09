@@ -26,7 +26,7 @@ function startGraphCampaign(ctx: ReturnType<typeof makeCtx>, maxPlans = 10) {
   return campaign;
 }
 
-function addPlan(ctx: ReturnType<typeof makeCtx>, campaignId: string, key: string) {
+function addPlan(ctx: ReturnType<typeof makeCtx>, campaignId: string, key: string, surface = `src/${key}.ts`) {
   return ctx.conductor.createPlan({
     sessionId: ctx.sessionId,
     title: key,
@@ -41,7 +41,7 @@ function addPlan(ctx: ReturnType<typeof makeCtx>, campaignId: string, key: strin
     ],
     campaignId,
     contractKey: key,
-    surfaces: [`src/${key}.ts`],
+    surfaces: [surface],
   });
 }
 
@@ -161,5 +161,68 @@ describe("the tick", () => {
 
     expect(result.admittedPlans).toBe(1);
     expect(statusOf(ctx, plan.id)).toBe("active");
+  });
+});
+
+function markMerged(ctx: ReturnType<typeof makeCtx>, planId: string): void {
+  appendTruthEvent(ctx.db, {
+    stepId: null,
+    runId: null,
+    event: "plan.merged",
+    payload: { planId },
+    now: ctx.clock.now(),
+  });
+}
+
+function activeClaimCount(ctx: ReturnType<typeof makeCtx>, planId: string): number {
+  return mustExist(
+    rowOf<{ n: number }>(
+      ctx.db.query("SELECT COUNT(*) AS n FROM plan_claims WHERE plan_id = ? AND released_at IS NULL").get(planId),
+    ),
+    "row",
+  ).n;
+}
+
+describe("release on merge", () => {
+  test("a merge releases the claim and admits the successor in the same tick", async () => {
+    const ctx = makeCtx({ attach: true, config: configWithConcurrency(5) });
+    const campaign = startGraphCampaign(ctx);
+    const first = addPlan(ctx, campaign.id, "a", "src/shared.ts");
+    const second = addPlan(ctx, campaign.id, "b", "src/shared.ts");
+    createGraph(ctx.db, {
+      campaignId: campaign.id,
+      edges: [{ fromPlanId: second.id, toPlanId: first.id, kind: "depends_on" }],
+      now: ctx.clock.now(),
+    });
+
+    await advancePlanGraph(ctx.conductor);
+    expect(statusOf(ctx, first.id)).toBe("active");
+    expect(activeClaimCount(ctx, first.id)).toBe(1);
+    expect(statusOf(ctx, second.id)).toBe("draft");
+
+    markMerged(ctx, first.id);
+    ctx.db.query("UPDATE plans SET status = 'done' WHERE id = ?").run(first.id);
+    const result = await advancePlanGraph(ctx.conductor);
+
+    expect(result[0]?.admittedPlanIds).toEqual([second.id]);
+    expect(statusOf(ctx, second.id)).toBe("active");
+    expect(activeClaimCount(ctx, first.id)).toBe(0);
+  });
+
+  test("a finish gap keeps its claim and holds a plan on the same surface", async () => {
+    const ctx = makeCtx({ attach: true, config: configWithConcurrency(5) });
+    const campaign = startGraphCampaign(ctx);
+    const first = addPlan(ctx, campaign.id, "a", "src/shared.ts");
+    const second = addPlan(ctx, campaign.id, "b", "src/shared.ts");
+
+    await advancePlanGraph(ctx.conductor);
+    expect(statusOf(ctx, first.id)).toBe("active");
+
+    ctx.db.query("UPDATE plans SET status = 'done' WHERE id = ?").run(first.id);
+    const result = await advancePlanGraph(ctx.conductor);
+
+    expect(result).toEqual([]);
+    expect(statusOf(ctx, second.id)).toBe("draft");
+    expect(activeClaimCount(ctx, first.id)).toBe(1);
   });
 });

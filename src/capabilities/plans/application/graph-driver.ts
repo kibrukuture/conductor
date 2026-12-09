@@ -1,6 +1,7 @@
 import { admitPlan } from "#src/capabilities/plans/application/graph/graph-admission.ts";
 import { readyDrafts } from "#src/capabilities/plans/application/graph/graph-frontier.ts";
 import { frontierInput } from "#src/capabilities/plans/application/graph/graph-frontier-input.ts";
+import { releaseClaims } from "#src/capabilities/plans/application/graph/graph-store.ts";
 import type { PlanLifecycleHost } from "#src/capabilities/plans/application/plan-host.ts";
 import { listCampaigns } from "#src/engine/store.ts";
 import { ConductorError, hashString, isRecord, mustExist, row as rowOf } from "#src/shared/core.ts";
@@ -55,12 +56,34 @@ function failureOf(error: unknown): AdmissionFailure {
 }
 
 /**
+ * Releases the claims of every plan that merged. A plan that is done without a
+ * merge is a finish gap: it keeps its claims.
+ */
+export function releaseMergedClaims(host: PlanLifecycleHost): number {
+  const planIds = host.db
+    .query(
+      `SELECT DISTINCT p.id AS id FROM plans p
+       JOIN plan_claims c ON c.plan_id = p.id AND c.released_at IS NULL
+       WHERE EXISTS (SELECT 1 FROM truth_events e
+                     WHERE e.event = 'plan.merged'
+                       AND json_extract(e.payload_json, '$.planId') = p.id)
+       ORDER BY p.id`,
+    )
+    .all()
+    .map((entry) => mustExist(rowOf<{ id: string }>(entry), "row").id);
+  let released = 0;
+  for (const planId of planIds) released += releaseClaims(host.db, planId, host.now);
+  return released;
+}
+
+/**
  * Admits the ready frontier of every active graph campaign. A campaign admits
  * at most its remaining plan budget and the workspace may hold at most its
  * active-plan quota. The wave id is derived from the ready set, so replaying
  * the same frontier is the same wave.
  */
 export async function advancePlanGraph(host: PlanLifecycleHost): Promise<GraphAdvance[]> {
+  releaseMergedClaims(host);
   const campaignAdvances: GraphAdvance[] = [];
   for (const campaign of listCampaigns(host.db, "active")) {
     if (campaign.mode !== "graph") continue;
