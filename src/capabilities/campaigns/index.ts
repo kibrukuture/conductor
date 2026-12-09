@@ -11,4 +11,4 @@ export {
   startCampaign,
   stopCampaign,
 } from "#src/capabilities/campaigns/application/campaign-lifecycle.ts";
-export type { CampaignRow, CampaignStatus } from "#src/capabilities/campaigns/domain/campaign.ts";
+export type { CampaignMode, CampaignRow, CampaignStatus } from "#src/capabilities/campaigns/domain/campaign.ts";

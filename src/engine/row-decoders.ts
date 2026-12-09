@@ -169,6 +169,7 @@ const campaignRowSchema = z.object({
   session_id: z.string(),
   goal: z.string(),
   status: z.enum(["active", "paused", "done", "cancelled", "exhausted"]),
+  mode: z.enum(["serial", "graph"]),
   max_plans: z.number().int(),
   plan_count: z.number().int(),
   started_at: z.number().int(),

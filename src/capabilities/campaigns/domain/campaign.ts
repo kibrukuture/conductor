@@ -1,4 +1,5 @@
 export type CampaignStatus = "active" | "paused" | "done" | "cancelled" | "exhausted";
+export type CampaignMode = "serial" | "graph";
 
 export interface CampaignRow {
   id: string;
@@ -6,6 +7,7 @@ export interface CampaignRow {
   session_id: string;
   goal: string;
   status: CampaignStatus;
+  mode: CampaignMode;
   max_plans: number;
   plan_count: number;
   started_at: number;

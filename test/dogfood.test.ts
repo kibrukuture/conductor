@@ -8,7 +8,7 @@ import {
   dogfoodGap,
   dogfoodSurfaces,
   ensureDogfoodEvidence,
-} from "#src/capabilities/plans/application/dogfood-evidence.ts";
+} from "#src/capabilities/plans/application/evidence/dogfood-evidence.ts";
 import { composeForStep } from "#src/capabilities/plans/application/prompt-composition.ts";
 import { getPlanSteps, type VerificationHost, verifyStep } from "#src/capabilities/plans/index.ts";
 import { Conductor } from "#src/engine/service.ts";

@@ -21,6 +21,10 @@ export type {
 } from "#src/capabilities/truth/application/auto-merge.ts";
 export { autoMerge } from "#src/capabilities/truth/application/auto-merge.ts";
 export {
+  createPlanBranch,
+  ensurePlanBranch,
+} from "#src/capabilities/truth/application/branch/plan-create.ts";
+export {
   autosquashArgs,
   changeId,
   commitMessage,
@@ -110,15 +114,16 @@ export type {
   PlanBranchDeleteRequest,
   PlanBranchEnsureRequest,
   PlanBranchRecord,
+  PlanBranchRefreshRequest,
+  PlanBranchRefreshResult,
   PlanBranchRequest,
   PlanBranchState,
 } from "#src/capabilities/truth/application/plan-branch.ts";
 export {
   checkPlanBranch,
-  createPlanBranch,
   deletePlanBranch,
-  ensurePlanBranch,
   readPlanBranch,
+  refreshPlanBranch,
 } from "#src/capabilities/truth/application/plan-branch.ts";
 export type {
   FinishFailure,

@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { AcceptanceCriterion } from "#src/agent/verify.ts";
-import { dogfoodGap } from "#src/capabilities/plans/application/dogfood-evidence.ts";
+import { dogfoodGap } from "#src/capabilities/plans/application/evidence/dogfood-evidence.ts";
 import type { StepInput } from "#src/capabilities/plans/domain/plan.ts";
 import { readEvidenceManifest } from "#src/capabilities/truth/index.ts";
 import { auditRecordingBundle } from "#src/capabilities/visual/index.ts";

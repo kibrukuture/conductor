@@ -10,7 +10,7 @@ import {
   dogfoodArtifactPath,
   dogfoodInstruction,
   dogfoodSurfaces,
-} from "#src/capabilities/plans/application/dogfood-evidence.ts";
+} from "#src/capabilities/plans/application/evidence/dogfood-evidence.ts";
 import { APPROACH_FILE, APPROACH_STEP_KEY } from "#src/capabilities/plans/application/plan-lifecycle.ts";
 import { getLatestRunForStep } from "#src/capabilities/runs/index.ts";
 import { getWorkspace, recall } from "#src/engine/domain.ts";

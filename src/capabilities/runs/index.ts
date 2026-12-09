@@ -61,6 +61,7 @@ export {
   mergeRunWorktree,
 } from "#src/capabilities/runs/application/worktree.ts";
 export type { RunRow, RunStatus, TruthEventRow } from "#src/capabilities/runs/domain/run.ts";
+export type { Seat, SeatStatus } from "#src/capabilities/runs/domain/seat.ts";
 export type {
   MergeFailure,
   MergeKind,
