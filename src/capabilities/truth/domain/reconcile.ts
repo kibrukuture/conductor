@@ -24,6 +24,9 @@ export interface TruthReport {
   readonly staleSteps: number;
   readonly reprovenSteps: number;
   readonly blockedSteps: number;
+  readonly reboundSteps: number;
+  readonly requeuedSteps: number;
+  readonly noRepositorySteps: number;
   readonly findings: readonly TruthFinding[];
 }
 

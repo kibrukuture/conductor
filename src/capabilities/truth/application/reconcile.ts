@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { type AcceptanceCriterion, runAcceptance } from "#src/agent/verify.ts";
+import { repairUnverifiedSteps, settleTouchedPlans } from "#src/capabilities/truth/application/repair.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
 import type {
   FindingReason,
@@ -8,8 +9,6 @@ import type {
   TruthOptions,
   TruthReport,
 } from "#src/capabilities/truth/domain/reconcile.ts";
-import { releaseDependentSteps } from "#src/engine/domain/plan-readiness.ts";
-import { evaluatePlan } from "#src/engine/domain/plans.ts";
 import { parseJson, rows as rowsOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { PROTECTED_GATE_FILES } from "#src/shared/gates.ts";
@@ -281,15 +280,19 @@ export async function reconcileTruth(db: Database, options: TruthOptions): Promi
   for (const [planId, entry] of staleByPlan) {
     blockedSteps += blockDependentSteps(db, planId, entry.version, entry.keys, now);
   }
-  // A plan that was closed while its steps were done must reopen when those
-  // steps are unverified, even if there was nothing new to re-check.
-  const touchedPlans = rowsOf<{ plan_id: string }>(
-    db.query("SELECT DISTINCT plan_id FROM steps WHERE status IN ('unverified','stale','done')").all(),
-  );
-  for (const entry of touchedPlans) {
-    releaseDependentSteps(db, entry.plan_id, now);
-    evaluatePlan(db, entry.plan_id, now);
-  }
+  const repair = repairUnverifiedSteps(db, now);
+  settleTouchedPlans(db, now, repair.planIds);
 
-  return { checkedSteps, unboundSteps, unverifiedSteps, staleSteps, reprovenSteps, blockedSteps, findings };
+  return {
+    checkedSteps,
+    unboundSteps,
+    unverifiedSteps,
+    staleSteps,
+    reprovenSteps,
+    blockedSteps,
+    reboundSteps: repair.rebound,
+    requeuedSteps: repair.requeued,
+    noRepositorySteps: repair.blockedNoRepository,
+    findings,
+  };
 }
