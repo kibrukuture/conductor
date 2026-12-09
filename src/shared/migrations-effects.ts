@@ -168,4 +168,13 @@ CREATE UNIQUE INDEX ux_outbox_dedupe_key ON outbox(dedupe_key) WHERE dedupe_key 
 CREATE INDEX ix_outbox_status_available ON outbox(status, available_at);
 `,
   },
+  {
+    version: 45,
+    name: "effect_idempotency",
+    sql: `
+ALTER TABLE effect_leases ADD COLUMN idempotency_key TEXT;
+ALTER TABLE effect_leases ADD COLUMN outcome_json TEXT CHECK (outcome_json IS NULL OR json_valid(outcome_json));
+CREATE UNIQUE INDEX ux_effect_leases_key ON effect_leases(idempotency_key) WHERE idempotency_key IS NOT NULL;
+`,
+  },
 ];
