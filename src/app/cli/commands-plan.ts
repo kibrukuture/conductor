@@ -10,6 +10,7 @@ import { getPlan, getPlanSteps, listPlans } from "#src/capabilities/plans/index.
 import { finishPlan, GitHubPullRequestPort, GitPlanRepo } from "#src/capabilities/truth/index.ts";
 
 import { blockStep, completeStepManually, listBudgets, listTasks } from "#src/engine/domain.ts";
+import { statusPlan } from "#src/engine/status-model.ts";
 
 import { ConductorError, flag, isOneOf, parseJson } from "#src/shared/core.ts";
 
@@ -115,7 +116,9 @@ export async function handlePlanCommand(
       if (sub === "show") {
         const plan = getPlan(conductor.db, String(parsed.positionalArgs[2]));
         if (!plan) throw new ConductorError("not_found", `plan ${parsed.positionalArgs[2]}`);
-        print({ plan, steps: getPlanSteps(conductor.db, plan.id) }, ctx.out);
+        const planProjection = statusPlan(conductor.db, plan.id);
+        if (!planProjection) throw new ConductorError("not_found", `plan view ${parsed.positionalArgs[2]}`);
+        print({ plan, steps: getPlanSteps(conductor.db, plan.id), finish: planProjection.finish }, ctx.out);
         return 0;
       }
       if (sub === "approve") {

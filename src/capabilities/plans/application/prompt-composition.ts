@@ -16,6 +16,7 @@ import { getLatestRunForStep } from "#src/capabilities/runs/index.ts";
 import { getWorkspace, recall } from "#src/engine/domain.ts";
 import type { PlanRow, SessionRow, StepRow } from "#src/engine/rows.ts";
 import { statusLine } from "#src/engine/status-line.ts";
+import { statusPlan } from "#src/engine/status-model.ts";
 import { getPlanSteps, getSession } from "#src/engine/store.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 import { parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
@@ -56,14 +57,30 @@ export function writePlanDocument(
   const blocked = blockedStep
     ? parseJson<{ gate?: string; detail?: string } | null>(blockedStep.dispatch_blocked_json, null)
     : null;
+  const planProjection = statusPlan(host.db, plan.id);
+  const isWorkDone = steps.every((step) => step.status === "done" || step.status === "cancelled");
+  const finishStatus = planProjection?.finishStatus ?? "none";
+  const currentPhase =
+    finishStatus !== "none" || (isWorkDone && plan.final_check_status === "passed")
+      ? "Finish"
+      : isWorkDone && plan.final_check_status === "pending"
+        ? "Final check"
+        : currentStep.key;
   const lines = [
     `# Plan: ${plan.title}`,
     "",
     `Goal: ${plan.goal}`,
     `Status: ${plan.status} (version ${plan.version})`,
-    `Branch: ${plan.branch ?? "unrecorded"}${plan.base_commit ? ` (base ${plan.base_commit.slice(0, 12)})` : ""}`,
-    `Current step: ${currentStep.key}`,
+    `Branch: ${plan.branch ?? "unrecorded"}${plan.base_commit ? ` (base ${plan.base_commit.slice(0, 12)})` : " (no base: workspace outside a repository)"}`,
+    `Current step: ${currentPhase}`,
     ...(blocked?.gate ? [`Dispatch: waiting on ${blocked.gate} (${blocked.detail ?? ""})`] : []),
+    "",
+    "## Finish (engine-owned)",
+    `Status: ${finishStatus}`,
+    `Detail: ${planProjection?.finishDetail ?? "no record"}`,
+    ...(planProjection?.finishNextRetryAt
+      ? [`Retry at: ${new Date(planProjection.finishNextRetryAt).toISOString()}`]
+      : []),
     "",
     "## Steps (authoritative)",
     ...steps.map(
@@ -73,10 +90,16 @@ export function writePlanDocument(
     ...(carriedKeys.length > 0 ? [`Done in earlier versions: ${carriedKeys.join(", ")}`, ""] : []),
     ...(steps.some((s) => s.key === APPROACH_STEP_KEY) ? [`Approach file: ${APPROACH_FILE}`, ""] : []),
     "## Rules",
+    "Agent rules:",
     "- Work only inside the workspace root.",
     "- Do not push to the default branch. Use the conductor/ branch prefix.",
-    "- Never force push and never delete branches.",
+    "- Do not force push and do not delete branches.",
     "- Do not print or commit secrets, including the .conductor directory.",
+    "Engine rules:",
+    "- The engine finish opens or reuses the plan pull request.",
+    "- It waits for the required gate on the exact head and merges.",
+    "- It records the merge commit and deletes the plan branch after the merge.",
+    "- These steps belong to the engine; the agent must not perform them.",
     "",
     "## Step details",
     ...steps.flatMap((s) => [

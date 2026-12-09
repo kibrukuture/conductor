@@ -122,7 +122,7 @@ export type {
   FinishRequest,
   OpenPullRequest,
 } from "#src/capabilities/truth/application/plan-finish.ts";
-export { finishPlan } from "#src/capabilities/truth/application/plan-finish.ts";
+export { type FinishPorts, finishPlan } from "#src/capabilities/truth/application/plan-finish.ts";
 export { reconcileTruth } from "#src/capabilities/truth/application/reconcile.ts";
 export type { TruthChainIssue, TruthEventInput } from "#src/capabilities/truth/application/truth-log.ts";
 export {

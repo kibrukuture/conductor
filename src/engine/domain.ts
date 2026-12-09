@@ -3,6 +3,7 @@
 export * from "#src/engine/domain/attempts.ts";
 export * from "#src/engine/domain/audit.ts";
 export * from "#src/engine/domain/budget.ts";
+export * from "#src/engine/domain/finish-outcome.ts";
 export * from "#src/engine/domain/memory.ts";
 export * from "#src/engine/domain/outbox.ts";
 export * from "#src/engine/domain/plan-readiness.ts";

@@ -263,6 +263,7 @@ export function createPlan(
     title: string;
     goal: string;
     steps: StepInput[];
+    finish?: { status?: string | undefined } | undefined;
     author?: string | undefined;
     finalCheck?: AcceptanceCriterion[] | undefined;
     requireApproach?: boolean | undefined;
@@ -272,6 +273,12 @@ export function createPlan(
   if (!session) throw new ConductorError("not_found", `session ${input.sessionId}`);
   if (!session.attached_at || session.detached_at) {
     throw new ConductorError("policy_denied", "session is not attached; accept the plan approval first");
+  }
+  if (input.finish?.status !== undefined && input.finish.status !== "none") {
+    throw new ConductorError(
+      "invalid_input",
+      `the finish is engine-owned; a planner may only declare status none, received ${input.finish.status}`,
+    );
   }
   const withEvidence = ensureRecordingEvidence(
     ensureDogfoodEvidence(

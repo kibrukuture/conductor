@@ -99,6 +99,7 @@ describe("work-only plans", () => {
     });
     const ctx = makeCtx({ runtime, attach: true });
     await ctx.conductor.proposePlan({ sessionId: ctx.sessionId, goal: "build the thing" });
-    expect(captured).toContain("engine owns the finish");
+    expect(captured).toContain("part of the plan contract");
+    expect(captured).toContain("filled by the engine");
   });
 });

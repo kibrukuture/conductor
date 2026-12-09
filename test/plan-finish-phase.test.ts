@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
+import { ensurePlanFinish } from "#src/capabilities/plans/adapters/finish-record.ts";
 import { getPlan } from "#src/capabilities/plans/index.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/index.ts";
 import { evaluatePlan, setPlanFinishStatus } from "#src/engine/domain.ts";
@@ -21,6 +22,7 @@ function fixture(): Database {
     `INSERT INTO plans (id, session_id, version, title, goal, status, branch, base_commit, final_check_status, created_at, updated_at)
      VALUES (?, 'se', 1, 'finish', 'goal', 'active', 'conductor/x', 'base-sha', 'passed', ?, ?)`,
   ).run(PLAN, NOW, NOW);
+  ensurePlanFinish(db, PLAN, NOW);
   db.query(
     `INSERT INTO steps (id, plan_id, plan_version, key, title, description, acceptance_json, depends_on_json, status, created_at, updated_at)
      VALUES ('st-one', ?, 1, 'one', 'one', 'd', '[]', '[]', 'done', ?, ?)`,

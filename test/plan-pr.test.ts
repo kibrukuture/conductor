@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
+import { ensurePlanFinish } from "#src/capabilities/plans/adapters/finish-record.ts";
 import { type FinishPullRequestPort, type FinishRepo, finishPlan } from "#src/capabilities/truth/index.ts";
 import { parseJson, rows } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
@@ -43,6 +44,7 @@ function fixture(options: FixtureOptions = {}): Fixture {
     NOW,
     NOW,
   );
+  ensurePlanFinish(db, PLAN_ID, NOW);
   db.query(
     `INSERT INTO steps (id, plan_id, plan_version, key, title, description, acceptance_json, depends_on_json, status, created_at, updated_at)
      VALUES ('st-one', ?, 1, 'one', 'one', 'd', '[]', '[]', ?, ?, ?)`,

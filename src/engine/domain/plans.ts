@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { ensurePlanFinish } from "#src/capabilities/plans/adapters/finish-record.ts";
 import { getPlan, getPlanSteps, getStep } from "#src/capabilities/plans/adapters/plan-repository.ts";
 import { validatePlanSteps } from "#src/capabilities/plans/application/validate-plan.ts";
 import type { PlanRow, StepInput, StepRow } from "#src/capabilities/plans/domain/plan.ts";
@@ -9,6 +10,13 @@ import { indexFor } from "#src/engine/domain/search.ts";
 import { ConductorError, mustExist, row as rowOf, toJson, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 
+export {
+  recordFinishAttempt,
+  recordFinishDetails,
+  recordFinishGate,
+  recordFinishMerge,
+  recordFinishWaiting,
+} from "#src/capabilities/plans/adapters/finish-record.ts";
 export type { FinishCheck, MergeFacts } from "#src/engine/domain/plan-status.ts";
 export {
   evaluatePlan,
@@ -91,6 +99,9 @@ export function createPlan(
       indexFor(db, "step", stepId, `${step.title} ${step.description}`, input.now);
     }
     indexFor(db, "plan", id, `${input.title} ${input.goal}`, input.now);
+    // Every plan owns its finish record from the same transaction. A plan
+    // without one is never a valid plan, so there is no lazy special case.
+    ensurePlanFinish(db, id, input.now);
     refreshReadySteps(db, id, input.now);
     audit(db, input.now, input.author ?? "system", "plan.created", "plan", id, undefined, { title: input.title });
     return mustExist(getPlan(db, id), "row");

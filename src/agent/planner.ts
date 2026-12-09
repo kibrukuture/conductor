@@ -6,15 +6,21 @@ export interface ProposedStep extends StepInput {
   acceptance: unknown[];
 }
 
+export interface ProposedFinish {
+  readonly status?: string | undefined;
+}
+
 export interface PlanProposal {
   title: string;
   goal: string;
   steps: ProposedStep[];
+  /** The engine fills the finish; a planner may only declare it as none. */
+  finish?: ProposedFinish | undefined;
 }
 
-/** The planner writes work only; the engine owns the PR, gate, merge and branch delete. */
+/** The finish is part of the plan contract; the engine fills and executes it. */
 export const WORK_ONLY_RULE =
-  "Do not add pull request, merge, gate or branch-delete steps. The engine owns the finish; your steps are only the work.";
+  "The finish (open or reuse the pull request, gate, merge, branch delete) is part of the plan contract and is filled by the engine. Do not add a finish, pull request, merge, gate or branch-delete step. Emit work steps only.";
 
 /** Accepts ```json and a bare ``` fence. */
 const FENCED_JSON = /```(?:json)?[^\n]*\n([\s\S]*?)```/i;
@@ -53,10 +59,14 @@ export function parsePlanProposal(text: string): PlanProposal {
   }
   const rawSummary = typeof parsed["goal"] === "string" ? parsed["goal"] : "";
   const rawTitle = typeof parsed["title"] === "string" ? parsed["title"] : "";
+  const finishProposal = isRecord(parsed["finish"]) ? parsed["finish"] : undefined;
   return {
     title: rawTitle.trim() ? rawTitle : (rawSummary || steps[0]?.title || "Untitled plan").slice(0, 80),
     goal: rawSummary,
     steps,
+    ...(finishProposal
+      ? { finish: { status: typeof finishProposal["status"] === "string" ? finishProposal["status"] : undefined } }
+      : {}),
   };
 }
 
@@ -80,6 +90,12 @@ export function validateProposal(proposal: PlanProposal): void {
   }
   if (typeof proposal.goal !== "string" || !proposal.goal.trim()) {
     throw new ConductorError("invalid_input", "proposal goal is required");
+  }
+  if (proposal.finish !== undefined && proposal.finish.status !== undefined && proposal.finish.status !== "none") {
+    throw new ConductorError(
+      "invalid_input",
+      `the finish is engine-owned; the planner may only declare status none, received ${proposal.finish.status}`,
+    );
   }
   if (!Array.isArray(proposal.steps) || proposal.steps.length === 0) {
     throw new ConductorError("invalid_input", "proposal needs at least one step");
@@ -112,6 +128,7 @@ export function createDraftPlan(
     title: string;
     goal: string;
     steps: StepInput[];
+    finish?: ProposedFinish | undefined;
     author?: string;
   }) => PlanRow,
   sessionId: string,
@@ -123,6 +140,7 @@ export function createDraftPlan(
     title: proposal.title,
     goal: proposal.goal,
     steps: proposal.steps,
+    ...(proposal.finish ? { finish: proposal.finish } : {}),
     author: "planner",
   });
   db.query("UPDATE plan_versions SET diff_json = ?, reason = ? WHERE plan_id = ? AND version = 1").run(

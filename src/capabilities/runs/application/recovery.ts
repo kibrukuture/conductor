@@ -112,6 +112,8 @@ export function recoverInterruptedAttempts(db: Database, now: number): Interrupt
     );
     if (runRows.length === 0) return { runs: 0, steps: 0, plans: 0 };
     const runsByStep = new Map<string, string[]>();
+    const runsByPlan = new Map<string, number>();
+    const stepsByPlan = new Map<string, Set<string>>();
     const planIds = new Set<string>();
     for (const run of runRows) {
       if (!transition(db, "runs", run.id, ["failed"], "cancelled", { ended_at: now }, now)) continue;
@@ -119,6 +121,10 @@ export function recoverInterruptedAttempts(db: Database, now: number): Interrupt
       list.push(run.id);
       runsByStep.set(run.step_id, list);
       planIds.add(run.plan_id);
+      runsByPlan.set(run.plan_id, (runsByPlan.get(run.plan_id) ?? 0) + 1);
+      const stepSet = stepsByPlan.get(run.plan_id) ?? new Set<string>();
+      stepSet.add(run.step_id);
+      stepsByPlan.set(run.plan_id, stepSet);
     }
     let stepsRecovered = 0;
     for (const [stepId, runIds] of runsByStep) {
@@ -149,8 +155,8 @@ export function recoverInterruptedAttempts(db: Database, now: number): Interrupt
       evaluatePlan(db, planId, now);
       plansRecovered++;
       audit(db, now, "system", "plan.interrupts_recovered", "plan", planId, undefined, {
-        runs: [...runsByStep.values()].flat().length,
-        steps: [...runsByStep.keys()].length,
+        runs: runsByPlan.get(planId) ?? 0,
+        steps: stepsByPlan.get(planId)?.size ?? 0,
       });
     }
     return { runs: [...runsByStep.values()].flat().length, steps: stepsRecovered, plans: plansRecovered };

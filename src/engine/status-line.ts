@@ -14,6 +14,7 @@ interface PlanLine {
   readonly version: number;
   readonly finish_status: string;
   readonly finish_error_json: string | null;
+  readonly finish_waiting_reason: string | null;
 }
 
 interface StepLine {
@@ -38,7 +39,8 @@ function finishFailure(line: PlanLine, owner: string): string | null {
   return `blocked. plan ${line.id} finish failed at ${error.check ?? "the finish"}. ${error.owner ?? owner} must fix.`;
 }
 
-const PLAN_FIELDS = "id, version, finish_status, finish_error_json";
+const PLAN_FIELDS =
+  "id, version, finish_status, finish_error_json, (SELECT finish_waiting_reason FROM plan_finish WHERE plan_id = plans.id) AS finish_waiting_reason";
 
 /**
  * The one status line, built from the database. It is the same line the status
@@ -65,7 +67,8 @@ export function statusLine(host: StatusLineHost): string {
     const failed = finishFailure(activePlan, owner);
     if (failed) return `Conductor status: ${failed}`;
     if (activePlan.finish_status === "pending" || activePlan.finish_status === "waiting") {
-      return `Conductor status: waiting. plan ${activePlan.id} is in its finish phase and the pull request gate has not passed. clears when the gate passes and the merge is recorded.`;
+      const reason = activePlan.finish_waiting_reason ? ` ${activePlan.finish_waiting_reason}.` : "";
+      return `Conductor status: waiting. plan ${activePlan.id} is in its finish phase and the pull request gate has not passed.${reason} clears when the gate passes and the merge is recorded.`;
     }
     if (approvals > 0) {
       return `Conductor status: waiting. ${approvals} approval(s) pending. clears when ${owner} approves.`;

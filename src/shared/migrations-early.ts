@@ -1,0 +1,344 @@
+import type { Migration } from "#src/shared/migrations-format.ts";
+
+const V1_SCHEMA = `
+CREATE TABLE schema_migrations (
+  version     INTEGER PRIMARY KEY,
+  name        TEXT NOT NULL,
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL
+);
+
+CREATE TABLE workspaces (
+  id          TEXT PRIMARY KEY,
+  name        TEXT NOT NULL,
+  root_path   TEXT NOT NULL,
+  policy_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(policy_json)),
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX ux_workspaces_root_path ON workspaces(root_path);
+
+CREATE TABLE sessions (
+  id                        TEXT PRIMARY KEY,
+  workspace_id              TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  runtime                   TEXT NOT NULL CHECK (runtime IN ('opencode','t3code','generic-http')),
+  runtime_session_id        TEXT NOT NULL,
+  mode                      TEXT NOT NULL DEFAULT 'auto' CHECK (mode IN ('off','auto','on')),
+  classification_score      INTEGER CHECK (classification_score BETWEEN 0 AND 100),
+  classification_reasons_json TEXT CHECK (classification_reasons_json IS NULL OR json_valid(classification_reasons_json)),
+  classification_decision   TEXT CHECK (classification_decision IN ('ephemeral','ask','propose','attached','declined','promoted','detached','disabled')),
+  classification_request_hash TEXT,
+  classifier_version        TEXT,
+  classified_at             INTEGER,
+  attached_at               INTEGER,
+  detached_at               INTEGER,
+  created_at                INTEGER NOT NULL,
+  updated_at                INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX ux_sessions_runtime_session ON sessions(runtime, runtime_session_id);
+CREATE INDEX ix_sessions_workspace ON sessions(workspace_id);
+CREATE INDEX ix_sessions_mode ON sessions(mode);
+CREATE INDEX ix_sessions_decision ON sessions(classification_decision);
+
+CREATE TABLE leases (
+  id          TEXT PRIMARY KEY,
+  session_id  TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  owner_id    TEXT NOT NULL,
+  acquired_at INTEGER NOT NULL,
+  heartbeat_at INTEGER NOT NULL,
+  expires_at  INTEGER NOT NULL,
+  released_at INTEGER,
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX ux_leases_active_session ON leases(session_id) WHERE released_at IS NULL;
+CREATE INDEX ix_leases_owner ON leases(owner_id);
+CREATE INDEX ix_leases_expires_at ON leases(expires_at) WHERE released_at IS NULL;
+
+CREATE TABLE budgets (
+  id             TEXT PRIMARY KEY,
+  scope          TEXT NOT NULL CHECK (scope IN ('workspace','plan','day')),
+  scope_id       TEXT NOT NULL,
+  period         TEXT NOT NULL,
+  max_tokens     INTEGER,
+  max_minutes    INTEGER,
+  max_attempts   INTEGER,
+  max_concurrent INTEGER,
+  used_tokens    INTEGER NOT NULL DEFAULT 0,
+  used_minutes   INTEGER NOT NULL DEFAULT 0,
+  used_attempts  INTEGER NOT NULL DEFAULT 0,
+  created_at     INTEGER NOT NULL,
+  updated_at     INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX ux_budgets_scope_period ON budgets(scope, scope_id, period);
+
+CREATE TABLE plans (
+  id           TEXT PRIMARY KEY,
+  session_id   TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  version      INTEGER NOT NULL DEFAULT 1,
+  title        TEXT NOT NULL,
+  goal         TEXT NOT NULL,
+  status       TEXT NOT NULL CHECK (status IN ('draft','awaiting_approval','active','paused','blocked','done','cancelled')),
+  budget_id    TEXT REFERENCES budgets(id) ON DELETE SET NULL,
+  created_at   INTEGER NOT NULL,
+  updated_at   INTEGER NOT NULL,
+  completed_at INTEGER
+);
+CREATE INDEX ix_plans_session ON plans(session_id);
+CREATE INDEX ix_plans_status ON plans(status);
+
+CREATE TABLE plan_versions (
+  id         TEXT PRIMARY KEY,
+  plan_id    TEXT NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+  version    INTEGER NOT NULL,
+  diff_json  TEXT NOT NULL CHECK (json_valid(diff_json)),
+  author     TEXT NOT NULL,
+  reason     TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX ux_plan_versions_plan_version ON plan_versions(plan_id, version);
+
+CREATE TABLE steps (
+  id             TEXT PRIMARY KEY,
+  plan_id        TEXT NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+  plan_version   INTEGER NOT NULL,
+  key            TEXT NOT NULL,
+  title          TEXT NOT NULL,
+  description    TEXT NOT NULL,
+  acceptance_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(acceptance_json)),
+  depends_on_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(depends_on_json)),
+  status         TEXT NOT NULL CHECK (status IN ('pending','ready','running','verifying','done','repairing','blocked','cancelled')),
+  priority       INTEGER NOT NULL DEFAULT 0,
+  max_attempts   INTEGER NOT NULL DEFAULT 3,
+  attempt_count  INTEGER NOT NULL DEFAULT 0,
+  created_at     INTEGER NOT NULL,
+  updated_at     INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX ux_steps_plan_version_key ON steps(plan_id, plan_version, key);
+CREATE INDEX ix_steps_plan_status ON steps(plan_id, status);
+CREATE INDEX ix_steps_status_priority ON steps(status, priority);
+
+CREATE TABLE runs (
+  id              TEXT PRIMARY KEY,
+  step_id         TEXT NOT NULL REFERENCES steps(id) ON DELETE CASCADE,
+  session_id      TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  attempt         INTEGER NOT NULL,
+  status          TEXT NOT NULL CHECK (status IN ('queued','running','succeeded','failed','uncertain','cancelled')),
+  started_at      INTEGER,
+  ended_at        INTEGER,
+  exit_code       INTEGER,
+  summary         TEXT,
+  token_usage_json TEXT CHECK (token_usage_json IS NULL OR json_valid(token_usage_json)),
+  created_at      INTEGER NOT NULL,
+  updated_at      INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX ux_runs_step_attempt ON runs(step_id, attempt);
+CREATE INDEX ix_runs_session_status ON runs(session_id, status);
+CREATE INDEX ix_runs_status ON runs(status);
+
+CREATE TABLE attempts (
+  id           TEXT PRIMARY KEY,
+  run_id       TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+  number       INTEGER NOT NULL,
+  prompt_hash  TEXT NOT NULL,
+  result       TEXT,
+  failure_json TEXT CHECK (failure_json IS NULL OR json_valid(failure_json)),
+  created_at   INTEGER NOT NULL,
+  updated_at   INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX ux_attempts_run_number ON attempts(run_id, number);
+
+CREATE TABLE tasks (
+  id         TEXT PRIMARY KEY,
+  source     TEXT NOT NULL CHECK (source IN ('linear','sentry','slack','notion','github','manual')),
+  source_id  TEXT NOT NULL,
+  title      TEXT NOT NULL,
+  body       TEXT,
+  url        TEXT,
+  status     TEXT NOT NULL CHECK (status IN ('new','planned','in_progress','done','dropped')),
+  priority   INTEGER NOT NULL DEFAULT 0,
+  plan_id    TEXT REFERENCES plans(id) ON DELETE SET NULL,
+  dedupe_key TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX ux_tasks_source_source_id ON tasks(source, source_id);
+CREATE UNIQUE INDEX ux_tasks_dedupe_key ON tasks(dedupe_key);
+CREATE INDEX ix_tasks_status_priority ON tasks(status, priority);
+CREATE INDEX ix_tasks_plan ON tasks(plan_id);
+
+CREATE TABLE events (
+  id              TEXT PRIMARY KEY,
+  source          TEXT NOT NULL,
+  source_event_id TEXT NOT NULL,
+  type            TEXT NOT NULL,
+  payload_json    TEXT NOT NULL CHECK (json_valid(payload_json)),
+  received_at     INTEGER NOT NULL,
+  processed_at    INTEGER,
+  dedupe_key      TEXT NOT NULL,
+  status          TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','processing','processed','failed')),
+  attempts        INTEGER NOT NULL DEFAULT 0,
+  last_error      TEXT,
+  created_at      INTEGER NOT NULL,
+  updated_at      INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX ux_events_dedupe_key ON events(dedupe_key);
+CREATE UNIQUE INDEX ux_events_source_event ON events(source, source_event_id);
+CREATE INDEX ix_events_status_received ON events(status, received_at);
+
+CREATE TABLE integration_cursors (
+  id          TEXT PRIMARY KEY,
+  integration TEXT NOT NULL,
+  cursor      TEXT,
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX ux_integration_cursors_integration ON integration_cursors(integration);
+
+CREATE TABLE approvals (
+  id           TEXT PRIMARY KEY,
+  session_id   TEXT REFERENCES sessions(id) ON DELETE CASCADE,
+  plan_id      TEXT REFERENCES plans(id) ON DELETE CASCADE,
+  step_id      TEXT REFERENCES steps(id) ON DELETE CASCADE,
+  run_id       TEXT REFERENCES runs(id) ON DELETE CASCADE,
+  kind         TEXT NOT NULL CHECK (kind IN ('plan_approval','step_approval','permission_reply','merge_approval','budget_increase','destructive_action')),
+  payload_json TEXT NOT NULL CHECK (json_valid(payload_json)),
+  status       TEXT NOT NULL CHECK (status IN ('pending','approved','denied','expired','cancelled')),
+  channel      TEXT NOT NULL CHECK (channel IN ('cli','slack','t3code','mcp','http')),
+  token_hash   TEXT,
+  requested_at INTEGER NOT NULL,
+  expires_at   INTEGER NOT NULL,
+  decided_at   INTEGER,
+  decided_by   TEXT,
+  reason       TEXT,
+  created_at   INTEGER NOT NULL,
+  updated_at   INTEGER NOT NULL
+);
+CREATE INDEX ix_approvals_status_expires ON approvals(status, expires_at);
+CREATE INDEX ix_approvals_plan ON approvals(plan_id);
+CREATE INDEX ix_approvals_session ON approvals(session_id);
+CREATE UNIQUE INDEX ux_approvals_token_hash ON approvals(token_hash) WHERE token_hash IS NOT NULL;
+
+CREATE TABLE budget_ledger (
+  id          TEXT PRIMARY KEY,
+  budget_id   TEXT NOT NULL REFERENCES budgets(id) ON DELETE CASCADE,
+  run_id      TEXT REFERENCES runs(id) ON DELETE SET NULL,
+  tokens      INTEGER NOT NULL DEFAULT 0,
+  minutes     INTEGER NOT NULL DEFAULT 0,
+  cost        REAL NOT NULL DEFAULT 0,
+  recorded_at INTEGER NOT NULL,
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL
+);
+CREATE INDEX ix_budget_ledger_budget ON budget_ledger(budget_id);
+CREATE INDEX ix_budget_ledger_run ON budget_ledger(run_id);
+
+CREATE TABLE audit_log (
+  id          TEXT PRIMARY KEY,
+  actor       TEXT NOT NULL,
+  action      TEXT NOT NULL,
+  entity_type TEXT NOT NULL,
+  entity_id   TEXT NOT NULL,
+  before_json TEXT CHECK (before_json IS NULL OR json_valid(before_json)),
+  after_json  TEXT CHECK (after_json IS NULL OR json_valid(after_json)),
+  at          INTEGER NOT NULL,
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL
+);
+CREATE INDEX ix_audit_log_entity ON audit_log(entity_type, entity_id);
+CREATE INDEX ix_audit_log_at ON audit_log(at);
+
+CREATE TABLE artifacts (
+  id         TEXT PRIMARY KEY,
+  run_id     TEXT REFERENCES runs(id) ON DELETE CASCADE,
+  kind       TEXT NOT NULL,
+  path       TEXT NOT NULL,
+  bytes      INTEGER NOT NULL,
+  sha256     TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX ix_artifacts_run ON artifacts(run_id);
+CREATE INDEX ix_artifacts_sha256 ON artifacts(sha256);
+
+CREATE TABLE outbox (
+  id           TEXT PRIMARY KEY,
+  topic        TEXT NOT NULL,
+  payload_json TEXT NOT NULL CHECK (json_valid(payload_json)),
+  status       TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','processing','done','failed')),
+  attempts     INTEGER NOT NULL DEFAULT 0,
+  available_at INTEGER NOT NULL,
+  locked_until INTEGER,
+  last_error   TEXT,
+  dedupe_key   TEXT,
+  created_at   INTEGER NOT NULL,
+  updated_at   INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX ux_outbox_dedupe_key ON outbox(dedupe_key) WHERE dedupe_key IS NOT NULL;
+CREATE INDEX ix_outbox_status_available ON outbox(status, available_at);
+
+CREATE TABLE policies (
+  id           TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  name         TEXT NOT NULL,
+  rules_json   TEXT NOT NULL CHECK (json_valid(rules_json)),
+  enabled      INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1)),
+  created_at   INTEGER NOT NULL,
+  updated_at   INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX ux_policies_workspace_name ON policies(workspace_id, name);
+CREATE INDEX ix_policies_workspace_enabled ON policies(workspace_id, enabled);
+`;
+
+const V2_CONTINUATION = `
+ALTER TABLE sessions ADD COLUMN continuation_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE sessions ADD COLUMN last_continuation_at INTEGER;
+`;
+const V3_FINAL_GATE = `
+ALTER TABLE plans ADD COLUMN final_check_json TEXT CHECK (final_check_json IS NULL OR json_valid(final_check_json));
+ALTER TABLE plans ADD COLUMN final_check_status TEXT NOT NULL DEFAULT 'none'
+  CHECK (final_check_status IN ('none','pending','passed','failed'));
+`;
+const V4_STEP_MODEL = `
+ALTER TABLE steps ADD COLUMN model TEXT;
+`;
+const V5_MODEL_HEALTH = `
+CREATE TABLE model_health (
+  model          TEXT PRIMARY KEY,
+  failures       INTEGER NOT NULL DEFAULT 0,
+  cooldown_until INTEGER,
+  updated_at     INTEGER NOT NULL
+);
+`;
+
+const V6_ESCALATION = `
+ALTER TABLE steps ADD COLUMN escalated_at INTEGER;
+`;
+
+const V7_PLANNING_REQUESTS = `
+CREATE TABLE planning_requests (
+  id         TEXT PRIMARY KEY,
+  session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  task_id    TEXT REFERENCES tasks(id) ON DELETE SET NULL,
+  goal       TEXT NOT NULL,
+  status     TEXT NOT NULL CHECK (status IN ('pending','draft_created','failed','cancelled')),
+  plan_id    TEXT REFERENCES plans(id) ON DELETE SET NULL,
+  run_id     TEXT,
+  error      TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX ix_planning_requests_status ON planning_requests(status);
+CREATE INDEX ix_planning_requests_session ON planning_requests(session_id);
+`;
+
+export const EARLY_MIGRATIONS: Migration[] = [
+  { version: 1, name: "initial", sql: V1_SCHEMA },
+  { version: 2, name: "session_continuation", sql: V2_CONTINUATION },
+  { version: 3, name: "plan_final_gate", sql: V3_FINAL_GATE },
+  { version: 4, name: "step_model", sql: V4_STEP_MODEL },
+  { version: 5, name: "model_health", sql: V5_MODEL_HEALTH },
+  { version: 6, name: "step_escalation", sql: V6_ESCALATION },
+  { version: 7, name: "planning_requests", sql: V7_PLANNING_REQUESTS },
+];

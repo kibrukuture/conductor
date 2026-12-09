@@ -1,10 +1,11 @@
 import { z } from "zod";
 import type {
+  FinishGateDetail,
   FinishPullRequestPort,
   FinishRepo,
   MergedPullRequest,
   OpenPullRequest,
-} from "#src/capabilities/truth/application/plan-finish.ts";
+} from "#src/capabilities/truth/domain/finish.ts";
 import { ConductorError } from "#src/shared/core.ts";
 
 function run(command: string, args: readonly string[], root: string): string {
@@ -48,9 +49,31 @@ const CHECK = z.object({
   context: z.string().optional(),
   conclusion: z.string().nullable().optional(),
   state: z.string().optional(),
+  detailsUrl: z.string().optional(),
+  startedAt: z.string().optional(),
 });
 const PR_JSON = z.object({ statusCheckRollup: z.array(CHECK).default([]) });
 const MERGE_JSON = z.object({ mergeCommit: z.object({ oid: z.string() }).nullable() });
+
+function gateStatus(
+  gates: readonly { conclusion?: string | null | undefined; state?: string | undefined }[],
+): "pending" | "success" | "failure" {
+  if (gates.length === 0) return "pending";
+  if (
+    gates.some(
+      (entry) =>
+        entry.conclusion === "FAILURE" ||
+        entry.conclusion === "CANCELLED" ||
+        entry.conclusion === "TIMED_OUT" ||
+        entry.state === "FAILURE" ||
+        entry.state === "ERROR",
+    )
+  ) {
+    return "failure";
+  }
+  if (gates.every((entry) => entry.conclusion === "SUCCESS" || entry.state === "SUCCESS")) return "success";
+  return "pending";
+}
 
 /** The real pull request surface: gh for the PR and its gate, git for refs. */
 export class GitHubPullRequestPort implements FinishPullRequestPort {
@@ -113,30 +136,29 @@ export class GitHubPullRequestPort implements FinishPullRequestPort {
   }
 
   gateState(prNumber: number): Promise<"pending" | "success" | "failure"> {
+    return Promise.resolve(gateStatus(this.gateEntries(prNumber)));
+  }
+
+  gateDetail(prNumber: number): Promise<FinishGateDetail | null> {
+    const gates = this.gateEntries(prNumber);
+    if (gates.length === 0) return Promise.resolve(null);
+    const first = gates[0];
+    const startedAt = first?.startedAt ? Date.parse(first.startedAt) : Number.NaN;
+    return Promise.resolve({
+      status: gateStatus(gates),
+      runUrl: first?.detailsUrl ?? null,
+      startedAt: Number.isFinite(startedAt) ? startedAt : null,
+    });
+  }
+
+  private gateEntries(prNumber: number) {
     const pullJson = decoded(gh(this.root, ["pr", "view", String(prNumber), "--json", "statusCheckRollup"]), PR_JSON);
-    const gate = pullJson.statusCheckRollup.filter(
+    return pullJson.statusCheckRollup.filter(
       (entry) =>
         entry.name === "gate" ||
         entry.context === "gate" ||
         (typeof entry.name === "string" && entry.name.endsWith("/gate")),
     );
-    if (gate.length === 0) return Promise.resolve("pending");
-    if (
-      gate.some(
-        (entry) =>
-          entry.conclusion === "FAILURE" ||
-          entry.conclusion === "CANCELLED" ||
-          entry.conclusion === "TIMED_OUT" ||
-          entry.state === "FAILURE" ||
-          entry.state === "ERROR",
-      )
-    ) {
-      return Promise.resolve("failure");
-    }
-    if (gate.every((entry) => entry.conclusion === "SUCCESS" || entry.state === "SUCCESS")) {
-      return Promise.resolve("success");
-    }
-    return Promise.resolve("pending");
   }
 
   async merge(prNumber: number, headSha: string): Promise<string> {
