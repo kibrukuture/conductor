@@ -4,6 +4,7 @@ import type { AcceptanceCriterion } from "#src/agent/verify.ts";
 import type { createApproval } from "#src/capabilities/approvals/index.ts";
 import { decideApproval, getApproval, listApprovals } from "#src/capabilities/approvals/index.ts";
 import { ensureDogfoodEvidence } from "#src/capabilities/plans/application/dogfood-evidence.ts";
+import { keptStepKeyList } from "#src/capabilities/plans/application/plan-version.ts";
 import { ensureResearchEvidence } from "#src/capabilities/plans/application/research-evidence.ts";
 import { ensureRecordingEvidence } from "#src/capabilities/plans/application/step-evidence.ts";
 import { ensureVisualEvidence } from "#src/capabilities/plans/application/visual-evidence.ts";
@@ -96,11 +97,15 @@ export function updatePlan(
     );
     // A done step is proved history: the new version may depend on its key but
     // never re-opens it, so the run binding and the truth chain stay intact.
-    const doneKeys = new Set(
-      getPlanSteps(host.db, planId)
+    const versionRow = rowOf<{ diff_json: string | null }>(
+      host.db.query("SELECT diff_json FROM plan_versions WHERE plan_id = ? AND version = ?").get(planId, plan.version),
+    );
+    const doneKeys = new Set([
+      ...getPlanSteps(host.db, planId)
         .filter((step) => step.status === "done")
         .map((step) => step.key),
-    );
+      ...keptStepKeyList(versionRow?.diff_json ?? null),
+    ]);
     validatePlanSteps(withEvidence, doneKeys);
     if (canUpdateVersion && (withEvidence.length < 1 || withEvidence.length > 3)) {
       throw new ConductorError(

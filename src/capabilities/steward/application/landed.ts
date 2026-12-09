@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { keptStepKeyList } from "#src/capabilities/plans/application/plan-version.ts";
 import type { LandedPorts, LandedResult } from "#src/capabilities/steward/domain/landed.ts";
 import { isRecord, parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 
@@ -76,6 +77,25 @@ export async function isPlanLanded(
   if (steps.length === 0) missingFacts.push("steps");
   for (const step of steps) {
     if (!FINISHED_STEP_STATUSES.has(step.status)) missingFacts.push(`step_status:${step.key}`);
+  }
+
+  // A revised plan carries its earlier done steps in the version diff. They
+  // stay part of the landed proof even though they are not rows in the current
+  // version, and a kept key that is not done or cancelled is a missing fact.
+  const versionRow = rowOf<{ diff_json: string | null }>(
+    db.query("SELECT diff_json FROM plan_versions WHERE plan_id = ? AND version = ?").get(planId, plan.version),
+  );
+  for (const key of keptStepKeyList(versionRow?.diff_json ?? null)) {
+    const keptStep = rowOf<{ status: string }>(
+      db
+        .query(
+          `SELECT status FROM steps WHERE plan_id = ? AND key = ? AND plan_version < ?
+           ORDER BY plan_version DESC LIMIT 1`,
+        )
+        .get(planId, key, plan.version),
+    );
+    if (!keptStep) missingFacts.push(`kept_step:${key}`);
+    else if (!FINISHED_STEP_STATUSES.has(keptStep.status)) missingFacts.push(`kept_step_status:${key}`);
   }
 
   // The finish record is the authority. Without its merge commit there is no
