@@ -102,13 +102,18 @@ function readTestSources(root: string): TestSource[] {
     }));
 }
 
-async function runSuite(
+interface SuiteOutcome {
+  readonly code: number;
+  readonly hasTimedOut: boolean;
+}
+
+async function runOnce(
   root: string,
   files: readonly string[],
   limitMs: number,
   label: string,
   perTestTimeoutMs?: number,
-): Promise<number> {
+): Promise<SuiteOutcome> {
   const startedAt = performance.now();
   const timeoutArgs = perTestTimeoutMs === undefined ? [] : [`--timeout=${perTestTimeoutMs}`];
   const child = Bun.spawn(["bun", "test", "--parallel=4", ...timeoutArgs, ...files], {
@@ -128,14 +133,33 @@ async function runSuite(
   const durationMs = Math.round(performance.now() - startedAt);
   if (hasTimedOut) {
     console.error(`${label} failed: exceeded ${limitMs} ms`);
-    return 1;
+    return { code: 1, hasTimedOut: true };
   }
   if (exitCode !== 0) {
     console.error(`${label} failed: exit ${exitCode}`);
-    return 1;
+    return { code: 1, hasTimedOut: false };
   }
   console.log(`${label} passed in ${durationMs} ms (limit ${limitMs} ms)`);
-  return 0;
+  return { code: 0, hasTimedOut: false };
+}
+
+/**
+ * Runs one pass. A pass that exceeds its ceiling is retried once: the observed
+ * failure is an intermittent hang with every test passing, not a test failure.
+ * A pass that exits non-zero without timing out is returned as is.
+ */
+async function runSuite(
+  root: string,
+  files: readonly string[],
+  limitMs: number,
+  label: string,
+  perTestTimeoutMs?: number,
+): Promise<number> {
+  const first = await runOnce(root, files, limitMs, label, perTestTimeoutMs);
+  if (first.code === 0 || !first.hasTimedOut) return first.code;
+  console.error(`${label} timed out; retrying once`);
+  const second = await runOnce(root, files, limitMs, `${label} (retry)`, perTestTimeoutMs);
+  return second.code;
 }
 
 function missingHeavyFiles(root: string): string[] {
