@@ -7,7 +7,7 @@ import { resolveInside } from "#src/shared/fs.ts";
 describe("workspace path resolution", () => {
   test("accepts a path inside the root and refuses an escape", () => {
     const root = mkdtempSync(join(tmpdir(), "conductor-fs-"));
-    expect(resolveInside(root, "notes/a.md")).toBe(realpathSync(root) + "/notes/a.md");
+    expect(resolveInside(root, "notes/a.md")).toBe(`${realpathSync(root)}/notes/a.md`);
     expect(() => resolveInside(root, "../outside.md")).toThrow("escapes");
   });
 
@@ -20,7 +20,7 @@ describe("workspace path resolution", () => {
     symlinkSync(join(root, "inside"), join(root, "stay"));
 
     expect(() => resolveInside(root, "leave/secret.md")).toThrow("escapes");
-    expect(resolveInside(root, "stay/new.md")).toBe(realpathSync(join(root, "inside")) + "/new.md");
+    expect(resolveInside(root, "stay/new.md")).toBe(`${realpathSync(join(root, "inside"))}/new.md`);
   });
 
   test("a broken symlink is refused instead of resolved textually", () => {

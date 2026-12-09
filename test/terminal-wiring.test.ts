@@ -145,7 +145,13 @@ describe("plan finish with a recorded demo", () => {
     base.db.query("UPDATE plans SET status = 'active' WHERE id = ?").run(plan.id);
     base.db.query("UPDATE steps SET status = 'done' WHERE plan_id = ?").run(plan.id);
 
-    await runFinalGates({ db: base.db, config: base.conductor.config, now: NOW, logger: jsonLogger("error") });
+    await runFinalGates({
+      db: base.db,
+      config: base.conductor.config,
+      now: NOW,
+      logger: jsonLogger("error"),
+      ownerId: "test",
+    });
 
     const manifestPath = join(root, ".conductor", "evidence", "plans", plan.id, "final", "manifest.json");
     expect(existsSync(manifestPath)).toBe(true);
@@ -175,7 +181,13 @@ describe("plan finish with a recorded demo", () => {
     base.db.query("UPDATE plans SET status = 'active' WHERE id = ?").run(plan.id);
     base.db.query("UPDATE steps SET status = 'done' WHERE plan_id = ?").run(plan.id);
 
-    await runFinalGates({ db: base.db, config: base.conductor.config, now: NOW, logger: jsonLogger("error") });
+    await runFinalGates({
+      db: base.db,
+      config: base.conductor.config,
+      now: NOW,
+      logger: jsonLogger("error"),
+      ownerId: "test",
+    });
 
     const failed = audits(base.db, "plan.final_check_failed", plan.id)[0];
     expect(failed?.["summary"]).toContain("cast that is missing");

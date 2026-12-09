@@ -65,7 +65,7 @@ function playwrightPage(page: Page): BrowserActionPage {
     fill: async (target, text) => {
       await page.locator(target).fill(text);
     },
-    bodyText: () => page.locator("body").innerText(),
+    bodyText: async () => (await page.locator("body").textContent()) ?? "",
     inputValue: (target) => page.locator(target).inputValue(),
     waitForVisible: async (target) => {
       await page.locator(target).first().waitFor({ state: "visible" });

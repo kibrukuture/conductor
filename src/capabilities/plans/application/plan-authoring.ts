@@ -87,7 +87,11 @@ export function updatePlan(
     }
     const version = plan.version + 1;
     host.db
-      .query("UPDATE plans SET version = ?, title = ?, goal = ?, updated_at = ? WHERE id = ?")
+      .query(
+        `UPDATE plans SET version = ?, title = ?, goal = ?, final_check_status = 'pending',
+           final_check_kind = NULL, final_check_attempts = 0, final_check_next_retry_at = NULL,
+           final_check_head = NULL, final_check_output_hash = NULL, updated_at = ? WHERE id = ?`,
+      )
       .run(version, input.title ?? plan.title, input.goal ?? plan.goal, now, planId);
     // A superseded version must not stay dispatchable: the current version is
     // the only authoritative step chain. Running steps finish first.

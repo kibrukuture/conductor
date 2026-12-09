@@ -217,9 +217,9 @@
     padding: 11px 18px; border-top: 1px solid var(--line-soft);
     background: var(--panel-soft); color: var(--muted); font-size: 11px;
   }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
   footer .sep { color: var(--faint); }
   footer .right { margin-left: auto; }
-  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
 </style>
 </head>
 <body>
@@ -319,7 +319,7 @@ const focus = () => {
 
 const progress = () => {
   const active = activePlan();
-  if (!active || !active.totalSteps) return { percent: 0, label: "" };
+  if (!active?.totalSteps) return { percent: 0, label: "" };
   const percent = Math.min(100, Math.round((active.doneSteps / active.totalSteps) * 100));
   return { percent, label: `${active.doneSteps}/${active.totalSteps} steps` };
 };
@@ -328,7 +328,7 @@ const finishText = (plan) => {
   const base = plan.finishDetail ?? "after the final check";
   if (plan.finishStatus !== "waiting" || !plan.finishNextRetryAt) return base;
   const left = plan.finishNextRetryAt - clock();
-  return `${base} · ${left > 0 ? "retry in " + durationText(left) : "retry due"}`;
+  return `${base} · ${left > 0 ? `retry in ${durationText(left)}` : "retry due"}`;
 };
 const planSub = (plan) => {
   if (plan.finishStatus && plan.finishStatus !== "none") return finishText(plan);
@@ -412,7 +412,11 @@ const signalRows = () => {
     }));
   const seen = new Set();
   return [...blocked, ...stuck, ...failed]
-    .filter((row) => (seen.has(row.key) ? false : (seen.add(row.key), true)))
+    .filter((row) => {
+      if (seen.has(row.key)) return false;
+      seen.add(row.key);
+      return true;
+    })
     .slice(0, 4);
 };
 
@@ -433,13 +437,13 @@ const lastEvent = () => {
   return event ? `last ${clockText(event.at)} · ${event.action}` : "no events yet";
 };
 
-const App = () => tpl`<div class=${() => "panel tone-" + tone(state())}>
+const App = () => tpl`<div class=${() => `panel tone-${tone(state())}`}>
   <header>
-    <span class=${() => "live-dot " + (connected() ? "on" : connection() === "lost" ? "off" : "")}></span>
+    <span class=${() => `live-dot ${connected() ? "on" : connection() === "lost" ? "off" : ""}`}></span>
     <h1>Conductor</h1>
-    <span class=${() => "pill c-" + tone(state())}><span class="dot"></span>${() => state()}</span>
+    <span class=${() => `pill c-${tone(state())}`}><span class="dot"></span>${() => state()}</span>
     <span class="grow"></span>
-    <span class="meta">${() => (daemon() ? "daemon " + daemon().pid : "no daemon")}</span>
+    <span class="meta">${() => (daemon() ? `daemon ${daemon().pid}` : "no daemon")}</span>
     <span class="meta">·</span>
     <span class="meta">${() => clockText(clock())} UTC</span>
   </header>
@@ -448,14 +452,14 @@ const App = () => tpl`<div class=${() => "panel tone-" + tone(state())}>
     <div class="focus-label">Now</div>
     <div class="focus-title" aria-live="polite">${() => focus().title}</div>
     <div class="focus-sub">${() => focus().sub}</div>
-    <div class="bar"><div class="bar-fill" style=${() => "width:" + progress().percent + "%"}></div></div>
+    <div class="bar"><div class="bar-fill" style=${() => `width:${progress().percent}%`}></div></div>
   </div>
 
   <div class="section">
     <div class="section-head">Steward <span class="count">${() => steward()?.state ?? "none"}</span></div>
     <div class="rows">
       <div class="signal">
-        <span class=${() => "signal-tag c-" + tone(steward()?.state ?? "idle")}>${() => steward()?.state ?? "idle"}</span>
+        <span class=${() => `signal-tag c-${tone(steward()?.state ?? "idle")}`}>${() => steward()?.state ?? "idle"}</span>
         <div class="signal-main">
           <div class="signal-title" title=${() => stewardTitle()}>${() => stewardTitle()}</div>
           <div class="signal-detail" title=${() => stewardDetail()}>${() => stewardDetail()}</div>
@@ -472,23 +476,23 @@ const App = () => tpl`<div class=${() => "panel tone-" + tone(state())}>
         ${(plan) => tpl`<div class="plan">
           <button class="plan-head" type="button"
             aria-expanded=${() => (isPlanOpen(plan()) ? "true" : "false")}
-            aria-controls=${"steps-" + plan().id}
+            aria-controls=${`steps-${plan().id}`}
             onClick=${() => togglePlan(plan())}>
-            <span class=${() => "pill c-" + tone(plan().status)}><span class="dot"></span>${() => plan().status}</span>
+            <span class=${() => `pill c-${tone(plan().status)}`}><span class="dot"></span>${() => plan().status}</span>
             <span class="plan-main">
               <span class="plan-title" title=${() => plan().title}>${() => plan().title}</span>
               <span class="plan-sub">${() => planSub(plan())}</span>
             </span>
             <span class="plan-side">${() => planSide(plan())}</span>
-            <span class=${() => "chev" + (isPlanOpen(plan()) ? " open" : "")}></span>
+            <span class=${() => `chev${isPlanOpen(plan()) ? " open" : ""}`}></span>
           </button>
-          <div class="steps" id=${"steps-" + plan().id} style=${() => (isPlanOpen(plan()) ? "" : "display:none")}>
+          <div class="steps" id=${`steps-${plan().id}`} style=${() => (isPlanOpen(plan()) ? "" : "display:none")}>
             <${Index} each=${() => plan().steps ?? []}
               fallback=${tpl`<div class="empty">No steps recorded.</div>`}>
-              ${(step) => tpl`<div class=${() => "step" + (plan().currentStepId === step().id ? " current" : "")}
+              ${(step) => tpl`<div class=${() => `step${plan().currentStepId === step().id ? " current" : ""}`}
                 data-step-id=${() => step().id}
                 aria-current=${() => (plan().status === "active" && plan().currentStepId === step().id ? "step" : undefined)}>
-                <span class=${() => "check " + (step().check === "warning" ? "warn" : step().check)}
+                <span class=${() => `check ${step().check === "warning" ? "warn" : step().check}`}
                   role="checkbox" aria-checked=${() => stepAria(step())} aria-label=${() => step().title}></span>
                 <span class="step-main">
                   <span class="step-title">${() => step().title}</span>
@@ -496,7 +500,7 @@ const App = () => tpl`<div class=${() => "panel tone-" + tone(state())}>
                 </span>
               </div>`}
             <//>
-            <div class=${() => "finish-row tone-" + tone(plan().finishStatus)}
+            <div class=${() => `finish-row tone-${tone(plan().finishStatus)}`}
               data-plan-id=${() => plan().id}
               data-finish-status=${() => plan().finishStatus}>
               <span class="finish-dot"></span>
@@ -512,12 +516,12 @@ const App = () => tpl`<div class=${() => "panel tone-" + tone(state())}>
   </div>
 
   <div class="section">
-    <div class="section-head">Signals <span class="count">${() => (signalRows().length > 0 ? signalRows().length + " need you" : "clear")}</span></div>
+    <div class="section-head">Signals <span class="count">${() => (signalRows().length > 0 ? `${signalRows().length} need you` : "clear")}</span></div>
     <div class="rows">
       <${Index} each=${() => signalRows()}
         fallback=${tpl`<div class="empty">No blockers. No recent errors.</div>`}>
         ${(row) => tpl`<div class="signal">
-          <span class=${() => "signal-tag c-" + row().tone}>${() => row().tag}</span>
+          <span class=${() => `signal-tag c-${row().tone}`}>${() => row().tag}</span>
           <div class="signal-main">
             <div class="signal-title" title=${() => row().title}>${() => row().title}</div>
             <div class="signal-detail" title=${() => row().detail}>${() => row().detail || "—"}</div>
