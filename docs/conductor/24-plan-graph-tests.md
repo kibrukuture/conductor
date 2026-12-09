@@ -107,3 +107,11 @@ bun test test/graph-schema.test.ts test/graph-base.test.ts test/graph-frontier.t
 bunx tsc --noEmit
 bun run gate
 ```
+
+## Closeout
+
+Every matrix row has a file and the files pass. The gate now gives the suite
+room under load (300s default, 480s heavy, 60s per test) and retries a pass
+that times out once. The full-suite approach, fuzz and property files run in
+the heavy pass; every file still runs in CI shards. The proof file runs the
+whole sequence on a temp database and workspace.

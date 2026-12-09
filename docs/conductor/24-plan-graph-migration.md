@@ -96,3 +96,10 @@ bun run gate
 ```
 
 The upgrade test opens an existing database at version 31, applies 32 to 34, and proves the serial path still works. The fresh test opens an empty database and proves the same. A migration that only works on a fresh database is not a migration.
+
+## Closeout
+
+Versions 32 to 37 are applied. The upgrade test opens an existing database at
+version 31 and applies the graph migrations; the fresh test opens an empty
+database. Version 35 adds the contract key, 36 the plan surfaces and 37 the
+admission wave. The serial path is unchanged, and no table was dropped.

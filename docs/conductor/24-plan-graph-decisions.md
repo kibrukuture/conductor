@@ -152,4 +152,56 @@ None of these changes the shape. They change the order and the tests.
 
 ## Closeout
 
-Pending the proof plan. The close plan records what landed, what was deferred and every deviation from this record.
+The program landed. Migrations 32 to 37 are applied, the plan graph and the seat
+graph run on the existing SQLite database, and the live proof passes.
+
+### What landed
+
+- Migrations 32 to 37: `campaigns.mode`, `plans.cohort`, `plans.graph_priority`,
+  `plans.isolation`, `plans.contract_key`, `plans.surfaces_json`, `plan_edges`,
+  `plan_claims`, `seats`, `facts` and `plan_admissions`.
+- `@dagrejs/graphlib@4.0.8` for cycle rejection and topological order; rows stay
+  in SQLite.
+- The manifest loader, the pure frontier, admission through the existing submit
+  and approve path, and the tick driver.
+- The four one-active gates replaced by surface claims: the lifecycle gates, the
+  claim-aware blocked-plan gate, the mode-aware Steward decision and the worktree
+  one-writer index.
+- Seats: allocate, dispatch, per-workspace and per-cohort quota, reattach,
+  restart intensity and quarantine.
+- Facts: an append-only versioned board with scope visibility and MCP/CLI tools.
+- The briefing, the graph status view, the graph tools and the command line.
+- The live proof: two roots, a join, a shared-surface conflict, merge release,
+  restart and status agreement.
+
+### Deviations
+
+- Migrations 35, 36 and 37 were added beyond the planned 32 to 34: the contract
+  key makes the manifest idempotent, the surfaces column makes the claim check
+  read one row, and `plan_admissions` makes admission idempotent by plan and wave.
+- The `Seat` type moved to `sessions/domain/seat.ts`; the seat worktree lives in
+  `sessions/application/seat-worktree.ts`. Keeping both in runs closed a
+  runs to compaction to sessions to seat cycle.
+- The briefing render and version code lives in `briefing-render.ts`, separate
+  from the query, to keep `briefing.ts` under the 300-line co-change rule.
+- The graph status lives in `engine/graph-status.ts` and is exposed through the
+  one read model; no second card model exists.
+- The manifest now persists the cohort, priority and isolation it validates.
+  Before this, every production seat fell back to cohort `default`.
+- The gate gives the suite room under load: the default ceiling is 300s, the
+  heavy ceiling 480s and the per-test limit 60s, and a pass that times out is
+  retried once. `test/approach.test.ts`, `test/fuzz.test.ts` and
+  `test/properties.test.ts` moved to the heavy pass because the parallel suite
+  intermittently hangs with every test passing.
+- The proof harness copies the database when a source is given and uses a fresh
+  git workspace; it does not copy the live repository.
+
+### Deferred
+
+- `shared-worktree` isolation. It contradicts the one-writer index.
+- A separate origin row. The campaign is the origin.
+- Seat reuse after release.
+- A full fairness scheduler beyond the per-cohort quota.
+- The Nx affected-test program. Nx files remain inert; the repo stays Bun-sharded.
+- The parallel-suite hang is mitigated by the timeout retry, not root-caused.
+  Every file passes alone; the hang only appears with four workers under load.

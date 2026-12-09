@@ -121,3 +121,12 @@ There are no inter-plan edges today.
 - Whether the origin should be a real row or the campaign row. The plans assume the campaign is the origin; a separate origin row is deferred.
 - Whether a settled seat can take a new contract. The first program releases it; reuse is later.
 - Whether `shared-worktree` is ever worth the lost one-writer guarantee. Not in this program.
+
+## Closeout
+
+The gaps in this map are closed. The plan graph, the seat graph, the claim
+gates, the facts board, the briefing, the status view and the live proof all
+landed on the existing SQLite database. The four one-active gates are gone; the
+serial path keeps its old behavior through the Steward and the day budget.
+Deferred: a separate origin row, seat reuse after release and
+`shared-worktree`. See `24-plan-graph-decisions.md` for the full record.
