@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { getPlan } from "#src/capabilities/plans/index.ts";
 import { finishCandidates } from "#src/capabilities/truth/adapters/finish-candidates.ts";
 import type { FinishPullRequestPort, FinishRepo } from "#src/capabilities/truth/index.ts";
-import { evaluatePlan, setPlanFinishStatus } from "#src/engine/domain.ts";
+import { evaluatePlan } from "#src/engine/domain.ts";
 import { statusPlan } from "#src/engine/status-model.ts";
 import { mustExist } from "#src/shared/core.ts";
 import { makeCtx, type TestCtx } from "#test/helpers.ts";
@@ -75,8 +75,8 @@ describe("the tick drives the finish", () => {
     const waitingRecord = mustExist(statusPlan(ctx.db, planId), "view");
     expect(waitingRecord.finishPullRequest?.number).toBe(5);
     expect(waitingRecord.finishGate?.status).toBe("pending");
-    expect(waitingRecord.finishNextRetryAt).toBe(ctx.clock.now() + 30_000);
-    expect(finishCandidates(ctx.db)).toEqual([planId]);
+    expect(waitingRecord.finishNextRetryAt).toBe(ctx.clock.now() + 15_000);
+    expect(finishCandidates(ctx.db, ctx.clock.now())).toEqual([]);
 
     ctx.clock.advance(31_000);
     const success = finishPorts("success");
@@ -89,7 +89,7 @@ describe("the tick drives the finish", () => {
     expect(mergedRecord.mergeCommit).toBe("merge-5");
     expect(mergedRecord.branchDeletedAt).not.toBeNull();
     expect(success.calls.deleted).toBe(1);
-    expect(finishCandidates(ctx.db)).toEqual([]);
+    expect(finishCandidates(ctx.db, ctx.clock.now())).toEqual([]);
   });
 
   test("a plan with settled work and a passed gate is not done without a merge", () => {
@@ -106,22 +106,20 @@ describe("the tick drives the finish", () => {
     ctx.db.query("UPDATE steps SET status = 'blocked' WHERE plan_id = ?").run(planId);
     ctx.db.query("UPDATE plans SET status = 'blocked' WHERE id = ?").run(planId);
 
-    expect(finishCandidates(ctx.db)).toEqual([]);
+    expect(finishCandidates(ctx.db, ctx.clock.now())).toEqual([]);
     expect(mustExist(statusPlan(ctx.db, planId), "view").finishStatus).toBe("none");
   });
 
-  test("a plan blocked by its own finish is a candidate again", () => {
+  test("a waiting finish is a candidate only when its retry is due", async () => {
     const ctx = makeCtx({ attach: true });
     const planId = createSettled(ctx);
-    expect(setPlanFinishStatus(ctx.db, planId, "pending", ctx.clock.now())).toBe(true);
-    expect(
-      setPlanFinishStatus(ctx.db, planId, "failed", ctx.clock.now(), {
-        check: "gate: failure",
-        owner: "ops",
-        reason: "transient provider error",
-      }),
-    ).toBe(true);
-    expect(mustExist(getPlan(ctx.db, planId), "plan").status).toBe("blocked");
-    expect(finishCandidates(ctx.db)).toEqual([planId]);
+    const now = ctx.clock.now();
+    const waiting = finishPorts("pending");
+    expect(await ctx.conductor.finishReadyPlans({ port: waiting.port, repo: waiting.repo })).toBe(0);
+    const view = mustExist(statusPlan(ctx.db, planId), "view");
+    const retryAt = mustExist(view.finishNextRetryAt, "retry time");
+    expect(finishCandidates(ctx.db, now)).toEqual([]);
+    ctx.clock.set(retryAt);
+    expect(finishCandidates(ctx.db, ctx.clock.now())).toEqual([planId]);
   });
 });

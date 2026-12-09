@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { FinishStatus } from "#src/capabilities/plans/domain/plan.ts";
-import { ConductorError, row as rowOf, toJson } from "#src/shared/core.ts";
+import { ConductorError, parseJson, row as rowOf, toJson } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 
 /**
@@ -104,6 +104,22 @@ export interface FinishPullRequest {
   readonly headSha: string;
 }
 
+export interface FinishGateState {
+  readonly status: string;
+  readonly runUrl: string | null;
+  readonly startedAt: number | null;
+}
+
+/** The observed gate run, kept so the waiting row can name it. */
+export function recordFinishGate(db: Database, planId: string, gateState: FinishGateState, now: number): void {
+  recordFinishDetails(
+    db,
+    planId,
+    { gateJson: toJson({ status: gateState.status, runUrl: gateState.runUrl, startedAt: gateState.startedAt }) },
+    now,
+  );
+}
+
 /** The engine entered the finish. */
 export function recordFinishAttempt(db: Database, planId: string, now: number): void {
   const record = requirePlanFinish(db, planId);
@@ -112,15 +128,24 @@ export function recordFinishAttempt(db: Database, planId: string, now: number): 
 }
 
 /** The pull request exists and its gate is still running. */
-export function recordFinishWaiting(db: Database, planId: string, pullRequest: FinishPullRequest, now: number): void {
+export function recordFinishWaiting(
+  db: Database,
+  planId: string,
+  pullRequest: FinishPullRequest,
+  now: number,
+  gateState?: FinishGateState,
+): void {
   recordFinishDetails(
     db,
     planId,
     {
       waitingReason: `pull request ${pullRequest.number} gate is pending`,
-      nextRetryAt: now + 30_000,
       prJson: toJson({ ...pullRequest, state: "open" }),
-      gateJson: toJson({ status: "pending", runUrl: null, startedAt: null }),
+      gateJson: toJson(
+        gateState
+          ? { status: gateState.status, runUrl: gateState.runUrl, startedAt: gateState.startedAt }
+          : { status: "pending", runUrl: null, startedAt: null },
+      ),
     },
     now,
   );
@@ -137,6 +162,7 @@ export function recordFinishMerge(
   const record = requirePlanFinish(db, planId);
   const mergedAt = record.finish_merged_at ?? now;
   const branchDeletedAt = record.finish_branch_deleted_at ?? now;
+  const gate = parseJson<{ runUrl?: string | null; startedAt?: number | null }>(record.finish_gate_json ?? "{}", {});
   recordFinishDetails(
     db,
     planId,
@@ -147,7 +173,7 @@ export function recordFinishMerge(
         headSha: pullRequest?.headSha ?? "",
         state: "merged",
       }),
-      gateJson: toJson({ status: "success", runUrl: null, startedAt: null }),
+      gateJson: toJson({ status: "success", runUrl: gate.runUrl ?? null, startedAt: gate.startedAt ?? null }),
       mergeCommit,
       mergedAt,
       branchDeletedAt,

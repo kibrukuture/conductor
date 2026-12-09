@@ -2,7 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { statusSnapshot } from "#src/app/status-card.ts";
-import { recordFinishMerge, recordFinishWaiting } from "#src/capabilities/plans/adapters/finish-record.ts";
+import {
+  recordFinishDetails,
+  recordFinishMerge,
+  recordFinishWaiting,
+} from "#src/capabilities/plans/adapters/finish-record.ts";
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { setPlanFinishStatus } from "#src/engine/domain.ts";
 import { type StatusPlan, statusPlan, statusPlans } from "#src/engine/status-model.ts";
@@ -53,6 +57,7 @@ describe("the one plan view", () => {
     const now = ctx.clock.now();
     expect(setPlanFinishStatus(ctx.db, plan.id, "pending", now)).toBe(true);
     recordFinishWaiting(ctx.db, plan.id, { number: 7, url: "https://example/7", headSha: "head-7" }, now);
+    recordFinishDetails(ctx.db, plan.id, { nextRetryAt: now + 15_000 }, now);
     expect(setPlanFinishStatus(ctx.db, plan.id, "waiting", now)).toBe(true);
 
     const view = viewOf(ctx, plan.id);
@@ -64,7 +69,7 @@ describe("the one plan view", () => {
       state: "open",
     });
     expect(view.finishGate?.status).toBe("pending");
-    expect(view.finishNextRetryAt).toBe(now + 30_000);
+    expect(view.finishNextRetryAt).toBe(now + 15_000);
     expect(view.finishWaitingReason).toContain("pull request 7");
     expect(view.finishError).toBeNull();
 

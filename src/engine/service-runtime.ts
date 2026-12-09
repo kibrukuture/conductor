@@ -38,8 +38,7 @@ import {
   GitPlanRepo,
   reconcileTruth,
 } from "#src/capabilities/truth/index.ts";
-import { audit } from "#src/engine/domain/audit.ts";
-import { setPlanFinishStatus } from "#src/engine/domain/plan-status.ts";
+import { failFinish } from "#src/engine/domain.ts";
 import { ServicePlans } from "#src/engine/service-plans.ts";
 import type { ConnectionHealth } from "#src/runtime/health.ts";
 import type { SessionPool } from "#src/runtime/pool.ts";
@@ -68,20 +67,15 @@ export abstract class ServiceRuntime extends ServicePlans {
     return runFinalGates(this);
   }
 
-  private readonly finishAttempts = new Map<string, number>();
-
   /**
    * The loop closes itself: a plan whose steps and final check are green opens
    * its PR, waits for the gate across ticks, merges, records and deletes its
    * branch. Nothing ends waiting for a human to press finish.
    */
   async finishReadyPlans(ports?: FinishPorts): Promise<number> {
-    const planIds = finishCandidates(this.db);
+    const planIds = finishCandidates(this.db, this.now);
     let finished = 0;
     for (const planId of planIds) {
-      const lastAttemptAt = this.finishAttempts.get(planId) ?? 0;
-      if (this.now - lastAttemptAt < 30_000) continue;
-      this.finishAttempts.set(planId, this.now);
       try {
         const outcome = await finishPlan({
           db: this.db,
@@ -93,16 +87,9 @@ export abstract class ServiceRuntime extends ServicePlans {
         });
         if (outcome.merged) finished++;
       } catch (error) {
-        // A thrown provider error must block the plan, never crash the tick or
-        // leave the plan active with no record.
-        setPlanFinishStatus(this.db, planId, "failed", this.now, {
-          check: "finish",
-          owner: "owner",
-        });
-        audit(this.db, this.now, "system", "plan.finish_blocked", "plan", planId, undefined, {
-          check: "finish",
-          reason: String(error),
-        });
+        // A thrown provider error is a classified finish refusal: retryable
+        // unless it names a credential. It never crashes the tick.
+        failFinish(this.db, planId, this.now, "unmerged", "finish", String(error));
       }
     }
     return finished;

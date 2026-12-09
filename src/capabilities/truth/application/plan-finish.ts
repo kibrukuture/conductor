@@ -1,16 +1,17 @@
-import type { Database } from "bun:sqlite";
 import type {
   FinishFailure,
-  FinishPullRequestPort,
-  FinishRepo,
+  FinishOutcome,
+  FinishRequest,
   OpenPullRequest,
 } from "#src/capabilities/truth/domain/finish.ts";
 
 export type {
   FinishFailure,
+  FinishOutcome,
   FinishPorts,
   FinishPullRequestPort,
   FinishRepo,
+  FinishRequest,
   MergedPullRequest,
   OpenPullRequest,
 } from "#src/capabilities/truth/domain/finish.ts";
@@ -18,36 +19,17 @@ export type {
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
 import { readMergeEvent, setPlanFinishStatus } from "#src/engine/domain/plan-status.ts";
 import {
-  audit,
+  blockFinish,
   evaluatePlan,
+  failFinish,
+  readGateDetail,
   recordFinishAttempt,
+  recordFinishGate,
   recordFinishMerge,
   recordFinishWaiting,
   transition,
 } from "#src/engine/domain.ts";
 import { row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
-
-export interface FinishRequest {
-  readonly db: Database;
-  readonly planId: string;
-  readonly now: number;
-  readonly baseRef?: string | undefined;
-  readonly port: FinishPullRequestPort;
-  readonly repo: FinishRepo;
-  readonly waitMs?: number | undefined;
-  readonly pollMs?: number | undefined;
-}
-
-export type FinishOutcome =
-  | {
-      readonly merged: true;
-      readonly head: string;
-      readonly mergeCommit: string;
-      readonly prNumber: number;
-      readonly url: string;
-      readonly isBranchDeleted: boolean;
-    }
-  | { readonly merged: false; readonly kind: FinishFailure; readonly reason: string };
 
 interface PlanFacts {
   readonly id: string;
@@ -84,18 +66,6 @@ function failure(kind: FinishFailure, reason: string): FinishOutcome {
   return { merged: false, kind, reason };
 }
 
-function blockPlanOnCheck(
-  request: FinishRequest,
-  planId: string,
-  kind: FinishFailure,
-  check: string,
-  reason: string,
-): FinishOutcome {
-  setPlanFinishStatus(request.db, planId, "failed", request.now, { check, owner: "owner", reason });
-  audit(request.db, request.now, "system", "plan.finish_blocked", "plan", planId, undefined, { kind, check, reason });
-  return failure(kind, reason);
-}
-
 export async function finishPlan(request: FinishRequest): Promise<FinishOutcome> {
   const plan = rowOf<PlanFacts>(
     request.db
@@ -125,7 +95,14 @@ export async function finishPlan(request: FinishRequest): Promise<FinishOutcome>
     return failure("branch_missing", `plan ${request.planId} has no base to merge`);
   }
   if (!plan.branch) {
-    return blockPlanOnCheck(request, plan.id, "branch_missing", "branch", `plan ${request.planId} recorded no branch`);
+    return blockFinish(
+      request.db,
+      plan.id,
+      request.now,
+      "branch_missing",
+      "branch",
+      `plan ${request.planId} recorded no branch`,
+    );
   }
 
   const recorded = readMergeEvent(request.db, plan.id);
@@ -153,7 +130,7 @@ export async function finishPlan(request: FinishRequest): Promise<FinishOutcome>
   } catch (error) {
     fetchError = String(error);
   }
-  if (fetchError) return blockPlanOnCheck(request, plan.id, "unmerged", "fetch", fetchError);
+  if (fetchError) return failFinish(request.db, plan.id, request.now, "unmerged", "fetch", fetchError);
 
   let head = request.repo.branchHead(plan.branch) ?? "";
   let pullRequest: OpenPullRequest | null = null;
@@ -165,12 +142,26 @@ export async function finishPlan(request: FinishRequest): Promise<FinishOutcome>
     pullRequest = { number: mergedPullRequest.number, headSha: head, url: mergedPullRequest.url };
   } else {
     if (!head) {
-      return blockPlanOnCheck(request, plan.id, "branch_missing", "branch", `branch ${plan.branch} does not exist`);
+      return blockFinish(
+        request.db,
+        plan.id,
+        request.now,
+        "branch_missing",
+        "branch",
+        `branch ${plan.branch} does not exist`,
+      );
     }
     try {
       request.repo.pushBranch(plan.branch);
-    } catch {
-      return blockPlanOnCheck(request, plan.id, "push_failed", "push", `cannot push ${plan.branch} to origin`);
+    } catch (error) {
+      return failFinish(
+        request.db,
+        plan.id,
+        request.now,
+        "push_failed",
+        "push",
+        `cannot push ${plan.branch} to origin: ${String(error)}`,
+      );
     }
     const openInput = {
       branch: plan.branch,
@@ -189,19 +180,23 @@ export async function finishPlan(request: FinishRequest): Promise<FinishOutcome>
       }
     }
     if (pullRequest.headSha !== head) {
-      return blockPlanOnCheck(
-        request,
+      return blockFinish(
+        request.db,
         plan.id,
+        request.now,
         "moved",
         "head",
         `branch ${plan.branch} moved to ${pullRequest.headSha}, opened at ${head}`,
       );
     }
     const gate = await awaitGateState(request.port, pullRequest.number, request.waitMs ?? 0, request.pollMs ?? 5_000);
+    const detail = await readGateDetail(request.port, pullRequest.number);
+    if (detail) recordFinishGate(request.db, plan.id, detail, request.now);
     if (gate === "failure") {
-      return blockPlanOnCheck(
-        request,
+      return failFinish(
+        request.db,
         plan.id,
+        request.now,
         "gate_failed",
         "gate",
         `pull request ${pullRequest.number} gate failed`,
@@ -214,12 +209,27 @@ export async function finishPlan(request: FinishRequest): Promise<FinishOutcome>
         plan.id,
         { number: pullRequest.number, url: pullRequest.url, headSha: pullRequest.headSha },
         request.now,
+        detail ?? undefined,
       );
-      return failure("gate_pending", `pull request ${pullRequest.number} gate is still pending`);
+      return failFinish(
+        request.db,
+        plan.id,
+        request.now,
+        "gate_pending",
+        "gate",
+        `pull request ${pullRequest.number} gate is still pending`,
+      );
     }
     mergeCommit = await request.port.merge(pullRequest.number, head);
     if (!mergeCommit) {
-      return blockPlanOnCheck(request, plan.id, "unmerged", "merge", `merge of ${head} did not report a commit`);
+      return failFinish(
+        request.db,
+        plan.id,
+        request.now,
+        "unmerged",
+        "merge",
+        `merge of ${head} did not report a commit`,
+      );
     }
   }
 
@@ -229,11 +239,12 @@ export async function finishPlan(request: FinishRequest): Promise<FinishOutcome>
   } catch (error) {
     fetchError = String(error);
   }
-  if (fetchError) return blockPlanOnCheck(request, plan.id, "unmerged", "fetch", fetchError);
+  if (fetchError) return failFinish(request.db, plan.id, request.now, "unmerged", "fetch", fetchError);
   if (!request.repo.isAncestor(mergeCommit, remoteBase)) {
-    return blockPlanOnCheck(
-      request,
+    return failFinish(
+      request.db,
       plan.id,
+      request.now,
       "unmerged",
       "merge",
       `merge commit ${mergeCommit} is not on ${remoteBase}`,
@@ -244,7 +255,7 @@ export async function finishPlan(request: FinishRequest): Promise<FinishOutcome>
     await request.port.deleteBranch(plan.branch);
     request.repo.deleteLocal(plan.branch, base);
   } catch (error) {
-    return blockPlanOnCheck(request, plan.id, "branch_delete", "branch delete", String(error));
+    return failFinish(request.db, plan.id, request.now, "branch_delete", "branch delete", String(error));
   }
 
   recordFinishMerge(

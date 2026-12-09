@@ -13,6 +13,7 @@ import { tx } from "#src/shared/db.ts";
 export {
   recordFinishAttempt,
   recordFinishDetails,
+  recordFinishGate,
   recordFinishMerge,
   recordFinishWaiting,
 } from "#src/capabilities/plans/adapters/finish-record.ts";

@@ -134,13 +134,13 @@ describe("finish runner", () => {
     expect(mergeEvents(setup.db)).toHaveLength(1);
   });
 
-  test("a failed branch delete blocks and records nothing", async () => {
+  test("a failed branch delete waits and records nothing until the retry", async () => {
     const setup = fixture({ branchDeleteFails: true });
     const outcome = await finishPlan(request(setup));
     expect(outcome.merged ? "" : outcome.kind).toBe("branch_delete");
     const plan = planOf(setup.db);
-    expect(plan.finish_status).toBe("failed");
-    expect(plan.status).toBe("blocked");
+    expect(plan.finish_status).toBe("waiting");
+    expect(plan.status).toBe("active");
     expect(mergeEvents(setup.db)).toHaveLength(0);
   });
 
@@ -166,7 +166,8 @@ describe("finish runner", () => {
     const setup = fixture({ branchDeleteFails: true });
     const first = await finishPlan(request(setup));
     expect(first.merged ? "" : first.kind).toBe("branch_delete");
-    expect(planOf(setup.db).status).toBe("blocked");
+    expect(planOf(setup.db).status).toBe("active");
+    expect(planOf(setup.db).finish_status).toBe("waiting");
     setup.allowDelete();
     const retry = await finishPlan(request(setup));
     expect(retry.merged).toBe(true);
@@ -189,11 +190,12 @@ describe("finish runner", () => {
     expect(setup.calls.opened).toBeGreaterThanOrEqual(2);
   });
 
-  test("a merge that never reaches origin is refused", async () => {
+  test("a merge that never reaches origin waits for a retry", async () => {
     const setup = fixture({ mergeVisibleAfterFetch: true, fetchSeesMerge: false });
     const outcome = await finishPlan(request(setup));
     expect(outcome.merged ? "" : outcome.kind).toBe("unmerged");
-    expect(planOf(setup.db).finish_status).toBe("failed");
+    expect(planOf(setup.db).finish_status).toBe("waiting");
+    expect(planOf(setup.db).status).toBe("active");
   });
 
   test("an already merged pull request is reused, not reopened", async () => {
