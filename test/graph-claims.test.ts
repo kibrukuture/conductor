@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { admitPlan } from "#src/capabilities/plans/application/graph/graph-admission.ts";
 import { approvePlan, submitPlan } from "#src/capabilities/plans/application/plan-lifecycle.ts";
 import { getPlan } from "#src/capabilities/plans/index.ts";
+import { claimWorktree } from "#src/capabilities/runs/index.ts";
 import { evaluatePlan } from "#src/engine/domain.ts";
 import { mustExist } from "#src/shared/core.ts";
 import { errorOf, makeCtx } from "#test/helpers.ts";
@@ -164,5 +165,57 @@ describe("the blocked-plan gate", () => {
 
     expect(evaluatePlan(ctx.db, blocked.id, ctx.clock.now())).toBe("blocked");
     expect(statusOf(ctx, holder.id)).toBe("active");
+  });
+});
+
+function seedRun(ctx: ReturnType<typeof makeCtx>, planId: string, runId: string): string {
+  const now = ctx.clock.now();
+  const stepId = `st-${runId}`;
+  ctx.db
+    .query(
+      `INSERT INTO steps (id, plan_id, plan_version, key, title, description, acceptance_json, depends_on_json, status, created_at, updated_at)
+       VALUES (?, ?, 1, ?, 'step', 'd', '[]', '[]', 'running', ?, ?)`,
+    )
+    .run(stepId, planId, runId, now, now);
+  ctx.db
+    .query(
+      "INSERT INTO runs (id, step_id, session_id, attempt, status, created_at, updated_at) VALUES (?, ?, ?, 1, 'running', ?, ?)",
+    )
+    .run(runId, stepId, ctx.sessionId, now, now);
+  return runId;
+}
+
+describe("one writer per worktree", () => {
+  test("two active plans still cannot share one worktree", async () => {
+    const ctx = makeCtx({ attach: true });
+    const campaign = ctx.conductor.startCampaign({
+      workspaceId: ctx.workspaceId,
+      sessionId: ctx.sessionId,
+      goal: "g",
+      maxPlans: 10,
+    });
+    const first = makePlan(ctx, campaign.id, "a", "src/a.ts");
+    const second = makePlan(ctx, campaign.id, "b", "src/b.ts");
+    await admit(ctx, campaign.id, first.id, "src/a.ts");
+    await admit(ctx, campaign.id, second.id, "src/b.ts");
+    expect(statusOf(ctx, first.id)).toBe("active");
+    expect(statusOf(ctx, second.id)).toBe("active");
+
+    const firstRun = seedRun(ctx, first.id, "r1");
+    const secondRun = seedRun(ctx, second.id, "r2");
+    const path = `${ctx.root}/.conductor/worktrees/shared`;
+
+    expect(claimWorktree(ctx.db, firstRun, path, "base", ctx.clock.now())).toBe(true);
+    expect(claimWorktree(ctx.db, secondRun, path, "base", ctx.clock.now())).toBe(false);
+
+    let caught: unknown;
+    try {
+      ctx.db.query("UPDATE runs SET worktree_path = ? WHERE id = ?").run(path, secondRun);
+    } catch (error) {
+      caught = error;
+    }
+    expect(String(caught)).toContain("UNIQUE");
+    expect(statusOf(ctx, first.id)).toBe("active");
+    expect(statusOf(ctx, second.id)).toBe("active");
   });
 });
