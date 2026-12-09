@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { admitPlan, getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import {
   allocateSeat,
   getSeat,
@@ -150,5 +151,62 @@ describe("restart intensity", () => {
 
     const result = await recoverSeat(ctx.conductor, seat.id);
     expect(result?.action).toBe("reallocated");
+  });
+});
+
+describe("quarantine", () => {
+  test("blocks the plan and keeps its claims", async () => {
+    const root = makeRepo();
+    const ctx = makeCtx({ root, attach: true });
+    const campaign = ctx.conductor.startCampaign({
+      workspaceId: ctx.workspaceId,
+      sessionId: ctx.sessionId,
+      goal: "g",
+      maxPlans: 10,
+    });
+    const plan = ctx.conductor.createPlan({
+      sessionId: ctx.sessionId,
+      title: "quarantine",
+      goal: "goal",
+      steps: [
+        {
+          key: "s1",
+          title: "s1",
+          description: "s1",
+          acceptance: [{ kind: "command", command: "bun -e 'process.exit(0)'" }],
+        },
+      ],
+      campaignId: campaign.id,
+      contractKey: "quarantine",
+      surfaces: ["src/quarantine.ts"],
+    });
+    await admitPlan(ctx.conductor, {
+      campaignId: campaign.id,
+      planId: plan.id,
+      waveId: "w1",
+      claims: [{ surface: "src/quarantine.ts", kind: "path" }],
+      now: ctx.clock.now(),
+    });
+
+    let seat = await allocateSeat(ctx.conductor, plan.id);
+    for (let attempt = 0; attempt < SEAT_RESTART_LIMIT; attempt++) {
+      ctx.runtime.deleteSession(seat.runtimeSessionId);
+      const result = await recoverSeat(ctx.conductor, seat.id);
+      seat = mustExist(result?.seat, "seat");
+    }
+    ctx.runtime.deleteSession(seat.runtimeSessionId);
+    const quarantined = await recoverSeat(ctx.conductor, seat.id);
+
+    expect(quarantined?.action).toBe("quarantined");
+    expect(mustExist(getPlan(ctx.db, plan.id), "plan").status).toBe("blocked");
+    expect(mustExist(getPlan(ctx.db, plan.id), "plan").status).not.toBe("cancelled");
+    const claims = mustExist(
+      rowOf<{ n: number }>(
+        ctx.db.query("SELECT COUNT(*) AS n FROM plan_claims WHERE plan_id = ? AND released_at IS NULL").get(plan.id),
+      ),
+      "row",
+    );
+    expect(claims.n).toBe(1);
+    expect(mustExist(getPlanSteps(ctx.db, plan.id)[0], "step").status).toBe("blocked");
   });
 });

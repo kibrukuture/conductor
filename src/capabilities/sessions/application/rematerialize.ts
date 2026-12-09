@@ -2,11 +2,11 @@ import type { Database } from "bun:sqlite";
 import { acquireLease, getActiveLease, releaseLease } from "#src/capabilities/leases/index.ts";
 import { allocateSeat, getSeat, releaseSeat, type SeatHost } from "#src/capabilities/sessions/application/seat.ts";
 import type { Seat } from "#src/capabilities/sessions/domain/seat.ts";
-import { audit, getWorkspace, pausePlan } from "#src/engine/domain.ts";
+import { audit, blockStep, getWorkspace, pausePlan, transition } from "#src/engine/domain.ts";
 import { getSession, listPlans, markSessionAttached, markSessionDetached } from "#src/engine/store.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { ConductorError, mustExist, row as rowOf } from "#src/shared/core.ts";
+import { ConductorError, mustExist, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 
 /** The state a lost-session repair reads. */
 export interface RematerializeHost {
@@ -113,6 +113,7 @@ function recentRestarts(db: Database, planId: string, now: number): number {
 export async function recoverSeat(host: SeatRecoveryHost, seatId: string): Promise<SeatRecoveryResult | null> {
   const seat = getSeat(host.db, seatId);
   if (!seat || seat.releasedAt !== null) return null;
+  if (seat.status === "quarantined") return { seat, action: "quarantined" };
   const session = getSession(host.db, seat.sessionId);
   if (!session) return null;
   const adapter = host.runtimes?.[seat.runtime] ?? host.runtime;
@@ -129,10 +130,23 @@ export async function recoverSeat(host: SeatRecoveryHost, seatId: string): Promi
     host.db
       .query("UPDATE seats SET status = 'quarantined', updated_at = ? WHERE id = ? AND released_at IS NULL")
       .run(host.now, seat.id);
+    const unfinishedSteps = rowsOf<{ id: string }>(
+      host.db
+        .query(
+          `SELECT id FROM steps WHERE plan_id = ?
+           AND status IN ('pending','ready','running','verifying','repairing') ORDER BY created_at`,
+        )
+        .all(seat.planId),
+    );
+    for (const step of unfinishedSteps) {
+      blockStep(host.db, step.id, host.now, "seat quarantined after restart intensity");
+    }
+    transition(host.db, "plans", seat.planId, ["active", "paused"], "blocked", {}, host.now);
     audit(host.db, host.now, "system", "seat.quarantined", "seat", seat.id, undefined, {
       planId: seat.planId,
       restarts: restartCount,
       windowMs: SEAT_RESTART_WINDOW_MS,
+      blockedSteps: unfinishedSteps.map((step) => step.id),
     });
     return { seat: mustExist(getSeat(host.db, seat.id), "seat"), action: "quarantined" };
   }
