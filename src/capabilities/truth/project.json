@@ -1,0 +1,26 @@
+{
+  "name": "capability-truth",
+  "root": "src/capabilities/truth",
+  "projectType": "library",
+  "targets": {
+    "test": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "default",
+        "^production",
+        "{workspaceRoot}/test/commit-graph.test.ts",
+        "{workspaceRoot}/test/conflict-resolver.test.ts",
+        "{workspaceRoot}/test/evidence-bundle.test.ts",
+        "{workspaceRoot}/test/finish-driver.test.ts",
+        "{workspaceRoot}/test/finish-retry.test.ts",
+        "{workspaceRoot}/test/merge-calibration.test.ts",
+        "{workspaceRoot}/test/merge-consensus.test.ts",
+        "{workspaceRoot}/test/merge-gate.test.ts"
+      ],
+      "options": {
+        "command": "bun test test/commit-graph.test.ts test/conflict-resolver.test.ts test/evidence-bundle.test.ts test/finish-driver.test.ts test/finish-retry.test.ts test/merge-calibration.test.ts test/merge-consensus.test.ts test/merge-gate.test.ts"
+      }
+    }
+  }
+}

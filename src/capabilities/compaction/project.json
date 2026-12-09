@@ -1,0 +1,21 @@
+{
+  "name": "capability-compaction",
+  "root": "src/capabilities/compaction",
+  "projectType": "library",
+  "targets": {
+    "test": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "default",
+        "^production",
+        "{workspaceRoot}/test/checkpoint.test.ts",
+        "{workspaceRoot}/test/compaction-canary.test.ts",
+        "{workspaceRoot}/test/compaction-policy.test.ts"
+      ],
+      "options": {
+        "command": "bun test test/checkpoint.test.ts test/compaction-canary.test.ts test/compaction-policy.test.ts"
+      }
+    }
+  }
+}

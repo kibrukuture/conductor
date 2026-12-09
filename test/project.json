@@ -1,0 +1,27 @@
+{
+  "name": "test",
+  "root": "test",
+  "projectType": "library",
+  "targets": {
+    "test": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "default",
+        "^production",
+        "{workspaceRoot}/test/assertion-gate.test.ts",
+        "{workspaceRoot}/test/cohesion.test.ts",
+        "{workspaceRoot}/test/naming-cohesion.test.ts",
+        "{workspaceRoot}/test/naming-hardening.test.ts",
+        "{workspaceRoot}/test/naming.test.ts",
+        "{workspaceRoot}/test/plan-final-check.test.ts",
+        "{workspaceRoot}/test/proof-browser.test.ts",
+        "{workspaceRoot}/test/sound.test.ts",
+        "{workspaceRoot}/test/status-accessibility.test.ts"
+      ],
+      "options": {
+        "command": "bun test test/assertion-gate.test.ts test/cohesion.test.ts test/naming-cohesion.test.ts test/naming-hardening.test.ts test/naming.test.ts test/plan-final-check.test.ts test/proof-browser.test.ts test/sound.test.ts test/status-accessibility.test.ts"
+      }
+    }
+  }
+}

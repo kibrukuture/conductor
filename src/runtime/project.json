@@ -1,0 +1,24 @@
+{
+  "name": "root-runtime",
+  "root": "src/runtime",
+  "projectType": "library",
+  "targets": {
+    "test": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "default",
+        "^production",
+        "{workspaceRoot}/test/integrations.test.ts",
+        "{workspaceRoot}/test/interrupt-accounting.test.ts",
+        "{workspaceRoot}/test/payload-decoders.test.ts",
+        "{workspaceRoot}/test/recover-on-tick.test.ts",
+        "{workspaceRoot}/test/runtime.test.ts",
+        "{workspaceRoot}/test/t3-cli.test.ts"
+      ],
+      "options": {
+        "command": "bun test test/integrations.test.ts test/interrupt-accounting.test.ts test/payload-decoders.test.ts test/recover-on-tick.test.ts test/runtime.test.ts test/t3-cli.test.ts"
+      }
+    }
+  }
+}

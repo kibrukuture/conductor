@@ -1,0 +1,28 @@
+{
+  "name": "root-agent",
+  "root": "src/agent",
+  "projectType": "library",
+  "targets": {
+    "test": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "default",
+        "^production",
+        "{workspaceRoot}/test/bench-a-classifier-policy.test.ts",
+        "{workspaceRoot}/test/bench-c-surfaces.test.ts",
+        "{workspaceRoot}/test/bench.test.ts",
+        "{workspaceRoot}/test/classifier.test.ts",
+        "{workspaceRoot}/test/fuzz.test.ts",
+        "{workspaceRoot}/test/policy.test.ts",
+        "{workspaceRoot}/test/prompt.test.ts",
+        "{workspaceRoot}/test/properties.test.ts",
+        "{workspaceRoot}/test/research-first.test.ts",
+        "{workspaceRoot}/test/verify.test.ts"
+      ],
+      "options": {
+        "command": "bun test test/bench-a-classifier-policy.test.ts test/bench-c-surfaces.test.ts test/bench.test.ts test/classifier.test.ts test/fuzz.test.ts test/policy.test.ts test/prompt.test.ts test/properties.test.ts test/research-first.test.ts test/verify.test.ts"
+      }
+    }
+  }
+}

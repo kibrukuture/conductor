@@ -1,0 +1,15 @@
+{
+  "name": "capability-leases",
+  "root": "src/capabilities/leases",
+  "projectType": "library",
+  "targets": {
+    "test": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": ["default", "^production"],
+      "options": {
+        "command": "bun -e 'process.exit(0)'"
+      }
+    }
+  }
+}

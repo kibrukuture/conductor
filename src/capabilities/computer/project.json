@@ -1,0 +1,20 @@
+{
+  "name": "capability-computer",
+  "root": "src/capabilities/computer",
+  "projectType": "library",
+  "targets": {
+    "test": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "default",
+        "^production",
+        "{workspaceRoot}/test/computer-feedback-loop.test.ts",
+        "{workspaceRoot}/test/computer-sandbox.test.ts"
+      ],
+      "options": {
+        "command": "bun test test/computer-feedback-loop.test.ts test/computer-sandbox.test.ts"
+      }
+    }
+  }
+}

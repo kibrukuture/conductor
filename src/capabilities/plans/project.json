@@ -1,0 +1,36 @@
+{
+  "name": "capability-plans",
+  "root": "src/capabilities/plans",
+  "projectType": "library",
+  "targets": {
+    "test": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "default",
+        "^production",
+        "{workspaceRoot}/test/delegation.test.ts",
+        "{workspaceRoot}/test/dispatch-continuity.test.ts",
+        "{workspaceRoot}/test/final-gate.test.ts",
+        "{workspaceRoot}/test/finish-row.test.ts",
+        "{workspaceRoot}/test/finish-runner.test.ts",
+        "{workspaceRoot}/test/memory.test.ts",
+        "{workspaceRoot}/test/plan-document-finish.test.ts",
+        "{workspaceRoot}/test/plan-finish-phase.test.ts",
+        "{workspaceRoot}/test/plan-version.test.ts",
+        "{workspaceRoot}/test/plan-view.test.ts",
+        "{workspaceRoot}/test/planner-finish-contract.test.ts",
+        "{workspaceRoot}/test/planning-turn.test.ts",
+        "{workspaceRoot}/test/status-live.test.ts",
+        "{workspaceRoot}/test/status-model.test.ts",
+        "{workspaceRoot}/test/status-truth.test.ts",
+        "{workspaceRoot}/test/truth-strict.test.ts",
+        "{workspaceRoot}/test/version-slices.test.ts",
+        "{workspaceRoot}/test/work-only-plans.test.ts"
+      ],
+      "options": {
+        "command": "bun test test/delegation.test.ts test/dispatch-continuity.test.ts test/final-gate.test.ts test/finish-row.test.ts test/finish-runner.test.ts test/memory.test.ts test/plan-document-finish.test.ts test/plan-finish-phase.test.ts test/plan-version.test.ts test/plan-view.test.ts test/planner-finish-contract.test.ts test/planning-turn.test.ts test/status-live.test.ts test/status-model.test.ts test/status-truth.test.ts test/truth-strict.test.ts test/version-slices.test.ts test/work-only-plans.test.ts"
+      }
+    }
+  }
+}
