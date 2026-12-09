@@ -4,7 +4,7 @@ import { createProofHarness, type ProofHarness } from "#scripts/graph-proof.ts";
 import { admitPlan, advancePlanGraph, getPlan, listActiveClaims, listEdges } from "#src/capabilities/plans/index.ts";
 import { allocateSeat } from "#src/capabilities/sessions/index.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/index.ts";
-import { mustExist } from "#src/shared/core.ts";
+import { mustExist, row as rowOf } from "#src/shared/core.ts";
 import { errorOf } from "#test/helpers.ts";
 
 const harnesses: ProofHarness[] = [];
@@ -147,5 +147,40 @@ describe("the shared surface", () => {
     expect(getPlan(proof.conductor.db, shared.id)?.status).toBe("draft");
     const advances = await advancePlanGraph(proof.conductor);
     expect(advances.flatMap((advance) => advance.admittedPlanIds)).not.toContain(shared.id);
+  });
+});
+
+describe("the restart", () => {
+  test("a second host admits nothing twice and loses no draft", async () => {
+    const proof = harness();
+    await advancePlanGraph(proof.conductor);
+    const admissions = (planId: string) =>
+      mustExist(
+        rowOf<{ n: number }>(
+          proof.conductor.db.query("SELECT COUNT(*) AS n FROM plan_admissions WHERE plan_id = ?").get(planId),
+        ),
+        "row",
+      ).n;
+    const rootAAdmissions = admissions(proof.plans.rootA.id);
+    const rootBAdmissions = admissions(proof.plans.rootB.id);
+    const claimsBefore = listActiveClaims(proof.conductor.db, proof.campaign.id)
+      .map((claim) => `${claim.planId}:${claim.surface}`)
+      .sort();
+
+    const restarted = proof.restart();
+    const advances = await advancePlanGraph(restarted);
+
+    expect(advances.flatMap((advance) => advance.admittedPlanIds)).toEqual([]);
+    expect(getPlan(restarted.db, proof.plans.rootA.id)?.status).toBe("active");
+    expect(getPlan(restarted.db, proof.plans.rootB.id)?.status).toBe("active");
+    expect(admissions(proof.plans.rootA.id)).toBe(rootAAdmissions);
+    expect(admissions(proof.plans.rootB.id)).toBe(rootBAdmissions);
+    const claimsAfter = listActiveClaims(restarted.db, proof.campaign.id)
+      .map((claim) => `${claim.planId}:${claim.surface}`)
+      .sort();
+    expect(claimsAfter).toEqual(claimsBefore);
+    for (const plan of [proof.plans.join, proof.plans.dependentA, proof.plans.dependentB]) {
+      expect(getPlan(restarted.db, plan.id)?.status).toBe("draft");
+    }
   });
 });

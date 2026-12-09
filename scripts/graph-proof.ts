@@ -30,6 +30,7 @@ export interface ProofHarness {
   readonly conductor: Conductor;
   readonly campaign: CampaignRow;
   readonly plans: ProofPlans;
+  restart(): Conductor;
   cleanup(): void;
 }
 
@@ -133,6 +134,15 @@ export function createProofHarness(source?: ProofSource): ProofHarness {
     conductor,
     campaign,
     plans: { rootA, rootB, join: joinPlan, dependentA, dependentB },
+    restart: () =>
+      new Conductor({
+        db,
+        clock,
+        runtime,
+        ownerId: "graph-proof-restart",
+        workspaceRoot,
+        config: { ...DEFAULT_CONFIG, policy: { ...DEFAULT_CONFIG.policy, repoGateCommand: "true" } },
+      }),
     cleanup: () => rmSync(root, { recursive: true, force: true }),
   };
 }
