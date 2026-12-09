@@ -1,14 +1,15 @@
 import type { Database } from "bun:sqlite";
+import { withEffect } from "#src/capabilities/effects/index.ts";
 import { ingestEvent } from "#src/capabilities/events/application/ingest-event.ts";
 import { markEventProcessed } from "#src/capabilities/events/application/mark-event.ts";
 import { getEvent } from "#src/capabilities/events/application/read-events.ts";
 import type { EventRow } from "#src/capabilities/events/domain/event.ts";
-import { claimOutbox, completeOutbox, retryOutbox } from "#src/engine/domain.ts";
+import { claimOutbox, completeOutbox, deadLetterOutbox, markOutboxCancelled, retryOutbox } from "#src/engine/domain.ts";
 import type { SessionRow } from "#src/engine/rows.ts";
 import type { Integration, NormalizedEvent } from "#src/runtime/integrations.ts";
 import type { RuntimeEvent } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { isNetworkError, isRecord, parseJson, row as rowOf } from "#src/shared/core.ts";
+import { ConductorError, isNetworkError, isRecord, parseJson, row as rowOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import type { Logger } from "#src/shared/logging.ts";
 
@@ -20,6 +21,7 @@ export interface OutboxHost {
   readonly logger: Logger;
   readonly handlers: Record<string, (event: EventRow, now: number) => void>;
   readonly integrations: Integration[];
+  readonly ownerId: string;
   notifyApproval(approvalId: string): Promise<void>;
   deliverWriteBack(planId: string, taskId: string): Promise<void>;
 }
@@ -94,75 +96,105 @@ export async function processOutbox(host: OutboxHost, limit = host.config.tuning
     const now = host.now;
     const row = claimOutbox(host.db, { now, lockMs: 30_000 });
     if (!row) break;
-    const payload = parseJson<{ eventId?: string; approvalId?: string; planId?: string; taskId?: string }>(
-      row.payload_json,
-      {},
-    );
-    if (row.topic === "integration.write_back" && payload.planId && payload.taskId) {
-      try {
-        await host.deliverWriteBack(payload.planId, payload.taskId);
-        completeOutbox(host.db, row.id, now);
-        processed++;
-      } catch (error) {
-        const offline = isNetworkError(error);
-        // A network outage is not a failed attempt: wait it out, never dead-letter.
-        const backoff = offline
-          ? host.config.retry.offlineMs
-          : Math.min(host.config.retry.maxMs, host.config.retry.baseMs * 2 ** (row.attempts - 1));
-        retryOutbox(host.db, {
-          id: row.id,
-          error: error instanceof Error ? error.message : String(error),
-          availableAt: now + backoff,
-          now,
-          maxAttempts: offline ? Number.MAX_SAFE_INTEGER : host.config.retry.maxAttempts,
-        });
-      }
-      continue;
-    }
-    if (payload.approvalId && !payload.eventId) {
-      try {
-        await host.notifyApproval(payload.approvalId);
-        completeOutbox(host.db, row.id, now);
-        processed++;
-      } catch (error) {
-        const offline = isNetworkError(error);
-        // A network outage is not a failed attempt: wait it out, never dead-letter.
-        const backoff = offline
-          ? host.config.retry.offlineMs
-          : Math.min(host.config.retry.maxMs, host.config.retry.baseMs * 2 ** (row.attempts - 1));
-        retryOutbox(host.db, {
-          id: row.id,
-          error: error instanceof Error ? error.message : String(error),
-          availableAt: now + backoff,
-          now,
-          maxAttempts: offline ? Number.MAX_SAFE_INTEGER : host.config.retry.maxAttempts,
-        });
-      }
-      continue;
-    }
-    const event = payload.eventId ? getEvent(host.db, payload.eventId) : null;
-    try {
-      if (event && event.status !== "processed") {
-        tx(host.db, () => {
-          host.handlers[event.type]?.(event, now);
-          markEventProcessed(host.db, event.id, now);
+    const payload = parseJson<{
+      eventId?: string;
+      approvalId?: string;
+      planId?: string;
+      taskId?: string;
+      runId?: string;
+    }>(row.payload_json, {});
+    const effectRun = await withEffect(
+      { db: host.db, owner: host.ownerId, now: () => host.now },
+      {
+        kind: "outbox",
+        entityId: row.id,
+        idempotencyKey: row.dedupe_key ?? `outbox:${row.id}`,
+        ttlMs: 60_000,
+        heartbeatMs: 10_000,
+        maxAttempts: 1,
+        classify: (error) => classifyOutboxError(error),
+      },
+      async () => {
+        if (row.topic === "integration.write_back" && payload.planId && payload.taskId) {
+          await host.deliverWriteBack(payload.planId, payload.taskId);
           completeOutbox(host.db, row.id, now);
-        });
-      } else {
-        completeOutbox(host.db, row.id, now);
+          return;
+        }
+        if (payload.approvalId && !payload.eventId) {
+          await host.notifyApproval(payload.approvalId);
+          completeOutbox(host.db, row.id, now);
+          return;
+        }
+        const event = payload.eventId ? getEvent(host.db, payload.eventId) : null;
+        const eventPayload = event ? parseJson<Record<string, unknown>>(event.payload_json, {}) : {};
+        const runId =
+          typeof eventPayload["runId"] === "string"
+            ? eventPayload["runId"]
+            : typeof payload["runId"] === "string"
+              ? payload["runId"]
+              : null;
+        if (runId) {
+          const runRow = rowOf<{ status: string }>(host.db.query("SELECT status FROM runs WHERE id = ?").get(runId));
+          if (runRow?.status === "cancelled") {
+            markOutboxCancelled(host.db, row.id, now);
+            return;
+          }
+        }
+        if (event && event.status !== "processed") {
+          tx(host.db, () => {
+            host.handlers[event.type]?.(event, now);
+            markEventProcessed(host.db, event.id, now);
+            completeOutbox(host.db, row.id, now);
+          });
+        } else {
+          completeOutbox(host.db, row.id, now);
+        }
+      },
+    );
+    if (effectRun.status === "failed") {
+      const error = new Error(effectRun.reason);
+      const offline = isNetworkError(error);
+      const failure = row.topic === "integration.write_back" ? "transient" : classifyOutboxError(error);
+      if (failure === "deterministic") {
+        deadLetterOutbox(host.db, { id: row.id, reason: effectRun.reason, now });
+        host.logger.error("outbox dead letter", { outboxId: row.id, error: effectRun.reason });
+        continue;
       }
-      processed++;
-    } catch (error) {
-      const backoff = Math.min(60_000, 500 * 2 ** (row.attempts - 1));
+      const backoff = offline
+        ? host.config.retry.offlineMs
+        : Math.min(host.config.retry.maxMs, host.config.retry.baseMs * 2 ** (row.attempts - 1));
       retryOutbox(host.db, {
         id: row.id,
-        error: error instanceof Error ? error.message : String(error),
+        error: effectRun.reason,
         availableAt: now + backoff,
         now,
-        maxAttempts: 10,
+        maxAttempts: offline ? Number.MAX_SAFE_INTEGER : host.config.retry.maxAttempts,
       });
-      host.logger.error("outbox handler failed", { outboxId: row.id, error: String(error) });
+      continue;
+    }
+    if (effectRun.status === "policy") {
+      retryOutbox(host.db, {
+        id: row.id,
+        error: effectRun.reason,
+        availableAt: now + host.config.retry.baseMs,
+        now,
+        maxAttempts: Number.MAX_SAFE_INTEGER,
+      });
+      continue;
+    }
+    if (effectRun.status === "done") {
+      if (effectRun.replayed) completeOutbox(host.db, row.id, now);
+      processed++;
     }
   }
   return processed;
+}
+
+/** A handler error is classified once: network retries, approval waits, the rest dead-letters. */
+function classifyOutboxError(error: unknown): "transient" | "deterministic" | "policy" {
+  if (isNetworkError(error)) return "transient";
+  if (error instanceof ConductorError && (error.code === "policy_denied" || error.code === "approval_required")) {
+    return "policy";
+  }
+  return "deterministic";
 }

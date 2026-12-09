@@ -105,7 +105,7 @@ describe("outbox during an outage", () => {
       await conductor.processOutbox();
     }
     const row = mustExistRow(rowOf<{ status: string }>(ctx.db.query("SELECT status FROM outbox LIMIT 1").get()), "row");
-    expect(row.status).toBe("failed");
+    expect(row.status).toBe("dead_letter");
   });
 });
 

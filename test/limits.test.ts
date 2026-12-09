@@ -108,8 +108,8 @@ describe("configurable limits", () => {
       }>(ctx.db.query("SELECT status, attempts FROM outbox LIMIT 1").get()),
       "row",
     );
-    expect(row.status).toBe("failed");
-    expect(row.attempts).toBe(2);
+    expect(row.status).toBe("dead_letter");
+    expect(row.attempts).toBe(1);
   });
 
   test("the body limit comes from the server options", async () => {

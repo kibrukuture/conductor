@@ -60,12 +60,14 @@ export interface OutboxRow {
   id: string;
   topic: string;
   payload_json: string;
-  status: "pending" | "processing" | "done" | "failed";
+  status: "pending" | "processing" | "done" | "failed" | "cancelled" | "dead_letter";
   attempts: number;
   available_at: number;
   locked_until: number | null;
   last_error: string | null;
   dedupe_key: string | null;
+  next_retry_at: number | null;
+  dead_letter_reason: string | null;
   created_at: number;
   updated_at: number;
 }

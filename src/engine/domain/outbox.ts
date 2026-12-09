@@ -63,9 +63,23 @@ export function retryOutbox(
     return "failed";
   }
   db.query(
-    "UPDATE outbox SET status = 'pending', last_error = ?, available_at = ?, locked_until = NULL, updated_at = ? WHERE id = ?",
-  ).run(input.error, input.availableAt, input.now, input.id);
+    "UPDATE outbox SET status = 'pending', last_error = ?, available_at = ?, next_retry_at = ?, locked_until = NULL, updated_at = ? WHERE id = ?",
+  ).run(input.error, input.availableAt, input.availableAt, input.now, input.id);
   return "pending";
+}
+
+/** A deliberately cancelled run completes its event; it is not a failure. */
+export function markOutboxCancelled(db: Database, id: string, now: number): void {
+  db.query(
+    "UPDATE outbox SET status = 'cancelled', locked_until = NULL, next_retry_at = NULL, dead_letter_reason = NULL, updated_at = ? WHERE id = ?",
+  ).run(now, id);
+}
+
+/** A deterministic handler failure stops here with the payload still on the row. */
+export function deadLetterOutbox(db: Database, input: { id: string; reason: string; now: number }): void {
+  db.query(
+    "UPDATE outbox SET status = 'dead_letter', last_error = ?, dead_letter_reason = ?, locked_until = NULL, next_retry_at = NULL, updated_at = ? WHERE id = ?",
+  ).run(input.reason, input.reason, input.now, input.id);
 }
 
 export function recoverOutbox(db: Database, now: number): number {

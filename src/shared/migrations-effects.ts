@@ -177,4 +177,14 @@ ALTER TABLE effect_leases ADD COLUMN outcome_json TEXT CHECK (outcome_json IS NU
 CREATE UNIQUE INDEX ux_effect_leases_key ON effect_leases(idempotency_key) WHERE idempotency_key IS NOT NULL;
 `,
   },
+  {
+    version: 46,
+    name: "outbox_cancelled_repair",
+    sql: `
+UPDATE outbox
+SET status = 'cancelled', next_retry_at = NULL, dead_letter_reason = NULL,
+    updated_at = CAST(strftime('%s', 'now') AS INTEGER) * 1000
+WHERE status = 'failed' AND last_error = 'run is cancelled';
+`,
+  },
 ];

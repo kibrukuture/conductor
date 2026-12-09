@@ -152,10 +152,11 @@ function finish(
   now: number,
 ): boolean {
   return tx(host.db, () => {
+    const clearKey = status === "done" ? "" : ", idempotency_key = NULL";
     const changed = host.db
       .query(
         `UPDATE effect_leases
-         SET status = ?, released_at = ?, outcome_json = ?, updated_at = ?
+         SET status = ?, released_at = ?, outcome_json = ?${clearKey}, updated_at = ?
          WHERE id = ? AND token = ? AND status = 'active' AND released_at IS NULL`,
       )
       .run(status, now, toJson(outcome), now, lease.id, lease.token).changes;
