@@ -5,8 +5,8 @@ import {
   type ManifestPlan,
   type ProgramManifest,
   parseManifest,
-} from "#src/capabilities/plans/application/graph-manifest.ts";
-import { listEdges } from "#src/capabilities/plans/application/graph-store.ts";
+} from "#src/capabilities/plans/application/graph/graph-manifest.ts";
+import { listEdges } from "#src/capabilities/plans/application/graph/graph-store.ts";
 import { mustExist, row as rowOf } from "#src/shared/core.ts";
 import { jsonRecord, listIn, makeCtx, textIn, toolResultOf } from "#test/helpers.ts";
 

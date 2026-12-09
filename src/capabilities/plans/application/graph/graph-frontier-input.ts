@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { listActiveClaims, listEdges } from "#src/capabilities/plans/application/graph-store.ts";
+import { listActiveClaims, listEdges } from "#src/capabilities/plans/application/graph/graph-store.ts";
 import type { PlanClaim, PlanEdge } from "#src/capabilities/plans/domain/plan-graph.ts";
 import { parseJson, rows as rowsOf } from "#src/shared/core.ts";
 

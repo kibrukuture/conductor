@@ -133,6 +133,14 @@ claims and its successors wait.
 - Witness: `frontierInput.finishGaps`.
 - Not: a blocked plan, which is `blocked`, not `done`.
 
+## Reservation
+
+A claim held by a plan between reservation and release. A reservation on a surface blocks
+another plan's admission until it is released.
+
+- Witness: `plan_claims`, `ClaimReservation`, `reserveAdmissionClaims`.
+- Not: a lease, which is session ownership.
+
 ## Step
 
 The unit of work in a plan: one key, one description, one acceptance list, and a dependency

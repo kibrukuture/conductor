@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { frontierInput } from "#src/capabilities/plans/application/graph-frontier-input.ts";
+import { frontierInput } from "#src/capabilities/plans/application/graph/graph-frontier-input.ts";
 import {
   addEdges,
   createGraph,
@@ -9,7 +9,7 @@ import {
   releaseClaims,
   reserveClaims,
   validateGraph,
-} from "#src/capabilities/plans/application/graph-store.ts";
+} from "#src/capabilities/plans/application/graph/graph-store.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/index.ts";
 import { mustExist, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";

@@ -19,13 +19,15 @@ export {
 } from "#src/capabilities/plans/application/delegation.ts";
 export { type EscalationHost, escalateBlockedSteps } from "#src/capabilities/plans/application/escalation.ts";
 export { type FinalGateHost, runFinalGates } from "#src/capabilities/plans/application/final-gates.ts";
-export type { ClaimConflict } from "#src/capabilities/plans/application/graph-frontier.ts";
-export { claimConflicts, readyDrafts } from "#src/capabilities/plans/application/graph-frontier.ts";
+export type { AdmissionClaimInput } from "#src/capabilities/plans/application/graph/graph-admission.ts";
+export { reserveAdmissionClaims } from "#src/capabilities/plans/application/graph/graph-admission.ts";
+export type { ClaimConflict } from "#src/capabilities/plans/application/graph/graph-frontier.ts";
+export { claimConflicts, readyDrafts } from "#src/capabilities/plans/application/graph/graph-frontier.ts";
 export type {
   FrontierDraft,
   FrontierInput,
-} from "#src/capabilities/plans/application/graph-frontier-input.ts";
-export { frontierInput } from "#src/capabilities/plans/application/graph-frontier-input.ts";
+} from "#src/capabilities/plans/application/graph/graph-frontier-input.ts";
+export { frontierInput } from "#src/capabilities/plans/application/graph/graph-frontier-input.ts";
 export type {
   ManifestCreatedPlan,
   ManifestCreateInput,
@@ -35,9 +37,9 @@ export type {
   ManifestProblemKind,
   ManifestStep,
   ProgramManifest,
-} from "#src/capabilities/plans/application/graph-manifest.ts";
-export { createManifest, parseManifest } from "#src/capabilities/plans/application/graph-manifest.ts";
-export { listActiveClaims, listEdges } from "#src/capabilities/plans/application/graph-store.ts";
+} from "#src/capabilities/plans/application/graph/graph-manifest.ts";
+export { createManifest, parseManifest } from "#src/capabilities/plans/application/graph/graph-manifest.ts";
+export { listActiveClaims, listEdges } from "#src/capabilities/plans/application/graph/graph-store.ts";
 export type { PlanDraftHost } from "#src/capabilities/plans/application/plan-draft.ts";
 export { planNewTasks, proposePlan, settlePlanningRequest } from "#src/capabilities/plans/application/plan-draft.ts";
 export type { PlanLifecycleHost } from "#src/capabilities/plans/application/plan-lifecycle.ts";

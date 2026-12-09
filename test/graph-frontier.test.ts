@@ -2,9 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { claimConflicts, readyDrafts } from "#src/capabilities/plans/application/graph-frontier.ts";
-import { frontierInput } from "#src/capabilities/plans/application/graph-frontier-input.ts";
-import { createGraph } from "#src/capabilities/plans/application/graph-store.ts";
+import { claimConflicts, readyDrafts } from "#src/capabilities/plans/application/graph/graph-frontier.ts";
+import { frontierInput } from "#src/capabilities/plans/application/graph/graph-frontier-input.ts";
+import { createGraph } from "#src/capabilities/plans/application/graph/graph-store.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/index.ts";
 import { openDatabase } from "#src/shared/db.ts";
 

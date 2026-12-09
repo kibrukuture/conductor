@@ -1,4 +1,4 @@
-import type { FrontierDraft, FrontierInput } from "#src/capabilities/plans/application/graph-frontier-input.ts";
+import type { FrontierDraft, FrontierInput } from "#src/capabilities/plans/application/graph/graph-frontier-input.ts";
 import type { PlanEdge } from "#src/capabilities/plans/domain/plan-graph.ts";
 
 function claimHolderBySurface(input: FrontierInput): Map<string, string> {
