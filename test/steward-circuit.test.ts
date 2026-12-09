@@ -58,7 +58,7 @@ describe("the Steward circuit breaker", () => {
   test("three refused handoffs open the circuit and emit one event", async () => {
     const ctx = advanceCtx();
     const prior = createPlan(ctx, "prior");
-    ctx.db.query("UPDATE plans SET status = 'done', base_commit = 'base-sha' WHERE id = ?").run(prior.id);
+    ctx.db.query("UPDATE plans SET status = 'blocked', base_commit = 'base-sha' WHERE id = ?").run(prior.id);
     const draft = createPlan(ctx, "draft");
 
     for (let attempt = 0; attempt < 3; attempt++) {

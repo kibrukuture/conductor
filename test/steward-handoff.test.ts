@@ -124,21 +124,36 @@ describe("the Steward handoff", () => {
     ).toBe(1);
   });
 
-  test("a blocked plan waits without handing off", async () => {
+  test("an unrelated blocked plan does not stall the pool", async () => {
     const ctx = advanceCtx();
     const blocked = createPlan(ctx, "blocked");
     ctx.db.query("UPDATE plans SET status = 'blocked' WHERE id = ?").run(blocked.id);
     const draft = createPlan(ctx, "draft");
 
-    expect(await advanceStewardState(ctx.conductor, fakePorts())).toBe(0);
-    expect(getPlan(ctx.db, draft.id)?.status).toBe("draft");
-    expect(decisions(ctx)).toContain("waiting");
+    expect(await advanceStewardState(ctx.conductor, fakePorts())).toBe(1);
+    expect(getPlan(ctx.db, blocked.id)?.status).toBe("blocked");
+    expect(getPlan(ctx.db, draft.id)?.status).toBe("active");
+    expect(decisions(ctx)).toContain("handoff");
+    expect(decisions(ctx)).not.toContain("waiting");
   });
 
-  test("a paused plan waits without handing off", async () => {
+  test("an unrelated paused plan does not stall the pool", async () => {
     const ctx = advanceCtx();
     const paused = createPlan(ctx, "paused");
     ctx.db.query("UPDATE plans SET status = 'paused' WHERE id = ?").run(paused.id);
+    const draft = createPlan(ctx, "draft");
+
+    expect(await advanceStewardState(ctx.conductor, fakePorts())).toBe(1);
+    expect(getPlan(ctx.db, paused.id)?.status).toBe("paused");
+    expect(getPlan(ctx.db, draft.id)?.status).toBe("active");
+    expect(decisions(ctx)).toContain("handoff");
+  });
+
+  test("a handed-off blocked plan waits without handing off", async () => {
+    const ctx = advanceCtx();
+    const blocked = createPlan(ctx, "blocked");
+    ctx.db.query("UPDATE plans SET status = 'blocked' WHERE id = ?").run(blocked.id);
+    seedLastPlan(ctx, blocked.id);
     const draft = createPlan(ctx, "draft");
 
     expect(await advanceStewardState(ctx.conductor, fakePorts())).toBe(0);

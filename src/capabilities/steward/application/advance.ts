@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { type PlanLifecycleHost, submitPlan } from "#src/capabilities/plans/index.ts";
 import { isPlanLanded } from "#src/capabilities/steward/application/landed.ts";
-import { clearStewardLastPlan } from "#src/capabilities/steward/application/last-plan.ts";
+import { clearStewardLastPlan, setStewardLastPlan } from "#src/capabilities/steward/application/last-plan.ts";
 import { selectNext } from "#src/capabilities/steward/application/policy.ts";
 import { setStewardProgressAt } from "#src/capabilities/steward/application/progress.ts";
 import { observeStewardPlan } from "#src/capabilities/steward/application/slot.ts";
@@ -161,25 +161,32 @@ export async function advanceStewardState(host: PlanLifecycleHost, ports?: Lande
     return 0;
   }
 
-  const lastPlanId = state.lastPlanId;
+  let lastPlanId = state.lastPlanId;
   if (!lastPlanId) {
-    const recoveryState = observeStewardPlan(stewardSnapshot, null);
-    if (recoveryState.kind === "active" || recoveryState.kind === "awaiting_approval") {
-      recordDecision(
-        host.db,
-        workspace.id,
-        token,
-        decisionInput(recoveryState.kind === "awaiting_approval" ? "awaiting_approval" : "handoff", {
-          campaignId: recoveryState.plan.campaignId,
-          observedPlanId: recoveryState.plan.id,
-          observedStatus: recoveryState.plan.status,
-          observedFinish: recoveryState.plan.finish?.finishStatus ?? null,
-          chosenPlanId: recoveryState.plan.id,
-          reason: "recovered the active plan after a restart",
-        }),
-        now,
-      );
-      return 0;
+    const hasActive = stewardSnapshot.plans.some((plan) => plan.status === "active");
+    if (!hasActive) {
+      const isResolved = (planId: string, action: StewardAction): boolean =>
+        rowOf<{ present: number }>(
+          host.db
+            .query(
+              `SELECT 1 AS present FROM steward_decisions
+               WHERE workspace_id = ? AND observed_plan_id = ? AND action = ? LIMIT 1`,
+            )
+            .get(workspace.id, planId, action),
+        ) !== null;
+      const donePlan = stewardSnapshot.plans
+        .slice()
+        .reverse()
+        .find((plan) => plan.status === "done" && !isResolved(plan.id, "landed"));
+      const cancelledPlan = stewardSnapshot.plans
+        .slice()
+        .reverse()
+        .find((plan) => plan.status === "cancelled" && plan.hasMergeEvent && !isResolved(plan.id, "abandoned"));
+      const seededPlan = donePlan ?? cancelledPlan;
+      if (seededPlan) {
+        if (!setStewardLastPlan(host.db, workspace.id, token, seededPlan.id, now)) return 0;
+        lastPlanId = seededPlan.id;
+      }
     }
   }
 

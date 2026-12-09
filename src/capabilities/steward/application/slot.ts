@@ -2,12 +2,6 @@ import type { StewardPlan, StewardView } from "#src/capabilities/steward/applica
 
 export type StewardSlotKind = "active" | "blocked" | "paused" | "awaiting_approval" | "done" | "cancelled" | "none";
 
-/**
- * The one plan the Steward must observe before it selects a draft. An active
- * plan is work in progress. Blocked, paused and awaiting approval are waits. A
- * done or cancelled plan is only a slot when it is the plan the Steward handed
- * off, which is why lastPlanId exists: neither status is active.
- */
 export type StewardSlotState =
   | {
       readonly kind: "none";
@@ -20,31 +14,44 @@ export type StewardSlotState =
       readonly hasMultipleActivePlans: boolean;
     };
 
+function kindOf(status: string): Exclude<StewardSlotKind, "none"> | null {
+  switch (status) {
+    case "active":
+    case "blocked":
+    case "paused":
+    case "awaiting_approval":
+    case "done":
+    case "cancelled":
+      return status;
+    default:
+      return null;
+  }
+}
+
 /**
- * Observes the single slot in the workspace snapshot. The snapshot is already
- * ordered by created_at then id, so the first plan of a status is the oldest.
- * More than one active plan is an anomaly: the oldest is kept and the flag is
- * set, so the loop can record multiple_active and refuse to hand off.
+ * Observes the one plan the Steward is responsible for. The handed-off plan
+ * comes first, whatever its status. Without one, only the oldest active plan is
+ * a slot; an unrelated blocked, paused or awaiting plan is not the Steward's
+ * work and cannot stall the pool.
  */
 export function observeStewardPlan(stewardSnapshot: StewardView, lastPlanId: string | null): StewardSlotState {
   const activePlans = stewardSnapshot.plans.filter((plan) => plan.status === "active");
   const hasMultipleActivePlans = activePlans.length > 1;
+
+  const remembered = lastPlanId ? stewardSnapshot.plans.find((plan) => plan.id === lastPlanId) : undefined;
+  if (remembered) {
+    const kind = kindOf(remembered.status);
+    if (kind) {
+      return {
+        kind,
+        plan: remembered,
+        hasMultipleActivePlans: kind === "active" ? hasMultipleActivePlans : false,
+      };
+    }
+  }
+
   const activePlan = activePlans[0];
   if (activePlan) return { kind: "active", plan: activePlan, hasMultipleActivePlans };
-
-  const blockedPlan = stewardSnapshot.plans.find((plan) => plan.status === "blocked");
-  if (blockedPlan) return { kind: "blocked", plan: blockedPlan, hasMultipleActivePlans: false };
-
-  const pausedPlan = stewardSnapshot.plans.find((plan) => plan.status === "paused");
-  if (pausedPlan) return { kind: "paused", plan: pausedPlan, hasMultipleActivePlans: false };
-
-  const awaitingPlan = stewardSnapshot.plans.find((plan) => plan.status === "awaiting_approval");
-  if (awaitingPlan) return { kind: "awaiting_approval", plan: awaitingPlan, hasMultipleActivePlans: false };
-
-  const rememberedPlan = lastPlanId ? stewardSnapshot.plans.find((plan) => plan.id === lastPlanId) : undefined;
-  if (rememberedPlan && (rememberedPlan.status === "done" || rememberedPlan.status === "cancelled")) {
-    return { kind: rememberedPlan.status, plan: rememberedPlan, hasMultipleActivePlans: false };
-  }
 
   return { kind: "none", plan: null, hasMultipleActivePlans: false };
 }
