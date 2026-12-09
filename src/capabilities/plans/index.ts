@@ -19,6 +19,7 @@ export {
 } from "#src/capabilities/plans/application/delegation.ts";
 export { type EscalationHost, escalateBlockedSteps } from "#src/capabilities/plans/application/escalation.ts";
 export { type FinalGateHost, runFinalGates } from "#src/capabilities/plans/application/final-gates.ts";
+export { readyDrafts } from "#src/capabilities/plans/application/graph-frontier.ts";
 export type {
   FrontierDraft,
   FrontierInput,
@@ -51,7 +52,6 @@ export {
   unblockStep,
   updatePlan,
 } from "#src/capabilities/plans/application/plan-lifecycle.ts";
-export { keptStepKeyList } from "#src/capabilities/plans/application/plan-version.ts";
 export {
   composeForStep,
   type PromptCompositionHost,
@@ -68,6 +68,7 @@ export {
   verifyPendingSteps,
   verifyStep,
 } from "#src/capabilities/plans/application/verification.ts";
+export { keptStepKeyList } from "#src/capabilities/plans/application/version/plan-version.ts";
 export {
   deliverWriteBack,
   enqueueWriteBacks,

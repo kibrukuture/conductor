@@ -1,0 +1,84 @@
+import { describe, expect, test } from "bun:test";
+import { readyDrafts } from "#src/capabilities/plans/application/graph-frontier.ts";
+import { frontierInput } from "#src/capabilities/plans/application/graph-frontier-input.ts";
+import { createGraph } from "#src/capabilities/plans/application/graph-store.ts";
+import { appendTruthEvent } from "#src/capabilities/truth/index.ts";
+import { openDatabase } from "#src/shared/db.ts";
+
+const NOW = 1_700_000_000_000;
+
+function seed(db: ReturnType<typeof openDatabase>): void {
+  db.query("INSERT INTO workspaces (id, name, root_path, created_at, updated_at) VALUES (?, ?, ?, ?, ?)").run(
+    "ws",
+    "ws",
+    "/tmp/ws",
+    NOW,
+    NOW,
+  );
+  db.query(
+    "INSERT INTO sessions (id, workspace_id, runtime, runtime_session_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+  ).run("s1", "ws", "opencode", "rt-1", NOW, NOW);
+  db.query(
+    "INSERT INTO campaigns (id, workspace_id, session_id, goal, status, max_plans, started_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  ).run("c1", "ws", "s1", "goal", "active", 10, NOW, NOW, NOW);
+  const plans: readonly (readonly [string, string])[] = [
+    ["a", "done"],
+    ["b", "draft"],
+    ["c", "draft"],
+  ];
+  for (const [planId, status] of plans) {
+    db.query(
+      "INSERT INTO plans (id, session_id, campaign_id, title, goal, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    ).run(planId, "s1", "c1", planId, planId, status, NOW, NOW);
+  }
+}
+
+function merge(db: ReturnType<typeof openDatabase>, planId: string): void {
+  appendTruthEvent(db, {
+    stepId: null,
+    runId: null,
+    event: "plan.merged",
+    commitSha: "a".repeat(40),
+    payload: { planId },
+    now: NOW,
+  });
+}
+
+describe("readyDrafts", () => {
+  test("a draft waits for the merge event, not the done status", () => {
+    const db = openDatabase(":memory:");
+    seed(db);
+    createGraph(db, {
+      campaignId: "c1",
+      edges: [{ fromPlanId: "b", toPlanId: "a", kind: "depends_on" }],
+      now: NOW,
+    });
+
+    const before = frontierInput(db, "c1");
+    expect(before.mergedPlanIds).toEqual([]);
+    expect(readyDrafts(before).map((draft) => draft.planId)).toEqual(["c"]);
+
+    merge(db, "a");
+    const after = frontierInput(db, "c1");
+    expect(after.mergedPlanIds).toEqual(["a"]);
+    expect(readyDrafts(after).map((draft) => draft.planId)).toEqual(["b", "c"]);
+  });
+
+  test("every predecessor must be merged", () => {
+    const db = openDatabase(":memory:");
+    seed(db);
+    createGraph(db, {
+      campaignId: "c1",
+      edges: [
+        { fromPlanId: "b", toPlanId: "a", kind: "depends_on" },
+        { fromPlanId: "b", toPlanId: "c", kind: "depends_on" },
+      ],
+      now: NOW,
+    });
+    merge(db, "a");
+    expect(readyDrafts(frontierInput(db, "c1")).map((draft) => draft.planId)).toEqual(["c"]);
+
+    merge(db, "c");
+    expect(readyDrafts(frontierInput(db, "c1")).map((draft) => draft.planId)).toEqual(["b", "c"]);
+  });
+});

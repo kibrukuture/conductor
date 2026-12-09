@@ -9,7 +9,7 @@ import {
   APPROACH_STEP_KEY,
   type PlanLifecycleHost,
 } from "#src/capabilities/plans/application/plan-host.ts";
-import { keptStepKeyList } from "#src/capabilities/plans/application/plan-version.ts";
+import { keptStepKeyList } from "#src/capabilities/plans/application/version/plan-version.ts";
 import { ensurePlanBranch } from "#src/capabilities/truth/index.ts";
 import { audit, createPlan as createPlanRow, indexFor, refreshReadySteps, transition } from "#src/engine/domain.ts";
 import type { PlanRow, StepInput } from "#src/engine/rows.ts";
