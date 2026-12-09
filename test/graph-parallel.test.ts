@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { createProofHarness, type ProofHarness } from "#scripts/graph-proof.ts";
-import { advancePlanGraph, getPlan, listActiveClaims, listEdges } from "#src/capabilities/plans/index.ts";
+import { admitPlan, advancePlanGraph, getPlan, listActiveClaims, listEdges } from "#src/capabilities/plans/index.ts";
 import { allocateSeat } from "#src/capabilities/sessions/index.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/index.ts";
 import { mustExist } from "#src/shared/core.ts";
+import { errorOf } from "#test/helpers.ts";
 
 const harnesses: ProofHarness[] = [];
 
@@ -103,5 +104,48 @@ describe("the join", () => {
     const claimsAfterSecond = listActiveClaims(proof.conductor.db, proof.campaign.id).map((claim) => claim.surface);
     expect(claimsAfterSecond).not.toContain("src/root-b.ts");
     expect(claimsAfterSecond).toContain("src/join.ts");
+  });
+});
+
+describe("the shared surface", () => {
+  test("a sixth plan waits and names the claim holder", async () => {
+    const proof = harness();
+    await advancePlanGraph(proof.conductor);
+    const shared = proof.conductor.createPlan({
+      sessionId: proof.plans.rootA.session_id,
+      title: "shared surface",
+      goal: "shared surface",
+      steps: [
+        {
+          key: "s1",
+          title: "s1",
+          description: "s1",
+          acceptance: [{ kind: "command", command: "bun -e 'process.exit(0)'" }],
+        },
+      ],
+      campaignId: proof.campaign.id,
+      contractKey: "shared-surface",
+      surfaces: ["src/root-a.ts"],
+    });
+
+    let caught: unknown;
+    try {
+      await admitPlan(proof.conductor, {
+        campaignId: proof.campaign.id,
+        planId: shared.id,
+        waveId: "shared-wave",
+        claims: [{ surface: "src/root-a.ts", kind: "path" }],
+        now: proof.conductor.now,
+      });
+    } catch (error) {
+      caught = error;
+    }
+
+    const failure = errorOf(caught);
+    expect(failure.code).toBe("conflict");
+    expect(JSON.stringify(failure.details)).toContain(proof.plans.rootA.id);
+    expect(getPlan(proof.conductor.db, shared.id)?.status).toBe("draft");
+    const advances = await advancePlanGraph(proof.conductor);
+    expect(advances.flatMap((advance) => advance.admittedPlanIds)).not.toContain(shared.id);
   });
 });
