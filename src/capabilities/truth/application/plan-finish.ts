@@ -1,7 +1,19 @@
 import type { Database } from "bun:sqlite";
-import type { FinishFailure, MergedPullRequest, OpenPullRequest } from "#src/capabilities/truth/domain/finish.ts";
+import type {
+  FinishFailure,
+  FinishPullRequestPort,
+  FinishRepo,
+  OpenPullRequest,
+} from "#src/capabilities/truth/domain/finish.ts";
 
-export type { FinishFailure, MergedPullRequest, OpenPullRequest } from "#src/capabilities/truth/domain/finish.ts";
+export type {
+  FinishFailure,
+  FinishPorts,
+  FinishPullRequestPort,
+  FinishRepo,
+  MergedPullRequest,
+  OpenPullRequest,
+} from "#src/capabilities/truth/domain/finish.ts";
 
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
 import { readMergeEvent, setPlanFinishStatus } from "#src/engine/domain/plan-status.ts";
@@ -14,29 +26,6 @@ import {
   transition,
 } from "#src/engine/domain.ts";
 import { row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
-
-export interface FinishPullRequestPort {
-  openOrFind(input: {
-    readonly branch: string;
-    readonly base: string;
-    readonly headSha: string;
-    readonly title: string;
-    readonly body: string;
-  }): Promise<OpenPullRequest>;
-  /** A pull request already merged for this branch, so a retry records it. */
-  findMerged?(branch: string): Promise<MergedPullRequest | null>;
-  gateState(prNumber: number): Promise<"pending" | "success" | "failure">;
-  merge(prNumber: number, headSha: string): Promise<string>;
-  deleteBranch(branch: string): Promise<void>;
-}
-
-export interface FinishRepo {
-  fetch?(): void;
-  pushBranch(branch: string): void;
-  branchHead(branch: string): string | null;
-  isAncestor(commit: string, base: string): boolean;
-  deleteLocal(branch: string, base?: string): void;
-}
 
 export interface FinishRequest {
   readonly db: Database;

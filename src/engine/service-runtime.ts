@@ -30,13 +30,19 @@ import {
 } from "#src/capabilities/runs/index.ts";
 import * as sessionAttachment from "#src/capabilities/sessions/index.ts";
 import { rematerializeLostSessions } from "#src/capabilities/sessions/index.ts";
-import { finishPlan, GitHubPullRequestPort, GitPlanRepo, reconcileTruth } from "#src/capabilities/truth/index.ts";
+import { finishCandidates } from "#src/capabilities/truth/adapters/finish-candidates.ts";
+import {
+  type FinishPorts,
+  finishPlan,
+  GitHubPullRequestPort,
+  GitPlanRepo,
+  reconcileTruth,
+} from "#src/capabilities/truth/index.ts";
 import { audit } from "#src/engine/domain/audit.ts";
 import { setPlanFinishStatus } from "#src/engine/domain/plan-status.ts";
 import { ServicePlans } from "#src/engine/service-plans.ts";
 import type { ConnectionHealth } from "#src/runtime/health.ts";
 import type { SessionPool } from "#src/runtime/pool.ts";
-import { rows as rowsOf } from "#src/shared/core.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";
 import type { SoundPlayer } from "#src/telemetry/sound.ts";
 import type { Tracer } from "#src/telemetry/tracing.ts";
@@ -69,23 +75,10 @@ export abstract class ServiceRuntime extends ServicePlans {
    * its PR, waits for the gate across ticks, merges, records and deletes its
    * branch. Nothing ends waiting for a human to press finish.
    */
-  async finishReadyPlans(): Promise<number> {
-    const candidates = rowsOf<{ id: string }>(
-      this.db
-        .query(
-          `SELECT p.id FROM plans p
-           WHERE p.status = 'active' AND p.final_check_status = 'passed' AND p.branch IS NOT NULL
-             AND p.base_commit IS NOT NULL
-             AND NOT EXISTS (SELECT 1 FROM steps s WHERE s.plan_id = p.id AND s.plan_version = p.version
-                             AND s.status NOT IN ('done','cancelled'))
-             AND NOT EXISTS (SELECT 1 FROM truth_events e WHERE e.event = 'plan.merged'
-                             AND json_extract(e.payload_json, '$.planId') = p.id)`,
-        )
-        .all(),
-    );
+  async finishReadyPlans(ports?: FinishPorts): Promise<number> {
+    const planIds = finishCandidates(this.db);
     let finished = 0;
-    for (const entry of candidates) {
-      const planId = entry.id;
+    for (const planId of planIds) {
       const lastAttemptAt = this.finishAttempts.get(planId) ?? 0;
       if (this.now - lastAttemptAt < 30_000) continue;
       this.finishAttempts.set(planId, this.now);
@@ -94,8 +87,8 @@ export abstract class ServiceRuntime extends ServicePlans {
           db: this.db,
           planId,
           now: this.now,
-          port: new GitHubPullRequestPort(this.workspaceRoot),
-          repo: new GitPlanRepo(this.workspaceRoot),
+          port: ports?.port ?? new GitHubPullRequestPort(this.workspaceRoot),
+          repo: ports?.repo ?? new GitPlanRepo(this.workspaceRoot),
           waitMs: 0,
         });
         if (outcome.merged) finished++;

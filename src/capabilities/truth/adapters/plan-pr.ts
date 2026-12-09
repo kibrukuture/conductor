@@ -4,7 +4,7 @@ import type {
   FinishRepo,
   MergedPullRequest,
   OpenPullRequest,
-} from "#src/capabilities/truth/application/plan-finish.ts";
+} from "#src/capabilities/truth/domain/finish.ts";
 import { ConductorError } from "#src/shared/core.ts";
 
 function run(command: string, args: readonly string[], root: string): string {
