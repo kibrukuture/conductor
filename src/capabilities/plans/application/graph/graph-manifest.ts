@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { acceptanceSchema, lintAcceptance } from "#src/agent/acceptance.ts";
-import { addEdges, type PlanEdgeInput, validateGraph } from "#src/capabilities/plans/application/graph-store.ts";
+import { addEdges, type PlanEdgeInput, validateGraph } from "#src/capabilities/plans/application/graph/graph-store.ts";
 import { createPlan } from "#src/capabilities/plans/application/plan-authoring.ts";
 import type { PlanLifecycleHost } from "#src/capabilities/plans/application/plan-host.ts";
 import { ConductorError, row as rowOf } from "#src/shared/core.ts";

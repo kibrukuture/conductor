@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { listRuns } from "#src/capabilities/runs/index.ts";
+import { setStewardPaused } from "#src/capabilities/steward/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
@@ -37,6 +38,7 @@ function setup() {
     conductor.registerWorkspace({ name: "loop", rootPath: root }),
     "conductor.registerWorkspace({ name:  loop , rootPa",
   );
+  setStewardPaused(db, workspace.id, true, clock.now());
   const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
   conductor.attachSession(session.id, "tester");
   return { db, clock, runtime, conductor, root, session, prompts };
