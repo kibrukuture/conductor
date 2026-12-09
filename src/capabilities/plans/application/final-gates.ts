@@ -82,19 +82,23 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
         criterion.kind === "command" && criterion.record === true,
     );
     const rest = criteria.filter((criterion) => !(criterion.kind === "command" && criterion.record === true));
+    const attemptsRow = rowOf<{ n: number }>(
+      host.db.query("SELECT final_check_attempts AS n FROM plans WHERE id = ?").get(plan.id),
+    );
+    const attempts = (attemptsRow?.n ?? 0) + 1;
 
     const effectRun = await withEffect(
       { db: host.db, owner: host.ownerId, now: () => host.now },
       {
         kind: "final-gate",
         entityId: plan.id,
-        idempotencyKey: `final:${plan.id}:${plan.version}:${head ?? "no-head"}`,
+        idempotencyKey: `final:${plan.id}:${plan.version}:${head ?? "no-head"}:${attempts}`,
         ttlMs: 10 * 60_000,
         heartbeatMs: 30_000,
         maxAttempts: 1,
         classify: (error) => classifyFinalGateFailure(String(error), ""),
       },
-      async () => {
+      async (context) => {
         let recordedFailure: string | null = null;
         if (recordedCriteria.length > 0) {
           const evidence = await captureEvidence({
@@ -129,8 +133,9 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
         const summary = recordedFailure ?? acceptance.failureSummary;
         const outputHash = hashString(acceptance.outputTail);
         if (hasPassed) {
-          await recordPlanVideo(host, plan.id, workspace.root_path);
+          await recordPlanVideo(host, plan.id, workspace.root_path, attempts, context.token);
           tx(host.db, () => {
+            if (!context.isCurrent()) return;
             host.db
               .query(
                 `UPDATE plans SET final_check_status = 'passed', final_check_kind = NULL,
@@ -139,18 +144,18 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
               )
               .run(head, now, plan.id);
             evaluatePlan(host.db, plan.id, now);
-            audit(host.db, now, "system", "plan.final_check_passed", "plan", plan.id);
+            audit(host.db, now, "system", "plan.final_check_passed", "plan", plan.id, undefined, {
+              effectToken: context.token,
+              attempt: attempts,
+            });
           });
           return { hasPassed: true };
         }
         const kind = classifyFinalGateFailure(summary, acceptance.outputTail);
-        const attemptsRow = rowOf<{ n: number }>(
-          host.db.query("SELECT final_check_attempts AS n FROM plans WHERE id = ?").get(plan.id),
-        );
-        const attempts = (attemptsRow?.n ?? 0) + 1;
         if (kind === "transient") {
           const nextRetryAt = now + backoffMs(attempts);
           tx(host.db, () => {
+            if (!context.isCurrent()) return;
             host.db
               .query(
                 `UPDATE plans SET final_check_status = 'pending', final_check_kind = 'transient',
@@ -163,10 +168,12 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
               output: acceptance.outputTail,
               nextRetryAt,
               attempts,
+              effectToken: context.token,
             });
           });
         } else {
           tx(host.db, () => {
+            if (!context.isCurrent()) return;
             host.db
               .query(
                 `UPDATE plans SET final_check_status = 'failed', final_check_kind = 'deterministic',
@@ -178,6 +185,8 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
             audit(host.db, now, "system", "plan.final_check_failed", "plan", plan.id, undefined, {
               summary,
               output: acceptance.outputTail,
+              effectToken: context.token,
+              attempt: attempts,
             });
           });
         }
@@ -185,6 +194,19 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
       },
     );
     if (effectRun.status === "done") ran++;
+    if (effectRun.status === "busy") {
+      const lastWaitingAudit = rowOf<{ at: number | null }>(
+        host.db
+          .query("SELECT MAX(at) AS at FROM audit_log WHERE action = ? AND entity_id = ?")
+          .get("plan.final_check_waiting", plan.id),
+      );
+      if (!lastWaitingAudit?.at || now - lastWaitingAudit.at >= 60_000) {
+        audit(host.db, now, "system", "plan.final_check_waiting", "plan", plan.id, undefined, {
+          reason: "waiting_for_capacity",
+          gate: "final-gate",
+        });
+      }
+    }
     host.logger.info("final gate ran", {
       planId: plan.id,
       hasPassed: effectRun.status === "done" && effectRun.outcome?.hasPassed === true,
@@ -198,7 +220,21 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
  * produced. With fewer than two frames there is no clip, and the plan still
  * closes on its manual proof; the audit records which path was taken.
  */
-async function recordPlanVideo(host: FinalGateHost, planId: string, root: string): Promise<void> {
+async function recordPlanVideo(
+  host: FinalGateHost,
+  planId: string,
+  root: string,
+  attempt: number,
+  effectToken: number,
+): Promise<void> {
+  const existingVideo = rowOf<{ id: string }>(
+    host.db
+      .query(
+        "SELECT id FROM audit_log WHERE action IN ('plan.video_skipped','plan.video_recorded') AND entity_id = ? AND json_extract(after_json, '$.attempt') = ? LIMIT 1",
+      )
+      .get(planId, attempt),
+  );
+  if (existingVideo) return;
   const frames: string[] = [];
   const seen = new Set<string>();
   for (const step of getPlanSteps(host.db, planId)) {
@@ -213,6 +249,8 @@ async function recordPlanVideo(host: FinalGateHost, planId: string, root: string
   if (frames.length < 2) {
     audit(host.db, host.now, "system", "plan.video_skipped", "plan", planId, undefined, {
       reason: "fewer than two image artifacts",
+      attempt,
+      effectToken,
     });
     return;
   }
@@ -229,6 +267,8 @@ async function recordPlanVideo(host: FinalGateHost, planId: string, root: string
       path: video.path,
       bytes: video.bytes,
       durationMs: video.durationMs,
+      attempt,
+      effectToken,
     });
   } catch (error) {
     audit(host.db, host.now, "system", "plan.video_skipped", "plan", planId, undefined, {

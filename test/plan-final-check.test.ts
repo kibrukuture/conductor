@@ -135,3 +135,80 @@ describe("the final gate classifier", () => {
     expect(row.final_check_next_retry_at).toBeGreaterThan(ctx.clock.now());
   });
 });
+
+describe("the final gate claim", () => {
+  function settledPlan(ctx: ReturnType<typeof makeCtx>): string {
+    const plan = ctx.conductor.createPlan({
+      sessionId: ctx.sessionId,
+      title: "claim",
+      goal: "claim the gate",
+      finalCheck: [{ kind: "command", command: "false" }],
+      steps: [{ key: "s", title: "S", description: "plain", acceptance: [{ kind: "command", command: "true" }] }],
+    });
+    ctx.db.query("UPDATE plans SET status = 'active' WHERE id = ?").run(plan.id);
+    ctx.db.query("UPDATE steps SET status = 'done' WHERE plan_id = ?").run(plan.id);
+    return plan.id;
+  }
+
+  function insertLease(ctx: ReturnType<typeof makeCtx>, planId: string, expiresAt: number, id: string): string {
+    const key = `final:${planId}:1:no-head:1`;
+    const now = ctx.clock.now();
+    ctx.db
+      .query(
+        "INSERT INTO effect_leases (id, kind, entity_id, owner, token, acquired_at, heartbeat_at, expires_at, released_at, status, idempotency_key, outcome_json, created_at, updated_at) VALUES (?, 'final-gate', ?, 'other', 1, ?, ?, ?, NULL, 'active', ?, NULL, ?, ?)",
+      )
+      .run(id, planId, now, now, expiresAt, key, now, now);
+    return key;
+  }
+
+  test("a live claim makes the second tick wait and records waiting_for_capacity", async () => {
+    const ctx = makeCtx({ attach: true });
+    const planId = settledPlan(ctx);
+    insertLease(ctx, planId, ctx.clock.now() + 60_000, "lease-live");
+    const ran = await runFinalGates({
+      db: ctx.db,
+      config: ctx.conductor.config,
+      now: ctx.clock.now(),
+      logger: ctx.conductor.logger,
+      ownerId: "test",
+    });
+    expect(ran).toBe(0);
+    const waiting = mustExist(
+      rowOf<{ n: number }>(
+        ctx.db
+          .query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'plan.final_check_waiting' AND entity_id = ?")
+          .get(planId),
+      ),
+      "row",
+    );
+    expect(waiting.n).toBe(1);
+    const plan = mustExist(
+      rowOf<{ status: string; final_check_status: string }>(
+        ctx.db.query("SELECT status, final_check_status FROM plans WHERE id = ?").get(planId),
+      ),
+      "plan",
+    );
+    expect(plan).toEqual({ status: "active", final_check_status: "pending" });
+  });
+
+  test("an expired claim is taken over with token + 1", async () => {
+    const ctx = makeCtx({ attach: true });
+    const planId = settledPlan(ctx);
+    insertLease(ctx, planId, ctx.clock.now() - 1_000, "lease-expired");
+    const ran = await runFinalGates({
+      db: ctx.db,
+      config: ctx.conductor.config,
+      now: ctx.clock.now(),
+      logger: ctx.conductor.logger,
+      ownerId: "test",
+    });
+    expect(ran).toBe(1);
+    const lease = mustExist(
+      rowOf<{ token: number; status: string }>(
+        ctx.db.query("SELECT token, status FROM effect_leases WHERE id = 'lease-expired'").get(),
+      ),
+      "lease",
+    );
+    expect(lease).toEqual({ token: 2, status: "done" });
+  });
+});
