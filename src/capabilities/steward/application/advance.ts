@@ -1,20 +1,25 @@
+import type { Database } from "bun:sqlite";
 import { type PlanLifecycleHost, submitPlan } from "#src/capabilities/plans/index.ts";
 import { isPlanLanded } from "#src/capabilities/steward/application/landed.ts";
+import { clearStewardLastPlan } from "#src/capabilities/steward/application/last-plan.ts";
 import { selectNext } from "#src/capabilities/steward/application/policy.ts";
+import { setStewardProgressAt } from "#src/capabilities/steward/application/progress.ts";
 import { observeStewardPlan } from "#src/capabilities/steward/application/slot.ts";
 import type { StewardAction, StewardDecisionInput } from "#src/capabilities/steward/application/state.ts";
 import {
   acquireStewardLease,
-  clearStewardLastPlan,
   readStewardState,
   recordDecision,
   renewStewardLease,
   setStewardFailureCount,
 } from "#src/capabilities/steward/application/state.ts";
+import type { StewardPlan, StewardView } from "#src/capabilities/steward/application/view.ts";
 import { stewardView } from "#src/capabilities/steward/application/view.ts";
 import type { LandedPorts, LandedResult } from "#src/capabilities/steward/domain/landed.ts";
-import { appendTruthEvent, GitHubPullRequestPort, GitPlanRepo } from "#src/capabilities/truth/index.ts";
+import { STEWARD_STALL_MS } from "#src/capabilities/steward/domain/timing.ts";
+import { GitHubPullRequestPort, GitPlanRepo } from "#src/capabilities/truth/index.ts";
 import { getWorkspaceByRoot } from "#src/engine/domain.ts";
+import { row as rowOf } from "#src/shared/core.ts";
 
 function decisionInput(action: StewardAction, input: Partial<StewardDecisionInput>): StewardDecisionInput {
   return {
@@ -40,6 +45,70 @@ function landedPorts(root: string): LandedPorts {
     findOpenPr: (branch) => pullRequests.findOpenPr(branch),
     findMergedPr: (branch) => pullRequests.findMergedPr(branch),
   };
+}
+
+function planProgressAt(stewardSnapshot: StewardView, plan: StewardPlan): number {
+  const stepIds = new Set(plan.steps.map((step) => step.id));
+  const stepTime = plan.steps.reduce((latest, step) => Math.max(latest, step.updatedAt), 0);
+  const runTime = stewardSnapshot.runs
+    .filter((run) => stepIds.has(run.stepId))
+    .reduce((latest, run) => Math.max(latest, run.updatedAt), 0);
+  return Math.max(stepTime, runTime);
+}
+
+function lastPlanEvent(db: Database, planId: string): { event: string; commitSha: string | null } | null {
+  const event = rowOf<{ event: string; commit_sha: string | null }>(
+    db
+      .query(
+        `SELECT e.event, e.commit_sha FROM truth_events e
+         JOIN steps s ON s.id = e.step_id
+         WHERE s.plan_id = ?
+         ORDER BY e.created_at DESC, e.rowid DESC LIMIT 1`,
+      )
+      .get(planId),
+  );
+  return event ? { event: event.event, commitSha: event.commit_sha } : null;
+}
+
+function isSessionBusy(db: Database, planId: string): boolean {
+  const busy = rowOf<{ busy: number }>(
+    db
+      .query(
+        `SELECT CASE WHEN s.thread_busy_since IS NULL THEN 0 ELSE 1 END AS busy
+         FROM plans p JOIN sessions s ON s.id = p.session_id WHERE p.id = ?`,
+      )
+      .get(planId),
+  );
+  return busy?.busy === 1;
+}
+
+function increaseFailureCount(
+  host: PlanLifecycleHost,
+  stewardSnapshot: StewardView,
+  workspaceId: string,
+  token: number,
+  now: number,
+): number {
+  const failures = (stewardSnapshot.stewardState?.consecutiveFailures ?? 0) + 1;
+  setStewardFailureCount(host.db, workspaceId, token, failures, now);
+  return failures;
+}
+
+function recordCircuitOpenIfNeeded(
+  host: PlanLifecycleHost,
+  workspaceId: string,
+  token: number,
+  failures: number,
+  now: number,
+): void {
+  if (failures < 3) return;
+  recordDecision(
+    host.db,
+    workspaceId,
+    token,
+    decisionInput("circuit_open", { reason: `${failures} consecutive Steward failures; resume to reset` }),
+    now,
+  );
 }
 
 /**
@@ -81,6 +150,17 @@ export async function advanceStewardState(host: PlanLifecycleHost, ports?: Lande
     return 0;
   }
 
+  if (state.consecutiveFailures >= 3) {
+    recordDecision(
+      host.db,
+      workspace.id,
+      token,
+      decisionInput("circuit_open", { reason: `${state.consecutiveFailures} consecutive failures; resume to reset` }),
+      now,
+    );
+    return 0;
+  }
+
   const lastPlanId = state.lastPlanId;
   if (!lastPlanId) {
     const recoveryState = observeStewardPlan(stewardSnapshot, null);
@@ -104,6 +184,39 @@ export async function advanceStewardState(host: PlanLifecycleHost, ports?: Lande
   }
 
   const slotState = observeStewardPlan(stewardSnapshot, lastPlanId);
+  const slotPlan =
+    slotState.kind === "blocked" || (slotState.kind === "active" && !slotState.hasMultipleActivePlans)
+      ? slotState.plan
+      : null;
+  if (slotPlan) {
+    const progressAt = planProgressAt(stewardSnapshot, slotPlan);
+    let lastProgressAt = state.lastProgressAt;
+    if (state.lastProgressPlanId !== slotPlan.id || lastProgressAt === null) {
+      lastProgressAt = now;
+      setStewardProgressAt(host.db, workspace.id, token, slotPlan.id, now, now);
+    } else if (progressAt > lastProgressAt) {
+      lastProgressAt = progressAt;
+      setStewardProgressAt(host.db, workspace.id, token, slotPlan.id, progressAt, now);
+    }
+    if (now - lastProgressAt >= STEWARD_STALL_MS) {
+      const lastEvent = lastPlanEvent(host.db, slotPlan.id);
+      recordDecision(
+        host.db,
+        workspace.id,
+        token,
+        decisionInput("stalled", {
+          observedPlanId: slotPlan.id,
+          observedStatus: slotPlan.status,
+          reason: `no step or run change for ${Math.round(STEWARD_STALL_MS / 60_000)} minutes; last event ${
+            lastEvent?.event ?? "none"
+          }; commit ${lastEvent?.commitSha ?? "none"}`,
+        }),
+        now,
+      );
+      return 0;
+    }
+  }
+
   if (slotState.kind === "active") {
     if (slotState.hasMultipleActivePlans) {
       const activeCount = stewardSnapshot.plans.filter((plan) => plan.status === "active").length;
@@ -183,6 +296,8 @@ export async function advanceStewardState(host: PlanLifecycleHost, ports?: Lande
         }),
         now,
       );
+      const failures = increaseFailureCount(host, stewardSnapshot, workspace.id, token, now);
+      recordCircuitOpenIfNeeded(host, workspace.id, token, failures, now);
       return 0;
     }
     if (!landedCheck.landed) {
@@ -199,6 +314,8 @@ export async function advanceStewardState(host: PlanLifecycleHost, ports?: Lande
         }),
         now,
       );
+      const failures = increaseFailureCount(host, stewardSnapshot, workspace.id, token, now);
+      recordCircuitOpenIfNeeded(host, workspace.id, token, failures, now);
       return 0;
     }
     recordDecision(
@@ -239,14 +356,14 @@ export async function advanceStewardState(host: PlanLifecycleHost, ports?: Lande
     return 0;
   }
 
-  if (stewardSnapshot.runs.length > 0) {
+  if (stewardSnapshot.runs.length > 0 || isSessionBusy(host.db, selectionDecision.planId)) {
     recordDecision(
       host.db,
       workspace.id,
       token,
       decisionInput("waiting_for_capacity", {
         chosenPlanId: selectionDecision.planId,
-        reason: "a run is still queued or running in the workspace",
+        reason: "a run is queued or running, or the plan session is busy",
       }),
       now,
     );
@@ -268,7 +385,7 @@ export async function advanceStewardState(host: PlanLifecycleHost, ports?: Lande
       );
       return 0;
     }
-    const handoffDecision = recordDecision(
+    recordDecision(
       host.db,
       workspace.id,
       token,
@@ -279,22 +396,6 @@ export async function advanceStewardState(host: PlanLifecycleHost, ports?: Lande
       now,
     );
     setStewardFailureCount(host.db, workspace.id, token, 0, now);
-    if (handoffDecision.isInserted) {
-      appendTruthEvent(host.db, {
-        stepId: null,
-        runId: null,
-        event: "steward.handoff",
-        commitSha: null,
-        payload: {
-          workspaceId: workspace.id,
-          planId: selectionDecision.planId,
-          chosenPlanId: selectionDecision.planId,
-          token,
-          key: handoffDecision.decision.idempotencyKey,
-        },
-        now,
-      });
-    }
     return 1;
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
@@ -305,13 +406,8 @@ export async function advanceStewardState(host: PlanLifecycleHost, ports?: Lande
       decisionInput("refused", { chosenPlanId: selectionDecision.planId, reason }),
       now,
     );
-    setStewardFailureCount(
-      host.db,
-      workspace.id,
-      token,
-      (stewardSnapshot.stewardState?.consecutiveFailures ?? 0) + 1,
-      now,
-    );
+    const failures = increaseFailureCount(host, stewardSnapshot, workspace.id, token, now);
+    recordCircuitOpenIfNeeded(host, workspace.id, token, failures, now);
     return 0;
   }
 }

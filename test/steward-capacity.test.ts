@@ -1,0 +1,81 @@
+import { describe, expect, test } from "bun:test";
+import { advanceStewardState } from "#src/capabilities/steward/application/advance.ts";
+import type { LandedPorts } from "#src/capabilities/steward/domain/landed.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { row as rowOf } from "#src/shared/core.ts";
+import { makeCtx, type TestCtx } from "#test/helpers.ts";
+
+const STEP = {
+  key: "s1",
+  title: "one",
+  description: "one",
+  acceptance: [{ kind: "command" as const, command: "true" }],
+};
+
+function advanceCtx(): TestCtx {
+  return makeCtx({
+    attach: true,
+    config: {
+      ...DEFAULT_CONFIG,
+      policy: { ...DEFAULT_CONFIG.policy, autoAcceptPlans: true, repoGateCommand: "true" },
+    },
+  });
+}
+
+function fakePorts(): LandedPorts {
+  return {
+    localBranchExists: () => false,
+    originBranchExists: () => false,
+    isAncestor: () => true,
+    findOpenPr: () => Promise.resolve(null),
+    findMergedPr: () => Promise.resolve(null),
+  };
+}
+
+function createPlan(ctx: TestCtx) {
+  return ctx.conductor.createPlan({
+    sessionId: ctx.sessionId,
+    title: "draft",
+    goal: "goal",
+    steps: [STEP],
+  });
+}
+
+function latestDecision(ctx: TestCtx): { action: string; reason: string | null } | null {
+  return rowOf<{ action: string; reason: string | null }>(
+    ctx.db.query("SELECT action, reason FROM steward_decisions ORDER BY created_at DESC, rowid DESC LIMIT 1").get(),
+  );
+}
+
+describe("the Steward capacity backpressure", () => {
+  test("a queued or running run records waiting_for_capacity", async () => {
+    const ctx = advanceCtx();
+    const plan = createPlan(ctx);
+    const step = rowOf<{ id: string }>(ctx.db.query("SELECT id FROM steps WHERE plan_id = ? LIMIT 1").get(plan.id));
+    if (!step) throw new Error("no step");
+    ctx.db
+      .query(
+        `INSERT INTO runs (id, step_id, session_id, attempt, status, created_at, updated_at)
+         VALUES ('run-busy', ?, ?, 1, 'queued', ?, ?)`,
+      )
+      .run(step.id, ctx.sessionId, ctx.clock.now(), ctx.clock.now());
+
+    expect(await advanceStewardState(ctx.conductor, fakePorts())).toBe(0);
+    expect(latestDecision(ctx)?.action).toBe("waiting_for_capacity");
+    expect(rowOf<{ status: string }>(ctx.db.query("SELECT status FROM plans WHERE id = ?").get(plan.id))?.status).toBe(
+      "draft",
+    );
+  });
+
+  test("a busy session thread records waiting_for_capacity", async () => {
+    const ctx = advanceCtx();
+    const plan = createPlan(ctx);
+    ctx.db.query("UPDATE sessions SET thread_busy_since = ? WHERE id = ?").run(ctx.clock.now(), ctx.sessionId);
+
+    expect(await advanceStewardState(ctx.conductor, fakePorts())).toBe(0);
+    expect(latestDecision(ctx)?.action).toBe("waiting_for_capacity");
+    expect(rowOf<{ status: string }>(ctx.db.query("SELECT status FROM plans WHERE id = ?").get(plan.id))?.status).toBe(
+      "draft",
+    );
+  });
+});

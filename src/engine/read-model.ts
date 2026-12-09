@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { listPlans as listPlanRows } from "#src/capabilities/plans/index.ts";
 import { readDispatchBlocked } from "#src/capabilities/runs/index.ts";
+import { stewardStatus } from "#src/capabilities/steward/index.ts";
 import type { SearchHit } from "#src/engine/domain.ts";
 import {
   getBudgetByScope,
@@ -76,6 +77,7 @@ export function status(host: ReadModelHost): Record<string, unknown> {
     statusLine: statusLine(host),
     workspaceRoot: host.workspaceRoot,
     killed: host.isKilled(),
+    steward: workspace ? stewardStatus(host.db, workspace.id, host.now) : null,
     ...counts,
     active_plan_branches: activeBranchList,
     plans: statusPlans(host.db, host.now),

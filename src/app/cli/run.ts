@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { handlePlanCommand } from "#src/app/cli/commands-plan.ts";
 import { handleRepairCommand } from "#src/app/cli/commands-repair.ts";
 import { handleSessionCommand } from "#src/app/cli/commands-session.ts";
+import { handleStewardCommand } from "#src/app/cli/commands-steward.ts";
 import { handleSystemCommand } from "#src/app/cli/commands-system.ts";
 import { buildConductor, type CliContext, defaultConfigPath, parseArgs, print } from "#src/app/cli/setup.ts";
 import { McpHttpClient } from "#src/app/mcp-http.ts";
@@ -28,6 +29,7 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
         "conductor models [set <role> <model...>] | search <query> | compaction-stats [--days N] | stop | resume | tick | selfcheck [--dry-run] | doctor | mcp",
         "conductor repair --legacy [--dry-run] [--yes]",
         "conductor campaign start --session <id> --goal <text> [--max-plans N] [--hours H] | status | stop <id>",
+        "conductor steward status|run|pause|resume|history|defer <plan> --reason <text>|undefer <plan>",
         "conductor t3 login|tools|status --url <mcp url>",
       ].join("\n"),
     );
@@ -89,6 +91,8 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
   if (planCode !== null) return planCode;
   const repairCode = handleRepairCommand(ctx, parsed, command);
   if (repairCode !== null) return repairCode;
+  const stewardCode = await handleStewardCommand(ctx, parsed, command, sub);
+  if (stewardCode !== null) return stewardCode;
   const systemCode = await handleSystemCommand(ctx, parsed, command, sub);
   if (systemCode !== null) return systemCode;
   ctx.err(`unknown command: ${parsed.positionalArgs.join(" ")}`);

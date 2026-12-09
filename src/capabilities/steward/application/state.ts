@@ -1,22 +1,13 @@
 import type { Database } from "bun:sqlite";
-import type { StewardDecision, StewardState } from "#src/capabilities/steward/application/view.ts";
-import { ConductorError, hashString, mustExist, row as rowOf, ulid } from "#src/shared/core.ts";
-import { tx } from "#src/shared/db.ts";
+import { emitStewardEvent } from "#src/capabilities/steward/application/events.ts";
+import type { StewardAction } from "#src/capabilities/steward/domain/decision.ts";
+import { STEWARD_STALL_MS } from "#src/capabilities/steward/domain/timing.ts";
 
-export type StewardAction =
-  | "handoff"
-  | "waiting"
-  | "landed"
-  | "abandoned"
-  | "finish_gap"
-  | "pool_empty"
-  | "multiple_active"
-  | "waiting_for_capacity"
-  | "awaiting_approval"
-  | "refused"
-  | "circuit_open"
-  | "paused"
-  | "stalled";
+export type { StewardAction } from "#src/capabilities/steward/domain/decision.ts";
+
+import type { StewardDecision, StewardState } from "#src/capabilities/steward/application/view.ts";
+import { ConductorError, hashString, mustExist, row as rowOf, rows as rowsOf, ulid } from "#src/shared/core.ts";
+import { tx } from "#src/shared/db.ts";
 
 export interface StewardDecisionInput {
   readonly campaignId: string | null;
@@ -166,14 +157,6 @@ export function readStewardState(db: Database, workspaceId: string): StewardStat
   return stateRow ? mapState(stateRow) : null;
 }
 
-/** Clears the handed-off plan once it has landed or been abandoned. */
-export function clearStewardLastPlan(db: Database, workspaceId: string, token: number, now: number): boolean {
-  const changed = db
-    .query("UPDATE steward_state SET last_plan_id = NULL, updated_at = ? WHERE workspace_id = ? AND fencing_token = ?")
-    .run(now, workspaceId, token).changes;
-  return changed === 1;
-}
-
 /** Writes the consecutive failure count that the circuit breaker reads. */
 export function setStewardFailureCount(
   db: Database,
@@ -190,8 +173,21 @@ export function setStewardFailureCount(
   return changed === 1;
 }
 
-/**
- * The fence check. A stale token changes zero rows, so it can write neither a
+/** The decision history every surface reads, newest first. */
+export function listStewardDecisions(db: Database, workspaceId: string, limit = 50): StewardDecision[] {
+  const boundedLimit = Math.max(1, Math.min(Math.trunc(limit), 200));
+  return rowsOf<DecisionRow>(
+    db
+      .query(
+        `SELECT ${DECISION_FIELDS} FROM steward_decisions
+         WHERE workspace_id = ?
+         ORDER BY created_at DESC, rowid DESC LIMIT ?`,
+      )
+      .all(workspaceId, boundedLimit),
+  ).map(mapDecision);
+}
+
+/** The fence check. A stale token changes zero rows, so it can write neither a
  * decision nor a last-decision timestamp. The caller treats false as terminal.
  */
 export function assertFenceToken(db: Database, workspaceId: string, token: number, now: number): boolean {
@@ -207,11 +203,14 @@ export function assertFenceToken(db: Database, workspaceId: string, token: numbe
  * wait is visible without growing the ledger on every tick.
  */
 export function stewardIdempotencyKey(workspaceId: string, input: StewardDecisionInput, now: number): string {
-  const minute = Math.floor(now / 60_000);
   const reason = input.reason ?? "";
-  const reasonHash = hashString(
-    input.action === "waiting" || input.action === "stalled" ? `${reason}@${minute}` : reason,
-  );
+  const reasonKey =
+    input.action === "stalled"
+      ? `${reason}@${Math.floor(now / STEWARD_STALL_MS)}`
+      : input.action === "waiting"
+        ? `${reason}@${Math.floor(now / 60_000)}`
+        : reason;
+  const reasonHash = hashString(reasonKey);
   return [
     "steward",
     workspaceId,
@@ -279,6 +278,20 @@ export function recordDecision(
       ),
       "decision",
     );
+    if (isInserted) {
+      emitStewardEvent(db, {
+        action: input.action,
+        workspaceId,
+        planId: input.observedPlanId ?? input.chosenPlanId,
+        chosenPlanId: input.chosenPlanId,
+        mergeCommit: input.mergeCommit,
+        token,
+        key: idempotencyKey,
+        reason: input.reason,
+        missing: input.action === "finish_gap" ? input.reason : null,
+        now,
+      });
+    }
     return { decision: mapDecision(decisionRow), isInserted };
   });
 }
