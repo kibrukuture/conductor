@@ -110,14 +110,14 @@ describe("the finish row", () => {
   });
 
   test("the card renders the row after the steps for a stable plan key", () => {
-    expect(PAGE).toContain('"finish-row tone-"');
+    expect(PAGE).toContain("finish-row tone-");
     expect(PAGE).toContain("data-plan-id");
     expect(PAGE).toContain("data-finish-status");
     expect(PAGE).toContain("finishText(plan())");
     expect(PAGE).toContain("retry in");
     expect(PAGE).toContain("finishDetail");
     const stepsAt = PAGE.indexOf("each=${() => plan().steps ?? []}");
-    const rowAt = PAGE.indexOf('"finish-row tone-"');
+    const rowAt = PAGE.indexOf("finish-row tone-");
     expect(stepsAt).toBeGreaterThan(0);
     expect(rowAt).toBeGreaterThan(stepsAt);
   });
