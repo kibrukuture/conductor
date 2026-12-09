@@ -1,40 +1,19 @@
 import type { Database } from "bun:sqlite";
+import type { FinishFailure, MergedPullRequest, OpenPullRequest } from "#src/capabilities/truth/domain/finish.ts";
+
+export type { FinishFailure, MergedPullRequest, OpenPullRequest } from "#src/capabilities/truth/domain/finish.ts";
+
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
 import { readMergeEvent, setPlanFinishStatus } from "#src/engine/domain/plan-status.ts";
-import { audit, evaluatePlan, transition } from "#src/engine/domain.ts";
+import {
+  audit,
+  evaluatePlan,
+  recordFinishAttempt,
+  recordFinishMerge,
+  recordFinishWaiting,
+  transition,
+} from "#src/engine/domain.ts";
 import { row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
-
-/**
- * The finish is the only path from a green plan to a merge. It reuses or opens
- * the PR, gates on the exact head, merges, proves the merge on origin, deletes
- * both branches, and only then records the merge. Anything less is a named
- * refusal that blocks the plan with the failing check and owner.
- */
-
-export type FinishFailure =
-  | "not_found"
-  | "incomplete"
-  | "gate_not_passed"
-  | "branch_missing"
-  | "moved"
-  | "gate_pending"
-  | "gate_failed"
-  | "unmerged"
-  | "push_failed"
-  | "branch_delete";
-
-export interface OpenPullRequest {
-  readonly number: number;
-  readonly headSha: string;
-  readonly url: string;
-}
-
-export interface MergedPullRequest {
-  readonly commit: string;
-  readonly head: string;
-  readonly number: number;
-  readonly url: string;
-}
 
 export interface FinishPullRequestPort {
   openOrFind(input: {
@@ -96,6 +75,22 @@ interface StepFacts {
   readonly status: string;
 }
 
+/** Waits for the pull request gate without holding the tick longer than asked. */
+async function awaitGateState(
+  gate: { gateState(prNumber: number): Promise<"pending" | "success" | "failure"> },
+  prNumber: number,
+  waitMs: number,
+  pollMs: number,
+): Promise<"pending" | "success" | "failure"> {
+  const deadlineMs = Date.now() + waitMs;
+  let state = await gate.gateState(prNumber);
+  while (state === "pending" && Date.now() < deadlineMs) {
+    await Bun.sleep(pollMs);
+    state = await gate.gateState(prNumber);
+  }
+  return state;
+}
+
 function failure(kind: FinishFailure, reason: string): FinishOutcome {
   return { merged: false, kind, reason };
 }
@@ -110,16 +105,6 @@ function blockPlanOnCheck(
   setPlanFinishStatus(request.db, planId, "failed", request.now, { check, owner: "owner" });
   audit(request.db, request.now, "system", "plan.finish_blocked", "plan", planId, undefined, { kind, check, reason });
   return failure(kind, reason);
-}
-
-async function awaitGateState(request: FinishRequest, prNumber: number): Promise<"pending" | "success" | "failure"> {
-  const deadlineMs = Date.now() + (request.waitMs ?? 0);
-  let gate = await request.port.gateState(prNumber);
-  while (gate === "pending" && Date.now() < deadlineMs) {
-    await Bun.sleep(request.pollMs ?? 5_000);
-    gate = await request.port.gateState(prNumber);
-  }
-  return gate;
 }
 
 export async function finishPlan(request: FinishRequest): Promise<FinishOutcome> {
@@ -157,6 +142,13 @@ export async function finishPlan(request: FinishRequest): Promise<FinishOutcome>
   const recorded = readMergeEvent(request.db, plan.id);
   if (recorded) {
     setPlanFinishStatus(request.db, plan.id, "merged", request.now);
+    recordFinishMerge(
+      request.db,
+      plan.id,
+      { number: recorded.prNumber, url: recorded.url, headSha: recorded.head },
+      recorded.mergeCommit,
+      request.now,
+    );
     evaluatePlan(request.db, plan.id, request.now);
     return { merged: true, ...recorded, isBranchDeleted: true };
   }
@@ -165,6 +157,7 @@ export async function finishPlan(request: FinishRequest): Promise<FinishOutcome>
   const remoteBase = `origin/${base}`;
   if (plan.status === "blocked") transition(request.db, "plans", plan.id, ["blocked"], "active", {}, request.now);
   setPlanFinishStatus(request.db, plan.id, "pending", request.now);
+  recordFinishAttempt(request.db, plan.id, request.now);
   let fetchError: string | null = null;
   try {
     request.repo.fetch?.();
@@ -215,7 +208,7 @@ export async function finishPlan(request: FinishRequest): Promise<FinishOutcome>
         `branch ${plan.branch} moved to ${pullRequest.headSha}, opened at ${head}`,
       );
     }
-    const gate = await awaitGateState(request, pullRequest.number);
+    const gate = await awaitGateState(request.port, pullRequest.number, request.waitMs ?? 0, request.pollMs ?? 5_000);
     if (gate === "failure") {
       return blockPlanOnCheck(
         request,
@@ -227,6 +220,12 @@ export async function finishPlan(request: FinishRequest): Promise<FinishOutcome>
     }
     if (gate === "pending") {
       setPlanFinishStatus(request.db, plan.id, "waiting", request.now);
+      recordFinishWaiting(
+        request.db,
+        plan.id,
+        { number: pullRequest.number, url: pullRequest.url, headSha: pullRequest.headSha },
+        request.now,
+      );
       return failure("gate_pending", `pull request ${pullRequest.number} gate is still pending`);
     }
     mergeCommit = await request.port.merge(pullRequest.number, head);
@@ -259,6 +258,13 @@ export async function finishPlan(request: FinishRequest): Promise<FinishOutcome>
     return blockPlanOnCheck(request, plan.id, "branch_delete", "branch delete", String(error));
   }
 
+  recordFinishMerge(
+    request.db,
+    plan.id,
+    pullRequest ? { number: pullRequest.number, url: pullRequest.url, headSha: head } : null,
+    mergeCommit,
+    request.now,
+  );
   appendTruthEvent(request.db, {
     stepId: null,
     runId: null,

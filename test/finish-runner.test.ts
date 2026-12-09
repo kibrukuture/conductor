@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
+import { ensurePlanFinish } from "#src/capabilities/plans/adapters/finish-record.ts";
 import { getPlan } from "#src/capabilities/plans/index.ts";
 import {
   appendTruthEvent,
@@ -7,6 +8,7 @@ import {
   type FinishRepo,
   finishPlan,
 } from "#src/capabilities/truth/index.ts";
+import { setPlanFinishStatus } from "#src/engine/domain.ts";
 import { mustExist, rows } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
@@ -44,6 +46,7 @@ function fixture(options: Options = {}): Fixture {
     `INSERT INTO plans (id, session_id, version, title, goal, status, branch, base_commit, final_check_status, created_at, updated_at)
      VALUES (?, 'se', 1, 'finish', 'goal', 'active', 'conductor/x', 'base-sha', 'passed', ?, ?)`,
   ).run(PLAN, NOW, NOW);
+  ensurePlanFinish(db, PLAN, NOW);
   db.query(
     `INSERT INTO steps (id, plan_id, plan_version, key, title, description, acceptance_json, depends_on_json, status, created_at, updated_at)
      VALUES ('st-one', ?, 1, 'one', 'one', 'd', '[]', '[]', 'done', ?, ?)`,
@@ -151,7 +154,7 @@ describe("finish runner", () => {
       payload: { planId: PLAN, mergeCommit: "merge-sha", head: "head-sha", pr: 7, url: "https://example/7" },
       now: NOW,
     });
-    setup.db.query("UPDATE plans SET finish_status = 'failed', status = 'blocked' WHERE id = ?").run(PLAN);
+    expect(setPlanFinishStatus(setup.db, PLAN, "failed", NOW, { check: "gate", owner: "ops" })).toBe(true);
     const outcome = await finishPlan(request(setup));
     expect(outcome.merged).toBe(true);
     const plan = planOf(setup.db);
