@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { claimConflicts, readyDrafts } from "#src/capabilities/plans/application/graph-frontier.ts";
 import { frontierInput } from "#src/capabilities/plans/application/graph-frontier-input.ts";
 import { createGraph } from "#src/capabilities/plans/application/graph-store.ts";
@@ -172,5 +175,33 @@ describe("finish gaps", () => {
     const after = frontierInput(db, "c1");
     expect(after.finishGaps).toEqual([]);
     expect(readyDrafts(after).map((draft) => draft.planId)).toEqual(["c", "b"]);
+  });
+});
+
+describe("restart stability", () => {
+  test("the order is identical after the database is reopened", () => {
+    const path = join(mkdtempSync(join(tmpdir(), "conductor-frontier-")), "db.sqlite");
+    const db = openDatabase(path);
+    seed(db);
+    createGraph(db, {
+      campaignId: "c1",
+      edges: [{ fromPlanId: "b", toPlanId: "a", kind: "depends_on" }],
+      now: NOW,
+    });
+    merge(db, "a");
+    db.query(
+      "INSERT INTO plans (id, session_id, campaign_id, title, goal, status, graph_priority, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    ).run("d", "s1", "c1", "d", "d", "draft", 1, NOW, NOW);
+    for (const planId of ["b", "c", "d"]) {
+      db.query("UPDATE plans SET graph_priority = 1 WHERE id = ?").run(planId);
+    }
+
+    const first = readyDrafts(frontierInput(db, "c1")).map((draft) => draft.planId);
+    db.close();
+
+    const reopened = openDatabase(path);
+    const second = readyDrafts(frontierInput(reopened, "c1")).map((draft) => draft.planId);
+    expect(second).toEqual(first);
+    reopened.close();
   });
 });
