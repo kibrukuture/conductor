@@ -190,6 +190,14 @@ version supersedes the previous one.
 - Witness: `facts.subject`, `latestFact`, `publishFact`.
 - Not: a plan, which is a unit of work.
 
+## Frontier
+
+The drafts whose dependencies are merged and whose surfaces are free, in a
+deterministic order. The briefing reads the same frontier for settled work.
+
+- Witness: `frontierInput`, `readyDrafts`, `briefingInput`.
+- Not: the whole graph, which includes blocked and unready drafts.
+
 ## Step
 
 The unit of work in a plan: one key, one description, one acceptance list, and a dependency
