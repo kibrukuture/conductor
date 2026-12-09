@@ -10,6 +10,9 @@ import { mustExist, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { makeCtx } from "#test/helpers.ts";
 
+// The file covers the quota contract: the workspace quota, the cohort quota,
+// fairness between cohorts, the config keys and the serial fallback.
+
 const NOW = 1_700_000_000_000;
 
 function seedSeat(options: { runStatus?: string; released?: boolean; cohort?: string } = {}) {
@@ -95,6 +98,20 @@ describe("checkSeatQuota", () => {
   });
 });
 
+function dispatchFacts(ctx: ReturnType<typeof makeCtx>) {
+  return {
+    db: ctx.db,
+    config: ctx.conductor.config,
+    now: ctx.conductor.now,
+    runtime: ctx.conductor.runtime,
+    runtimes: ctx.conductor.runtimes,
+    ownerId: ctx.conductor.ownerId ?? "daemon-a",
+    workspaceRoot: ctx.root,
+    health: ctx.conductor.health,
+    isKilled: () => false,
+  };
+}
+
 function configWithSeats(maxActiveSeats: number, cohortQuota: number): ConductorConfig {
   return {
     ...DEFAULT_CONFIG,
@@ -151,20 +168,7 @@ describe("dispatch under the seat quota", () => {
       .run(firstStep.id, firstSeat.sessionId, ctx.clock.now(), ctx.clock.now());
 
     const secondStep = mustExist(getPlanSteps(ctx.db, second.id)[0], "step");
-    const decision = await explainDispatch(
-      {
-        db: ctx.db,
-        config: ctx.conductor.config,
-        now: ctx.conductor.now,
-        runtime: ctx.conductor.runtime,
-        runtimes: ctx.conductor.runtimes,
-        ownerId: ctx.conductor.ownerId ?? "daemon-a",
-        workspaceRoot: ctx.root,
-        health: ctx.conductor.health,
-        isKilled: () => false,
-      },
-      secondStep,
-    );
+    const decision = await explainDispatch(dispatchFacts(ctx), secondStep);
 
     expect(decision.ok).toBe(false);
     if (!decision.ok) expect(decision.gate).toBe("concurrency_limit");
@@ -269,5 +273,79 @@ describe("cohort fairness", () => {
       { cohort: "small", graph_priority: 1, isolation: "own-worktree" },
     ]);
     expect(created.created.length).toBe(2);
+  });
+});
+
+async function activate(ctx: ReturnType<typeof makeCtx>, planId: string): Promise<void> {
+  const submitted = ctx.conductor.submitPlan(planId);
+  if (submitted.approval) await ctx.conductor.decide(submitted.approval.id, "approved", "tester");
+}
+
+function makeSerialPlan(ctx: ReturnType<typeof makeCtx>, key: string) {
+  return ctx.conductor.createPlan({
+    sessionId: ctx.sessionId,
+    title: key,
+    goal: key,
+    steps: [
+      {
+        key: "s1",
+        title: "s1",
+        description: "s1",
+        acceptance: [{ kind: "command", command: "bun -e 'process.exit(0)'" }],
+      },
+    ],
+  });
+}
+
+describe("the serial fallback", () => {
+  test("a serial campaign is not subject to the seat quota", async () => {
+    const ctx = makeCtx({ attach: true, config: configWithSeats(0, 0) });
+    const plan = makeSerialPlan(ctx, "serial");
+    await activate(ctx, plan.id);
+    const step = mustExist(getPlanSteps(ctx.db, plan.id)[0], "step");
+
+    const decision = await explainDispatch(dispatchFacts(ctx), step);
+    expect(decision.ok).toBe(true);
+  });
+
+  test("a serial campaign still uses the day budget concurrency cap", async () => {
+    const ctx = makeCtx({ attach: true, config: configWithSeats(0, 0) });
+    const plan = makeSerialPlan(ctx, "serial");
+    await activate(ctx, plan.id);
+    const now = ctx.clock.now();
+    const period = new Date(now).toISOString().slice(0, 10);
+
+    ctx.db
+      .query(
+        "INSERT INTO sessions (id, workspace_id, runtime, runtime_session_id, created_at, updated_at) VALUES ('s2', ?, 'opencode', 'rt-2', ?, ?)",
+      )
+      .run(ctx.workspaceId, now, now);
+    ctx.db
+      .query(
+        "INSERT INTO plans (id, session_id, title, goal, status, created_at, updated_at) VALUES ('p2', 's2', 'p2', 'g', 'active', ?, ?)",
+      )
+      .run(now, now);
+    ctx.db
+      .query(
+        `INSERT INTO steps (id, plan_id, plan_version, key, title, description, acceptance_json, depends_on_json, status, created_at, updated_at)
+         VALUES ('st2', 'p2', 1, 's1', 's1', 's1', '[]', '[]', 'running', ?, ?)`,
+      )
+      .run(now, now);
+    ctx.db
+      .query(
+        "INSERT INTO runs (id, step_id, session_id, attempt, status, created_at, updated_at) VALUES ('r2', 'st2', 's2', 1, 'running', ?, ?)",
+      )
+      .run(now, now);
+    ctx.db
+      .query(
+        "INSERT INTO budgets (id, scope, scope_id, period, max_concurrent, created_at, updated_at) VALUES ('b1', 'day', ?, ?, 1, ?, ?)",
+      )
+      .run(ctx.workspaceId, period, now, now);
+
+    const step = mustExist(getPlanSteps(ctx.db, plan.id)[0], "step");
+    const decision = await explainDispatch(dispatchFacts(ctx), step);
+
+    expect(decision.ok).toBe(false);
+    if (!decision.ok) expect(decision.gate).toBe("concurrency_limit");
   });
 });
