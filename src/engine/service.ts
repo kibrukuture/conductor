@@ -20,7 +20,7 @@ import { SessionPool } from "#src/runtime/pool.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import { missingRuntime } from "#src/runtime/runtime.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { type Clock, systemClock } from "#src/shared/core.ts";
+import { type Clock, ConductorError, systemClock } from "#src/shared/core.ts";
 import type { Database } from "#src/shared/db.ts";
 import { jsonLogger, type Logger, silentLogger } from "#src/shared/logging.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";
@@ -74,6 +74,14 @@ export class Conductor extends ServiceRuntime {
     // Each instance owns its config: a model switch or an MCP update in one
     // Conductor must not leak into another instance or the exported default.
     this.config = structuredClone(options.config ?? DEFAULT_CONFIG);
+    // The Steward lease must outlive one tick, or a wake-up races its own
+    // expiry and the fencing token churns without protecting anything.
+    if (this.config.daemon.leaseTtlMs <= this.config.daemon.tickMs) {
+      throw new ConductorError(
+        "invalid_input",
+        `daemon.leaseTtlMs (${this.config.daemon.leaseTtlMs}) must exceed daemon.tickMs (${this.config.daemon.tickMs})`,
+      );
+    }
     this.runtime = options.runtime ?? missingRuntime();
     this.runtimes = { [this.runtime.id]: this.runtime, ...(options.runtimes ?? {}) };
     this.integrations = options.integrations ?? [];
