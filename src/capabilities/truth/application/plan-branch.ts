@@ -219,6 +219,111 @@ export function checkPlanBranch(request: PlanBranchRequest): PlanBranchRecord {
   return { planId: request.planId, branch: plan.branch, baseCommit: plan.base_commit };
 }
 
+export interface PlanBranchRefreshRequest extends PlanBranchRequest {
+  /** The branch to refresh onto. `master` by default. */
+  readonly baseRef?: string | undefined;
+}
+
+export interface PlanBranchRefreshResult {
+  readonly planId: string;
+  readonly branch: string | null;
+  readonly previousBase: string | null;
+  readonly baseCommit: string | null;
+  readonly moved: boolean;
+}
+
+/**
+ * Moves a draft branch to the current base when it has no commits of its own.
+ * A branch with work is not a draft; it is refused, never rebased or reset.
+ * The ref update is a compare-and-swap on the old head, so a branch that moved
+ * while the check ran is refused instead of overwritten.
+ */
+export function refreshPlanBranch(request: PlanBranchRefreshRequest): PlanBranchRefreshResult {
+  const plan = planRow(request.db, request.planId);
+  if (plan.status === "done" || plan.status === "cancelled" || !plan.branch || !plan.base_commit) {
+    return {
+      planId: request.planId,
+      branch: plan.branch,
+      previousBase: plan.base_commit,
+      baseCommit: plan.base_commit,
+      moved: false,
+    };
+  }
+  const isRepo = git(request.root, ["rev-parse", "--is-inside-work-tree"]).stdout === "true";
+  if (!isRepo) {
+    return {
+      planId: request.planId,
+      branch: plan.branch,
+      previousBase: plan.base_commit,
+      baseCommit: plan.base_commit,
+      moved: false,
+    };
+  }
+  const baseRef = request.baseRef ?? "master";
+  const target = resolveBase(request.root, baseRef);
+  if (!target) throw new ConductorError("invalid_input", `cannot resolve base branch ${baseRef}`);
+  const branchRef = plan.branch;
+  const head = branchCommit(request.root, branchRef);
+  if (!head) throw new ConductorError("conflict", `branch ${branchRef} is missing`);
+
+  if (head === target) {
+    if (plan.base_commit !== target) {
+      request.db
+        .query("UPDATE plans SET base_commit = ?, updated_at = ? WHERE id = ? AND branch = ? AND base_commit = ?")
+        .run(target, request.now, request.planId, branchRef, plan.base_commit);
+    }
+    return {
+      planId: request.planId,
+      branch: branchRef,
+      previousBase: plan.base_commit,
+      baseCommit: target,
+      moved: false,
+    };
+  }
+
+  const baseIsAncestor = isAncestor(request.root, plan.base_commit, branchRef);
+  const headIsAncestor = git(request.root, ["merge-base", "--is-ancestor", head, plan.base_commit]).code === 0;
+  if (head !== plan.base_commit && (baseIsAncestor || !headIsAncestor)) {
+    throw new ConductorError(
+      "policy_denied",
+      `branch ${branchRef} has commits beyond ${plan.base_commit}; refusing to move it to ${baseRef}`,
+    );
+  }
+
+  const movedRef = git(request.root, ["update-ref", `refs/heads/${branchRef}`, target, head]);
+  if (movedRef.code !== 0) {
+    throw new ConductorError("conflict", `branch ${branchRef} moved during refresh: ${movedRef.stderr}`);
+  }
+  const recorded = request.db
+    .query("UPDATE plans SET base_commit = ?, updated_at = ? WHERE id = ? AND branch = ? AND base_commit = ?")
+    .run(target, request.now, request.planId, branchRef, plan.base_commit).changes;
+  if (recorded !== 1) {
+    git(request.root, ["update-ref", `refs/heads/${branchRef}`, head, target]);
+    throw new ConductorError("conflict", `plan ${request.planId} changed base while refresh ran`);
+  }
+  appendTruthEvent(request.db, {
+    stepId: null,
+    runId: null,
+    event: "plan.branch_refreshed",
+    commitSha: target,
+    payload: {
+      planId: request.planId,
+      branch: branchRef,
+      base: baseRef,
+      previousBase: plan.base_commit,
+      baseCommit: target,
+    },
+    now: request.now,
+  });
+  return {
+    planId: request.planId,
+    branch: branchRef,
+    previousBase: plan.base_commit,
+    baseCommit: target,
+    moved: true,
+  };
+}
+
 function hasLandedEvent(db: Database, planId: string): boolean {
   const landedEvent = rowOf<{ id: string }>(
     db

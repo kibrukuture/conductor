@@ -110,6 +110,8 @@ export type {
   PlanBranchDeleteRequest,
   PlanBranchEnsureRequest,
   PlanBranchRecord,
+  PlanBranchRefreshRequest,
+  PlanBranchRefreshResult,
   PlanBranchRequest,
   PlanBranchState,
 } from "#src/capabilities/truth/application/plan-branch.ts";
@@ -119,6 +121,7 @@ export {
   deletePlanBranch,
   ensurePlanBranch,
   readPlanBranch,
+  refreshPlanBranch,
 } from "#src/capabilities/truth/application/plan-branch.ts";
 export type {
   FinishFailure,

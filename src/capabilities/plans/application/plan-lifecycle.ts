@@ -9,7 +9,7 @@ import { ensureResearchEvidence } from "#src/capabilities/plans/application/rese
 import { ensureRecordingEvidence } from "#src/capabilities/plans/application/step-evidence.ts";
 import { ensureVisualEvidence } from "#src/capabilities/plans/application/visual-evidence.ts";
 import { preflightDispatch, recordDispatchBlocked } from "#src/capabilities/runs/index.ts";
-import { appendTruthEvent, ensurePlanBranch } from "#src/capabilities/truth/index.ts";
+import { appendTruthEvent, ensurePlanBranch, refreshPlanBranch } from "#src/capabilities/truth/index.ts";
 import {
   activatePlan,
   audit,
@@ -251,6 +251,9 @@ export async function decide(
         assertNoOtherActivePlan(host.db, approval.plan_id, approvalPlan.session_id);
       }
       attachPlanBranch(host, approval.plan_id);
+      if (host.workspaceRoot) {
+        refreshPlanBranch({ db: host.db, root: host.workspaceRoot, planId: approval.plan_id, now });
+      }
       activatePlan(host.db, approval.plan_id, now);
       preflightPlan(host, approval.plan_id);
     } else cancelPlanRow(host.db, approval.plan_id, now, "plan denied");
@@ -502,6 +505,9 @@ export function submitPlan(host: PlanLifecycleHost, planId: string): { plan: Pla
   if (!draftPlan) throw new ConductorError("not_found", `plan ${planId}`);
   assertNoOtherActivePlan(host.db, planId, draftPlan.session_id);
   assertPriorPlansMerged(host, planId, draftPlan.session_id);
+  if (host.workspaceRoot) {
+    refreshPlanBranch({ db: host.db, root: host.workspaceRoot, planId, now });
+  }
   const plan = submitPlanRow(host.db, planId, now);
   // The campaign budget counts admissions, not drafts. The Steward and a manual
   // submit both pass through here, so this is the one place the count moves.
