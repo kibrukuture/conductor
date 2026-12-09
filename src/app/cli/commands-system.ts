@@ -15,6 +15,7 @@ import { listEvents } from "#src/capabilities/events/index.ts";
 import { FACT_SCOPE_LIST, listFacts, publishFact } from "#src/capabilities/facts/index.ts";
 import { writeRoleModels } from "#src/capabilities/models/index.ts";
 import {
+  admitPlan,
   createManifest,
   frontierInput,
   listActiveClaims,
@@ -26,7 +27,16 @@ import {
 import { getSession } from "#src/capabilities/sessions/index.ts";
 
 import { graphStatus } from "#src/engine/graph-status.ts";
-import { ConductorError, flag, isOneOf, mustExist, rows as rowsOf } from "#src/shared/core.ts";
+import {
+  ConductorError,
+  flag,
+  isOneOf,
+  mustExist,
+  parseJson,
+  row as rowOf,
+  rows as rowsOf,
+  ulid,
+} from "#src/shared/core.ts";
 import { HttpMetricsExporter } from "#src/telemetry/metrics.ts";
 
 export async function handleSystemCommand(
@@ -71,6 +81,55 @@ export async function handleSystemCommand(
             ctx.out,
           );
           return 0;
+        }
+        if (action === "admit") {
+          const campaign = campaignId ? getCampaign(ctx.db, campaignId) : conductor.listCampaigns("active")[0];
+          if (!campaign) {
+            ctx.err("no active campaign; pass --campaign <id>");
+            return 1;
+          }
+          const key = flag(parsed.flags, "plan");
+          if (!key) {
+            ctx.err("campaign graph admit requires --plan <id|key>");
+            return 1;
+          }
+          const plan = rowOf<{ id: string; surfaces_json: string }>(
+            ctx.db
+              .query("SELECT id, surfaces_json FROM plans WHERE campaign_id = ? AND (id = ? OR contract_key = ?)")
+              .get(campaign.id, key, key),
+          );
+          if (!plan) {
+            ctx.err(`plan not found: ${key}`);
+            return 1;
+          }
+          const claims = parseJson<string[]>(plan.surfaces_json, []).map((surface) => ({
+            surface,
+            kind: "path" as const,
+          }));
+          try {
+            const admittedPlan = await admitPlan(conductor, {
+              campaignId: campaign.id,
+              planId: plan.id,
+              waveId: `cli-${ulid(conductor.now)}`,
+              claims,
+              now: conductor.now,
+            });
+            print(
+              {
+                planId: admittedPlan.plan.id,
+                status: admittedPlan.plan.status,
+                reserved: admittedPlan.reservation.reserved.length,
+              },
+              ctx.out,
+            );
+            return 0;
+          } catch (error) {
+            if (error instanceof ConductorError) {
+              ctx.err(error.message);
+              return 1;
+            }
+            throw error;
+          }
         }
         if (action === "list" || action === "status" || action === undefined) {
           const campaign = campaignId ? getCampaign(ctx.db, campaignId) : conductor.listCampaigns("active")[0];
