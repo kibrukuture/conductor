@@ -1,7 +1,9 @@
 import type { Database } from "bun:sqlite";
-import { acquireLease, getActiveLease } from "#src/capabilities/leases/index.ts";
+import { acquireLease, getActiveLease, releaseLease } from "#src/capabilities/leases/index.ts";
+import { allocateSeat, getSeat, releaseSeat, type SeatHost } from "#src/capabilities/sessions/application/seat.ts";
+import type { Seat } from "#src/capabilities/sessions/domain/seat.ts";
 import { audit, getWorkspace, pausePlan } from "#src/engine/domain.ts";
-import { getSession, listPlans } from "#src/engine/store.ts";
+import { getSession, listPlans, markSessionAttached, markSessionDetached } from "#src/engine/store.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 import { ConductorError } from "#src/shared/core.ts";
@@ -74,4 +76,49 @@ export async function rematerializeLostSessions(
     replaced++;
   }
   return { replaced, paused };
+}
+
+export interface SeatRecoveryHost extends SeatHost {
+  readonly runtimes?: Record<string, RuntimeAdapter>;
+}
+
+export interface SeatRecoveryResult {
+  readonly seat: Seat;
+  readonly action: "reattached" | "reallocated";
+}
+
+/**
+ * Recovers one seat. A live thread is reattached in place. A dead thread is
+ * replaced with a new seat and a new thread that keeps the old branch worktree;
+ * the plan's origin session is never used.
+ */
+export async function recoverSeat(host: SeatRecoveryHost, seatId: string): Promise<SeatRecoveryResult | null> {
+  const seat = getSeat(host.db, seatId);
+  if (!seat || seat.releasedAt !== null) return null;
+  const session = getSession(host.db, seat.sessionId);
+  if (!session) return null;
+  const adapter = host.runtimes?.[seat.runtime] ?? host.runtime;
+  try {
+    await adapter.getSession(seat.runtimeSessionId);
+    markSessionAttached(host.db, seat.sessionId, host.now);
+    return { seat, action: "reattached" };
+  } catch (error) {
+    if (!(error instanceof ConductorError) || error.code !== "not_found") throw error;
+  }
+
+  releaseSeat(host.db, seat.id, host.now);
+  if (seat.leaseId) releaseLease(host.db, seat.leaseId, host.now);
+  markSessionDetached(host.db, seat.sessionId, host.now);
+  const replacement = await allocateSeat(host, seat.planId, { worktreePath: seat.worktreePath });
+  audit(
+    host.db,
+    host.now,
+    "system",
+    "seat.reallocated",
+    "seat",
+    replacement.id,
+    { seatId: seat.id, runtimeSessionId: seat.runtimeSessionId },
+    { seatId: replacement.id, runtimeSessionId: replacement.runtimeSessionId, planId: seat.planId },
+  );
+  return { seat: replacement, action: "reallocated" };
 }

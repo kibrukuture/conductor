@@ -28,7 +28,10 @@ export {
 export { type HealthProbeHost, probeRuntimeHealth } from "#src/capabilities/sessions/application/health-probe.ts";
 export {
   type RematerializeHost,
+  recoverSeat,
   rematerializeLostSessions,
+  type SeatRecoveryHost,
+  type SeatRecoveryResult,
 } from "#src/capabilities/sessions/application/rematerialize.ts";
 export {
   type ActivateSeatInput,

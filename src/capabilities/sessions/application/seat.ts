@@ -33,6 +33,11 @@ export interface CreateSeatInput {
 
 export type BindSeatToPlanInput = CreateSeatInput;
 
+export interface SeatAllocationOptions {
+  /** Reuse the worktree of a seat being replaced instead of creating another. */
+  readonly worktreePath?: string | null;
+}
+
 interface SeatRow {
   readonly id: string;
   readonly plan_id: string;
@@ -185,7 +190,7 @@ export function activateSeat(db: Database, seatId: string, input: ActivateSeatIn
  * and the active seat. A failure throws before the seat row exists and never
  * falls back to the plan's parent session.
  */
-export async function allocateSeat(host: SeatHost, planId: string): Promise<Seat> {
+export async function allocateSeat(host: SeatHost, planId: string, options: SeatAllocationOptions = {}): Promise<Seat> {
   const plan = getPlan(host.db, planId);
   if (!plan) throw new ConductorError("not_found", `plan ${planId}`);
 
@@ -247,6 +252,12 @@ export async function allocateSeat(host: SeatHost, planId: string): Promise<Seat
         status: "active",
         now: host.now,
       });
+  if (options.worktreePath) {
+    host.db
+      .query("UPDATE seats SET worktree_path = ?, updated_at = ? WHERE id = ?")
+      .run(options.worktreePath, host.now, seat.id);
+    return mustSeat(host.db, seat.id);
+  }
   try {
     const worktree = createSeatWorktree(host.db, {
       root: workspace.root_path,
