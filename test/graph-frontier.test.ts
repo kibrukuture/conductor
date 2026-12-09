@@ -148,3 +148,29 @@ describe("blocked ancestors", () => {
     expect(readyDrafts(input).map((draft) => draft.planId)).toEqual(["c"]);
   });
 });
+
+describe("finish gaps", () => {
+  test("a done plan without a merge is a finish gap and its successor waits", () => {
+    const db = openDatabase(":memory:");
+    seed(db);
+    db.query("UPDATE plans SET surfaces_json = ? WHERE id = 'a'").run('["src/a.ts"]');
+    createGraph(db, {
+      campaignId: "c1",
+      edges: [{ fromPlanId: "b", toPlanId: "a", kind: "depends_on" }],
+      now: NOW,
+    });
+    db.query(
+      "INSERT INTO plan_claims (id, plan_id, campaign_id, surface, kind, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+    ).run("cl1", "a", "c1", "src/a.ts", "path", NOW);
+
+    const before = frontierInput(db, "c1");
+    expect(before.finishGaps).toEqual(["a"]);
+    expect(before.activeClaims.map((claim) => claim.planId)).toContain("a");
+    expect(readyDrafts(before).map((draft) => draft.planId)).toEqual(["c"]);
+
+    merge(db, "a");
+    const after = frontierInput(db, "c1");
+    expect(after.finishGaps).toEqual([]);
+    expect(readyDrafts(after).map((draft) => draft.planId)).toEqual(["c", "b"]);
+  });
+});

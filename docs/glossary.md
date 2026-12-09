@@ -125,6 +125,14 @@ an unrelated draft still admits.
 - Witness: `frontierInput`, `hasBlockedAncestor`.
 - Not: a parent plan from delegation.
 
+## Finish gap
+
+A plan that is `done` without a `plan.merged` truth event. It is not landed: it keeps its
+claims and its successors wait.
+
+- Witness: `frontierInput.finishGaps`.
+- Not: a blocked plan, which is `blocked`, not `done`.
+
 ## Step
 
 The unit of work in a plan: one key, one description, one acceptance list, and a dependency

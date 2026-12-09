@@ -17,6 +17,7 @@ export interface FrontierInput {
   readonly campaignId: string;
   readonly drafts: readonly FrontierDraft[];
   readonly mergedPlanIds: readonly string[];
+  readonly finishGaps: readonly string[];
   readonly blockedPlanIds: readonly string[];
   readonly activeClaims: readonly PlanClaim[];
   readonly edges: readonly PlanEdge[];
@@ -89,6 +90,19 @@ export function frontierInput(db: Database, campaignId: string): FrontierInput {
       .all(campaignId),
   ).map((plan) => plan.id);
 
+  const finishGaps = rowsOf<{ id: string }>(
+    db
+      .query(
+        `SELECT p.id AS id FROM plans p
+         WHERE p.campaign_id = ? AND p.status = 'done'
+           AND NOT EXISTS (SELECT 1 FROM truth_events e
+                           WHERE e.event = 'plan.merged'
+                             AND json_extract(e.payload_json, '$.planId') = p.id)
+         ORDER BY p.created_at ASC, p.id ASC`,
+      )
+      .all(campaignId),
+  ).map((plan) => plan.id);
+
   const blockedPlanIds = rowsOf<{ id: string }>(
     db
       .query("SELECT id FROM plans WHERE campaign_id = ? AND status = 'blocked' ORDER BY created_at ASC, id ASC")
@@ -99,6 +113,7 @@ export function frontierInput(db: Database, campaignId: string): FrontierInput {
     campaignId,
     drafts,
     mergedPlanIds,
+    finishGaps,
     blockedPlanIds,
     activeClaims: listActiveClaims(db, campaignId),
     edges,
