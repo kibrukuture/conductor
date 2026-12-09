@@ -66,26 +66,25 @@ function decisionCount(ctx: TestCtx): number {
 
 /** Simulates another owner taking the fence after the lease was read. */
 function forceStaleStateRead(ctx: TestCtx): void {
-  const originalQuery = ctx.db.query.bind(ctx.db) as unknown as (sql: string) => {
-    get: (...params: unknown[]) => unknown;
-  };
+  const originalQuery = ctx.db.query.bind(ctx.db);
   let stateRead = 0;
-  const database = ctx.db as unknown as { query: (sql: string) => unknown };
-  database.query = (sql: string) => {
-    const statement = originalQuery(sql);
-    if (!sql.includes("FROM steward_state")) return statement;
-    return {
-      get: (param: unknown) => {
-        stateRead += 1;
-        const rowValue = statement.get(param);
-        // Read 4 is the preflight; 1 is the lease read, 2 the acquire and 3 the view.
-        if (stateRead === 4 && rowValue !== null && typeof rowValue === "object") {
-          return { ...(rowValue as Record<string, unknown>), fencing_token: 99 };
-        }
-        return rowValue;
-      },
-    };
-  };
+  Object.defineProperty(ctx.db, "query", {
+    value: (sql: string) => {
+      const statement = originalQuery(sql);
+      if (!sql.includes("FROM steward_state")) return statement;
+      return {
+        get: (param: string) => {
+          stateRead += 1;
+          const rowValue = statement.get(param);
+          // Read 4 is the preflight; 1 is the lease read, 2 the acquire and 3 the view.
+          if (stateRead === 4 && rowValue !== null && typeof rowValue === "object") {
+            return { ...rowValue, fencing_token: 99 };
+          }
+          return rowValue;
+        },
+      };
+    },
+  });
 }
 
 describe("the Steward handoff preflight", () => {

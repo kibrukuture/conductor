@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { keptStepKeyList } from "#src/capabilities/plans/application/plan-version.ts";
+import { keptStepKeyList } from "#src/capabilities/plans/index.ts";
 import { row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 
 export interface StewardWorkspace {

@@ -5,7 +5,7 @@ import { readStewardState } from "#src/capabilities/steward/application/state.ts
 import type { LandedPorts } from "#src/capabilities/steward/domain/landed.ts";
 import { evaluatePlan } from "#src/engine/domain/plan-status.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { rows as rowsOf } from "#src/shared/core.ts";
+import { parseJson, rows as rowsOf } from "#src/shared/core.ts";
 import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 const STEP = {
@@ -70,7 +70,7 @@ function blockedPlanIds(ctx: TestCtx): string[] {
 function blockAudits(ctx: TestCtx): { entityId: string; after: unknown }[] {
   return rowsOf<{ entity_id: string; after_json: string }>(
     ctx.db.query("SELECT entity_id, after_json FROM audit_log WHERE action = 'plan.blocked' ORDER BY at").all(),
-  ).map((row) => ({ entityId: row.entity_id, after: JSON.parse(row.after_json) }));
+  ).map((row) => ({ entityId: row.entity_id, after: parseJson<unknown>(row.after_json, null) }));
 }
 
 describe("the Steward resolves a multiple-active anomaly", () => {

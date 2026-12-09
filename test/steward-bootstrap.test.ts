@@ -105,7 +105,8 @@ describe("the Steward bootstrap", () => {
     expect(getPlan(ctx.db, blocked.id)?.status).toBe("blocked");
     expect(getPlan(ctx.db, draft.id)?.status).toBe("active");
     expect(readStewardState(ctx.db, ctx.workspaceId)?.lastPlanId).toBe(draft.id);
-    expect(decisions(ctx)).toEqual(expect.arrayContaining(["landed", "handoff"]));
+    expect(decisions(ctx)).toContain("landed");
+    expect(decisions(ctx)).toContain("handoff");
     expect(decisions(ctx)).not.toContain("waiting");
   });
 
