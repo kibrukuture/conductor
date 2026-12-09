@@ -1,0 +1,171 @@
+import type { Migration } from "#src/shared/migrations-format.ts";
+
+/**
+ * The effect, repair, launch, daemon and program tables, plus the additive
+ * columns the recovery and live-acceptance plans read. Append-only.
+ */
+export const EFFECT_MIGRATIONS: Migration[] = [
+  {
+    version: 38,
+    name: "effect_leases",
+    sql: `
+CREATE TABLE effect_leases (
+  id           TEXT PRIMARY KEY,
+  kind         TEXT NOT NULL CHECK (kind IN ('final-gate','finish','launch','admission','outbox','merge-review')),
+  entity_id    TEXT NOT NULL,
+  owner        TEXT NOT NULL,
+  token        INTEGER NOT NULL,
+  acquired_at  INTEGER NOT NULL,
+  heartbeat_at INTEGER NOT NULL,
+  expires_at   INTEGER NOT NULL,
+  released_at  INTEGER,
+  status       TEXT NOT NULL CHECK (status IN ('active','done','failed','cancelled')),
+  created_at   INTEGER NOT NULL,
+  updated_at   INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX ux_effect_leases_active ON effect_leases(kind, entity_id) WHERE released_at IS NULL;
+CREATE INDEX ix_effect_leases_status ON effect_leases(status);
+`,
+  },
+  {
+    version: 39,
+    name: "repairs",
+    sql: `
+CREATE TABLE repairs (
+  id            TEXT PRIMARY KEY,
+  entity_type   TEXT NOT NULL CHECK (entity_type IN ('plan','step','run','finish','seat','campaign','daemon')),
+  entity_id     TEXT NOT NULL,
+  action        TEXT NOT NULL,
+  from_status   TEXT NOT NULL,
+  to_status     TEXT NOT NULL,
+  actor         TEXT NOT NULL,
+  reason        TEXT NOT NULL CHECK (length(reason) > 0),
+  attempt       INTEGER NOT NULL,
+  evidence_json TEXT NOT NULL CHECK (json_valid(evidence_json)),
+  created_at    INTEGER NOT NULL,
+  updated_at    INTEGER NOT NULL,
+  UNIQUE (entity_type, entity_id, action, from_status, to_status, attempt)
+);
+CREATE INDEX ix_repairs_entity ON repairs(entity_type, entity_id);
+`,
+  },
+  {
+    version: 40,
+    name: "session_launches",
+    sql: `
+CREATE TABLE session_launches (
+  id                TEXT PRIMARY KEY,
+  session_id        TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  parent_session_id TEXT REFERENCES sessions(id) ON DELETE SET NULL,
+  parent_plan_id    TEXT REFERENCES plans(id) ON DELETE SET NULL,
+  parent_step_id    TEXT REFERENCES steps(id) ON DELETE SET NULL,
+  workspace_id      TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  role              TEXT NOT NULL,
+  runtime           TEXT NOT NULL,
+  project_id        TEXT,
+  thread_id         TEXT,
+  directory         TEXT NOT NULL,
+  runtime_session_id TEXT NOT NULL,
+  launch_key        TEXT NOT NULL UNIQUE,
+  created_at        INTEGER NOT NULL,
+  updated_at        INTEGER NOT NULL
+);
+CREATE INDEX ix_session_launches_session ON session_launches(session_id);
+CREATE INDEX ix_session_launches_parent ON session_launches(parent_session_id);
+CREATE INDEX ix_session_launches_plan ON session_launches(parent_plan_id);
+CREATE INDEX ix_session_launches_step ON session_launches(parent_step_id);
+CREATE INDEX ix_session_launches_workspace ON session_launches(workspace_id);
+`,
+  },
+  {
+    version: 41,
+    name: "daemon_instances",
+    sql: `
+CREATE TABLE daemon_instances (
+  id            TEXT PRIMARY KEY,
+  pid           INTEGER NOT NULL,
+  started_at    INTEGER NOT NULL,
+  loaded_commit TEXT NOT NULL,
+  heartbeat_at  INTEGER NOT NULL,
+  status        TEXT NOT NULL CHECK (status IN ('starting','ready','draining','stopped')),
+  created_at    INTEGER NOT NULL,
+  updated_at    INTEGER NOT NULL
+);
+CREATE INDEX ix_daemon_instances_status ON daemon_instances(status);
+`,
+  },
+  {
+    version: 42,
+    name: "program_manifests",
+    sql: `
+CREATE TABLE program_manifests (
+  id            TEXT PRIMARY KEY,
+  program       TEXT NOT NULL,
+  version       INTEGER NOT NULL,
+  hash          TEXT NOT NULL UNIQUE,
+  manifest_json TEXT NOT NULL CHECK (json_valid(manifest_json)),
+  created_at    INTEGER NOT NULL,
+  updated_at    INTEGER NOT NULL,
+  UNIQUE (program, version)
+);
+CREATE INDEX ix_program_manifests_program ON program_manifests(program);
+`,
+  },
+  {
+    version: 43,
+    name: "effect_columns",
+    sql: `
+ALTER TABLE runs ADD COLUMN untracked_paths_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(untracked_paths_json));
+ALTER TABLE runs ADD COLUMN base_kind TEXT CHECK (base_kind IN ('branch_merge_base','plan_base','workspace_head'));
+ALTER TABLE runs ADD COLUMN failure_kind TEXT;
+
+ALTER TABLE plans ADD COLUMN outcome_json TEXT CHECK (outcome_json IS NULL OR json_valid(outcome_json));
+ALTER TABLE plans ADD COLUMN program_key TEXT;
+ALTER TABLE plans ADD COLUMN final_check_kind TEXT;
+ALTER TABLE plans ADD COLUMN final_check_attempts INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE plans ADD COLUMN final_check_next_retry_at INTEGER;
+ALTER TABLE plans ADD COLUMN final_check_head TEXT;
+ALTER TABLE plans ADD COLUMN final_check_output_hash TEXT;
+
+ALTER TABLE plan_finish ADD COLUMN failure_kind TEXT;
+ALTER TABLE plan_finish ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE plan_finish ADD COLUMN next_retry_at INTEGER;
+ALTER TABLE plan_finish ADD COLUMN last_head TEXT;
+
+ALTER TABLE sessions ADD COLUMN model_base TEXT;
+ALTER TABLE sessions ADD COLUMN model_variant TEXT;
+
+ALTER TABLE seats ADD COLUMN parent_session_id TEXT REFERENCES sessions(id) ON DELETE SET NULL;
+ALTER TABLE seats ADD COLUMN role TEXT;
+ALTER TABLE seats ADD COLUMN directory TEXT;
+CREATE INDEX ix_seats_parent_session ON seats(parent_session_id);
+`,
+  },
+  {
+    version: 44,
+    name: "outbox_terminal_states",
+    sql: `
+CREATE TABLE outbox_next (
+  id                 TEXT PRIMARY KEY,
+  topic              TEXT NOT NULL,
+  payload_json       TEXT NOT NULL CHECK (json_valid(payload_json)),
+  status             TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','processing','done','failed','cancelled','dead_letter')),
+  attempts           INTEGER NOT NULL DEFAULT 0,
+  available_at       INTEGER NOT NULL,
+  locked_until       INTEGER,
+  last_error         TEXT,
+  dedupe_key         TEXT,
+  next_retry_at      INTEGER,
+  dead_letter_reason TEXT,
+  created_at         INTEGER NOT NULL,
+  updated_at         INTEGER NOT NULL
+);
+INSERT INTO outbox_next (id, topic, payload_json, status, attempts, available_at, locked_until, last_error, dedupe_key, created_at, updated_at)
+  SELECT id, topic, payload_json, status, attempts, available_at, locked_until, last_error, dedupe_key, created_at, updated_at FROM outbox;
+DROP TABLE outbox;
+ALTER TABLE outbox_next RENAME TO outbox;
+CREATE UNIQUE INDEX ux_outbox_dedupe_key ON outbox(dedupe_key) WHERE dedupe_key IS NOT NULL;
+CREATE INDEX ix_outbox_status_available ON outbox(status, available_at);
+`,
+  },
+];
