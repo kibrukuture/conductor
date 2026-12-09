@@ -64,6 +64,30 @@ function decisionCount(ctx: TestCtx): number {
   return rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM steward_decisions").get())?.n ?? 0;
 }
 
+/** Simulates another owner taking the fence after the lease was read. */
+function forceStaleStateRead(ctx: TestCtx): void {
+  const originalQuery = ctx.db.query.bind(ctx.db) as unknown as (sql: string) => {
+    get: (...params: unknown[]) => unknown;
+  };
+  let stateRead = 0;
+  const database = ctx.db as unknown as { query: (sql: string) => unknown };
+  database.query = (sql: string) => {
+    const statement = originalQuery(sql);
+    if (!sql.includes("FROM steward_state")) return statement;
+    return {
+      get: (param: unknown) => {
+        stateRead += 1;
+        const rowValue = statement.get(param);
+        // Read 4 is the preflight; 1 is the lease read, 2 the acquire and 3 the view.
+        if (stateRead === 4 && rowValue !== null && typeof rowValue === "object") {
+          return { ...(rowValue as Record<string, unknown>), fencing_token: 99 };
+        }
+        return rowValue;
+      },
+    };
+  };
+}
+
 describe("the Steward handoff preflight", () => {
   test("an old token leaves the draft and writes no decision", () => {
     const ctx = advanceCtx();
@@ -79,6 +103,18 @@ describe("the Steward handoff preflight", () => {
     expect(preflight.kind).toBe("stale");
     expect(decisionCount(ctx)).toBe(0);
     expect(getPlan(ctx.db, draft.id)?.status).toBe("draft");
+  });
+
+  test("a fencing takeover after the lease stops the advance and leaves the draft", async () => {
+    const ctx = advanceCtx();
+    const draft = createPlan(ctx, "draft");
+    forceStaleStateRead(ctx);
+
+    expect(await advanceStewardState(ctx.conductor, fakePorts())).toBe(0);
+
+    expect(getPlan(ctx.db, draft.id)?.status).toBe("draft");
+    expect(decisionCount(ctx)).toBe(0);
+    expect(decisions(ctx)).not.toContain("refused");
   });
 
   test("a first key proceeds and the same key is already done", async () => {

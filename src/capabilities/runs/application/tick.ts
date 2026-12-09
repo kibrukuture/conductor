@@ -3,6 +3,8 @@ import { expireApprovals } from "#src/capabilities/approvals/index.ts";
 import { playSounds } from "#src/capabilities/runs/application/sound.ts";
 import type { RuntimeEvent } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
+import { ConductorError, redact } from "#src/shared/core.ts";
+import type { Logger } from "#src/shared/logging.ts";
 import type { SoundPlayer } from "#src/telemetry/sound.ts";
 
 export interface TickResult {
@@ -26,6 +28,7 @@ export interface TickHost {
   readonly config: ConductorConfig;
   readonly now: number;
   readonly sound: SoundPlayer;
+  readonly logger: Logger;
   readonly maintenance: MaintenanceLoop;
   pruneHistory(now: number): unknown;
   recordPlanOutcomes(now: number): unknown;
@@ -101,7 +104,20 @@ export class TickLoop {
     const approvals = await this.host.autoDecideApprovals();
     await this.host.runFinalGates();
     await this.host.finishReadyPlans();
-    await this.host.advanceStewardState();
+    // The Steward is one phase, not the tick. A crash or a stale fence is
+    // recorded as one structured error and the rest of the tick still runs, so
+    // verification and dispatch are never held hostage by the handoff loop.
+    try {
+      await this.host.advanceStewardState();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.host.logger.error("steward phase failed", {
+        phase: "steward",
+        error: String(redact(message)),
+        code: error instanceof ConductorError ? error.code : "unexpected",
+        retryable: error instanceof ConductorError ? error.isRetryable : false,
+      });
+    }
     await this.host.escalateBlockedSteps();
     const verified = await this.host.verifyPendingSteps(this.host.config.tuning.verifyBatch);
     const dispatched = await this.host.dispatchReadySteps(this.host.config.tuning.dispatchBatch);
