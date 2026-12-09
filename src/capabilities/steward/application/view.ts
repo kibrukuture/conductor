@@ -1,0 +1,436 @@
+import type { Database } from "bun:sqlite";
+import { row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+
+export interface StewardWorkspace {
+  readonly id: string;
+  readonly name: string;
+  readonly rootPath: string;
+}
+
+export interface StewardFinish {
+  readonly finishStatus: string;
+  readonly errorJson: string | null;
+  readonly startedAt: number | null;
+  readonly waitingReason: string | null;
+  readonly nextRetryAt: number | null;
+  readonly pullRequestJson: string | null;
+  readonly gateJson: string | null;
+  readonly mergeCommit: string | null;
+  readonly mergedAt: number | null;
+  readonly branchDeletedAt: number | null;
+}
+
+export interface StewardStep {
+  readonly id: string;
+  readonly key: string;
+  readonly status: string;
+  readonly attemptCount: number;
+  readonly maxAttempts: number;
+  readonly updatedAt: number;
+}
+
+export interface StewardPlan {
+  readonly id: string;
+  readonly title: string;
+  readonly status: string;
+  readonly campaignId: string | null;
+  readonly createdAt: number;
+  readonly branch: string | null;
+  readonly baseCommit: string | null;
+  readonly finalCheckStatus: string;
+  readonly finish: StewardFinish | null;
+  readonly hasMergeEvent: boolean;
+  readonly steps: readonly StewardStep[];
+}
+
+export interface StewardLease {
+  readonly id: string;
+  readonly sessionId: string;
+  readonly ownerId: string;
+  readonly acquiredAt: number;
+  readonly heartbeatAt: number;
+  readonly expiresAt: number;
+}
+
+export interface StewardRun {
+  readonly id: string;
+  readonly stepId: string;
+  readonly sessionId: string;
+  readonly status: string;
+  readonly attempt: number;
+  readonly startedAt: number | null;
+  readonly endedAt: number | null;
+  readonly updatedAt: number;
+}
+
+export interface StewardState {
+  readonly workspaceId: string;
+  readonly leaseOwner: string | null;
+  readonly leaseExpiresAt: number | null;
+  readonly fencingToken: number;
+  readonly paused: boolean;
+  readonly consecutiveFailures: number;
+  readonly lastDecisionAt: number | null;
+  readonly lastPlanId: string | null;
+  readonly lastProgressAt: number | null;
+  readonly lastProgressPlanId: string | null;
+  readonly updatedAt: number;
+}
+
+export interface StewardDecision {
+  readonly id: string;
+  readonly workspaceId: string;
+  readonly campaignId: string | null;
+  readonly observedPlanId: string | null;
+  readonly observedStatus: string | null;
+  readonly observedFinish: string | null;
+  readonly chosenPlanId: string | null;
+  readonly action: string;
+  readonly reason: string | null;
+  readonly fencingToken: number;
+  readonly idempotencyKey: string;
+  readonly createdAt: number;
+}
+
+export interface StewardDeferral {
+  readonly planId: string;
+  readonly workspaceId: string;
+  readonly deferredBy: string;
+  readonly reason: string;
+  readonly deferredAt: number;
+}
+
+export interface StewardView {
+  readonly workspace: StewardWorkspace;
+  readonly plans: readonly StewardPlan[];
+  readonly leases: readonly StewardLease[];
+  readonly runs: readonly StewardRun[];
+  readonly stewardState: StewardState | null;
+  readonly lastDecision: StewardDecision | null;
+  readonly deferrals: readonly StewardDeferral[];
+  readonly now: number;
+}
+
+interface WorkspaceRow {
+  readonly id: string;
+  readonly name: string;
+  readonly root_path: string;
+}
+
+interface PlanRow {
+  readonly id: string;
+  readonly title: string;
+  readonly status: string;
+  readonly campaign_id: string | null;
+  readonly created_at: number;
+  readonly branch: string | null;
+  readonly base_commit: string | null;
+  readonly final_check_status: string;
+  readonly version: number;
+  readonly finish_plan_id: string | null;
+  readonly finish_status: string | null;
+  readonly finish_error_json: string | null;
+  readonly finish_started_at: number | null;
+  readonly finish_waiting_reason: string | null;
+  readonly finish_next_retry_at: number | null;
+  readonly finish_pr_json: string | null;
+  readonly finish_gate_json: string | null;
+  readonly finish_merge_commit: string | null;
+  readonly finish_merged_at: number | null;
+  readonly finish_branch_deleted_at: number | null;
+  readonly has_merge_event: number;
+}
+
+interface StepRow {
+  readonly plan_id: string;
+  readonly id: string;
+  readonly key: string;
+  readonly status: string;
+  readonly attempt_count: number;
+  readonly max_attempts: number;
+  readonly updated_at: number;
+}
+
+interface LeaseRow {
+  readonly id: string;
+  readonly session_id: string;
+  readonly owner_id: string;
+  readonly acquired_at: number;
+  readonly heartbeat_at: number;
+  readonly expires_at: number;
+}
+
+interface RunRow {
+  readonly id: string;
+  readonly step_id: string;
+  readonly session_id: string;
+  readonly status: string;
+  readonly attempt: number;
+  readonly started_at: number | null;
+  readonly ended_at: number | null;
+  readonly updated_at: number;
+}
+
+interface StateRow {
+  readonly workspace_id: string;
+  readonly lease_owner: string | null;
+  readonly lease_expires_at: number | null;
+  readonly fencing_token: number;
+  readonly paused: number;
+  readonly consecutive_failures: number;
+  readonly last_decision_at: number | null;
+  readonly last_plan_id: string | null;
+  readonly last_progress_at: number | null;
+  readonly last_progress_plan_id: string | null;
+  readonly updated_at: number;
+}
+
+interface DecisionRow {
+  readonly id: string;
+  readonly workspace_id: string;
+  readonly campaign_id: string | null;
+  readonly observed_plan_id: string | null;
+  readonly observed_status: string | null;
+  readonly observed_finish: string | null;
+  readonly chosen_plan_id: string | null;
+  readonly action: string;
+  readonly reason: string | null;
+  readonly fencing_token: number;
+  readonly idempotency_key: string;
+  readonly created_at: number;
+}
+
+interface DeferralRow {
+  readonly plan_id: string;
+  readonly workspace_id: string;
+  readonly deferred_by: string;
+  readonly reason: string;
+  readonly deferred_at: number;
+}
+
+function hasTable(db: Database, name: string): boolean {
+  return db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name) !== null;
+}
+
+function finishOf(planRow: PlanRow): StewardFinish | null {
+  if (planRow.finish_plan_id === null) return null;
+  return {
+    finishStatus: planRow.finish_status ?? "none",
+    errorJson: planRow.finish_error_json,
+    startedAt: planRow.finish_started_at,
+    waitingReason: planRow.finish_waiting_reason,
+    nextRetryAt: planRow.finish_next_retry_at,
+    pullRequestJson: planRow.finish_pr_json,
+    gateJson: planRow.finish_gate_json,
+    mergeCommit: planRow.finish_merge_commit,
+    mergedAt: planRow.finish_merged_at,
+    branchDeletedAt: planRow.finish_branch_deleted_at,
+  };
+}
+
+/**
+ * The one immutable snapshot the Steward loop reads. Every plan, step, finish,
+ * lease, run, decision and deferral is scoped to the workspace, and nothing is
+ * written. The state tables arrive with the next migration; before that the
+ * snapshot reports no state rather than failing a tick.
+ */
+export function stewardView(db: Database, workspaceId: string, now: number): StewardView | null {
+  const workspace = rowOf<WorkspaceRow>(
+    db.query("SELECT id, name, root_path FROM workspaces WHERE id = ?").get(workspaceId),
+  );
+  if (!workspace) return null;
+
+  const planRows = rowsOf<PlanRow>(
+    db
+      .query(
+        `SELECT p.id, p.title, p.status, p.campaign_id, p.created_at, p.branch, p.base_commit,
+                p.final_check_status, p.version,
+                f.plan_id AS finish_plan_id, f.finish_status, f.finish_error_json,
+                f.finish_started_at, f.finish_waiting_reason, f.finish_next_retry_at,
+                f.finish_pr_json, f.finish_gate_json, f.finish_merge_commit,
+                f.finish_merged_at, f.finish_branch_deleted_at,
+                EXISTS(SELECT 1 FROM truth_events e
+                       WHERE e.event = 'plan.merged'
+                         AND json_extract(e.payload_json, '$.planId') = p.id) AS has_merge_event
+         FROM plans p
+         JOIN sessions s ON s.id = p.session_id
+         LEFT JOIN plan_finish f ON f.plan_id = p.id
+         WHERE s.workspace_id = ?
+         ORDER BY p.created_at ASC, p.id ASC`,
+      )
+      .all(workspaceId),
+  );
+
+  const stepRows = rowsOf<StepRow>(
+    db
+      .query(
+        `SELECT s.plan_id, s.id, s.key, s.status, s.attempt_count, s.max_attempts, s.updated_at
+         FROM steps s
+         JOIN plans p ON p.id = s.plan_id
+         JOIN sessions se ON se.id = p.session_id
+         WHERE se.workspace_id = ? AND s.plan_version = p.version
+         ORDER BY s.plan_id ASC, s.created_at ASC, s.key ASC`,
+      )
+      .all(workspaceId),
+  );
+  const stepsByPlan = new Map<string, StewardStep[]>();
+  for (const step of stepRows) {
+    const list = stepsByPlan.get(step.plan_id) ?? [];
+    list.push({
+      id: step.id,
+      key: step.key,
+      status: step.status,
+      attemptCount: step.attempt_count,
+      maxAttempts: step.max_attempts,
+      updatedAt: step.updated_at,
+    });
+    stepsByPlan.set(step.plan_id, list);
+  }
+
+  const plans: StewardPlan[] = planRows.map((row) => ({
+    id: row.id,
+    title: row.title,
+    status: row.status,
+    campaignId: row.campaign_id,
+    createdAt: row.created_at,
+    branch: row.branch,
+    baseCommit: row.base_commit,
+    finalCheckStatus: row.final_check_status,
+    finish: finishOf(row),
+    hasMergeEvent: row.has_merge_event === 1,
+    steps: stepsByPlan.get(row.id) ?? [],
+  }));
+
+  const leases = rowsOf<LeaseRow>(
+    db
+      .query(
+        `SELECT l.id, l.session_id, l.owner_id, l.acquired_at, l.heartbeat_at, l.expires_at
+         FROM leases l
+         JOIN sessions s ON s.id = l.session_id
+         WHERE s.workspace_id = ? AND l.released_at IS NULL AND l.expires_at > ?
+         ORDER BY l.created_at ASC, l.id ASC`,
+      )
+      .all(workspaceId, now),
+  ).map((row) => ({
+    id: row.id,
+    sessionId: row.session_id,
+    ownerId: row.owner_id,
+    acquiredAt: row.acquired_at,
+    heartbeatAt: row.heartbeat_at,
+    expiresAt: row.expires_at,
+  }));
+
+  const runs = rowsOf<RunRow>(
+    db
+      .query(
+        `SELECT r.id, r.step_id, r.session_id, r.status, r.attempt, r.started_at, r.ended_at, r.updated_at
+         FROM runs r
+         JOIN sessions s ON s.id = r.session_id
+         WHERE s.workspace_id = ? AND r.status IN ('queued','running')
+         ORDER BY r.created_at ASC, r.id ASC`,
+      )
+      .all(workspaceId),
+  ).map((row) => ({
+    id: row.id,
+    stepId: row.step_id,
+    sessionId: row.session_id,
+    status: row.status,
+    attempt: row.attempt,
+    startedAt: row.started_at,
+    endedAt: row.ended_at,
+    updatedAt: row.updated_at,
+  }));
+
+  let stewardState: StewardState | null = null;
+  let lastDecision: StewardDecision | null = null;
+  let deferralRecords: StewardDeferral[] = [];
+
+  if (hasTable(db, "steward_state")) {
+    const state = rowOf<StateRow>(
+      db
+        .query(
+          `SELECT workspace_id, lease_owner, lease_expires_at, fencing_token, paused,
+                  consecutive_failures, last_decision_at, last_plan_id, last_progress_at,
+                  last_progress_plan_id, updated_at
+           FROM steward_state WHERE workspace_id = ?`,
+        )
+        .get(workspaceId),
+    );
+    if (state) {
+      stewardState = {
+        workspaceId: state.workspace_id,
+        leaseOwner: state.lease_owner,
+        leaseExpiresAt: state.lease_expires_at,
+        fencingToken: state.fencing_token,
+        paused: state.paused === 1,
+        consecutiveFailures: state.consecutive_failures,
+        lastDecisionAt: state.last_decision_at,
+        lastPlanId: state.last_plan_id,
+        lastProgressAt: state.last_progress_at,
+        lastProgressPlanId: state.last_progress_plan_id,
+        updatedAt: state.updated_at,
+      };
+    }
+  }
+
+  if (hasTable(db, "steward_decisions")) {
+    const decision = rowOf<DecisionRow>(
+      db
+        .query(
+          `SELECT id, workspace_id, campaign_id, observed_plan_id, observed_status,
+                  observed_finish, chosen_plan_id, action, reason, fencing_token,
+                  idempotency_key, created_at
+           FROM steward_decisions
+           WHERE workspace_id = ?
+           ORDER BY created_at DESC, rowid DESC LIMIT 1`,
+        )
+        .get(workspaceId),
+    );
+    if (decision) {
+      lastDecision = {
+        id: decision.id,
+        workspaceId: decision.workspace_id,
+        campaignId: decision.campaign_id,
+        observedPlanId: decision.observed_plan_id,
+        observedStatus: decision.observed_status,
+        observedFinish: decision.observed_finish,
+        chosenPlanId: decision.chosen_plan_id,
+        action: decision.action,
+        reason: decision.reason,
+        fencingToken: decision.fencing_token,
+        idempotencyKey: decision.idempotency_key,
+        createdAt: decision.created_at,
+      };
+    }
+  }
+
+  if (hasTable(db, "steward_deferrals")) {
+    deferralRecords = rowsOf<DeferralRow>(
+      db
+        .query(
+          `SELECT plan_id, workspace_id, deferred_by, reason, deferred_at
+           FROM steward_deferrals
+           WHERE workspace_id = ?
+           ORDER BY deferred_at ASC, plan_id ASC`,
+        )
+        .all(workspaceId),
+    ).map((row) => ({
+      planId: row.plan_id,
+      workspaceId: row.workspace_id,
+      deferredBy: row.deferred_by,
+      reason: row.reason,
+      deferredAt: row.deferred_at,
+    }));
+  }
+
+  return {
+    workspace: { id: workspace.id, name: workspace.name, rootPath: workspace.root_path },
+    plans,
+    leases,
+    runs,
+    stewardState,
+    lastDecision,
+    deferrals: deferralRecords,
+    now,
+  };
+}

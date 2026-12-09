@@ -1,4 +1,5 @@
 import type { Migration } from "#src/shared/migrations-format.ts";
+import { V31_STEWARD_STATE } from "#src/shared/steward-migrations.ts";
 import {
   V19_RUN_TRUTH,
   V20_STEP_TRUTH_STATUS,
@@ -249,5 +250,10 @@ DROP INDEX IF EXISTS ux_runs_step_attempt;
 CREATE UNIQUE INDEX ux_runs_step_attempt ON runs(step_id, attempt);
 DROP INDEX IF EXISTS ix_runs_step_attempt;
 `,
+  },
+  {
+    version: 31,
+    name: "steward_state",
+    sql: V31_STEWARD_STATE,
   },
 ];
