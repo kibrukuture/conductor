@@ -108,8 +108,8 @@
   .plan { border-bottom: 1px solid var(--line-soft); }
   .plan:last-child { border-bottom: 0; }
   .plan-head {
-    display: grid; grid-template-columns: 92px minmax(0, 1fr) auto 14px; gap: 10px;
-    align-items: center; width: 100%; min-height: 40px; padding: 8px 10px;
+    display: grid; grid-template-columns: 92px minmax(0, 1fr) auto 14px; gap: 8px;
+    align-items: center; width: 100%; min-height: 40px; padding: 8px;
     border: 0; border-radius: 8px; background: transparent; color: inherit;
     text-align: left; font: inherit; cursor: pointer;
   }
@@ -133,10 +133,10 @@
     transform: rotate(-45deg); transition: transform .15s ease; justify-self: center;
   }
   .chev.open { transform: rotate(45deg); }
-  .steps { padding: 0 0 8px 12px; }
+  .steps { padding: 0 0 8px 8px; }
   .step {
-    display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 10px;
-    align-items: start; min-height: 44px; padding: 6px 10px; border-radius: 8px;
+    display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 8px;
+    align-items: start; min-height: 48px; padding: 8px; border-radius: 8px;
   }
   .step:hover { background: var(--panel-soft); }
   .step.current { background: var(--panel-soft); box-shadow: inset 2px 0 0 var(--run); }
@@ -311,7 +311,7 @@ const stepSub = (step, plan) => {
     return `${step.key} · done${took} · ${attempt} · ${result} · verified`;
   }
   if (step.status === "running" || step.status === "verifying") {
-    return `${step.key} · ${step.status}${live ? " " + live : ""} · ${attempt} · ${step.acceptance ?? "—"}`;
+    return `${step.key} · ${step.status}${live ? ` ${live}` : ""} · ${attempt} · ${step.acceptance ?? "—"}`;
   }
   if (step.status === "ready") return `${step.key} · ready · ${attempt} · next to dispatch`;
   if (step.status === "pending") {
@@ -418,7 +418,7 @@ const App = () => tpl`<div class=${() => "panel tone-" + tone(state())}>
               fallback=${tpl`<div class="empty">No steps recorded.</div>`}>
               ${(step) => tpl`<div class=${() => "step" + (plan().currentStepId === step().id ? " current" : "")}
                 data-step-id=${() => step().id}
-                aria-current=${() => (plan().currentStepId === step().id ? "step" : undefined)}>
+                aria-current=${() => (plan().status === "active" && plan().currentStepId === step().id ? "step" : undefined)}>
                 <span class=${() => "check " + (step().check === "warning" ? "warn" : step().check)}
                   role="checkbox" aria-checked=${() => stepAria(step())} aria-label=${() => step().title}></span>
                 <span class="step-main">
