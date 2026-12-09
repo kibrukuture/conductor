@@ -7,10 +7,39 @@ import { GitHubPullRequestPort, GitPlanRepo } from "#src/capabilities/truth/inde
 import { getWorkspaceByRoot } from "#src/engine/domain.ts";
 import { ConductorError, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 
-const PROOF_SESSION = "01M98EA71EG368P3D4AX5ER4KB";
 const PROOF_PREFIX = "Steward proof ";
 const PROOF_FILE = ".conductor/steward-proof.json";
 const PROOF_COUNT = 10;
+
+/**
+ * The proof runs in this workspace's own session, never a hardcoded one. The
+ * override exists for an operator who deliberately picks another attached
+ * session; the default is the session of the newest non-proof plan.
+ */
+function resolveProofSessionId(db: Database, workspaceId: string): string {
+  const override = process.env["CONDUCTOR_PROOF_SESSION"];
+  if (override !== undefined && override.length > 0) return override;
+  const recent = rowOf<{ session_id: string }>(
+    db
+      .query(
+        `SELECT p.session_id FROM plans p JOIN sessions s ON s.id = p.session_id
+         WHERE s.workspace_id = ? AND p.title NOT LIKE ?
+         ORDER BY p.created_at DESC, p.id DESC LIMIT 1`,
+      )
+      .get(workspaceId, `${PROOF_PREFIX}%`),
+  );
+  if (recent) return recent.session_id;
+  const attached = rowOf<{ id: string }>(
+    db
+      .query(
+        `SELECT id FROM sessions WHERE workspace_id = ? AND attached_at IS NOT NULL AND detached_at IS NULL
+         ORDER BY updated_at DESC LIMIT 1`,
+      )
+      .get(workspaceId),
+  );
+  if (!attached) throw new ConductorError("not_found", "no attached session in this workspace");
+  return attached.id;
+}
 
 export interface StewardProofPlan {
   readonly id: string;
@@ -151,7 +180,7 @@ export async function readStewardProofSnapshot(db: Database, root: string): Prom
       .query(
         `SELECT p.id, p.title, p.status, p.created_at
          FROM plans p JOIN sessions s ON s.id = p.session_id
-         WHERE s.workspace_id = ? AND p.title LIKE ?
+         WHERE s.workspace_id = ? AND p.title LIKE ? AND p.status != 'cancelled'
          ORDER BY p.created_at ASC, p.id ASC`,
       )
       .all(workspace.id, `${PROOF_PREFIX}%`),
@@ -212,16 +241,18 @@ function runProof(conductor: ReturnType<typeof buildConductor>["conductor"]): nu
   const root = conductor.workspaceRoot;
   const workspace = getWorkspaceByRoot(db, root);
   if (!workspace) throw new ConductorError("not_found", "workspace is not registered");
-  const session = getSession(db, PROOF_SESSION);
+  const proofSessionId = resolveProofSessionId(db, workspace.id);
+  const session = getSession(db, proofSessionId);
   if (!session || session.workspace_id !== workspace.id || !session.attached_at || session.detached_at) {
-    throw new ConductorError("policy_denied", `proof session ${PROOF_SESSION} is not attached in this workspace`);
+    throw new ConductorError("policy_denied", `proof session ${proofSessionId} is not attached in this workspace`);
   }
 
   const existing = rowsOf<{ id: string; title: string }>(
     db
       .query(
         `SELECT p.id, p.title FROM plans p JOIN sessions s ON s.id = p.session_id
-         WHERE s.workspace_id = ? AND p.title LIKE ? ORDER BY p.created_at, p.id`,
+         WHERE s.workspace_id = ? AND p.title LIKE ? AND p.status != 'cancelled'
+         ORDER BY p.created_at, p.id`,
       )
       .all(workspace.id, `${PROOF_PREFIX}%`),
   );
@@ -231,7 +262,7 @@ function runProof(conductor: ReturnType<typeof buildConductor>["conductor"]): nu
     for (let index = 1; index <= PROOF_COUNT; index++) {
       const input = proofPlanInput(index);
       const plan = conductor.createPlan({
-        sessionId: PROOF_SESSION,
+        sessionId: proofSessionId,
         title: input.title,
         goal: input.goal,
         steps: input.steps,
