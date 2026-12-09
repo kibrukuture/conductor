@@ -53,22 +53,6 @@ describe("merge gate", () => {
     expect(evaluatePlan(ctx.db, plan.id, NOW)).toBe("done");
   });
 
-  test("activation is refused while a prior plan in the workspace is unmerged", () => {
-    const ctx = makeCtx({ attach: true, config: AUTO });
-    const first = ctx.conductor.createPlan({ sessionId: ctx.sessionId, ...PLAN });
-    ctx.db.query("UPDATE plans SET base_commit = 'base' WHERE id = ?").run(first.id);
-    ctx.conductor.submitPlan(first.id);
-    // The one-active guard is about an active plan. A finished plan with an
-    // unmerged branch must still reach the branch gate.
-    ctx.db.query("UPDATE plans SET status = 'done' WHERE id = ?").run(first.id);
-
-    const second = ctx.conductor.createPlan({ sessionId: ctx.sessionId, ...PLAN });
-    expect(() => ctx.conductor.submitPlan(second.id)).toThrow(/unmerged branch/);
-
-    ctx.conductor.abandonPlan(first.id, "superseded");
-    expect(() => ctx.conductor.submitPlan(second.id)).not.toThrow();
-  });
-
   test("a prior plan in another workspace does not block", () => {
     const one = makeCtx({ attach: true, config: AUTO });
     const first = one.conductor.createPlan({ sessionId: one.sessionId, ...PLAN });

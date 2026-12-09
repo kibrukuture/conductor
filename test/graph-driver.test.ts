@@ -133,15 +133,12 @@ describe("advancePlanGraph", () => {
       return advancePlanGraph(ctx.conductor);
     };
 
-    // The serial one-active gate still caps a workspace to one active plan
-    // until the gate-removal plan lands; the join is held either way.
     const first = await advancePlanGraph(ctx.conductor);
-    expect(first[0]?.admittedPlanIds).toEqual([left.id]);
+    expect(new Set(first[0]?.admittedPlanIds)).toEqual(new Set([left.id, right.id]));
     expect(statusOf(ctx, join.id)).toBe("draft");
-    expect(statusOf(ctx, right.id)).toBe("draft");
 
     const second = await advanceAfterMerge(left.id);
-    expect(second[0]?.admittedPlanIds).toEqual([right.id]);
+    expect(second).toEqual([]);
     expect(statusOf(ctx, join.id)).toBe("draft");
 
     const third = await advanceAfterMerge(right.id);
@@ -276,28 +273,26 @@ describe("restart", () => {
     const root = mkdtempSync(join(tmpdir(), "conductor-driver-"));
     createdRoots.push(root);
     const dbPath = join(root, "conductor.db");
-    const ctx = makeCtx({ attach: true, root, dbPath, config: configWithConcurrency(5) });
+    const ctx = makeCtx({ attach: true, root, dbPath, config: configWithConcurrency(1) });
     const campaign = startGraphCampaign(ctx);
     const first = addPlan(ctx, campaign.id, "a");
     const second = addPlan(ctx, campaign.id, "b");
 
     await advancePlanGraph(ctx.conductor);
     expect(statusOf(ctx, first.id)).toBe("active");
+    expect(statusOf(ctx, second.id)).toBe("draft");
 
     const restarted = makeCtx({ attach: true, root, dbPath, config: configWithConcurrency(5) });
     const replay = await advancePlanGraph(restarted.conductor);
-    expect(replay.flatMap((advance) => advance.admittedPlanIds)).toEqual([]);
+    // The restarted host admits the surviving draft, never the plan already active.
+    expect(replay.flatMap((advance) => advance.admittedPlanIds)).toEqual([second.id]);
     expect(statusOf(restarted, first.id)).toBe("active");
-    expect(statusOf(restarted, second.id)).toBe("draft");
+    expect(statusOf(restarted, second.id)).toBe("active");
     expect(admissionCount(restarted, first.id)).toBe(1);
     expect(activationCount(restarted, first.id)).toBe(1);
     expect(activeClaimCount(restarted, first.id)).toBe(1);
-
-    markMerged(restarted, first.id);
-    restarted.db.query("UPDATE plans SET status = 'done' WHERE id = ?").run(first.id);
-    const afterMerge = await advancePlanGraph(restarted.conductor);
-    expect(afterMerge.flatMap((advance) => advance.admittedPlanIds)).toEqual([second.id]);
-    expect(statusOf(restarted, second.id)).toBe("active");
+    expect(admissionCount(restarted, second.id)).toBe(1);
+    expect(activationCount(restarted, second.id)).toBe(1);
   });
 
   test("a claim reserved by a dead attempt is reused, not duplicated", async () => {

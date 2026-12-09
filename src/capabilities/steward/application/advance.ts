@@ -3,6 +3,7 @@ import { type PlanLifecycleHost, submitPlan } from "#src/capabilities/plans/inde
 import { handoffDecisionInput, preflightHandoff } from "#src/capabilities/steward/application/handoff-preflight.ts";
 import { isPlanLanded } from "#src/capabilities/steward/application/landed.ts";
 import { clearStewardLastPlan, setStewardLastPlan } from "#src/capabilities/steward/application/last-plan.ts";
+import { conflictingActivePlans } from "#src/capabilities/steward/application/multiple-active.ts";
 import { selectNext } from "#src/capabilities/steward/application/policy.ts";
 import { setStewardProgressAt } from "#src/capabilities/steward/application/progress.ts";
 import { competingStewardPlans, observeStewardPlan } from "#src/capabilities/steward/application/slot.ts";
@@ -237,8 +238,12 @@ export async function advanceStewardState(host: PlanLifecycleHost, ports?: Lande
       const activePlans = competingStewardPlans(stewardSnapshot);
       const keptPlan = activePlans[0];
       if (!keptPlan) return 0;
+      // A graph workspace keeps disjoint actives; when nothing overlaps there
+      // is no anomaly and no decision to record.
+      const blockTargets = conflictingActivePlans(host.db, activePlans);
+      if (blockTargets.length === 0) return 0;
       const blockedPlanList: string[] = [];
-      for (const plan of activePlans.slice(1)) {
+      for (const plan of blockTargets) {
         if (!transition(host.db, "plans", plan.id, ["active"], "blocked", {}, now)) continue;
         audit(
           host.db,

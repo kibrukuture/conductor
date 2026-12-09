@@ -49,6 +49,41 @@ function createPlan(ctx: TestCtx, title: string, status = "draft", createdAt?: n
   return plan;
 }
 
+function startGraphCampaign(ctx: TestCtx) {
+  const campaign = ctx.conductor.startCampaign({
+    workspaceId: ctx.workspaceId,
+    sessionId: ctx.sessionId,
+    goal: "goal",
+    maxPlans: 10,
+  });
+  ctx.db.query("UPDATE campaigns SET mode = 'graph' WHERE id = ?").run(campaign.id);
+  return campaign;
+}
+
+function createCampaignPlan(
+  ctx: TestCtx,
+  campaignId: string,
+  title: string,
+  surface: string,
+  status = "active",
+  createdAt?: number,
+) {
+  const plan = ctx.conductor.createPlan({
+    sessionId: ctx.sessionId,
+    title,
+    goal: "goal",
+    steps: [STEP],
+    campaignId,
+    contractKey: title,
+    surfaces: [surface],
+  });
+  if (status !== "draft") ctx.db.query("UPDATE plans SET status = ? WHERE id = ?").run(status, plan.id);
+  if (createdAt !== undefined) {
+    ctx.db.query("UPDATE plans SET created_at = ? WHERE id = ?").run(createdAt, plan.id);
+  }
+  return plan;
+}
+
 function decisions(ctx: TestCtx): string[] {
   return rowsOf<{ action: string }>(
     ctx.db.query("SELECT action FROM steward_decisions ORDER BY created_at, rowid").all(),
@@ -187,5 +222,66 @@ describe("the Steward resolves a multiple-active anomaly", () => {
     expect(await advanceStewardState(ctx.conductor, fakePorts())).toBe(0);
     expect(decisions(ctx)).toEqual(["multiple_active"]);
     expect(getPlan(ctx.db, oldest.id)?.status).toBe("active");
+  });
+});
+
+describe("the Steward allows disjoint graph actives", () => {
+  test("two active plans with disjoint surfaces are not an anomaly", async () => {
+    const ctx = advanceCtx();
+    const now = ctx.clock.now();
+    const campaign = startGraphCampaign(ctx);
+    const first = createCampaignPlan(ctx, campaign.id, "first", "src/a.ts", "active", now);
+    const second = createCampaignPlan(ctx, campaign.id, "second", "src/b.ts", "active", now + 1);
+
+    expect(await advanceStewardState(ctx.conductor, fakePorts())).toBe(0);
+
+    expect(getPlan(ctx.db, first.id)?.status).toBe("active");
+    expect(getPlan(ctx.db, second.id)?.status).toBe("active");
+    expect(decisions(ctx)).toEqual([]);
+    expect(blockAudits(ctx)).toHaveLength(0);
+  });
+
+  test("a graph plan sharing a surface with an older active plan is blocked", async () => {
+    const ctx = advanceCtx();
+    const now = ctx.clock.now();
+    const campaign = startGraphCampaign(ctx);
+    const first = createCampaignPlan(ctx, campaign.id, "first", "src/shared.ts", "active", now);
+    const second = createCampaignPlan(ctx, campaign.id, "second", "src/shared.ts", "active", now + 1);
+
+    expect(await advanceStewardState(ctx.conductor, fakePorts())).toBe(0);
+
+    expect(getPlan(ctx.db, first.id)?.status).toBe("active");
+    expect(getPlan(ctx.db, second.id)?.status).toBe("blocked");
+    expect(decisions(ctx)).toEqual(["multiple_active"]);
+    expect(multipleActiveReasons(ctx)[0]).toContain(second.id);
+  });
+
+  test("a serial active plan keeps the one-active rule in a mixed workspace", async () => {
+    const ctx = advanceCtx();
+    const now = ctx.clock.now();
+    const campaign = startGraphCampaign(ctx);
+    const serial = createPlan(ctx, "serial", "active", now);
+    const graph = createCampaignPlan(ctx, campaign.id, "graph", "src/graph.ts", "active", now + 1);
+
+    expect(await advanceStewardState(ctx.conductor, fakePorts())).toBe(0);
+
+    expect(getPlan(ctx.db, serial.id)?.status).toBe("active");
+    expect(getPlan(ctx.db, graph.id)?.status).toBe("blocked");
+    expect(decisions(ctx)).toEqual(["multiple_active"]);
+  });
+});
+
+describe("an unrelated plan is not blocked", () => {
+  test("a blocked plan does not stop the Steward admitting a disjoint draft", async () => {
+    const ctx = advanceCtx();
+    const now = ctx.clock.now();
+    const campaign = startGraphCampaign(ctx);
+    const blocked = createCampaignPlan(ctx, campaign.id, "blocked", "src/blocked.ts", "blocked", now);
+    const draft = createCampaignPlan(ctx, campaign.id, "draft", "src/draft.ts", "draft", now + 1);
+
+    expect(await advanceStewardState(ctx.conductor, fakePorts())).toBe(1);
+
+    expect(getPlan(ctx.db, draft.id)?.status).toBe("active");
+    expect(getPlan(ctx.db, blocked.id)?.status).toBe("blocked");
   });
 });

@@ -5,6 +5,7 @@ import {
   requirePlanFinish,
 } from "#src/capabilities/plans/adapters/finish-record.ts";
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/adapters/plan-repository.ts";
+import { findClaimConflict } from "#src/capabilities/plans/application/graph/graph-claim-check.ts";
 import type { FinishStatus, PlanStatus } from "#src/capabilities/plans/domain/plan.ts";
 import { audit, transition } from "#src/engine/domain/audit.ts";
 import { ConductorError, mustExist, parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
@@ -45,12 +46,23 @@ function isPlanOnPath(parentMap: ReadonlyMap<string, string | null>, ancestorId:
   return false;
 }
 
-/** True when another active plan outside this plan's family owns the workspace. */
+/**
+ * A graph campaign is claim-aware: another plan blocks only when it holds one of
+ * this plan's surfaces. A serial campaign keeps the old one-active rule.
+ */
 function hasOtherActivePlan(db: Database, planId: string): boolean {
-  const planRow = rowOf<{ workspace_id: string }>(
-    db.query("SELECT s.workspace_id FROM plans p JOIN sessions s ON s.id = p.session_id WHERE p.id = ?").get(planId),
+  const planRow = rowOf<{ workspace_id: string; mode: string | null }>(
+    db
+      .query(
+        `SELECT s.workspace_id AS workspace_id, c.mode AS mode
+         FROM plans p JOIN sessions s ON s.id = p.session_id
+         LEFT JOIN campaigns c ON c.id = p.campaign_id
+         WHERE p.id = ?`,
+      )
+      .get(planId),
   );
   if (!planRow) return false;
+  if (planRow.mode === "graph") return findClaimConflict(db, planId) !== null;
   const planList = rowsOf<PlanFamilyRow>(
     db
       .query(
@@ -92,8 +104,7 @@ export function evaluatePlan(
       return mustExist(getPlan(db, planId), "row").status;
     }
     // Drift-caused blocking is temporary; a failed final gate is not. A plan
-    // blocked while another plan owns the workspace stays blocked, or the one
-    // active invariant would be broken by an evaluation instead of a submit.
+    // whose surfaces are free reopens, even while a disjoint plan is active.
     if (
       plan.status === "blocked" &&
       plan.final_check_status !== "failed" &&

@@ -66,7 +66,7 @@ describe("fan-out across workspaces", () => {
     expect(new Set(runs.map((run) => run.session_id)).size).toBe(3);
   });
 
-  test("a second plan in the same workspace is refused", () => {
+  test("a second plan in the same workspace is allowed when no surface is claimed", () => {
     const ctx = setup(2);
     const first = ctx.records[0];
     if (!first) throw new Error("no first record");
@@ -76,11 +76,11 @@ describe("fan-out across workspaces", () => {
       goal: "g",
       steps: [{ key: "s", title: "step", description: "d", acceptance: [] }],
     });
-    expect(() => ctx.conductor.submitPlan(extra.id)).toThrow(/already active/);
+    expect(() => ctx.conductor.submitPlan(extra.id)).not.toThrow();
     const active = mustExist(
       rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM plans WHERE status = 'active'").get()),
       "row",
     ).n;
-    expect(active).toBe(3);
+    expect(active).toBe(4);
   });
 });
