@@ -24,13 +24,14 @@ import {
   failFinish,
   readGateDetail,
   recordFinishAttempt,
+  recordFinishDetails,
   recordFinishGate,
   recordFinishMerge,
   recordFinishWaiting,
   syncFinishBase,
   transition,
 } from "#src/engine/domain.ts";
-import { row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { row as rowOf, rows as rowsOf, toJson } from "#src/shared/core.ts";
 
 interface PlanFacts {
   readonly id: string;
@@ -190,6 +191,7 @@ export async function finishPlan(request: FinishRequest): Promise<FinishOutcome>
         `branch ${plan.branch} moved to ${pullRequest.headSha}, opened at ${head}`,
       );
     }
+    recordFinishDetails(request.db, plan.id, { prJson: toJson({ ...pullRequest, state: "open" }) }, request.now);
     const gate = await awaitGateState(request.port, pullRequest.number, request.waitMs ?? 0, request.pollMs ?? 5_000);
     const detail = await readGateDetail(request.port, pullRequest.number);
     if (detail) recordFinishGate(request.db, plan.id, detail, request.now);

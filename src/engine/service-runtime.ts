@@ -2,6 +2,7 @@ import type { ComposedPrompt } from "#src/agent/prompt.ts";
 import type { Skill } from "#src/agent/skills.ts";
 import * as approvalFlow from "#src/capabilities/approvals/index.ts";
 import * as compactionLifecycle from "#src/capabilities/compaction/index.ts";
+import { withEffect } from "#src/capabilities/effects/index.ts";
 import * as planLifecycle from "#src/capabilities/plans/index.ts";
 import * as promptComposition from "#src/capabilities/plans/index.ts";
 import {
@@ -43,6 +44,7 @@ import { failFinish } from "#src/engine/domain.ts";
 import { ServicePlans } from "#src/engine/service-plans.ts";
 import type { ConnectionHealth } from "#src/runtime/health.ts";
 import type { SessionPool } from "#src/runtime/pool.ts";
+import { row as rowOf } from "#src/shared/core.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";
 import type { SoundPlayer } from "#src/telemetry/sound.ts";
 import type { Tracer } from "#src/telemetry/tracing.ts";
@@ -77,20 +79,45 @@ export abstract class ServiceRuntime extends ServicePlans {
     const planIds = finishCandidates(this.db, this.now);
     let finished = 0;
     for (const planId of planIds) {
-      try {
-        const outcome = await finishPlan({
-          db: this.db,
-          planId,
-          now: this.now,
-          port: ports?.port ?? new GitHubPullRequestPort(this.workspaceRoot),
-          repo: ports?.repo ?? new GitPlanRepo(this.workspaceRoot),
-          waitMs: 0,
-        });
-        if (outcome.merged) finished++;
-      } catch (error) {
+      const plan = planLifecycle.getPlan(this.db, planId);
+      if (!plan?.branch) continue;
+      const repo = ports?.repo ?? new GitPlanRepo(this.workspaceRoot);
+      const port = ports?.port ?? new GitHubPullRequestPort(this.workspaceRoot);
+      const head = repo.branchHead(plan.branch);
+      const finishRow = rowOf<{ attempts: number; last_head: string | null }>(
+        this.db.query("SELECT attempts, last_head FROM plan_finish WHERE plan_id = ?").get(planId),
+      );
+      // A failed finish retries only when the head moved: the old gate failure
+      // is stale for a new commit, and the same head would loop.
+      if (plan.finish_status === "failed" && head !== null && finishRow?.last_head === head) continue;
+      const key = `finish:${planId}:${head ?? "no-head"}:${(finishRow?.attempts ?? 0) + 1}`;
+      const effectRun = await withEffect(
+        { db: this.db, owner: this.ownerId, now: () => this.now },
+        {
+          kind: "finish",
+          entityId: planId,
+          idempotencyKey: key,
+          ttlMs: 10 * 60_000,
+          heartbeatMs: 30_000,
+          maxAttempts: 1,
+          classify: () => "transient",
+        },
+        async () =>
+          finishPlan({
+            db: this.db,
+            planId,
+            now: this.now,
+            port,
+            repo,
+            waitMs: 0,
+          }),
+      );
+      if (effectRun.status === "failed") {
         // A thrown provider error is a classified finish refusal: retryable
         // unless it names a credential. It never crashes the tick.
-        failFinish(this.db, planId, this.now, "unmerged", "finish", String(error));
+        failFinish(this.db, planId, this.now, "unmerged", "finish", effectRun.reason);
+      } else if (effectRun.status === "done" && effectRun.outcome?.merged) {
+        finished++;
       }
     }
     return finished;
