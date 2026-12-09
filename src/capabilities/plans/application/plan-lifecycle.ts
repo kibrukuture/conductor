@@ -1,10 +1,6 @@
 import { decideApproval, getApproval, listApprovals } from "#src/capabilities/approvals/index.ts";
 import { attachPlanBranch } from "#src/capabilities/plans/application/plan-authoring.ts";
-import {
-  assertNoOtherActivePlan,
-  assertPriorPlansMerged,
-  preflightPlan,
-} from "#src/capabilities/plans/application/plan-gates.ts";
+import { assertNoOverlappingClaim, preflightPlan } from "#src/capabilities/plans/application/plan-gates.ts";
 import type { PlanLifecycleHost } from "#src/capabilities/plans/application/plan-host.ts";
 import { appendTruthEvent, refreshPlanBranch } from "#src/capabilities/truth/index.ts";
 import {
@@ -78,10 +74,7 @@ export async function decide(
   } else if (payload["scope"] === "plan" && approval.plan_id) {
     if (decision === "approved") {
       const approvalPlan = getPlan(host.db, approval.plan_id);
-      if (approvalPlan) {
-        assertPriorPlansMerged(host, approval.plan_id, approvalPlan.session_id);
-        assertNoOtherActivePlan(host.db, approval.plan_id, approvalPlan.session_id);
-      }
+      if (approvalPlan) assertNoOverlappingClaim(host.db, approval.plan_id);
       attachPlanBranch(host, approval.plan_id);
       if (host.workspaceRoot) {
         refreshPlanBranch({ db: host.db, root: host.workspaceRoot, planId: approval.plan_id, now });
@@ -137,8 +130,7 @@ export function submitPlan(host: PlanLifecycleHost, planId: string): { plan: Pla
   const now = host.now;
   const draftPlan = getPlan(host.db, planId);
   if (!draftPlan) throw new ConductorError("not_found", `plan ${planId}`);
-  assertNoOtherActivePlan(host.db, planId, draftPlan.session_id);
-  assertPriorPlansMerged(host, planId, draftPlan.session_id);
+  assertNoOverlappingClaim(host.db, planId);
   if (host.workspaceRoot) {
     refreshPlanBranch({ db: host.db, root: host.workspaceRoot, planId, now });
   }
@@ -189,7 +181,7 @@ export function pausePlan(host: PlanLifecycleHost, planId: string): PlanRow {
 export function resumePlan(host: PlanLifecycleHost, planId: string): PlanRow {
   const plan = getPlan(host.db, planId);
   if (!plan) throw new ConductorError("not_found", `plan ${planId}`);
-  if (plan.status === "paused") assertNoOtherActivePlan(host.db, planId, plan.session_id);
+  if (plan.status === "paused") assertNoOverlappingClaim(host.db, planId);
   return resumePlanRow(host.db, planId, host.now);
 }
 

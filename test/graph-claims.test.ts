@@ -1,0 +1,129 @@
+import { describe, expect, test } from "bun:test";
+import { admitPlan } from "#src/capabilities/plans/application/graph/graph-admission.ts";
+import { approvePlan, submitPlan } from "#src/capabilities/plans/application/plan-lifecycle.ts";
+import { getPlan } from "#src/capabilities/plans/index.ts";
+import { mustExist } from "#src/shared/core.ts";
+import { errorOf, makeCtx } from "#test/helpers.ts";
+
+function makePlan(ctx: ReturnType<typeof makeCtx>, campaignId: string, key: string, surface = `src/${key}.ts`) {
+  return ctx.conductor.createPlan({
+    sessionId: ctx.sessionId,
+    title: key,
+    goal: key,
+    steps: [
+      {
+        key: "s1",
+        title: "s1",
+        description: "s1",
+        acceptance: [{ kind: "command", command: "bun -e 'process.exit(0)'" }],
+      },
+    ],
+    campaignId,
+    contractKey: key,
+    surfaces: [surface],
+  });
+}
+
+function statusOf(ctx: ReturnType<typeof makeCtx>, planId: string): string {
+  return mustExist(getPlan(ctx.db, planId), "row").status;
+}
+
+async function admit(ctx: ReturnType<typeof makeCtx>, campaignId: string, planId: string, surface: string) {
+  return admitPlan(ctx.conductor, {
+    campaignId,
+    planId,
+    waveId: `wave-${planId}`,
+    claims: [{ surface, kind: "path" }],
+    now: ctx.clock.now(),
+  });
+}
+
+describe("surface claims replace the one-active gates", () => {
+  test("two disjoint plans are active at the same time", async () => {
+    const ctx = makeCtx({ attach: true });
+    const campaign = ctx.conductor.startCampaign({
+      workspaceId: ctx.workspaceId,
+      sessionId: ctx.sessionId,
+      goal: "g",
+      maxPlans: 10,
+    });
+    const first = makePlan(ctx, campaign.id, "a");
+    const second = makePlan(ctx, campaign.id, "b");
+
+    await admit(ctx, campaign.id, first.id, "src/a.ts");
+    expect(statusOf(ctx, first.id)).toBe("active");
+
+    const submitted = submitPlan(ctx.conductor, second.id);
+    expect(submitted.approval).not.toBeNull();
+    await approvePlan(ctx.conductor, second.id, "tester");
+
+    expect(statusOf(ctx, first.id)).toBe("active");
+    expect(statusOf(ctx, second.id)).toBe("active");
+  });
+
+  test("a submit on a held surface is refused and names the holder", async () => {
+    const ctx = makeCtx({ attach: true });
+    const campaign = ctx.conductor.startCampaign({
+      workspaceId: ctx.workspaceId,
+      sessionId: ctx.sessionId,
+      goal: "g",
+      maxPlans: 10,
+    });
+    const holder = makePlan(ctx, campaign.id, "a", "src/shared.ts");
+    const candidate = makePlan(ctx, campaign.id, "b", "src/shared.ts");
+    await admit(ctx, campaign.id, holder.id, "src/shared.ts");
+
+    let caught: unknown;
+    try {
+      submitPlan(ctx.conductor, candidate.id);
+    } catch (error) {
+      caught = error;
+    }
+    const error = errorOf(caught);
+    expect(error.code).toBe("conflict");
+    expect(error.details).toEqual({
+      planId: candidate.id,
+      surface: "src/shared.ts",
+      holderPlanId: holder.id,
+    });
+    expect(statusOf(ctx, candidate.id)).toBe("draft");
+  });
+
+  test("a resume is refused only when a held surface overlaps", async () => {
+    const ctx = makeCtx({ attach: true });
+    const campaign = ctx.conductor.startCampaign({
+      workspaceId: ctx.workspaceId,
+      sessionId: ctx.sessionId,
+      goal: "g",
+      maxPlans: 10,
+    });
+    const paused = makePlan(ctx, campaign.id, "a", "src/shared.ts");
+    const disjoint = makePlan(ctx, campaign.id, "b", "src/other.ts");
+    const holder = makePlan(ctx, campaign.id, "c", "src/shared.ts");
+
+    submitPlan(ctx.conductor, paused.id);
+    await approvePlan(ctx.conductor, paused.id, "tester");
+    ctx.conductor.pausePlan(paused.id);
+    expect(statusOf(ctx, paused.id)).toBe("paused");
+
+    await admit(ctx, campaign.id, holder.id, "src/shared.ts");
+
+    let caught: unknown;
+    try {
+      ctx.conductor.resumePlan(paused.id);
+    } catch (error) {
+      caught = error;
+    }
+    const error = errorOf(caught);
+    expect(error.code).toBe("conflict");
+    expect(error.details).toMatchObject({ holderPlanId: holder.id, surface: "src/shared.ts" });
+    expect(statusOf(ctx, paused.id)).toBe("paused");
+
+    submitPlan(ctx.conductor, disjoint.id);
+    await approvePlan(ctx.conductor, disjoint.id, "tester");
+    ctx.conductor.pausePlan(disjoint.id);
+    ctx.conductor.resumePlan(disjoint.id);
+    expect(statusOf(ctx, disjoint.id)).toBe("active");
+    expect(statusOf(ctx, holder.id)).toBe("active");
+  });
+});
