@@ -18,6 +18,10 @@ import { mustExist, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { makeCtx } from "#test/helpers.ts";
 
+// The file covers the allocation contract: one seat row, one session row, one
+// lease and one worktree, with the parent untouched, and a failed launch that
+// leaves no seat and no parent run.
+
 const NOW = 1_700_000_000_000;
 const createdRoots: string[] = [];
 
@@ -142,7 +146,6 @@ describe("allocating a seat", () => {
         },
       ],
     });
-
     const seat = await allocateSeat(ctx.conductor, plan.id);
 
     expect(seat.status).toBe("active");
@@ -254,6 +257,54 @@ describe("a failed launch", () => {
       "row",
     );
     expect(sessions.n).toBe(1);
+    expect(mustExist(getPlan(ctx.db, plan.id), "row").session_id).toBe(ctx.sessionId);
+  });
+});
+
+describe("the allocation contract", () => {
+  test("one launch yields the seat, session, lease and worktree, and leaves the parent untouched", async () => {
+    const root = makeRepo();
+    const ctx = makeCtx({ root, attach: true });
+    const plan = ctx.conductor.createPlan({
+      sessionId: ctx.sessionId,
+      title: "contract",
+      goal: "goal",
+      steps: [
+        {
+          key: "s1",
+          title: "s1",
+          description: "s1",
+          acceptance: [{ kind: "command", command: "bun -e 'process.exit(0)'" }],
+        },
+      ],
+    });
+
+    const parentLeaseCount = () =>
+      mustExist(
+        rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM leases WHERE session_id = ?").get(ctx.sessionId)),
+        "row",
+      ).n;
+    const parentLeasesBefore = parentLeaseCount();
+    const seat = await allocateSeat(ctx.conductor, plan.id);
+
+    expect(seat.status).toBe("active");
+    expect(getSeat(ctx.db, seat.id)).toEqual(seat);
+    expect(listActiveSeats(ctx.db, ctx.workspaceId).map((entry) => entry.id)).toEqual([seat.id]);
+
+    const seatSession = mustExist(getSession(ctx.db, seat.sessionId), "row");
+    expect(seatSession.id).not.toBe(ctx.sessionId);
+    expect(seatSession.attached_at).not.toBeNull();
+
+    const lease = mustExist(
+      rowOf<{ session_id: string }>(ctx.db.query("SELECT session_id FROM leases WHERE id = ?").get(seat.leaseId)),
+      "row",
+    );
+    expect(lease.session_id).toBe(seat.sessionId);
+    expect(parentLeaseCount()).toBe(parentLeasesBefore);
+
+    const worktree = mustExist(seat.worktreePath, "worktree");
+    expect(existsSync(worktree)).toBe(true);
+    expect(git(worktree, "rev-parse", "--abbrev-ref", "HEAD")).toBe(`conductor/${plan.id}`);
     expect(mustExist(getPlan(ctx.db, plan.id), "row").session_id).toBe(ctx.sessionId);
   });
 });
