@@ -6,11 +6,7 @@
     "test": {
       "executor": "nx:run-commands",
       "cache": true,
-      "inputs": [
-        "default",
-        "^production",
-        "{workspaceRoot}/test/compaction-session-scope.test.ts"
-      ],
+      "inputs": ["default", "^production", "{workspaceRoot}/test/compaction-session-scope.test.ts"],
       "options": {
         "command": "bun test test/compaction-session-scope.test.ts"
       }
