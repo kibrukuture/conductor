@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { runCli } from "#src/app/cli/run.ts";
+import { createGraph, reserveClaims } from "#src/capabilities/plans/application/graph/graph-store.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/index.ts";
 import { graphStatus } from "#src/engine/graph-status.ts";
+import { parseJson } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
-import { listIn, makeCtx, recordIn } from "#test/helpers.ts";
+import { jsonRecord, listIn, makeCtx, recordIn } from "#test/helpers.ts";
 
 const NOW = 1_700_000_000_000;
 
@@ -93,5 +96,66 @@ describe("graphStatus", () => {
     const graph = recordIn(view, "graphStatus");
     expect(listIn(graph, "activePlanIds")).toContain(plan.id);
     expect(recordIn(graph, "quotas")).toBeDefined();
+  });
+});
+
+describe("campaign graph", () => {
+  test("the command line agrees with the status view", async () => {
+    const ctx = makeCtx({ attach: true });
+    const campaign = ctx.conductor.startCampaign({
+      workspaceId: ctx.workspaceId,
+      sessionId: ctx.sessionId,
+      goal: "g",
+      maxPlans: 10,
+    });
+    ctx.db.query("UPDATE campaigns SET mode = 'graph' WHERE id = ?").run(campaign.id);
+    const makePlan = (key: string) =>
+      ctx.conductor.createPlan({
+        sessionId: ctx.sessionId,
+        title: key,
+        goal: key,
+        steps: [
+          {
+            key: "s1",
+            title: "s1",
+            description: "s1",
+            acceptance: [{ kind: "command", command: "bun -e 'process.exit(0)'" }],
+          },
+        ],
+        campaignId: campaign.id,
+        contractKey: key,
+        surfaces: [`src/${key}.ts`],
+      });
+    const a = makePlan("a");
+    const b = makePlan("b");
+    const c = makePlan("c");
+    createGraph(ctx.db, {
+      campaignId: campaign.id,
+      edges: [{ fromPlanId: b.id, toPlanId: a.id, kind: "depends_on" }],
+      now: ctx.clock.now(),
+    });
+    reserveClaims(ctx.db, {
+      campaignId: campaign.id,
+      planId: a.id,
+      claims: [{ surface: "src/a.ts", kind: "path" }],
+      now: ctx.clock.now(),
+    });
+
+    const output: string[] = [];
+    const code = await runCli(["campaign", "graph", "status", "--campaign", campaign.id], {
+      conductor: ctx.conductor,
+      db: ctx.db,
+      config: ctx.conductor.config,
+      out: (text) => output.push(text),
+      err: (text) => output.push(text),
+    });
+
+    expect(code).toBe(0);
+    const view = jsonRecord(output.join(""));
+    const status = graphStatus(ctx.db, ctx.workspaceId, ctx.conductor.config.seats);
+    const planIds = [a.id, b.id, c.id];
+    expect(listIn(view, "frontier")).toEqual(status.frontierPlanIds.filter((id) => planIds.includes(id)));
+    expect(listIn(view, "claims")).toEqual([{ planId: a.id, surface: "src/a.ts" }]);
+    expect(recordIn(view, "status")).toEqual(parseJson<Record<string, unknown>>(JSON.stringify(status), {}));
   });
 });

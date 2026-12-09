@@ -30,6 +30,7 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
         "conductor models [set <role> <model...>] | search <query> | compaction-stats [--days N] | stop | resume | tick | selfcheck [--dry-run] | doctor | mcp",
         "conductor repair --legacy [--dry-run] [--yes]",
         "conductor campaign start --session <id> --goal <text> [--max-plans N] [--hours H] | status | stop <id>",
+        "conductor campaign graph [status|list] [--campaign <id>] | graph create --manifest <path> | graph list",
         "conductor steward status|run|pause|resume|history|defer <plan> --reason <text>|undefer <plan>",
         "conductor t3 login|tools|status --url <mcp url>",
       ].join("\n"),
