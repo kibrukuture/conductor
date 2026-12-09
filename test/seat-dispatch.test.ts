@@ -1,10 +1,37 @@
-import { describe, expect, test } from "bun:test";
-import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
+import { afterEach, describe, expect, test } from "bun:test";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { admitPlan, getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { explainDispatch, resolveTarget } from "#src/capabilities/runs/index.ts";
 import { allocateSeat, getActiveSeatForPlan, getSession } from "#src/capabilities/sessions/index.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
-import { mustExist, row as rowOf } from "#src/shared/core.ts";
+import { mustExist, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { makeCtx } from "#test/helpers.ts";
+
+const createdRoots: string[] = [];
+
+afterEach(() => {
+  for (const root of createdRoots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+function git(root: string, ...args: string[]): string {
+  const run = Bun.spawnSync(["git", "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
+  if (run.exitCode !== 0) throw new Error(run.stderr.toString());
+  return run.stdout.toString().trim();
+}
+
+function makeRepo(): string {
+  const root = mkdtempSync(join(tmpdir(), "conductor-dispatch-"));
+  createdRoots.push(root);
+  git(root, "init", "-q", "-b", "master");
+  git(root, "config", "user.email", "test@example.com");
+  git(root, "config", "user.name", "Test");
+  writeFileSync(join(root, "README.md"), "A\n");
+  git(root, "add", ".");
+  git(root, "commit", "-q", "-m", "A");
+  return root;
+}
 
 function makePlan(ctx: ReturnType<typeof makeCtx>, key: string) {
   return ctx.conductor.createPlan({
@@ -162,5 +189,85 @@ describe("the origin session", () => {
 
     const next = makePlan(ctx, "next");
     expect(next.session_id).toBe(ctx.sessionId);
+  });
+});
+
+describe("two seats", () => {
+  test("two plans with disjoint claims dispatch concurrently on two seats", async () => {
+    const root = makeRepo();
+    const ctx = makeCtx({ root, attach: true });
+    const campaign = ctx.conductor.startCampaign({
+      workspaceId: ctx.workspaceId,
+      sessionId: ctx.sessionId,
+      goal: "g",
+      maxPlans: 10,
+    });
+    const first = ctx.conductor.createPlan({
+      sessionId: ctx.sessionId,
+      title: "a",
+      goal: "a",
+      steps: [
+        {
+          key: "s1",
+          title: "s1",
+          description: "s1",
+          acceptance: [{ kind: "command", command: "bun -e 'process.exit(0)'" }],
+        },
+      ],
+      campaignId: campaign.id,
+      contractKey: "a",
+      surfaces: ["src/a.ts"],
+    });
+    const second = ctx.conductor.createPlan({
+      sessionId: ctx.sessionId,
+      title: "b",
+      goal: "b",
+      steps: [
+        {
+          key: "s1",
+          title: "s1",
+          description: "s1",
+          acceptance: [{ kind: "command", command: "bun -e 'process.exit(0)'" }],
+        },
+      ],
+      campaignId: campaign.id,
+      contractKey: "b",
+      surfaces: ["src/b.ts"],
+    });
+
+    await admitPlan(ctx.conductor, {
+      campaignId: campaign.id,
+      planId: first.id,
+      waveId: "w1",
+      claims: [{ surface: "src/a.ts", kind: "path" }],
+      now: ctx.clock.now(),
+    });
+    await admitPlan(ctx.conductor, {
+      campaignId: campaign.id,
+      planId: second.id,
+      waveId: "w1",
+      claims: [{ surface: "src/b.ts", kind: "path" }],
+      now: ctx.clock.now(),
+    });
+    const firstSeat = await allocateSeat(ctx.conductor, first.id);
+    const secondSeat = await allocateSeat(ctx.conductor, second.id);
+
+    expect(firstSeat.worktreePath).not.toBeNull();
+    expect(secondSeat.worktreePath).not.toBeNull();
+    expect(firstSeat.worktreePath).not.toBe(secondSeat.worktreePath);
+    expect(existsSync(mustExist(firstSeat.worktreePath, "first worktree"))).toBe(true);
+    expect(existsSync(mustExist(secondSeat.worktreePath, "second worktree"))).toBe(true);
+
+    expect(await ctx.conductor.dispatchReadySteps()).toBe(2);
+
+    const runs = rowsOf<{ session_id: string; status: string }>(
+      ctx.db.query("SELECT session_id, status FROM runs WHERE status IN ('queued','running')").all(),
+    );
+    expect(new Set(runs.map((run) => run.session_id))).toEqual(new Set([firstSeat.sessionId, secondSeat.sessionId]));
+    const originRuns = mustExist(
+      rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM runs WHERE session_id = ?").get(ctx.sessionId)),
+      "row",
+    );
+    expect(originRuns.n).toBe(0);
   });
 });
