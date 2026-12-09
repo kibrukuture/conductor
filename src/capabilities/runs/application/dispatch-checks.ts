@@ -70,8 +70,8 @@ function localChecks(input: LocalInput, step: StepRow): DispatchCheck[] {
     return checks;
   }
   checks.push(hasPassed("runtime_unknown", resolved.adapter.id));
-
-  const lease = getActiveLease(input.db, session.id);
+  const { target } = resolved;
+  const lease = getActiveLease(input.db, target.id);
   if (lease && lease.expires_at <= input.now) {
     checks.push(hasPassed("lease_held", `lease ${lease.id} expired, free`));
   } else if (lease && lease.owner_id !== input.ownerId) {

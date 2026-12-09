@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
-import { resolveTarget } from "#src/capabilities/runs/index.ts";
+import { explainDispatch, resolveTarget } from "#src/capabilities/runs/index.ts";
 import { allocateSeat, getActiveSeatForPlan, getSession } from "#src/capabilities/sessions/index.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
-import { mustExist } from "#src/shared/core.ts";
+import { mustExist, row as rowOf } from "#src/shared/core.ts";
 import { makeCtx } from "#test/helpers.ts";
 
 function makePlan(ctx: ReturnType<typeof makeCtx>, key: string) {
@@ -78,5 +78,56 @@ describe("resolveTarget", () => {
       session,
     );
     expect("error" in target && target.error).toContain("step requires t3code");
+  });
+});
+
+function dispatchFacts(ctx: ReturnType<typeof makeCtx>) {
+  return {
+    db: ctx.db,
+    config: ctx.conductor.config,
+    now: ctx.conductor.now,
+    runtime: ctx.conductor.runtime,
+    runtimes: ctx.conductor.runtimes,
+    ownerId: ctx.conductor.ownerId ?? "daemon-a",
+    workspaceRoot: ctx.root,
+    health: ctx.conductor.health,
+    isKilled: () => false,
+  };
+}
+
+async function activate(ctx: ReturnType<typeof makeCtx>, planId: string): Promise<void> {
+  const submitted = ctx.conductor.submitPlan(planId);
+  if (submitted.approval) await ctx.conductor.decide(submitted.approval.id, "approved", "tester");
+}
+
+describe("the busy gate", () => {
+  test("a busy seat blocks only its own plan while the origin stays idle", async () => {
+    const ctx = makeCtx({ attach: true });
+    const first = makePlan(ctx, "a");
+    const second = makePlan(ctx, "b");
+    const firstSeat = await allocateSeat(ctx.conductor, first.id);
+    await allocateSeat(ctx.conductor, second.id);
+    await activate(ctx, first.id);
+    await activate(ctx, second.id);
+    ctx.runtime.setSessionStatus(firstSeat.runtimeSessionId, "busy");
+
+    const facts = dispatchFacts(ctx);
+    const firstStep = mustExist(getPlanSteps(ctx.db, first.id)[0], "step");
+    const secondStep = mustExist(getPlanSteps(ctx.db, second.id)[0], "step");
+
+    const blocked = await explainDispatch(facts, firstStep);
+    const allowed = await explainDispatch(facts, secondStep);
+
+    expect(blocked.ok).toBe(false);
+    if (!blocked.ok) expect(blocked.gate).toBe("thread_busy");
+    expect(allowed.ok).toBe(true);
+
+    const origin = mustExist(getSession(ctx.db, ctx.sessionId), "row");
+    expect(origin.thread_busy_since).toBeNull();
+    const originRuns = mustExist(
+      rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM runs WHERE session_id = ?").get(ctx.sessionId)),
+      "row",
+    );
+    expect(originRuns.n).toBe(0);
   });
 });
