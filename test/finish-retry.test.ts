@@ -114,7 +114,9 @@ describe("finish failure classification and retry", () => {
       at: ctx.clock.now(),
     });
     expect(view.finishGate).toEqual({ status: "failure", runUrl: "https://ci/5", startedAt: ctx.clock.now() - 2_000 });
-    expect(finishCandidates(ctx.db, ctx.clock.now())).toEqual([]);
+    expect(finishCandidates(ctx.db, ctx.clock.now())).toEqual([planId]);
+    // The same head is a stale failure: the candidate is skipped, not looped.
+    expect(await ctx.conductor.finishReadyPlans(forge({ gate: "failure", detail }))).toBe(0);
   });
 
   test("a thrown provider error waits instead of blocking", async () => {

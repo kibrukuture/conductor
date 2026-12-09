@@ -13,7 +13,7 @@ export function finishCandidates(db: Database, now: number): string[] {
         `SELECT p.id FROM plans p JOIN plan_finish f ON f.plan_id = p.id
          WHERE p.status IN ('active', 'blocked')
            AND p.final_check_status = 'passed'
-           AND f.finish_status IN ('none', 'pending', 'waiting')
+           AND (f.finish_status IN ('none', 'pending', 'waiting') OR (f.finish_status = 'failed' AND f.last_head IS NOT NULL))
            AND p.branch IS NOT NULL
            AND p.base_commit IS NOT NULL
            AND NOT EXISTS (SELECT 1 FROM steps s WHERE s.plan_id = p.id AND s.plan_version = p.version

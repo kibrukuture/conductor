@@ -40,6 +40,9 @@ export interface FinishDetails {
   readonly mergeCommit?: string | null;
   readonly mergedAt?: number | null;
   readonly branchDeletedAt?: number | null;
+  readonly failureKind?: string | null;
+  readonly attempts?: number | null;
+  readonly lastHead?: string | null;
 }
 
 const FINISH_FIELDS = `plan_id, finish_status, finish_error_json, finish_started_at, finish_waiting_reason,
@@ -88,12 +91,19 @@ export function recordFinishDetails(db: Database, planId: string, finishDetails:
     ["mergeCommit", "finish_merge_commit"],
     ["mergedAt", "finish_merged_at"],
     ["branchDeletedAt", "finish_branch_deleted_at"],
+    ["failureKind", "failure_kind"],
+    ["attempts", "attempts"],
+    ["lastHead", "last_head"],
   ] as const;
   for (const [key, column] of fields) {
     const entry = finishDetails[key];
     if (entry === undefined) continue;
     sets.push(`${column} = ?`);
     bindings.push(entry);
+  }
+  if (finishDetails.nextRetryAt !== undefined) {
+    sets.push("next_retry_at = ?");
+    bindings.push(finishDetails.nextRetryAt);
   }
   db.query(`UPDATE plan_finish SET ${sets.join(", ")} WHERE plan_id = ?`).run(...bindings, planId);
 }
