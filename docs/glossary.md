@@ -182,6 +182,14 @@ cohort cannot starve a small one.
 - Witness: `plans.cohort`, `seats.cohort`, `conflictingActivePlans`.
 - Not: a campaign, which owns the planner and the budget.
 
+## Subject
+
+The stable name a fact is about. Versions are per author and subject, and a new
+version supersedes the previous one.
+
+- Witness: `facts.subject`, `latestFact`, `publishFact`.
+- Not: a plan, which is a unit of work.
+
 ## Step
 
 The unit of work in a plan: one key, one description, one acceptance list, and a dependency

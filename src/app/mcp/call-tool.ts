@@ -14,6 +14,7 @@ import {
 } from "#src/app/mcp/args.ts";
 import { listApprovals } from "#src/capabilities/approvals/index.ts";
 import { getCampaign } from "#src/capabilities/campaigns/index.ts";
+import { FACT_SCOPE_LIST, listFacts, publishFact } from "#src/capabilities/facts/index.ts";
 import {
   createManifest,
   frontierInput,
@@ -62,6 +63,27 @@ export function resolveWorkspaceId(conductor: Conductor, args: Record<string, un
 
 export async function callTool(conductor: Conductor, name: string, args: Record<string, unknown>): Promise<unknown> {
   switch (name) {
+    case "conductor_fact_publish": {
+      const scope = oneOfArg(args, "scope", FACT_SCOPE_LIST);
+      if (!scope) throw new ConductorError("invalid_input", "scope must be node, cohort, tree or global");
+      const evidence = Array.isArray(args["evidence"]) ? args["evidence"] : [];
+      return publishFact(conductor.db, {
+        author: textOf(args["author"]),
+        scope,
+        subject: textOf(args["subject"]),
+        claim: textOf(args["claim"]),
+        evidence,
+        confidence: typeof args["confidence"] === "number" ? args["confidence"] : undefined,
+        version: typeof args["version"] === "number" ? args["version"] : undefined,
+        supersedes: typeof args["supersedes"] === "string" ? args["supersedes"] : undefined,
+        now: conductor.now,
+      });
+    }
+    case "conductor_fact_list":
+      return listFacts(conductor.db, {
+        scope: oneOfArg(args, "scope", FACT_SCOPE_LIST),
+        subject: typeof args["subject"] === "string" ? args["subject"] : undefined,
+      });
     case "conductor_status":
       return conductor.status();
     case "conductor_steward_status": {

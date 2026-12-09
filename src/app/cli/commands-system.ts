@@ -12,6 +12,7 @@ import { startHttpServer } from "#src/app/http.ts";
 import { serveMcpStdio } from "#src/app/mcp.ts";
 import { getCampaign } from "#src/capabilities/campaigns/index.ts";
 import { listEvents } from "#src/capabilities/events/index.ts";
+import { FACT_SCOPE_LIST, listFacts, publishFact } from "#src/capabilities/facts/index.ts";
 import { writeRoleModels } from "#src/capabilities/models/index.ts";
 import {
   createManifest,
@@ -114,6 +115,41 @@ export async function handleSystemCommand(
         ctx.out,
       );
       return 0;
+    }
+    case "fact": {
+      const scope = isOneOf(parsed.flags["scope"], FACT_SCOPE_LIST) ? parsed.flags["scope"] : undefined;
+      if (sub === "publish") {
+        try {
+          print(
+            publishFact(ctx.db, {
+              author: flag(parsed.flags, "author") ?? "cli",
+              scope: scope ?? "global",
+              subject: flag(parsed.flags, "subject") ?? "",
+              claim: flag(parsed.flags, "claim") ?? flag(parsed.flags, "subject") ?? "",
+              version: parsed.flags["version"] === undefined ? undefined : Number(parsed.flags["version"]),
+              confidence: parsed.flags["confidence"] === undefined ? undefined : Number(parsed.flags["confidence"]),
+              now: conductor.now,
+            }),
+            ctx.out,
+          );
+          return 0;
+        } catch (error) {
+          ctx.err(error instanceof Error ? error.message : String(error));
+          return 1;
+        }
+      }
+      if (sub === "list") {
+        print(
+          listFacts(ctx.db, {
+            scope,
+            subject: flag(parsed.flags, "subject"),
+          }),
+          ctx.out,
+        );
+        return 0;
+      }
+      ctx.err("fact publish|list");
+      return 1;
     }
     case "compaction-stats":
       print(conductor.compactionStats(parsed.flags["days"] ? Number(parsed.flags["days"]) : undefined), ctx.out);
