@@ -100,6 +100,17 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
 }
 
 export async function main(argv: string[]): Promise<void> {
-  const code = await runCli(argv);
-  if (code !== 0) process.exitCode = code;
+  try {
+    const code = await runCli(argv);
+    if (code !== 0) process.exitCode = code;
+  } catch (error) {
+    // A conductor error is a user-facing refusal, not a crash. Print the
+    // message without a stack so the CLI surface stays honest.
+    if (error instanceof ConductorError) {
+      process.stderr.write(`${error.message}\n`);
+      process.exitCode = 1;
+      return;
+    }
+    throw error;
+  }
 }
