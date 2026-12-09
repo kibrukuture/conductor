@@ -30,32 +30,44 @@ describe("soak (fast)", () => {
     const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-soak" });
     conductor.attachSession(session.id, "soak");
 
+    const plans = [];
     for (let i = 0; i < 20; i++) {
-      const plan = conductor.createPlan({
-        sessionId: session.id,
-        title: `soak ${i}`,
-        goal: "g",
-        steps: [
-          { key: "s1", title: "one", description: "d", acceptance: [] },
-          { key: "s2", title: "two", description: "d", dependsOn: ["s1"], acceptance: [] },
-        ],
-      });
-      conductor.submitPlan(plan.id);
+      plans.push(
+        conductor.createPlan({
+          sessionId: session.id,
+          title: `soak ${i}`,
+          goal: "g",
+          steps: [
+            { key: "s1", title: "one", description: "d", acceptance: [] },
+            { key: "s2", title: "two", description: "d", dependsOn: ["s1"], acceptance: [] },
+          ],
+        }),
+      );
     }
 
     let peakPages = 0;
     let ticks = 0;
-    for (; ticks < 200; ticks++) {
-      await conductor.tick();
-      const pages = mustExistRow(rowOf<{ page_count: number }>(db.query("PRAGMA page_count").get()), "row").page_count;
-      peakPages = Math.max(peakPages, pages);
+    let nextPlan = 0;
+    for (; ticks < 800; ticks++) {
       const active = mustExistRow(
         rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM plans WHERE status = 'active'").get()),
         "row",
       ).n;
-      if (active === 0) break;
+      const nextPlanRow = plans[nextPlan];
+      if (active === 0 && nextPlanRow) {
+        conductor.submitPlan(nextPlanRow.id);
+        nextPlan++;
+      }
+      await conductor.tick();
+      const pages = mustExistRow(rowOf<{ page_count: number }>(db.query("PRAGMA page_count").get()), "row").page_count;
+      peakPages = Math.max(peakPages, pages);
+      const activeAfter = mustExistRow(
+        rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM plans WHERE status = 'active'").get()),
+        "row",
+      ).n;
+      if (activeAfter === 0 && nextPlan >= plans.length) break;
     }
-    expect(ticks).toBeLessThanOrEqual(200);
+    expect(ticks).toBeLessThanOrEqual(800);
 
     const count = (sql: string) => mustExistRow(rowOf<{ n: number }>(db.query(sql).get()), "row").n;
     expect(count("SELECT COUNT(*) AS n FROM plans WHERE status = 'done'")).toBe(20);

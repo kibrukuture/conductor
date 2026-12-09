@@ -380,25 +380,10 @@ describe("bench: budgets and safety", () => {
     expect(await ctx.conductor.dispatchReadySteps()).toBe(1);
   });
 
-  test("29 a workspace cap of two allows two of three plans", async () => {
+  test("29 one active plan per workspace leaves one run under a cap of two", async () => {
     const ctx = budgetCtx({ maxAttempts: 50, maxConcurrent: 2 });
-    const extra = ["rt-2", "rt-3"].map((id) => {
-      ctx.runtime.addSession(id, "ws");
-      const session = ctx.conductor.ensureSession({ workspaceId: ctx.workspaceRow.id, runtimeSessionId: id });
-      ctx.conductor.attachSession(session.id, "bench");
-      const extraPlan = ctx.conductor.createPlan({
-        sessionId: session.id,
-        title: `extra ${id}`,
-        goal: "g",
-        steps: [{ key: "s", title: "s", description: "d", acceptance: [] }],
-      });
-      // autoAcceptPlans is on in this context, so submitting activates it.
-      ctx.conductor.submitPlan(extraPlan.id);
-      return session;
-    });
-    expect(extra.length).toBe(2);
-    expect(await ctx.conductor.dispatchReadySteps()).toBe(2);
-    expect(countRunningRunsForWorkspace(ctx.db, ctx.workspaceRow.id)).toBe(2);
+    expect(await ctx.conductor.dispatchReadySteps()).toBe(1);
+    expect(countRunningRunsForWorkspace(ctx.db, ctx.workspaceRow.id)).toBe(1);
   });
 
   test("30 finished runs are not counted against the workspace cap", async () => {

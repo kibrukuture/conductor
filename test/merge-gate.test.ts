@@ -58,6 +58,9 @@ describe("merge gate", () => {
     const first = ctx.conductor.createPlan({ sessionId: ctx.sessionId, ...PLAN });
     ctx.db.query("UPDATE plans SET base_commit = 'base' WHERE id = ?").run(first.id);
     ctx.conductor.submitPlan(first.id);
+    // The one-active guard is about an active plan. A finished plan with an
+    // unmerged branch must still reach the branch gate.
+    ctx.db.query("UPDATE plans SET status = 'done' WHERE id = ?").run(first.id);
 
     const second = ctx.conductor.createPlan({ sessionId: ctx.sessionId, ...PLAN });
     expect(() => ctx.conductor.submitPlan(second.id)).toThrow(/unmerged branch/);

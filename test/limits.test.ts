@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createHmac } from "node:crypto";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { startHttpServer } from "#src/app/http.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
@@ -50,12 +53,12 @@ describe("configurable tuning", () => {
         tuning: { ...DEFAULT_CONFIG.tuning, dispatchBatch: 1 },
       },
     });
-    const workspace = mustExist(
-      conductor.registerWorkspace({ name: "w", rootPath: "/tmp" }),
-      "conductor.registerWorkspace({ name:  w , rootPath:",
-    );
     for (const id of ["rt-1", "rt-2", "rt-3"]) {
-      const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: id });
+      const sessionWorkspace = mustExist(
+        conductor.registerWorkspace({ name: id, rootPath: mkdtempSync(join(tmpdir(), `conductor-limits-${id}-`)) }),
+        "conductor.registerWorkspace",
+      );
+      const session = conductor.ensureSession({ workspaceId: sessionWorkspace.id, runtimeSessionId: id });
       conductor.attachSession(session.id, "t");
       const plan = conductor.createPlan({
         sessionId: session.id,
