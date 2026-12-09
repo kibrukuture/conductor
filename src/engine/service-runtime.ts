@@ -23,6 +23,7 @@ import {
   reconcileStaleRuns,
   reconcileUncertain,
   recover,
+  recoverInterruptedAttempts,
   startStep,
   type TickLoop,
   type TickResult,
@@ -176,6 +177,11 @@ export abstract class ServiceRuntime extends ServicePlans {
 
   async recover(): Promise<RecoveryReport> {
     return recover(this);
+  }
+
+  /** Repairs a historical interrupt written as a failure; idempotent. */
+  recoverInterruptedAttempts(): ReturnType<typeof recoverInterruptedAttempts> {
+    return recoverInterruptedAttempts(this.db, this.now);
   }
 
   async reconcileUncertain(maxAgeMs = this.config.tuning.uncertainReconcileMs): Promise<number> {

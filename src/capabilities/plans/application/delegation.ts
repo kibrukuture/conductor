@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { kindRole } from "#src/capabilities/models/index.ts";
 import { readVerdictReasons } from "#src/capabilities/plans/application/verdict-read.ts";
 import type { StepRow } from "#src/capabilities/plans/domain/plan.ts";
+import { recoverInterruptedAttempts } from "#src/capabilities/runs/index.ts";
 import { evaluatePlan, refreshReadySteps } from "#src/engine/domain.ts";
 import { getPlan, getStep } from "#src/engine/store.ts";
 import type { SessionPool } from "#src/runtime/pool.ts";
@@ -105,6 +106,9 @@ export function advanceDelegations(host: DelegationHost, now = host.now): number
 /** A step left running with no live run goes back to repair (or blocks). */
 export function reconcileOrphanedSteps(host: DelegationHost): number {
   const now = host.now;
+  // A historical interrupted turn may have been written as a failed run. It is
+  // not a failed attempt; repair it before deciding anything about the step.
+  const cancelledAttempts = recoverInterruptedAttempts(host.db, now);
   const steps = rowsOf<StepRow>(
     host.db
       .query(
@@ -125,5 +129,5 @@ export function reconcileOrphanedSteps(host: DelegationHost): number {
       if (next === "blocked") evaluatePlan(host.db, step.plan_id, now);
     }
   }
-  return reconciled;
+  return reconciled + cancelledAttempts.steps;
 }

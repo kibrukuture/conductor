@@ -30,6 +30,9 @@ export function normalizeRuntimeType(type: string): string {
   if (t.includes("permission") || t.includes("approval")) return "permission_requested";
   if (t.includes("question") || t.includes("form") || t.includes("elicitation")) return "question_asked";
   if (t.includes("idle")) return "session_idle";
+  // An interrupted or cancelled turn is not a failed attempt. It must be
+  // classified before the failure branch, or a steer exhausts the step.
+  if (t.includes("interrupt") || t.includes("cancel")) return "run_interrupted";
   if (t.includes("error") || t.includes("failed") || t.includes("failure")) return "run_failed";
   if (t.includes("turn") || t.includes("message") || t.includes("completed") || t.includes("done"))
     return "turn_completed";

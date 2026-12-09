@@ -59,6 +59,17 @@ export function buildHandlers(host: HandlerHost): Record<string, Handler> {
       settleRunUsage(host, run.id, now);
       host.metrics?.increment("runs_failed");
     },
+    // A user steer or an operator stop ends the turn without judging the work.
+    // The step returns to ready and its attempt is handed back, so three
+    // interrupts can never block it at max attempts.
+    run_interrupted: (event, now) => {
+      const payload = parseJson<Record<string, unknown>>(event.payload_json, {});
+      const run = resolveRun(host.runs, payload);
+      if (!run) return;
+      host.runs.finishCancelled(run.id, now, { restoreAttempt: true });
+      settleRunUsage(host, run.id, now);
+      host.metrics?.increment("runs_interrupted");
+    },
     permission_requested: (event, now) => {
       const payload = parseJson<Record<string, unknown>>(event.payload_json, {});
       const sessionId = typeof payload["sessionId"] === "string" ? payload["sessionId"] : null;
