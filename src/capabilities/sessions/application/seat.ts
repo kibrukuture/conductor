@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { acquireLease } from "#src/capabilities/leases/index.ts";
+import { acquireLease, releaseLease } from "#src/capabilities/leases/index.ts";
+import { createSeatWorktree } from "#src/capabilities/sessions/application/seat-worktree.ts";
 import type { Seat, SeatStatus } from "#src/capabilities/sessions/domain/seat.ts";
 
 import { getPlan, getSession, markSessionAttached, upsertSession } from "#src/engine/store.ts";
@@ -226,25 +227,39 @@ export async function allocateSeat(host: SeatHost, planId: string): Promise<Seat
   const cohort = rowOf<{ cohort: string | null }>(
     host.db.query("SELECT cohort FROM plans WHERE id = ?").get(planId),
   )?.cohort;
-  if (existing) {
-    return activateSeat(host.db, existing.id, {
-      sessionId: seatSession.id,
-      leaseId: lease.id,
-      runtime: host.runtime.id,
-      runtimeSessionId: createdSession.id,
+  const seat = existing
+    ? activateSeat(host.db, existing.id, {
+        sessionId: seatSession.id,
+        leaseId: lease.id,
+        runtime: host.runtime.id,
+        runtimeSessionId: createdSession.id,
+        now: host.now,
+      })
+    : createSeat(host.db, {
+        planId,
+        sessionId: seatSession.id,
+        cohort: cohort ?? "default",
+        runtime: host.runtime.id,
+        runtimeSessionId: createdSession.id,
+        branch: plan.branch,
+        baseCommit: plan.base_commit,
+        leaseId: lease.id,
+        status: "active",
+        now: host.now,
+      });
+  try {
+    const worktree = createSeatWorktree(host.db, {
+      root: workspace.root_path,
+      planId,
+      seatId: seat.id,
+      branch: plan.branch,
+      baseCommit: plan.base_commit,
       now: host.now,
     });
+    return worktree ? mustSeat(host.db, seat.id) : seat;
+  } catch (error) {
+    releaseSeat(host.db, seat.id, host.now);
+    releaseLease(host.db, lease.id, host.now);
+    throw error;
   }
-  return createSeat(host.db, {
-    planId,
-    sessionId: seatSession.id,
-    cohort: cohort ?? "default",
-    runtime: host.runtime.id,
-    runtimeSessionId: createdSession.id,
-    branch: plan.branch,
-    baseCommit: plan.base_commit,
-    leaseId: lease.id,
-    status: "active",
-    now: host.now,
-  });
 }

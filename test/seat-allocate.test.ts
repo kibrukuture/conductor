@@ -1,5 +1,8 @@
-import { describe, expect, test } from "bun:test";
-import { getPlan } from "#src/capabilities/plans/index.ts";
+import { afterEach, describe, expect, test } from "bun:test";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import type { SeatStatus } from "#src/capabilities/sessions/index.ts";
 import {
   allocateSeat,
@@ -16,6 +19,29 @@ import { openDatabase } from "#src/shared/db.ts";
 import { makeCtx } from "#test/helpers.ts";
 
 const NOW = 1_700_000_000_000;
+const createdRoots: string[] = [];
+
+afterEach(() => {
+  for (const root of createdRoots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+function git(root: string, ...args: string[]): string {
+  const run = Bun.spawnSync(["git", "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
+  if (run.exitCode !== 0) throw new Error(run.stderr.toString());
+  return run.stdout.toString().trim();
+}
+
+function makeRepo(): string {
+  const root = mkdtempSync(join(tmpdir(), "conductor-seat-"));
+  createdRoots.push(root);
+  git(root, "init", "-q", "-b", "master");
+  git(root, "config", "user.email", "test@example.com");
+  git(root, "config", "user.name", "Test");
+  writeFileSync(join(root, "README.md"), "A\n");
+  git(root, "add", ".");
+  git(root, "commit", "-q", "-m", "A");
+  return root;
+}
 
 function seed() {
   const db = openDatabase(":memory:");
@@ -139,5 +165,47 @@ describe("allocating a seat", () => {
     expect(again.id).toBe(seat.id);
     expect(listActiveSeats(ctx.db, ctx.workspaceId).map((entry) => entry.id)).toEqual([seat.id]);
     expect(mustExist(getPlan(ctx.db, plan.id), "row").session_id).toBe(ctx.sessionId);
+  });
+});
+
+describe("the seat worktree", () => {
+  test("is created on the plan branch and recorded on the seat and the run", async () => {
+    const root = makeRepo();
+    const ctx = makeCtx({ root, attach: true });
+    const plan = ctx.conductor.createPlan({
+      sessionId: ctx.sessionId,
+      title: "worktree",
+      goal: "goal",
+      steps: [
+        {
+          key: "s1",
+          title: "s1",
+          description: "s1",
+          acceptance: [{ kind: "command", command: "bun -e 'process.exit(0)'" }],
+        },
+      ],
+    });
+    const step = mustExist(getPlanSteps(ctx.db, plan.id)[0], "step");
+    ctx.db
+      .query(
+        "INSERT INTO runs (id, step_id, session_id, attempt, status, created_at, updated_at) VALUES ('run-1', ?, ?, 1, 'queued', ?, ?)",
+      )
+      .run(step.id, ctx.sessionId, ctx.clock.now(), ctx.clock.now());
+
+    const seat = await allocateSeat(ctx.conductor, plan.id);
+
+    const expected = join(root, ".conductor", "worktrees", plan.id, `seat-${seat.id}`);
+    expect(seat.worktreePath).toBe(expected);
+    expect(existsSync(expected)).toBe(true);
+    expect(git(expected, "rev-parse", "--abbrev-ref", "HEAD")).toBe(`conductor/${plan.id}`);
+
+    const run = mustExist(
+      rowOf<{ worktree_path: string; base_commit: string }>(
+        ctx.db.query("SELECT worktree_path, base_commit FROM runs WHERE id = 'run-1'").get(),
+      ),
+      "row",
+    );
+    expect(run.worktree_path).toBe(expected);
+    expect(run.base_commit).toBe(mustExist(seat.baseCommit, "base"));
   });
 });
