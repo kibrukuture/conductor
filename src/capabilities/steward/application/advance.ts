@@ -256,13 +256,13 @@ export async function advanceStewardState(host: PlanLifecycleHost, ports?: Lande
           {
             status: "blocked",
             owner: keptPlan.id,
-            reason: "another active plan owns the workspace",
+            reason: "another active plan holds a claim or the serial slot",
           },
         );
         blockedPlanList.push(plan.id);
       }
       // The blocked plan cannot be the Steward's slot, or every later tick would
-      // wait on the plan it just stopped. The kept plan owns the workspace now.
+      // wait on the plan it just stopped. The kept plan takes the slot now.
       if (lastPlanId && lastPlanId !== keptPlan.id && blockedPlanList.includes(lastPlanId)) {
         if (!clearStewardLastPlan(host.db, workspace.id, token, now)) return 0;
       }

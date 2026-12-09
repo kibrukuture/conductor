@@ -4,7 +4,7 @@ import { frontierInput } from "#src/capabilities/plans/application/graph/graph-f
 import { releaseClaims } from "#src/capabilities/plans/application/graph/graph-store.ts";
 import type { PlanLifecycleHost } from "#src/capabilities/plans/application/plan-host.ts";
 import { listCampaigns } from "#src/engine/store.ts";
-import { ConductorError, hashString, isRecord, mustExist, row as rowOf } from "#src/shared/core.ts";
+import { ConductorError, hashString, mustExist, row as rowOf } from "#src/shared/core.ts";
 
 export interface AdmissionDeferral {
   readonly planId: string;
@@ -45,14 +45,10 @@ function activePlanCount(host: PlanLifecycleHost, workspaceId: string): number {
 
 interface AdmissionFailure {
   readonly reason: string;
-  readonly blocksCampaign: boolean;
 }
 
-/** The one-active gate names an owner; a failure with an owner stops this campaign. */
 function failureOf(error: unknown): AdmissionFailure {
-  if (!(error instanceof ConductorError)) return { reason: "internal", blocksCampaign: false };
-  const owner = isRecord(error.details) && typeof error.details["ownerPlanId"] === "string";
-  return { reason: error.code, blocksCampaign: owner };
+  return { reason: error instanceof ConductorError ? error.code : "internal" };
 }
 
 /**
@@ -115,7 +111,6 @@ export async function advancePlanGraph(host: PlanLifecycleHost): Promise<GraphAd
       } catch (error) {
         const failure = failureOf(error);
         deferrals.push({ planId: draft.planId, reason: failure.reason });
-        if (failure.blocksCampaign) break;
       }
     }
     campaignAdvances.push({ campaignId: campaign.id, waveId, admittedPlanIds: admittedPlanIdList, deferrals });

@@ -86,3 +86,11 @@ The removal order is fixed: claims first, then the lifecycle gates, then the Ste
 | Failed launch fails the step, parent untouched | `test/fixtures/seat-launch-fails.ts` |
 | Finish gap keeps claims | `test/graph-frontier.test.ts` |
 | Restart does not duplicate admission | `test/graph-driver.test.ts` |
+
+## Closeout
+
+All four gates are replaced. The two lifecycle gates are gone; the blocked-plan
+gate and the Steward decision are claim-aware and mode-aware; the worktree
+one-writer index is unchanged. A graph campaign admits disjoint claims and a
+serial campaign keeps the old one-active behavior. The tests listed above are
+the proof.
