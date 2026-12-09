@@ -256,4 +256,40 @@ DROP INDEX IF EXISTS ix_runs_step_attempt;
     name: "steward_state",
     sql: V31_STEWARD_STATE,
   },
+  {
+    version: 32,
+    name: "plan_graph",
+    sql: `
+ALTER TABLE campaigns ADD COLUMN mode TEXT NOT NULL DEFAULT 'serial' CHECK (mode IN ('serial','graph'));
+ALTER TABLE plans ADD COLUMN cohort TEXT;
+ALTER TABLE plans ADD COLUMN graph_priority INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE plans ADD COLUMN isolation TEXT NOT NULL DEFAULT 'own-worktree' CHECK (isolation IN ('own-worktree'));
+
+CREATE TABLE plan_edges (
+  campaign_id  TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
+  from_plan_id TEXT NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+  to_plan_id   TEXT NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+  kind         TEXT NOT NULL CHECK (kind IN ('depends_on','same_surface','supersedes')),
+  created_at   INTEGER NOT NULL,
+  PRIMARY KEY (from_plan_id, to_plan_id, kind),
+  CHECK (from_plan_id != to_plan_id)
+);
+CREATE INDEX ix_plan_edges_campaign ON plan_edges(campaign_id);
+CREATE INDEX ix_plan_edges_to ON plan_edges(to_plan_id);
+
+CREATE TABLE plan_claims (
+  id          TEXT PRIMARY KEY,
+  plan_id     TEXT NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+  campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
+  surface     TEXT NOT NULL,
+  kind        TEXT NOT NULL CHECK (kind IN ('path','migration','capability','test-helper')),
+  created_at  INTEGER NOT NULL,
+  released_at INTEGER,
+  UNIQUE (plan_id, surface, kind)
+);
+CREATE UNIQUE INDEX ux_plan_claims_active ON plan_claims(surface) WHERE released_at IS NULL;
+CREATE INDEX ix_plan_claims_plan ON plan_claims(plan_id);
+CREATE INDEX ix_plan_claims_campaign ON plan_claims(campaign_id);
+`,
+  },
 ];

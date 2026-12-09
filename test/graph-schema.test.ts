@@ -1,0 +1,142 @@
+import { Database } from "bun:sqlite";
+import { describe, expect, test } from "bun:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { mustExist, row as rowOf } from "#src/shared/core.ts";
+import { migrate, openDatabase } from "#src/shared/db.ts";
+import { MIGRATIONS } from "#src/shared/migrations.ts";
+
+const NOW = 1_700_000_000_000;
+
+function seed(db: Database): void {
+  db.query("INSERT INTO workspaces (id, name, root_path, created_at, updated_at) VALUES (?, ?, ?, ?, ?)").run(
+    "ws",
+    "ws",
+    "/tmp/ws",
+    NOW,
+    NOW,
+  );
+  db.query(
+    "INSERT INTO sessions (id, workspace_id, runtime, runtime_session_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+  ).run("s1", "ws", "opencode", "rt-1", NOW, NOW);
+  db.query(
+    "INSERT INTO plans (id, session_id, title, goal, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+  ).run("p1", "s1", "one", "one", "draft", NOW, NOW);
+  db.query(
+    "INSERT INTO campaigns (id, workspace_id, session_id, goal, status, max_plans, started_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  ).run("c1", "ws", "s1", "goal", "active", 10, NOW, NOW, NOW);
+}
+
+function secondPlan(db: Database): void {
+  db.query(
+    "INSERT INTO plans (id, session_id, title, goal, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+  ).run("p2", "s1", "two", "two", "draft", NOW, NOW);
+}
+
+function campaignMode(db: Database): string {
+  const row = mustExist(rowOf<{ mode: string }>(db.query("SELECT mode FROM campaigns WHERE id = 'c1'").get()), "row");
+  return row.mode;
+}
+
+function planDefaults(db: Database): { cohort: string | null; graph_priority: number; isolation: string } {
+  return mustExist(
+    rowOf<{ cohort: string | null; graph_priority: number; isolation: string }>(
+      db.query("SELECT cohort, graph_priority, isolation FROM plans WHERE id = 'p1'").get(),
+    ),
+    "row",
+  );
+}
+
+describe("migration 32: the plan graph", () => {
+  test("a fresh database has the columns, the defaults and the tables", () => {
+    const db = openDatabase(":memory:");
+    seed(db);
+
+    expect(campaignMode(db)).toBe("serial");
+    const plan = planDefaults(db);
+    expect(plan.cohort).toBeNull();
+    expect(plan.graph_priority).toBe(0);
+    expect(plan.isolation).toBe("own-worktree");
+
+    const tables = db
+      .query<{ name: string }, []>(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('plan_edges','plan_claims') ORDER BY name",
+      )
+      .all()
+      .map((entry) => entry.name);
+    expect(tables).toEqual(["plan_claims", "plan_edges"]);
+  });
+
+  test("an existing database at 31 upgrades and keeps its rows", () => {
+    const path = join(mkdtempSync(join(tmpdir(), "conductor-schema-")), "db.sqlite");
+    const db = new Database(path, { create: true, strict: true });
+    db.exec("PRAGMA foreign_keys = ON;");
+    migrate(
+      db,
+      MIGRATIONS.filter((migration) => migration.version <= 31),
+    );
+    seed(db);
+
+    migrate(db, MIGRATIONS);
+
+    expect(campaignMode(db)).toBe("serial");
+    const plan = planDefaults(db);
+    expect(plan.cohort).toBeNull();
+    expect(plan.graph_priority).toBe(0);
+    expect(plan.isolation).toBe("own-worktree");
+    const plans = mustExist(
+      rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM plans WHERE id = 'p1'").get()),
+      "row",
+    );
+    expect(plans.n).toBe(1);
+    db.close();
+  });
+
+  test("an edge is unique and a surface has one active claim", () => {
+    const db = openDatabase(":memory:");
+    seed(db);
+    secondPlan(db);
+
+    db.query(
+      "INSERT INTO plan_edges (campaign_id, from_plan_id, to_plan_id, kind, created_at) VALUES (?, ?, ?, ?, ?)",
+    ).run("c1", "p1", "p2", "depends_on", NOW);
+    expect(() =>
+      db
+        .query(
+          "INSERT INTO plan_edges (campaign_id, from_plan_id, to_plan_id, kind, created_at) VALUES (?, ?, ?, ?, ?)",
+        )
+        .run("c1", "p1", "p2", "depends_on", NOW),
+    ).toThrow();
+    expect(() =>
+      db
+        .query(
+          "INSERT INTO plan_edges (campaign_id, from_plan_id, to_plan_id, kind, created_at) VALUES (?, ?, ?, ?, ?)",
+        )
+        .run("c1", "p1", "p1", "depends_on", NOW),
+    ).toThrow();
+
+    db.query(
+      "INSERT INTO plan_claims (id, plan_id, campaign_id, surface, kind, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+    ).run("cl1", "p1", "c1", "src/a.ts", "path", NOW);
+    expect(() =>
+      db
+        .query(
+          "INSERT INTO plan_claims (id, plan_id, campaign_id, surface, kind, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        )
+        .run("cl2", "p2", "c1", "src/a.ts", "path", NOW),
+    ).toThrow();
+
+    db.query("UPDATE plan_claims SET released_at = ? WHERE id = 'cl1'").run(NOW);
+    db.query(
+      "INSERT INTO plan_claims (id, plan_id, campaign_id, surface, kind, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+    ).run("cl2", "p2", "c1", "src/a.ts", "path", NOW);
+    const active = mustExist(
+      rowOf<{ n: number }>(
+        db.query("SELECT COUNT(*) AS n FROM plan_claims WHERE released_at IS NULL").get(),
+      ),
+      "row",
+    );
+    expect(active.n).toBe(1);
+  });
+});
