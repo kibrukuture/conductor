@@ -101,6 +101,14 @@ has one active holder, and a conflict names that holder.
 - Witness: `plan_claims`, `PlanClaim`, `reserveClaims`.
 - Not: a worktree claim, which is a run lock.
 
+## Surface
+
+The paths, migration, capability or test helper a plan claims. Two plans may not share a surface
+without a dependency edge.
+
+- Witness: `plans.surfaces`, `plan_claims`, `PlanClaim`.
+- Not: a branch or a worktree, which are isolation, not scope.
+
 ## Step
 
 The unit of work in a plan: one key, one description, one acceptance list, and a dependency

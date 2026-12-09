@@ -25,7 +25,14 @@ function setup() {
     },
   });
   runtime.addSession("rt-1", "ws");
-  const conductor = new Conductor({ db, clock, runtime, ownerId: "daemon-a", workspaceRoot: root });
+  const conductor = new Conductor({
+    db,
+    clock,
+    runtime,
+    ownerId: "daemon-a",
+    workspaceRoot: root,
+    config: { ...DEFAULT_CONFIG, policy: { ...DEFAULT_CONFIG.policy, repoGateCommand: "true" } },
+  });
   const workspace = mustExist(
     conductor.registerWorkspace({ name: "loop", rootPath: root }),
     "conductor.registerWorkspace({ name:  loop , rootPa",

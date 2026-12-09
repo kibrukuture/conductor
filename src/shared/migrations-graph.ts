@@ -87,4 +87,13 @@ CREATE INDEX ix_facts_scope_subject ON facts(scope, subject);
 CREATE INDEX ix_facts_supersedes ON facts(supersedes);
 `,
   },
+  {
+    version: 35,
+    name: "plan_contract_key",
+    sql: `
+ALTER TABLE plans ADD COLUMN contract_key TEXT;
+CREATE UNIQUE INDEX ux_plans_campaign_contract ON plans(campaign_id, contract_key)
+  WHERE contract_key IS NOT NULL;
+`,
+  },
 ];

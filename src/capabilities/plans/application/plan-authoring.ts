@@ -160,6 +160,8 @@ export function createPlan(
     author?: string | undefined;
     finalCheck?: AcceptanceCriterion[] | undefined;
     requireApproach?: boolean | undefined;
+    campaignId?: string | null | undefined;
+    contractKey?: string | null | undefined;
   },
 ): PlanRow {
   const session = getSession(host.db, input.sessionId);
@@ -218,6 +220,8 @@ export function createPlan(
       goal: input.goal,
       steps,
       finalCheck,
+      campaignId: input.campaignId ?? null,
+      contractKey: input.contractKey ?? null,
       author: input.author ?? "system",
       now: host.now,
     });

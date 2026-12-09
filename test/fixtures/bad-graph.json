@@ -1,0 +1,42 @@
+{
+  "program": "bad",
+  "goal": "bad",
+  "plans": [
+    {
+      "key": "a",
+      "title": "A",
+      "goal": "A",
+      "cohort": "core",
+      "isolation": "own-worktree",
+      "priority": 1,
+      "dependsOnPlans": ["b"],
+      "surfaces": ["src/a.ts"],
+      "steps": [
+        {
+          "key": "s1",
+          "title": "s1",
+          "description": "s1",
+          "acceptance": [{ "kind": "command", "command": "bun -e 'process.exit(0)'" }]
+        }
+      ]
+    },
+    {
+      "key": "b",
+      "title": "B",
+      "goal": "B",
+      "cohort": "core",
+      "isolation": "own-worktree",
+      "priority": 2,
+      "dependsOnPlans": ["a"],
+      "surfaces": ["src/b.ts"],
+      "steps": [
+        {
+          "key": "s1",
+          "title": "s1",
+          "description": "s1",
+          "acceptance": [{ "kind": "command", "command": "bun -e 'process.exit(0)'" }]
+        }
+      ]
+    }
+  ]
+}

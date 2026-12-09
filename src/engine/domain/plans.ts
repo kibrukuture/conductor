@@ -36,6 +36,8 @@ export function createPlan(
     finalCheck?: unknown[] | null | undefined;
     parentPlanId?: string | null | undefined;
     parentStepId?: string | null | undefined;
+    campaignId?: string | null | undefined;
+    contractKey?: string | null | undefined;
     author?: string | undefined;
     reason?: string | undefined;
     now: number;
@@ -46,11 +48,13 @@ export function createPlan(
     const id = ulid();
     const finalCheck = input.finalCheck && input.finalCheck.length > 0 ? toJson(input.finalCheck) : null;
     db.query(
-      `INSERT INTO plans (id, session_id, version, title, goal, status, budget_id, parent_plan_id, parent_step_id, final_check_json, final_check_status, created_at, updated_at)
-       VALUES (?, ?, 1, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO plans (id, session_id, campaign_id, contract_key, version, title, goal, status, budget_id, parent_plan_id, parent_step_id, final_check_json, final_check_status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 1, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id,
       input.sessionId,
+      input.campaignId ?? null,
+      input.contractKey ?? null,
       input.title,
       input.goal,
       input.budgetId ?? null,
