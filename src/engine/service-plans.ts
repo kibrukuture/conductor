@@ -40,6 +40,16 @@ export abstract class ServicePlans extends ServiceModels {
     return campaignLifecycle.advanceCampaigns(this);
   }
 
+  /** The first message a new seat receives: the rendered briefing. */
+  renderSeatSeed(planId: string): { title: string; message: string } | null {
+    const briefing = planLifecycle.briefingInput(this, planId);
+    if (!briefing) return null;
+    return {
+      title: `Contract: ${briefing.contractKey ?? briefing.title}`,
+      message: planLifecycle.renderBriefing(briefing),
+    };
+  }
+
   /** Admits the ready frontier of every active graph campaign. */
   async advancePlanGraph(): Promise<number> {
     const advances = await planLifecycle.advancePlanGraph(this);

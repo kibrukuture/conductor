@@ -74,6 +74,8 @@ export interface BriefingGraph {
 }
 
 export interface BriefingInput {
+  readonly title: string;
+  readonly contractKey: string | null;
   readonly lineage: BriefingLineage;
   readonly admission: BriefingAdmission;
   readonly settled: BriefingSettled;
@@ -178,6 +180,8 @@ export function briefingInput(host: BriefingHost, planId: string): BriefingInput
   const budget = dayBudgetOf(host.db, session.workspace_id, host.now);
 
   return {
+    title: plan.title,
+    contractKey: plan.contract_key,
     lineage: {
       planId,
       parentPlanId: plan.parent_plan_id,
@@ -239,4 +243,41 @@ export function briefingInput(host: BriefingHost, planId: string): BriefingInput
         .map((edge) => edge.fromPlanId),
     },
   };
+}
+
+/** The first message a new seat receives. The first line names the contract. */
+export function renderBriefing(input: BriefingInput): string {
+  const stepList = input.acceptance.steps.map((step) => step.key).join(", ") || "none";
+  const peerList =
+    input.peers
+      .map((peer) => `${peer.planId} (${peer.status}${peer.claims.length > 0 ? `: ${peer.claims.join(", ")}` : ""})`)
+      .join("; ") || "none";
+  const claimList = input.admission.claims.map((claim) => claim.surface).join(", ") || "none";
+  const mergedPlanList = input.settled.mergedPlanIds.join(", ") || "none";
+  const gaps = input.settled.finishGapPlanIds.join(", ") || "none";
+  const deadlineLine = input.deadline.at === null ? "none" : `${input.deadline.remainingMs ?? 0}ms left`;
+  return [
+    `Contract: ${input.title}`,
+    `Where am I: plan ${input.lineage.planId}, campaign ${input.lineage.campaignId ?? "none"}, cohort ${
+      input.graph.cohort ?? "default"
+    }, depth ${input.graph.depth}`,
+    `What is mine: steps ${stepList}; claims ${claimList}`,
+    `What is done: merged ${mergedPlanList}; finish gaps ${gaps}`,
+    `Who else is working: ${peerList}`,
+    `How to report: publish a fact with the acceptance result and its evidence`,
+    `Acceptance: steps ${stepList}; final checks ${input.acceptance.finalCheck.length}`,
+    `Budget: ${input.budget.planCount}/${input.budget.maxPlans} plans; day tokens ${
+      input.budget.dayTokens ?? "none"
+    }, minutes ${input.budget.dayMinutes ?? "none"}, attempts ${input.budget.dayAttempts ?? "none"}, concurrent ${
+      input.budget.dayConcurrent ?? "none"
+    }`,
+    `Deadline: ${deadlineLine}`,
+    `Repo: ${input.repo.workspaceRoot}; branch ${input.repo.branch ?? "none"}; base ${input.repo.baseCommit ?? "none"}`,
+    `Verification: ${input.verification.repoGateCommand}; visual ${input.verification.requireVisualEvidence}, research ${
+      input.verification.requireResearchEvidence
+    }, dogfood ${input.verification.requireDogfood}`,
+    `Graph: predecessors ${input.graph.predecessors.join(", ") || "none"}; successors ${
+      input.graph.successors.join(", ") || "none"
+    }`,
+  ].join("\n");
 }

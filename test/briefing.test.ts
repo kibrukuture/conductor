@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { briefingInput } from "#src/capabilities/plans/application/briefing.ts";
+import { briefingInput, renderBriefing } from "#src/capabilities/plans/application/briefing.ts";
+import { allocateSeat } from "#src/capabilities/sessions/index.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { makeCtx } from "#test/helpers.ts";
 
 const NOW = 1_700_000_000_000;
 const DEADLINE = NOW + 60_000;
@@ -94,5 +97,54 @@ describe("the briefing query", () => {
   test("an unknown plan has no briefing", () => {
     const db = seed();
     expect(briefingInput({ db, config: DEFAULT_CONFIG, now: NOW }, "missing")).toBeNull();
+  });
+});
+
+describe("the briefing render", () => {
+  test("starts with the contract and answers the five questions", () => {
+    const db = seed();
+    const briefing = mustExist(briefingInput({ db, config: DEFAULT_CONFIG, now: NOW }, "p-main"), "briefing");
+    const text = renderBriefing(briefing);
+
+    expect(text.startsWith("Contract: p-main")).toBe(true);
+    expect(text.startsWith("#")).toBe(false);
+    expect(text).toContain("Where am I");
+    expect(text).toContain("What is mine");
+    expect(text).toContain("What is done");
+    expect(text).toContain("Who else is working");
+    expect(text).toContain("How to report");
+    expect(text).toContain("src/main.ts");
+  });
+
+  test("a new seat receives the briefing before the work prompt", async () => {
+    const ctx = makeCtx({ attach: true });
+    const captured: { title: string | undefined; message: string | undefined }[] = [];
+    const original = ctx.runtime.createSession.bind(ctx.runtime);
+    ctx.runtime.createSession = (workspace, seed) => {
+      captured.push({ title: seed?.title, message: seed?.message });
+      return original(workspace, seed);
+    };
+    const plan = ctx.conductor.createPlan({
+      sessionId: ctx.sessionId,
+      title: "seed",
+      goal: "goal",
+      contractKey: "seed-contract",
+      steps: [
+        {
+          key: "s1",
+          title: "s1",
+          description: "s1",
+          acceptance: [{ kind: "command", command: "bun -e 'process.exit(0)'" }],
+        },
+      ],
+    });
+
+    await allocateSeat(ctx.conductor, plan.id);
+
+    expect(captured.length).toBe(1);
+    expect(captured[0]?.title).toBe("Contract: seed-contract");
+    expect(captured[0]?.message).toContain("Contract: seed");
+    expect(captured[0]?.message).toContain("Where am I");
+    expect(captured[0]?.message).not.toMatch(/^#/);
   });
 });

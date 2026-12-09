@@ -15,6 +15,8 @@ export interface SeatHost {
   readonly now: number;
   readonly runtime: RuntimeAdapter;
   readonly ownerId?: string;
+  /** The engine renders the first message for a new seat. */
+  renderSeatSeed?(planId: string): { title: string; message: string } | null;
 }
 
 export interface CreateSeatInput {
@@ -210,9 +212,13 @@ export async function allocateSeat(host: SeatHost, planId: string, options: Seat
     );
   }
 
+  const seed = host.renderSeatSeed?.(planId) ?? {
+    title: `Contract: ${plan.contract_key ?? plan.title}`,
+    message: "Reply with exactly: ready",
+  };
   const createdSession = await host.runtime.createSession(
     { id: workspace.id, rootPath: workspace.root_path },
-    { title: `Seat: ${plan.title}`, message: "Reply with exactly: ready" },
+    { title: seed.title, message: seed.message },
   );
   const seatSession = upsertSession(host.db, {
     workspaceId: workspace.id,
