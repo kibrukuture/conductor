@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { resolve } from "node:path";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { repair } from "#src/capabilities/repairs/index.ts";
 import { mustExist, row as rowOf } from "#src/shared/core.ts";
 import { makeCtx } from "#test/helpers.ts";
@@ -156,5 +158,137 @@ describe("the repair command", () => {
       { cwd: root, stdout: "pipe", stderr: "pipe" },
     );
     expect(result.exitCode).toBe(1);
+  });
+
+  test("rebind moves a stale step to its trailer commit through the truth path", () => {
+    const root = mkdtempSync(join(tmpdir(), "repair-rebind-"));
+    const git = (args: readonly string[]): string => {
+      const run = Bun.spawnSync(["git", "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
+      if (run.exitCode !== 0) throw new Error(`git ${args.join(" ")} failed: ${run.stderr.toString()}`);
+      return run.stdout.toString().trim();
+    };
+    git(["init", "-q", "-b", "master"]);
+    git(["config", "user.email", "conductor@local"]);
+    git(["config", "user.name", "Conductor"]);
+    writeFileSync(join(root, "base.txt"), "base\n");
+    git(["add", "."]);
+    git(["commit", "-q", "-m", "base"]);
+    const base = git(["rev-parse", "HEAD"]);
+    const ctx = makeCtx({ root, attach: true });
+    const plan = ctx.conductor.createPlan({
+      sessionId: ctx.sessionId,
+      title: "rebind",
+      goal: "rebind the stale step",
+      steps: [STEP],
+    });
+    const step = mustExist(
+      rowOf<{ id: string }>(ctx.db.query("SELECT id FROM steps WHERE plan_id = ?").get(plan.id)),
+      "step",
+    );
+    const branch = `conductor/${plan.id}`;
+    git(["checkout", "-q", branch]);
+    writeFileSync(join(root, "a.ts"), "export const a = 1;\n");
+    git(["add", "."]);
+    git(["commit", "-q", "-m", `fix\n\nConductor-Step: ${step.id}`]);
+    const commit = git(["rev-parse", "HEAD"]);
+    ctx.db.query("UPDATE plans SET branch = ?, base_commit = ? WHERE id = ?").run(branch, base, plan.id);
+    ctx.db.query("UPDATE steps SET status = 'stale' WHERE id = ?").run(step.id);
+    ctx.db
+      .query(
+        "INSERT INTO runs (id, step_id, session_id, attempt, status, result_commit, created_at, updated_at) VALUES ('old-run', ?, ?, 1, 'succeeded', ?, ?, ?)",
+      )
+      .run(step.id, ctx.sessionId, base, ctx.clock.now(), ctx.clock.now());
+
+    const outcome = repair(
+      { db: ctx.db, now: ctx.clock.now() },
+      { entity: "step", entityId: step.id, action: "rebind", actor: "test", reason: "the trailer commit is reachable" },
+    );
+    expect(outcome.status).toBe("repaired");
+    expect(outcome.repair).toMatchObject({ from_status: "stale", to_status: "done", action: "rebind" });
+    expect(
+      mustExist(rowOf<{ status: string }>(ctx.db.query("SELECT status FROM steps WHERE id = ?").get(step.id)), "row")
+        .status,
+    ).toBe("done");
+    expect(
+      mustExist(
+        rowOf<{ result_commit: string | null }>(
+          ctx.db.query("SELECT result_commit FROM runs WHERE id = 'old-run'").get(),
+        ),
+        "run",
+      ).result_commit,
+    ).toBe(commit);
+  });
+
+  test("adopt-merge records the merge commit", () => {
+    const { ctx, plan, host } = setup();
+    ctx.db.query("UPDATE plan_finish SET finish_status = 'waiting' WHERE plan_id = ?").run(plan.id);
+    const outcome = repair(host, {
+      entity: "finish",
+      entityId: plan.id,
+      action: "adopt-merge",
+      actor: "test",
+      reason: "the merge exists",
+      evidence: { mergeCommit: "abc123" },
+    });
+    expect(outcome.status).toBe("repaired");
+    const row = mustExist(
+      rowOf<{ finish_status: string; finish_merge_commit: string | null }>(
+        ctx.db.query("SELECT finish_status, finish_merge_commit FROM plan_finish WHERE plan_id = ?").get(plan.id),
+      ),
+      "row",
+    );
+    expect(row).toEqual({ finish_status: "merged", finish_merge_commit: "abc123" });
+  });
+
+  test("adopt-merge without a merge commit is refused", () => {
+    const { ctx, plan, host } = setup();
+    ctx.db.query("UPDATE plan_finish SET finish_status = 'waiting' WHERE plan_id = ?").run(plan.id);
+    expect(() =>
+      repair(host, {
+        entity: "finish",
+        entityId: plan.id,
+        action: "adopt-merge",
+        actor: "test",
+        reason: "no commit",
+      }),
+    ).toThrow(/mergeCommit/);
+  });
+
+  test("daemon reload moves a ready instance to starting", () => {
+    const { ctx, host } = setup();
+    ctx.db
+      .query(
+        "INSERT INTO daemon_instances (id, pid, started_at, loaded_commit, heartbeat_at, status, created_at, updated_at) VALUES ('d1', 1, ?, 'abc', ?, 'ready', ?, ?)",
+      )
+      .run(ctx.clock.now(), ctx.clock.now(), ctx.clock.now(), ctx.clock.now());
+    const outcome = repair(host, {
+      entity: "daemon",
+      entityId: "d1",
+      action: "reload",
+      actor: "test",
+      reason: "load the new commit",
+    });
+    expect(outcome.status).toBe("repaired");
+    expect(
+      mustExist(
+        rowOf<{ status: string }>(ctx.db.query("SELECT status FROM daemon_instances WHERE id = 'd1'").get()),
+        "row",
+      ).status,
+    ).toBe("starting");
+  });
+
+  test("rebind without a reachable trailer commit is refused", () => {
+    const { ctx, plan, step, host } = setup();
+    ctx.db.query("UPDATE plans SET branch = 'conductor/none', base_commit = NULL WHERE id = ?").run(plan.id);
+    ctx.db.query("UPDATE steps SET status = 'stale' WHERE id = ?").run(step.id);
+    expect(() =>
+      repair(host, {
+        entity: "step",
+        entityId: step.id,
+        action: "rebind",
+        actor: "test",
+        reason: "no trailer",
+      }),
+    ).toThrow(/no reachable Conductor-Step/);
   });
 });
