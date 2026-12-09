@@ -1,16 +1,16 @@
 import type { Database } from "bun:sqlite";
+import { latestRepair, recordRepair } from "#src/capabilities/repairs/application/repair-record.ts";
+import { completeStep, rebindStep } from "#src/capabilities/repairs/application/repair-step.ts";
 import type {
   RepairAction,
   RepairEntity,
   RepairHost,
   RepairOutcome,
   RepairRequest,
-  RepairRow,
   RepairRule,
 } from "#src/capabilities/repairs/domain/repair.ts";
-import { type RepairStepFacts, rebindStepFromTrailer } from "#src/capabilities/truth/index.ts";
-import { audit, transition } from "#src/engine/domain/audit.ts";
-import { ConductorError, mustExist, row as rowOf, toJson, ulid } from "#src/shared/core.ts";
+import { transition } from "#src/engine/domain/audit.ts";
+import { ConductorError, row as rowOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 
 const REPAIR_ACTIONS: ReadonlySet<string> = new Set<RepairAction>([
@@ -63,39 +63,19 @@ const RULES: Record<RepairEntity, Partial<Record<RepairAction, RepairRule>>> = {
 
 function readStatus(db: Database, entity: RepairEntity, entityId: string): string | null {
   if (entity === "step") {
-    return rowOf<{ status: string }>(db.query("SELECT status FROM steps WHERE id = ?").get(entityId))?.status ?? null;
+    return rowStatus(db.query("SELECT status FROM steps WHERE id = ?").get(entityId));
   }
   if (entity === "plan") {
-    return rowOf<{ status: string }>(db.query("SELECT status FROM plans WHERE id = ?").get(entityId))?.status ?? null;
+    return rowStatus(db.query("SELECT status FROM plans WHERE id = ?").get(entityId));
   }
   if (entity === "finish") {
-    return (
-      rowOf<{ status: string }>(
-        db.query("SELECT finish_status AS status FROM plan_finish WHERE plan_id = ?").get(entityId),
-      )?.status ?? null
-    );
+    return rowStatus(db.query("SELECT finish_status AS status FROM plan_finish WHERE plan_id = ?").get(entityId));
   }
-  return (
-    rowOf<{ status: string }>(db.query("SELECT status FROM daemon_instances WHERE id = ?").get(entityId))?.status ??
-    null
-  );
+  return rowStatus(db.query("SELECT status FROM daemon_instances WHERE id = ?").get(entityId));
 }
 
-function readStepFacts(db: Database, stepId: string): RepairStepFacts | null {
-  const row = rowOf<{ key: string; branch: string | null; root_path: string }>(
-    db
-      .query(
-        `SELECT s.key AS key, p.branch AS branch, w.root_path AS root_path
-         FROM steps s
-         JOIN plans p ON p.id = s.plan_id
-         JOIN sessions ss ON ss.id = p.session_id
-         JOIN workspaces w ON w.id = ss.workspace_id
-         WHERE s.id = ?`,
-      )
-      .get(stepId),
-  );
-  if (!row) return null;
-  return { stepId, key: row.key, branch: row.branch, rootPath: row.root_path };
+function rowStatus(row: unknown): string | null {
+  return rowOf<{ status: string }>(row)?.status ?? null;
 }
 
 function guardedUpdate(
@@ -125,76 +105,6 @@ function guardedUpdate(
     .run(...bindings, entityId, ...rule.from).changes;
 }
 
-function latestRepair(db: Database, request: RepairRequest, toStatus: string): RepairRow | null {
-  return rowOf<RepairRow>(
-    db
-      .query(
-        `SELECT * FROM repairs
-         WHERE entity_type = ? AND entity_id = ? AND action = ? AND to_status = ?
-         ORDER BY attempt DESC LIMIT 1`,
-      )
-      .get(request.entity, request.entityId, request.action, toStatus),
-  );
-}
-
-function nextAttempt(db: Database, request: RepairRequest, fromStatus: string, toStatus: string): number {
-  const row = rowOf<{ n: number }>(
-    db
-      .query(
-        `SELECT COALESCE(MAX(attempt), 0) + 1 AS n FROM repairs
-         WHERE entity_type = ? AND entity_id = ? AND action = ? AND from_status = ? AND to_status = ?`,
-      )
-      .get(request.entity, request.entityId, request.action, fromStatus, toStatus),
-  );
-  return row?.n ?? 1;
-}
-
-function recordRepair(
-  db: Database,
-  request: RepairRequest,
-  fromStatus: string,
-  toStatus: string,
-  evidence: Record<string, unknown>,
-  now: number,
-): RepairRow {
-  const attempt = nextAttempt(db, request, fromStatus, toStatus);
-  const id = ulid(now);
-  db.query(
-    `INSERT INTO repairs
-     (id, entity_type, entity_id, action, from_status, to_status, actor, reason, attempt, evidence_json, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(
-    id,
-    request.entity,
-    request.entityId,
-    request.action,
-    fromStatus,
-    toStatus,
-    request.actor,
-    request.reason,
-    attempt,
-    toJson({ ...evidence, at: now }),
-    now,
-    now,
-  );
-  audit(
-    db,
-    now,
-    request.actor,
-    "repair.applied",
-    request.entity,
-    request.entityId,
-    { status: fromStatus },
-    {
-      status: toStatus,
-      action: request.action,
-      reason: request.reason,
-      attempt,
-    },
-  );
-  return mustExist(rowOf<RepairRow>(db.query("SELECT * FROM repairs WHERE id = ?").get(id)), "row");
-}
-
 /**
  * One guarded repair. The action table decides the legal from and the target;
  * the update and the repairs row commit together. A replay returns the first
@@ -222,22 +132,11 @@ export function repair(host: RepairHost, request: RepairRequest): RepairOutcome 
     );
   }
   const now = host.now;
+  if (request.entity === "step" && request.action === "complete") {
+    return completeStep(host, request, rule, fromStatus, now);
+  }
   if (request.entity === "step" && request.action === "rebind") {
-    return tx(host.db, () => {
-      const facts = readStepFacts(host.db, request.entityId);
-      if (!facts) throw new ConductorError("not_found", `step ${request.entityId}`);
-      const commit = rebindStepFromTrailer(host.db, facts, now);
-      if (!commit) {
-        throw new ConductorError(
-          "conflict",
-          `step ${request.entityId} has no reachable Conductor-Step commit; commit the work with the trailer first`,
-        );
-      }
-      return {
-        status: "repaired",
-        repair: recordRepair(host.db, request, fromStatus, rule.to, { ...request.evidence, commit }, now),
-      };
-    });
+    return rebindStep(host, request, rule, fromStatus, now);
   }
   const fields: Record<string, string | number | null> = { ...rule.fields };
   if (request.entity === "finish" && request.action === "adopt-merge") {

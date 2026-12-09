@@ -7,9 +7,9 @@ import { type CliContext, findSessionId, type parseArgs, print } from "#src/app/
 import { listApprovals } from "#src/capabilities/approvals/index.ts";
 
 import { getPlan, getPlanSteps, listPlans } from "#src/capabilities/plans/index.ts";
+import { repair } from "#src/capabilities/repairs/index.ts";
 import { finishPlan, GitHubPullRequestPort, GitPlanRepo } from "#src/capabilities/truth/index.ts";
-
-import { blockStep, completeStepManually, listBudgets, listTasks } from "#src/engine/domain.ts";
+import { blockStep, listBudgets, listTasks } from "#src/engine/domain.ts";
 import { statusPlan } from "#src/engine/status-model.ts";
 
 import { ConductorError, flag, isOneOf, parseJson } from "#src/shared/core.ts";
@@ -170,7 +170,22 @@ export async function handlePlanCommand(
         return 0;
       }
       if (sub === "done") {
-        print(completeStepManually(conductor.db, String(parsed.positionalArgs[2]), conductor.clock.now()), ctx.out);
+        const entityId = String(parsed.positionalArgs[2] ?? "");
+        const reason = typeof parsed.flags["reason"] === "string" ? parsed.flags["reason"] : "";
+        const commit = typeof parsed.flags["commit"] === "string" ? parsed.flags["commit"] : "";
+        const hasNoCommit = parsed.flags["no-commit"] === true;
+        const outcome = repair(
+          { db: conductor.db, now: conductor.clock.now() },
+          {
+            entity: "step",
+            entityId,
+            action: "complete",
+            actor: "cli",
+            reason,
+            evidence: { ...(commit ? { commit } : {}), ...(hasNoCommit ? { no_commit: true } : {}) },
+          },
+        );
+        print(outcome, ctx.out);
         return 0;
       }
       if (sub === "block") {

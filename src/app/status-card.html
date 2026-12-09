@@ -379,6 +379,7 @@ const stepSub = (step, plan) => {
     return `${step.key} · ${step.status} · ${attempt} · ${step.blockedReason ?? "not proven"}`;
   }
   if (step.status === "cancelled") return `${step.key} · cancelled`;
+  if (step.status === "done" && step.manualReason) return `${step.key} · done manually · ${attempt} · ${step.manualReason}`;
   if (step.truth === "unproven") return `${step.key} · done · ${attempt} · ${step.blockedReason ?? "not proven"}`;
   return `${step.key} · ${step.status} · ${attempt}`;
 };

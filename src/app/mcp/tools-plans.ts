@@ -102,8 +102,17 @@ export const PLAN_TOOLS: McpTool[] = [
   },
   {
     name: "conductor_step_done",
-    description: "Mark a step done manually. Destructive: requires an approval token.",
-    inputSchema: objectSchema({ stepId: str("Step id"), approvalToken: str("One-time approval token") }, ["stepId"]),
+    description: "Mark a step done manually with a reason. Destructive: requires an approval token.",
+    inputSchema: objectSchema(
+      {
+        stepId: str("Step id"),
+        reason: str("Why the step is done"),
+        commit: str("Commit that proves the work"),
+        noCommit: { type: "boolean", description: "Explicitly record that no commit exists" },
+        approvalToken: str("One-time approval token"),
+      },
+      ["stepId", "reason"],
+    ),
     destructive: true,
     handler: (c, a) => callTool(c, "conductor_step_done", a),
   },

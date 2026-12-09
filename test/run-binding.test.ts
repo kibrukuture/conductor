@@ -192,12 +192,35 @@ describe("run binding", () => {
     expect(result.reason).toContain("no commit binding");
   });
 
-  test("manual completion is refused for an unbound run", async () => {
+  test("a manual completion needs a reason and a commit or no_commit", async () => {
     const f = fixture();
-    const { completeStepManually } = await import("#src/engine/domain/plans.ts");
-    expect(() => completeStepManually(f.db, f.stepId, NOW)).toThrow("no commit binding");
-    f.db.query("UPDATE runs SET no_code_change = 1 WHERE id = ?").run(f.runId);
-    const step = completeStepManually(f.db, f.stepId, NOW);
-    expect(step.status).toBe("done");
+    const { repair } = await import("#src/capabilities/repairs/index.ts");
+    const host = { db: f.db, now: NOW };
+    expect(() =>
+      repair(host, { entity: "step", entityId: f.stepId, action: "complete", actor: "test", reason: "manual" }),
+    ).toThrow(/commit/);
+    expect(() =>
+      repair(host, {
+        entity: "step",
+        entityId: f.stepId,
+        action: "complete",
+        actor: "test",
+        reason: "",
+        evidence: { no_commit: true },
+      }),
+    ).toThrow(/reason/);
+    const outcome = repair(host, {
+      entity: "step",
+      entityId: f.stepId,
+      action: "complete",
+      actor: "test",
+      reason: "manual",
+      evidence: { no_commit: true },
+    });
+    expect(outcome.status).toBe("repaired");
+    expect(
+      mustExist(row<{ status: string }>(f.db.query("SELECT status FROM steps WHERE id = ?").get(f.stepId)), "step")
+        .status,
+    ).toBe("done");
   });
 });
