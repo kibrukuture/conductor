@@ -200,6 +200,13 @@ describe("createManifest", () => {
       "row",
     );
     expect(count.n).toBe(500);
+    const active = mustExist(
+      rowOf<{ n: number }>(
+        ctx.db.query("SELECT COUNT(*) AS n FROM plans WHERE campaign_id = 'c1' AND status = 'active'").get(),
+      ),
+      "row",
+    );
+    expect(active.n).toBe(0);
   }, 60000);
 
   test("writes the dependency edges", () => {
