@@ -6,7 +6,13 @@ import type { RunRow, RunStatus } from "#src/capabilities/runs/domain/run.ts";
  * application layer stays inward-facing.
  */
 export interface RunPort {
-  beginAttempt(input: { stepId: string; sessionId: string; now: number; baseCommit?: string | null }): RunRow;
+  beginAttempt(input: {
+    stepId: string;
+    sessionId: string;
+    now: number;
+    baseCommit?: string | null;
+    baseKind?: "branch_merge_base" | "plan_base" | "workspace_head" | null;
+  }): RunRow;
   markRunning(runId: string, now: number): RunRow;
   activeRunForSession(sessionId: string): RunRow | null;
   runningForWorkspace(workspaceId: string): number;

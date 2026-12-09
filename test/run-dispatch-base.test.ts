@@ -54,6 +54,7 @@ interface RunBinding {
   readonly base_commit: string | null;
   readonly result_commit: string | null;
   readonly changed_paths_json: string | null;
+  readonly base_kind: string | null;
 }
 
 function readBinding(db: Database, runId: string): RunBinding {
@@ -86,11 +87,18 @@ async function activeStep(root: string, key: string): Promise<ReturnType<typeof 
   return ctx;
 }
 
-async function dispatchOne(root: string): Promise<{ base: string | null; worktree: string | null }> {
+async function dispatchOne(
+  root: string,
+): Promise<{ base: string | null; worktree: string | null; kind: string | null }> {
   const ctx = await activeStep(root, "s1");
   const runs = listRuns(ctx.db);
   expect(runs).toHaveLength(1);
-  return { base: runs[0]?.base_commit ?? null, worktree: runs[0]?.worktree_path ?? null };
+  const run = mustExist(runs[0], "run");
+  const kind = mustExist(
+    row<{ base_kind: string | null }>(ctx.db.query("SELECT base_kind FROM runs WHERE id = ?").get(run.id)),
+    "run",
+  ).base_kind;
+  return { base: run.base_commit, worktree: run.worktree_path, kind };
 }
 
 describe("dispatch records the attempt base", () => {
@@ -100,6 +108,7 @@ describe("dispatch records the attempt base", () => {
     const recorded = await dispatchOne(root);
     expect(recorded.base).toBe(head);
     expect(recorded.worktree).toBeNull();
+    expect(recorded.kind).toBe("branch_merge_base");
   });
 
   test("a merge commit is the run base, not its first parent", async () => {
@@ -111,6 +120,7 @@ describe("dispatch records the attempt base", () => {
     expect(recorded.base).toBe(head);
     expect(recorded.base).not.toBe(firstParent);
     expect(recorded.worktree).toBeNull();
+    expect(recorded.kind).toBe("branch_merge_base");
   });
 
   test("a merge commit does not turn a dirty attempt into a gate refusal", async () => {
@@ -138,5 +148,40 @@ describe("dispatch records the attempt base", () => {
     expect(binding.base_commit).toBe(mergeHead);
     expect(binding.result_commit).toBe(resultCommit);
     expect(JSON.parse(binding.changed_paths_json ?? "[]")).toEqual(["step.ts"]);
+  });
+
+  test("a stale plan base is refused at dispatch with stale_plan_base", async () => {
+    const root = repo();
+    const ctx = makeCtx({ root, attach: true });
+    git(root, ["checkout", "-q", "-b", "side"]);
+    writeFileSync(join(root, "side.txt"), "side\n");
+    git(root, ["add", "."]);
+    git(root, ["commit", "-q", "-m", "side"]);
+    const side = git(root, ["rev-parse", "HEAD"]);
+    git(root, ["checkout", "-q", "master"]);
+    const plan = ctx.conductor.createPlan({
+      sessionId: ctx.sessionId,
+      title: "stale base",
+      goal: "refuse a base the branch does not contain",
+      steps: [
+        {
+          key: "s1",
+          title: "write a file",
+          description: "write a file",
+          acceptance: [{ kind: "command", command: "true" }],
+        },
+      ],
+    });
+    ctx.db.query("UPDATE plans SET status = 'active', branch = NULL, base_commit = ? WHERE id = ?").run(side, plan.id);
+    ctx.db.query("UPDATE steps SET status = 'ready' WHERE plan_id = ?").run(plan.id);
+    expect(await ctx.conductor.dispatchReadySteps()).toBe(0);
+    expect(listRuns(ctx.db)).toHaveLength(0);
+    const blocked = mustExist(
+      row<{ dispatch_blocked_json: string | null }>(
+        ctx.db.query("SELECT dispatch_blocked_json FROM steps WHERE plan_id = ?").get(plan.id),
+      ),
+      "step",
+    );
+    expect(blocked.dispatch_blocked_json).toContain("stale_plan_base");
   });
 });
