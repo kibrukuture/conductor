@@ -91,6 +91,25 @@ describe("surface claims replace the one-active gates", () => {
     expect(statusOf(ctx, candidate.id)).toBe("draft");
   });
 
+  test("a blocked plan does not refuse an unrelated submit", async () => {
+    const ctx = makeCtx({ attach: true });
+    const campaign = ctx.conductor.startCampaign({
+      workspaceId: ctx.workspaceId,
+      sessionId: ctx.sessionId,
+      goal: "g",
+      maxPlans: 10,
+    });
+    const blocked = makePlan(ctx, campaign.id, "a", "src/blocked.ts");
+    const unrelated = makePlan(ctx, campaign.id, "b", "src/unrelated.ts");
+    ctx.db.query("UPDATE plans SET status = 'blocked' WHERE id = ?").run(blocked.id);
+
+    submitPlan(ctx.conductor, unrelated.id);
+    await approvePlan(ctx.conductor, unrelated.id, "tester");
+
+    expect(statusOf(ctx, unrelated.id)).toBe("active");
+    expect(statusOf(ctx, blocked.id)).toBe("blocked");
+  });
+
   test("a resume is refused only when a held surface overlaps", async () => {
     const ctx = makeCtx({ attach: true });
     const campaign = ctx.conductor.startCampaign({

@@ -270,3 +270,18 @@ describe("the Steward allows disjoint graph actives", () => {
     expect(decisions(ctx)).toEqual(["multiple_active"]);
   });
 });
+
+describe("an unrelated plan is not blocked", () => {
+  test("a blocked plan does not stop the Steward admitting a disjoint draft", async () => {
+    const ctx = advanceCtx();
+    const now = ctx.clock.now();
+    const campaign = startGraphCampaign(ctx);
+    const blocked = createCampaignPlan(ctx, campaign.id, "blocked", "src/blocked.ts", "blocked", now);
+    const draft = createCampaignPlan(ctx, campaign.id, "draft", "src/draft.ts", "draft", now + 1);
+
+    expect(await advanceStewardState(ctx.conductor, fakePorts())).toBe(1);
+
+    expect(getPlan(ctx.db, draft.id)?.status).toBe("active");
+    expect(getPlan(ctx.db, blocked.id)?.status).toBe("blocked");
+  });
+});
