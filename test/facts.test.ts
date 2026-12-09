@@ -5,6 +5,9 @@ import { mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { errorOf, jsonRecord, makeCtx, recordsOf, toolResultOf } from "#test/helpers.ts";
 
+// The file covers the fact contract: publish, supersede, dedupe on author,
+// subject and version, scope visibility, bad versions, replay and the tools.
+
 const NOW = 1_700_000_000_000;
 
 function publish(db: ReturnType<typeof openDatabase>, overrides: Partial<Parameters<typeof publishFact>[1]> = {}) {
@@ -25,12 +28,16 @@ describe("the fact store", () => {
     const first = publish(db);
     const second = publish(db, { claim: "the cohort quota is per cohort", now: NOW + 1 });
 
+    const third = publish(db, { claim: "the board is append-only", now: NOW + 2 });
+
     expect(first.version).toBe(1);
     expect(second.version).toBe(2);
+    expect(third.version).toBe(3);
     expect(second.supersedes).toBe(first.id);
-    expect(latestFact(db, { author: "planner", subject: "seat-quota" })?.id).toBe(second.id);
-    expect(listFacts(db, { subject: "seat-quota" }).map((fact) => fact.version)).toEqual([2, 1]);
-    expect(listFacts(db).length).toBe(2);
+    expect(third.supersedes).toBe(second.id);
+    expect(latestFact(db, { author: "planner", subject: "seat-quota" })?.id).toBe(third.id);
+    expect(listFacts(db, { subject: "seat-quota" }).map((fact) => fact.version)).toEqual([3, 2, 1]);
+    expect(listFacts(db).length).toBe(3);
   });
 
   test("a query returns only the facts visible at its scope", () => {
@@ -154,5 +161,20 @@ describe("the fact tools", () => {
       },
     });
     expect(toolResultOf(reply).isError).toBe(true);
+  });
+});
+
+describe("dedupe key", () => {
+  test("the same version under a different author is a separate fact", () => {
+    const db = openDatabase(":memory:");
+    const planner = publish(db, { author: "planner", version: 1 });
+    const reviewer = publish(db, { author: "reviewer", version: 1 });
+
+    expect(reviewer.id).not.toBe(planner.id);
+    expect(listFacts(db, { subject: "seat-quota" }).length).toBe(2);
+
+    const replay = publish(db, { author: "planner", version: 1, claim: "a different claim" });
+    expect(replay.id).toBe(planner.id);
+    expect(listFacts(db, { subject: "seat-quota" }).length).toBe(2);
   });
 });
