@@ -1,11 +1,20 @@
-import { describe, expect, test } from "bun:test";
-import { createGraph } from "#src/capabilities/plans/application/graph/graph-store.ts";
+import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createGraph, reserveClaims } from "#src/capabilities/plans/application/graph/graph-store.ts";
 import { advancePlanGraph } from "#src/capabilities/plans/application/graph-driver.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/index.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config-defaults.ts";
 import { mustExist, row as rowOf } from "#src/shared/core.ts";
 import { makeCtx } from "#test/helpers.ts";
+
+const createdRoots: string[] = [];
+
+afterEach(() => {
+  for (const root of createdRoots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
 
 function configWithConcurrency(maxConcurrent: number): ConductorConfig {
   return {
@@ -224,5 +233,84 @@ describe("release on merge", () => {
     expect(result).toEqual([]);
     expect(statusOf(ctx, second.id)).toBe("draft");
     expect(activeClaimCount(ctx, first.id)).toBe(1);
+  });
+});
+
+function admissionCount(ctx: ReturnType<typeof makeCtx>, planId: string): number {
+  return mustExist(
+    rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM plan_admissions WHERE plan_id = ?").get(planId)),
+    "row",
+  ).n;
+}
+
+function activationCount(ctx: ReturnType<typeof makeCtx>, planId: string): number {
+  return mustExist(
+    rowOf<{ n: number }>(
+      ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'plan.activated' AND entity_id = ?").get(planId),
+    ),
+    "row",
+  ).n;
+}
+
+describe("restart", () => {
+  test("a second host does not duplicate the admission and keeps the drafts", async () => {
+    const root = mkdtempSync(join(tmpdir(), "conductor-driver-"));
+    createdRoots.push(root);
+    const dbPath = join(root, "conductor.db");
+    const ctx = makeCtx({ attach: true, root, dbPath, config: configWithConcurrency(5) });
+    const campaign = startGraphCampaign(ctx);
+    const first = addPlan(ctx, campaign.id, "a");
+    const second = addPlan(ctx, campaign.id, "b");
+
+    await advancePlanGraph(ctx.conductor);
+    expect(statusOf(ctx, first.id)).toBe("active");
+
+    const restarted = makeCtx({ attach: true, root, dbPath, config: configWithConcurrency(5) });
+    const replay = await advancePlanGraph(restarted.conductor);
+    expect(replay.flatMap((advance) => advance.admittedPlanIds)).toEqual([]);
+    expect(statusOf(restarted, first.id)).toBe("active");
+    expect(statusOf(restarted, second.id)).toBe("draft");
+    expect(admissionCount(restarted, first.id)).toBe(1);
+    expect(activationCount(restarted, first.id)).toBe(1);
+    expect(activeClaimCount(restarted, first.id)).toBe(1);
+
+    markMerged(restarted, first.id);
+    restarted.db.query("UPDATE plans SET status = 'done' WHERE id = ?").run(first.id);
+    const afterMerge = await advancePlanGraph(restarted.conductor);
+    expect(afterMerge.flatMap((advance) => advance.admittedPlanIds)).toEqual([second.id]);
+    expect(statusOf(restarted, second.id)).toBe("active");
+  });
+
+  test("a claim reserved by a dead attempt is reused, not duplicated", async () => {
+    const root = mkdtempSync(join(tmpdir(), "conductor-driver-"));
+    createdRoots.push(root);
+    const dbPath = join(root, "conductor.db");
+    const ctx = makeCtx({ attach: true, root, dbPath, config: configWithConcurrency(5) });
+    const campaign = startGraphCampaign(ctx);
+    const plan = addPlan(ctx, campaign.id, "a");
+
+    // The previous attempt reserved the surface and died before activating.
+    reserveClaims(ctx.db, {
+      campaignId: campaign.id,
+      planId: plan.id,
+      claims: [{ surface: "src/a.ts", kind: "path" }],
+      now: ctx.clock.now(),
+    });
+    expect(activeClaimCount(ctx, plan.id)).toBe(1);
+
+    const restarted = makeCtx({ attach: true, root, dbPath, config: configWithConcurrency(5) });
+    const advance = await advancePlanGraph(restarted.conductor);
+    expect(advance.flatMap((result) => result.admittedPlanIds)).toEqual([plan.id]);
+    expect(statusOf(restarted, plan.id)).toBe("active");
+    expect(activeClaimCount(restarted, plan.id)).toBe(1);
+    expect(admissionCount(restarted, plan.id)).toBe(1);
+    expect(activationCount(restarted, plan.id)).toBe(1);
+    const campaignRow = mustExist(
+      rowOf<{ plan_count: number }>(
+        restarted.db.query("SELECT plan_count FROM campaigns WHERE id = ?").get(campaign.id),
+      ),
+      "row",
+    );
+    expect(campaignRow.plan_count).toBe(1);
   });
 });
