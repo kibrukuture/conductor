@@ -320,4 +320,26 @@ CREATE INDEX ix_seats_session ON seats(session_id);
 CREATE INDEX ix_seats_lease ON seats(lease_id);
 `,
   },
+  {
+    version: 34,
+    name: "facts",
+    sql: `
+CREATE TABLE facts (
+  id            TEXT PRIMARY KEY,
+  author        TEXT NOT NULL,
+  scope         TEXT NOT NULL CHECK (scope IN ('node','cohort','tree','global')),
+  subject       TEXT NOT NULL,
+  claim         TEXT NOT NULL,
+  evidence_json TEXT NOT NULL CHECK (json_valid(evidence_json)),
+  confidence    REAL NOT NULL DEFAULT 1.0 CHECK (confidence >= 0 AND confidence <= 1),
+  version       INTEGER NOT NULL CHECK (version > 0),
+  supersedes    TEXT REFERENCES facts(id) ON DELETE SET NULL,
+  created_at    INTEGER NOT NULL,
+  updated_at    INTEGER NOT NULL,
+  UNIQUE (author, subject, version)
+);
+CREATE INDEX ix_facts_scope_subject ON facts(scope, subject);
+CREATE INDEX ix_facts_supersedes ON facts(supersedes);
+`,
+  },
 ];

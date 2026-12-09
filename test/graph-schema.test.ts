@@ -48,7 +48,7 @@ function planDefaults(db: Database): { cohort: string | null; graph_priority: nu
   );
 }
 
-describe("migrations 32 and 33: the plan graph and seats", () => {
+describe("migrations 32 to 34: the plan graph, seats and facts", () => {
   test("a fresh database has the columns, the defaults and the tables", () => {
     const db = openDatabase(":memory:");
     seed(db);
@@ -124,6 +124,42 @@ describe("migrations 32 and 33: the plan graph and seats", () => {
       "row",
     );
     expect(active.n).toBe(0);
+  });
+
+  test("a fact is versioned per author and subject", () => {
+    const db = openDatabase(":memory:");
+    seed(db);
+
+    const insertFact = (
+      id: string,
+      author: string,
+      subject: string,
+      version: number,
+      evidence = '{"source":"test"}',
+      scope = "node",
+    ) =>
+      db
+        .query(
+          `INSERT INTO facts (id, author, scope, subject, claim, evidence_json, confidence, version, supersedes, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(id, author, scope, subject, "claim", evidence, 1, version, null, NOW, NOW);
+
+    insertFact("f1", "agent-a", "api", 1);
+    expect(() => insertFact("f2", "agent-a", "api", 1)).toThrow();
+    insertFact("f2", "agent-a", "api", 2);
+    insertFact("f3", "agent-b", "api", 1);
+
+    expect(() => insertFact("f4", "agent-a", "api", 3, "not-json")).toThrow();
+    expect(() => insertFact("f5", "agent-a", "api", 4, '{"ok":true}', "bogus")).toThrow();
+
+    const rows = db
+      .query<{ id: string }, []>(
+        "SELECT id FROM facts WHERE scope = 'node' AND subject = 'api' ORDER BY author, version",
+      )
+      .all()
+      .map((entry) => entry.id);
+    expect(rows).toEqual(["f1", "f2", "f3"]);
   });
 
   test("an edge is unique and a surface has one active claim", () => {
