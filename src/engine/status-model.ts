@@ -3,7 +3,21 @@ import type { AcceptanceCriterion } from "#src/agent/verify.ts";
 import { getPlanSteps } from "#src/capabilities/plans/adapters/plan-repository.ts";
 import type { FinishStatus, StepRow } from "#src/capabilities/plans/domain/plan.ts";
 import { assertStepBound, getLatestRunForStep } from "#src/capabilities/runs/index.ts";
-import { finishDetail } from "#src/engine/status-finish.ts";
+import {
+  finishSummary,
+  type StatusFinishError,
+  type StatusFinishGate,
+  type StatusFinishPullRequest,
+  type StatusFinishSummary,
+} from "#src/engine/status-finish.ts";
+
+export type {
+  StatusFinishError,
+  StatusFinishGate,
+  StatusFinishPullRequest,
+  StatusFinishSummary,
+} from "#src/engine/status-finish.ts";
+
 import { parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 
 /**
@@ -36,26 +50,6 @@ export interface StatusStep {
   readonly acceptance: string | null;
 }
 
-export interface StatusFinishError {
-  readonly check: string;
-  readonly owner: string;
-  readonly reason: string | null;
-  readonly at: number | null;
-}
-
-export interface StatusFinishPullRequest {
-  readonly number: number | null;
-  readonly url: string | null;
-  readonly headSha: string | null;
-  readonly state: string | null;
-}
-
-export interface StatusFinishGate {
-  readonly status: string | null;
-  readonly runUrl: string | null;
-  readonly startedAt: number | null;
-}
-
 export interface StatusPlan {
   readonly id: string;
   readonly title: string;
@@ -75,6 +69,7 @@ export interface StatusPlan {
   readonly finishPullRequest: StatusFinishPullRequest | null;
   readonly finishGate: StatusFinishGate | null;
   readonly finishDetail: string;
+  readonly finish: StatusFinishSummary;
   readonly mergeCommit: string | null;
   readonly mergedAt: number | null;
   readonly branchDeletedAt: number | null;
@@ -221,6 +216,21 @@ function buildPlan(db: Database, plan: PlanViewRow): StatusPlan {
   const error = finishError(plan.finish_error_json);
   const pullRequest = finishPullRequest(plan.finish_pr_json);
   const gate = finishGate(plan.finish_gate_json);
+  const finishFields = finishSummary({
+    planStatus: plan.status,
+    finishStatus: plan.finish_status,
+    error,
+    pullRequest,
+    gate,
+    startedAt: plan.finish_started_at,
+    mergeCommit: plan.finish_merge_commit,
+    mergedAt: plan.finish_merged_at,
+    branchDeletedAt: plan.finish_branch_deleted_at,
+    nextRetryAt: plan.finish_next_retry_at,
+    currentKey: step?.key ?? null,
+    currentStatus: step?.status ?? null,
+    currentReason: currentRow?.blockedReason ?? null,
+  });
   return {
     id: plan.id,
     title: plan.title,
@@ -233,27 +243,17 @@ function buildPlan(db: Database, plan: PlanViewRow): StatusPlan {
     doneSteps: steps.filter((entry) => entry.status === "done").length,
     totalSteps: steps.length,
     finishStatus: plan.finish_status,
-    finishError: error,
+    finishError: finishFields.error,
     finishStartedAt: plan.finish_started_at,
     finishWaitingReason: plan.finish_waiting_reason,
-    finishNextRetryAt: plan.finish_next_retry_at,
-    finishPullRequest: pullRequest,
-    finishGate: gate,
-    finishDetail: finishDetail({
-      planStatus: plan.status,
-      finishStatus: plan.finish_status,
-      error,
-      pullRequest,
-      gateStartedAt: gate?.startedAt ?? null,
-      startedAt: plan.finish_started_at,
-      mergeCommit: plan.finish_merge_commit,
-      currentKey: step?.key ?? null,
-      currentStatus: step?.status ?? null,
-      currentReason: currentRow?.blockedReason ?? null,
-    }),
-    mergeCommit: plan.finish_merge_commit,
-    mergedAt: plan.finish_merged_at,
-    branchDeletedAt: plan.finish_branch_deleted_at,
+    finishNextRetryAt: finishFields.nextRetryAt,
+    finishPullRequest: finishFields.pullRequest,
+    finishGate: finishFields.gate,
+    finishDetail: finishFields.detail,
+    finish: finishFields,
+    mergeCommit: finishFields.mergeCommit,
+    mergedAt: finishFields.mergedAt,
+    branchDeletedAt: finishFields.branchDeletedAt,
     steps: stepRows,
   };
 }
