@@ -8,6 +8,10 @@ import { appendTruthEvent } from "#src/capabilities/truth/index.ts";
 import { mustExist, row as rowOf } from "#src/shared/core.ts";
 import { errorOf, jsonRecord, listIn, recordIn } from "#test/helpers.ts";
 
+// The file covers the live proof sequence: five plans, the two-root frontier,
+// two seats and worktrees, the shared-surface conflict and holder, the join
+// after both merges, the restart and the status agreement.
+
 const harnesses: ProofHarness[] = [];
 
 afterEach(() => {
@@ -212,5 +216,74 @@ describe("the status view", () => {
     const cli = jsonRecord(output.join(""));
     expect(listIn(cli, "frontier")).toEqual(statusFrontier);
     expect(statusFrontier.length).toBe(2);
+  });
+});
+
+describe("the full sequence", () => {
+  test("runs every proof step on one harness", async () => {
+    const proof = harness();
+    const { rootA, rootB, join, dependentA, dependentB } = proof.plans;
+
+    const first = await advancePlanGraph(proof.conductor);
+    expect(new Set(first.flatMap((advance) => advance.admittedPlanIds))).toEqual(new Set([rootA.id, rootB.id]));
+
+    const seatA = await allocateSeat(proof.conductor, rootA.id);
+    const seatB = await allocateSeat(proof.conductor, rootB.id);
+    expect(mustExist(seatA.worktreePath, "worktreeA")).not.toBe(mustExist(seatB.worktreePath, "worktreeB"));
+
+    const shared = proof.conductor.createPlan({
+      sessionId: rootA.session_id,
+      title: "shared",
+      goal: "shared",
+      steps: [
+        {
+          key: "s1",
+          title: "s1",
+          description: "s1",
+          acceptance: [{ kind: "command", command: "bun -e 'process.exit(0)'" }],
+        },
+      ],
+      campaignId: proof.campaign.id,
+      contractKey: "shared-surface",
+      surfaces: ["src/root-a.ts"],
+    });
+    let caught: unknown;
+    try {
+      await admitPlan(proof.conductor, {
+        campaignId: proof.campaign.id,
+        planId: shared.id,
+        waveId: "shared",
+        claims: [{ surface: "src/root-a.ts", kind: "path" }],
+        now: proof.conductor.now,
+      });
+    } catch (error) {
+      caught = error;
+    }
+    expect(errorOf(caught).code).toBe("conflict");
+
+    const merge = (planId: string) => {
+      appendTruthEvent(proof.conductor.db, {
+        stepId: null,
+        runId: null,
+        event: "plan.merged",
+        payload: { planId },
+        now: proof.conductor.now,
+      });
+      proof.conductor.db.query("UPDATE plans SET status = 'done' WHERE id = ?").run(planId);
+    };
+    merge(rootA.id);
+    const afterFirst = await advancePlanGraph(proof.conductor);
+    expect(afterFirst.flatMap((advance) => advance.admittedPlanIds)).toEqual([shared.id]);
+    expect(getPlan(proof.conductor.db, join.id)?.status).toBe("draft");
+    merge(rootB.id);
+    expect((await advancePlanGraph(proof.conductor)).flatMap((advance) => advance.admittedPlanIds)).toEqual([join.id]);
+
+    const restarted = proof.restart();
+    expect((await advancePlanGraph(restarted)).flatMap((advance) => advance.admittedPlanIds)).toEqual([]);
+    for (const plan of [join, dependentA, dependentB]) {
+      expect(getPlan(restarted.db, plan.id)?.status).not.toBe("cancelled");
+    }
+    expect(getPlan(restarted.db, dependentA.id)?.status).toBe("draft");
+    expect(getPlan(restarted.db, dependentB.id)?.status).toBe("draft");
   });
 });

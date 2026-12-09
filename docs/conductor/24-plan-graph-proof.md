@@ -14,7 +14,8 @@ against a throwaway copy of the database and workspace.
 4. Add a sixth plan on `src/root-a.ts`. Admission is refused with `conflict` and
    names root A as the holder; the plan stays a draft. The command
    `conductor campaign graph admit --plan shared-surface` exits 1.
-5. Merge root A. Its claim is released, and the join still waits for root B.
+5. Merge root A. Its claim is released, the shared plan admits on the freed
+   surface, and the join still waits for root B.
 6. Merge root B. Its claim is released, and the join admits alone with its own
    claim held.
 7. Restart the driver on the same database. It admits nothing twice, the roots
@@ -26,7 +27,7 @@ against a throwaway copy of the database and workspace.
 - Frontier: `["root-a", "root-b"]`.
 - Admitted: `["root-a", "root-b"]`; worktrees: two distinct paths.
 - Shared surface: `conflict`, holder `root-a`, shared plan `draft`.
-- After the first merge: admitted `[]`, join `draft`, root A claim released.
+- After the first merge: admitted `["shared"]`, join `draft`, root A claim released.
 - After the second merge: admitted `["join"]`, join `active`, join claim held.
 - Restart: admitted `[]`, roots active, one admission each, claims unchanged.
 - Status and command line: identical frontier.
