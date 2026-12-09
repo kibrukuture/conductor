@@ -265,3 +265,25 @@ describe("frontierInput", () => {
     expect(input.edges.length).toBe(2);
   });
 });
+
+describe("deterministic order", () => {
+  test("listEdges orders by from, to and kind", () => {
+    const db = openDatabase(":memory:");
+    seed(db);
+    createGraph(db, {
+      campaignId: "c1",
+      edges: [
+        { fromPlanId: "p2", toPlanId: "p3", kind: "depends_on" },
+        { fromPlanId: "p1", toPlanId: "p3", kind: "depends_on" },
+        { fromPlanId: "p1", toPlanId: "p2", kind: "depends_on" },
+      ],
+      now: NOW,
+    });
+
+    expect(listEdges(db, "c1").map((edge) => `${edge.fromPlanId}->${edge.toPlanId}`)).toEqual([
+      "p1->p2",
+      "p1->p3",
+      "p2->p3",
+    ]);
+  });
+});
