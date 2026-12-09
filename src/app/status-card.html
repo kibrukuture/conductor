@@ -167,6 +167,24 @@
     font: 10px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
+  .finish-row {
+    display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 8px;
+    align-items: start; min-height: 48px; padding: 8px; margin-top: 4px;
+    border-top: 1px dashed var(--line); border-radius: 8px; --accent: var(--idle);
+  }
+  .finish-row.tone-ok { --accent: var(--ok); }
+  .finish-row.tone-run { --accent: var(--run); }
+  .finish-row.tone-warn { --accent: var(--warn); }
+  .finish-row.tone-bad { --accent: var(--bad); }
+  .finish-dot {
+    width: 8px; height: 8px; margin: 5px 3px 0; border-radius: 50%; background: var(--accent);
+  }
+  .finish-main { min-width: 0; display: flex; flex-direction: column; }
+  .finish-title { font-size: 12px; font-weight: 600; letter-spacing: -.005em; }
+  .finish-sub {
+    font: 10px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
   .empty {
     padding: 12px 10px; color: var(--muted); font-size: 12px;
     display: flex; align-items: center; gap: 8px;
@@ -275,7 +293,14 @@ const progress = () => {
   return { percent, label: `${active.doneSteps}/${active.totalSteps} steps` };
 };
 
+const finishText = (plan) => {
+  const base = plan.finishDetail ?? "after the final check";
+  if (plan.finishStatus !== "waiting" || !plan.finishNextRetryAt) return base;
+  const left = plan.finishNextRetryAt - clock();
+  return `${base} · ${left > 0 ? "retry in " + durationText(left) : "retry due"}`;
+};
 const planSub = (plan) => {
+  if (plan.finishStatus && plan.finishStatus !== "none") return finishText(plan);
   const step = [plan.currentStep, plan.currentStatus].filter(Boolean).join(" · ");
   if (step) return step;
   if (plan.mergeCommit) return `merged ${plan.mergeCommit.slice(0, 8)}`;
@@ -427,6 +452,15 @@ const App = () => tpl`<div class=${() => "panel tone-" + tone(state())}>
                 </span>
               </div>`}
             <//>
+            <div class=${() => "finish-row tone-" + tone(plan().finishStatus)}
+              data-plan-id=${() => plan().id}
+              data-finish-status=${() => plan().finishStatus}>
+              <span class="finish-dot"></span>
+              <span class="finish-main">
+                <span class="finish-title">Finish</span>
+                <span class="finish-sub">${() => finishText(plan())}</span>
+              </span>
+            </div>
           </div>
         </div>`}
       <//>

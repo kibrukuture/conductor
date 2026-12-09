@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { startHttpServer } from "#src/app/http.ts";
-import { audit } from "#src/engine/domain.ts";
+import { recordFinishDetails, recordFinishWaiting } from "#src/capabilities/plans/adapters/finish-record.ts";
+import { audit, setPlanFinishStatus } from "#src/engine/domain.ts";
 import type { Conductor } from "#src/engine/service.ts";
 import { jsonRecord, makeCtx } from "#test/helpers.ts";
 
@@ -44,6 +45,42 @@ afterEach(async () => {
 });
 
 describe("status card", () => {
+  test("the card JSON carries the finish row on the wire", async () => {
+    const ctx = makeCtx({ attach: true });
+    const plan = ctx.conductor.createPlan({
+      sessionId: ctx.sessionId,
+      title: "finish row",
+      goal: "render the finish",
+      steps: [
+        {
+          key: "s1",
+          title: "first",
+          description: "do the work",
+          acceptance: [{ kind: "command", command: "true" }],
+        },
+      ],
+    });
+    ctx.db.query("UPDATE plans SET status = 'active' WHERE id = ?").run(plan.id);
+    const now = ctx.clock.now();
+    expect(setPlanFinishStatus(ctx.db, plan.id, "pending", now)).toBe(true);
+    recordFinishWaiting(ctx.db, plan.id, { number: 7, url: "https://example/7", headSha: "head-7" }, now, {
+      status: "pending",
+      runUrl: "https://ci/7",
+      startedAt: now - 60_000,
+    });
+    recordFinishDetails(ctx.db, plan.id, { nextRetryAt: now + 30_000 }, now);
+    expect(setPlanFinishStatus(ctx.db, plan.id, "waiting", now)).toBe(true);
+
+    const server = daemonServer(ctx.conductor);
+    const feed = await fetch(`http://127.0.0.1:${server.port}/status-card.json`);
+    const text = await feed.text();
+    expect(text).toContain('"finishStatus":"waiting"');
+    expect(text).toContain('"finishDetail":"PR #7, gate pending since ');
+    expect(text).toContain(`"finishNextRetryAt":${now + 30_000}`);
+    const page = await fetch(`http://127.0.0.1:${server.port}/status-card`);
+    expect(await page.text()).toContain("finish-row");
+  });
+
   test("the daemon serves the page and the JSON snapshot without a token", async () => {
     const ctx = makeCtx({ attach: true });
     const server = daemonServer(ctx.conductor);

@@ -3,6 +3,7 @@ import type { AcceptanceCriterion } from "#src/agent/verify.ts";
 import { getPlanSteps } from "#src/capabilities/plans/adapters/plan-repository.ts";
 import type { FinishStatus, StepRow } from "#src/capabilities/plans/domain/plan.ts";
 import { assertStepBound, getLatestRunForStep } from "#src/capabilities/runs/index.ts";
+import { finishDetail } from "#src/engine/status-finish.ts";
 import { parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 
 /**
@@ -73,6 +74,7 @@ export interface StatusPlan {
   readonly finishNextRetryAt: number | null;
   readonly finishPullRequest: StatusFinishPullRequest | null;
   readonly finishGate: StatusFinishGate | null;
+  readonly finishDetail: string;
   readonly mergeCommit: string | null;
   readonly mergedAt: number | null;
   readonly branchDeletedAt: number | null;
@@ -214,6 +216,11 @@ function finishGate(json: string | null): StatusFinishGate | null {
 function buildPlan(db: Database, plan: PlanViewRow): StatusPlan {
   const steps = getPlanSteps(db, plan.id, plan.version);
   const step = currentStep(db, plan.id, plan.version);
+  const stepRows = steps.map((entry) => stepView(db, entry));
+  const currentRow = step ? stepRows.find((entry) => entry.id === step.id) : undefined;
+  const error = finishError(plan.finish_error_json);
+  const pullRequest = finishPullRequest(plan.finish_pr_json);
+  const gate = finishGate(plan.finish_gate_json);
   return {
     id: plan.id,
     title: plan.title,
@@ -226,16 +233,28 @@ function buildPlan(db: Database, plan: PlanViewRow): StatusPlan {
     doneSteps: steps.filter((entry) => entry.status === "done").length,
     totalSteps: steps.length,
     finishStatus: plan.finish_status,
-    finishError: finishError(plan.finish_error_json),
+    finishError: error,
     finishStartedAt: plan.finish_started_at,
     finishWaitingReason: plan.finish_waiting_reason,
     finishNextRetryAt: plan.finish_next_retry_at,
-    finishPullRequest: finishPullRequest(plan.finish_pr_json),
-    finishGate: finishGate(plan.finish_gate_json),
+    finishPullRequest: pullRequest,
+    finishGate: gate,
+    finishDetail: finishDetail({
+      planStatus: plan.status,
+      finishStatus: plan.finish_status,
+      error,
+      pullRequest,
+      gateStartedAt: gate?.startedAt ?? null,
+      startedAt: plan.finish_started_at,
+      mergeCommit: plan.finish_merge_commit,
+      currentKey: step?.key ?? null,
+      currentStatus: step?.status ?? null,
+      currentReason: currentRow?.blockedReason ?? null,
+    }),
     mergeCommit: plan.finish_merge_commit,
     mergedAt: plan.finish_merged_at,
     branchDeletedAt: plan.finish_branch_deleted_at,
-    steps: steps.map((entry) => stepView(db, entry)),
+    steps: stepRows,
   };
 }
 
