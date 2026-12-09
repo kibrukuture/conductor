@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { decodeCampaignRow } from "#src/engine/row-decoders.ts";
 import { mustExist, row as rowOf } from "#src/shared/core.ts";
 import { migrate, openDatabase } from "#src/shared/db.ts";
 import { MIGRATIONS } from "#src/shared/migrations.ts";
@@ -90,6 +91,67 @@ describe("migrations 32 to 34: the plan graph, seats and facts", () => {
       "row",
     );
     expect(plans.n).toBe(1);
+    db.close();
+  });
+
+  test("an existing campaign reads as serial and keeps its behavior", () => {
+    const path = join(mkdtempSync(join(tmpdir(), "conductor-schema-")), "db.sqlite");
+    const db = new Database(path, { create: true, strict: true });
+    db.exec("PRAGMA foreign_keys = ON;");
+    migrate(
+      db,
+      MIGRATIONS.filter((migration) => migration.version <= 31),
+    );
+    seed(db);
+
+    const before = mustExist(
+      rowOf<{
+        status: string;
+        max_plans: number;
+        plan_count: number;
+        started_at: number;
+        last_plan_id: string | null;
+        stop_reason: string | null;
+      }>(
+        db
+          .query(
+            "SELECT status, max_plans, plan_count, started_at, last_plan_id, stop_reason FROM campaigns WHERE id = 'c1'",
+          )
+          .get(),
+      ),
+      "row",
+    );
+
+    migrate(db, MIGRATIONS);
+
+    const after = mustExist(
+      rowOf<{
+        mode: string;
+        status: string;
+        max_plans: number;
+        plan_count: number;
+        started_at: number;
+        last_plan_id: string | null;
+        stop_reason: string | null;
+      }>(
+        db
+          .query(
+            "SELECT mode, status, max_plans, plan_count, started_at, last_plan_id, stop_reason FROM campaigns WHERE id = 'c1'",
+          )
+          .get(),
+      ),
+      "row",
+    );
+    expect(after.mode).toBe("serial");
+    expect(after.status).toBe(before.status);
+    expect(after.max_plans).toBe(before.max_plans);
+    expect(after.plan_count).toBe(before.plan_count);
+    expect(after.started_at).toBe(before.started_at);
+    expect(after.last_plan_id).toBe(before.last_plan_id);
+    expect(after.stop_reason).toBe(before.stop_reason);
+
+    const decoded = decodeCampaignRow(db.query("SELECT * FROM campaigns WHERE id = 'c1'").get());
+    expect(decoded.mode).toBe("serial");
     db.close();
   });
 
