@@ -24,7 +24,7 @@ afterEach(() => {
 function configWithConcurrency(maxConcurrent: number): ConductorConfig {
   return {
     ...DEFAULT_CONFIG,
-    policy: { ...DEFAULT_CONFIG.policy, repoGateCommand: "true" },
+    policy: { ...DEFAULT_CONFIG.policy, repoGateCommand: "true", graphAdmission: true },
     budgets: { ...DEFAULT_CONFIG.budgets, workspace: { maxConcurrent } },
   };
 }

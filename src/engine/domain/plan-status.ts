@@ -63,6 +63,20 @@ function hasOtherActivePlan(db: Database, planId: string): boolean {
   );
   if (!planRow) return false;
   if (planRow.mode === "graph") return findClaimConflict(db, planId) !== null;
+  return otherActivePlanId(db, planId) !== null;
+}
+
+/**
+ * The serial rule, ignoring the campaign mode: the id of another active plan in
+ * the workspace, or null. With graphAdmission off this is the admission gate.
+ */
+export function otherActivePlanId(db: Database, planId: string): string | null {
+  const planRow = rowOf<{ workspace_id: string }>(
+    db
+      .query("SELECT s.workspace_id AS workspace_id FROM plans p JOIN sessions s ON s.id = p.session_id WHERE p.id = ?")
+      .get(planId),
+  );
+  if (!planRow) return null;
   const planList = rowsOf<PlanFamilyRow>(
     db
       .query(
@@ -72,12 +86,14 @@ function hasOtherActivePlan(db: Database, planId: string): boolean {
       .all(planRow.workspace_id),
   );
   const parentMap = new Map(planList.map((plan) => [plan.id, plan.parent_plan_id]));
-  return planList.some(
-    (plan) =>
-      plan.status === "active" &&
-      plan.id !== planId &&
-      !isPlanOnPath(parentMap, plan.id, planId) &&
-      !isPlanOnPath(parentMap, planId, plan.id),
+  return (
+    planList.find(
+      (plan) =>
+        plan.status === "active" &&
+        plan.id !== planId &&
+        !isPlanOnPath(parentMap, plan.id, planId) &&
+        !isPlanOnPath(parentMap, planId, plan.id),
+    )?.id ?? null
   );
 }
 

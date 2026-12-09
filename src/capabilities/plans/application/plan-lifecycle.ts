@@ -1,6 +1,6 @@
 import { decideApproval, getApproval, listApprovals } from "#src/capabilities/approvals/index.ts";
 import { attachPlanBranch } from "#src/capabilities/plans/application/plan-authoring.ts";
-import { assertNoOverlappingClaim, preflightPlan } from "#src/capabilities/plans/application/plan-gates.ts";
+import { assertPlanAdmission, preflightPlan } from "#src/capabilities/plans/application/plan-gates.ts";
 import type { PlanLifecycleHost } from "#src/capabilities/plans/application/plan-host.ts";
 import { appendTruthEvent, refreshPlanBranch } from "#src/capabilities/truth/index.ts";
 import {
@@ -74,7 +74,7 @@ export async function decide(
   } else if (payload["scope"] === "plan" && approval.plan_id) {
     if (decision === "approved") {
       const approvalPlan = getPlan(host.db, approval.plan_id);
-      if (approvalPlan) assertNoOverlappingClaim(host.db, approval.plan_id);
+      if (approvalPlan) assertPlanAdmission(host.db, approval.plan_id, host.config.policy.graphAdmission);
       attachPlanBranch(host, approval.plan_id);
       if (host.workspaceRoot) {
         refreshPlanBranch({ db: host.db, root: host.workspaceRoot, planId: approval.plan_id, now });
@@ -130,7 +130,7 @@ export function submitPlan(host: PlanLifecycleHost, planId: string): { plan: Pla
   const now = host.now;
   const draftPlan = getPlan(host.db, planId);
   if (!draftPlan) throw new ConductorError("not_found", `plan ${planId}`);
-  assertNoOverlappingClaim(host.db, planId);
+  assertPlanAdmission(host.db, planId, host.config.policy.graphAdmission);
   if (host.workspaceRoot) {
     refreshPlanBranch({ db: host.db, root: host.workspaceRoot, planId, now });
   }
@@ -181,7 +181,7 @@ export function pausePlan(host: PlanLifecycleHost, planId: string): PlanRow {
 export function resumePlan(host: PlanLifecycleHost, planId: string): PlanRow {
   const plan = getPlan(host.db, planId);
   if (!plan) throw new ConductorError("not_found", `plan ${planId}`);
-  if (plan.status === "paused") assertNoOverlappingClaim(host.db, planId);
+  if (plan.status === "paused") assertPlanAdmission(host.db, planId, host.config.policy.graphAdmission);
   return resumePlanRow(host.db, planId, host.now);
 }
 
