@@ -49,6 +49,7 @@ export interface TickHost {
   autoDecideApprovals(): Promise<number>;
   runFinalGates(): Promise<number>;
   finishReadyPlans(): Promise<number>;
+  advanceStewardState(): Promise<number>;
   escalateBlockedSteps(): Promise<number>;
   verifyPendingSteps(limit: number): Promise<number>;
   dispatchReadySteps(limit: number): Promise<number>;
@@ -100,6 +101,7 @@ export class TickLoop {
     const approvals = await this.host.autoDecideApprovals();
     await this.host.runFinalGates();
     await this.host.finishReadyPlans();
+    await this.host.advanceStewardState();
     await this.host.escalateBlockedSteps();
     const verified = await this.host.verifyPendingSteps(this.host.config.tuning.verifyBatch);
     const dispatched = await this.host.dispatchReadySteps(this.host.config.tuning.dispatchBatch);

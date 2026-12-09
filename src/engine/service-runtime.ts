@@ -30,6 +30,7 @@ import {
 } from "#src/capabilities/runs/index.ts";
 import * as sessionAttachment from "#src/capabilities/sessions/index.ts";
 import { rematerializeLostSessions } from "#src/capabilities/sessions/index.ts";
+import { advanceStewardState } from "#src/capabilities/steward/index.ts";
 import { finishCandidates } from "#src/capabilities/truth/adapters/finish-candidates.ts";
 import {
   type FinishPorts,
@@ -93,6 +94,14 @@ export abstract class ServiceRuntime extends ServicePlans {
       }
     }
     return finished;
+  }
+
+  /**
+   * The Steward phase. It observes the one workspace slot and either waits,
+   * proves the handed-off plan landed, or activates one next draft.
+   */
+  async advanceStewardState(): Promise<number> {
+    return advanceStewardState(this);
   }
 
   // ---------------------------------------------------------------- verify

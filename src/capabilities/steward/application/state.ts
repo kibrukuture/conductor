@@ -166,6 +166,30 @@ export function readStewardState(db: Database, workspaceId: string): StewardStat
   return stateRow ? mapState(stateRow) : null;
 }
 
+/** Clears the handed-off plan once it has landed or been abandoned. */
+export function clearStewardLastPlan(db: Database, workspaceId: string, token: number, now: number): boolean {
+  const changed = db
+    .query("UPDATE steward_state SET last_plan_id = NULL, updated_at = ? WHERE workspace_id = ? AND fencing_token = ?")
+    .run(now, workspaceId, token).changes;
+  return changed === 1;
+}
+
+/** Writes the consecutive failure count that the circuit breaker reads. */
+export function setStewardFailureCount(
+  db: Database,
+  workspaceId: string,
+  token: number,
+  failures: number,
+  now: number,
+): boolean {
+  const changed = db
+    .query(
+      "UPDATE steward_state SET consecutive_failures = ?, updated_at = ? WHERE workspace_id = ? AND fencing_token = ?",
+    )
+    .run(failures, now, workspaceId, token).changes;
+  return changed === 1;
+}
+
 /**
  * The fence check. A stale token changes zero rows, so it can write neither a
  * decision nor a last-decision timestamp. The caller treats false as terminal.
