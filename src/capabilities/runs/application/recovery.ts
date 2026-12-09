@@ -3,11 +3,12 @@ import { expireApprovals } from "#src/capabilities/approvals/index.ts";
 import { expireLeases } from "#src/capabilities/leases/index.ts";
 import type { RunPort } from "#src/capabilities/runs/application/port.ts";
 import type { RunRow } from "#src/capabilities/runs/domain/run.ts";
-import { audit, recoverOutbox, refreshReadySteps } from "#src/engine/domain.ts";
-import { getSession, listPlans } from "#src/engine/store.ts";
+import { audit, evaluatePlan, recoverOutbox, refreshReadySteps, transition } from "#src/engine/domain.ts";
+import { getPlan, getPlanSteps, getSession, listPlans } from "#src/engine/store.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 import { rows as rowsOf } from "#src/shared/core.ts";
+import { tx } from "#src/shared/db.ts";
 import type { Logger } from "#src/shared/logging.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";
 
@@ -15,6 +16,7 @@ export interface RecoveryReport {
   expiredLeases: number;
   uncertainRuns: number;
   cancelledRuns: number;
+  interruptedRuns: number;
   recoveredOutbox: number;
   expiredApprovals: number;
 }
@@ -51,10 +53,12 @@ export async function recover(host: RunRecoveryHost): Promise<RecoveryReport> {
   for (const plan of listPlans(host.db)) {
     if (plan.status === "active") refreshReadySteps(host.db, plan.id, now);
   }
+  const interruptsRecovered = recoverInterruptedAttempts(host.db, now);
   host.logger.info("recovery complete", {
     expiredLeases: expired.length,
     uncertainRuns: running.length,
     cancelledRuns: queued.length,
+    interruptedRuns: interruptsRecovered.runs,
     rematerialized: rematerialized.replaced,
     paused: rematerialized.paused,
     recoveredOutbox,
@@ -63,9 +67,94 @@ export async function recover(host: RunRecoveryHost): Promise<RecoveryReport> {
     expiredLeases: expired.length,
     uncertainRuns: running.length,
     cancelledRuns: queued.length,
+    interruptedRuns: interruptsRecovered.runs,
     recoveredOutbox,
     expiredApprovals,
   };
+}
+
+export interface InterruptRecoveryReport {
+  readonly runs: number;
+  readonly steps: number;
+  readonly plans: number;
+}
+
+interface InterruptedRun {
+  readonly id: string;
+  readonly step_id: string;
+  readonly plan_id: string;
+  readonly step_status: string;
+  readonly step_attempts: number;
+  readonly plan_status: string;
+}
+
+/**
+ * An interrupted turn used to be written as a failed run, which charged an
+ * attempt and could block the step and the plan. This repairs that history:
+ * the run is cancelled, the attempt is handed back, the step returns to ready
+ * and a plan blocked only by those interrupts is released. It is idempotent:
+ * a recovered run is no longer failed, so a second pass finds nothing.
+ */
+export function recoverInterruptedAttempts(db: Database, now: number): InterruptRecoveryReport {
+  return tx(db, () => {
+    const runRows = rowsOf<InterruptedRun>(
+      db
+        .query(
+          `SELECT r.id AS id, r.step_id AS step_id, s.plan_id AS plan_id,
+                  s.status AS step_status, s.attempt_count AS step_attempts, p.status AS plan_status
+           FROM runs r
+           JOIN steps s ON s.id = r.step_id
+           JOIN plans p ON p.id = s.plan_id
+           WHERE r.status = 'failed' AND r.summary = 'thread interrupted'
+           ORDER BY r.created_at`,
+        )
+        .all(),
+    );
+    if (runRows.length === 0) return { runs: 0, steps: 0, plans: 0 };
+    const runsByStep = new Map<string, string[]>();
+    const planIds = new Set<string>();
+    for (const run of runRows) {
+      if (!transition(db, "runs", run.id, ["failed"], "cancelled", { ended_at: now }, now)) continue;
+      const list = runsByStep.get(run.step_id) ?? [];
+      list.push(run.id);
+      runsByStep.set(run.step_id, list);
+      planIds.add(run.plan_id);
+    }
+    let stepsRecovered = 0;
+    for (const [stepId, runIds] of runsByStep) {
+      const changed = db
+        .query(
+          `UPDATE steps
+           SET attempt_count = max(0, attempt_count - ?),
+               status = CASE WHEN status = 'blocked' THEN 'ready' ELSE status END,
+               updated_at = ?
+           WHERE id = ?`,
+        )
+        .run(runIds.length, now, stepId).changes;
+      if (changed === 1) stepsRecovered++;
+    }
+    let plansRecovered = 0;
+    for (const planId of planIds) {
+      const plan = getPlan(db, planId);
+      if (!plan) continue;
+      const steps = getPlanSteps(db, planId);
+      const isStillBlocked = steps.some(
+        (step) => step.status === "blocked" && step.stale_reason !== "dependency_stale",
+      );
+      const hasDrift = steps.some((step) => step.status === "unverified" || step.status === "stale");
+      if (plan.status === "blocked" && !isStillBlocked && !hasDrift) {
+        transition(db, "plans", planId, ["blocked"], "active", {}, now);
+      }
+      refreshReadySteps(db, planId, now);
+      evaluatePlan(db, planId, now);
+      plansRecovered++;
+      audit(db, now, "system", "plan.interrupts_recovered", "plan", planId, undefined, {
+        runs: [...runsByStep.values()].flat().length,
+        steps: [...runsByStep.keys()].length,
+      });
+    }
+    return { runs: [...runsByStep.values()].flat().length, steps: stepsRecovered, plans: plansRecovered };
+  });
 }
 
 /** Resolve an uncertain run only with runtime evidence: idle means it is over. */

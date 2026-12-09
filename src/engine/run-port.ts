@@ -21,7 +21,7 @@ export function createRunPort(db: Database): RunPort {
     runningForWorkspace: (workspaceId) => countRunningRunsForWorkspace(db, workspaceId),
     finishFailed: (runId, isRetryable, payload, now) => finishRunFailed(db, runId, isRetryable, payload, now),
     finishUncertain: (runId, now) => finishRunUncertain(db, runId, now),
-    finishCancelled: (runId, now) => finishRunCancelled(db, runId, now),
+    finishCancelled: (runId, now, options) => finishRunCancelled(db, runId, now, options),
     selectRun: (runId) => getRun(db, runId),
     selectRuns: (status) => listRuns(db, status),
   };

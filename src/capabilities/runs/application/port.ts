@@ -12,7 +12,7 @@ export interface RunPort {
   runningForWorkspace(workspaceId: string): number;
   finishFailed(runId: string, isRetryable: boolean, payload: Record<string, unknown>, now: number): void;
   finishUncertain(runId: string, now: number): void;
-  finishCancelled(runId: string, now: number): void;
+  finishCancelled(runId: string, now: number, options?: { restoreAttempt?: boolean }): void;
   selectRun(runId: string): RunRow | null;
   selectRuns(status?: RunStatus): RunRow[];
 }

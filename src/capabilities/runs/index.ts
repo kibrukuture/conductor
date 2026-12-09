@@ -39,12 +39,14 @@ export { dispatchStep } from "#src/capabilities/runs/application/dispatch-step.t
 export { resolveTarget } from "#src/capabilities/runs/application/dispatch-target.ts";
 export { pollRuntime } from "#src/capabilities/runs/application/poll.ts";
 export {
+  type InterruptRecoveryReport,
   type RecoveryReport,
   reapStalledRuns,
   reapTimedOutRuns,
   reconcileStaleRuns,
   reconcileUncertain,
   recover,
+  recoverInterruptedAttempts,
 } from "#src/capabilities/runs/application/recovery.ts";
 export { resolveRun } from "#src/capabilities/runs/application/resolve-run.ts";
 export { settleRunUsage } from "#src/capabilities/runs/application/settlement.ts";

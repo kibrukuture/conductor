@@ -102,7 +102,18 @@ export async function pollT3(host: T3PollHost, trackedRuns?: TrackedRun[]): Prom
         receivedAt: host.now(),
       });
       host.pending.delete(id);
-    } else if (status === "failed" || status === "interrupted" || status === "cancelled" || run?.status === "failed") {
+    } else if (status === "interrupted" || status === "cancelled") {
+      // A steer or an operator stop is not a failed attempt. Emit the distinct
+      // type so the engine hands the attempt back instead of counting it.
+      events.push({
+        source: host.id,
+        sourceEventId: dedupe,
+        type: "run_interrupted",
+        payload: { ...base, reason: `thread ${status}` },
+        receivedAt: host.now(),
+      });
+      host.pending.delete(id);
+    } else if (status === "failed" || run?.status === "failed") {
       events.push({
         source: host.id,
         sourceEventId: dedupe,

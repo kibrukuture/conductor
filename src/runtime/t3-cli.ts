@@ -260,7 +260,16 @@ export class T3CliAdapter implements RuntimeAdapter {
           receivedAt: this.now(),
         });
         this.pending.delete(threadId);
-      } else if (status === "failed" || status === "interrupted") {
+      } else if (status === "interrupted" || status === "cancelled") {
+        events.push({
+          source: this.id,
+          sourceEventId: `${threadId}:${status}:${thread.updatedAt ?? ++this.counter}`,
+          type: "run_interrupted",
+          payload: { ...base, reason: `thread ${status}` },
+          receivedAt: this.now(),
+        });
+        this.pending.delete(threadId);
+      } else if (status === "failed") {
         events.push({
           source: this.id,
           sourceEventId: `${threadId}:${status}:${thread.updatedAt ?? ++this.counter}`,
