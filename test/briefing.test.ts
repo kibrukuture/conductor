@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
+import { handleMcpMessage } from "#src/app/mcp.ts";
 import { briefingInput, renderBriefing } from "#src/capabilities/plans/application/briefing.ts";
 import { allocateSeat } from "#src/capabilities/sessions/index.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { jsonRecord, makeCtx, recordsOf, toolResultOf } from "#test/helpers.ts";
 
 const NOW = 1_700_000_000_000;
 const DEADLINE = NOW + 60_000;
@@ -146,5 +147,46 @@ describe("the briefing render", () => {
     expect(captured[0]?.message).toContain("Contract: seed");
     expect(captured[0]?.message).toContain("Where am I");
     expect(captured[0]?.message).not.toMatch(/^#/);
+  });
+});
+
+describe("the five questions", () => {
+  test("each answer comes from a row, not a guess", () => {
+    const db = seed();
+    const briefing = mustExist(briefingInput({ db, config: DEFAULT_CONFIG, now: NOW }, "p-main"), "briefing");
+    const text = renderBriefing(briefing);
+
+    expect(text).toContain("Where am I: plan p-main, campaign c1, cohort knowledge, depth 1");
+    expect(text).toContain("What is mine: steps s1; claims src/main.ts");
+    expect(text).toContain("What is done: merged p-parent, p-pred; finish gaps p-gap");
+    expect(text).toContain("Who else is working: p-peer (active: src/peer.ts)");
+    expect(text).toContain("How to report: publish a fact with the acceptance result and its evidence");
+  });
+
+  test("the seat can report through the fact tool", async () => {
+    const ctx = makeCtx({ attach: true });
+    const published = await handleMcpMessage(ctx.conductor, {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: {
+        name: "conductor_fact_publish",
+        arguments: { author: "seat", scope: "node", subject: "acceptance", claim: "s1 passed" },
+      },
+    });
+    const publishResult = toolResultOf(published);
+    expect(publishResult.isError).toBe(false);
+    expect(jsonRecord(mustExist(publishResult.content[0], "content").text)["claim"]).toBe("s1 passed");
+
+    const listed = await handleMcpMessage(ctx.conductor, {
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/call",
+      params: { name: "conductor_fact_list", arguments: { scope: "node" } },
+    });
+    const listResult = toolResultOf(listed);
+    const facts = recordsOf(JSON.parse(mustExist(listResult.content[0], "content").text));
+    expect(facts.length).toBe(1);
+    expect(facts[0]?.["author"]).toBe("seat");
   });
 });
