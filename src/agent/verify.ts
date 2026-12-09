@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { VerifyCommit } from "#src/agent/verify-commit.ts";
 import { verifyArtifact } from "#src/capabilities/artifacts/index.ts";
 import { hashString } from "#src/shared/core.ts";
 import { resolveInside } from "#src/shared/fs.ts";
@@ -57,7 +58,7 @@ export interface JudgeContext {
   diff?: string | undefined;
 }
 
-export interface VerifyContext {
+export interface VerifyContext extends VerifyCommit {
   workspaceRoot: string;
   env?: Record<string, string> | undefined;
   judge?: ((rubric: string, context: JudgeContext) => Promise<{ hasPassed: boolean; reason: string }>) | undefined;

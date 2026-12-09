@@ -70,6 +70,7 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
       maxOutputBytes: host.config.tuning.verifyOutputBytes,
       defaultTimeoutMs: host.config.acceptance.defaultTimeoutMs,
       db: host.db,
+      resultCommit: run?.result_commit ?? null,
     });
   const acceptance = host.renderSurface
     ? (

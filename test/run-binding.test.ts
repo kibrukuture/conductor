@@ -70,6 +70,7 @@ interface RunBinding {
   readonly result_commit: string | null;
   readonly result_tree: string | null;
   readonly changed_paths_json: string | null;
+  readonly untracked_paths_json: string | null;
   readonly evidence_hash: string | null;
   readonly evidence_path: string | null;
   readonly worktree_path: string | null;
@@ -81,7 +82,7 @@ function readRun(db: Database, runId: string): RunBinding {
     row<RunBinding>(
       db
         .query(
-          `SELECT base_commit, result_commit, result_tree, changed_paths_json, evidence_hash, evidence_path, worktree_path, no_code_change
+          `SELECT base_commit, result_commit, result_tree, changed_paths_json, untracked_paths_json, evidence_hash, evidence_path, worktree_path, no_code_change
            FROM runs WHERE id = ?`,
         )
         .get(runId),
@@ -136,14 +137,28 @@ describe("run binding", () => {
     expect(assertStepBound(f.db, f.stepId).bound).toBe(false);
   });
 
-  test("uncommitted changes fail the binding", () => {
+  test("a tracked dirty file fails the binding and names the path", () => {
     const f = fixture();
     f.db.query("UPDATE runs SET base_commit = ? WHERE id = ?").run(f.base, f.runId);
-    writeFileSync(join(f.root, "dirty.ts"), "export const dirty = 1;\n");
+    writeFileSync(join(f.root, "base.txt"), "dirty\n");
     const result = recordRunBinding(f.db, { runId: f.runId, root: f.root, now: NOW });
     expect(result.bound).toBe(false);
-    expect(result.reason).toContain("uncommitted");
+    expect(result.reason).toContain("uncommitted tracked changes");
+    expect(result.reason).toContain("base.txt");
     expect(readRun(f.db, f.runId).no_code_change).toBe(0);
+  });
+
+  test("an unrelated untracked file does not block a correct commit", () => {
+    const f = fixture();
+    f.db.query("UPDATE runs SET base_commit = ? WHERE id = ?").run(f.base, f.runId);
+    writeFileSync(join(f.root, "a.ts"), "export const a = 1;\n");
+    git(f.root, ["add", "."]);
+    git(f.root, ["commit", "-q", "-m", "change"]);
+    writeFileSync(join(f.root, "untracked.json"), "{}\n");
+    const result = recordRunBinding(f.db, { runId: f.runId, root: f.root, now: NOW });
+    expect(result.bound).toBe(true);
+    expect(result.reason).toBeNull();
+    expect(JSON.parse(readRun(f.db, f.runId).untracked_paths_json ?? "[]")).toEqual(["untracked.json"]);
   });
 
   test("a non-git workspace records an explicit no-code-change", () => {

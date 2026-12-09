@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { selectLatestArtifactDigest } from "#src/capabilities/artifacts/application/artifact-store.ts";
 import type { ArtifactCheck, ArtifactCheckResult } from "#src/capabilities/artifacts/domain/artifact.ts";
 import { resolveInside } from "#src/shared/fs.ts";
@@ -7,11 +8,24 @@ import { resolveInside } from "#src/shared/fs.ts";
 /** Checks one artifact criterion: existence, minimum size, digest change. */
 export async function verifyArtifact(
   criterion: ArtifactCheck,
-  ctx: { workspaceRoot: string; db?: Database | undefined },
+  ctx: { workspaceRoot: string; db?: Database | undefined; resultCommit?: string | null | undefined },
 ): Promise<ArtifactCheckResult> {
   const path = resolveInside(ctx.workspaceRoot, criterion.path);
   if (!existsSync(path)) {
     return { kind: "artifact", hasPassed: false, detail: `${criterion.path} does not exist` };
+  }
+  if (ctx.resultCommit && existsSync(join(ctx.workspaceRoot, ".git"))) {
+    const inCommit = Bun.spawnSync(
+      ["git", "-C", ctx.workspaceRoot, "cat-file", "-e", `${ctx.resultCommit}:${criterion.path}`],
+      { stdout: "pipe", stderr: "pipe" },
+    );
+    if (inCommit.exitCode !== 0) {
+      return {
+        kind: "artifact",
+        hasPassed: false,
+        detail: `${criterion.path} is not in the result commit ${ctx.resultCommit.slice(0, 12)}`,
+      };
+    }
   }
   const content = await Bun.file(path).arrayBuffer();
   const minBytes = criterion.minBytes ?? 1;

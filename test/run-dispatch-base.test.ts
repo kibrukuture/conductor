@@ -120,10 +120,13 @@ describe("dispatch records the attempt base", () => {
     expect(run.base_commit).toBe(mergeHead);
     expect(run.base_commit).not.toBe(firstParent);
 
+    writeFileSync(join(root, "step.ts"), "export const step = 0;\n");
+    git(root, ["add", "step.ts"]);
+    git(root, ["commit", "-q", "-m", "track step"]);
     writeFileSync(join(root, "step.ts"), "export const step = 1;\n");
     const dirty = recordRunBinding(ctx.db, { runId: run.id, root, now: ctx.clock.now() });
     expect(dirty.bound).toBe(false);
-    expect(dirty.reason).toContain("uncommitted");
+    expect(dirty.reason).toContain("uncommitted tracked changes");
     expect(dirty.reason).not.toContain("gate change refused");
 
     git(root, ["add", "step.ts"]);
