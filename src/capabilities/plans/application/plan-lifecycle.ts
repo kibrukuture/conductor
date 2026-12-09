@@ -33,6 +33,7 @@ import {
   isRecord,
   mustExist,
   parseJson,
+  row as rowOf,
   rows as rowsOf,
   toJson,
   ulid,
@@ -226,7 +227,10 @@ export async function decide(
   } else if (payload["scope"] === "plan" && approval.plan_id) {
     if (decision === "approved") {
       const approvalPlan = getPlan(host.db, approval.plan_id);
-      if (approvalPlan) assertPriorPlansMerged(host, approval.plan_id, approvalPlan.session_id);
+      if (approvalPlan) {
+        assertPriorPlansMerged(host, approval.plan_id, approvalPlan.session_id);
+        assertNoOtherActivePlan(host.db, approval.plan_id, approvalPlan.session_id);
+      }
       attachPlanBranch(host, approval.plan_id);
       activatePlan(host.db, approval.plan_id, now);
       preflightPlan(host, approval.plan_id);
@@ -429,6 +433,31 @@ function assertPriorPlansMerged(host: PlanLifecycleHost, planId: string, session
   }
 }
 
+/**
+ * The workspace has one writer. A branch check is not enough because two plans
+ * can have merged branches, so the active row itself is the owner. The racing
+ * submit or resume is refused with the owner id instead of being forced.
+ */
+function assertNoOtherActivePlan(db: Database, planId: string, sessionId: string): void {
+  const session = getSession(db, sessionId);
+  if (!session) return;
+  const owner = rowOf<{ id: string }>(
+    db
+      .query(
+        `SELECT p.id FROM plans p JOIN sessions s ON s.id = p.session_id
+         WHERE s.workspace_id = ? AND p.status = 'active' AND p.id != ?
+         ORDER BY p.created_at ASC, p.id ASC LIMIT 1`,
+      )
+      .get(session.workspace_id, planId),
+  );
+  if (!owner) return;
+  throw new ConductorError(
+    "policy_denied",
+    `plan ${owner.id} is already active in this workspace; finish, pause or cancel it before starting another`,
+    { ownerPlanId: owner.id, planId },
+  );
+}
+
 export function abandonPlan(host: PlanLifecycleHost, planId: string, reason?: string): PlanRow {
   const now = host.now;
   const plan = getPlan(host.db, planId);
@@ -452,6 +481,7 @@ export function submitPlan(host: PlanLifecycleHost, planId: string): { plan: Pla
   const now = host.now;
   const draftPlan = getPlan(host.db, planId);
   if (!draftPlan) throw new ConductorError("not_found", `plan ${planId}`);
+  assertNoOtherActivePlan(host.db, planId, draftPlan.session_id);
   assertPriorPlansMerged(host, planId, draftPlan.session_id);
   const plan = submitPlanRow(host.db, planId, now);
   if (host.config.policy.autoAcceptPlans) {
@@ -488,6 +518,9 @@ export function pausePlan(host: PlanLifecycleHost, planId: string): PlanRow {
 }
 
 export function resumePlan(host: PlanLifecycleHost, planId: string): PlanRow {
+  const plan = getPlan(host.db, planId);
+  if (!plan) throw new ConductorError("not_found", `plan ${planId}`);
+  if (plan.status === "paused") assertNoOtherActivePlan(host.db, planId, plan.session_id);
   return resumePlanRow(host.db, planId, host.now);
 }
 

@@ -1,4 +1,9 @@
+export { advanceStewardState } from "#src/capabilities/steward/application/advance.ts";
 export { isPlanLanded } from "#src/capabilities/steward/application/landed.ts";
+export type { StewardSelectionResult } from "#src/capabilities/steward/application/policy.ts";
+export { selectNext } from "#src/capabilities/steward/application/policy.ts";
+export type { StewardSlotKind, StewardSlotState } from "#src/capabilities/steward/application/slot.ts";
+export { observeStewardPlan } from "#src/capabilities/steward/application/slot.ts";
 export type {
   StewardAction,
   StewardDecisionInput,
@@ -7,10 +12,12 @@ export type {
 export {
   acquireStewardLease,
   assertFenceToken,
+  clearStewardLastPlan,
   readStewardState,
   recordDecision,
   releaseStewardLease,
   renewStewardLease,
+  setStewardFailureCount,
   stewardIdempotencyKey,
 } from "#src/capabilities/steward/application/state.ts";
 export type {

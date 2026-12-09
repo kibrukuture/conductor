@@ -32,6 +32,82 @@ problem. The Steward reads the oldest one it can admit.
 One Steward exists per workspace, and one active plan exists per workspace. The
 workspace is the writer boundary, so the rule is not per campaign.
 
+## The loop
+
+`advanceStewardState(host)` runs once per tick. It is the only Steward writer.
+
+1. Resolve the workspace from `host.workspaceRoot`. If there is no workspace,
+   stop.
+2. Acquire the lease when it is free or expired, or renew it when this owner
+   still holds it. Another valid owner stops the tick.
+3. Read `stewardView`. The snapshot is the only input. The loop does not trust
+   that it saw an earlier transition.
+4. If `steward_state.paused` is set, record `paused` once and stop.
+5. Recovery: when `last_plan_id` is null and the slot is active or awaiting
+   approval, record `handoff` or `awaiting_approval` from the observed plan, set
+   `last_plan_id`, and stop. This is how a crash between activation and the
+   decision insert converges.
+6. Observe the single slot.
+7. Act on the slot using the table below.
+8. If the slot is free, call `selectNext`. An empty pool records `pool_empty`.
+9. If a run is queued or running in the workspace, record
+   `waiting_for_capacity` and stop.
+10. Call `submitPlan` for the selected draft. An approval records
+    `awaiting_approval`. An auto-accept records `handoff`, sets `last_plan_id`,
+    resets `consecutive_failures` and emits `steward.handoff`. A refusal records
+    `refused` and increments `consecutive_failures`.
+11. Return. One tick never activates two plans.
+
+### The slot table
+
+| Observed slot | Decision | Next |
+|---|---|---|
+| active, exactly one | none | stop; the plan is working |
+| active, more than one | `multiple_active` | stop; keep the oldest and signal |
+| blocked | `waiting` | stop |
+| paused | `waiting` | stop |
+| awaiting_approval | `awaiting_approval` | stop; a human must decide |
+| done and landed | `landed` | clear `last_plan_id`, select the next draft |
+| done and not landed | `finish_gap` | stop with the missing facts |
+| cancelled | `abandoned` | clear `last_plan_id`, select the next draft |
+| none | none | select the next draft |
+
+The order is active, blocked, paused, awaiting_approval, then the plan named by
+`last_plan_id` when it is done or cancelled. Done and cancelled are not active
+statuses, which is why `last_plan_id` exists.
+
+### The handoff order
+
+```text
+lease -> snapshot -> recovery -> slot -> landed check -> selectNext ->
+capacity -> submitPlan -> decision -> steward.handoff event
+```
+
+The fence is checked before every decision. A stale token changes zero rows, so
+it writes no decision and activates nothing. The lease is the first line; the
+fence is the resource-side check. The idempotency key is the observed-facts key
+described under the ledger, so a repeated tick converges on one row.
+
+### The tick order
+
+```text
+truth -> approvals -> final gates -> finish -> steward -> escalate -> verify -> dispatch
+```
+
+The Steward is a phase of the existing tick, not a timer. It runs after the
+finish so a merge recorded in this tick is visible, and before escalate, verify
+and dispatch so a plan activated here can start in the same tick. The exact
+call order is `reconcileTruth`, `autoDecideApprovals`, `runFinalGates`,
+`finishReadyPlans`, `advanceStewardState`, `escalateBlockedSteps`,
+`verifyPendingSteps`, `dispatchReadySteps`.
+
+### Bootstrap
+
+Steward 1 and Steward 2 are activated manually because the Steward does not
+exist until Steward 2 lands. From Steward 3 onward the Steward can hand off the
+next draft. The daemon must be reloaded on merged master after a plan merges;
+the running process keeps the code it started with.
+
 ## The landed predicate
 
 `isPlanLanded(db, ports, planId, baseRef)` is the only proof that a handoff is
@@ -187,8 +263,9 @@ handoff.
 A done plan is not in the active set. The brief's "active plan landed" and
 "active plan cancelled" rows cannot happen. The loop must remember the plan it
 handed off in `steward_state.last_plan_id`, then inspect that plan when it
-becomes done or cancelled. The tested files are `test/steward-restart.test.ts`
-and the slot observer planned for Steward 2.
+becomes done or cancelled. The tested files are
+`test/steward-restart.test.ts`, `test/steward-handoff.test.ts` and the slot
+tests.
 
 ### (b) `awaiting_approval` is a slot occupant
 
@@ -216,13 +293,14 @@ The current plan chain handles this with a first `sync-branch` step that merges
 `origin/master`. A true draft pool needs branch creation at activation or an
 explicit sync, not an assumption that a draft branch is current.
 
-### (e) One active plan per workspace is not enforced
+### (e) One active plan per workspace was not enforced
 
-The schema has no partial unique index on active plans, and `submitPlan` does
-not check for another active plan in the workspace. `assertPriorPlansMerged`
-checks unmerged branches, which is not the same rule, because two plans can have
-merged branches. The Steward must add a shared workspace guard to `submitPlan`,
-the approval path and `resumePlan`.
+The schema has no partial unique index on active plans, and `submitPlan` did not
+check for another active plan in the workspace. `assertPriorPlansMerged` checks
+unmerged branches, which is not the same rule, because two plans can have merged
+branches. Steward 2 adds `assertNoOtherActivePlan` to `submitPlan`, the approval
+path and `resumePlan`. The guard throws `policy_denied` with `ownerPlanId`, and
+the branch gate remains a separate refusal.
 
 ### (f) A done-not-landed plan cannot be re-finished by the Steward
 
@@ -250,10 +328,6 @@ The following are not in the correctness core:
 - campaign fairness, which needs more than one campaign in one workspace,
 - the done-not-landed self-heal, which is a human action in this design.
 
-The Steward 1 and Steward 2 plans are activated manually because the Steward
-does not exist until Steward 2 lands. From Steward 3 onward the Steward can hand
-off the next draft.
-
 ## Verified map
 
 - `src/capabilities/truth/adapters/finish-candidates.ts:9` is the finish
@@ -264,6 +338,10 @@ off the next draft.
 - `src/shared/migrations-late.ts:183` creates the `plan_finish` record.
 - `src/engine/domain/plan-status.ts:112` is `hasMergeEvent`.
 - `src/capabilities/plans/application/plan-lifecycle.ts:451` is `submitPlan`.
-- `src/capabilities/runs/application/tick.ts:95` starts the truth pass; the
-  finish runs at line 102 and dispatch at line 105. The Steward belongs between
-  the finish and dispatch.
+- `src/capabilities/runs/application/tick.ts:96` starts the truth pass; the
+  finish runs at line 103, the Steward at line 104 and dispatch at line 107. The
+  Steward is between the finish and dispatch.
+- `src/capabilities/steward/application/advance.ts` is the loop.
+- `src/capabilities/steward/application/slot.ts` is the slot observer.
+- `src/capabilities/steward/application/state.ts` is the lease, fence and
+  ledger.
