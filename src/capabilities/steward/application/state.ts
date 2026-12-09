@@ -173,6 +173,20 @@ export function setStewardFailureCount(
   return changed === 1;
 }
 
+/** The decision with this key, or null when the Steward has not recorded it. */
+export function findStewardDecisionByKey(
+  db: Database,
+  workspaceId: string,
+  idempotencyKey: string,
+): StewardDecision | null {
+  const decisionRow = rowOf<DecisionRow>(
+    db
+      .query(`SELECT ${DECISION_FIELDS} FROM steward_decisions WHERE workspace_id = ? AND idempotency_key = ?`)
+      .get(workspaceId, idempotencyKey),
+  );
+  return decisionRow ? mapDecision(decisionRow) : null;
+}
+
 /** The decision history every surface reads, newest first. */
 export function listStewardDecisions(db: Database, workspaceId: string, limit = 50): StewardDecision[] {
   const boundedLimit = Math.max(1, Math.min(Math.trunc(limit), 200));

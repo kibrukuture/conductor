@@ -38,13 +38,13 @@ export function observeStewardPlan(stewardSnapshot: StewardView, lastPlanId: str
   const activePlans = stewardSnapshot.plans.filter((plan) => plan.status === "active");
   const hasMultipleActivePlans = activePlans.length > 1;
 
-  const remembered = lastPlanId ? stewardSnapshot.plans.find((plan) => plan.id === lastPlanId) : undefined;
-  if (remembered) {
-    const kind = kindOf(remembered.status);
+  const rememberedPlan = lastPlanId ? stewardSnapshot.plans.find((plan) => plan.id === lastPlanId) : undefined;
+  if (rememberedPlan) {
+    const kind = kindOf(rememberedPlan.status);
     if (kind) {
       return {
         kind,
-        plan: remembered,
+        plan: rememberedPlan,
         hasMultipleActivePlans: kind === "active" ? hasMultipleActivePlans : false,
       };
     }

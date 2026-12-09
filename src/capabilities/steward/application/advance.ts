@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { type PlanLifecycleHost, submitPlan } from "#src/capabilities/plans/index.ts";
+import { handoffDecisionInput, preflightHandoff } from "#src/capabilities/steward/application/handoff-preflight.ts";
 import { isPlanLanded } from "#src/capabilities/steward/application/landed.ts";
 import { clearStewardLastPlan, setStewardLastPlan } from "#src/capabilities/steward/application/last-plan.ts";
 import { selectNext } from "#src/capabilities/steward/application/policy.ts";
@@ -377,6 +378,10 @@ export async function advanceStewardState(host: PlanLifecycleHost, ports?: Lande
     return 0;
   }
 
+  const handoffInput = handoffDecisionInput(selectionDecision.planId);
+  const handoffCheck = preflightHandoff(host.db, workspace.id, token, handoffInput, now);
+  if (handoffCheck.kind === "stale" || handoffCheck.kind === "already_done") return 0;
+
   try {
     const submitted = submitPlan(host, selectionDecision.planId);
     if (submitted.approval) {
@@ -392,16 +397,7 @@ export async function advanceStewardState(host: PlanLifecycleHost, ports?: Lande
       );
       return 0;
     }
-    recordDecision(
-      host.db,
-      workspace.id,
-      token,
-      decisionInput("handoff", {
-        chosenPlanId: selectionDecision.planId,
-        reason: "plan activated by the Steward",
-      }),
-      now,
-    );
+    recordDecision(host.db, workspace.id, token, handoffInput, now);
     setStewardFailureCount(host.db, workspace.id, token, 0, now);
     return 1;
   } catch (error) {
