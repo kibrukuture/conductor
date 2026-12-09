@@ -74,9 +74,19 @@ describe("the fact store", () => {
     expect(errorOf(caught).code).toBe("invalid_input");
   });
 
-  test("an explicit version must exceed the previous one", () => {
+  test("a replay of the same author, subject and version writes once", () => {
     const db = openDatabase(":memory:");
-    publish(db);
+    const first = publish(db);
+    const replay = publish(db, { version: first.version, claim: "a different claim", now: NOW + 1 });
+
+    expect(replay.id).toBe(first.id);
+    expect(replay.claim).toBe(first.claim);
+    expect(listFacts(db, { subject: "seat-quota" }).length).toBe(1);
+  });
+
+  test("a version that does not exist and does not exceed the latest is refused", () => {
+    const db = openDatabase(":memory:");
+    publish(db, { version: 5 });
     let caught: unknown;
     try {
       publish(db, { version: 1 });

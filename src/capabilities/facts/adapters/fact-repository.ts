@@ -76,6 +76,13 @@ function validate(input: PublishFactInput): void {
   }
 }
 
+function findVersion(db: Database, author: string, subject: string, version: number): Fact | null {
+  const factRow = rowOf<FactRow>(
+    db.query("SELECT * FROM facts WHERE author = ? AND subject = ? AND version = ?").get(author, subject, version),
+  );
+  return factRow === null ? null : toFact(factRow);
+}
+
 /** The latest version for one author and subject, or null. */
 export function latestFact(db: Database, input: LatestFactInput): Fact | null {
   const factRow = rowOf<FactRow>(
@@ -96,6 +103,9 @@ export function publishFact(db: Database, input: PublishFactInput): Fact {
   return tx(db, () => {
     const previous = latestFact(db, { author: input.author, subject: input.subject });
     const version = input.version ?? (previous?.version ?? 0) + 1;
+    // A replay of the same author, subject and version is a no-op.
+    const existingFact = findVersion(db, input.author, input.subject, version);
+    if (existingFact) return existingFact;
     if (previous && version <= previous.version) {
       throw new ConductorError("conflict", `version ${version} must exceed ${previous.version}`);
     }
