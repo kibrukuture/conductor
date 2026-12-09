@@ -122,7 +122,7 @@ export abstract class ServicePlans extends ServiceModels {
 
   updatePlan(
     planId: string,
-    input: { title?: string | undefined; goal?: string | undefined; steps: StepInput[] },
+    input: { title?: string | undefined; goal?: string | undefined; steps: StepInput[]; reason?: string | undefined },
     actor: string,
   ): PlanRow {
     return planLifecycle.updatePlan(this, planId, input, actor);

@@ -1,5 +1,8 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { selectNext } from "#src/capabilities/steward/application/policy.ts";
 import { stewardView } from "#src/capabilities/steward/application/view.ts";
 import { mustExist } from "#src/shared/core.ts";
@@ -7,11 +10,11 @@ import { openDatabase } from "#src/shared/db.ts";
 
 const NOW = 1_700_000_000_000;
 
-function addWorkspace(db: Database, id: string): void {
+function addWorkspace(db: Database, id: string, root = `/tmp/${id}`): void {
   db.query("INSERT INTO workspaces (id, name, root_path, created_at, updated_at) VALUES (?, ?, ?, ?, ?)").run(
     id,
     id,
-    `/tmp/${id}`,
+    root,
     NOW,
     NOW,
   );
@@ -219,6 +222,25 @@ describe("the Steward chronological policy", () => {
     addPlan(db, { id: "pl-late", sessionId: "se", createdAt: NOW, campaignId: "camp-late" });
     addPlan(db, { id: "pl-free", sessionId: "se", createdAt: NOW + 1 });
     expect(selectNext(db, snapshotFor(db, "ws"))).toEqual({ planId: "pl-free" });
+  });
+
+  test("a base-null draft in a repository is not selected", () => {
+    const db = base();
+    const root = mkdtempSync(join(tmpdir(), "conductor-repo-"));
+    Bun.spawnSync(["git", "init", "-q", root], { stdout: "pipe", stderr: "pipe" });
+    addWorkspace(db, "repo", root);
+    addSession(db, "se-repo", "repo");
+    addPlan(db, { id: "pl-null-base", sessionId: "se-repo", createdAt: NOW });
+    addPlan(db, { id: "pl-based", sessionId: "se-repo", createdAt: NOW + 1 });
+    db.query("UPDATE plans SET base_commit = 'base-sha' WHERE id = 'pl-based'").run();
+
+    expect(selectNext(db, snapshotFor(db, "repo"))).toEqual({ planId: "pl-based" });
+  });
+
+  test("a base-null draft outside a repository stays eligible", () => {
+    const db = base();
+    addPlan(db, { id: "pl-null-base", sessionId: "se", createdAt: NOW });
+    expect(selectNext(db, snapshotFor(db, "ws"))).toEqual({ planId: "pl-null-base" });
   });
 
   test("a campaign at its plan cap is excluded", () => {

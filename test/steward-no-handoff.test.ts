@@ -44,21 +44,39 @@ function completeFinish(db: ReturnType<typeof slotBase>, planId: string): void {
 }
 
 describe("the Steward slot does not hand off unfinished work", () => {
-  test("a blocked plan is the slot", () => {
+  test("the handed-off blocked plan is the slot", () => {
     const db = slotBase();
     addPlan(db, { id: "pl-blocked", status: "blocked" });
-    const slot = observeStewardPlan(slotSnapshot(db), null);
+    const slot = observeStewardPlan(slotSnapshot(db), "pl-blocked");
     expect(slot.kind).toBe("blocked");
     expect(slot.plan?.id).toBe("pl-blocked");
     expect(slot.hasMultipleActivePlans).toBe(false);
   });
 
-  test("a paused plan is the slot", () => {
+  test("an unrelated blocked plan is not the slot", () => {
+    const db = slotBase();
+    addPlan(db, { id: "pl-other", status: "blocked" });
+    addPlan(db, { id: "pl-mine", status: "done", createdAt: NOW + 1 });
+    const slot = observeStewardPlan(slotSnapshot(db), "pl-mine");
+    expect(slot.kind).toBe("done");
+    expect(slot.plan?.id).toBe("pl-mine");
+  });
+
+  test("the handed-off paused plan is the slot", () => {
     const db = slotBase();
     addPlan(db, { id: "pl-paused", status: "paused" });
-    const slot = observeStewardPlan(slotSnapshot(db), null);
+    const slot = observeStewardPlan(slotSnapshot(db), "pl-paused");
     expect(slot.kind).toBe("paused");
     expect(slot.plan?.id).toBe("pl-paused");
+  });
+
+  test("an unrelated paused plan is not the slot", () => {
+    const db = slotBase();
+    addPlan(db, { id: "pl-other", status: "paused" });
+    addPlan(db, { id: "pl-mine", status: "done", createdAt: NOW + 1 });
+    const slot = observeStewardPlan(slotSnapshot(db), "pl-mine");
+    expect(slot.kind).toBe("done");
+    expect(slot.plan?.id).toBe("pl-mine");
   });
 
   test("a done plan without a merge is observed as done and is not landed", async () => {

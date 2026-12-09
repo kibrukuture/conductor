@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
-import { findUngatedProofTests } from "#scripts/default-suite.ts";
+import { defaultTestFiles, findUngatedProofTests, HEAVY_TEST_FILES, runCheck } from "#scripts/default-suite.ts";
 import { type BrowserActionPage, type BrowserPort, runDeterministicDogfood } from "#src/capabilities/browser/index.ts";
 import { browserProofSkipReason } from "#test/browser-proof-gate.ts";
 
@@ -78,6 +78,64 @@ describe("default suite gate", () => {
     expect(browserProofSkipReason()).toBeNull();
     if (saved === undefined) delete process.env["CONDUCTOR_BROWSER_PROOF"];
     else process.env["CONDUCTOR_BROWSER_PROOF"] = saved;
+  });
+
+  test("the heavy list partitions the test tree with no overlap or gap", () => {
+    const all = readdirSync(join(process.cwd(), "test"))
+      .filter((name) => name.endsWith(".test.ts"))
+      .sort()
+      .map((name) => `test/${name}`);
+    const heavy = [...HEAVY_TEST_FILES].sort();
+    expect(new Set(heavy).size).toBe(heavy.length);
+    expect([...defaultTestFiles(process.cwd()), ...heavy].sort()).toEqual(all);
+  });
+
+  test("check runs the default pass and then the heavy pass", async () => {
+    const calls: string[] = [];
+    const code = await runCheck(
+      () => {
+        calls.push("default");
+        return Promise.resolve(0);
+      },
+      () => {
+        calls.push("heavy");
+        return Promise.resolve(0);
+      },
+    );
+    expect(code).toBe(0);
+    expect(calls).toEqual(["default", "heavy"]);
+  });
+
+  test("check stops before the heavy pass when the default pass fails", async () => {
+    const calls: string[] = [];
+    const code = await runCheck(
+      () => {
+        calls.push("default");
+        return Promise.resolve(1);
+      },
+      () => {
+        calls.push("heavy");
+        return Promise.resolve(0);
+      },
+    );
+    expect(code).toBe(1);
+    expect(calls).toEqual(["default"]);
+  });
+
+  test("check fails when the heavy pass fails", async () => {
+    const calls: string[] = [];
+    const code = await runCheck(
+      () => {
+        calls.push("default");
+        return Promise.resolve(0);
+      },
+      () => {
+        calls.push("heavy");
+        return Promise.resolve(1);
+      },
+    );
+    expect(code).toBe(1);
+    expect(calls).toEqual(["default", "heavy"]);
   });
 
   test("an ungated browser test is refused and a gated one is allowed", () => {

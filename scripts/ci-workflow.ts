@@ -3,7 +3,8 @@ import { join } from "node:path";
 
 const ROOT = process.cwd();
 const WORKFLOW = join(ROOT, ".github", "workflows", "ci.yml");
-const GATE = "bun run gate";
+const GATE = "bun run gate:checks";
+const SHARD = "bun test --shard=${{ matrix.shard }}/${{ strategy.job-total }}";
 
 interface Finding {
   readonly ok: boolean;
@@ -75,13 +76,45 @@ function checkWorkflow(workflow: Record<string, unknown>): Finding[] {
   );
 
   const jobs = workflow["jobs"];
+  const shard = isRecord(jobs) ? jobs["shard"] : undefined;
+  findings.push(check(isRecord(shard), "job shard exists"));
+  if (!isRecord(shard)) return findings;
+  findings.push(check(typeof shard["runs-on"] === "string", "shard has a runner"));
+  findings.push(check(!warningOnly(shard), "shard has no continue-on-error or if: false"));
+  const strategy = shard["strategy"];
+  const matrix = isRecord(strategy) ? strategy["matrix"] : undefined;
+  const shardList = isRecord(matrix) ? matrix["shard"] : undefined;
+  findings.push(check(Array.isArray(shardList) && shardList.length > 1, "shard matrix has more than one job"));
+  const shardSteps = gateSteps(shard);
+  const shardRuns = shardSteps.map((step) => (typeof step["run"] === "string" ? step["run"] : ""));
+  const shardUses = shardSteps.map((step) => (typeof step["uses"] === "string" ? step["uses"] : ""));
+  findings.push(check(shardUses.some((use) => use.startsWith("oven-sh/setup-bun")), "shard setup-bun action"));
+  findings.push(check(shardRuns.some((run) => run.includes("bun install")), "shard bun install runs"));
+  findings.push(
+    check(
+      shardRuns.some((run) => run.includes("playwright install --with-deps chromium")),
+      "shard installs Chromium and system dependencies",
+    ),
+  );
+  findings.push(check(shardRuns.some((run) => run.includes("apt-get install -y ffmpeg")), "shard installs ffmpeg"));
+  findings.push(check(shardRuns.includes(SHARD), "shard uses the native --shard command"));
+
   const gate = isRecord(jobs) ? jobs["gate"] : undefined;
   findings.push(check(isRecord(gate), "job gate exists"));
   if (!isRecord(gate)) return findings;
-
   findings.push(check(gate["name"] === "gate", "job name is gate"));
   findings.push(check(typeof gate["runs-on"] === "string", "gate has a runner"));
   findings.push(check(!warningOnly(gate), "no continue-on-error or if: false"));
+  const needs = gate["needs"];
+  const needsList = Array.isArray(needs)
+    ? needs.filter((entry): entry is string => typeof entry === "string")
+    : typeof needs === "string"
+      ? [needs]
+      : [];
+  findings.push(check(needsList.includes("shard"), "gate needs the shard job"));
+  findings.push(
+    check(typeof gate["if"] === "string" && gate["if"].startsWith("always()"), "gate aggregates every shard"),
+  );
 
   const steps = gateSteps(gate);
   const runs = steps.map((step) => (typeof step["run"] === "string" ? step["run"] : ""));
@@ -89,14 +122,19 @@ function checkWorkflow(workflow: Record<string, unknown>): Finding[] {
   findings.push(check(uses.some((use) => use.startsWith("oven-sh/setup-bun")), "setup-bun action"));
   findings.push(check(runs.some((run) => run.includes("bun install")), "bun install runs"));
   findings.push(check(runs.some((run) => run.includes("tools:install")), "type tools install runs"));
+  findings.push(check(runs.includes(GATE), "exact gate:checks command runs"));
   findings.push(
     check(
-      runs.some((run) => run.includes("playwright install --with-deps chromium")),
-      "Chromium and system dependencies install",
+      steps.some(
+        (step) =>
+          typeof step["if"] === "string" &&
+          step["if"].includes("needs.shard.result") &&
+          typeof step["run"] === "string" &&
+          step["run"].includes("exit 1"),
+      ),
+      "gate fails when a shard fails",
     ),
   );
-  findings.push(check(runs.some((run) => run.includes("apt-get install -y ffmpeg")), "ffmpeg installs"));
-  findings.push(check(runs.includes(GATE), "exact full gate command runs"));
   return findings;
 }
 

@@ -69,6 +69,8 @@ export const GATE_PATHS: readonly string[] = [
   "naming-vocabulary.json",
   "scripts/assertions.ts",
   "scripts/ci-workflow.ts",
+  "scripts/default-suite.ts",
+  "scripts/merge-gate.ts",
   "scripts/imports.ts",
   "scripts/naming-rules.ts",
   "scripts/naming.ts",

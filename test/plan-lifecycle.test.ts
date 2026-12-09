@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { getPlan } from "#src/capabilities/plans/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { row as rowOf } from "#src/shared/core.ts";
 import { errorOf, makeCtx } from "#test/helpers.ts";
 
 const STEP = {
@@ -57,6 +58,87 @@ describe("plan lifecycle", () => {
     target.conductor.submitPlan(plan.id);
     expect(target.conductor.pausePlan(plan.id).status).toBe("paused");
     expect(target.conductor.resumePlan(plan.id).status).toBe("active");
+  });
+
+  test("a silent revision cannot cancel a blocked step of an active plan", () => {
+    const target = ctx();
+    const plan = target.conductor.createPlan({
+      sessionId: target.sessionId,
+      title: "blocked revision",
+      goal: "goal",
+      steps: [STEP, { ...STEP, key: "s2", title: "two" }],
+    });
+    target.conductor.submitPlan(plan.id);
+    target.db.query("UPDATE steps SET status = 'blocked' WHERE plan_id = ? AND key = 's2'").run(plan.id);
+
+    expect(() => target.conductor.updatePlan(plan.id, { steps: [STEP] }, "tester")).toThrow(/blocked steps/);
+    expect(getPlan(target.db, plan.id)?.version).toBe(1);
+  });
+
+  test("a blocked plan cannot silently drop its blocker either", () => {
+    const target = ctx();
+    const plan = target.conductor.createPlan({
+      sessionId: target.sessionId,
+      title: "blocked revision",
+      goal: "goal",
+      steps: [STEP, { ...STEP, key: "s2", title: "two" }],
+    });
+    target.conductor.submitPlan(plan.id);
+    target.db.query("UPDATE steps SET status = 'blocked' WHERE plan_id = ? AND key = 's2'").run(plan.id);
+    target.db.query("UPDATE plans SET status = 'blocked' WHERE id = ?").run(plan.id);
+
+    expect(() => target.conductor.updatePlan(plan.id, { steps: [STEP] }, "tester")).toThrow(/blocked steps/);
+    expect(getPlan(target.db, plan.id)?.status).toBe("blocked");
+
+    const updated = target.conductor.updatePlan(
+      plan.id,
+      { steps: [STEP], reason: "dropped the step that cannot pass" },
+      "tester",
+    );
+    expect(updated.status).toBe("active");
+  });
+
+  test("a revision with a recorded reason may replace the blocker", () => {
+    const target = ctx();
+    const plan = target.conductor.createPlan({
+      sessionId: target.sessionId,
+      title: "blocked revision",
+      goal: "goal",
+      steps: [STEP, { ...STEP, key: "s2", title: "two" }],
+    });
+    target.conductor.submitPlan(plan.id);
+    target.db.query("UPDATE steps SET status = 'blocked' WHERE plan_id = ? AND key = 's2'").run(plan.id);
+
+    const updated = target.conductor.updatePlan(
+      plan.id,
+      { steps: [STEP], reason: "dropped the step that cannot pass" },
+      "tester",
+    );
+
+    expect(updated.version).toBe(2);
+    const version = rowOf<{ reason: string | null }>(
+      target.db.query("SELECT reason FROM plan_versions WHERE plan_id = ? AND version = 2").get(plan.id),
+    );
+    expect(version?.reason).toBe("dropped the step that cannot pass");
+    const replaced = rowOf<{ status: string }>(
+      target.db.query("SELECT status FROM steps WHERE plan_id = ? AND key = 's2'").get(plan.id),
+    );
+    expect(replaced?.status).toBe("cancelled");
+  });
+
+  test("a revision after the blocker is explicitly cancelled needs no reason", () => {
+    const target = ctx();
+    const plan = target.conductor.createPlan({
+      sessionId: target.sessionId,
+      title: "blocked revision",
+      goal: "goal",
+      steps: [STEP, { ...STEP, key: "s2", title: "two" }],
+    });
+    target.conductor.submitPlan(plan.id);
+    target.db.query("UPDATE steps SET status = 'cancelled' WHERE plan_id = ? AND key = 's2'").run(plan.id);
+
+    expect(() => target.conductor.updatePlan(plan.id, { steps: [STEP] }, "tester")).not.toThrow();
+    expect(getPlan(target.db, plan.id)?.version).toBe(2);
   });
 
   test("cancel moves an active plan to cancelled", () => {

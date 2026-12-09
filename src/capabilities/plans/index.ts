@@ -34,6 +34,7 @@ export {
   unblockStep,
   updatePlan,
 } from "#src/capabilities/plans/application/plan-lifecycle.ts";
+export { keptStepKeyList } from "#src/capabilities/plans/application/plan-version.ts";
 export {
   composeForStep,
   type PromptCompositionHost,

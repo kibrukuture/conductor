@@ -7,3 +7,17 @@ export function clearStewardLastPlan(db: Database, workspaceId: string, token: n
     .run(now, workspaceId, token).changes;
   return changed === 1;
 }
+
+/** Seeds the bootstrap plan the Steward is responsible for after a restart. */
+export function setStewardLastPlan(
+  db: Database,
+  workspaceId: string,
+  token: number,
+  planId: string,
+  now: number,
+): boolean {
+  const changed = db
+    .query("UPDATE steward_state SET last_plan_id = ?, updated_at = ? WHERE workspace_id = ? AND fencing_token = ?")
+    .run(planId, now, workspaceId, token).changes;
+  return changed === 1;
+}

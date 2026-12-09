@@ -47,7 +47,7 @@ describe("the prior-merge refusal", () => {
   test("an unmerged prior branch refuses the handoff and records it", async () => {
     const ctx = advanceCtx();
     const prior = createPlan(ctx, "prior");
-    ctx.db.query("UPDATE plans SET status = 'done', base_commit = 'base-sha' WHERE id = ?").run(prior.id);
+    ctx.db.query("UPDATE plans SET status = 'blocked', base_commit = 'base-sha' WHERE id = ?").run(prior.id);
     const draft = createPlan(ctx, "draft");
 
     expect(await advanceStewardState(ctx.conductor, fakePorts())).toBe(0);

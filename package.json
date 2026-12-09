@@ -28,7 +28,8 @@
     "lint:schemas": "bun run scripts/schemas.ts --check",
     "tools:install": "bun install --cwd tools/typecheck",
     "proof:browser": "bun run scripts/proof-browser.ts",
-    "gate": "bun run lint:structure && bun run lint:imports && bun run lint:assertions && bun run lint:schemas && bun run lint:naming && bun run lint:strict && bun run typecheck:strict && bun run scripts/default-suite.ts --check && bunx tsc --noEmit && bunx biome check ."
+    "gate": "bun run gate:checks && bun run scripts/default-suite.ts --check",
+    "gate:checks": "bun run lint:structure && bun run lint:imports && bun run lint:assertions && bun run lint:schemas && bun run lint:naming && bun run lint:strict && bun run typecheck:strict && bunx tsc --noEmit && bunx biome check ."
   },
   "devDependencies": {
     "@babel/parser": "^8.1.5",

@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { keptStepKeyList } from "#src/capabilities/plans/index.ts";
 import { row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 
 export interface StewardWorkspace {
@@ -34,6 +35,7 @@ export interface StewardPlan {
   readonly title: string;
   readonly status: string;
   readonly campaignId: string | null;
+  readonly parentPlanId: string | null;
   readonly createdAt: number;
   readonly branch: string | null;
   readonly baseCommit: string | null;
@@ -122,11 +124,13 @@ interface PlanRow {
   readonly title: string;
   readonly status: string;
   readonly campaign_id: string | null;
+  readonly parent_plan_id: string | null;
   readonly created_at: number;
   readonly branch: string | null;
   readonly base_commit: string | null;
   readonly final_check_status: string;
   readonly version: number;
+  readonly version_json: string | null;
   readonly finish_plan_id: string | null;
   readonly finish_status: string | null;
   readonly finish_error_json: string | null;
@@ -143,6 +147,7 @@ interface PlanRow {
 
 interface StepRow {
   readonly plan_id: string;
+  readonly plan_version: number;
   readonly id: string;
   readonly key: string;
   readonly status: string;
@@ -212,6 +217,17 @@ function hasTable(db: Database, name: string): boolean {
   return db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name) !== null;
 }
 
+function stepOf(stepRow: StepRow): StewardStep {
+  return {
+    id: stepRow.id,
+    key: stepRow.key,
+    status: stepRow.status,
+    attemptCount: stepRow.attempt_count,
+    maxAttempts: stepRow.max_attempts,
+    updatedAt: stepRow.updated_at,
+  };
+}
+
 function finishOf(planRow: PlanRow): StewardFinish | null {
   if (planRow.finish_plan_id === null) return null;
   return {
@@ -243,8 +259,9 @@ export function stewardView(db: Database, workspaceId: string, now: number): Ste
   const planRows = rowsOf<PlanRow>(
     db
       .query(
-        `SELECT p.id, p.title, p.status, p.campaign_id, p.created_at, p.branch, p.base_commit,
+        `SELECT p.id, p.title, p.status, p.campaign_id, p.parent_plan_id, p.created_at, p.branch, p.base_commit,
                 p.final_check_status, p.version,
+                (SELECT pv.diff_json FROM plan_versions pv WHERE pv.plan_id = p.id AND pv.version = p.version) AS version_json,
                 f.plan_id AS finish_plan_id, f.finish_status, f.finish_error_json,
                 f.finish_started_at, f.finish_waiting_reason, f.finish_next_retry_at,
                 f.finish_pr_json, f.finish_gate_json, f.finish_merge_commit,
@@ -264,27 +281,38 @@ export function stewardView(db: Database, workspaceId: string, now: number): Ste
   const stepRows = rowsOf<StepRow>(
     db
       .query(
-        `SELECT s.plan_id, s.id, s.key, s.status, s.attempt_count, s.max_attempts, s.updated_at
+        `SELECT s.plan_id, s.plan_version, s.id, s.key, s.status, s.attempt_count, s.max_attempts, s.updated_at
          FROM steps s
          JOIN plans p ON p.id = s.plan_id
          JOIN sessions se ON se.id = p.session_id
-         WHERE se.workspace_id = ? AND s.plan_version = p.version
+         WHERE se.workspace_id = ?
          ORDER BY s.plan_id ASC, s.created_at ASC, s.key ASC`,
       )
       .all(workspaceId),
   );
-  const stepsByPlan = new Map<string, StewardStep[]>();
+  const stepRowsByPlan = new Map<string, StepRow[]>();
   for (const step of stepRows) {
-    const list = stepsByPlan.get(step.plan_id) ?? [];
-    list.push({
-      id: step.id,
-      key: step.key,
-      status: step.status,
-      attemptCount: step.attempt_count,
-      maxAttempts: step.max_attempts,
-      updatedAt: step.updated_at,
-    });
-    stepsByPlan.set(step.plan_id, list);
+    const planStepList = stepRowsByPlan.get(step.plan_id) ?? [];
+    planStepList.push(step);
+    stepRowsByPlan.set(step.plan_id, planStepList);
+  }
+  const stepsByPlan = new Map<string, StewardStep[]>();
+  for (const planRow of planRows) {
+    const planStepList = stepRowsByPlan.get(planRow.id) ?? [];
+    const currentSteps = planStepList.filter((step) => step.plan_version === planRow.version);
+    const currentKeys = new Set(currentSteps.map((step) => step.key));
+    // A kept step is proved history carried by the version diff. It stays in the
+    // plan's display list, but a key already present in the current version wins
+    // so the same key is never shown twice.
+    const keptSteps = keptStepKeyList(planRow.version_json)
+      .filter((key) => !currentKeys.has(key))
+      .sort()
+      .map((key) => planStepList.filter((step) => step.key === key).sort((a, b) => b.plan_version - a.plan_version)[0])
+      .filter((step): step is StepRow => step !== undefined);
+    stepsByPlan.set(
+      planRow.id,
+      [...keptSteps, ...currentSteps].map((step) => stepOf(step)),
+    );
   }
 
   const plans: StewardPlan[] = planRows.map((row) => ({
@@ -292,6 +320,7 @@ export function stewardView(db: Database, workspaceId: string, now: number): Ste
     title: row.title,
     status: row.status,
     campaignId: row.campaign_id,
+    parentPlanId: row.parent_plan_id,
     createdAt: row.created_at,
     branch: row.branch,
     baseCommit: row.base_commit,

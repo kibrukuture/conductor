@@ -4,6 +4,7 @@ import type { AcceptanceCriterion } from "#src/agent/verify.ts";
 import type { createApproval } from "#src/capabilities/approvals/index.ts";
 import { decideApproval, getApproval, listApprovals } from "#src/capabilities/approvals/index.ts";
 import { ensureDogfoodEvidence } from "#src/capabilities/plans/application/dogfood-evidence.ts";
+import { keptStepKeyList } from "#src/capabilities/plans/application/plan-version.ts";
 import { ensureResearchEvidence } from "#src/capabilities/plans/application/research-evidence.ts";
 import { ensureRecordingEvidence } from "#src/capabilities/plans/application/step-evidence.ts";
 import { ensureVisualEvidence } from "#src/capabilities/plans/application/visual-evidence.ts";
@@ -64,7 +65,7 @@ export interface PlanLifecycleHost {
 export function updatePlan(
   host: PlanLifecycleHost,
   planId: string,
-  input: { title?: string | undefined; goal?: string | undefined; steps: StepInput[] },
+  input: { title?: string | undefined; goal?: string | undefined; steps: StepInput[]; reason?: string | undefined },
   actor: string,
 ): PlanRow {
   const now = host.now;
@@ -84,6 +85,17 @@ export function updatePlan(
       );
     }
     const canUpdateVersion = plan.status === "active" || plan.status === "blocked" || plan.status === "paused";
+    // A revision cancels prior-version blocked steps and can reopen a blocked
+    // plan. That erases the blocker the Steward is waiting on, so it needs a
+    // recorded reason. An already cancelled step is not a blocker and needs none.
+    const blockedStepList = getPlanSteps(host.db, planId).filter((step) => step.status === "blocked");
+    if (blockedStepList.length > 0 && (input.reason ?? "").trim() === "") {
+      throw new ConductorError(
+        "policy_denied",
+        `plan ${planId} has blocked steps; record a reason or cancel the blocker before revising`,
+        { blockedKeys: blockedStepList.map((step) => step.key) },
+      );
+    }
     const withEvidence = ensureRecordingEvidence(
       ensureDogfoodEvidence(
         ensureResearchEvidence(
@@ -96,11 +108,15 @@ export function updatePlan(
     );
     // A done step is proved history: the new version may depend on its key but
     // never re-opens it, so the run binding and the truth chain stay intact.
-    const doneKeys = new Set(
-      getPlanSteps(host.db, planId)
+    const versionRow = rowOf<{ diff_json: string | null }>(
+      host.db.query("SELECT diff_json FROM plan_versions WHERE plan_id = ? AND version = ?").get(planId, plan.version),
+    );
+    const doneKeys = new Set([
+      ...getPlanSteps(host.db, planId)
         .filter((step) => step.status === "done")
         .map((step) => step.key),
-    );
+      ...keptStepKeyList(versionRow?.diff_json ?? null),
+    ]);
     validatePlanSteps(withEvidence, doneKeys);
     if (canUpdateVersion && (withEvidence.length < 1 || withEvidence.length > 3)) {
       throw new ConductorError(
@@ -161,7 +177,7 @@ export function updatePlan(
         version,
         toJson({ ...input, steps: withEvidence, kept: [...doneKeys] }),
         actor,
-        "plan update",
+        input.reason ?? "plan update",
         now,
         now,
       );
@@ -169,7 +185,10 @@ export function updatePlan(
     if (plan.status === "blocked") {
       transition(host.db, "plans", planId, ["blocked"], "active", {}, now);
     }
-    audit(host.db, now, actor, "plan.updated", "plan", planId, undefined, { version });
+    audit(host.db, now, actor, "plan.updated", "plan", planId, undefined, {
+      version,
+      reason: input.reason ?? null,
+    });
     return mustExist(getPlan(host.db, planId), "row");
   });
 }
@@ -484,6 +503,16 @@ export function submitPlan(host: PlanLifecycleHost, planId: string): { plan: Pla
   assertNoOtherActivePlan(host.db, planId, draftPlan.session_id);
   assertPriorPlansMerged(host, planId, draftPlan.session_id);
   const plan = submitPlanRow(host.db, planId, now);
+  // The campaign budget counts admissions, not drafts. The Steward and a manual
+  // submit both pass through here, so this is the one place the count moves.
+  const campaignRow = rowOf<{ campaign_id: string | null }>(
+    host.db.query("SELECT campaign_id FROM plans WHERE id = ?").get(planId),
+  );
+  if (campaignRow?.campaign_id) {
+    host.db
+      .query("UPDATE campaigns SET plan_count = plan_count + 1, updated_at = ? WHERE id = ?")
+      .run(now, campaignRow.campaign_id);
+  }
   if (host.config.policy.autoAcceptPlans) {
     attachPlanBranch(host, planId);
     const activatedPlan = activatePlan(host.db, planId, now);

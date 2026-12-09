@@ -3,7 +3,10 @@ export { deferStewardPlan, undeferStewardPlan } from "#src/capabilities/steward/
 export type { StewardEventDecision } from "#src/capabilities/steward/application/events.ts";
 export { emitStewardEvent } from "#src/capabilities/steward/application/events.ts";
 export { isPlanLanded } from "#src/capabilities/steward/application/landed.ts";
-export { clearStewardLastPlan } from "#src/capabilities/steward/application/last-plan.ts";
+export {
+  clearStewardLastPlan,
+  setStewardLastPlan,
+} from "#src/capabilities/steward/application/last-plan.ts";
 export { setStewardPaused } from "#src/capabilities/steward/application/pause.ts";
 export type { StewardSelectionResult } from "#src/capabilities/steward/application/policy.ts";
 export { selectNext } from "#src/capabilities/steward/application/policy.ts";

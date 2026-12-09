@@ -20,6 +20,7 @@ export type StewardSelectionResult =
  */
 export function selectNext(db: Database, stewardSnapshot: StewardView): StewardSelectionResult {
   const workspaceId = stewardSnapshot.workspace.id;
+  const baseScope = isRepoWorkspace(stewardSnapshot.workspace.rootPath) ? "p.base_commit IS NOT NULL" : "1 = 1";
   const campaignId = oldestCampaignId(db, workspaceId, stewardSnapshot.now);
   const campaignScope = campaignId
     ? `p.campaign_id = ? AND EXISTS (
@@ -40,6 +41,7 @@ export function selectNext(db: Database, stewardSnapshot: StewardView): StewardS
       AND s.attached_at IS NOT NULL
       AND s.detached_at IS NULL
       AND NOT EXISTS (SELECT 1 FROM steward_deferrals d WHERE d.plan_id = p.id)
+      AND (${baseScope})
       AND (${campaignScope})
     ORDER BY p.created_at ASC, p.id ASC
     LIMIT 1`;
@@ -52,17 +54,38 @@ export function selectNext(db: Database, stewardSnapshot: StewardView): StewardS
   return { planId: selectionRow.id };
 }
 
-/** The oldest campaign that can admit work, or null when the pool is not scoped. */
+/** A base commit is required only inside a repository; elsewhere it is absent by design. */
+function isRepoWorkspace(rootPath: string): boolean {
+  const gitRun = Bun.spawnSync(["git", "-C", rootPath, "rev-parse", "--is-inside-work-tree"], {
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  return gitRun.exitCode === 0 && gitRun.stdout.toString().trim() === "true";
+}
+
+/**
+ * The oldest campaign that can admit work and actually has one eligible draft.
+ * An older campaign with an empty pool must not starve a newer one that has a
+ * draft; when no campaign is ready, the caller falls back to campaign-less work.
+ */
 function oldestCampaignId(db: Database, workspaceId: string, now: number): string | null {
   const campaignRow = rowOf<{ id: string }>(
     db
       .query(
-        `SELECT id FROM campaigns
-         WHERE workspace_id = ?
-           AND status = 'active'
-           AND (deadline_at IS NULL OR deadline_at > ?)
-           AND plan_count < max_plans
-         ORDER BY started_at ASC, id ASC
+        `SELECT c.id FROM campaigns c
+         WHERE c.workspace_id = ?
+           AND c.status = 'active'
+           AND (c.deadline_at IS NULL OR c.deadline_at > ?)
+           AND c.plan_count < c.max_plans
+           AND EXISTS (
+             SELECT 1 FROM plans p JOIN sessions s ON s.id = p.session_id
+             WHERE p.campaign_id = c.id
+               AND p.status = 'draft'
+               AND s.attached_at IS NOT NULL
+               AND s.detached_at IS NULL
+               AND NOT EXISTS (SELECT 1 FROM steward_deferrals d WHERE d.plan_id = p.id)
+           )
+         ORDER BY c.started_at ASC, c.id ASC
          LIMIT 1`,
       )
       .get(workspaceId, now),

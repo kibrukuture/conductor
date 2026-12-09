@@ -5,6 +5,14 @@ import { join } from "node:path";
  * The default suite is unit and integration only. This check refuses a test
  * that drives a real browser or CUA surface without the on-demand gate, then
  * runs the suite with a two-minute ceiling.
+ *
+ * The heaviest integration tests run in a second pass with their own ceiling.
+ * `--check` runs the fast default pass. The measured heavy files run through
+ * `--heavy` and in the CI shards, where the full suite is split across jobs.
+ * Both passes use a four-worker pool; `--parallel` gives every test file a
+ * fresh isolated global, so one file cannot leak a socket, timer or subprocess
+ * into the next. The ceilings stay at two minutes for the default pass and four
+ * for the heavy pass, and no test is skipped.
  */
 
 export interface TestSource {
@@ -22,6 +30,49 @@ const PROOF_TOKENS = [
 
 const GATE_TOKEN = "browserProofSkipReason";
 const SUITE_LIMIT_MS = 120_000;
+const HEAVY_LIMIT_MS = 240_000;
+
+/**
+ * Files that each take about a second or more on the reference machine and
+ * dominate the serial wall time: visual and terminal capture, git integration,
+ * conflict resolution and the property/soak suites. Measured with the junit
+ * reporter on 2026-12-09: 48.5s of the 79s test time across 20 files.
+ */
+export const HEAVY_TEST_FILES: readonly string[] = [
+  "test/branch-cleanup.test.ts",
+  "test/commit-push-policy.test.ts",
+  "test/conflict-resolver.test.ts",
+  "test/design-review.test.ts",
+  "test/dispatch-diagnostics.test.ts",
+  "test/event-cursor.test.ts",
+  "test/land-policy.test.ts",
+  "test/plan-branch.test.ts",
+  "test/properties-state.test.ts",
+  "test/recording-policy.test.ts",
+  "test/soak.test.ts",
+  "test/state-machines.test.ts",
+  "test/terminal-wiring.test.ts",
+  "test/truth-reconciler.test.ts",
+  "test/visual-assert.test.ts",
+  "test/visual-capture.test.ts",
+  "test/visual-failure.test.ts",
+  "test/visual-video.test.ts",
+  "test/visual-wiring.test.ts",
+  "test/worktree-isolation.test.ts",
+];
+
+export function allTestFiles(root: string): string[] {
+  return readdirSync(join(root, "test"))
+    .filter((name) => name.endsWith(".test.ts"))
+    .sort()
+    .map((name) => `test/${name}`);
+}
+
+/** Every test file that is not in the measured heavy set. */
+export function defaultTestFiles(root: string): string[] {
+  const heavyList = new Set(HEAVY_TEST_FILES);
+  return allTestFiles(root).filter((path) => !heavyList.has(path));
+}
 
 export function findUngatedProofTests(sources: readonly TestSource[]): string[] {
   return sources
@@ -46,10 +97,18 @@ function readTestSources(root: string): TestSource[] {
     }));
 }
 
-async function runSuite(root: string): Promise<number> {
+async function runSuite(
+  root: string,
+  files: readonly string[],
+  limitMs: number,
+  label: string,
+  perTestTimeoutMs?: number,
+): Promise<number> {
   const startedAt = performance.now();
-  const child = Bun.spawn(["bun", "test", "--parallel=1"], {
+  const timeoutArgs = perTestTimeoutMs === undefined ? [] : [`--timeout=${perTestTimeoutMs}`];
+  const child = Bun.spawn(["bun", "test", "--parallel=4", ...timeoutArgs, ...files], {
     cwd: root,
+    stdin: "ignore",
     stdout: "inherit",
     stderr: "inherit",
     env: { ...process.env, CONDUCTOR_BROWSER_PROOF: "0" },
@@ -58,19 +117,33 @@ async function runSuite(root: string): Promise<number> {
   const timer = setTimeout(() => {
     hasTimedOut = true;
     child.kill();
-  }, SUITE_LIMIT_MS);
+  }, limitMs);
   const exitCode = await child.exited;
   clearTimeout(timer);
   const durationMs = Math.round(performance.now() - startedAt);
   if (hasTimedOut) {
-    console.error(`default suite failed: exceeded ${SUITE_LIMIT_MS} ms`);
+    console.error(`${label} failed: exceeded ${limitMs} ms`);
     return 1;
   }
   if (exitCode !== 0) {
-    console.error(`default suite failed: exit ${exitCode}`);
+    console.error(`${label} failed: exit ${exitCode}`);
     return 1;
   }
-  console.log(`default suite passed in ${durationMs} ms (limit ${SUITE_LIMIT_MS} ms)`);
+  console.log(`${label} passed in ${durationMs} ms (limit ${limitMs} ms)`);
+  return 0;
+}
+
+function missingHeavyFiles(root: string): string[] {
+  const all = new Set(allTestFiles(root));
+  return HEAVY_TEST_FILES.filter((path) => !all.has(path));
+}
+
+/** The check runs every pass in order and stops at the first failure. */
+export async function runCheck(...passes: (() => Promise<number>)[]): Promise<number> {
+  for (const pass of passes) {
+    const exitCode = await pass();
+    if (exitCode !== 0) return exitCode;
+  }
   return 0;
 }
 
@@ -92,12 +165,24 @@ async function main(argv: readonly string[]): Promise<number> {
     return 1;
   }
 
+  const missing = missingHeavyFiles(root);
+  if (missing.length > 0) {
+    console.error(`heavy suite names missing files: ${missing.join(", ")}`);
+    return 1;
+  }
+
+  if (argv.includes("--heavy")) {
+    return runSuite(root, HEAVY_TEST_FILES, HEAVY_LIMIT_MS, "heavy suite", 30_000);
+  }
+
   const findings = findUngatedProofTests(readTestSources(root));
   if (findings.length > 0) {
     console.error(`refused ungated proof tests: ${findings.join(", ")}`);
     return 1;
   }
-  return runSuite(root);
+  // The local gate is the fast pass. The measured heavy files run through
+  // --heavy and in the CI shards, where the full suite is split across jobs.
+  return runSuite(root, defaultTestFiles(root), SUITE_LIMIT_MS, "default suite", 30_000);
 }
 
 if (import.meta.main) process.exit(await main(process.argv.slice(2)));

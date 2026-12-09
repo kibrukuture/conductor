@@ -58,16 +58,16 @@ function setState(ctx: TestCtx, paused: boolean, failures: number): void {
 }
 
 describe("the Steward status row", () => {
-  test("an active plan with a draft is driving and names the next draft", () => {
+  test("an active plan with a draft is driving and has no next plan yet", () => {
     const ctx = statusCtx();
     const active = createPlan(ctx, "active", "active");
-    const next = createPlan(ctx, "next");
+    createPlan(ctx, "next");
     const row = stewardStatus(ctx.db, ctx.workspaceId, ctx.clock.now());
     expect(row).not.toBeNull();
     expect(row?.state).toBe("driving");
     expect(row?.activePlanId).toBe(active.id);
     expect(row?.activeTitle).toBe("active");
-    expect(row?.nextPlanId).toBe(next.id);
+    expect(row?.nextPlanId).toBeNull();
     expect(row?.draftCount).toBe(1);
     expect(row?.paused).toBe(false);
   });
@@ -91,6 +91,16 @@ describe("the Steward status row", () => {
     expect(stewardStatus(ctx.db, ctx.workspaceId, ctx.clock.now())?.state).toBe("blocked");
   });
 
+  test("a landed decision clears the previous missing fact", () => {
+    const ctx = statusCtx();
+    const now = ctx.clock.now();
+    addDecision(ctx, "d-gap", "finish_gap", "missing: finish_merge_commit", now);
+    addDecision(ctx, "d-landed", "landed", "every landed fact agrees", now + 1);
+    const row = stewardStatus(ctx.db, ctx.workspaceId, now + 2);
+    expect(row?.lastMissing).toBeNull();
+    expect(row?.state).not.toBe("blocked");
+  });
+
   test("a finish gap is blocked and keeps the missing fact", () => {
     const ctx = statusCtx();
     addDecision(ctx, "d-gap", "finish_gap", "missing: finish_merge_commit", ctx.clock.now());
@@ -99,12 +109,36 @@ describe("the Steward status row", () => {
     expect(row?.lastMissing).toBe("missing: finish_merge_commit");
   });
 
-  test("multiple active plans are blocked", () => {
+  test("one remaining active plan clears the multiple-active state", () => {
+    const ctx = statusCtx();
+    const kept = createPlan(ctx, "kept", "active");
+    const blocked = createPlan(ctx, "blocked", "blocked");
+    addDecision(
+      ctx,
+      "d-multi",
+      "multiple_active",
+      `2 active plans in the workspace; kept ${kept.id}; blocked ${blocked.id}`,
+      ctx.clock.now(),
+    );
+    const row = stewardStatus(ctx.db, ctx.workspaceId, ctx.clock.now());
+    expect(row?.state).toBe("driving");
+    expect(row?.activePlanId).toBe(kept.id);
+  });
+
+  test("two active plans are still blocked", () => {
     const ctx = statusCtx();
     createPlan(ctx, "first", "active");
     createPlan(ctx, "second", "active");
     addDecision(ctx, "d-multi", "multiple_active", "2 active plans", ctx.clock.now());
     expect(stewardStatus(ctx.db, ctx.workspaceId, ctx.clock.now())?.state).toBe("blocked");
+  });
+
+  test("a draft pool names the next draft", () => {
+    const ctx = statusCtx();
+    const next = createPlan(ctx, "next");
+    const row = stewardStatus(ctx.db, ctx.workspaceId, ctx.clock.now());
+    expect(row?.state).toBe("waiting");
+    expect(row?.nextPlanId).toBe(next.id);
   });
 
   test("an awaiting approval is waiting", () => {

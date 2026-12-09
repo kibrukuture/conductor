@@ -187,6 +187,39 @@ describe("the legacy repair", () => {
     expect(JSON.parse(unbound.payload_json)).toMatchObject({ reason: "legacy_unbound", proof: "absent" });
   });
 
+  test("a done plan with no base in a repository is archived, not marked done", () => {
+    const target = repo();
+    const db = openDatabase(":memory:");
+    db.query("INSERT INTO workspaces (id, name, root_path, created_at, updated_at) VALUES ('ws','ws',?,?,?)").run(
+      target.root,
+      NOW,
+      NOW,
+    );
+    db.query(
+      "INSERT INTO sessions (id, workspace_id, runtime, runtime_session_id, created_at, updated_at) VALUES ('se','ws','opencode','rt',?,?)",
+    ).run(NOW, NOW);
+    db.query(
+      `INSERT INTO plans (id, session_id, version, title, goal, status, branch, base_commit, final_check_status, created_at, updated_at)
+       VALUES ('pl-unbound', 'se', 1, 'legacy', 'goal', 'done', 'conductor/pl-unbound', NULL, 'passed', ?, ?)`,
+    ).run(NOW, NOW);
+    db.query(
+      `INSERT INTO steps (id, plan_id, plan_version, key, title, description, acceptance_json, depends_on_json, status, created_at, updated_at)
+       VALUES ('st-unbound', 'pl-unbound', 1, 'one', 'one', 'd', '[]', '[]', 'done', ?, ?)`,
+    ).run(NOW, NOW);
+
+    const report = repairLegacyUnverified(db, { apply: true, now: NOW });
+    expect(report.archivedPlans).toBe(1);
+    expect(
+      mustExist(rowOf<{ status: string }>(db.query("SELECT status FROM plans WHERE id = 'pl-unbound'").get()), "plan")
+        .status,
+    ).toBe("cancelled");
+    expect(eventCount(db, "plan.legacy_archived")).toBe(1);
+
+    const second = repairLegacyUnverified(db, { apply: true, now: NOW + 1 });
+    expect(second.archivedPlans).toBe(0);
+    expect(eventCount(db, "plan.legacy_archived")).toBe(1);
+  });
+
   test("the second apply changes nothing and emits nothing", () => {
     const target = repo();
     const db = seed(target.root, PLANS);

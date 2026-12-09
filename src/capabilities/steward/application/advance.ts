@@ -1,10 +1,11 @@
 import type { Database } from "bun:sqlite";
 import { type PlanLifecycleHost, submitPlan } from "#src/capabilities/plans/index.ts";
+import { handoffDecisionInput, preflightHandoff } from "#src/capabilities/steward/application/handoff-preflight.ts";
 import { isPlanLanded } from "#src/capabilities/steward/application/landed.ts";
-import { clearStewardLastPlan } from "#src/capabilities/steward/application/last-plan.ts";
+import { clearStewardLastPlan, setStewardLastPlan } from "#src/capabilities/steward/application/last-plan.ts";
 import { selectNext } from "#src/capabilities/steward/application/policy.ts";
 import { setStewardProgressAt } from "#src/capabilities/steward/application/progress.ts";
-import { observeStewardPlan } from "#src/capabilities/steward/application/slot.ts";
+import { competingStewardPlans, observeStewardPlan } from "#src/capabilities/steward/application/slot.ts";
 import type { StewardAction, StewardDecisionInput } from "#src/capabilities/steward/application/state.ts";
 import {
   acquireStewardLease,
@@ -18,6 +19,7 @@ import { stewardView } from "#src/capabilities/steward/application/view.ts";
 import type { LandedPorts, LandedResult } from "#src/capabilities/steward/domain/landed.ts";
 import { STEWARD_STALL_MS } from "#src/capabilities/steward/domain/timing.ts";
 import { GitHubPullRequestPort, GitPlanRepo } from "#src/capabilities/truth/index.ts";
+import { audit, transition } from "#src/engine/domain/audit.ts";
 import { getWorkspaceByRoot } from "#src/engine/domain.ts";
 import { row as rowOf } from "#src/shared/core.ts";
 
@@ -68,6 +70,12 @@ function lastPlanEvent(db: Database, planId: string): { event: string; commitSha
       .get(planId),
   );
   return event ? { event: event.event, commitSha: event.commit_sha } : null;
+}
+
+function planSessionId(db: Database, planId: string): string | null {
+  return (
+    rowOf<{ session_id: string }>(db.query("SELECT session_id FROM plans WHERE id = ?").get(planId))?.session_id ?? null
+  );
 }
 
 function isSessionBusy(db: Database, planId: string): boolean {
@@ -161,25 +169,32 @@ export async function advanceStewardState(host: PlanLifecycleHost, ports?: Lande
     return 0;
   }
 
-  const lastPlanId = state.lastPlanId;
+  let lastPlanId = state.lastPlanId;
   if (!lastPlanId) {
-    const recoveryState = observeStewardPlan(stewardSnapshot, null);
-    if (recoveryState.kind === "active" || recoveryState.kind === "awaiting_approval") {
-      recordDecision(
-        host.db,
-        workspace.id,
-        token,
-        decisionInput(recoveryState.kind === "awaiting_approval" ? "awaiting_approval" : "handoff", {
-          campaignId: recoveryState.plan.campaignId,
-          observedPlanId: recoveryState.plan.id,
-          observedStatus: recoveryState.plan.status,
-          observedFinish: recoveryState.plan.finish?.finishStatus ?? null,
-          chosenPlanId: recoveryState.plan.id,
-          reason: "recovered the active plan after a restart",
-        }),
-        now,
-      );
-      return 0;
+    const hasActive = stewardSnapshot.plans.some((plan) => plan.status === "active");
+    if (!hasActive) {
+      const isResolved = (planId: string, action: StewardAction): boolean =>
+        rowOf<{ present: number }>(
+          host.db
+            .query(
+              `SELECT 1 AS present FROM steward_decisions
+               WHERE workspace_id = ? AND observed_plan_id = ? AND action = ? LIMIT 1`,
+            )
+            .get(workspace.id, planId, action),
+        ) !== null;
+      const donePlan = stewardSnapshot.plans
+        .slice()
+        .reverse()
+        .find((plan) => plan.status === "done" && !isResolved(plan.id, "landed"));
+      const cancelledPlan = stewardSnapshot.plans
+        .slice()
+        .reverse()
+        .find((plan) => plan.status === "cancelled" && plan.hasMergeEvent && !isResolved(plan.id, "abandoned"));
+      const seededPlan = donePlan ?? cancelledPlan;
+      if (seededPlan) {
+        if (!setStewardLastPlan(host.db, workspace.id, token, seededPlan.id, now)) return 0;
+        lastPlanId = seededPlan.id;
+      }
     }
   }
 
@@ -219,15 +234,43 @@ export async function advanceStewardState(host: PlanLifecycleHost, ports?: Lande
 
   if (slotState.kind === "active") {
     if (slotState.hasMultipleActivePlans) {
-      const activeCount = stewardSnapshot.plans.filter((plan) => plan.status === "active").length;
+      const activePlans = competingStewardPlans(stewardSnapshot);
+      const keptPlan = activePlans[0];
+      if (!keptPlan) return 0;
+      const blockedPlanList: string[] = [];
+      for (const plan of activePlans.slice(1)) {
+        if (!transition(host.db, "plans", plan.id, ["active"], "blocked", {}, now)) continue;
+        audit(
+          host.db,
+          now,
+          owner,
+          "plan.blocked",
+          "plan",
+          plan.id,
+          { status: "active" },
+          {
+            status: "blocked",
+            owner: keptPlan.id,
+            reason: "another active plan owns the workspace",
+          },
+        );
+        blockedPlanList.push(plan.id);
+      }
+      // The blocked plan cannot be the Steward's slot, or every later tick would
+      // wait on the plan it just stopped. The kept plan owns the workspace now.
+      if (lastPlanId && lastPlanId !== keptPlan.id && blockedPlanList.includes(lastPlanId)) {
+        if (!clearStewardLastPlan(host.db, workspace.id, token, now)) return 0;
+      }
       recordDecision(
         host.db,
         workspace.id,
         token,
         decisionInput("multiple_active", {
-          observedPlanId: slotState.plan.id,
-          observedStatus: slotState.plan.status,
-          reason: `${activeCount} active plans in the workspace; kept ${slotState.plan.id}`,
+          observedPlanId: keptPlan.id,
+          observedStatus: keptPlan.status,
+          reason: `${activePlans.length} active plans in the workspace; kept ${keptPlan.id}; blocked ${
+            blockedPlanList.join(", ") || "none"
+          }`,
         }),
         now,
       );
@@ -356,19 +399,29 @@ export async function advanceStewardState(host: PlanLifecycleHost, ports?: Lande
     return 0;
   }
 
-  if (stewardSnapshot.runs.length > 0 || isSessionBusy(host.db, selectionDecision.planId)) {
+  const selectedSessionId = planSessionId(host.db, selectionDecision.planId);
+  // Dispatch refuses when the selected session is leased by another driver, so
+  // the Steward waits for the same condition instead of handing off into it.
+  const hasForeignSessionLease = stewardSnapshot.leases.some(
+    (lease) => lease.sessionId === selectedSessionId && lease.ownerId !== owner,
+  );
+  if (stewardSnapshot.runs.length > 0 || hasForeignSessionLease || isSessionBusy(host.db, selectionDecision.planId)) {
     recordDecision(
       host.db,
       workspace.id,
       token,
       decisionInput("waiting_for_capacity", {
         chosenPlanId: selectionDecision.planId,
-        reason: "a run is queued or running, or the plan session is busy",
+        reason: "a run is queued or running, a workspace lease is held, or the plan session is busy",
       }),
       now,
     );
     return 0;
   }
+
+  const handoffInput = handoffDecisionInput(selectionDecision.planId);
+  const handoffCheck = preflightHandoff(host.db, workspace.id, token, handoffInput, now);
+  if (handoffCheck.kind === "stale" || handoffCheck.kind === "already_done") return 0;
 
   try {
     const submitted = submitPlan(host, selectionDecision.planId);
@@ -385,16 +438,7 @@ export async function advanceStewardState(host: PlanLifecycleHost, ports?: Lande
       );
       return 0;
     }
-    recordDecision(
-      host.db,
-      workspace.id,
-      token,
-      decisionInput("handoff", {
-        chosenPlanId: selectionDecision.planId,
-        reason: "plan activated by the Steward",
-      }),
-      now,
-    );
+    recordDecision(host.db, workspace.id, token, handoffInput, now);
     setStewardFailureCount(host.db, workspace.id, token, 0, now);
     return 1;
   } catch (error) {
