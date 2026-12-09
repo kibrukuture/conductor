@@ -256,6 +256,79 @@ reconstructs the handoff by calling `recordDecision` with the observed plan. A
 second replay returns the existing row, so the restart does not duplicate the
 handoff.
 
+## Surfaces
+
+`stewardStatus(db, workspaceId, now)` is the one row every surface reads. It
+returns `workspaceId`, `state`, `activePlanId`, `activeTitle`, `nextPlanId`,
+`draftCount`, `lastHandoffAt`, `lastDecision`, `consecutiveFailures`, `paused`
+and `lastMissing`.
+
+The state is `paused` when the flag is set, `blocked` for a circuit, a finish
+gap, multiple active plans or a blocked active step, `waiting` for an approval,
+capacity, a waiting decision or a waiting finish gate, `driving` for an active
+plan, and `idle` when the pool is empty. The row answers three questions without
+a click: what the Steward is doing, what it waits on, and whether a human must
+act.
+
+The surfaces are:
+
+- `conductor steward status` prints the row.
+- `conductor steward run` runs one phase and prints the latest decision.
+- `conductor steward pause` and `conductor steward resume` set the flag.
+- `conductor steward history` prints the last 50 decisions, newest first.
+- `conductor steward defer <plan> --reason <text>` and
+  `conductor steward undefer <plan>` move one plan in or out of the pool.
+- `conductor.status().steward` and the status card's Steward section render the
+  same row.
+- `conductor_steward_status`, `conductor_steward_run`,
+  `conductor_steward_pause`, `conductor_steward_resume` and
+  `conductor_steward_history` call the same application functions.
+
+The command and the tools do not run a second query shape. The card is
+read-only and is served by the daemon; it is not a second status model.
+
+## Truth events
+
+Every inserted decision appends one `steward.<action>` truth event:
+
+- `steward.handoff`
+- `steward.landed`
+- `steward.finish_gap`
+- `steward.waiting`
+- `steward.pool_empty`
+- `steward.multiple_active`
+- `steward.waiting_for_capacity`
+- `steward.awaiting_approval`
+- `steward.refused`
+- `steward.circuit_open`
+- `steward.paused`
+- `steward.stalled`
+- `steward.abandoned`
+
+The payload is `{workspaceId, planId, chosenPlanId, mergeCommit, token, key,
+reason, missing}`. The event's `commitSha` is the merge commit when the decision
+has one. A duplicate idempotency key inserts no ledger row and emits no event.
+
+## Safety thresholds
+
+- **Circuit breaker.** Three consecutive `refused` or `finish_gap` failures set
+  `consecutive_failures` to 3, record `circuit_open`, emit
+  `steward.circuit_open` once, and stop. Resume clears the counter.
+- **Dead-man switch.** `STEWARD_STALL_MS` is 30 minutes. An active or blocked
+  plan with no step or run change for that window records `stalled` once per
+  30-minute bucket, with the last event and commit. It never kills the plan.
+- **Capacity.** A queued or running run, or a busy plan session thread, records
+  `waiting_for_capacity` and stops. Backpressure is a state, not an error.
+- **Multiple active.** The oldest active plan is kept and `multiple_active` is
+  recorded once. The Steward does not hand off while the one-writer rule is
+  broken.
+- **Finish gap.** A done plan that is not landed records `finish_gap` with the
+  exact missing fact and stops. The Steward never changes the plan status to
+  make the finish phase pick it up.
+
+Every decision is written under `assertFenceToken`. A stale token changes zero
+rows, so a superseded owner writes no decision and activates nothing.
+
 ## Conflicts found against the code
 
 ### (a) `done` is not `active`
@@ -322,11 +395,15 @@ separate `steward_receipts` table read by the prompt composer, or it is dropped.
 
 The following are not in the correctness core:
 
-- the handoff receipt, for the invariant 9 reason above,
-- speculative preparation, which needs branch creation at activation,
-- adaptive ordering, which is the plan graph policy,
-- campaign fairness, which needs more than one campaign in one workspace,
-- the done-not-landed self-heal, which is a human action in this design.
+- the handoff receipt. Writing it into the next plan's briefing edits the plan,
+  which conflicts with invariant 9. A separate `steward_receipts` table read by
+  the prompt composer is the only compatible form, and it is not built.
+- speculative preparation. It needs branch creation at activation, or an
+  explicit sync, because drafts currently freeze their branch at creation.
+- adaptive ordering and campaign fairness. Both are the plan graph policy, not
+  the chronological v1 policy.
+- the done-not-landed self-heal. The plan stays visible as `finish_gap`; a human
+  fixes the missing record. The Steward does not fake a status change.
 
 ## Verified map
 
