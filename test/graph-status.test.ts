@@ -244,3 +244,29 @@ function mustText(result: ReturnType<typeof toolResultOf>): string {
   if (!content) throw new Error("the tool returned no content");
   return content.text;
 }
+
+describe("draft pagination", () => {
+  test("500 drafts render grouped by cohort without truncation", () => {
+    const db = openDatabase(":memory:");
+    db.query(
+      "INSERT INTO workspaces (id, name, root_path, created_at, updated_at) VALUES ('ws', 'ws', '/tmp/ws', ?, ?)",
+    ).run(NOW, NOW);
+    db.query(
+      "INSERT INTO sessions (id, workspace_id, runtime, runtime_session_id, created_at, updated_at) VALUES ('s1', 'ws', 'opencode', 'rt-1', ?, ?)",
+    ).run(NOW, NOW);
+    for (let index = 0; index < 500; index++) {
+      const cohort = index < 250 ? "core" : "knowledge";
+      db.query(
+        "INSERT INTO plans (id, session_id, title, goal, status, cohort, created_at, updated_at) VALUES (?, 's1', ?, 'g', 'draft', ?, ?, ?)",
+      ).run(`d${index}`, `d${index}`, cohort, NOW + index, NOW + index);
+    }
+
+    const status = graphStatus(db, "ws", { maxActiveSeats: 4, cohortQuota: 2 });
+
+    expect(status.drafts.total).toBe(500);
+    expect(status.drafts.groups.map((group) => group.cohort)).toEqual(["core", "knowledge"]);
+    expect(status.drafts.groups.map((group) => group.planIds.length)).toEqual([250, 250]);
+    expect(new Set(status.drafts.groups.flatMap((group) => group.planIds)).size).toBe(500);
+    expect(status.draftPlanIds.length).toBe(500);
+  });
+});

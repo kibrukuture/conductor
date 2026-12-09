@@ -8,12 +8,18 @@ export interface GraphStatusQuota {
   readonly max: number;
 }
 
+export interface GraphDraftGroup {
+  readonly cohort: string;
+  readonly planIds: readonly string[];
+}
+
 export interface GraphStatus {
   readonly activePlanIds: readonly string[];
   readonly frontierPlanIds: readonly string[];
   readonly blockedPlanIds: readonly string[];
   readonly deferredPlanIds: readonly string[];
   readonly draftPlanIds: readonly string[];
+  readonly drafts: { readonly total: number; readonly groups: readonly GraphDraftGroup[] };
   readonly claims: readonly { planId: string; surface: string }[];
   readonly quotas: {
     readonly workspace: { used: number; max: number };
@@ -69,6 +75,22 @@ function liveSeatsByCohort(db: Database, workspaceId: string): { cohort: string;
 /** The graph counts every status surface renders, from the same tables. */
 export function graphStatus(db: Database, workspaceId: string, limits: SeatQuotaLimits): GraphStatus {
   const seats = liveSeatsByCohort(db, workspaceId);
+  const draftRows = rowsOf<{ id: string; cohort: string | null }>(
+    db
+      .query(
+        `SELECT p.id AS id, p.cohort AS cohort FROM plans p JOIN sessions s ON s.id = p.session_id
+         WHERE s.workspace_id = ? AND p.status = 'draft'
+         ORDER BY COALESCE(p.cohort, 'default') ASC, p.created_at ASC, p.id ASC`,
+      )
+      .all(workspaceId),
+  );
+  const groupsByCohort = new Map<string, string[]>();
+  for (const draft of draftRows) {
+    const cohort = draft.cohort ?? "default";
+    const group = groupsByCohort.get(cohort) ?? [];
+    group.push(draft.id);
+    groupsByCohort.set(cohort, group);
+  }
   return {
     activePlanIds: planIds(db, workspaceId, "active"),
     frontierPlanIds: frontierIds(db, workspaceId),
@@ -78,7 +100,11 @@ export function graphStatus(db: Database, workspaceId: string, limits: SeatQuota
         .query("SELECT plan_id FROM steward_deferrals WHERE workspace_id = ? ORDER BY deferred_at ASC, plan_id ASC")
         .all(workspaceId),
     ).map((row) => row.plan_id),
-    draftPlanIds: planIds(db, workspaceId, "draft"),
+    draftPlanIds: draftRows.map((draft) => draft.id),
+    drafts: {
+      total: draftRows.length,
+      groups: [...groupsByCohort.entries()].map(([cohort, planIds]) => ({ cohort, planIds })),
+    },
     claims: rowsOf<{ plan_id: string; surface: string }>(
       db
         .query(
