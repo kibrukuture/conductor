@@ -19,6 +19,7 @@ export interface PlanRow {
   title: string;
   goal: string;
   contract_key: string | null;
+  surfaces_json: string;
   status: PlanStatus;
   budget_id: string | null;
   parent_plan_id: string | null;

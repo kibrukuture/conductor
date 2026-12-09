@@ -109,6 +109,30 @@ without a dependency edge.
 - Witness: `plans.surfaces`, `plan_claims`, `PlanClaim`.
 - Not: a branch or a worktree, which are isolation, not scope.
 
+## Depth
+
+The length of the longest dependency chain from a root to a plan. It is computed from the
+`depends_on` edges and used to order the ready frontier after priority.
+
+- Witness: `frontierInput`, `FrontierDraft.depth`.
+- Not: a plan version or an attempt number.
+
+## Ancestor
+
+A plan reached by following `depends_on` from a draft. A blocked ancestor blocks its descendants;
+an unrelated draft still admits.
+
+- Witness: `frontierInput`, `hasBlockedAncestor`.
+- Not: a parent plan from delegation.
+
+## Finish gap
+
+A plan that is `done` without a `plan.merged` truth event. It is not landed: it keeps its
+claims and its successors wait.
+
+- Witness: `frontierInput.finishGaps`.
+- Not: a blocked plan, which is `blocked`, not `done`.
+
 ## Step
 
 The unit of work in a plan: one key, one description, one acceptance list, and a dependency

@@ -96,4 +96,11 @@ CREATE UNIQUE INDEX ux_plans_campaign_contract ON plans(campaign_id, contract_ke
   WHERE contract_key IS NOT NULL;
 `,
   },
+  {
+    version: 36,
+    name: "plan_surfaces",
+    sql: `
+ALTER TABLE plans ADD COLUMN surfaces_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(surfaces_json));
+`,
+  },
 ];

@@ -186,6 +186,7 @@ export function createManifest(host: PlanLifecycleHost, input: ManifestCreateInp
         finalCheck: plan.finalCheck,
         campaignId: input.campaignId,
         contractKey: plan.key,
+        surfaces: plan.surfaces,
         author: "manifest",
       });
       createdPlans.push({ key: plan.key, planId: created.id });
