@@ -10,9 +10,16 @@ import {
 import { Daemon } from "#src/app/daemon.ts";
 import { startHttpServer } from "#src/app/http.ts";
 import { serveMcpStdio } from "#src/app/mcp.ts";
-
+import { getCampaign } from "#src/capabilities/campaigns/index.ts";
 import { listEvents } from "#src/capabilities/events/index.ts";
 import { writeRoleModels } from "#src/capabilities/models/index.ts";
+import {
+  createManifest,
+  frontierInput,
+  listActiveClaims,
+  listEdges,
+  parseManifest,
+} from "#src/capabilities/plans/index.ts";
 
 import { getSession } from "#src/capabilities/sessions/index.ts";
 
@@ -28,6 +35,60 @@ export async function handleSystemCommand(
   const { conductor } = ctx;
   switch (command) {
     case "campaign": {
+      if (sub === "graph") {
+        const action = parsed.positionalArgs[2];
+        const campaignId = flag(parsed.flags, "campaign");
+        if (action === "create") {
+          const manifestPath = flag(parsed.flags, "manifest");
+          if (!manifestPath) {
+            ctx.err("campaign graph create requires --manifest <path>");
+            return 1;
+          }
+          const manifestFile = Bun.file(manifestPath);
+          if (!(await manifestFile.exists())) {
+            ctx.err(`manifest not found: ${manifestPath}`);
+            return 1;
+          }
+          const parsedManifest = parseManifest(await manifestFile.json());
+          if (!parsedManifest.ok) {
+            ctx.err(JSON.stringify(parsedManifest.problems));
+            return 1;
+          }
+          const campaign = campaignId ? getCampaign(ctx.db, campaignId) : conductor.listCampaigns("active")[0];
+          if (!campaign) {
+            ctx.err("no active campaign; pass --campaign <id>");
+            return 1;
+          }
+          print(
+            createManifest(conductor, {
+              campaignId: campaign.id,
+              sessionId: campaign.session_id,
+              manifest: parsedManifest.manifest,
+            }),
+            ctx.out,
+          );
+          return 0;
+        }
+        if (action === "list") {
+          const campaign = campaignId ? getCampaign(ctx.db, campaignId) : conductor.listCampaigns("active")[0];
+          if (!campaign) {
+            ctx.err("no active campaign; pass --campaign <id>");
+            return 1;
+          }
+          print(
+            {
+              campaignId: campaign.id,
+              dag: listEdges(ctx.db, campaign.id),
+              frontier: frontierInput(ctx.db, campaign.id),
+              claims: listActiveClaims(ctx.db, campaign.id),
+            },
+            ctx.out,
+          );
+          return 0;
+        }
+        ctx.err(`unknown campaign graph action: ${action ?? ""}`);
+        return 1;
+      }
       if (sub === "start") {
         const sessionId = findSessionId(conductor, String(parsed.flags["session"]));
         const target = mustExist(getSession(conductor.db, sessionId), "row");
