@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { findClaimConflict } from "#src/capabilities/plans/application/graph/graph-claim-check.ts";
 import type { PlanLifecycleHost } from "#src/capabilities/plans/application/plan-host.ts";
 import { preflightDispatch, recordDispatchBlocked } from "#src/capabilities/runs/index.ts";
+import { otherActivePlanId } from "#src/engine/domain/plan-status.ts";
 import { getPlanSteps } from "#src/engine/store.ts";
 import { ConductorError } from "#src/shared/core.ts";
 
@@ -33,5 +34,24 @@ export function assertNoOverlappingClaim(db: Database, planId: string): void {
     "conflict",
     `plan ${planId} overlaps plan ${conflict.holderPlanId} on ${conflict.surface}`,
     conflict,
+  );
+}
+
+/**
+ * The admission gate. With graphAdmission off, a workspace admits one active
+ * plan at a time and the reason names the holder. With it on, only an
+ * overlapping surface claim refuses. The flag is the only switch.
+ */
+export function assertPlanAdmission(db: Database, planId: string, isGraphAdmission: boolean): void {
+  if (isGraphAdmission) {
+    assertNoOverlappingClaim(db, planId);
+    return;
+  }
+  const ownerPlanId = otherActivePlanId(db, planId);
+  if (!ownerPlanId) return;
+  throw new ConductorError(
+    "conflict",
+    `plan ${ownerPlanId} is already active in this workspace; finish, pause or cancel it before starting another`,
+    { ownerPlanId },
   );
 }

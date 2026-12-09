@@ -26,7 +26,7 @@ function setup(maxConcurrent: number) {
     workspaceRoot: root,
     config: {
       ...DEFAULT_CONFIG,
-      policy: { ...DEFAULT_CONFIG.policy, autoAcceptPlans: true },
+      policy: { ...DEFAULT_CONFIG.policy, autoAcceptPlans: true, graphAdmission: true },
       budgets: { workspace: { maxConcurrent } },
     },
   });

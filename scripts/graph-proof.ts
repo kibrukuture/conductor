@@ -77,7 +77,7 @@ export function createProofHarness(source?: ProofSource): ProofHarness {
     runtime,
     ownerId: "graph-proof",
     workspaceRoot,
-    config: { ...DEFAULT_CONFIG, policy: { ...DEFAULT_CONFIG.policy, repoGateCommand: "true" } },
+    config: { ...DEFAULT_CONFIG, policy: { ...DEFAULT_CONFIG.policy, repoGateCommand: "true", graphAdmission: true } },
   });
   const workspace = mustExist(
     conductor.registerWorkspace({ name: "proof", rootPath: workspaceRoot }),
@@ -141,7 +141,7 @@ export function createProofHarness(source?: ProofSource): ProofHarness {
         runtime,
         ownerId: "graph-proof-restart",
         workspaceRoot,
-        config: { ...DEFAULT_CONFIG, policy: { ...DEFAULT_CONFIG.policy, repoGateCommand: "true" } },
+        config: { ...DEFAULT_CONFIG, policy: { ...DEFAULT_CONFIG.policy, repoGateCommand: "true", graphAdmission: true } },
       }),
     cleanup: () => rmSync(root, { recursive: true, force: true }),
   };

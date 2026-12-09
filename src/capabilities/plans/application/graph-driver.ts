@@ -80,6 +80,9 @@ export function releaseMergedClaims(host: PlanLifecycleHost): number {
  */
 export async function advancePlanGraph(host: PlanLifecycleHost): Promise<GraphAdvance[]> {
   releaseMergedClaims(host);
+  // graphAdmission is the only switch. With it off the serial gates stay and
+  // the driver must not admit a wave, even when a graph campaign exists.
+  if (!host.config.policy.graphAdmission) return [];
   const campaignAdvances: GraphAdvance[] = [];
   for (const campaign of listCampaigns(host.db, "active")) {
     if (campaign.mode !== "graph") continue;

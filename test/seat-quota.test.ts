@@ -115,7 +115,7 @@ function dispatchFacts(ctx: ReturnType<typeof makeCtx>) {
 function configWithSeats(maxActiveSeats: number, cohortQuota: number): ConductorConfig {
   return {
     ...DEFAULT_CONFIG,
-    policy: { ...DEFAULT_CONFIG.policy, repoGateCommand: "true" },
+    policy: { ...DEFAULT_CONFIG.policy, repoGateCommand: "true", graphAdmission: true },
     seats: { maxActiveSeats, cohortQuota },
   };
 }

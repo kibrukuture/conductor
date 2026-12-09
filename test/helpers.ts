@@ -51,7 +51,10 @@ export function makeCtx(
   runtime.addSession(sessionRuntimeId, "ws");
   const config =
     options.config ??
-    ({ ...DEFAULT_CONFIG, policy: { ...DEFAULT_CONFIG.policy, repoGateCommand: "true" } } satisfies ConductorConfig);
+    ({
+      ...DEFAULT_CONFIG,
+      policy: { ...DEFAULT_CONFIG.policy, repoGateCommand: "true", graphAdmission: true },
+    } satisfies ConductorConfig);
   const conductor = new Conductor({
     db,
     clock,
