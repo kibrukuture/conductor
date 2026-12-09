@@ -30,7 +30,18 @@
       ],
       "options": {
         "command": "bun test test/checkpoint.test.ts test/compaction-canary.test.ts test/compaction-policy.test.ts"
-      }
+      },
+      "dependsOn": []
     }
-  }
+  },
+  "implicitDependencies": [
+    "capability-artifacts",
+    "capability-events",
+    "capability-models",
+    "capability-sessions",
+    "root-agent",
+    "root-engine",
+    "root-runtime",
+    "root-shared"
+  ]
 }

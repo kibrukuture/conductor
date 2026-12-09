@@ -41,7 +41,21 @@
       ],
       "options": {
         "command": "bun test test/acceptance.test.ts test/http.test.ts test/mcp-session.test.ts test/mcp-validation.test.ts test/mcp.test.ts test/models.test.ts test/no-subq.test.ts test/oauth.test.ts test/planner.test.ts test/status-checklist.test.ts test/steward-status.test.ts test/templates.test.ts test/webhooks.test.ts test/workspace-manifest.test.ts"
-      }
+      },
+      "dependsOn": []
     }
-  }
+  },
+  "implicitDependencies": [
+    "capability-approvals",
+    "capability-events",
+    "capability-models",
+    "capability-plans",
+    "capability-sessions",
+    "capability-steward",
+    "capability-truth",
+    "root-agent",
+    "root-engine",
+    "root-runtime",
+    "root-shared"
+  ]
 }

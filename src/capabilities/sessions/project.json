@@ -26,7 +26,16 @@
       ],
       "options": {
         "command": "bun -e 'process.exit(0)'"
-      }
+      },
+      "dependsOn": []
     }
-  }
+  },
+  "implicitDependencies": [
+    "capability-approvals",
+    "capability-leases",
+    "root-agent",
+    "root-engine",
+    "root-runtime",
+    "root-shared"
+  ]
 }

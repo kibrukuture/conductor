@@ -30,7 +30,9 @@
       ],
       "options": {
         "command": "bun test test/computer-feedback-loop.test.ts test/computer-sandbox.test.ts"
-      }
+      },
+      "dependsOn": []
     }
-  }
+  },
+  "implicitDependencies": ["capability-visual", "root-engine", "root-shared"]
 }

@@ -28,7 +28,9 @@
       ],
       "options": {
         "command": "bun test test/campaign-thread-lock.test.ts"
-      }
+      },
+      "dependsOn": []
     }
-  }
+  },
+  "implicitDependencies": ["capability-plans", "root-engine", "root-shared"]
 }

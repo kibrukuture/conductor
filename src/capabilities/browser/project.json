@@ -29,7 +29,9 @@
       ],
       "options": {
         "command": "bun test test/browser-dogfood.test.ts test/default-suite.test.ts"
-      }
+      },
+      "dependsOn": []
     }
-  }
+  },
+  "implicitDependencies": ["capability-computer", "capability-visual", "root-shared"]
 }

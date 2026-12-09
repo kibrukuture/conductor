@@ -33,7 +33,9 @@
       ],
       "options": {
         "command": "bun test test/integrations.test.ts test/interrupt-accounting.test.ts test/payload-decoders.test.ts test/recover-on-tick.test.ts test/runtime.test.ts test/t3-cli.test.ts"
-      }
+      },
+      "dependsOn": []
     }
-  }
+  },
+  "implicitDependencies": ["root-engine", "root-shared"]
 }

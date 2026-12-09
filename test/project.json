@@ -36,7 +36,30 @@
       ],
       "options": {
         "command": "bun test test/assertion-gate.test.ts test/cohesion.test.ts test/naming-cohesion.test.ts test/naming-hardening.test.ts test/naming.test.ts test/plan-final-check.test.ts test/proof-browser.test.ts test/sound.test.ts test/status-accessibility.test.ts"
-      }
+      },
+      "dependsOn": []
     }
-  }
+  },
+  "implicitDependencies": [
+    "capability-approvals",
+    "capability-artifacts",
+    "capability-browser",
+    "capability-campaigns",
+    "capability-compaction",
+    "capability-computer",
+    "capability-events",
+    "capability-leases",
+    "capability-models",
+    "capability-plans",
+    "capability-runs",
+    "capability-sessions",
+    "capability-steward",
+    "capability-truth",
+    "capability-visual",
+    "root-agent",
+    "root-app",
+    "root-engine",
+    "root-runtime",
+    "root-shared"
+  ]
 }

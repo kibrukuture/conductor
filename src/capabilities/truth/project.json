@@ -35,7 +35,9 @@
       ],
       "options": {
         "command": "bun test test/commit-graph.test.ts test/conflict-resolver.test.ts test/evidence-bundle.test.ts test/finish-driver.test.ts test/finish-retry.test.ts test/merge-calibration.test.ts test/merge-consensus.test.ts test/merge-gate.test.ts"
-      }
+      },
+      "dependsOn": []
     }
-  }
+  },
+  "implicitDependencies": ["capability-approvals", "capability-visual", "root-agent", "root-engine", "root-shared"]
 }

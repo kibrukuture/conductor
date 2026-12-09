@@ -29,7 +29,18 @@
       ],
       "options": {
         "command": "bun test test/run-dispatch-base.test.ts test/steward-tick-order.test.ts"
-      }
+      },
+      "dependsOn": []
     }
-  }
+  },
+  "implicitDependencies": [
+    "capability-approvals",
+    "capability-compaction",
+    "capability-leases",
+    "capability-models",
+    "root-agent",
+    "root-engine",
+    "root-runtime",
+    "root-shared"
+  ]
 }

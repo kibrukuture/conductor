@@ -29,7 +29,9 @@
       ],
       "options": {
         "command": "bun test test/gate-tamper-guard.test.ts test/slack-approvals.test.ts"
-      }
+      },
+      "dependsOn": []
     }
-  }
+  },
+  "implicitDependencies": ["root-agent", "root-engine", "root-runtime", "root-shared"]
 }

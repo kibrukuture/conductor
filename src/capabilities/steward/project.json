@@ -49,7 +49,9 @@
       ],
       "options": {
         "command": "bun test test/steward-approval.test.ts test/steward-bootstrap.test.ts test/steward-campaign.test.ts test/steward-cancelled.test.ts test/steward-capacity.test.ts test/steward-circuit.test.ts test/steward-deadman.test.ts test/steward-empty.test.ts test/steward-events.test.ts test/steward-fencing.test.ts test/steward-handoff-preflight.test.ts test/steward-handoff.test.ts test/steward-idempotent.test.ts test/steward-landed.test.ts test/steward-lease.test.ts test/steward-multiple-active.test.ts test/steward-no-handoff.test.ts test/steward-order.test.ts test/steward-prior-merge.test.ts test/steward-restart.test.ts test/steward-revised-plan.test.ts"
-      }
+      },
+      "dependsOn": []
     }
-  }
+  },
+  "implicitDependencies": ["capability-plans", "capability-sessions", "capability-truth", "root-engine", "root-shared"]
 }

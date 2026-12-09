@@ -44,7 +44,25 @@
       ],
       "options": {
         "command": "bun test test/bench-b-engine.test.ts test/chaos.test.ts test/e2e.test.ts test/event-cursor.test.ts test/finish-surfaces.test.ts test/notify.test.ts test/plan-finish-record.test.ts test/plan-guards.test.ts test/plan-readiness.test.ts test/registry.test.ts test/row-decoders-core.test.ts test/row-decoders-rest.test.ts test/service.test.ts test/state-machines.test.ts test/status-card.test.ts test/takeover.test.ts test/task-to-plan.test.ts"
-      }
+      },
+      "dependsOn": []
     }
-  }
+  },
+  "implicitDependencies": [
+    "capability-approvals",
+    "capability-artifacts",
+    "capability-campaigns",
+    "capability-compaction",
+    "capability-events",
+    "capability-leases",
+    "capability-models",
+    "capability-plans",
+    "capability-runs",
+    "capability-sessions",
+    "capability-steward",
+    "capability-truth",
+    "root-agent",
+    "root-runtime",
+    "root-shared"
+  ]
 }

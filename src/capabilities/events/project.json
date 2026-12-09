@@ -28,7 +28,9 @@
       ],
       "options": {
         "command": "bun test test/compaction-session-scope.test.ts"
-      }
+      },
+      "dependsOn": []
     }
-  }
+  },
+  "implicitDependencies": ["root-engine", "root-runtime", "root-shared"]
 }
