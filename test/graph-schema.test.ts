@@ -270,4 +270,13 @@ describe("migrations 32 to 34: the plan graph, seats and facts", () => {
     );
     expect(active.n).toBe(1);
   });
+
+  test("the graph migrations are appended in order", () => {
+    const versions = MIGRATIONS.map((migration) => migration.version);
+    expect(versions).toEqual([...versions].sort((left, right) => left - right));
+    expect(new Set(versions).size).toBe(versions.length);
+    expect(versions).toContain(32);
+    expect(versions).toContain(33);
+    expect(versions).toContain(34);
+  });
 });
