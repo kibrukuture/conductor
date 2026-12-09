@@ -206,6 +206,25 @@ export class GitPlanRepo implements FinishRepo {
     return git(this.root, ["merge-base", "--is-ancestor", commit, base]).code === 0;
   }
 
+  syncBase(base = "master"): void {
+    const headRun = git(this.root, ["rev-parse", "--abbrev-ref", "HEAD"]);
+    if (headRun.code !== 0) throw new ConductorError("internal", `cannot read HEAD in ${this.root}`);
+    if (headRun.stdout === base) {
+      const statusRun = git(this.root, ["status", "--porcelain"]);
+      if (statusRun.stdout)
+        throw new ConductorError("internal", `cannot fast-forward ${base}: the working tree is dirty`);
+      const mergeRun = git(this.root, ["merge", "--ff-only", `origin/${base}`]);
+      if (mergeRun.code !== 0) {
+        throw new ConductorError("internal", `cannot fast-forward ${base} to origin/${base}`);
+      }
+      return;
+    }
+    const syncRun = git(this.root, ["fetch", ".", `origin/${base}:refs/heads/${base}`]);
+    if (syncRun.code !== 0) {
+      throw new ConductorError("internal", `cannot update ${base} from origin/${base}`);
+    }
+  }
+
   deleteLocal(branch: string, base = "master"): void {
     const current = git(this.root, ["rev-parse", "--abbrev-ref", "HEAD"]);
     if (current.code === 0 && current.stdout === branch) {

@@ -51,6 +51,8 @@ export interface FinishPorts {
 
 export interface FinishRepo {
   fetch?(): void;
+  /** Fast-forward the local base to origin/<base> after a merge. */
+  syncBase?(base: string): void;
   pushBranch(branch: string): void;
   branchHead(branch: string): string | null;
   isAncestor(commit: string, base: string): boolean;

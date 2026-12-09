@@ -27,6 +27,7 @@ import {
   recordFinishGate,
   recordFinishMerge,
   recordFinishWaiting,
+  syncFinishBase,
   transition,
 } from "#src/engine/domain.ts";
 import { row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
@@ -250,6 +251,7 @@ export async function finishPlan(request: FinishRequest): Promise<FinishOutcome>
       `merge commit ${mergeCommit} is not on ${remoteBase}`,
     );
   }
+  syncFinishBase(request.db, request.repo, plan.id, base, mergeCommit, request.now);
 
   try {
     await request.port.deleteBranch(plan.branch);
