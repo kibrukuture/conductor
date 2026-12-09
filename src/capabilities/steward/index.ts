@@ -1,5 +1,19 @@
 export { isPlanLanded } from "#src/capabilities/steward/application/landed.ts";
 export type {
+  StewardAction,
+  StewardDecisionInput,
+  StewardDecisionResult,
+} from "#src/capabilities/steward/application/state.ts";
+export {
+  acquireStewardLease,
+  assertFenceToken,
+  readStewardState,
+  recordDecision,
+  releaseStewardLease,
+  renewStewardLease,
+  stewardIdempotencyKey,
+} from "#src/capabilities/steward/application/state.ts";
+export type {
   StewardDecision,
   StewardDeferral,
   StewardFinish,
