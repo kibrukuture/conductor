@@ -1,7 +1,10 @@
 import { z } from "zod";
 import { acceptanceSchema, lintAcceptance } from "#src/agent/acceptance.ts";
-import type { PlanEdgeInput } from "#src/capabilities/plans/application/graph-store.ts";
-import { validateGraph } from "#src/capabilities/plans/application/graph-store.ts";
+import { addEdges, type PlanEdgeInput, validateGraph } from "#src/capabilities/plans/application/graph-store.ts";
+import { createPlan } from "#src/capabilities/plans/application/plan-authoring.ts";
+import type { PlanLifecycleHost } from "#src/capabilities/plans/application/plan-host.ts";
+import { ConductorError, row as rowOf } from "#src/shared/core.ts";
+import { tx } from "#src/shared/db.ts";
 
 const stepSchema = z.object({
   key: z.string(),
@@ -136,4 +139,68 @@ export function parseManifest(input: unknown): ManifestParseResult {
 
   if (problems.length > 0) return { ok: false, problems };
   return { ok: true, manifest };
+}
+
+export interface ManifestCreateInput {
+  readonly campaignId: string;
+  readonly sessionId: string;
+  readonly manifest: ProgramManifest;
+}
+
+export interface ManifestCreatedPlan {
+  readonly key: string;
+  readonly planId: string;
+}
+
+export interface ManifestCreateResult {
+  readonly created: readonly ManifestCreatedPlan[];
+  readonly skipped: readonly ManifestCreatedPlan[];
+}
+
+/** Creates every draft and edge in one transaction, idempotent by contract key. */
+export function createManifest(host: PlanLifecycleHost, input: ManifestCreateInput): ManifestCreateResult {
+  const parsed = parseManifest(input.manifest);
+  if (!parsed.ok) {
+    throw new ConductorError("invalid_input", "the manifest was rejected", parsed.problems);
+  }
+  return tx(host.db, () => {
+    const createdPlans: ManifestCreatedPlan[] = [];
+    const skippedPlans: ManifestCreatedPlan[] = [];
+    const planIds = new Map<string, string>();
+    for (const plan of parsed.manifest.plans) {
+      const existingPlan = rowOf<{ id: string }>(
+        host.db
+          .query("SELECT id FROM plans WHERE campaign_id = ? AND contract_key = ?")
+          .get(input.campaignId, plan.key),
+      );
+      if (existingPlan) {
+        skippedPlans.push({ key: plan.key, planId: existingPlan.id });
+        planIds.set(plan.key, existingPlan.id);
+        continue;
+      }
+      const created = createPlan(host, {
+        sessionId: input.sessionId,
+        title: plan.title,
+        goal: plan.goal,
+        steps: plan.steps,
+        finalCheck: plan.finalCheck,
+        campaignId: input.campaignId,
+        contractKey: plan.key,
+        author: "manifest",
+      });
+      createdPlans.push({ key: plan.key, planId: created.id });
+      planIds.set(plan.key, created.id);
+    }
+
+    const edges: PlanEdgeInput[] = [];
+    for (const plan of parsed.manifest.plans) {
+      for (const dependency of plan.dependsOnPlans) {
+        const fromPlanId = planIds.get(plan.key);
+        const toPlanId = planIds.get(dependency);
+        if (fromPlanId && toPlanId) edges.push({ fromPlanId, toPlanId, kind: "depends_on" });
+      }
+    }
+    addEdges(host.db, { campaignId: input.campaignId, edges, now: host.now });
+    return { created: createdPlans, skipped: skippedPlans };
+  });
 }

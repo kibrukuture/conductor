@@ -1,10 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import {
+  createManifest,
   type ManifestPlan,
   type ProgramManifest,
   parseManifest,
 } from "#src/capabilities/plans/application/graph-manifest.ts";
-import { mustExist } from "#src/shared/core.ts";
+import { listEdges } from "#src/capabilities/plans/application/graph-store.ts";
+import { mustExist, row as rowOf } from "#src/shared/core.ts";
+import { makeCtx } from "#test/helpers.ts";
 
 const PLAN_A: ManifestPlan = {
   key: "a",
@@ -105,4 +108,111 @@ describe("parseManifest", () => {
   test("rejects a malformed manifest", () => {
     expect(kinds({})).toContain("shape");
   });
+});
+
+const NOW = 1_700_000_000_000;
+
+function seedCampaign(ctx: ReturnType<typeof makeCtx>, campaignId: string): void {
+  ctx.db
+    .query(
+      "INSERT INTO campaigns (id, workspace_id, session_id, goal, status, max_plans, started_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .run(campaignId, ctx.workspaceId, ctx.sessionId, "goal", "active", 1000, NOW, NOW, NOW);
+}
+
+function bulkManifest(count: number): ProgramManifest {
+  return {
+    program: "bulk",
+    goal: "bulk",
+    plans: Array.from({ length: count }, (_, index) => ({
+      key: `p${index}`,
+      title: `P${index}`,
+      goal: `P${index}`,
+      cohort: "core",
+      isolation: "own-worktree" as const,
+      priority: index,
+      dependsOnPlans: [],
+      surfaces: [`src/p${index}.ts`],
+      steps: [
+        {
+          key: "s1",
+          title: "s1",
+          description: "s1",
+          acceptance: [{ kind: "command" as const, command: `bun test test/p${index}.test.ts` }],
+        },
+      ],
+    })),
+  };
+}
+
+describe("createManifest", () => {
+  test("creates 50 drafts, none active, and is idempotent by contract key", () => {
+    const ctx = makeCtx({ attach: true });
+    seedCampaign(ctx, "c1");
+
+    const first = createManifest(ctx.conductor, {
+      campaignId: "c1",
+      sessionId: ctx.sessionId,
+      manifest: bulkManifest(50),
+    });
+    expect(first.created.length).toBe(50);
+    expect(first.skipped).toEqual([]);
+
+    const count = mustExist(
+      rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM plans WHERE campaign_id = 'c1'").get()),
+      "row",
+    );
+    expect(count.n).toBe(50);
+    const active = mustExist(
+      rowOf<{ n: number }>(
+        ctx.db.query("SELECT COUNT(*) AS n FROM plans WHERE campaign_id = 'c1' AND status = 'active'").get(),
+      ),
+      "row",
+    );
+    expect(active.n).toBe(0);
+
+    const second = createManifest(ctx.conductor, {
+      campaignId: "c1",
+      sessionId: ctx.sessionId,
+      manifest: bulkManifest(50),
+    });
+    expect(second.created).toEqual([]);
+    expect(second.skipped.length).toBe(50);
+    const after = mustExist(
+      rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM plans WHERE campaign_id = 'c1'").get()),
+      "row",
+    );
+    expect(after.n).toBe(50);
+  }, 30000);
+
+  test("creates 500 drafts with no cap", () => {
+    const ctx = makeCtx({ attach: true });
+    seedCampaign(ctx, "c1");
+    const result = createManifest(ctx.conductor, {
+      campaignId: "c1",
+      sessionId: ctx.sessionId,
+      manifest: bulkManifest(500),
+    });
+    expect(result.created.length).toBe(500);
+    const count = mustExist(
+      rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM plans WHERE campaign_id = 'c1'").get()),
+      "row",
+    );
+    expect(count.n).toBe(500);
+  }, 60000);
+
+  test("writes the dependency edges", () => {
+    const ctx = makeCtx({ attach: true });
+    seedCampaign(ctx, "c1");
+    const result = createManifest(ctx.conductor, {
+      campaignId: "c1",
+      sessionId: ctx.sessionId,
+      manifest: VALID,
+    });
+    expect(result.created.length).toBe(2);
+    const edges = listEdges(ctx.db, "c1");
+    expect(edges.length).toBe(1);
+    expect(edges[0]?.fromPlanId).toBe(mustExist(result.created[1], "result.created[1]").planId);
+    expect(edges[0]?.toPlanId).toBe(mustExist(result.created[0], "result.created[0]").planId);
+  }, 30000);
 });
