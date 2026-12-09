@@ -215,6 +215,13 @@ export function movePlanFinishStatus(
       )
       .run(status, errorJson, now, planId, ...from).changes;
     if (changed !== 1) return false;
+    if (status !== "waiting") {
+      // A retry reason and deadline describe waiting only; clear them as soon
+      // as the finish moves to pending, merged or failed.
+      db.query(
+        "UPDATE plan_finish SET finish_waiting_reason = NULL, finish_next_retry_at = NULL WHERE plan_id = ?",
+      ).run(planId);
+    }
     db.query("UPDATE plans SET finish_status = ?, finish_error_json = ?, updated_at = ? WHERE id = ?").run(
       status,
       errorJson,

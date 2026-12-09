@@ -281,17 +281,3 @@ export function statusPlans(db: Database, now: number, limit = 6): StatusPlan[] 
       .all(now - 24 * 60 * 60_000, limit),
   ).map((plan) => buildPlan(db, plan));
 }
-
-/** One line for the plan document and the card, from the same state. */
-export function finishLine(plan: StatusPlan): string {
-  const pr = plan.finishPullRequest ? ` PR #${plan.finishPullRequest.number ?? 0}` : "";
-  if (plan.finishStatus === "merged") {
-    return `merged ${plan.mergeCommit ?? "the pull request"}${pr}, branch deleted`;
-  }
-  if (plan.finishStatus === "waiting") return `waiting on${pr || " the pull request"} gate`;
-  if (plan.finishStatus === "pending") return `opening${pr || " the pull request"}`;
-  if (plan.finishStatus === "failed") {
-    return `failed at ${plan.finishError?.check ?? "the finish"}, ${plan.finishError?.owner ?? "owner"} must fix`;
-  }
-  return "after the final check";
-}

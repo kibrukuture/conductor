@@ -84,7 +84,9 @@ describe("the one plan view", () => {
       expect(other.mergeCommit).toBeNull();
     }
 
-    expect(documentOf(ctx, plan.id)).toContain("Finish: waiting on PR #7 gate");
+    expect(documentOf(ctx, plan.id)).toContain("## Finish (engine-owned)");
+    expect(documentOf(ctx, plan.id)).toContain("Status: waiting");
+    expect(documentOf(ctx, plan.id)).toContain("Detail: PR #7, gate pending");
   });
 
   test("a finish change is visible everywhere with no second plan shape", async () => {
@@ -113,7 +115,8 @@ describe("the one plan view", () => {
     const card = byId(statusSnapshot(ctx.conductor).plans, plan.id);
     expect(ctx.conductor.status()["plans"]).toEqual(statusPlans(ctx.db, ctx.clock.now()));
     expect(card.mergeCommit).toBe("merge-9");
-    expect(documentOf(ctx, plan.id)).toContain("Finish: merged merge-9 PR #9, branch deleted");
+    expect(documentOf(ctx, plan.id)).toContain("Status: merged");
+    expect(documentOf(ctx, plan.id)).toContain("Detail: merged merge-9, branch deleted");
 
     const cardSource = readFileSync(join(process.cwd(), "src/app/status-card.ts"), "utf8");
     expect(cardSource).toContain("statusPlans");
@@ -146,6 +149,7 @@ describe("the one plan view", () => {
         at: now,
       });
     }
-    expect(documentOf(ctx, plan.id)).toContain("Finish: failed at gate: failure, ops must fix");
+    expect(documentOf(ctx, plan.id)).toContain("Status: failed");
+    expect(documentOf(ctx, plan.id)).toContain("Detail: failed at gate: failure, ops must fix");
   });
 });
