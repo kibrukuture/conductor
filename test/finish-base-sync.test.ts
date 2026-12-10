@@ -3,7 +3,13 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ensurePlanFinish } from "#src/capabilities/plans/adapters/finish-record.ts";
-import { type FinishPullRequestPort, type FinishRepo, finishPlan, GitPlanRepo } from "#src/capabilities/truth/index.ts";
+import {
+  type FinishPullRequestPort,
+  type FinishRepo,
+  finishPlan,
+  GitHubPullRequestPort,
+  GitPlanRepo,
+} from "#src/capabilities/truth/index.ts";
 import { mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { makeCtx, type TestCtx } from "#test/helpers.ts";
@@ -143,5 +149,29 @@ describe("the finish keeps the local base current", () => {
     expect(plan.base_commit).toBe(repos.second);
     expect(git(ctx.root, ["rev-parse", "master"])).toBe(repos.first);
     expect(git(ctx.root, ["rev-parse", `conductor/${plan.id}`])).toBe(repos.second);
+  });
+});
+
+describe("the finish branch delete", () => {
+  test("deleting an absent branch is a no-op", async () => {
+    const ctx = makeCtx({ attach: true });
+    repoWithOrigin(ctx);
+    const repo = new GitPlanRepo(ctx.root);
+    expect(() => repo.deleteLocal("conductor/absent", "master")).not.toThrow();
+    const port = new GitHubPullRequestPort(ctx.root);
+    await expect(port.deleteBranch("conductor/absent")).resolves.toBeUndefined();
+  });
+
+  test("a present branch is deleted on both sides", async () => {
+    const ctx = makeCtx({ attach: true });
+    repoWithOrigin(ctx);
+    git(ctx.root, ["branch", "conductor/present"]);
+    git(ctx.root, ["push", "origin", "conductor/present"]);
+    const repo = new GitPlanRepo(ctx.root);
+    repo.deleteLocal("conductor/present", "master");
+    expect(() => git(ctx.root, ["rev-parse", "--verify", "conductor/present"])).toThrow();
+    const port = new GitHubPullRequestPort(ctx.root);
+    await port.deleteBranch("conductor/present");
+    expect(git(ctx.root, ["ls-remote", "--heads", "origin", "conductor/present"])).toBe("");
   });
 });
