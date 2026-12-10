@@ -89,17 +89,28 @@ function main(): number {
   mkdirSync(join(ROOT, ".conductor/measurements"), { recursive: true });
   writeFileSync(OUTPUT, `${JSON.stringify(audit, null, 2)}\n`);
   console.log(JSON.stringify(audit, null, 2));
-  const failures = [
-    audit.isolateWorktrees === false ? null : "isolation is already on before the audit",
-    audit.seats === 0 ? null : `seats table already has ${audit.seats} rows`,
-    audit.runs.total > 0 && audit.runs.atRoot > 0 ? null : "no run points at the shared root",
-    callers.length === 0 ? null : `deleteRunWorktree already called in ${callers.join(", ")}`,
-  ].filter((failure): failure is string => failure !== null);
+  // The report is a state, not a one-time snapshot. Before the fix it must show
+  // isolation off, runs at the root and no reaper callers. After the fix it must
+  // show isolation on, no claim left at the root and the reaper wired.
+  const failures = audit.isolateWorktrees
+    ? [
+        audit.runs.atRoot === 0 ? null : `${audit.runs.atRoot} run(s) still claim the shared root`,
+        callers.length > 0 ? null : "the reaper is not called anywhere",
+      ].filter((failure): failure is string => failure !== null)
+    : [
+        audit.seats === 0 ? null : `seats table already has ${audit.seats} rows`,
+        audit.runs.total > 0 && audit.runs.atRoot > 0 ? null : "no run points at the shared root",
+        callers.length === 0 ? null : `deleteRunWorktree already called in ${callers.join(", ")}`,
+      ].filter((failure): failure is string => failure !== null);
   if (failures.length > 0) {
     for (const failure of failures) console.error(failure);
     return 1;
   }
-  console.log("audit: isolation is off, runs share the root, no reaper is called");
+  console.log(
+    audit.isolateWorktrees
+      ? `audit: isolation is on, ${audit.runs.total} run(s) keep a worktree, ${audit.runs.atRoot} at the root, reaper called in ${callers.length} file(s)`
+      : "audit: isolation is off, runs share the root, no reaper is called",
+  );
   return 0;
 }
 
