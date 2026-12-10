@@ -30,6 +30,7 @@ import {
   type TickLoop,
   type TickResult,
 } from "#src/capabilities/runs/index.ts";
+import { allocateSeat, getActiveSeatForPlan } from "#src/capabilities/sessions/application/seat.ts";
 import * as sessionAttachment from "#src/capabilities/sessions/index.ts";
 import { rematerializeLostSessions } from "#src/capabilities/sessions/index.ts";
 import { advanceStewardState } from "#src/capabilities/steward/index.ts";
@@ -46,7 +47,7 @@ import { failFinish } from "#src/engine/domain.ts";
 import { ServicePlans } from "#src/engine/service-plans.ts";
 import type { ConnectionHealth } from "#src/runtime/health.ts";
 import type { SessionPool } from "#src/runtime/pool.ts";
-import { row as rowOf } from "#src/shared/core.ts";
+import { row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";
 import type { SoundPlayer } from "#src/telemetry/sound.ts";
 import type { Tracer } from "#src/telemetry/tracing.ts";
@@ -235,6 +236,30 @@ export abstract class ServiceRuntime extends ServicePlans {
   /** A stale verdict cannot sit forever: requeue it for repair. */
   requeueStaleSteps(now = this.now): number {
     return requeueStaleSteps(this.db, now);
+  }
+
+  /** One seat per active plan, up to the workspace seat quota. */
+  async allocateSeats(_now = this.now): Promise<number> {
+    if (!this.config.policy.seatAllocation) return 0;
+    const plans = rowsOf<{ id: string }>(
+      this.db.query("SELECT id FROM plans WHERE status = 'active' ORDER BY created_at LIMIT 50").all(),
+    );
+    const maxSeats = this.config.budgets?.workspace?.maxConcurrent ?? 2;
+    let allocationCount = 0;
+    for (const plan of plans) {
+      if (getActiveSeatForPlan(this.db, plan.id)) continue;
+      const seatCount = rowOf<{ count: number }>(
+        this.db.query("SELECT COUNT(*) AS count FROM seats WHERE released_at IS NULL").get(),
+      );
+      if ((seatCount?.count ?? 0) >= maxSeats) break;
+      try {
+        await allocateSeat(this, plan.id);
+        allocationCount += 1;
+      } catch (error) {
+        this.logger.warn("seat allocation failed", { planId: plan.id, error: String(error) });
+      }
+    }
+    return allocationCount;
   }
 
   async rematerializeLostSessions(): Promise<{ replaced: number; paused: number }> {

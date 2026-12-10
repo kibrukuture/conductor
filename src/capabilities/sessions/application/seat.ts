@@ -1,4 +1,6 @@
 import type { Database } from "bun:sqlite";
+import { existsSync, rmdirSync, rmSync } from "node:fs";
+import { dirname, resolve, sep } from "node:path";
 import { acquireLease, releaseLease } from "#src/capabilities/leases/index.ts";
 import { createSeatWorktree } from "#src/capabilities/sessions/application/seat-worktree.ts";
 import type { Seat, SeatStatus } from "#src/capabilities/sessions/domain/seat.ts";
@@ -125,7 +127,13 @@ export function getSeat(db: Database, seatId: string): Seat | null {
 
 /** The one live seat for a plan, or null. */
 export function getActiveSeatForPlan(db: Database, planId: string): Seat | null {
-  const seatRow = rowOf<SeatRow>(db.query("SELECT * FROM seats WHERE plan_id = ? AND released_at IS NULL").get(planId));
+  const seatRow = rowOf<SeatRow>(
+    db
+      .query(
+        "SELECT * FROM seats WHERE plan_id = ? AND released_at IS NULL AND status NOT IN ('released', 'quarantined')",
+      )
+      .get(planId),
+  );
   return seatRow === null ? null : toSeat(seatRow);
 }
 
@@ -152,7 +160,7 @@ export function listActiveSeats(db: Database, workspaceId: string): Seat[] {
     db
       .query(
         `SELECT s.* FROM seats s JOIN sessions ss ON ss.id = s.session_id
-         WHERE ss.workspace_id = ? AND s.released_at IS NULL
+         WHERE ss.workspace_id = ? AND s.released_at IS NULL AND s.status NOT IN ('released', 'quarantined')
          ORDER BY s.created_at ASC, s.id ASC`,
       )
       .all(workspaceId),
@@ -279,4 +287,49 @@ export async function allocateSeat(host: SeatHost, planId: string, options: Seat
     releaseLease(host.db, lease.id, host.now);
     throw error;
   }
+}
+
+/**
+ * Releases the plan's live seat: the lease, the seat worktree and the row. The
+ * branch is kept for the finish. Idempotent: no live seat is success.
+ */
+export function releasePlanSeat(db: Database, planId: string, now: number): boolean {
+  const seat = getActiveSeatForPlan(db, planId);
+  if (!seat || seat.releasedAt !== null) return false;
+  const workspace = rowOf<{ root_path: string }>(
+    db
+      .query(
+        `SELECT w.root_path AS root_path FROM plans p
+         JOIN sessions s ON s.id = p.session_id JOIN workspaces w ON w.id = s.workspace_id
+         WHERE p.id = ?`,
+      )
+      .get(planId),
+  );
+  if (seat.leaseId) releaseLease(db, seat.leaseId, now);
+  if (seat.worktreePath && workspace) {
+    const base = resolve(workspace.root_path, ".conductor", "worktrees");
+    const path = resolve(seat.worktreePath);
+    if (path.startsWith(base + sep)) {
+      Bun.spawnSync(["git", "-C", workspace.root_path, "worktree", "remove", "--force", path], {
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      if (existsSync(path)) rmSync(path, { recursive: true, force: true });
+      Bun.spawnSync(["git", "-C", workspace.root_path, "worktree", "prune", "--expire", "now"], {
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      let current = dirname(path);
+      while (current.startsWith(base + sep)) {
+        try {
+          rmdirSync(current);
+        } catch {
+          break;
+        }
+        current = dirname(current);
+      }
+    }
+  }
+  releaseSeat(db, seat.id, now);
+  return true;
 }

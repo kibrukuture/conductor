@@ -32,8 +32,8 @@ function seedSeat(options: { runStatus?: string; released?: boolean; cohort?: st
   ).run(NOW, NOW);
   db.query(
     `INSERT INTO seats (id, plan_id, session_id, cohort, status, runtime, runtime_session_id, created_at, updated_at, released_at)
-     VALUES ('seat1', 'p1', 's1', ?, 'active', 'opencode', 'rt-1', ?, ?, ?)`,
-  ).run(options.cohort ?? "core", NOW, NOW, options.released ? NOW : null);
+     VALUES ('seat1', 'p1', 's1', ?, ?, 'opencode', 'rt-1', ?, ?, ?)`,
+  ).run(options.cohort ?? "core", options.released ? "released" : "active", NOW, NOW, options.released ? NOW : null);
   db.query(
     "INSERT INTO runs (id, step_id, session_id, attempt, status, created_at, updated_at) VALUES ('r1', 'st1', 's1', 1, ?, ?, ?)",
   ).run(options.runStatus ?? "running", NOW, NOW);

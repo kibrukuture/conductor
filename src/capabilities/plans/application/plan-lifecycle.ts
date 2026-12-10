@@ -2,6 +2,7 @@ import { decideApproval, getApproval, listApprovals } from "#src/capabilities/ap
 import { attachPlanBranch } from "#src/capabilities/plans/application/plan-authoring.ts";
 import { assertPlanAdmission, preflightPlan } from "#src/capabilities/plans/application/plan-gates.ts";
 import type { PlanLifecycleHost } from "#src/capabilities/plans/application/plan-host.ts";
+import { releasePlanSeat } from "#src/capabilities/sessions/index.ts";
 import { appendTruthEvent, refreshPlanBranch } from "#src/capabilities/truth/index.ts";
 import {
   activatePlan,
@@ -175,6 +176,7 @@ export function approvePlan(
 }
 
 export function pausePlan(host: PlanLifecycleHost, planId: string): PlanRow {
+  releasePlanSeat(host.db, planId, host.now);
   return pausePlanRow(host.db, planId, host.now);
 }
 
@@ -186,6 +188,7 @@ export function resumePlan(host: PlanLifecycleHost, planId: string): PlanRow {
 }
 
 export function cancelPlan(host: PlanLifecycleHost, planId: string, reason?: string): PlanRow {
+  releasePlanSeat(host.db, planId, host.now);
   return cancelPlanRow(host.db, planId, host.now, reason);
 }
 

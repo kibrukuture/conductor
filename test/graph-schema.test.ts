@@ -187,13 +187,13 @@ describe("migrations 32 to 34: the plan graph, seats and facts", () => {
     insertSeat("seat1", "p1", "/tmp/w1");
     expect(() => insertSeat("seat2", "p1", "/tmp/w2")).toThrow();
 
-    db.query("UPDATE seats SET released_at = ? WHERE id = 'seat1'").run(NOW);
+    db.query("UPDATE seats SET status = 'released', released_at = ? WHERE id = 'seat1'").run(NOW);
     insertSeat("seat2", "p1", "/tmp/w2");
     expect(() => insertSeat("seat3", "p2", "/tmp/w2")).toThrow();
 
-    db.query("UPDATE seats SET released_at = ? WHERE id = 'seat2'").run(NOW);
+    db.query("UPDATE seats SET status = 'released', released_at = ? WHERE id = 'seat2'").run(NOW);
     insertSeat("seat3", "p2", "/tmp/w2");
-    db.query("UPDATE seats SET released_at = ? WHERE id = 'seat3'").run(NOW);
+    db.query("UPDATE seats SET status = 'released', released_at = ? WHERE id = 'seat3'").run(NOW);
     expect(() => insertSeat("seat4", "p2", "/tmp/w3", "bogus")).toThrow();
 
     const active = mustExist(

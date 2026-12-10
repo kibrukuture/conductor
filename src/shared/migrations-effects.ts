@@ -232,4 +232,49 @@ CREATE TABLE step_verdicts (
 );
 `,
   },
+  {
+    version: 51,
+    name: "seat_liveness_invariant",
+    sql: `
+CREATE TABLE seats_rebuild (
+  id                 TEXT PRIMARY KEY,
+  plan_id            TEXT NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+  session_id         TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  cohort             TEXT NOT NULL,
+  status             TEXT NOT NULL CHECK (status IN ('reserved','launching','active','waiting','released','quarantined')),
+  branch             TEXT,
+  base_commit        TEXT,
+  worktree_path      TEXT,
+  lease_id           TEXT REFERENCES leases(id) ON DELETE SET NULL,
+  runtime            TEXT NOT NULL,
+  runtime_session_id TEXT NOT NULL,
+  created_at         INTEGER NOT NULL,
+  updated_at         INTEGER NOT NULL,
+  released_at        INTEGER,
+  parent_session_id  TEXT,
+  role               TEXT,
+  directory          TEXT,
+  CHECK ((status = 'released') = (released_at IS NOT NULL))
+);
+INSERT INTO seats_rebuild (
+  id, plan_id, session_id, cohort, status, branch, base_commit, worktree_path, lease_id,
+  runtime, runtime_session_id, created_at, updated_at, released_at, parent_session_id, role, directory
+)
+SELECT id, plan_id, session_id, cohort,
+  CASE WHEN released_at IS NOT NULL AND status <> 'released' THEN 'released' ELSE status END,
+  branch, base_commit, worktree_path, lease_id, runtime, runtime_session_id, created_at, updated_at,
+  CASE WHEN status = 'released' THEN COALESCE(released_at, updated_at) ELSE NULL END,
+  parent_session_id, role, directory
+FROM seats;
+DROP TABLE seats;
+ALTER TABLE seats_rebuild RENAME TO seats;
+CREATE UNIQUE INDEX ux_seats_active_plan ON seats(plan_id)
+  WHERE released_at IS NULL AND status NOT IN ('released','quarantined');
+CREATE UNIQUE INDEX ux_seats_active_worktree ON seats(worktree_path)
+  WHERE released_at IS NULL AND worktree_path IS NOT NULL AND status NOT IN ('released','quarantined');
+CREATE INDEX ix_seats_status ON seats(status);
+CREATE INDEX ix_seats_session ON seats(session_id);
+CREATE INDEX ix_seats_lease ON seats(lease_id);
+`,
+  },
 ];
