@@ -359,4 +359,11 @@ DROP TABLE IF EXISTS campaigns;
 DROP TABLE IF EXISTS program_manifests;
 `,
   },
+  {
+    version: 53,
+    name: "retire_program_manifests",
+    sql: `
+DROP TABLE IF EXISTS program_manifests;
+`,
+  },
 ];
