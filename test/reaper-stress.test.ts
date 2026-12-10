@@ -1,17 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createRunWorktree, listWorktrees, reapOrphanWorktrees, reapWorktrees } from "#src/capabilities/runs/index.ts";
+import { createRunWorktree, reapOrphanWorktrees, reapWorktrees } from "#src/capabilities/runs/index.ts";
 import { proofState } from "#src/capabilities/truth/application/reconcile.ts";
+import { row } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 const NOW = 1_700_000_000_000;
 const SEED = 1337;
 const TOTAL = 2000;
 const CHUNK = 50;
-const OUTSIDE = process.env.CONDUCTOR_STRESS !== "1";
-const ONLY = process.env.CONDUCTOR_STRESS_CASE ? Number(process.env.CONDUCTOR_STRESS_CASE) : undefined;
+const OUTSIDE = process.env["CONDUCTOR_STRESS"] !== "1";
+const ONLY = process.env["CONDUCTOR_STRESS_CASE"] ? Number(process.env["CONDUCTOR_STRESS_CASE"]) : undefined;
 
 const RUN_STATUSES = ["queued", "running", "succeeded", "failed", "uncertain", "cancelled"] as const;
 const STEP_STATUSES = [
@@ -327,9 +328,9 @@ async function runReaperCase(item: ReaperCase, root: string, sentinel: number): 
   const shouldReap = expectedReap(item.step, item.plan) === "reap" || item.special === "legacy-root";
   reapWorktrees(seed.db, { root, now: NOW });
   reapOrphanWorktrees(seed.db, { root, now: NOW });
-  const claim = seed.db.query("SELECT worktree_path FROM runs WHERE id = ?").get(seed.runId) as {
-    worktree_path: string | null;
-  };
+  const claim = row<{ worktree_path: string | null }>(
+    seed.db.query("SELECT worktree_path FROM runs WHERE id = ?").get(seed.runId),
+  ) ?? { worktree_path: null };
   try {
     if (item.special === "legacy-root") {
       if (claim.worktree_path !== null)
@@ -381,7 +382,7 @@ async function runReaperCase(item: ReaperCase, root: string, sentinel: number): 
   }
 }
 
-async function runReplayCase(item: ReplayCase): Promise<CaseFailure | null> {
+function runReplayCase(item: ReplayCase): CaseFailure | null {
   const root = repo();
   try {
     const outcome = replayOutcome(root, item.replay);
@@ -406,11 +407,8 @@ async function runChunk(cases: StressCase[]): Promise<CaseFailure[]> {
       : 0;
   try {
     for (const item of cases) {
-      const failure = item.family === "replay" ? await runReplayCase(item) : await runReaperCase(item, root, sentinel);
+      const failure = item.family === "replay" ? runReplayCase(item) : await runReaperCase(item, root, sentinel);
       if (failure) failures.push(failure);
-      if (item.family === "reaper" && item.special === "legacy-root") {
-        root; // the root row is released, the repository stays
-      }
     }
   } finally {
     if (sentinel > 0) {
