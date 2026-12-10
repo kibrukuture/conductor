@@ -107,6 +107,30 @@ describe("parseManifest", () => {
     );
   });
 
+  test("rejects an outcome that names live state without a live criterion", () => {
+    const plan = { ...PLAN_A, outcome: "writes the edges and claims" };
+    expect(kinds(manifestWith([plan, PLAN_B]))).toContain("missing-live");
+  });
+
+  test("accepts an outcome that names live state with a sql criterion", () => {
+    const plan = {
+      ...PLAN_A,
+      outcome: "writes the edges and claims",
+      steps: [
+        {
+          key: "s1",
+          title: "s1",
+          description: "s1",
+          acceptance: [
+            { kind: "command" as const, command: "bun test test/a.test.ts" },
+            { kind: "sql" as const, query: "SELECT COUNT(*) AS n FROM plan_edges", expected: 1 },
+          ],
+        },
+      ],
+    };
+    expect(parseManifest(manifestWith([plan, PLAN_B])).ok).toBe(true);
+  });
+
   test("rejects a malformed manifest", () => {
     expect(kinds({})).toContain("shape");
   });

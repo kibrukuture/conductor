@@ -154,6 +154,15 @@ function renderAcceptance(criteria: AcceptanceCriterion[]): string {
         if (criterion.mustChange) bits.push("must differ from the previousAttempt run");
         return `- artifact: ${bits.join(", ")}`;
       }
+      if (criterion.kind === "sql") {
+        return `- sql: \`${criterion.query}\`${criterion.expected === undefined ? " (at least one row)" : ` = ${JSON.stringify(criterion.expected)}`}`;
+      }
+      if (criterion.kind === "event") {
+        const bits = [`event ${criterion.name}`];
+        if (criterion.minCount !== undefined) bits.push(`at least ${criterion.minCount}`);
+        if (criterion.filter) bits.push(`filter ${JSON.stringify(criterion.filter)}`);
+        return `- event: ${bits.join(", ")}`;
+      }
       return `- model judged: ${criterion.rubric}`;
     })
     .join("\n");

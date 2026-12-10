@@ -3,7 +3,9 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { attributeFailure, classifyRetryable, runAcceptance } from "#src/agent/verify.ts";
+import { appendTruthEvent } from "#src/capabilities/truth/index.ts";
 import { ConductorError, mustExist } from "#src/shared/core.ts";
+import { openDatabase } from "#src/shared/db.ts";
 import { rejectionOf } from "#test/helpers.ts";
 
 function root(): string {
@@ -130,5 +132,70 @@ describe("verification runner", () => {
     });
     expect(result.hasPassed).toBe(false);
     expect(classifyRetryable(result.results)).toBe(false);
+  });
+});
+
+describe("live acceptance", () => {
+  test("sql compares a scalar and a row set", async () => {
+    const db = openDatabase(":memory:");
+    db.query("CREATE TABLE sample (id TEXT PRIMARY KEY, n INTEGER)").run();
+    db.query("INSERT INTO sample (id, n) VALUES ('a', 1), ('b', 2)").run();
+    const ctx = { workspaceRoot: root(), db };
+    const scalar = await runAcceptance([{ kind: "sql", query: "SELECT COUNT(*) AS n FROM sample", expected: 2 }], ctx);
+    expect(scalar.hasPassed).toBe(true);
+    const rows = await runAcceptance(
+      [
+        {
+          kind: "sql",
+          query: "SELECT id, n FROM sample ORDER BY id",
+          expected: [
+            { id: "a", n: 1 },
+            { id: "b", n: 2 },
+          ],
+        },
+      ],
+      ctx,
+    );
+    expect(rows.hasPassed).toBe(true);
+    const wrong = await runAcceptance([{ kind: "sql", query: "SELECT COUNT(*) AS n FROM sample", expected: 3 }], ctx);
+    expect(wrong.hasPassed).toBe(false);
+  });
+
+  test("a missing table fails and is not retryable", async () => {
+    const db = openDatabase(":memory:");
+    const result = await runAcceptance([{ kind: "sql", query: "SELECT COUNT(*) AS n FROM absent", expected: 0 }], {
+      workspaceRoot: root(),
+      db,
+    });
+    expect(result.hasPassed).toBe(false);
+    expect(result.isRetryable).toBe(false);
+    expect(mustExist(result.results[0], "result.results[0]").detail).toContain("no such table");
+  });
+
+  test("a write or a second statement is refused", async () => {
+    const db = openDatabase(":memory:");
+    for (const query of ["DELETE FROM plans", "SELECT 1; SELECT 2"]) {
+      const result = await runAcceptance([{ kind: "sql", query, expected: 0 }], { workspaceRoot: root(), db });
+      expect(result.hasPassed).toBe(false);
+    }
+  });
+
+  test("event counts only after the step start and matches the filter", async () => {
+    const db = openDatabase(":memory:");
+    appendTruthEvent(db, {
+      stepId: null,
+      runId: null,
+      event: "step.verified",
+      commitSha: null,
+      payload: { planId: "p1" },
+      now: 1000,
+    });
+    const ctx = { workspaceRoot: root(), db, sinceMs: 500 };
+    const pass = await runAcceptance([{ kind: "event", name: "step.verified", filter: { planId: "p1" } }], ctx);
+    expect(pass.hasPassed).toBe(true);
+    const before = await runAcceptance([{ kind: "event", name: "step.verified" }], { ...ctx, sinceMs: 2000 });
+    expect(before.hasPassed).toBe(false);
+    const other = await runAcceptance([{ kind: "event", name: "step.verified", filter: { planId: "p2" } }], ctx);
+    expect(other.hasPassed).toBe(false);
   });
 });

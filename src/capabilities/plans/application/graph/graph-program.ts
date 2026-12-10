@@ -100,7 +100,7 @@ function ensurePlan(
     host.db
       .query(
         `UPDATE plans SET campaign_id = ?, contract_key = ?, cohort = ?, graph_priority = ?, isolation = ?,
-           surfaces_json = ?, updated_at = ? WHERE id = ?`,
+           surfaces_json = ?, outcome_json = ?, updated_at = ? WHERE id = ?`,
       )
       .run(
         campaignId,
@@ -109,6 +109,7 @@ function ensurePlan(
         plan.priority,
         plan.isolation,
         toJson(plan.surfaces),
+        plan.outcome ? toJson({ text: plan.outcome }) : null,
         host.now,
         byTitle.id,
       );
@@ -123,6 +124,7 @@ function ensurePlan(
     campaignId,
     contractKey: plan.key,
     surfaces: plan.surfaces,
+    ...(plan.outcome ? { outcome: plan.outcome } : {}),
     author: "manifest",
   });
   host.db

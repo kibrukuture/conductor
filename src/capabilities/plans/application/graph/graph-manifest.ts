@@ -23,6 +23,7 @@ const planSchema = z.object({
   priority: z.number().int(),
   dependsOnPlans: z.array(z.string()),
   surfaces: z.array(z.string()),
+  outcome: z.string().optional(),
   finalCheck: z.array(acceptanceSchema).optional(),
   steps: z.array(stepSchema),
 });
@@ -44,6 +45,7 @@ export type ManifestProblemKind =
   | "cycle"
   | "no-steps"
   | "weak-acceptance"
+  | "missing-live"
   | "same-surface";
 
 export interface ManifestProblem {
@@ -55,6 +57,13 @@ export interface ManifestProblem {
 export type ManifestParseResult =
   | { readonly ok: true; readonly manifest: ProgramManifest }
   | { readonly ok: false; readonly problems: readonly ManifestProblem[] };
+
+const LIVE_STATE =
+  /\b(plans|plan_edges|plan_claims|plan_versions|truth_events|campaigns|seats|facts|outbox|runs|edges|claims|seats|rows|counts?|events?)\b/i;
+
+function namesLiveState(text: string): boolean {
+  return LIVE_STATE.test(text);
+}
 
 /** Parses and validates the program manifest. It never creates a plan. */
 export function parseManifest(input: unknown): ManifestParseResult {
@@ -97,6 +106,18 @@ export function parseManifest(input: unknown): ManifestParseResult {
     }
     if (plan.steps.length === 0) {
       problems.push({ kind: "no-steps", planKeys: [plan.key], detail: `plan ${plan.key} has no steps` });
+    }
+    if (plan.outcome && namesLiveState(plan.outcome)) {
+      const hasLiveCriterion = [...(plan.finalCheck ?? []), ...plan.steps.flatMap((step) => step.acceptance)].some(
+        (criterion) => criterion.kind === "sql" || criterion.kind === "event",
+      );
+      if (!hasLiveCriterion) {
+        problems.push({
+          kind: "missing-live",
+          planKeys: [plan.key],
+          detail: `${plan.key}: outcome names live state but no acceptance reads the store (add sql or event)`,
+        });
+      }
     }
     for (const step of plan.steps) {
       const lint = lintAcceptance(step.acceptance);
@@ -187,6 +208,7 @@ export function createManifest(host: PlanLifecycleHost, input: ManifestCreateInp
         campaignId: input.campaignId,
         contractKey: plan.key,
         surfaces: plan.surfaces,
+        ...(plan.outcome ? { outcome: plan.outcome } : {}),
         author: "manifest",
       });
       host.db
