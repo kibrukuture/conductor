@@ -1,6 +1,6 @@
-// Worktrees live under <root>/.conductor/worktrees; nothing else is removed or scanned.
 import type { Database } from "bun:sqlite";
-import { existsSync, realpathSync, rmdirSync, rmSync } from "node:fs";
+
+import { existsSync, readdirSync, readlinkSync, realpathSync, rmdirSync, rmSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { type AcceptanceCriterion, runAcceptance } from "#src/agent/verify.ts";
 import type { RunRow } from "#src/capabilities/runs/domain/run.ts";
@@ -312,40 +312,55 @@ function deleteRunBranch(root: string, planId: string | null, runId: string): vo
   });
 }
 
+/** Pids whose cwd is inside the tree, via /proc on Linux or lsof on macOS. */
+function cwdPids(worktree: string): number[] {
+  const targets = bothPaths(worktree);
+  const pids = new Set<number>();
+  if (existsSync("/proc")) {
+    for (const entry of readdirSync("/proc")) {
+      const pid = Number(entry);
+      if (!Number.isInteger(pid) || pid <= 1) continue;
+      try {
+        const cwd = readlinkSync(`/proc/${pid}/cwd`);
+        if (targets.some((target) => cwd === target || cwd.startsWith(target + sep))) pids.add(pid);
+      } catch {
+        // the process exited between readdir and readlink
+      }
+    }
+    return [...pids];
+  }
+  const listing = Bun.spawnSync(["lsof", "-a", "-d", "cwd", "-Fn"], {
+    stdout: "pipe",
+    stderr: "ignore",
+    timeout: 10_000,
+    killSignal: "SIGKILL" as const,
+  });
+  let pid = 0;
+  for (const line of listing.stdout.toString().split("\n")) {
+    if (line.startsWith("p")) {
+      pid = Number(line.slice(1));
+      continue;
+    }
+    if (!line.startsWith("n") || pid <= 1) continue;
+    const cwd = line.slice(1);
+    if (targets.some((target) => cwd === target || cwd.startsWith(target + sep))) pids.add(pid);
+  }
+  return [...pids];
+}
+
 /** Kills processes whose working directory is inside a worktree being removed. */
 function killWorktreeProcesses(worktree: string): number {
-  const pids = new Set<number>();
+  const pids = new Set<number>(cwdPids(worktree));
   if (existsSync(worktree)) {
-    const outcome = Bun.spawnSync(["lsof", "-t", "+D", worktree], {
+    const listing = Bun.spawnSync(["lsof", "-t", "+D", worktree], {
       stdout: "pipe",
       stderr: "ignore",
       timeout: 5_000,
       killSignal: "SIGKILL" as const,
     });
-    for (const line of outcome.stdout.toString().split("\n")) {
+    for (const line of listing.stdout.toString().split("\n")) {
       const pid = Number(line.trim());
       if (Number.isInteger(pid) && pid > 1) pids.add(pid);
-    }
-  }
-  if (pids.size === 0 || !existsSync(worktree)) {
-    // A hand-removed directory leaves the process cwd pointing at a path that
-    // no longer exists. lsof still reports it, so scan every cwd once.
-    const outcome = Bun.spawnSync(["lsof", "-a", "-d", "cwd", "-Fn"], {
-      stdout: "pipe",
-      stderr: "ignore",
-      timeout: 10_000,
-      killSignal: "SIGKILL" as const,
-    });
-    const targets = bothPaths(worktree);
-    let pid = 0;
-    for (const line of outcome.stdout.toString().split("\n")) {
-      if (line.startsWith("p")) {
-        pid = Number(line.slice(1));
-        continue;
-      }
-      if (!line.startsWith("n") || pid <= 1) continue;
-      const cwd = line.slice(1);
-      if (targets.some((target) => cwd === target || cwd.startsWith(target + sep))) pids.add(pid);
     }
   }
   let killCount = 0;
@@ -365,11 +380,6 @@ function killWorktreeProcesses(worktree: string): number {
   return killCount;
 }
 
-/**
- * Only a directory strictly under .conductor/worktrees is ever touched. The
- * workspace root appears as a worktree_path in legacy rows, and killing or
- * deleting the root would destroy the repository and every process in it.
- */
 function isManagedWorktree(root: string, worktree: string): boolean {
   const targets = bothPaths(worktree);
   return bothPaths(resolve(root, ".conductor", "worktrees")).some((base) =>
