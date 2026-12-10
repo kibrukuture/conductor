@@ -22,6 +22,20 @@ import { ConductorError } from "#src/shared/core.ts";
  * This is the local transport: it drives the running T3 server on this machine
  * without OAuth. The MCP adapter (T3CodeAdapter) remains the remote path.
  */
+export interface TurnSummary {
+  readonly summary: string;
+  readonly summaryChars: number;
+}
+
+/**
+ * The full assistant text, never sliced: the planner parses this exact string.
+ * Telemetry keeps summaryChars and bounds its own display instead.
+ */
+export function turnSummary(text: string | undefined): TurnSummary {
+  const summary = text && text.length > 0 ? text : "turn completed";
+  return { summary, summaryChars: summary.length };
+}
+
 export class T3CliAdapter implements RuntimeAdapter {
   readonly id = "t3code";
   private projectPath: string;
@@ -256,7 +270,7 @@ export class T3CliAdapter implements RuntimeAdapter {
           source: this.id,
           sourceEventId: `${threadId}:completed:${thread.updatedAt ?? ++this.counter}`,
           type: "turn_completed",
-          payload: { ...base, summary: last?.text?.slice(0, 2000) ?? "turn completed" },
+          payload: { ...base, ...turnSummary(last?.text) },
           receivedAt: this.now(),
         });
         this.pending.delete(threadId);

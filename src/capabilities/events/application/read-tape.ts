@@ -2,6 +2,14 @@ import type { Database } from "bun:sqlite";
 import type { TapeEntry } from "#src/capabilities/events/domain/event.ts";
 import { parseJson, rows as rowsOf } from "#src/shared/core.ts";
 
+/** The tape is a display, not the parser input; a long turn is visually bounded. */
+export const TAPE_TEXT_LIMIT = 2000;
+
+export function tapeText(type: string, payload: Record<string, unknown>): string {
+  const raw = typeof payload["summary"] === "string" ? payload["summary"] : `${type} ${JSON.stringify(payload)}`;
+  return raw.length > TAPE_TEXT_LIMIT ? `${raw.slice(0, TAPE_TEXT_LIMIT)}…` : raw;
+}
+
 /** Maps the stored event tape of one session into projection items. */
 export function readTape(db: Database, sessionId: string): TapeEntry[] {
   const rows = rowsOf<{ id: string; type: string; payload_json: string; received_at: number }>(
@@ -17,10 +25,7 @@ export function readTape(db: Database, sessionId: string): TapeEntry[] {
         : row.type === "turn_completed"
           ? "assistant"
           : "other";
-    const text =
-      typeof payload["summary"] === "string"
-        ? payload["summary"]
-        : `${row.type} ${JSON.stringify(payload).slice(0, 2000)}`;
+    const text = tapeText(row.type, payload);
     return {
       id: row.id,
       kind,
