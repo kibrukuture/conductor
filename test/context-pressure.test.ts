@@ -38,7 +38,11 @@ function setup(options: { usage?: { tokens: number; limit?: number } | null; noC
     runtime: adapter,
     ownerId: "daemon-a",
     workspaceRoot: root,
-    config: { ...DEFAULT_CONFIG, policy: { ...DEFAULT_CONFIG.policy, seatAllocation: false, graphAdmission: false, }, continuation: { contextPressureRatio: 0.8 } },
+    config: {
+      ...DEFAULT_CONFIG,
+      policy: { ...DEFAULT_CONFIG.policy, seatAllocation: false, graphAdmission: false },
+      continuation: { contextPressureRatio: 0.8 },
+    },
   });
   const workspace = mustExist(
     conductor.registerWorkspace({ name: "c", rootPath: root }),
