@@ -38,7 +38,11 @@ export function isRepairEntity(entityText: string | undefined): entityText is Re
 const RULES: Record<RepairEntity, Partial<Record<RepairAction, RepairRule>>> = {
   step: {
     rebind: { from: ["unverified", "stale"], to: "done" },
-    "retry-verify": { from: ["blocked", "unverified", "stale"], to: "verifying" },
+    "retry-verify": {
+      from: ["blocked", "unverified", "stale"],
+      to: "verifying",
+      fields: { verify_next_at: null, transient_started_at: null },
+    },
     complete: { from: ["running", "ready", "blocked", "verifying"], to: "done" },
     unblock: { from: ["blocked"], to: "ready" },
   },

@@ -172,7 +172,7 @@ export interface ConductorConfig {
   /** How much recalled memory may enter one prompt. */
   memory: { maxTokens: number; consolidateDays: number; maxPerWorkspace: number };
   /** Default timeout per acceptance command when the criterion names none. */
-  acceptance: { defaultTimeoutMs: number };
+  acceptance: { defaultTimeoutMs: number; transientBudgetMs: number };
   /** Outbox retry policy. Network outages use offlineMs and never dead-letter. */
   retry: { baseMs: number; maxMs: number; maxAttempts: number; offlineMs: number };
   /** Fixed operational numbers that used to be hardcoded. */

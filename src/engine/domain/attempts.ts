@@ -50,6 +50,7 @@ export function completeVerification(
       nextStatus = "blocked";
     }
     transition(db, "steps", step.id, ["verifying"], nextStatus, {}, input.now);
+    db.query("UPDATE steps SET verify_next_at = NULL, transient_started_at = NULL WHERE id = ?").run(step.id);
     if (nextStatus === "done" || nextStatus === "repairing") {
       db.query("UPDATE steps SET stale_reason = NULL WHERE id = ? AND status = ?").run(step.id, nextStatus);
     } else if (nextStatus === "unverified") {

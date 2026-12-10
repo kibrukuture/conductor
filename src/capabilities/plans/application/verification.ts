@@ -3,6 +3,8 @@ import { type AcceptanceCriterion, attributeFailure, type JudgeContext, runAccep
 import { designReviewSections } from "#src/capabilities/compaction/index.ts";
 import { stepEvidenceGap } from "#src/capabilities/plans/application/evidence/step-evidence.ts";
 import { touchesUiSurface } from "#src/capabilities/plans/application/evidence/visual-evidence.ts";
+import { classifyFinalGateFailure } from "#src/capabilities/plans/application/final-gates.ts";
+import { readVerdict, recordVerdict } from "#src/capabilities/plans/application/verdict-cache.ts";
 import { VERDICT_DIR } from "#src/capabilities/plans/application/verdict-read.ts";
 import { acceptancePaths } from "#src/capabilities/plans/application/verification-paths.ts";
 import { verifyWithFrames } from "#src/capabilities/plans/application/visual-frames.ts";
@@ -25,7 +27,7 @@ import type { PlanRow, SessionRow, StepRow } from "#src/engine/rows.ts";
 import { getPlan, getSession, markSessionAttached, upsertSession } from "#src/engine/store.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { parseJson, rows as rowsOf, toJson } from "#src/shared/core.ts";
+import { parseJson, row as rowOf, rows as rowsOf, toJson } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import type { Logger } from "#src/shared/logging.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";
@@ -47,6 +49,11 @@ export interface VerificationHost {
   readonly renderSurface?: (step: StepRow) => Promise<FrameSource> | FrameSource;
 }
 
+function transientDelayMs(elapsedMs: number): number {
+  const step = Math.min(4, Math.floor(elapsedMs / 60_000));
+  return Math.min(8 * 60_000, 15_000 * 2 ** step) * (0.5 + Math.random() * 0.5);
+}
+
 export async function verifyStep(host: VerificationHost, step: StepRow): Promise<boolean> {
   if (step.status !== "verifying") return false;
   const plan = getPlan(host.db, step.plan_id);
@@ -57,6 +64,25 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
   if (!workspace) return false;
   const criteria = parseJson<AcceptanceCriterion[]>(step.acceptance_json, []);
   const run = getLatestRunForStep(host.db, step.id);
+  if (run?.result_commit && run.evidence_hash) {
+    const cached = readVerdict(host.db, {
+      stepId: step.id,
+      runId: run.id,
+      resultCommit: run.result_commit,
+      evidenceHash: run.evidence_hash,
+    });
+    if (cached === true) {
+      tx(host.db, () => {
+        completeVerification(host.db, { stepId: step.id, hasPassed: true, now: host.now, failure: "" });
+        audit(host.db, host.now, "system", "step.verdict_reused", "step", step.id, undefined, {
+          runId: run.id,
+          resultCommit: run.result_commit,
+          evidenceHash: run.evidence_hash,
+        });
+      });
+      return true;
+    }
+  }
   const span = host.tracer?.startSpan("conductor.verify", {
     planId: plan.id,
     stepKey: step.key,
@@ -145,6 +171,24 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
       });
     }
   }
+  if (hasPassed && run) {
+    const runFacts = rowOf<{ result_commit: string | null; evidence_hash: string | null }>(
+      host.db.query("SELECT result_commit, evidence_hash FROM runs WHERE id = ?").get(run.id),
+    );
+    if (runFacts?.result_commit && runFacts.evidence_hash) {
+      recordVerdict(
+        host.db,
+        {
+          stepId: step.id,
+          runId: run.id,
+          resultCommit: runFacts.result_commit,
+          evidenceHash: runFacts.evidence_hash,
+        },
+        host.now,
+        acceptance.outputTail,
+      );
+    }
+  }
   if (!acceptance.hasPassed && isRetryable) {
     const changed = host.changedFiles(workspace.root_path);
     // The step's own test files are related by definition: a failure there is
@@ -167,6 +211,7 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
     }
   }
   const now = host.now;
+  const failureKind = hasPassed ? null : classifyFinalGateFailure(failureSummary, acceptance.outputTail);
   tx(host.db, () => {
     if (!hasPassed && run) {
       const failure = {
@@ -180,6 +225,40 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
       host.db
         .query("UPDATE attempts SET failure_json = ?, updated_at = ? WHERE run_id = ?")
         .run(toJson(failure), now, run.id);
+    }
+    if (!hasPassed && failureKind === "transient") {
+      const startedAt = step.transient_started_at ?? now;
+      const elapsedMs = now - startedAt;
+      const budgetMs = host.config.acceptance.transientBudgetMs;
+      if (elapsedMs < budgetMs) {
+        const nextRetryAt = Math.round(now + transientDelayMs(elapsedMs));
+        host.db
+          .query(
+            "UPDATE steps SET verify_next_at = ?, transient_started_at = ?, updated_at = ? WHERE id = ? AND status = 'verifying'",
+          )
+          .run(nextRetryAt, startedAt, now, step.id);
+        audit(host.db, now, "system", "step.verify_retried", "step", step.id, undefined, {
+          kind: "transient",
+          summary: failureSummary,
+          nextRetryAt,
+          elapsedMs,
+          budgetMs,
+        });
+        return;
+      }
+      audit(host.db, now, "system", "step.verify_budget_exhausted", "step", step.id, undefined, {
+        summary: failureSummary,
+        elapsedMs,
+        budgetMs,
+      });
+      completeVerification(host.db, {
+        stepId: step.id,
+        hasPassed: false,
+        isRetryable: false,
+        now,
+        failure: `${failureSummary} (transient budget exhausted after ${elapsedMs}ms)`,
+      });
+      return;
     }
     completeVerification(host.db, {
       stepId: step.id,
@@ -199,7 +278,11 @@ export async function verifyPendingSteps(
   limit = host.config.tuning.verifyBatch,
 ): Promise<number> {
   const steps = rowsOf<StepRow>(
-    host.db.query("SELECT * FROM steps WHERE status = 'verifying' ORDER BY updated_at LIMIT ?").all(limit),
+    host.db
+      .query(
+        "SELECT * FROM steps WHERE status = 'verifying' AND (verify_next_at IS NULL OR verify_next_at <= ?) ORDER BY updated_at LIMIT ?",
+      )
+      .all(host.now, limit),
   );
   let verified = 0;
   for (const step of steps) {

@@ -204,4 +204,32 @@ ALTER TABLE planning_requests ADD COLUMN retry_request_id TEXT;
 CREATE INDEX ix_planning_requests_retry ON planning_requests(retry_request_id);
 `,
   },
+  {
+    version: 49,
+    name: "step_transient_verify",
+    sql: `
+ALTER TABLE steps ADD COLUMN verify_next_at INTEGER;
+ALTER TABLE steps ADD COLUMN transient_started_at INTEGER;
+CREATE INDEX ix_steps_verify_next ON steps(status, verify_next_at);
+`,
+  },
+  {
+    version: 50,
+    name: "step_verdicts",
+    sql: `
+CREATE TABLE step_verdicts (
+  id            TEXT PRIMARY KEY,
+  step_id       TEXT NOT NULL REFERENCES steps(id) ON DELETE CASCADE,
+  run_id        TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+  result_commit TEXT NOT NULL,
+  evidence_hash TEXT NOT NULL,
+  passed        INTEGER NOT NULL CHECK (passed IN (0,1)),
+  summary       TEXT,
+  output        TEXT,
+  created_at    INTEGER NOT NULL,
+  updated_at    INTEGER NOT NULL,
+  UNIQUE (step_id, run_id, result_commit, evidence_hash)
+);
+`,
+  },
 ];
