@@ -71,12 +71,14 @@ function commitFile(cwd: string, path: string, text: string): void {
   git(cwd, ["commit", "-q", "-m", `edit ${path}`]);
 }
 
-function advancePlanBranch(root: string, planId: string, path: string, text: string): void {
+function advancePlanBranch(root: string, planId: string, path: string, text: string): string {
   const branch = `conductor/${planId}`;
   const temp = mkdtempSync(join(tmpdir(), "conductor-plan-"));
   git(root, ["worktree", "add", "-q", temp, branch]);
   commitFile(temp, path, text);
+  const head = git(temp, ["rev-parse", "HEAD"]);
   git(root, ["worktree", "remove", "--force", temp]);
+  return head;
 }
 
 describe("the worktree merge proof", () => {
@@ -143,6 +145,44 @@ describe("the worktree merge proof", () => {
     )?.result_commit;
     expect(recorded).not.toBeNull();
     expect(planHead === recorded).toBe(true);
+  }, 60_000);
+
+  test("a rebase that changes the verdict fails and leaves the plan ref where it was", async () => {
+    const root = repo();
+    const base = git(root, ["rev-parse", "HEAD"]);
+    // The criterion is true before the rebase and false after the plan-side
+    // file arrives with the rebase.
+    const caseData = seedCase(root, [{ kind: "command", command: "sh -c 'test ! -f plan-side.txt'" }]);
+    git(root, ["branch", `conductor/${caseData.planId}`, base]);
+    const worktree = createRunWorktree(caseData.db, {
+      root,
+      planId: caseData.planId,
+      runId: caseData.runId,
+      now: NOW,
+    });
+    commitFile(worktree.path, "own.txt", "own");
+    const beforeCriterion = Bun.spawnSync(["sh", "-c", "test ! -f plan-side.txt"], { cwd: worktree.path });
+    expect(beforeCriterion.exitCode).toBe(0);
+    const rootBefore = {
+      head: git(root, ["rev-parse", "HEAD"]),
+      tree: git(root, ["rev-parse", "HEAD^{tree}"]),
+      status: git(root, ["status", "--porcelain"]),
+    };
+    const planSide = advancePlanBranch(root, caseData.planId, "plan-side.txt", "plan moved\n");
+    expect(git(root, ["rev-parse", `refs/heads/conductor/${caseData.planId}`])).toBe(planSide);
+    const merged = await mergeRunWorktree(caseData.db, {
+      root,
+      planId: caseData.planId,
+      runId: caseData.runId,
+      now: NOW,
+      verifyAcceptance: false,
+    });
+    expect(merged.merged).toBe(false);
+    if (!merged.merged) expect(merged.kind).toBe("acceptance");
+    expect(git(root, ["rev-parse", `refs/heads/conductor/${caseData.planId}`])).toBe(planSide);
+    expect(git(root, ["rev-parse", "HEAD"])).toBe(rootBefore.head);
+    expect(git(root, ["rev-parse", "HEAD^{tree}"])).toBe(rootBefore.tree);
+    expect(git(root, ["status", "--porcelain"])).toBe(rootBefore.status);
   }, 60_000);
 
   test("a rebase changes the tree, so acceptance runs again before the ref moves", async () => {
