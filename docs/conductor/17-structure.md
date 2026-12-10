@@ -149,9 +149,9 @@ found its name yet.
 `capabilities/plans/test/` or `test/plans/`, `capabilities/compaction/docs/`. A test that
 lives far from its subject drifts. The same for fixtures.
 
-## The size rule: a trigger, not a guillotine
+## The size signal: reported, never a verdict
 
-The research does not support a magic number.
+The research does not support a magic number, so the gate no longer pretends one exists.
 
 - **Google** says 100 lines is usually reasonable for a CL and 1000 is usually too large, but there are no hard and fast rules. The unit is one self-contained change, not a line count.
 - **Linux** says a function should fit one or two 80x24 screens, and the maximum length is inversely proportional to complexity.
@@ -160,27 +160,25 @@ The research does not support a magic number.
 - **El Emam et al. 2001** found class size confounds object-oriented metrics. Size matters, but it is not the whole story.
 - **Ousterhout** defines a deep module as a small interface hiding a lot of functionality, and a shallow module as a broad interface hiding little. Splitting a deep module into shallow ones adds interface cost without hiding anything.
 
-So a line count is a review-capacity signal, not a design verdict. The rule is two-tier:
+A line count is a review-capacity signal, not a design verdict. The gate reports the
+number and never fails on it. The file is judged by what it contains and how it changes:
 
-| Tier | File | Test | Public methods | Files per folder | Depth |
-|---|---|---|---|---|---|
-| Soft | 300 | 500 | 20 | 15 | 4 |
-| Hard | 600 | 800 | 30 | 25 | 5 |
+1. **One concept.** Every export's head noun is the same glossary concept, or a set the
+   glossary defines as one. The naming gate enforces this for every file, at any length.
+2. **One reason to change.** A change may not turn a cohesive file into a drifting one. The
+   share of commits that land with the file's own capability is measured at the merge-base and
+   at the head; drift that already existed is not charged to the new change.
+3. **Deep interface.** The public exports are few relative to the implementation, and a caller
+   needs to know little. A broad interface means the file is doing too much.
+4. **No shallow split.** A proposed split must give every module at least two public exports.
+   If not, splitting adds interface cost without hiding anything.
 
-- A **soft** breach requires a cohesion proof. The file stays if the proof passes.
-- A **hard** breach fails unless an exemption is recorded and approved.
-- Never split a file merely to get under a number.
+A 1,000-line file that is one concept and changes with its capability stays. A 200-line file
+that exports four unrelated concepts fails. That is the difference between a size rule and a
+design rule. No line count can turn either verdict.
 
-The cohesion proof is four checks, recorded in the structure ledger:
-
-1. **One concept.** Every export's head noun is the same glossary concept, or a set the glossary defines as one. The naming gate already computes the head nouns.
-2. **One reason to change.** Git co-change entropy is low: the file's commits are dominated by one capability, at least 0.8 by share.
-3. **Deep interface.** The public exports are few relative to the implementation, and a caller needs to know little. A broad interface means the file is doing too much.
-4. **No shallow split.** A proposed split would produce modules with at least two public exports and at least 80 lines each. If not, splitting adds interface cost without hiding anything.
-
-A file that passes all four may stay at 450 lines. A 250-line file that fails check 1 splits, even though it is under the soft budget. That is the difference between a size rule and a design rule.
-
-Exemptions: migrations, generated code, data tables, protocol codecs, and a cohesive monolith with a recorded proof. The exemption file is protected, each entry has a reason and an expiry, and any change to the file reopens the decision.
+The gate does not carry a baseline or an exemption file. The base commit is the record, so
+there is nothing to waive.
 
 ## The enforceable rules
 
@@ -196,7 +194,7 @@ Exemptions: migrations, generated code, data tables, protocol codecs, and a cohe
 | S8 | No imports from an ancestor folder | dependency-cruiser |
 | S9 | No orphan modules | dependency-cruiser |
 | S10 | `shared` has at least two dependents | custom script |
-| S11 | Size is a trigger: 300 lines soft, 600 hard; class 20/30 public methods; folder 15/25 files; depth 4/5. A soft breach needs a cohesion proof. A hard breach fails unless exempt. | custom script |
+| S11 | Size is reported, never a verdict. One concept per file and change cohesion are enforced by the naming gate; folder 20 files and depth 4 are enforced by the structure gate. | custom script |
 | S12 | Tests may import production; production may not import tests | dependency-cruiser |
 | S13 | Files that co-change in git belong to the same capability | custom script, advisory at first |
 | S14 | A new capability is added to the capability list, not hidden in a generic folder | custom script |

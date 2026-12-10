@@ -101,17 +101,16 @@ function main(): number {
   const writeVocabulary = Bun.argv.includes("--write-vocabulary");
   const files = walk(resolve(ROOT, "src"));
   const violations: Violation[] = [];
-  const sources: { file: string; source: string; lines: number }[] = [];
+  const sources: { file: string; source: string }[] = [];
   const vocabulary = readVocabulary();
   for (const file of files) {
     const rel = relative(ROOT, file);
     const source = readFileSync(file, "utf8");
-    const lines = source.split("\n").length;
-    sources.push({ file: rel, source, lines });
+    sources.push({ file: rel, source });
     violations.push(...lintSource(source, { file: rel, vocabulary }));
     const fileCohesion = checkFileCohesion(source, rel);
     if (fileCohesion) violations.push(fileCohesion);
-    const shallow = checkShallowFile(source, rel, lines);
+    const shallow = checkShallowFile(source, rel);
     if (shallow) violations.push(shallow);
   }
   violations.push(...checkFolderCohesion(sources));

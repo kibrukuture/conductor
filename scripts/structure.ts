@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { exportedConceptCount } from "#scripts/cohesion.ts";
+import { lineCount } from "#scripts/line-count.ts";
 import { join, relative, resolve } from "node:path";
 
 type Mode = "report" | "error";
@@ -13,22 +14,13 @@ type DependencyViolation = {
 type StructureReport = {
   generatedAt: string;
   mode: Mode;
-  files: { path: string; lines: number; concepts: number; overSoft: boolean; overBudget: boolean }[];
+  files: { path: string; lines: number; concepts: number }[];
   folders: { path: string; files: number; overBudget: boolean; depth: number }[];
   dependencyViolations: DependencyViolation[];
   dependencyError: string | null;
 };
 
-const SOFT_FILE_LINES = 300;
-const HARD_FILE_LINES = 600;
 const SOFT_FOLDER_FILES = 20;
-
-/** One rule: at most 300 lines, or 600 when the file is one exported concept. */
-export function fileSizeIssue(lines: number, concepts: number): string | null {
-  if (lines > HARD_FILE_LINES) return "over 600 lines";
-  if (lines > SOFT_FILE_LINES && concepts > 1) return `${concepts} exported concepts`;
-  return null;
-}
 const SOFT_DEPTH = 4;
 const ROOT = process.cwd();
 
@@ -53,22 +45,14 @@ function collectFiles(): StructureReport["files"] {
     .filter((path) => /\.(ts|tsx)$/.test(path))
     .map((path) => {
       const source = readFileSync(path, "utf8");
-      const lines = source.split("\n").length;
+      const lines = lineCount(source);
       let concepts = 0;
-      if (lines > SOFT_FILE_LINES) {
-        try {
-          concepts = exportedConceptCount(source);
-        } catch {
-          concepts = 99;
-        }
+      try {
+        concepts = exportedConceptCount(source);
+      } catch {
+        concepts = 99;
       }
-      return {
-        path: relative(ROOT, path),
-        lines,
-        concepts,
-        overSoft: lines > SOFT_FILE_LINES,
-        overBudget: lines > HARD_FILE_LINES,
-      };
+      return { path: relative(ROOT, path), lines, concepts };
     });
 }
 
@@ -210,7 +194,6 @@ function buildReport(mode: Mode): StructureReport {
 
 function violationKeys(report: StructureReport): string[] {
   const keys: string[] = [];
-  for (const file of report.files) if (file.overBudget) keys.push(`file:${file.path}`);
   for (const folder of report.folders) {
     if (folder.overBudget) keys.push(`folder:${folder.path}`);
     if (folder.depth > SOFT_DEPTH) keys.push(`depth:${folder.path}`);
@@ -221,15 +204,12 @@ function violationKeys(report: StructureReport): string[] {
 }
 
 function summarize(report: StructureReport): string {
-  const overFiles = report.files.filter((file) => file.overBudget).length;
-  const cohesiveFiles = report.files.filter((file) => file.overSoft && !file.overBudget && file.concepts <= 1).length;
-  const grabBags = report.files.filter((file) => file.overSoft && file.concepts > 1).length;
+  const multiConcept = report.files.filter((file) => file.concepts > 1).length;
   const overFolders = report.folders.filter((folder) => folder.overBudget).length;
   const tooDeep = report.folders.filter((folder) => folder.depth > SOFT_DEPTH).length;
   return [
-    `files over ${HARD_FILE_LINES} lines: ${overFiles}`,
-    `cohesive files between ${SOFT_FILE_LINES} and ${HARD_FILE_LINES} lines: ${cohesiveFiles}`,
-    `grab bags over ${SOFT_FILE_LINES} lines: ${grabBags}`,
+    `files: ${report.files.length}`,
+    `files exporting more than one concept: ${multiConcept} (reported; the naming gate owns the limit)`,
     `folders over ${SOFT_FOLDER_FILES} files: ${overFolders}`,
     `folders deeper than ${SOFT_DEPTH}: ${tooDeep}`,
     `dependency violations: ${report.dependencyViolations.length}`,
@@ -262,19 +242,6 @@ function main(): number {
   if (keys.length > 0) {
     console.error(`structure violations: ${keys.length}`);
     for (const key of keys) console.error(`  ${key}`);
-    return 1;
-  }
-  // The file-size rule is one rule: at most 300 lines unless the file is one
-  // exported concept, and never more than 600. The concept graph is computed
-  // from the file itself, so there is no proof or baseline to game.
-  const sizeIssues = report.files
-    .map((file) => ({ file, issue: fileSizeIssue(file.lines, file.concepts) }))
-    .filter((entry) => entry.issue !== null);
-  if (sizeIssues.length > 0) {
-    console.error(`file-size rule failed: ${sizeIssues.length}`);
-    for (const entry of sizeIssues) {
-      console.error(`  ${entry.file.path} (${entry.file.lines} lines, ${entry.issue ?? ""})`);
-    }
     return 1;
   }
   console.log("structure gate: no new violations");
