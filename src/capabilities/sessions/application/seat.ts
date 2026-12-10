@@ -127,7 +127,13 @@ export function getSeat(db: Database, seatId: string): Seat | null {
 
 /** The one live seat for a plan, or null. */
 export function getActiveSeatForPlan(db: Database, planId: string): Seat | null {
-  const seatRow = rowOf<SeatRow>(db.query("SELECT * FROM seats WHERE plan_id = ? AND released_at IS NULL").get(planId));
+  const seatRow = rowOf<SeatRow>(
+    db
+      .query(
+        "SELECT * FROM seats WHERE plan_id = ? AND released_at IS NULL AND status NOT IN ('released', 'quarantined')",
+      )
+      .get(planId),
+  );
   return seatRow === null ? null : toSeat(seatRow);
 }
 
@@ -154,7 +160,7 @@ export function listActiveSeats(db: Database, workspaceId: string): Seat[] {
     db
       .query(
         `SELECT s.* FROM seats s JOIN sessions ss ON ss.id = s.session_id
-         WHERE ss.workspace_id = ? AND s.released_at IS NULL
+         WHERE ss.workspace_id = ? AND s.released_at IS NULL AND s.status NOT IN ('released', 'quarantined')
          ORDER BY s.created_at ASC, s.id ASC`,
       )
       .all(workspaceId),
