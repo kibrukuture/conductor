@@ -50,7 +50,7 @@ function forge(options: ForgeOptions): { port: FinishPullRequestPort; repo: Fini
       if (options.pushError) throw new Error(options.pushError);
     },
     branchHead: () => "head-5",
-    isAncestor: () => true,
+    isAncestor: (commit) => commit.startsWith("merge-"),
     deleteLocal: () => undefined,
   };
   return { port, repo };
@@ -132,7 +132,7 @@ describe("finish failure classification and retry", () => {
       fetch: () => undefined,
       pushBranch: () => undefined,
       branchHead: () => "head-5",
-      isAncestor: () => true,
+      isAncestor: (commit) => commit.startsWith("merge-"),
       deleteLocal: () => undefined,
     };
     expect(await ctx.conductor.finishReadyPlans({ port, repo })).toBe(0);

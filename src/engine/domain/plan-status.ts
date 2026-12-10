@@ -196,6 +196,7 @@ export interface MergeFacts {
   readonly mergeCommit: string;
   readonly prNumber: number;
   readonly url: string;
+  readonly isNoChange: boolean;
 }
 
 /** A merge recorded by an earlier finish attempt, so a retry never duplicates it. */
@@ -214,6 +215,7 @@ export function readMergeEvent(db: Database, planId: string): MergeFacts | null 
     mergeCommit: typeof payload["mergeCommit"] === "string" ? payload["mergeCommit"] : "",
     prNumber: typeof payload["pr"] === "number" ? payload["pr"] : 0,
     url: typeof payload["url"] === "string" ? payload["url"] : "",
+    isNoChange: payload["isNoChange"] === true,
   };
 }
 

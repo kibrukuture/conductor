@@ -67,6 +67,12 @@ merge, delete) are idempotent by the plan and exact head.
   finish is `merged`, the work steps are done or cancelled, and a `plan.merged`
   event exists for the plan. A plan with no branch (a workspace outside a
   repository) is the one explicit exception.
+- **No change is a landing, not a failure.** A plan whose branch adds no commit
+  the base lacks has nothing to pull-request. The finish proves that with
+  `git merge-base --is-ancestor <head> <origin/base>`, records a no-change merge
+  (`pr.state = "none"`, `isNoChange: true`), syncs the base, deletes the branch
+  and closes the plan. It never opens a PR the provider would refuse and never
+  matches the provider's error text.
 - **One writer.** The record moves only through the finish function. No card,
   command or tool writes a finish field.
 - **One view.** The card, the status command, the plan document and the MCP

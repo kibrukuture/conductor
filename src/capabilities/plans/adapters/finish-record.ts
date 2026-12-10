@@ -192,6 +192,25 @@ export function recordFinishMerge(
   );
 }
 
+/** The branch adds no commit the base lacks: the plan landed with no change. */
+export function recordFinishNoChange(db: Database, planId: string, head: string, now: number): void {
+  const record = requirePlanFinish(db, planId);
+  const mergedAt = record.finish_merged_at ?? now;
+  const branchDeletedAt = record.finish_branch_deleted_at ?? now;
+  recordFinishDetails(
+    db,
+    planId,
+    {
+      prJson: toJson({ number: 0, url: "", headSha: head, state: "none" }),
+      gateJson: toJson({ status: "none", runUrl: null, startedAt: null }),
+      mergeCommit: head,
+      mergedAt,
+      branchDeletedAt,
+    },
+    now,
+  );
+}
+
 /**
  * The only status writer. The record and the plans compatibility columns move
  * together or not at all; a plan without a record is refused.

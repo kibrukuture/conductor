@@ -57,6 +57,7 @@ function utcTime(ms: number | null): string | null {
 /** The finish row sentence, from the record and the blocking step. */
 export function finishDetail(facts: FinishRowFacts): string {
   if (facts.finishStatus === "merged") {
+    if (facts.pullRequest?.state === "none") return "no change to land, branch deleted";
     const commitText = facts.mergeCommit ? ` ${facts.mergeCommit.slice(0, 8)}` : "";
     return `merged${commitText}, branch deleted`;
   }

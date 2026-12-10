@@ -9,7 +9,7 @@ import {
   finishPlan,
 } from "#src/capabilities/truth/index.ts";
 import { setPlanFinishStatus } from "#src/engine/domain.ts";
-import { mustExist, rows } from "#src/shared/core.ts";
+import { mustExist, parseJson, row as rowOf, rows } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 const NOW = 1_700_000_000_000;
@@ -23,6 +23,8 @@ interface Options {
   readonly mergeVisibleAfterFetch?: boolean;
   readonly fetchSeesMerge?: boolean;
   readonly lagHead?: string;
+  readonly noCommits?: boolean;
+  readonly deleteRemoteFails?: boolean;
 }
 
 interface Fixture {
@@ -73,7 +75,9 @@ function fixture(options: Options = {}): Fixture {
     },
     deleteBranch: () => {
       calls.deletedRemote += 1;
-      return Promise.resolve();
+      return options.deleteRemoteFails === true
+        ? Promise.reject(new Error("remote branch is gone"))
+        : Promise.resolve();
     },
   };
   const repo: FinishRepo = {
@@ -82,8 +86,13 @@ function fixture(options: Options = {}): Fixture {
       if (options.fetchSeesMerge !== false) hasMerged = true;
     },
     pushBranch: () => undefined,
-    branchHead: () => "head-sha",
-    isAncestor: () => hasMerged || options.lagHead !== undefined,
+    branchHead: () => (options.noCommits === true ? "base-sha" : "head-sha"),
+    isAncestor: (commit, base) => {
+      if (commit === "base-sha") return options.noCommits === true;
+      if (commit === "old-head") return base === "head-sha";
+      if (commit === "merge-sha") return hasMerged;
+      return false;
+    },
     deleteLocal: () => {
       if (branchDeleteFails) throw new Error("cannot delete local branch");
       calls.deletedLocal += 1;
@@ -196,6 +205,70 @@ describe("finish runner", () => {
     expect(outcome.merged ? "" : outcome.kind).toBe("unmerged");
     expect(planOf(setup.db).finish_status).toBe("waiting");
     expect(planOf(setup.db).status).toBe("active");
+  });
+
+  test("a branch with no commits lands without a pull request", async () => {
+    const setup = fixture({ noCommits: true });
+    const outcome = await finishPlan(request(setup));
+    expect(outcome.merged).toBe(true);
+    expect(setup.calls.opened).toBe(0);
+    expect(setup.calls.merged).toBe(0);
+    expect(setup.calls.deletedLocal).toBe(1);
+    const plan = planOf(setup.db);
+    expect(plan.finish_status).toBe("merged");
+    expect(plan.status).toBe("done");
+    const event = mustExist(
+      rowOf<{ payload_json: string }>(
+        setup.db.query("SELECT payload_json FROM truth_events WHERE event = 'plan.merged'").get(),
+      ),
+      "event",
+    );
+    const payload = parseJson<{ mergeCommit: string; pr: number; isNoChange: boolean }>(event.payload_json, {
+      mergeCommit: "",
+      pr: -1,
+      isNoChange: false,
+    });
+    expect(payload).toMatchObject({ mergeCommit: "base-sha", pr: 0, isNoChange: true });
+  });
+
+  test("a no-commit branch that never reached origin still lands", async () => {
+    const setup = fixture({ noCommits: true, deleteRemoteFails: true });
+    const outcome = await finishPlan(request(setup));
+    expect(outcome.merged).toBe(true);
+    expect(setup.calls.deletedLocal).toBe(1);
+    expect(planOf(setup.db).finish_status).toBe("merged");
+  });
+
+  test("a recorded no-change merge retries without reopening a pull request", async () => {
+    const setup = fixture({ noCommits: true });
+    appendTruthEvent(setup.db, {
+      stepId: null,
+      runId: null,
+      event: "plan.merged",
+      commitSha: "base-sha",
+      payload: {
+        planId: PLAN,
+        head: "base-sha",
+        mergeCommit: "base-sha",
+        pr: 0,
+        url: "",
+        isNoChange: true,
+      },
+      now: NOW,
+    });
+    const outcome = await finishPlan(request(setup));
+    expect(outcome.merged).toBe(true);
+    expect(outcome.merged ? outcome.prNumber : -1).toBe(0);
+    expect(setup.calls.opened).toBe(0);
+    expect(planOf(setup.db).finish_status).toBe("merged");
+    const finish = mustExist(
+      rowOf<{ finish_pr_json: string | null }>(
+        setup.db.query("SELECT finish_pr_json FROM plan_finish WHERE plan_id = ?").get(PLAN),
+      ),
+      "finish",
+    );
+    const pr = parseJson<{ state: string }>(finish.finish_pr_json ?? "", { state: "" });
+    expect(pr.state).toBe("none");
   });
 
   test("an already merged pull request is reused, not reopened", async () => {

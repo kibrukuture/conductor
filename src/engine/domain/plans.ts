@@ -14,6 +14,7 @@ export {
   recordFinishDetails,
   recordFinishGate,
   recordFinishMerge,
+  recordFinishNoChange,
   recordFinishWaiting,
 } from "#src/capabilities/plans/adapters/finish-record.ts";
 export type { FinishCheck, MergeFacts } from "#src/engine/domain/plan-status.ts";
