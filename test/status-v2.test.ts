@@ -3,9 +3,13 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runBoardAction } from "#src/app/board-actions.ts";
+import { runCli } from "#src/app/cli.ts";
+import { callTool } from "#src/app/mcp/call-tool.ts";
 import { finishStage, startStage } from "#src/capabilities/plans/index.ts";
 import { captureRunFileChanges } from "#src/capabilities/runs/index.ts";
 import { statusDrafts } from "#src/engine/status-model.ts";
+import { recordOf } from "#src/runtime/payloads.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { makeCtx } from "#test/helpers.ts";
 
@@ -200,5 +204,67 @@ describe("retire", () => {
       "plan",
     );
     expect(row.status).toBe("cancelled");
+  });
+});
+
+describe("priority command and MCP surface", () => {
+  test("the CLI plan priority command changes the draft priority", async () => {
+    const ctx = makeCtx({ attach: true });
+    const plan = ctx.conductor.createPlan({
+      sessionId: ctx.sessionId,
+      title: "cli priority",
+      goal: "priority",
+      steps: [{ key: "s", title: "s", description: "s", acceptance: [] }],
+    });
+    const output: string[] = [];
+    const code = await runCli(["plan", "priority", plan.id, "7", "--reason", "cli test"], {
+      conductor: ctx.conductor,
+      config: DEFAULT_CONFIG,
+      db: ctx.db,
+      out: (text) => output.push(text),
+      err: () => undefined,
+    });
+    expect(code).toBe(0);
+    const row = mustExist(
+      rowOf<{ priority: number; priority_reason: string }>(
+        ctx.db.query("SELECT priority, priority_reason FROM plans WHERE id = ?").get(plan.id),
+      ),
+      "plan",
+    );
+    expect(row).toEqual({ priority: 7, priority_reason: "cli test" });
+  });
+
+  test("the MCP priority tool changes the draft priority", async () => {
+    const ctx = makeCtx({ attach: true });
+    const plan = ctx.conductor.createPlan({
+      sessionId: ctx.sessionId,
+      title: "mcp priority",
+      goal: "priority",
+      steps: [{ key: "s", title: "s", description: "s", acceptance: [] }],
+    });
+    const result = recordOf(
+      await callTool(ctx.conductor, "conductor_plan_priority", { planId: plan.id, priority: 4, reason: "mcp test" }),
+    );
+    expect(result["priority"]).toBe(4);
+    const row = mustExist(
+      rowOf<{ priority: number; priority_reason: string }>(
+        ctx.db.query("SELECT priority, priority_reason FROM plans WHERE id = ?").get(plan.id),
+      ),
+      "plan",
+    );
+    expect(row.priority).toBe(4);
+    expect(row.priority_reason).toBe("mcp test");
+  });
+
+  test("the MCP status card tool starts and stops the live page", async () => {
+    const ctx = makeCtx({ attach: true });
+    const started = recordOf(await callTool(ctx.conductor, "conductor_status_card", { action: "start", port: 0 }));
+    const url = typeof started["url"] === "string" ? started["url"] : "";
+    expect(url).toContain("/status-card");
+    const page = await fetch(url);
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain("Finish stages");
+    const stopped = recordOf(await callTool(ctx.conductor, "conductor_status_card", { action: "stop" }));
+    expect(stopped["running"]).toBe(false);
   });
 });

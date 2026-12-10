@@ -123,6 +123,10 @@ export abstract class ServicePlans extends ServiceModels {
     return planLifecycle.createPlan(this, input);
   }
 
+  setPlanPriority(planId: string, priority: number, reason: string | null = null): PlanRow {
+    return planLifecycle.setPlanPriority(this, planId, priority, reason);
+  }
+
   submitPlan(planId: string): { plan: PlanRow; approval: ApprovalRow | null } {
     return planLifecycle.submitPlan(this, planId);
   }

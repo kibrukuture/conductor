@@ -19,6 +19,8 @@ export interface PlanRow {
   title: string;
   goal: string;
   status: PlanStatus;
+  priority: number;
+  priority_reason: string | null;
   budget_id: string | null;
   final_check_json: string | null;
   final_check_status: "none" | "pending" | "passed" | "failed";
