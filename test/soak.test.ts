@@ -19,7 +19,7 @@ describe("soak (fast)", () => {
       workspaceRoot: "/tmp",
       config: {
         ...DEFAULT_CONFIG,
-        policy: { ...DEFAULT_CONFIG.policy, autoAcceptPlans: true },
+        policy: { ...DEFAULT_CONFIG.policy, autoAcceptPlans: true, seatAllocation: false, graphAdmission: false },
         budgets: { workspace: { maxTokens: 1_000_000, maxMinutes: 10_000, maxAttempts: 10_000, maxConcurrent: 4 } },
       },
     });
