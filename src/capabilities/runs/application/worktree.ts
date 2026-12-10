@@ -1,3 +1,4 @@
+// Worktrees live under <root>/.conductor/worktrees; nothing else is removed or scanned.
 import type { Database } from "bun:sqlite";
 import { existsSync, realpathSync, rmdirSync, rmSync } from "node:fs";
 import { dirname, resolve, sep } from "node:path";
