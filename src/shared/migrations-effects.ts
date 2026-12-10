@@ -251,16 +251,16 @@ CREATE TABLE seats_rebuild (
   created_at         INTEGER NOT NULL,
   updated_at         INTEGER NOT NULL,
   released_at        INTEGER,
-  CHECK ((status IN ('released','quarantined')) = (released_at IS NOT NULL))
+  CHECK ((status = 'released') = (released_at IS NOT NULL))
 );
 INSERT INTO seats_rebuild (
   id, plan_id, session_id, cohort, status, branch, base_commit, worktree_path, lease_id,
   runtime, runtime_session_id, created_at, updated_at, released_at
 )
 SELECT id, plan_id, session_id, cohort,
-  CASE WHEN released_at IS NOT NULL AND status NOT IN ('released','quarantined') THEN 'released' ELSE status END,
+  CASE WHEN released_at IS NOT NULL AND status <> 'released' THEN 'released' ELSE status END,
   branch, base_commit, worktree_path, lease_id, runtime, runtime_session_id, created_at, updated_at,
-  CASE WHEN status IN ('released','quarantined') THEN COALESCE(released_at, updated_at) ELSE NULL END
+  CASE WHEN status = 'released' THEN COALESCE(released_at, updated_at) ELSE NULL END
 FROM seats;
 DROP TABLE seats;
 ALTER TABLE seats_rebuild RENAME TO seats;

@@ -51,6 +51,7 @@ describe("the seat schema invariant", () => {
     expect(() => seatSql(database, "b", "p", "active", NOW, null)).toThrow();
     expect(() => seatSql(database, "c", "p", "active", null, null)).not.toThrow();
     expect(() => seatSql(database, "d", "p", "released", NOW, null)).not.toThrow();
+    expect(() => seatSql(database, "q", "p2", "quarantined", null, null)).not.toThrow();
   });
 
   test("one live seat per plan and per worktree, released frees the slot", () => {

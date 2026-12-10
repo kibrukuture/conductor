@@ -70,7 +70,7 @@ describe("the seat lifecycle matrix", () => {
             item.hasPath ? "/tmp/seat-matrix/work" : null,
             NOW,
             NOW,
-            item.seat === "released" || item.seat === "quarantined" ? NOW : null,
+            item.seat === "released" ? NOW : null,
           );
       }
       if (item.isAttached) database.query("UPDATE sessions SET attached_at = ? WHERE id='s'").run(NOW);
