@@ -191,10 +191,12 @@ export class GitHubPullRequestPort implements FinishPullRequestPort {
 
   deleteBranch(branch: string): Promise<void> {
     const remoteRun = git(this.root, ["push", "origin", "--delete", branch]);
-    if (remoteRun.code !== 0) {
-      throw new ConductorError("internal", `cannot delete origin/${branch}`);
-    }
-    return Promise.resolve();
+    if (remoteRun.code === 0) return Promise.resolve();
+    // A merge may have deleted the branch already. Deleting an absent branch is
+    // the same outcome as deleting a present one, so it is not a failure.
+    const remoteRef = git(this.root, ["ls-remote", "--heads", "origin", branch]);
+    if (remoteRef.code === 0 && remoteRef.stdout.trim() === "") return Promise.resolve();
+    throw new ConductorError("internal", `cannot delete origin/${branch}`);
   }
 }
 
@@ -258,6 +260,10 @@ export class GitPlanRepo implements FinishRepo {
       }
     }
     const deleteRun = git(this.root, ["branch", "-D", branch]);
-    if (deleteRun.code !== 0) throw new ConductorError("internal", `cannot delete local branch ${branch}`);
+    if (deleteRun.code !== 0) {
+      const exists = git(this.root, ["rev-parse", "--verify", `refs/heads/${branch}`]);
+      if (exists.code !== 0) return;
+      throw new ConductorError("internal", `cannot delete local branch ${branch}`);
+    }
   }
 }
