@@ -5,6 +5,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { parseJson } from "#src/shared/core.ts";
 
 const ROOT = process.cwd();
 const DOC = join(ROOT, "docs/conductor/32-run-isolation.md");
@@ -29,7 +30,14 @@ function main(): number {
     console.error("the document has no json evidence block");
     return 1;
   }
-  const block = JSON.parse(match[1]) as EvidenceBlock;
+  const block = parseJson<EvidenceBlock>(match[1], {
+    worktreesCreated: 0,
+    worktreesReaped: 0,
+    orphansSwept: 0,
+    scenarios: 0,
+    gateTests: 0,
+    survivors: -1,
+  });
   const failures = [
     DEFAULT_CONFIG.policy.isolateWorktrees ? null : "isolation is not on by default",
     block.worktreesCreated === block.worktreesReaped ? null : "created and reaped worktrees disagree",
