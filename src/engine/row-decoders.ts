@@ -68,6 +68,8 @@ const stepRowSchema = z.object({
   effort_noted_at: z.number().int().nullable(),
   dispatch_blocked_json: z.string().nullable(),
   stale_reason: z.string().nullable(),
+  verify_next_at: z.number().int().nullable(),
+  transient_started_at: z.number().int().nullable(),
   escalated_at: z.number().int().nullable(),
   created_at: z.number().int(),
   updated_at: z.number().int(),

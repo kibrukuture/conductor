@@ -3,6 +3,7 @@ import { type AcceptanceCriterion, attributeFailure, type JudgeContext, runAccep
 import { designReviewSections } from "#src/capabilities/compaction/index.ts";
 import { stepEvidenceGap } from "#src/capabilities/plans/application/evidence/step-evidence.ts";
 import { touchesUiSurface } from "#src/capabilities/plans/application/evidence/visual-evidence.ts";
+import { classifyFinalGateFailure } from "#src/capabilities/plans/application/final-gates.ts";
 import { VERDICT_DIR } from "#src/capabilities/plans/application/verdict-read.ts";
 import { acceptancePaths } from "#src/capabilities/plans/application/verification-paths.ts";
 import { verifyWithFrames } from "#src/capabilities/plans/application/visual-frames.ts";
@@ -45,6 +46,11 @@ export interface VerificationHost {
   changedFiles(rootPath: string): string[];
   /** Renders the surface under test; when absent, artifact proof is the fallback. */
   readonly renderSurface?: (step: StepRow) => Promise<FrameSource> | FrameSource;
+}
+
+function transientDelayMs(elapsedMs: number): number {
+  const step = Math.min(4, Math.floor(elapsedMs / 60_000));
+  return Math.min(8 * 60_000, 15_000 * 2 ** step) * (0.5 + Math.random() * 0.5);
 }
 
 export async function verifyStep(host: VerificationHost, step: StepRow): Promise<boolean> {
@@ -167,6 +173,7 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
     }
   }
   const now = host.now;
+  const failureKind = hasPassed ? null : classifyFinalGateFailure(failureSummary, acceptance.outputTail);
   tx(host.db, () => {
     if (!hasPassed && run) {
       const failure = {
@@ -180,6 +187,40 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
       host.db
         .query("UPDATE attempts SET failure_json = ?, updated_at = ? WHERE run_id = ?")
         .run(toJson(failure), now, run.id);
+    }
+    if (!hasPassed && failureKind === "transient") {
+      const startedAt = step.transient_started_at ?? now;
+      const elapsedMs = now - startedAt;
+      const budgetMs = host.config.acceptance.transientBudgetMs;
+      if (elapsedMs < budgetMs) {
+        const nextRetryAt = Math.round(now + transientDelayMs(elapsedMs));
+        host.db
+          .query(
+            "UPDATE steps SET verify_next_at = ?, transient_started_at = ?, updated_at = ? WHERE id = ? AND status = 'verifying'",
+          )
+          .run(nextRetryAt, startedAt, now, step.id);
+        audit(host.db, now, "system", "step.verify_retried", "step", step.id, undefined, {
+          kind: "transient",
+          summary: failureSummary,
+          nextRetryAt,
+          elapsedMs,
+          budgetMs,
+        });
+        return;
+      }
+      audit(host.db, now, "system", "step.verify_budget_exhausted", "step", step.id, undefined, {
+        summary: failureSummary,
+        elapsedMs,
+        budgetMs,
+      });
+      completeVerification(host.db, {
+        stepId: step.id,
+        hasPassed: false,
+        isRetryable: false,
+        now,
+        failure: `${failureSummary} (transient budget exhausted after ${elapsedMs}ms)`,
+      });
+      return;
     }
     completeVerification(host.db, {
       stepId: step.id,
@@ -199,7 +240,11 @@ export async function verifyPendingSteps(
   limit = host.config.tuning.verifyBatch,
 ): Promise<number> {
   const steps = rowsOf<StepRow>(
-    host.db.query("SELECT * FROM steps WHERE status = 'verifying' ORDER BY updated_at LIMIT ?").all(limit),
+    host.db
+      .query(
+        "SELECT * FROM steps WHERE status = 'verifying' AND (verify_next_at IS NULL OR verify_next_at <= ?) ORDER BY updated_at LIMIT ?",
+      )
+      .all(host.now, limit),
   );
   let verified = 0;
   for (const step of steps) {

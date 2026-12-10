@@ -83,7 +83,7 @@ export const DEFAULT_CONFIG: ConductorConfig = {
     weights: { fill: 2, projected: 2, latency: 2, failures: 1, resets: 2, repairs: 1, canary: 10 },
   },
   memory: { maxTokens: 300, consolidateDays: 0, maxPerWorkspace: 500 },
-  acceptance: { defaultTimeoutMs: 10 * 60_000 },
+  acceptance: { defaultTimeoutMs: 10 * 60_000, transientBudgetMs: 30 * 60_000 },
   retry: { baseMs: 500, maxMs: 60_000, maxAttempts: 10, offlineMs: 5 * 60_000 },
   limits: { maxBodyBytes: 1_048_576, webhookFreshnessSeconds: 300, streamReconnectMs: 1000 },
   tuning: {

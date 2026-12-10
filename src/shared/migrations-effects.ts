@@ -204,4 +204,13 @@ ALTER TABLE planning_requests ADD COLUMN retry_request_id TEXT;
 CREATE INDEX ix_planning_requests_retry ON planning_requests(retry_request_id);
 `,
   },
+  {
+    version: 49,
+    name: "step_transient_verify",
+    sql: `
+ALTER TABLE steps ADD COLUMN verify_next_at INTEGER;
+ALTER TABLE steps ADD COLUMN transient_started_at INTEGER;
+CREATE INDEX ix_steps_verify_next ON steps(status, verify_next_at);
+`,
+  },
 ];

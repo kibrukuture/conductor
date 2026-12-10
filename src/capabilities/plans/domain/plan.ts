@@ -63,6 +63,10 @@ export interface StepRow {
   effort_noted_at: number | null;
   dispatch_blocked_json: string | null;
   stale_reason: string | null;
+  /** The earliest a transient verification failure may be re-checked. */
+  verify_next_at: number | null;
+  /** The first transient failure, so the wall-clock budget is measured once. */
+  transient_started_at: number | null;
   escalated_at: number | null;
   created_at: number;
   updated_at: number;
