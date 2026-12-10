@@ -130,6 +130,10 @@ async function runOnce(
     console.error(`${label} failed: exceeded ${limitMs} ms or stalled`);
     return { code: 1, hasTimedOut: true, failedFiles: outcome.failedFiles };
   }
+  if (outcome.survivors.length > 0) {
+    console.error(`${label} failed: leaked process(es) ${outcome.survivors.join(", ")}`);
+    return { code: 1, hasTimedOut: false, failedFiles: outcome.failedFiles };
+  }
   if (outcome.code !== 0) {
     console.error(`${label} failed: exit ${outcome.code}`);
     return { code: 1, hasTimedOut: false, failedFiles: outcome.failedFiles };

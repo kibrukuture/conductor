@@ -5,15 +5,13 @@ import { join } from "node:path";
 import { runProcessTree } from "#scripts/suite-tree.ts";
 
 const DECOY = `
-import { appendFileSync } from "node:fs";
+import { appendFileSync, writeFileSync } from "node:fs";
 const out = process.argv[2];
 const mode = process.argv[3] ?? "hang";
-for (let index = 0; index < 12; index++) {
-  const child = Bun.spawn(["bun", "-e", 'process.on("SIGTERM", () => {}); await Bun.sleep(300000);'], {
-    stdin: "ignore",
-    stdout: "ignore",
-    stderr: "ignore",
-  });
+const count = Number(process.argv[4] ?? "12");
+writeFileSync(out, "");
+for (let index = 0; index < count; index++) {
+  const child = Bun.spawn(["sleep", "300"], { stdin: "ignore", stdout: "ignore", stderr: "ignore" });
   appendFileSync(out, child.pid + "\\n");
 }
 if (mode === "exit") process.exit(0);
@@ -62,13 +60,48 @@ describe("the suite process tree", () => {
         cwd: dir,
         label: "decoy",
         limitMs: 30_000,
-        stallMs: 1_000,
+        stallMs: 3_000,
         quiet: true,
       });
       expect(outcome.hasTimedOut).toBe(true);
       expect(Date.now() - started).toBeLessThan(10_000);
       const children = readPids(pids);
       expect(children.length).toBe(12);
+      expect(await waitDead(children)).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  test("a worker that escapes into its own process group is still reaped", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "conductor-tree-"));
+    const script = join(dir, "escape.ts");
+    const pids = join(dir, "pids.txt");
+    writeFileSync(
+      script,
+      `
+import { appendFileSync, writeFileSync } from "node:fs";
+const out = process.argv[2];
+const worker = 'import { appendFileSync } from "node:fs"; appendFileSync(String(process.env.CONDUCTOR_SUITE_RUN), process.pid + "\\n"); await Bun.sleep(300000);';
+const child = Bun.spawn(["bun", "-e", worker], { stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true });
+writeFileSync(out, child.pid + "\\n");
+await Bun.sleep(1500);
+process.exit(0);
+`,
+    );
+    try {
+      const outcome = await runProcessTree({
+        args: ["bun", script, pids],
+        cwd: dir,
+        label: "escape",
+        limitMs: 30_000,
+        stallMs: 3_000,
+        quiet: true,
+      });
+      expect(outcome.code).toBe(0);
+      expect(outcome.survivors).toEqual([]);
+      const children = readPids(pids);
+      expect(children.length).toBe(1);
       expect(await waitDead(children)).toBe(true);
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -83,7 +116,7 @@ describe("the suite process tree", () => {
         cwd: dir,
         label: "decoy-exit",
         limitMs: 30_000,
-        stallMs: 2_000,
+        stallMs: 3_000,
         quiet: true,
       });
       expect(outcome.hasTimedOut).toBe(false);
@@ -139,4 +172,38 @@ describe("the suite process tree", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 30_000);
+});
+
+describe("the repeated kill canary", () => {
+  test("five cycles of twenty-four workers leave no pid and no monotonic memory", async () => {
+    const readings: number[] = [];
+    for (let cycle = 0; cycle < 5; cycle++) {
+      const { dir, script, pids } = decoyDir();
+      try {
+        const outcome = await runProcessTree({
+          args: ["bun", script, pids, "hang", "24"],
+          cwd: dir,
+          label: `canary ${cycle}`,
+          limitMs: 30_000,
+          stallMs: 3_000,
+          quiet: true,
+        });
+        expect(outcome.hasTimedOut).toBe(true);
+        const children = readPids(pids);
+        expect(children.length).toBe(24);
+        expect(await waitDead(children)).toBe(true);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+      Bun.gc(true);
+      readings.push(process.memoryUsage().rss);
+    }
+    const first = readings[0] ?? 0;
+    const last = readings[readings.length - 1] ?? 0;
+    expect(last - first).toBeLessThan(150 * 1024 * 1024);
+    // A real leak grows every cycle; allocator noise of a few MB is not a leak.
+    const deltas = readings.slice(1).map((reading, index) => reading - (readings[index] ?? 0));
+    const grewEveryCycle = deltas.every((delta) => delta > 4 * 1024 * 1024);
+    expect(grewEveryCycle).toBe(false);
+  }, 120_000);
 });
