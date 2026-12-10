@@ -49,6 +49,11 @@ export type {
   ProgramManifest,
 } from "#src/capabilities/plans/application/graph/graph-manifest.ts";
 export { createManifest, parseManifest } from "#src/capabilities/plans/application/graph/graph-manifest.ts";
+export type {
+  ProgramCreateInput,
+  ProgramCreateResult,
+} from "#src/capabilities/plans/application/graph/graph-program.ts";
+export { createProgram, manifestHash } from "#src/capabilities/plans/application/graph/graph-program.ts";
 export { listActiveClaims, listEdges } from "#src/capabilities/plans/application/graph/graph-store.ts";
 export type { AdmissionDeferral, GraphAdvance } from "#src/capabilities/plans/application/graph-driver.ts";
 export { activePlanQuota, advancePlanGraph } from "#src/capabilities/plans/application/graph-driver.ts";

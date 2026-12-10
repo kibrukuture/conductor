@@ -6,6 +6,7 @@ import {
   type ProgramManifest,
   parseManifest,
 } from "#src/capabilities/plans/application/graph/graph-manifest.ts";
+import { createProgram, manifestHash } from "#src/capabilities/plans/application/graph/graph-program.ts";
 import { listEdges } from "#src/capabilities/plans/application/graph/graph-store.ts";
 import { mustExist, row as rowOf } from "#src/shared/core.ts";
 import { jsonRecord, listIn, makeCtx, recordIn, textIn, toolResultOf } from "#test/helpers.ts";
@@ -276,5 +277,97 @@ describe("graph tools", () => {
       },
     });
     expect(toolResultOf(response?.result).isError).toBe(true);
+  });
+});
+
+describe("createProgram", () => {
+  function count(ctx: ReturnType<typeof makeCtx>, sql: string, ...args: (string | number)[]): number {
+    return mustExist(rowOf<{ n: number }>(ctx.db.query(sql).get(...args)), "count").n;
+  }
+
+  test("creates the campaign, plans, edge, claims and manifest hash in one transaction", () => {
+    const ctx = makeCtx({ attach: true });
+    const result = createProgram(ctx.conductor, {
+      workspaceId: ctx.workspaceId,
+      sessionId: ctx.sessionId,
+      manifest: VALID,
+    });
+    expect(result.changed).toBe(true);
+    expect(result.created.length).toBe(2);
+    expect(result.edges).toBe(1);
+    expect(result.claims).toBe(2);
+    const campaign = mustExist(
+      rowOf<{ mode: string; program: string }>(
+        ctx.db.query("SELECT mode, program FROM campaigns WHERE id = ?").get(result.campaignId),
+      ),
+      "campaign",
+    );
+    expect(campaign).toEqual({ mode: "graph", program: "test" });
+    expect(count(ctx, "SELECT COUNT(*) AS n FROM plans WHERE campaign_id = ?", result.campaignId)).toBe(2);
+    expect(count(ctx, "SELECT COUNT(*) AS n FROM plan_edges WHERE campaign_id = ?", result.campaignId)).toBe(1);
+    expect(count(ctx, "SELECT COUNT(*) AS n FROM plan_claims WHERE campaign_id = ?", result.campaignId)).toBe(2);
+    expect(count(ctx, "SELECT COUNT(*) AS n FROM program_manifests WHERE program = 'test'")).toBe(1);
+    const created = count(
+      ctx,
+      "SELECT COUNT(*) AS n FROM plan_claims WHERE campaign_id = ? AND released_at IS NOT NULL",
+      result.campaignId,
+    );
+    expect(created).toBe(2);
+  });
+
+  test("the same hash is a no-op", () => {
+    const ctx = makeCtx({ attach: true });
+    const first = createProgram(ctx.conductor, {
+      workspaceId: ctx.workspaceId,
+      sessionId: ctx.sessionId,
+      manifest: VALID,
+    });
+    const second = createProgram(ctx.conductor, {
+      workspaceId: ctx.workspaceId,
+      sessionId: ctx.sessionId,
+      manifest: VALID,
+    });
+    expect(second.changed).toBe(false);
+    expect(second.campaignId).toBe(first.campaignId);
+    expect(second.hash).toBe(manifestHash(VALID));
+    expect(count(ctx, "SELECT COUNT(*) AS n FROM plans WHERE campaign_id = ?", first.campaignId)).toBe(2);
+    expect(count(ctx, "SELECT COUNT(*) AS n FROM program_manifests WHERE program = 'test'")).toBe(1);
+  });
+
+  test("a different hash is a conflict unless upgraded", () => {
+    const ctx = makeCtx({ attach: true });
+    createProgram(ctx.conductor, { workspaceId: ctx.workspaceId, sessionId: ctx.sessionId, manifest: VALID });
+    const changed = { ...VALID, goal: "changed" };
+    expect(() =>
+      createProgram(ctx.conductor, { workspaceId: ctx.workspaceId, sessionId: ctx.sessionId, manifest: changed }),
+    ).toThrow(/upgrade/);
+    const upgraded = createProgram(ctx.conductor, {
+      workspaceId: ctx.workspaceId,
+      sessionId: ctx.sessionId,
+      manifest: changed,
+      upgrade: true,
+    });
+    expect(upgraded.changed).toBe(true);
+    expect(upgraded.version).toBe(2);
+    expect(count(ctx, "SELECT COUNT(*) AS n FROM program_manifests WHERE program = 'test'")).toBe(2);
+  });
+
+  test("adopts a plan that matches by title instead of duplicating it", () => {
+    const ctx = makeCtx({ attach: true });
+    const first = createProgram(ctx.conductor, {
+      workspaceId: ctx.workspaceId,
+      sessionId: ctx.sessionId,
+      manifest: VALID,
+    });
+    ctx.db.query("UPDATE plans SET contract_key = NULL WHERE campaign_id = ?").run(first.campaignId);
+    ctx.db.query("DELETE FROM program_manifests WHERE program = 'test'").run();
+    const second = createProgram(ctx.conductor, {
+      workspaceId: ctx.workspaceId,
+      sessionId: ctx.sessionId,
+      manifest: VALID,
+    });
+    expect(second.adopted.length).toBe(2);
+    expect(second.created).toEqual([]);
+    expect(count(ctx, "SELECT COUNT(*) AS n FROM plans WHERE campaign_id = ?", first.campaignId)).toBe(2);
   });
 });
