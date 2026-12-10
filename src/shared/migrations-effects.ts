@@ -187,4 +187,13 @@ SET status = 'cancelled', next_retry_at = NULL, dead_letter_reason = NULL,
 WHERE status = 'failed' AND last_error = 'run is cancelled';
 `,
   },
+  {
+    version: 47,
+    name: "campaign_program",
+    sql: `
+ALTER TABLE campaigns ADD COLUMN program TEXT;
+CREATE UNIQUE INDEX ux_campaigns_workspace_program ON campaigns(workspace_id, program)
+  WHERE program IS NOT NULL;
+`,
+  },
 ];
