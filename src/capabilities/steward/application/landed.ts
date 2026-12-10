@@ -102,6 +102,7 @@ export async function isPlanLanded(
   // fact to compare, so the predicate reports that and never reads the PR.
   if (!mergeCommit) return { landed: false, missing: missingFacts };
 
+  let isNoChange = false;
   const event = rowOf<{ payload_json: string | null }>(
     db
       .query(
@@ -117,6 +118,7 @@ export async function isPlanLanded(
     const payload: unknown = parseJson<unknown>(event.payload_json, null);
     const record = isRecord(payload) ? payload : null;
     const eventCommit = record && typeof record["mergeCommit"] === "string" ? record["mergeCommit"].trim() : "";
+    isNoChange = record !== null && record["isNoChange"] === true;
     if (!eventCommit) missingFacts.push("merge_event_commit");
     else if (eventCommit !== mergeCommit) missingFacts.push("merge_event_mismatch");
   }
@@ -133,15 +135,20 @@ export async function isPlanLanded(
     const openPullRequest = await ports.findOpenPr(plan.branch);
     if (openPullRequest) missingFacts.push("open_pull_request");
 
-    const pullRequest: unknown = parseJson<unknown>(plan.finish_pr_json, null);
-    const pullRequestRecord = isRecord(pullRequest) ? pullRequest : null;
-    const state =
-      pullRequestRecord && typeof pullRequestRecord["state"] === "string" ? pullRequestRecord["state"] : null;
-    if (state !== null) {
-      if (state !== "merged") missingFacts.push("finish_pull_request");
-    } else {
-      const mergedPullRequest = await ports.findMergedPr(plan.branch);
-      if (!mergedPullRequest) missingFacts.push("pull_request");
+    // A no-change landing has no pull request on purpose: the branch added no
+    // commit, the truth event says so, and the merge commit is the branch head.
+    // That is a complete landing, not a missing fact.
+    if (!isNoChange) {
+      const pullRequest: unknown = parseJson<unknown>(plan.finish_pr_json, null);
+      const pullRequestRecord = isRecord(pullRequest) ? pullRequest : null;
+      const state =
+        pullRequestRecord && typeof pullRequestRecord["state"] === "string" ? pullRequestRecord["state"] : null;
+      if (state !== null) {
+        if (state !== "merged") missingFacts.push("finish_pull_request");
+      } else {
+        const mergedPullRequest = await ports.findMergedPr(plan.branch);
+        if (!mergedPullRequest) missingFacts.push("pull_request");
+      }
     }
   }
 
