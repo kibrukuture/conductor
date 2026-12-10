@@ -19,6 +19,8 @@ describe("MCP surface parity", () => {
     const names = new Set(MCP_TOOLS.map((tool) => tool.name));
     for (const name of [
       "conductor_plan_pause",
+      "conductor_plan_abandon",
+      "conductor_doctor",
       "conductor_plan_resume",
       "conductor_plan_list",
       "conductor_plan_priority",

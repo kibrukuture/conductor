@@ -44,6 +44,12 @@ export const PLAN_TOOLS: McpTool[] = [
     handler: (c, a) => callTool(c, "conductor_plan_priority", a),
   },
   {
+    name: "conductor_plan_abandon",
+    description: "Abandon a plan and record the reason.",
+    inputSchema: objectSchema({ planId: str("Plan id"), reason: str("Why the plan is abandoned") }, ["planId"]),
+    handler: (c, a) => callTool(c, "conductor_plan_abandon", a),
+  },
+  {
     name: "conductor_plan_pause",
     description: "Pause an active plan. No new step dispatches until it is resumed.",
     inputSchema: objectSchema({ planId: str("Plan id") }, ["planId"]),

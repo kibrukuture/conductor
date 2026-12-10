@@ -272,6 +272,12 @@ export const OBSERVABILITY_TOOLS: McpTool[] = [
     handler: (c, a) => callTool(c, "conductor_why", a),
   },
   {
+    name: "conductor_doctor",
+    description: "Run the Conductor doctor checks: database integrity, migrations, expired leases and runtime.",
+    inputSchema: objectSchema({}),
+    handler: (c) => callTool(c, "conductor_doctor", {}),
+  },
+  {
     name: "conductor_compaction_stats",
     description: "Compaction outcomes and savings over the last N days.",
     inputSchema: objectSchema({ days: { type: "number", description: "Days to look back" } }),

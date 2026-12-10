@@ -202,6 +202,8 @@ export async function callTool(conductor: Conductor, name: string, args: Record<
       });
     case "conductor_plan_delete":
       return deletePlanHard(conductor, textOf(args["planId"]), textOf(args["confirmTitle"]));
+    case "conductor_plan_abandon":
+      return conductor.abandonPlan(textOf(args["planId"]), args["reason"] ? textOf(args["reason"]) : undefined);
     case "conductor_plan_pause":
       return conductor.pausePlan(textOf(args["planId"]));
     case "conductor_plan_resume":
@@ -227,6 +229,16 @@ export async function callTool(conductor: Conductor, name: string, args: Record<
       return { resumed: true };
     case "conductor_tick":
       return conductor.tick();
+    case "conductor_doctor": {
+      const { doctor } = await import("#src/app/cli/setup.ts");
+      return doctor({
+        conductor,
+        config: conductor.config,
+        db: conductor.db,
+        out: () => undefined,
+        err: () => undefined,
+      });
+    }
     case "conductor_compaction_stats":
       return conductor.compactionStats(args["days"] ? Number(args["days"]) : undefined);
     case "conductor_repair": {
