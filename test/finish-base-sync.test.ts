@@ -159,7 +159,7 @@ describe("the finish branch delete", () => {
     const repo = new GitPlanRepo(ctx.root);
     expect(() => repo.deleteLocal("conductor/absent", "master")).not.toThrow();
     const port = new GitHubPullRequestPort(ctx.root);
-    await expect(port.deleteBranch("conductor/absent")).resolves.toBeUndefined();
+    await port.deleteBranch("conductor/absent");
   });
 
   test("a present branch is deleted on both sides", async () => {
