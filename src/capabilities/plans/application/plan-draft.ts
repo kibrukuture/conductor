@@ -12,12 +12,14 @@ import {
   audit,
   createPlanningRequest,
   enqueueOutbox,
+  getPlanningRequest,
   setTaskStatus,
   updatePlanningRequest,
 } from "#src/engine/domain.ts";
 import type { PlanningRequestRow, SessionRow, TaskRow } from "#src/engine/rows.ts";
 import { getCampaign, getSession, updateCampaign } from "#src/engine/store.ts";
-import { ConductorError, hashString, row as rowOf, rows as rowsOf, ulid } from "#src/shared/core.ts";
+import { ConductorError, hashString, mustExist, row as rowOf, rows as rowsOf, ulid } from "#src/shared/core.ts";
+import { tx } from "#src/shared/db.ts";
 
 export type PlanDraftHost = PlanLifecycleHost;
 
@@ -26,6 +28,61 @@ export type PlanDraftHost = PlanLifecycleHost;
  * comes back as a normal turn event and is settled by the event handler, so a
  * restart never loses the request.
  */
+function composePlanningPrompt(host: PlanDraftHost, goal: string): string {
+  return composePrompt(
+    {
+      goal,
+      step: {
+        key: "__planning",
+        title: "Draft a plan",
+        description:
+          "Turn the goal into a small DAG of steps. Every step needs acceptance criteria (prefer a command that really runs) and the steps must be acyclic. Do not start the work yet.",
+      },
+      acceptance: [],
+      constraints: [
+        "Reply with exactly one fenced json block and nothing else that matters.",
+        WORK_ONLY_RULE,
+        'Shape: {"title": string, "goal": string, "steps": [{"key": string, "title": string, "description": string, "acceptance": [{"kind": "command", "command": string}], "dependsOn": string[]}]}',
+      ],
+      context: {},
+      notDo: ["Do not edit files in this turn."],
+      verification: {
+        command: "(no command: your reply is the plan)",
+        expected: "one fenced json block matching the shape",
+      },
+    },
+    {
+      tokenBudget: host.config.prompt.tokenBudget,
+      secrets: [host.config.runtime.token].filter((secret): secret is string => !!secret),
+      // The planning goal must be visible: a delta prompt omits the Goal section.
+      delta: false,
+    },
+  ).text;
+}
+
+async function sendPlanningPrompt(host: PlanDraftHost, request: PlanningRequestRow): Promise<void> {
+  const session = getSession(host.db, request.session_id);
+  if (!session) throw new ConductorError("not_found", `session ${request.session_id}`);
+  if (!session.attached_at || session.detached_at) {
+    throw new ConductorError("policy_denied", "session is not attached; accept the plan approval first");
+  }
+  const prompt = composePlanningPrompt(host, request.goal);
+  try {
+    await host.runtime.sendPrompt(session.runtime_session_id, prompt, {
+      idempotencyKey: request.id,
+      metadata: { planningRequestId: request.id, title: "Plan: draft" },
+    });
+  } catch (error) {
+    updatePlanningRequest(
+      host.db,
+      request.id,
+      { status: "failed", error: error instanceof Error ? error.message : String(error) },
+      host.now,
+    );
+    throw error;
+  }
+}
+
 export async function proposePlan(
   host: PlanDraftHost,
   input: {
@@ -51,51 +108,67 @@ export async function proposePlan(
     goal: input.goal,
     now,
   });
-  const composed = composePrompt(
-    {
-      goal: input.goal,
-      step: {
-        key: "__planning",
-        title: "Draft a plan",
-        description:
-          "Turn the goal into a small DAG of steps. Every step needs acceptance criteria (prefer a command that really runs) and the steps must be acyclic. Do not start the work yet.",
-      },
-      acceptance: [],
-      constraints: [
-        "Reply with exactly one fenced json block and nothing else that matters.",
-        WORK_ONLY_RULE,
-        'Shape: {"title": string, "goal": string, "steps": [{"key": string, "title": string, "description": string, "acceptance": [{"kind": "command", "command": string}], "dependsOn": string[]}]}',
-      ],
-      context: {},
-      notDo: ["Do not edit files in this turn."],
-      verification: {
-        command: "(no command: your reply is the plan)",
-        expected: "one fenced json block matching the shape",
-      },
-    },
-    {
-      tokenBudget: host.config.prompt.tokenBudget,
-      secrets: [host.config.runtime.token].filter((s): s is string => !!s),
-      // The planning goal must be visible: a delta prompt omits the Goal section.
-      delta: false,
-    },
-  );
-  try {
-    await host.runtime.sendPrompt(session.runtime_session_id, composed.text, {
-      idempotencyKey: requestId,
-      metadata: { planningRequestId: requestId, title: "Plan: draft" },
-    });
-  } catch (error) {
-    // A request whose prompt never went out must not block the campaign.
-    updatePlanningRequest(
-      host.db,
-      requestId,
-      { status: "failed", error: error instanceof Error ? error.message : String(error) },
-      now,
-    );
-    throw error;
+  const request = mustExist(getPlanningRequest(host.db, requestId), "row");
+  await sendPlanningPrompt(host, request);
+  return { requestId, promptHash: hashString(composePlanningPrompt(host, input.goal)) };
+}
+
+export interface PlanningRetryResult {
+  readonly requestId: string;
+  readonly replayed: boolean;
+}
+
+/**
+ * A failed planning request is retried through the product: the failed row is
+ * closed with the new request id, a fresh request is created in the same
+ * session and goal, and the prompt is sent again. The guarded update makes a
+ * second retry return the first retry instead of sending twice.
+ */
+export async function retryPlanningRequest(
+  host: PlanDraftHost,
+  input: { requestId: string; actor: string; reason: string },
+): Promise<PlanningRetryResult> {
+  if (!input.actor.trim()) throw new ConductorError("invalid_input", "a retry needs an actor");
+  if (!input.reason.trim()) throw new ConductorError("invalid_input", "a retry needs a reason");
+  const failed = mustExist(getPlanningRequest(host.db, input.requestId), "row");
+  if (failed.retry_request_id) return { requestId: failed.retry_request_id, replayed: true };
+  if (failed.status !== "failed") {
+    throw new ConductorError("conflict", `planning request ${failed.id} is ${failed.status}; retry needs failed`);
   }
-  return { requestId, promptHash: hashString(composed.text) };
+  const retryId = ulid(host.now);
+  tx(host.db, () => {
+    const changed = host.db
+      .query(
+        `UPDATE planning_requests SET status = 'cancelled', retry_request_id = ?, updated_at = ?
+         WHERE id = ? AND status = 'failed' AND retry_request_id IS NULL`,
+      )
+      .run(retryId, host.now, failed.id).changes;
+    if (changed !== 1) throw new ConductorError("conflict", `planning request ${failed.id} changed while retrying`);
+    createPlanningRequest(host.db, {
+      id: retryId,
+      sessionId: failed.session_id,
+      taskId: failed.task_id,
+      campaignId: failed.campaign_id,
+      goal: failed.goal,
+      now: host.now,
+    });
+    audit(
+      host.db,
+      host.now,
+      input.actor,
+      "planning.retried",
+      "planning_request",
+      failed.id,
+      { status: "failed" },
+      {
+        retryRequestId: retryId,
+        reason: input.reason,
+      },
+    );
+  });
+  const retry = mustExist(getPlanningRequest(host.db, retryId), "row");
+  await sendPlanningPrompt(host, retry);
+  return { requestId: retryId, replayed: false };
 }
 
 /**

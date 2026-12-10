@@ -120,4 +120,5 @@ export interface PlanningRequestRow {
   error: string | null;
   created_at: number;
   updated_at: number;
+  retry_request_id: string | null;
 }

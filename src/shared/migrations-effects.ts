@@ -196,4 +196,12 @@ CREATE UNIQUE INDEX ux_campaigns_workspace_program ON campaigns(workspace_id, pr
   WHERE program IS NOT NULL;
 `,
   },
+  {
+    version: 48,
+    name: "planning_retry",
+    sql: `
+ALTER TABLE planning_requests ADD COLUMN retry_request_id TEXT;
+CREATE INDEX ix_planning_requests_retry ON planning_requests(retry_request_id);
+`,
+  },
 ];

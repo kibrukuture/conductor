@@ -91,7 +91,7 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
   if (sessionCode !== null) return sessionCode;
   const planCode = await handlePlanCommand(ctx, parsed, command, sub);
   if (planCode !== null) return planCode;
-  const repairCode = handleRepairCommand(ctx, parsed, command);
+  const repairCode = await handleRepairCommand(ctx, parsed, command);
   if (repairCode !== null) return repairCode;
   const stewardCode = await handleStewardCommand(ctx, parsed, command, sub);
   if (stewardCode !== null) return stewardCode;
