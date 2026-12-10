@@ -880,7 +880,6 @@ export const MAX_FILE_HEADS = 3;
 export const MAX_FOLDER_HEADS = 6;
 
 /** Shallow-split guard: a split module needs this much to be worth an interface. */
-export const MIN_SPLIT_LINES = 80;
 export const MIN_SPLIT_EXPORTS = 2;
 
 /** Names a module exports, from its top-level export declarations. */
@@ -981,15 +980,15 @@ export interface SplitModule {
  * interface cost without hiding anything.
  */
 export function shallowSplit(modules: readonly SplitModule[]): SplitModule[] {
-  return modules.filter((module) => module.exports < MIN_SPLIT_EXPORTS || module.lines < MIN_SPLIT_LINES);
+  return modules.filter((module) => module.exports < MIN_SPLIT_EXPORTS);
 }
 
 /** A file that already is a shallow module by itself. */
-export function checkShallowFile(sourceText: string, file: string, lines: number): CohesionViolation | null {
+export function checkShallowFile(sourceText: string, file: string): CohesionViolation | null {
   const base = file.split("/").pop() ?? file;
   if (base === "index.ts" || base.endsWith(".test.ts")) return null;
   const exports = exportedNames(sourceText);
-  if (lines >= MIN_SPLIT_LINES || exports.length !== 1) return null;
+  if (exports.length !== 1) return null;
   // A deep function that happens to be alone is not shallow; a re-export with
   // no implementation is.
   const reexportOnly = /^\s*(?:import[^;]*;\s*)*export\s*\{[^}]*\}\s*from\s*["'][^"']+["'];?\s*$/s.test(
@@ -1001,7 +1000,7 @@ export function checkShallowFile(sourceText: string, file: string, lines: number
     line: 1,
     name: exports[0] ?? base,
     rule: "shallow",
-    message: `${file}: ${lines} lines with one export; the interface hides nothing`,
+    message: `${file}: one export that only re-exports; the interface hides nothing`,
   };
 }
 

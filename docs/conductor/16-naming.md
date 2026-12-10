@@ -358,9 +358,10 @@ The gate also enforces the four cohesion checks from `17-structure.md`:
   majority once it has three commits. Size is not a factor, and the layers (`shared`, `app`,
   `engine`, `runtime`, `agent`, `telemetry`) are cross-cutting by design and bounded by the
   one-concept rule instead.
-- `shallow`: a file under 80 lines with exactly one export is interface cost without hiding.
+- `shallow`: a file whose only export is a re-export is interface cost without hiding, at any
+  length.
 - `shallowSplit(modules)` is the guard applied before a split: each proposed module needs two
-  exports and 80 lines.
+  exports. Length is not part of the judgment.
 
 ### The naming ledger and the blind reader
 

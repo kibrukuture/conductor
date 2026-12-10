@@ -85,20 +85,25 @@ describe("folder cohesion", () => {
 });
 
 describe("shallow-split guard", () => {
-  test("a proposed split needs two exports and eighty lines per module", () => {
+  test("a proposed split needs two exports per module, at any length", () => {
     const bad = shallowSplit([
       { path: "deep.ts", exports: 2, lines: 120 },
       { path: "wrapper.ts", exports: 1, lines: 120 },
-      { path: "tiny.ts", exports: 3, lines: 40 },
+      { path: "tiny.ts", exports: 3, lines: 4 },
     ]);
-    expect(bad.map((module) => module.path)).toEqual(["wrapper.ts", "tiny.ts"]);
+    expect(bad.map((module) => module.path)).toEqual(["wrapper.ts"]);
   });
 
-  test("a shallow file is reported, index files are not", () => {
+  test("a single-export re-export is reported at any length; index files are not", () => {
     const source = 'export { createPlan } from "./plans";';
-    expect(checkShallowFile(source, "src/capabilities/plans/a.ts", 40)?.rule).toBe("shallow");
-    expect(checkShallowFile(source, "src/capabilities/plans/index.ts", 40)).toBeNull();
-    expect(checkShallowFile(source, "src/capabilities/plans/a.ts", 120)).toBeNull();
+    expect(checkShallowFile(source, "src/capabilities/plans/a.ts")?.rule).toBe("shallow");
+    expect(checkShallowFile(source, "src/capabilities/plans/index.ts")).toBeNull();
+    expect(
+      checkShallowFile(
+        `${Array.from({ length: 500 }, (_, index) => `import { x${index} } from "./x${index}.ts";`).join("\n")}\n${source}`,
+        "src/capabilities/plans/b.ts",
+      )?.rule,
+    ).toBe("shallow");
   });
 });
 

@@ -23,17 +23,10 @@ describe("the exported concept graph", () => {
   });
 });
 
-import { fileSizeIssue } from "#scripts/structure.ts";
-
-describe("the file-size rule", () => {
-  test("300 lines is the ceiling for several concepts", () => {
-    expect(fileSizeIssue(300, 5)).toBeNull();
-    expect(fileSizeIssue(301, 5)).toContain("5 exported concepts");
-  });
-
-  test("one concept may reach 600, never 601", () => {
-    expect(fileSizeIssue(301, 1)).toBeNull();
-    expect(fileSizeIssue(600, 1)).toBeNull();
-    expect(fileSizeIssue(601, 1)).toBe("over 600 lines");
+describe("structure is measured by concepts, not lines", () => {
+  test("a long source with one concept has one exported concept", () => {
+    const filler = Array.from({ length: 4000 }, (_, index) => `const line${index} = ${index};`).join("\n");
+    const source = `${filler}\nexport function createPlan() { return 1; }\n`;
+    expect(exportedConceptCount(source)).toBe(1);
   });
 });
