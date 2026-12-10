@@ -462,7 +462,10 @@ export function reapOrphanWorktrees(db: Database, request: ReapRequest): number 
     deleteEmptyParents(path, request.root);
     reaped += 1;
   }
-  Bun.spawnSync(["git", "-C", request.root, "worktree", "prune", "--expire", "now"], { stdout: "pipe", stderr: "pipe" });
+  Bun.spawnSync(["git", "-C", request.root, "worktree", "prune", "--expire", "now"], {
+    stdout: "pipe",
+    stderr: "pipe",
+  });
   try {
     rmdirSync(base);
   } catch {
