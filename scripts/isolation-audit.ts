@@ -7,6 +7,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { row, rows } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 const ROOT = process.cwd();
@@ -19,20 +20,18 @@ interface RunPathRow {
 
 function countRuns(): { total: number; atRoot: number; isolated: number } {
   const db = openDatabase(join(ROOT, ".conductor/conductor.db"));
-  const rows = db
-    .query("SELECT id, worktree_path FROM runs WHERE worktree_path IS NOT NULL")
-    .all() as RunPathRow[];
+  const paths = rows<RunPathRow>(db.query("SELECT id, worktree_path FROM runs WHERE worktree_path IS NOT NULL").all());
   return {
-    total: rows.length,
-    atRoot: rows.filter((row) => row.worktree_path === ROOT).length,
-    isolated: rows.filter((row) => row.worktree_path !== ROOT).length,
+    total: paths.length,
+    atRoot: paths.filter((entry) => entry.worktree_path === ROOT).length,
+    isolated: paths.filter((entry) => entry.worktree_path !== ROOT).length,
   };
 }
 
 function seatCount(): number {
   const db = openDatabase(join(ROOT, ".conductor/conductor.db"));
-  const row = db.query("SELECT COUNT(*) AS count FROM seats").get() as { count: number };
-  return row.count;
+  const seats = row<{ count: number }>(db.query("SELECT COUNT(*) AS count FROM seats").get());
+  return seats?.count ?? 0;
 }
 
 function sourceText(path: string): string {

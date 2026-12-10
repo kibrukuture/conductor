@@ -59,6 +59,8 @@ export {
   deleteRunWorktree,
   listWorktrees,
   mergeRunWorktree,
+  reapOrphanWorktrees,
+  reapWorktrees,
 } from "#src/capabilities/runs/application/worktree.ts";
 export type { RunRow, RunStatus, TruthEventRow } from "#src/capabilities/runs/domain/run.ts";
 export type {

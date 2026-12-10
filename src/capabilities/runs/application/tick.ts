@@ -48,6 +48,7 @@ export interface TickHost {
   reapTimedOutRuns(): Promise<number>;
   reconcileUncertain(): Promise<number>;
   reconcileOrphanedSteps(): number;
+  reapWorktrees?(now: number): number;
   reapStaleThreads(now: number): number;
   reconcileTruth(): Promise<number>;
   rematerializeLostSessions(): Promise<{ replaced: number; paused: number }>;
@@ -91,7 +92,8 @@ export class TickLoop {
       (await this.host.reapStalledRuns()) +
       (await this.host.reapTimedOutRuns()) +
       (await this.host.reconcileUncertain()) +
-      this.host.reconcileOrphanedSteps();
+      this.host.reconcileOrphanedSteps() +
+      (this.host.reapWorktrees?.(now) ?? 0);
     // Session rematerialization used to run only at startup. Tick it too, at a
     // bounded cadence, so a thread that dies mid-run is repaired while running.
     if (now - this.lastReconcileAt >= Math.min(60_000, this.host.config.tuning.uncertainReconcileMs)) {

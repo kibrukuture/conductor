@@ -21,6 +21,7 @@ import {
   type RunRow,
   reapStalledRuns,
   reapTimedOutRuns,
+  reapWorktrees,
   reconcileStaleRuns,
   reconcileUncertain,
   recover,
@@ -223,6 +224,11 @@ export abstract class ServiceRuntime extends ServicePlans {
   /** A step left running with no live run goes back to repair (or blocks). */
   reconcileOrphanedSteps(): number {
     return reconcileOrphanedSteps(this);
+  }
+
+  /** Reaps worktrees whose run, step or plan has reached a terminal state. */
+  reapWorktrees(now = this.now): number {
+    return reapWorktrees(this.db, { root: this.workspaceRoot, now });
   }
 
   async rematerializeLostSessions(): Promise<{ replaced: number; paused: number }> {

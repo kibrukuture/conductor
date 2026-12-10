@@ -10,8 +10,10 @@ import { acceptancePaths } from "#src/capabilities/plans/application/verificatio
 import { verifyWithFrames } from "#src/capabilities/plans/application/visual-frames.ts";
 import {
   assertStepBound,
+  deleteRunWorktree,
   getLatestRunForStep,
   mergeRunWorktree,
+  reapWorktrees,
   recordRunBinding,
 } from "#src/capabilities/runs/index.ts";
 import type { FrameSource } from "#src/capabilities/visual/index.ts";
@@ -268,6 +270,14 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
       failure: failureSummary,
     });
   });
+  if (run) {
+    try {
+      deleteRunWorktree(host.db, { root: workspace.root_path, runId: run.id, now, force: true });
+    } catch (error) {
+      host.logger.warn("could not reap the run worktree", { runId: run.id, error: String(error) });
+      reapWorktrees(host.db, { root: workspace.root_path, now });
+    }
+  }
   if (!hasPassed) host.metrics?.increment("verifications_failed");
   host.logger.info("step verified", { stepId: step.id, hasPassed, isRetryable });
   return hasPassed;

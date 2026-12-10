@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { existsSync } from "node:fs";
-import { resolve, sep } from "node:path";
+import { existsSync, realpathSync, rmdirSync, rmSync } from "node:fs";
+import { dirname, resolve, sep } from "node:path";
 import { type AcceptanceCriterion, runAcceptance } from "#src/agent/verify.ts";
 import type { RunRow } from "#src/capabilities/runs/domain/run.ts";
 import type {
@@ -42,6 +42,29 @@ function runBranch(planId: string, runId: string): string {
   return `conductor/${safeName(planId)}-run-${safeName(runId)}`;
 }
 
+function realPath(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return resolve(path);
+  }
+}
+
+function deleteEmptyParents(path: string, root: string): void {
+  const resolvedRoot = resolve(root, ".conductor", "worktrees");
+  const realRoot = realPath(resolvedRoot);
+  const rootPaths = resolvedRoot === realRoot ? [resolvedRoot] : [resolvedRoot, realRoot];
+  let current = dirname(resolve(path));
+  while (rootPaths.some((base) => current.startsWith(base + sep))) {
+    try {
+      rmdirSync(current);
+    } catch {
+      return;
+    }
+    current = dirname(current);
+  }
+}
+
 function planBranchName(planId: string): string {
   return `conductor/${safeName(planId)}`;
 }
@@ -60,7 +83,7 @@ function gitText(cwd: string, args: readonly string[]): string | null {
 }
 
 function worktreeEntries(root: string): WorktreeEntry[] {
-  const text = git(root, ["worktree", "list", "--porcelain"]);
+  const text = gitText(root, ["worktree", "list", "--porcelain"]) ?? "";
   const entries: WorktreeEntry[] = [];
   for (const block of text.split("\n\n")) {
     const lines = block.split("\n").filter((line) => line.length > 0);
@@ -213,7 +236,10 @@ export async function mergeRunWorktree(db: Database, request: MergeRequest): Pro
   const candidate = gitText(worktree, ["rev-parse", "HEAD"]);
   if (!candidate) return mergeFailure("missing", "the worktree has no commit");
 
-  if (request.verifyAcceptance !== false) {
+  // A fast-forward keeps the tested tree. A rebase does not: the commit changes,
+  // so a verdict from before the rebase is stale and must run again.
+  const shouldCheckAcceptance = request.verifyAcceptance !== false || kind === "rebase";
+  if (shouldCheckAcceptance) {
     const step = rowOf<MergeStep>(db.query("SELECT status, acceptance_json FROM steps WHERE id = ?").get(run.step_id));
     const criteria = parseJson<AcceptanceCriterion[]>(step?.acceptance_json ?? "[]", []);
     if (criteria.length > 0) {
@@ -254,23 +280,205 @@ export interface RemoveRequest {
   readonly force?: boolean;
 }
 
-/** Removes a finished run's worktree and releases the claim. */
+export interface ReapRequest {
+  readonly root: string;
+  readonly now: number;
+}
+
+function planOfRun(db: Database, runId: string): string | null {
+  const row = rowOf<{ plan_id: string }>(
+    db.query("SELECT s.plan_id AS plan_id FROM runs r JOIN steps s ON s.id = r.step_id WHERE r.id = ?").get(runId),
+  );
+  return row?.plan_id ?? null;
+}
+
+/** Deletes the run branch if it exists; an absent branch is success. */
+function deleteRunBranch(root: string, planId: string | null, runId: string): void {
+  if (!planId) return;
+  Bun.spawnSync(["git", "-C", root, "branch", "-D", runBranch(planId, runId)], {
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+}
+
+/** Kills processes whose working directory is inside a worktree being removed. */
+function killWorktreeProcesses(worktree: string): number {
+  const outcome = Bun.spawnSync(["lsof", "-t", "+D", worktree], {
+    stdout: "pipe",
+    stderr: "ignore",
+    timeout: 5_000,
+    killSignal: "SIGKILL" as const,
+  });
+  if (outcome.exitCode !== 0 && outcome.stdout.length === 0) return 0;
+  let killCount = 0;
+  for (const line of outcome.stdout.toString().split("\n")) {
+    const pid = Number(line.trim());
+    if (!Number.isInteger(pid) || pid <= 1 || pid === process.pid) continue;
+    try {
+      process.kill(-pid, "SIGKILL");
+    } catch {
+      try {
+        process.kill(pid, "SIGKILL");
+      } catch {
+        continue;
+      }
+    }
+    killCount += 1;
+  }
+  return killCount;
+}
+
+/**
+ * Only a directory strictly under .conductor/worktrees is ever touched. The
+ * workspace root appears as a worktree_path in legacy rows, and killing or
+ * deleting the root would destroy the repository and every process in it.
+ */
+function isManagedWorktree(root: string, worktree: string): boolean {
+  const base = realPath(resolve(root, ".conductor", "worktrees"));
+  return realPath(worktree).startsWith(base + sep);
+}
+
+function deleteWorktreeDirectory(db: Database, root: string, runId: string, worktree: string, now: number): void {
+  if (!isManagedWorktree(root, worktree)) {
+    db.query("UPDATE runs SET worktree_path = NULL, updated_at = ? WHERE id = ? AND worktree_path = ?").run(
+      now,
+      runId,
+      worktree,
+    );
+    return;
+  }
+  killWorktreeProcesses(worktree);
+  const isRegistered = worktreeEntries(root).some((entry) => realPath(entry.path) === realPath(worktree));
+  if (isRegistered) {
+    Bun.spawnSync(["git", "-C", root, "worktree", "remove", "--force", worktree], {
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+  }
+  if (existsSync(worktree)) {
+    // Git refused or the registration is gone: clear the directory directly,
+    // then prune so a stale admin entry cannot block the next create.
+    try {
+      rmSync(worktree, { recursive: true, force: true });
+    } catch {
+      // a hand-removed directory is already the desired state
+    }
+    Bun.spawnSync(["git", "-C", root, "worktree", "prune"], { stdout: "pipe", stderr: "pipe" });
+  }
+  deleteEmptyParents(worktree, root);
+  db.query("UPDATE runs SET worktree_path = NULL, updated_at = ? WHERE id = ? AND worktree_path = ?").run(
+    now,
+    runId,
+    worktree,
+  );
+}
+
+/** Removes a finished run's worktree and branch, idempotently by run id. */
 export function deleteRunWorktree(db: Database, request: RemoveRequest): boolean {
   const run = rowOf<RunRow>(db.query("SELECT * FROM runs WHERE id = ?").get(request.runId));
   if (!run) throw new ConductorError("not_found", `run ${request.runId}`);
-  const worktree = run.worktree_path;
-  if (!worktree) return false;
   const hasLiveRun = LIVE_RUN_STATES.some((status) => status === run.status);
   if (hasLiveRun && request.force !== true) {
     throw new ConductorError("conflict", `run ${request.runId} is ${run.status}; force removes it`);
   }
-  git(request.root, ["worktree", "remove", ...(request.force === true ? ["--force"] : []), worktree]);
-  db.query("UPDATE runs SET worktree_path = NULL, updated_at = ? WHERE id = ? AND worktree_path = ?").run(
-    request.now,
-    request.runId,
-    worktree,
+  const worktree = run.worktree_path;
+  if (worktree) deleteWorktreeDirectory(db, request.root, run.id, worktree, request.now);
+  const planId = planOfRun(db, run.id);
+  deleteRunBranch(request.root, planId, run.id);
+  return worktree !== null;
+}
+
+interface ReapCandidate {
+  readonly run_id: string;
+  readonly run_status: string;
+  readonly step_status: string;
+  readonly plan_status: string;
+}
+
+function isTerminalCandidate(candidate: ReapCandidate): boolean {
+  if (["succeeded", "failed", "cancelled"].includes(candidate.run_status)) return true;
+  if (["blocked", "stale", "done", "cancelled"].includes(candidate.step_status)) return true;
+  if (["cancelled", "done"].includes(candidate.plan_status)) return true;
+  // Pausing a plan ends the workspace, even for a live run: leaving the
+  // directory lets a paused plan keep working and leaking.
+  return candidate.plan_status === "paused";
+}
+
+/** Reaps every worktree whose run, step or plan has reached a terminal state. */
+export function reapWorktrees(db: Database, request: ReapRequest): number {
+  const candidates = rowsOf<ReapCandidate>(
+    db
+      .query(
+        `SELECT r.id AS run_id, r.status AS run_status, s.status AS step_status, p.status AS plan_status
+         FROM runs r JOIN steps s ON s.id = r.step_id JOIN plans p ON p.id = s.plan_id
+         WHERE r.worktree_path IS NOT NULL ORDER BY r.id`,
+      )
+      .all(),
   );
-  return true;
+  let reaped = 0;
+  for (const candidate of candidates) {
+    if (!isTerminalCandidate(candidate)) continue;
+    if (deleteRunWorktree(db, { root: request.root, runId: candidate.run_id, now: request.now, force: true })) {
+      reaped += 1;
+    }
+  }
+  return reaped;
+}
+
+/**
+ * Startup sweep: remove every worktree directory under the managed root that
+ * no live run claims, clear stale claims, and prune the admin files. A crash
+ * can leave directories that no transition ever reached.
+ */
+export function reapOrphanWorktrees(db: Database, request: ReapRequest): number {
+  const base = realPath(resolve(request.root, ".conductor", "worktrees"));
+  const livePaths = new Set(
+    rowsOf<{ worktree_path: string }>(
+      db
+        .query("SELECT worktree_path FROM runs WHERE worktree_path IS NOT NULL AND status IN (?, ?, ?)")
+        .all(...LIVE_RUN_STATES),
+    ).map((row) => resolve(row.worktree_path)),
+  );
+  let reaped = 0;
+  for (const entry of worktreeEntries(request.root)) {
+    const path = realPath(entry.path);
+    if (!path.startsWith(base + sep)) continue;
+    if (livePaths.has(path)) continue;
+    const outcome = Bun.spawnSync(["git", "-C", request.root, "worktree", "remove", "--force", path], {
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    if (outcome.exitCode !== 0 || existsSync(path)) rmSync(path, { recursive: true, force: true });
+    if (entry.branch?.startsWith("refs/heads/")) {
+      Bun.spawnSync(["git", "-C", request.root, "branch", "-D", entry.branch.slice("refs/heads/".length)], {
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+    }
+    deleteEmptyParents(path, request.root);
+    reaped += 1;
+  }
+  Bun.spawnSync(["git", "-C", request.root, "worktree", "prune"], { stdout: "pipe", stderr: "pipe" });
+  try {
+    rmdirSync(base);
+  } catch {
+    // another run still owns a directory under it
+  }
+  const worktreeRows = rowsOf<{ id: string; worktree_path: string }>(
+    db.query("SELECT id, worktree_path FROM runs WHERE worktree_path IS NOT NULL").all(),
+  );
+  for (const run of worktreeRows) {
+    const path = realPath(run.worktree_path);
+    if (livePaths.has(path) || existsSync(run.worktree_path)) continue;
+    db.query("UPDATE runs SET worktree_path = NULL, updated_at = ? WHERE id = ? AND worktree_path = ?").run(
+      request.now,
+      run.id,
+      run.worktree_path,
+    );
+    const planId = planOfRun(db, run.id);
+    deleteRunBranch(request.root, planId, run.id);
+  }
+  return reaped;
 }
 
 /** Every worktree git knows about, for diagnostics and refusal messages. */
