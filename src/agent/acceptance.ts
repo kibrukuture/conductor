@@ -12,6 +12,12 @@ export interface AcceptanceLint {
   findings: AcceptanceFinding[];
 }
 
+type JsonInput = string | number | boolean | null | JsonInput[] | { [key: string]: JsonInput };
+
+const jsonInput: z.ZodType<JsonInput> = z.lazy(() =>
+  z.union([z.string(), z.number(), z.boolean(), z.null(), z.array(jsonInput), z.record(z.string(), jsonInput)]),
+);
+
 /** Raw acceptance JSON from a proposal or a tool call, decoded, never asserted. */
 export const acceptanceSchema: z.ZodType<AcceptanceCriterion> = z.discriminatedUnion("kind", [
   z.object({
@@ -35,6 +41,14 @@ export const acceptanceSchema: z.ZodType<AcceptanceCriterion> = z.discriminatedU
     mediaType: z.string().optional(),
     minBytes: z.number().optional(),
     mustChange: z.boolean().optional(),
+  }),
+  z.object({ kind: z.literal("sql"), query: z.string(), expected: jsonInput.optional() }),
+  z.object({
+    kind: z.literal("event"),
+    name: z.string(),
+    filter: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
+    minCount: z.number().int().positive().optional(),
+    sinceStepStart: z.boolean().optional(),
   }),
   z.object({ kind: z.literal("model"), rubric: z.string(), maxTokens: z.number().optional() }),
 ]);
@@ -102,6 +116,20 @@ export function lintAcceptance(input: unknown): AcceptanceLint {
     } else if (criterion.kind === "file") {
       if (criterion.exists === undefined && criterion.contains === undefined && criterion.sha256 === undefined) {
         findings.push({ code: "weak_file", index, message: "file check has no exists, contains or sha256 assertion" });
+      }
+    } else if (criterion.kind === "sql") {
+      if (!criterion.query.trim()) {
+        findings.push({ code: "weak_sql", index, message: "sql check needs a query" });
+      }
+      if (criterion.expected === undefined) {
+        findings.push({ code: "weak_sql", index, message: "sql check needs an expected scalar or row set" });
+      }
+      if (!/^\s*(select|with)\b/i.test(criterion.query)) {
+        findings.push({ code: "weak_sql", index, message: "sql check must be one SELECT" });
+      }
+    } else if (criterion.kind === "event") {
+      if (!criterion.name.trim()) {
+        findings.push({ code: "weak_event", index, message: "event check needs an event name" });
       }
     }
   });

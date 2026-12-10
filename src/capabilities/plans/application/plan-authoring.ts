@@ -167,6 +167,7 @@ export function createPlan(
     campaignId?: string | null | undefined;
     contractKey?: string | null | undefined;
     surfaces?: readonly string[] | undefined;
+    outcome?: string | undefined;
   },
 ): PlanRow {
   const session = getSession(host.db, input.sessionId);
@@ -228,6 +229,7 @@ export function createPlan(
       campaignId: input.campaignId ?? null,
       contractKey: input.contractKey ?? null,
       surfaces: input.surfaces ?? [],
+      outcome: input.outcome ?? null,
       author: input.author ?? "system",
       now: host.now,
     });

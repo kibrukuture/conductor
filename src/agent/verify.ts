@@ -1,10 +1,10 @@
-import type { Database } from "bun:sqlite";
+import { Database } from "bun:sqlite";
 import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { VerifyCommit } from "#src/agent/verify-commit.ts";
 import { verifyArtifact } from "#src/capabilities/artifacts/index.ts";
-import { hashString } from "#src/shared/core.ts";
+import { hashString, isRecord, textOf } from "#src/shared/core.ts";
 import { resolveInside } from "#src/shared/fs.ts";
 
 export type AcceptanceCriterion =
@@ -33,6 +33,23 @@ export type AcceptanceCriterion =
       mustChange?: boolean | undefined;
       /** A committed image the artifact is compared against. */
       baseline?: string | undefined;
+    }
+  | {
+      kind: "sql";
+      /** One read-only SELECT. A semicolon or a write is refused. */
+      query: string;
+      /** A scalar, or a row set when this is an array. Missing means at least one row. */
+      expected?: unknown;
+    }
+  | {
+      kind: "event";
+      /** The truth_events.event value, for example plan.merged. */
+      name: string;
+      /** Payload fields that must equal these values. */
+      filter?: Record<string, string | number | boolean> | undefined;
+      minCount?: number | undefined;
+      /** Only events at or after the step's run start. */
+      sinceStepStart?: boolean | undefined;
     }
   | { kind: "model"; rubric: string; maxTokens?: number | undefined };
 
@@ -68,6 +85,8 @@ export interface VerifyContext extends VerifyCommit {
   defaultTimeoutMs?: number | undefined;
   /** Needed by mustChange, which compares against stored artifacts. */
   db?: Database | undefined;
+  /** The run start, so an event criterion can ignore earlier events. */
+  sinceMs?: number | undefined;
 }
 
 function tail(text: string, maxBytes: number): string {
@@ -189,6 +208,133 @@ async function runFile(
   return { kind: "file", hasPassed: true, detail: `${criterion.path} accepted` };
 }
 
+function canonical(input: unknown): string {
+  if (Array.isArray(input)) return `[${input.map((entry) => canonical(entry)).join(",")}]`;
+  if (isRecord(input)) {
+    const entries = Object.entries(input).sort(([left], [right]) => left.localeCompare(right));
+    return `{${entries.map(([key, entry]) => `${JSON.stringify(key)}:${canonical(entry)}`).join(",")}}`;
+  }
+  return JSON.stringify(input);
+}
+
+function openReadOnly(ctx: VerifyContext): { db: Database; close: () => void } {
+  if (ctx.db) return { db: ctx.db, close: () => undefined };
+  const db = new Database(`${ctx.workspaceRoot}/.conductor/conductor.db`, { readonly: true });
+  return { db, close: () => db.close() };
+}
+
+function readOnlyQuery(query: string): string {
+  const text = query.trim();
+  if (!/^(select|with)\b/i.test(text)) throw new Error("sql acceptance must start with SELECT or WITH");
+  if (/;/.test(text) || /--|\/\*/.test(text)) throw new Error("sql acceptance must be one statement without a comment");
+  return text;
+}
+
+function runSql(criterion: Extract<AcceptanceCriterion, { kind: "sql" }>, ctx: VerifyContext): CriterionResult {
+  const started = Date.now();
+  try {
+    const query = readOnlyQuery(criterion.query);
+    const { db, close } = openReadOnly(ctx);
+    try {
+      const rows = db.query<Record<string, unknown>, []>(query).all();
+      if (Array.isArray(criterion.expected)) {
+        const actual = canonical(rows);
+        const expected = canonical(criterion.expected);
+        const hasPassed = actual === expected;
+        return {
+          kind: "sql",
+          hasPassed,
+          detail: hasPassed ? `${rows.length} row(s) matched` : `row set ${actual} != ${expected}`,
+          durationMs: Date.now() - started,
+        };
+      }
+      if (rows.length === 0) return { kind: "sql", hasPassed: false, detail: "the query returned no rows" };
+      const first = rows[0];
+      const firstField = first ? Object.values(first)[0] : undefined;
+      if (criterion.expected !== undefined && typeof criterion.expected === "object") {
+        return {
+          kind: "sql",
+          hasPassed: false,
+          detail: "sql scalar expected must be a primitive; use an array for a row set",
+        };
+      }
+      if (criterion.expected === undefined) {
+        return {
+          kind: "sql",
+          hasPassed: true,
+          detail: `scalar ${textOf(firstField)}`,
+          durationMs: Date.now() - started,
+        };
+      }
+      const hasPassed = textOf(firstField) === textOf(criterion.expected);
+      return {
+        kind: "sql",
+        hasPassed,
+        detail: hasPassed
+          ? `scalar ${textOf(firstField)} matched`
+          : `scalar ${textOf(firstField)} != ${textOf(criterion.expected)}`,
+        durationMs: Date.now() - started,
+      };
+    } finally {
+      close();
+    }
+  } catch (error) {
+    return {
+      kind: "sql",
+      hasPassed: false,
+      detail: `sql failed: ${error instanceof Error ? error.message : String(error)}`,
+      durationMs: Date.now() - started,
+    };
+  }
+}
+
+function runEvent(criterion: Extract<AcceptanceCriterion, { kind: "event" }>, ctx: VerifyContext): CriterionResult {
+  const started = Date.now();
+  try {
+    if (!/^[A-Za-z_][A-Za-z0-9_.:-]*$/.test(criterion.name)) throw new Error("event name is not plain");
+    const payloadFields = Object.entries(criterion.filter ?? {});
+    for (const [key] of payloadFields) {
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) throw new Error(`event filter key is not plain: ${key}`);
+    }
+    const since = criterion.sinceStepStart === false ? 0 : (ctx.sinceMs ?? 0);
+    const conditions = [
+      "event = ?",
+      "created_at >= ?",
+      ...payloadFields.map(([key]) => `json_extract(payload_json, '$.${key}') = ?`),
+    ];
+    const params: (string | number)[] = [
+      criterion.name,
+      since,
+      ...payloadFields.map(([, fieldTerm]) => (typeof fieldTerm === "boolean" ? (fieldTerm ? 1 : 0) : fieldTerm)),
+    ];
+    const { db, close } = openReadOnly(ctx);
+    try {
+      const row = db
+        .query<{ n: number }, (string | number)[]>(
+          `SELECT COUNT(*) AS n FROM truth_events WHERE ${conditions.join(" AND ")}`,
+        )
+        .get(...params);
+      const count = row?.n ?? 0;
+      const wanted = criterion.minCount ?? 1;
+      return {
+        kind: "event",
+        hasPassed: count >= wanted,
+        detail: `${count} ${criterion.name} event(s) since ${since} (need ${wanted})`,
+        durationMs: Date.now() - started,
+      };
+    } finally {
+      close();
+    }
+  } catch (error) {
+    return {
+      kind: "event",
+      hasPassed: false,
+      detail: `event failed: ${error instanceof Error ? error.message : String(error)}`,
+      durationMs: Date.now() - started,
+    };
+  }
+}
+
 async function runModel(
   criterion: Extract<AcceptanceCriterion, { kind: "model" }>,
   ctx: VerifyContext,
@@ -205,7 +351,7 @@ async function runModel(
 }
 
 const NON_RETRYABLE =
-  /(command not found|not found: |permission denied|unauthorized|forbidden|authentication|invalid api key|no such file or directory: .*credential)/i;
+  /(command not found|not found: |permission denied|unauthorized|forbidden|authentication|invalid api key|no such file or directory: .*credential|no such table)/i;
 
 export interface Attribution {
   /** True when the failure could be caused by the changed files (or names none). */
@@ -258,6 +404,8 @@ export async function runAcceptance(criteria: AcceptanceCriterion[], ctx: Verify
     if (criterion.kind === "command") outcomes.push(await runCommand(criterion, ctx));
     else if (criterion.kind === "file") outcomes.push(await runFile(criterion, ctx));
     else if (criterion.kind === "artifact") outcomes.push(await verifyArtifact(criterion, ctx));
+    else if (criterion.kind === "sql") outcomes.push(runSql(criterion, ctx));
+    else if (criterion.kind === "event") outcomes.push(runEvent(criterion, ctx));
     else outcomes.push(await runModel(criterion, ctx));
   }
   const failures = outcomes.filter((r) => !r.hasPassed);
