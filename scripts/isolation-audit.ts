@@ -5,12 +5,25 @@
  * .conductor/measurements/isolation-audit.json.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { row, rows } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
-const ROOT = process.cwd();
+const WORKTREE = process.cwd();
+
+/** The main checkout, so a run inside an isolated worktree reads the live DB. */
+function mainRoot(cwd: string): string {
+  const common = Bun.spawnSync(["git", "-C", cwd, "rev-parse", "--git-common-dir"], {
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const path = common.exitCode === 0 ? common.stdout.toString().trim() : "";
+  if (!path) return cwd;
+  return dirname(resolve(cwd, path));
+}
+
+const ROOT = mainRoot(WORKTREE);
 const OUTPUT = join(ROOT, ".conductor/measurements/isolation-audit.json");
 
 interface RunPathRow {
@@ -35,7 +48,7 @@ function seatCount(): number {
 }
 
 function sourceText(path: string): string {
-  return readFileSync(join(ROOT, path), "utf8");
+  return readFileSync(join(WORKTREE, path), "utf8");
 }
 
 function callersOf(symbol: string, files: readonly string[]): string[] {
@@ -57,7 +70,7 @@ function git(root: string, args: readonly string[]): string {
 }
 
 function sourceFiles(): string[] {
-  const outcome = Bun.spawnSync(["git", "-C", ROOT, "ls-files", "src"], { stdout: "pipe", stderr: "pipe" });
+  const outcome = Bun.spawnSync(["git", "-C", WORKTREE, "ls-files", "src"], { stdout: "pipe", stderr: "pipe" });
   return outcome.stdout
     .toString()
     .split("\n")
