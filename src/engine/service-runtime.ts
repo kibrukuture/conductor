@@ -242,11 +242,7 @@ export abstract class ServiceRuntime extends ServicePlans {
   async allocateSeats(_now = this.now): Promise<number> {
     if (!this.config.policy.seatAllocation) return 0;
     const plans = rowsOf<{ id: string }>(
-      this.db
-        .query(
-          "SELECT id FROM plans WHERE status = 'active' ORDER BY created_at LIMIT 50",
-        )
-        .all(),
+      this.db.query("SELECT id FROM plans WHERE status = 'active' ORDER BY created_at LIMIT 50").all(),
     );
     const maxSeats = this.config.budgets?.workspace?.maxConcurrent ?? 2;
     let allocationCount = 0;
