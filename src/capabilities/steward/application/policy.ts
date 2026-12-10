@@ -7,9 +7,10 @@ export type StewardSelectionResult =
   | { readonly reason: "empty" | "waiting" | "refused"; readonly detail: string };
 
 /**
- * The oldest eligible draft in the workspace: a draft, an attached session,
- * not deferred, and inside a repository only when it has a base commit. The
- * order is chronological with an id tie-break, never updated_at or rowid.
+ * The next eligible draft in the workspace: a draft, an attached session, not
+ * deferred, and inside a repository only when it has a base commit. The order
+ * is the explicit priority number, then chronological, then id. It never uses
+ * updated_at or rowid.
  */
 export function selectNext(db: Database, stewardSnapshot: StewardView): StewardSelectionResult {
   const workspaceId = stewardSnapshot.workspace.id;
@@ -26,7 +27,7 @@ export function selectNext(db: Database, stewardSnapshot: StewardView): StewardS
            AND s.detached_at IS NULL
            AND NOT EXISTS (SELECT 1 FROM steward_deferrals d WHERE d.plan_id = p.id)
            AND (${baseScope})
-         ORDER BY p.created_at ASC, p.id ASC
+         ORDER BY p.priority ASC, p.created_at ASC, p.id ASC
          LIMIT 1`,
       )
       .all(workspaceId),

@@ -1,0 +1,65 @@
+{
+  "workspaceRoot": "/Users/kibrukuture/Desktop/incident-room",
+  "databasePath": "/Users/kibrukuture/.t3/scratch/2026-12-05-the-core-of-the-generalized-77f4f51d/.conductor/projects/incident-room.db",
+  "http": {
+    "port": 7720,
+    "token": "incident-room"
+  },
+  "runtime": {
+    "id": "t3code",
+    "t3code": {
+      "enabled": true,
+      "projectId": "fdc89d9f-fc2e-486d-ae7e-674ac6fbacd4",
+      "projectPath": "/Users/kibrukuture/Desktop/incident-room",
+      "transport": "cli",
+      "provider": "opencode",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "runtimeMode": "full-access"
+    }
+  },
+  "policy": {
+    "autoAcceptPlans": true,
+    "repoGateCommand": "true",
+    "requireVisualEvidence": false,
+    "requireResearchEvidence": false,
+    "requireDesignReview": false,
+    "requireStrongAcceptance": false,
+    "requireDogfood": false,
+    "requireApproach": false
+  },
+  "models": {
+    "roles": {
+      "plan": [
+        "opencode-go/deepseek-v4.1-flash#high"
+      ],
+      "execute": [
+        "opencode-go/deepseek-v4.1-flash#high"
+      ],
+      "review": [
+        "opencode-go/deepseek-v4.1-flash#high"
+      ]
+    }
+  },
+  "daemon": {
+    "tickMs": 1000,
+    "maxConcurrent": 1
+  },
+  "budgets": {
+    "workspace": {
+      "maxConcurrent": 1
+    },
+    "day": {
+      "maxConcurrent": 1
+    }
+  },
+  "git": {
+    "branchPrefix": "conductor/",
+    "protectedBranches": [
+      "master",
+      "main"
+    ],
+    "requireFullSuite": true,
+    "autoCommit": "onStep",
+    "autoPush": "off"
+  }
+}
