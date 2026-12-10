@@ -119,3 +119,33 @@ export function blockDependentSteps(
  * and protected-file changes. A broken claim becomes `stale`; every dependent
  * step that could still run is blocked and the plan is left for repair.
  */
+
+/**
+ * The defined exit for a stale verdict: requeue it for repair in the same
+ * tick. Without this, stale is a dead end and every dependent stays blocked.
+ * The row keeps stale_reason so the repair prompt names the cause.
+ */
+export function requeueStaleSteps(db: Database, now: number): number {
+  return tx(db, () => {
+    const steps = rowsOf<{ id: string; plan_id: string; stale_reason: string | null }>(
+      db.query("SELECT id, plan_id, stale_reason FROM steps WHERE status = 'stale'").all(),
+    );
+    for (const step of steps) {
+      const changed = db
+        .query("UPDATE steps SET status = 'repairing', updated_at = ? WHERE id = ? AND status = 'stale'")
+        .run(now, step.id).changes;
+      if (changed !== 1) continue;
+      appendTruthEvent(db, {
+        stepId: step.id,
+        runId: null,
+        event: "step.repair_required",
+        commitSha: null,
+        treeSha: null,
+        evidenceHash: null,
+        payload: { planId: step.plan_id, reason: step.stale_reason ?? "stale" },
+        now,
+      });
+    }
+    return steps.length;
+  });
+}

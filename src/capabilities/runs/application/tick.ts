@@ -49,6 +49,7 @@ export interface TickHost {
   reconcileUncertain(): Promise<number>;
   reconcileOrphanedSteps(): number;
   reapWorktrees?(now: number): number;
+  requeueStaleSteps?(now: number): number;
   reapStaleThreads(now: number): number;
   reconcileTruth(): Promise<number>;
   rematerializeLostSessions(): Promise<{ replaced: number; paused: number }>;
@@ -103,6 +104,7 @@ export class TickLoop {
     let truth = 0;
     if (now - this.lastTruthAt >= this.host.config.tuning.truthReconcileMs) {
       this.lastTruthAt = now;
+      this.host.requeueStaleSteps?.(now);
       truth = await this.host.reconcileTruth();
     }
     // A merged dependency releases its claims in truth reconciliation, so the

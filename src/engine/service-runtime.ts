@@ -34,6 +34,7 @@ import * as sessionAttachment from "#src/capabilities/sessions/index.ts";
 import { rematerializeLostSessions } from "#src/capabilities/sessions/index.ts";
 import { advanceStewardState } from "#src/capabilities/steward/index.ts";
 import { finishCandidates } from "#src/capabilities/truth/adapters/finish-candidates.ts";
+import { requeueStaleSteps } from "#src/capabilities/truth/application/reconcile-stale.ts";
 import {
   type FinishPorts,
   finishPlan,
@@ -229,6 +230,11 @@ export abstract class ServiceRuntime extends ServicePlans {
   /** Reaps worktrees whose run, step or plan has reached a terminal state. */
   reapWorktrees(now = this.now): number {
     return reapWorktrees(this.db, { root: this.workspaceRoot, now });
+  }
+
+  /** A stale verdict cannot sit forever: requeue it for repair. */
+  requeueStaleSteps(now = this.now): number {
+    return requeueStaleSteps(this.db, now);
   }
 
   async rematerializeLostSessions(): Promise<{ replaced: number; paused: number }> {
