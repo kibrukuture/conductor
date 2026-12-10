@@ -17,7 +17,7 @@ import {
 import { listApprovals } from "#src/capabilities/approvals/index.ts";
 import { FACT_SCOPE_LIST, listFacts, publishFact } from "#src/capabilities/facts/index.ts";
 import { getPlan, getPlanSteps, getStep, listPlans } from "#src/capabilities/plans/index.ts";
-import { repair } from "#src/capabilities/repairs/index.ts";
+import { isRepairAction, isRepairEntity, repair } from "#src/capabilities/repairs/index.ts";
 import { getSession, listSessions } from "#src/capabilities/sessions/index.ts";
 import {
   advanceStewardState,
@@ -227,6 +227,25 @@ export async function callTool(conductor: Conductor, name: string, args: Record<
       return { resumed: true };
     case "conductor_tick":
       return conductor.tick();
+    case "conductor_compaction_stats":
+      return conductor.compactionStats(args["days"] ? Number(args["days"]) : undefined);
+    case "conductor_repair": {
+      const entity = textOf(args["entity"]);
+      const action = textOf(args["action"]);
+      if (!isRepairEntity(entity) || !isRepairAction(action)) {
+        throw new ConductorError("invalid_input", "repair needs a known entity and action");
+      }
+      return repair(
+        { db: conductor.db, now: conductor.now },
+        {
+          entity,
+          entityId: textOf(args["entityId"]),
+          action,
+          actor: "mcp",
+          reason: textOf(args["reason"]),
+        },
+      );
+    }
     case "conductor_selfcheck": {
       const { selfCheck } = await import("#src/telemetry/selfcheck.ts");
       return selfCheck(conductor, { fix: args["fix"] !== false });

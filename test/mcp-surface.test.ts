@@ -34,6 +34,8 @@ describe("MCP surface parity", () => {
       "conductor_steward_defer",
       "conductor_steward_undefer",
       "conductor_status_card",
+      "conductor_compaction_stats",
+      "conductor_repair",
     ]) {
       expect(names.has(name)).toBe(true);
     }

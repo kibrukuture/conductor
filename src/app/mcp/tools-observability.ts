@@ -272,6 +272,41 @@ export const OBSERVABILITY_TOOLS: McpTool[] = [
     handler: (c, a) => callTool(c, "conductor_why", a),
   },
   {
+    name: "conductor_compaction_stats",
+    description: "Compaction outcomes and savings over the last N days.",
+    inputSchema: objectSchema({ days: { type: "number", description: "Days to look back" } }),
+    handler: (c, a) => callTool(c, "conductor_compaction_stats", a),
+  },
+  {
+    name: "conductor_repair",
+    description: "Run a guarded repair on a step, plan, finish or daemon.",
+    inputSchema: objectSchema(
+      {
+        entity: { type: "string", enum: ["step", "plan", "finish", "daemon"] },
+        entityId: str("Entity id"),
+        action: {
+          type: "string",
+          enum: [
+            "rebind",
+            "retry-verify",
+            "complete",
+            "unblock",
+            "retry-final",
+            "reopen",
+            "abandon",
+            "retry",
+            "adopt-merge",
+            "reload",
+            "drain",
+          ],
+        },
+        reason: str("Why the repair is needed"),
+      },
+      ["entity", "entityId", "action", "reason"],
+    ),
+    handler: (c, a) => callTool(c, "conductor_repair", a),
+  },
+  {
     name: "conductor_session_create",
     description: "Create a Conductor session for a workspace and optionally attach it.",
     inputSchema: objectSchema(
