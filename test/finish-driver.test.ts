@@ -55,7 +55,7 @@ function finishPorts(gate: "pending" | "success"): {
     fetch: () => undefined,
     pushBranch: () => undefined,
     branchHead: () => "head-5",
-    isAncestor: () => true,
+    isAncestor: (commit) => commit.startsWith("merge-"),
     deleteLocal: () => undefined,
   };
   return { port, repo, calls };

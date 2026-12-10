@@ -71,7 +71,7 @@ describe("skills", () => {
 
     const naming = bodyOf("naming-and-structure");
     expect(naming).toContain("lint:naming");
-    expect(naming).toContain("naming-baseline.json");
+    expect(naming).toContain("base commit");
     for (const banned of ["data", "result", "value", "item"]) expect(naming).toContain(banned);
     expect(naming).toContain("Co-change");
 

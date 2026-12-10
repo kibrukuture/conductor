@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   type Commit,
   checkCoChange,
+  checkCoChangeRegression,
   checkFileCohesion,
   checkFolderCohesion,
   checkShallowFile,
@@ -106,7 +107,7 @@ describe("co-change", () => {
   const sibling = "src/capabilities/plans/application/verification.ts";
   const stranger = "src/runtime/oauth.ts";
 
-  test("a long file that changes with strangers is reported", () => {
+  test("a file whose changes mostly land with strangers is reported", () => {
     const commits: Commit[] = [
       { files: [target, sibling] },
       { files: [target, stranger] },
@@ -115,20 +116,49 @@ describe("co-change", () => {
     ];
     const share = coChangeShare(target, commits, "src/capabilities/plans/");
     expect(share.share).toBeCloseTo(0.25);
-    const violation = checkCoChange(target, 450, commits, "src/capabilities/plans/");
+    const violation = checkCoChange(target, commits, "src/capabilities/plans/");
     expect(violation?.rule).toBe("co-change");
     expect(violation?.message).toContain("25%");
+    expect(violation?.share).toBeCloseTo(0.25);
   });
 
-  test("a long file that changes with its folder passes", () => {
+  test("a file that changes with its folder passes at any size", () => {
     const commits: Commit[] = Array.from({ length: 5 }, () => ({ files: [target, sibling] }));
-    expect(checkCoChange(target, 450, commits, "src/capabilities/plans/")).toBeNull();
+    expect(checkCoChange(target, commits, "src/capabilities/plans/")).toBeNull();
   });
 
-  test("short files and thin histories are not judged", () => {
+  test("a majority of local changes passes", () => {
+    const commits: Commit[] = [
+      { files: [target, sibling] },
+      { files: [target, sibling] },
+      { files: [target, stranger] },
+    ];
+    expect(checkCoChange(target, commits, "src/capabilities/plans/")).toBeNull();
+  });
+
+  test("thin histories are not judged", () => {
     const commits: Commit[] = [{ files: [target, stranger] }];
-    expect(checkCoChange(target, 200, commits, "src/capabilities/plans/")).toBeNull();
-    expect(checkCoChange(target, 450, commits, "src/capabilities/plans/")).toBeNull();
+    expect(checkCoChange(target, commits, "src/capabilities/plans/")).toBeNull();
+  });
+
+  test("a change that breaks a cohesive file is reported", () => {
+    const violation = checkCoChangeRegression({ file: target, headShare: 0.45, headCommits: 20, baseShare: 0.55 });
+    expect(violation?.rule).toBe("co-change");
+    expect(violation?.message).toContain("55%");
+    expect(violation?.message).toContain("45%");
+  });
+
+  test("drift that already existed at the base is not charged to the change", () => {
+    expect(checkCoChangeRegression({ file: target, headShare: 0.3, headCommits: 20, baseShare: 0.4 })).toBeNull();
+    expect(checkCoChangeRegression({ file: target, headShare: 0.5, headCommits: 20, baseShare: 0.78 })).toBeNull();
+  });
+
+  test("a new file must earn a local majority once it has a history", () => {
+    expect(checkCoChangeRegression({ file: target, headShare: 0.4, headCommits: 3, baseShare: null })?.rule).toBe(
+      "co-change",
+    );
+    expect(checkCoChangeRegression({ file: target, headShare: 0.6, headCommits: 3, baseShare: null })).toBeNull();
+    expect(checkCoChangeRegression({ file: target, headShare: 0, headCommits: 2, baseShare: null })).toBeNull();
   });
 
   test("the folder prefix stops at the capability", () => {

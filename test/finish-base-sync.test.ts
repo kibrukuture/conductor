@@ -87,6 +87,8 @@ describe("the finish keeps the local base current", () => {
     expect(base).not.toBe(head);
     ctx.db.query("UPDATE steps SET status = 'done' WHERE plan_id = ?").run(plan.id);
     ctx.db.query("UPDATE plans SET status = 'active', final_check_status = 'passed' WHERE id = ?").run(plan.id);
+    git(ctx.root, ["checkout", mustExist(plan.branch, "branch")]);
+    commit(ctx.root, "plan work");
 
     const finished = await finishPlan({
       db: ctx.db,

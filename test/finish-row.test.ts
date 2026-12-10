@@ -7,7 +7,7 @@ import {
   recordFinishWaiting,
 } from "#src/capabilities/plans/adapters/finish-record.ts";
 import { getPlanSteps } from "#src/capabilities/plans/index.ts";
-import { setPlanFinishStatus } from "#src/engine/domain.ts";
+import { recordFinishNoChange, setPlanFinishStatus } from "#src/engine/domain.ts";
 import { type StatusPlan, statusPlan } from "#src/engine/status-model.ts";
 import { mustExist } from "#src/shared/core.ts";
 import { makeCtx, type TestCtx } from "#test/helpers.ts";
@@ -92,6 +92,16 @@ describe("the finish row", () => {
     );
     expect(viewOf(ctx, planId).finishDetail).toBe("merged 1234abcd, branch deleted");
     expect(viewOf(ctx, planId).finishDetail).not.toMatch(/^\d+\s*\/\s*\d+/);
+  });
+
+  test("a no-change finish says there was nothing to land", () => {
+    const ctx = makeCtx({ attach: true });
+    const planId = createPlan(ctx);
+    const now = ctx.clock.now();
+    expect(setPlanFinishStatus(ctx.db, planId, "pending", now)).toBe(true);
+    expect(setPlanFinishStatus(ctx.db, planId, "merged", now)).toBe(true);
+    recordFinishNoChange(ctx.db, planId, "1234abcd5678efgh", now);
+    expect(viewOf(ctx, planId).finishDetail).toBe("no change to land, branch deleted");
   });
 
   test("failed names the check and the owner", () => {

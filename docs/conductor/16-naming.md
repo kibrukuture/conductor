@@ -341,9 +341,9 @@ depends on the type system, the guards and the glossary, all of which are in the
 - `case`: variables camelCase or UPPER_SNAKE, functions camelCase, types PascalCase.
 - `filename`: kebab-case `.ts`.
 
-`bun run lint:naming` compares against `naming-baseline.json`, which currently records 1078
-existing sites. New violations fail. `bun run lint:naming --write-baseline` is the only way to
-accept debt, and it should only run with a review.
+`bun run lint:naming` has no baseline and accepts no exceptions. A name violation fails the
+build, and a cohesion regression is measured against the merge-base, so a change is charged only
+for the cohesion it breaks, never for debt that already existed.
 
 ### Cohesion checks
 
@@ -351,8 +351,13 @@ The gate also enforces the four cohesion checks from `17-structure.md`:
 
 - `cohesion`: a file exporting more than three distinct head nouns is a grab bag.
 - `folder-cohesion`: a folder whose files cover more than six heads has no single purpose.
-- `co-change`: a file over 300 lines whose commits land with its own folder less than 80% of the
-  time changes for foreign reasons.
+- `co-change`: a change may not turn a cohesive file into a drifting one. Inside a
+  capability, a file must land with its own folder in the **majority** of its commits at the
+  head. The base commit is the record: a file that was already below the majority at the base
+  is not charged to this change, so no baseline or waiver is needed. A new file must earn the
+  majority once it has three commits. Size is not a factor, and the layers (`shared`, `app`,
+  `engine`, `runtime`, `agent`, `telemetry`) are cross-cutting by design and bounded by the
+  one-concept rule instead.
 - `shallow`: a file under 80 lines with exactly one export is interface cost without hiding.
 - `shallowSplit(modules)` is the guard applied before a split: each proposed module needs two
   exports and 80 lines.
@@ -391,15 +396,19 @@ the tree, and `symbol` joined the technical heads for the branded-id marker. The
 sweep from the same day removed the vague locals (`value`, `problem`, `subject`,
 `captured`, `serialized`, `directory`) instead of allowlisting them.
 
-One co-change entry is baselined: `src/app/cli/run.ts` is 438 lines and only 75%
-of its four commits landed with another file in `src/app/cli`. The file is a
-single `runCli` function; splitting it is the fix, not a naming change, so it is
-recorded as known debt rather than hidden.
+### Why size is not the law (2026-12-10)
 
-The gate also records `src/engine/service.ts` as co-change debt for the same
-reason as `run.ts`: it is the composition root, over the soft size, and its last
-three commits touched capabilities rather than `src/engine/` neighbours.
+The old co-change rule only judged files over 300 lines. Measured over the full
+history, 68 files fall below 80% folder cohesion, and 67 of them are under 300
+lines. The size trigger was ignoring 98% of the drift, and because it counted a
+sliding 300-commit window it could pass locally and fail in CI on the same
+commit (80% here, 75% on the pull-request merge ref). That is the bug: a number
+was standing in for a reason.
 
-The configuration module joins the co-change record: at 316 lines it is the
-schema and the defaults for every key, and its recent commits changed
-capabilities rather than `src/shared/` neighbours.
+The rule now judges the change, not the file. It measures the share at the
+merge-base and at the head over the full history. Drift that already existed at
+the base is not charged to the new change; a file that was cohesive at the base
+and is not at the head fails; a new file must be cohesive once it has three
+commits. There is no baseline file and no exception, because the base commit is
+the record. A 1,000-line file that changes with its concept passes; a 200-line
+file that breaks its concept does not.

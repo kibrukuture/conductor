@@ -16,8 +16,11 @@ export type {
   OpenPullRequest,
 } from "#src/capabilities/truth/domain/finish.ts";
 
+import { awaitGateState } from "#src/capabilities/truth/application/finish/finish-gate-wait.ts";
+import { landNoChange } from "#src/capabilities/truth/application/finish/finish-no-change.ts";
+import { completeRecordedFinish } from "#src/capabilities/truth/application/finish/finish-recorded.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
-import { readMergeEvent, setPlanFinishStatus } from "#src/engine/domain/plan-status.ts";
+import { setPlanFinishStatus } from "#src/engine/domain/plan-status.ts";
 import {
   blockFinish,
   evaluatePlan,
@@ -46,22 +49,6 @@ interface PlanFacts {
 interface StepFacts {
   readonly key: string;
   readonly status: string;
-}
-
-/** Waits for the pull request gate without holding the tick longer than asked. */
-async function awaitGateState(
-  gate: { gateState(prNumber: number): Promise<"pending" | "success" | "failure"> },
-  prNumber: number,
-  waitMs: number,
-  pollMs: number,
-): Promise<"pending" | "success" | "failure"> {
-  const deadlineMs = Date.now() + waitMs;
-  let state = await gate.gateState(prNumber);
-  while (state === "pending" && Date.now() < deadlineMs) {
-    await Bun.sleep(pollMs);
-    state = await gate.gateState(prNumber);
-  }
-  return state;
 }
 
 function failure(kind: FinishFailure, reason: string): FinishOutcome {
@@ -107,19 +94,8 @@ export async function finishPlan(request: FinishRequest): Promise<FinishOutcome>
     );
   }
 
-  const recorded = readMergeEvent(request.db, plan.id);
-  if (recorded) {
-    setPlanFinishStatus(request.db, plan.id, "merged", request.now);
-    recordFinishMerge(
-      request.db,
-      plan.id,
-      { number: recorded.prNumber, url: recorded.url, headSha: recorded.head },
-      recorded.mergeCommit,
-      request.now,
-    );
-    evaluatePlan(request.db, plan.id, request.now);
-    return { merged: true, ...recorded, isBranchDeleted: true };
-  }
+  const recordedOutcome = completeRecordedFinish(request, plan.id);
+  if (recordedOutcome) return recordedOutcome;
 
   const base = request.baseRef ?? "master";
   const remoteBase = `origin/${base}`;
@@ -152,6 +128,9 @@ export async function finishPlan(request: FinishRequest): Promise<FinishOutcome>
         "branch",
         `branch ${plan.branch} does not exist`,
       );
+    }
+    if (request.repo.isAncestor(head, remoteBase)) {
+      return landNoChange(request, { id: plan.id, branch: plan.branch, baseCommit: plan.base_commit }, head, base);
     }
     try {
       request.repo.pushBranch(plan.branch);
