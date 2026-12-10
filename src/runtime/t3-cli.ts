@@ -151,7 +151,7 @@ export class T3CliAdapter implements RuntimeAdapter {
     const message = seed?.message ?? "Reply with exactly: ready";
     const args = ["thread", "start", this.projectPath, message];
     if (this.provider) args.push("--provider", this.provider);
-    if (this.model) args.push("--model", this.model);
+    if (this.model) args.push("--model", this.model.split("#")[0] ?? this.model);
     if (seed?.title) args.push("--title", seed.title);
     const body = await this.run(args);
     const thread = this.threadOf(body);
@@ -171,7 +171,7 @@ export class T3CliAdapter implements RuntimeAdapter {
     }
     const startArgs = ["thread", "start", this.projectPath, prompt];
     if (this.provider) startArgs.push("--provider", this.provider);
-    if (this.model) startArgs.push("--model", this.model);
+    if (this.model) startArgs.push("--model", this.model.split("#")[0] ?? this.model);
     const body = isExisting ? await this.run(["thread", "send", sessionId, prompt]) : await this.run(startArgs);
     const threadId = this.threadOf(body).threadId ?? (isExisting ? sessionId : undefined);
     if (!threadId) {
