@@ -33,7 +33,11 @@ function setup(maxIdle: number) {
     runtime,
     ownerId: "daemon-a",
     workspaceRoot: root,
-    config: { ...DEFAULT_CONFIG, pool: { maxIdle } },
+    config: {
+      ...DEFAULT_CONFIG,
+      policy: { ...DEFAULT_CONFIG.policy, seatAllocation: false, graphAdmission: false },
+      pool: { maxIdle },
+    },
   });
   const workspace = mustExist(
     conductor.registerWorkspace({ name: "p", rootPath: root }),

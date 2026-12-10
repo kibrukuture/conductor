@@ -6,6 +6,7 @@ import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { getSession } from "#src/capabilities/sessions/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime, type RuntimeAdapter } from "#src/runtime/runtime.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { loadTape, saveTape, TapeRecorder, TapeReplayer } from "#src/telemetry/replay.ts";
@@ -16,7 +17,14 @@ const PLAIN_STEPS = THREE_STEPS.map((step) => ({ ...step, acceptance: [] }));
 function drive(runtime: RuntimeAdapter, runtimeId = runtime.id, fixedSessionId?: string) {
   const db = openDatabase(":memory:");
   const clock = new FixedClock(1_700_000_000_000);
-  const conductor = new Conductor({ db, clock, runtime, ownerId: "replay", workspaceRoot: "/tmp" });
+  const conductor = new Conductor({
+    db,
+    clock,
+    runtime,
+    config: { ...DEFAULT_CONFIG, policy: { ...DEFAULT_CONFIG.policy, seatAllocation: false, graphAdmission: false } },
+    ownerId: "replay",
+    workspaceRoot: "/tmp",
+  });
   const workspace = mustExist(
     conductor.registerWorkspace({ name: "r", rootPath: "/tmp" }),
     "conductor.registerWorkspace({ name:  r , rootPath:",

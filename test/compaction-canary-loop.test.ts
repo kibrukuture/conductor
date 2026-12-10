@@ -15,6 +15,7 @@ function setup() {
     workspaceRoot: ctx.root,
     config: {
       ...DEFAULT_CONFIG,
+      policy: { ...DEFAULT_CONFIG.policy, seatAllocation: false, graphAdmission: false },
       compaction: { ...DEFAULT_CONFIG.compaction, enabled: true, pressureRatio: 0.8, keepRecentItems: 2 },
     },
   });

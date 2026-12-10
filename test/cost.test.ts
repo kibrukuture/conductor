@@ -52,7 +52,12 @@ function setup(options: { preferCheap?: boolean } = {}) {
         cooldownMs: 300_000,
         prices: { ...PRICES, "cheap/model": { inputPerMTok: 0.1, outputPerMTok: 0.2 } },
       },
-      policy: { ...DEFAULT_CONFIG.policy, preferCheapExecution: options.preferCheap ?? false },
+      policy: {
+        ...DEFAULT_CONFIG.policy,
+        seatAllocation: false,
+        graphAdmission: false,
+        preferCheapExecution: options.preferCheap ?? false,
+      },
     },
   });
   const workspace = mustExist(
