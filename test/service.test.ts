@@ -117,7 +117,7 @@ describe("service flows", () => {
     expect(() => other.attachSession(ctx.sessionId, "tester")).toThrow();
   });
 
-  test("a failure in untouched files blocks at once instead of burning attempts", async () => {
+  test("a failure in untouched files repairs to the cap before blocking", async () => {
     const root = ctx.root;
     Bun.spawnSync(["git", "init", "-q", "-b", "master"], { cwd: root });
     Bun.spawnSync(["git", "-C", root, "config", "user.email", "conductor@local"]);
@@ -147,13 +147,28 @@ describe("service flows", () => {
     });
     const submitted = ctx.conductor.submitPlan(plan.id);
     await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
-    const step = await settleStep(plan.id);
+    await settleStep(plan.id);
+    const step = mustExist(
+      rowOf<{
+        id: string;
+        status: string;
+        attempt_count: number;
+        dispatch_blocked_json: string | null;
+      }>(
+        ctx.db
+          .query("SELECT id, status, attempt_count, dispatch_blocked_json FROM steps WHERE plan_id = ?")
+          .get(plan.id),
+      ),
+      "step",
+    );
     expect(step.status).toBe("blocked");
-    expect(step.attempt_count).toBe(1);
-    const audit = rowsOf<{
-      action: string;
-    }>(ctx.db.query("SELECT action FROM audit_log WHERE action = 'step.failure_unrelated'").all());
-    expect(audit.length).toBe(1);
+    // Base max_attempts is 3, escalation adds one, then the ladder stops.
+    expect(step.attempt_count).toBe(4);
+    expect(step.dispatch_blocked_json).toContain("unrelated_failure");
+    const blocked = rowsOf<{ action: string }>(
+      ctx.db.query("SELECT action FROM audit_log WHERE action = 'step.blocked' AND entity_id = ?").all(step.id),
+    );
+    expect(blocked.length).toBe(1);
   });
 
   test("nothing is dispatched while the runtime session is busy", async () => {

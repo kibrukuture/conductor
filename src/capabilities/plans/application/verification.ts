@@ -221,7 +221,9 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
   }
   const now = host.now;
   const repairKind = hasPassed ? null : classifyFailure(failureSummary ?? "");
-  if (!hasPassed && repairKind && run && shouldRepair(repairKind, step.attempt_count)) {
+  // Repair replaces an immediate block. A failure that is already retryable
+  // keeps the existing retry path, with its transient budget and session.
+  if (!hasPassed && !isRetryable && repairKind && run && shouldRepair(repairKind, step.attempt_count)) {
     requestRepair(host.db, step, repairKind, now);
     host.logger.info("step repair requested", { stepId: step.id, kind: repairKind });
     return false;

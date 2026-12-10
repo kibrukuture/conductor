@@ -1,8 +1,8 @@
 import type { Database } from "bun:sqlite";
 import {
   digestFor,
-  MAX_ATTEMPTS,
   type FailureKind,
+  MAX_ATTEMPTS,
   type RepairDigest,
   ruleFor,
 } from "#src/capabilities/plans/application/failure/classes.ts";

@@ -8,6 +8,7 @@ import { listRuns } from "#src/capabilities/runs/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { recordOf } from "#src/runtime/payloads.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { jsonRecord, listIn, textIn, toolResultOf } from "#test/helpers.ts";
@@ -32,7 +33,14 @@ function harness(options: { childSucceeds?: boolean } = {}) {
     },
   });
   runtime.addSession("rt-1", "ws");
-  const conductor = new Conductor({ db, clock, runtime, ownerId: "daemon-a", workspaceRoot: root });
+  const config = {
+    ...DEFAULT_CONFIG,
+    policy: {
+      ...DEFAULT_CONFIG.policy,
+      escalation: { ...DEFAULT_CONFIG.policy.escalation, enabled: false },
+    },
+  };
+  const conductor = new Conductor({ db, clock, runtime, config, ownerId: "daemon-a", workspaceRoot: root });
   const workspace = mustExist(
     conductor.registerWorkspace({ name: "d", rootPath: root }),
     "conductor.registerWorkspace({ name:  d , rootPath:",

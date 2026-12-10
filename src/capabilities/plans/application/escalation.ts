@@ -42,11 +42,11 @@ export function escalateBlockedSteps(host: EscalationHost): Promise<number> {
     const changed = tx(host.db, () => {
       const updated = host.db
         .query(
-          `UPDATE steps SET status = 'ready', max_attempts = 4, model = COALESCE(?, model),
+          `UPDATE steps SET status = 'ready', max_attempts = MIN(4, max_attempts + ?), model = COALESCE(?, model),
              escalated_at = ?, updated_at = ?
            WHERE id = ? AND status IN ('blocked','stale') AND escalated_at IS NULL`,
         )
-        .run(resolved.model, now, now, step.id).changes;
+        .run(escalation.extraAttempts, resolved.model, now, now, step.id).changes;
       if (updated !== 1) return 0;
       audit(host.db, now, "system", "step.escalated", "step", step.id, undefined, {
         extraAttempts: escalation.extraAttempts,
