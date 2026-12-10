@@ -244,7 +244,7 @@ export abstract class ServiceRuntime extends ServicePlans {
     const plans = rowsOf<{ id: string }>(
       this.db
         .query(
-          "SELECT id FROM plans WHERE status = 'active' AND plan_version = version ORDER BY priority DESC, created_at LIMIT 50",
+          "SELECT id FROM plans WHERE status = 'active' ORDER BY created_at LIMIT 50",
         )
         .all(),
     );
