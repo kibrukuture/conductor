@@ -27,7 +27,8 @@ export function escalateBlockedSteps(host: EscalationHost): Promise<number> {
     host.db
       .query(
         `SELECT s.* FROM steps s JOIN plans p ON p.id = s.plan_id
-       WHERE s.status = 'blocked' AND s.escalated_at IS NULL AND p.status IN ('active','blocked')
+       WHERE s.status IN ('blocked','stale') AND s.escalated_at IS NULL AND s.attempt_count < 4
+         AND p.status IN ('active','blocked')
        ORDER BY s.priority DESC, s.created_at`,
       )
       .all(),
@@ -41,11 +42,11 @@ export function escalateBlockedSteps(host: EscalationHost): Promise<number> {
     const changed = tx(host.db, () => {
       const updated = host.db
         .query(
-          `UPDATE steps SET status = 'ready', max_attempts = max_attempts + ?, model = COALESCE(?, model),
+          `UPDATE steps SET status = 'ready', max_attempts = 4, model = COALESCE(?, model),
              escalated_at = ?, updated_at = ?
-           WHERE id = ? AND status = 'blocked' AND escalated_at IS NULL`,
+           WHERE id = ? AND status IN ('blocked','stale') AND escalated_at IS NULL`,
         )
-        .run(escalation.extraAttempts, resolved.model, now, now, step.id).changes;
+        .run(resolved.model, now, now, step.id).changes;
       if (updated !== 1) return 0;
       audit(host.db, now, "system", "step.escalated", "step", step.id, undefined, {
         extraAttempts: escalation.extraAttempts,

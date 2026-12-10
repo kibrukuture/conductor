@@ -3,6 +3,13 @@ import { type AcceptanceCriterion, attributeFailure, type JudgeContext, runAccep
 import { designReviewSections } from "#src/capabilities/compaction/index.ts";
 import { stepEvidenceGap } from "#src/capabilities/plans/application/evidence/step-evidence.ts";
 import { touchesUiSurface } from "#src/capabilities/plans/application/evidence/visual-evidence.ts";
+import {
+  classifyFailure,
+  digestFor,
+  MAX_ATTEMPTS,
+  shouldRepair,
+} from "#src/capabilities/plans/application/failure/classes.ts";
+import { requestRepair } from "#src/capabilities/plans/application/failure/request.ts";
 import { classifyFinalGateFailure } from "#src/capabilities/plans/application/final-gates.ts";
 import { readVerdict, recordVerdict } from "#src/capabilities/plans/application/verdict-cache.ts";
 import { VERDICT_DIR } from "#src/capabilities/plans/application/verdict-read.ts";
@@ -213,6 +220,12 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
     }
   }
   const now = host.now;
+  const repairKind = hasPassed ? null : classifyFailure(failureSummary ?? "");
+  if (!hasPassed && repairKind && run && shouldRepair(repairKind, step.attempt_count)) {
+    requestRepair(host.db, step, repairKind, now);
+    host.logger.info("step repair requested", { stepId: step.id, kind: repairKind });
+    return false;
+  }
   const failureKind = hasPassed ? null : classifyFinalGateFailure(failureSummary, acceptance.outputTail);
   tx(host.db, () => {
     if (!hasPassed && run) {
@@ -269,6 +282,17 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
       now,
       failure: failureSummary,
     });
+    if (!hasPassed && repairKind && step.attempt_count >= MAX_ATTEMPTS) {
+      const digest = digestFor(repairKind);
+      host.db
+        .query("UPDATE steps SET dispatch_blocked_json = ? WHERE id = ?")
+        .run(JSON.stringify({ gate: "blocked", digest, rung: "cap" }), step.id);
+      audit(host.db, now, "system", "step.blocked", "step", step.id, undefined, {
+        kind: repairKind,
+        rung: "cap",
+        digest,
+      });
+    }
   });
   if (run) {
     try {

@@ -4,6 +4,7 @@ import { loadSkills, type Skill } from "#src/agent/skills.ts";
 import { EngineMaintenance } from "#src/capabilities/compaction/index.ts";
 import { type EventRow, EventStream } from "#src/capabilities/events/index.ts";
 import type { ModelCatalogSource } from "#src/capabilities/models/index.ts";
+import { requeueBlockedRepairs } from "#src/capabilities/plans/application/failure/request.ts";
 import type { RunPort } from "#src/capabilities/runs/application/port.ts";
 import { reapOrphanWorktrees, TickLoop } from "#src/capabilities/runs/index.ts";
 import { SessionAuth } from "#src/capabilities/sessions/index.ts";
@@ -116,6 +117,7 @@ export class Conductor extends ServiceRuntime {
       .get(this.workspaceRoot);
     try {
       if (isKnownWorkspace) reapOrphanWorktrees(this.db, { root: this.workspaceRoot, now: this.now });
+      requeueBlockedRepairs(this.db, this.now, this.ownerId);
     } catch (error) {
       this.logger.warn("startup worktree sweep failed", { error: String(error) });
     }
