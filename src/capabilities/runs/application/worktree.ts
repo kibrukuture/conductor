@@ -329,14 +329,14 @@ function cwdPids(worktree: string): number[] {
     }
     return [...pids];
   }
-  const listing = Bun.spawnSync(["lsof", "-a", "-d", "cwd", "-Fn"], {
+  const outcome = Bun.spawnSync(["lsof", "-a", "-d", "cwd", "-Fn"], {
     stdout: "pipe",
     stderr: "ignore",
     timeout: 10_000,
     killSignal: "SIGKILL" as const,
   });
   let pid = 0;
-  for (const line of listing.stdout.toString().split("\n")) {
+  for (const line of outcome.stdout.toString().split("\n")) {
     if (line.startsWith("p")) {
       pid = Number(line.slice(1));
       continue;
@@ -352,13 +352,13 @@ function cwdPids(worktree: string): number[] {
 function killWorktreeProcesses(worktree: string): number {
   const pids = new Set<number>(cwdPids(worktree));
   if (existsSync(worktree)) {
-    const listing = Bun.spawnSync(["lsof", "-t", "+D", worktree], {
+    const outcome = Bun.spawnSync(["lsof", "-t", "+D", worktree], {
       stdout: "pipe",
       stderr: "ignore",
       timeout: 5_000,
       killSignal: "SIGKILL" as const,
     });
-    for (const line of listing.stdout.toString().split("\n")) {
+    for (const line of outcome.stdout.toString().split("\n")) {
       const pid = Number(line.trim());
       if (Number.isInteger(pid) && pid > 1) pids.add(pid);
     }
