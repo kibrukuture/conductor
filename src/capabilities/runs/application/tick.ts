@@ -50,6 +50,7 @@ export interface TickHost {
   reconcileOrphanedSteps(): number;
   reapWorktrees?(now: number): number;
   requeueStaleSteps?(now: number): number;
+  allocateSeats?(now: number): Promise<number>;
   reapStaleThreads(now: number): number;
   reconcileTruth(): Promise<number>;
   rematerializeLostSessions(): Promise<{ replaced: number; paused: number }>;
@@ -128,6 +129,7 @@ export class TickLoop {
       });
     }
     await this.host.escalateBlockedSteps();
+    await this.host.allocateSeats?.(now);
     const verified = await this.host.verifyPendingSteps(this.host.config.tuning.verifyBatch);
     const dispatched = await this.host.dispatchReadySteps(this.host.config.tuning.dispatchBatch);
     this.host.enqueueWriteBacks(now);

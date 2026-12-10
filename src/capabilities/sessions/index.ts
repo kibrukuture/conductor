@@ -46,6 +46,7 @@ export {
   getActiveSeatForPlan,
   getSeat,
   listActiveSeats,
+  releasePlanSeat,
   releaseSeat,
   type SeatHost,
 } from "#src/capabilities/sessions/application/seat.ts";

@@ -99,6 +99,7 @@ export interface ConductorConfig {
     preferCheapExecution: boolean;
     /** Create a worktree per run; a runtime without worktrees is blocked. */
     isolateWorktrees: boolean;
+    seatAllocation: boolean;
     /**
      * Admit from the plan graph. False keeps the serial one-active rule and
      * stops the graph driver from admitting; true uses surface claims.
