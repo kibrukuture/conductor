@@ -181,6 +181,21 @@ describe("the worktree reaper", () => {
     ).toEqual([]);
   }, 120_000);
 
+  test("a succeeded run whose step is still verifying keeps its worktree", () => {
+    const root = repo();
+    const caseData = seedCase(root);
+    const kept = createRunWorktree(caseData.db, { root, planId: caseData.planId, runId: caseData.runId, now: NOW });
+    caseData.db.query("UPDATE runs SET status = 'succeeded' WHERE id = ?").run(caseData.runId);
+    caseData.db.query("UPDATE steps SET status = 'verifying' WHERE id = ?").run(caseData.stepId);
+    expect(reapWorktrees(caseData.db, { root, now: NOW })).toBe(0);
+    expect(reapOrphanWorktrees(caseData.db, { root, now: NOW })).toBe(0);
+    expect(existsSync(kept.path)).toBe(true);
+    // Verification finishes and the step blocks: now the directory is due.
+    caseData.db.query("UPDATE steps SET status = 'blocked' WHERE id = ?").run(caseData.stepId);
+    expect(reapWorktrees(caseData.db, { root, now: NOW })).toBe(1);
+    expect(existsSync(kept.path)).toBe(false);
+  }, 60_000);
+
   test("a hand-removed directory, a hand-deleted branch and a stale registration are success", () => {
     const root = repo();
     const first = seedCase(root);

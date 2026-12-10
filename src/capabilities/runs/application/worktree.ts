@@ -1,7 +1,7 @@
 // Worktrees live under <root>/.conductor/worktrees; nothing else is removed or scanned.
 import type { Database } from "bun:sqlite";
 import { existsSync, realpathSync, rmdirSync, rmSync } from "node:fs";
-import { dirname, resolve, sep } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { type AcceptanceCriterion, runAcceptance } from "#src/agent/verify.ts";
 import type { RunRow } from "#src/capabilities/runs/domain/run.ts";
 import type {
@@ -44,11 +44,21 @@ function runBranch(planId: string, runId: string): string {
 }
 
 function realPath(path: string): string {
+  const resolved = resolve(path);
   try {
-    return realpathSync(path);
+    return realpathSync(resolved);
   } catch {
-    return resolve(path);
+    const parent = dirname(resolved);
+    if (parent === resolved) return resolved;
+    return join(realPath(parent), basename(resolved));
   }
+}
+
+/** Both spellings of a path: resolved and symlink-free. */
+function bothPaths(path: string): string[] {
+  const resolved = resolve(path);
+  const real = realPath(path);
+  return resolved === real ? [resolved] : [resolved, real];
 }
 
 function deleteEmptyParents(path: string, root: string): void {
@@ -304,17 +314,43 @@ function deleteRunBranch(root: string, planId: string | null, runId: string): vo
 
 /** Kills processes whose working directory is inside a worktree being removed. */
 function killWorktreeProcesses(worktree: string): number {
-  const outcome = Bun.spawnSync(["lsof", "-t", "+D", worktree], {
-    stdout: "pipe",
-    stderr: "ignore",
-    timeout: 5_000,
-    killSignal: "SIGKILL" as const,
-  });
-  if (outcome.exitCode !== 0 && outcome.stdout.length === 0) return 0;
+  const pids = new Set<number>();
+  if (existsSync(worktree)) {
+    const outcome = Bun.spawnSync(["lsof", "-t", "+D", worktree], {
+      stdout: "pipe",
+      stderr: "ignore",
+      timeout: 5_000,
+      killSignal: "SIGKILL" as const,
+    });
+    for (const line of outcome.stdout.toString().split("\n")) {
+      const pid = Number(line.trim());
+      if (Number.isInteger(pid) && pid > 1) pids.add(pid);
+    }
+  }
+  if (pids.size === 0 || !existsSync(worktree)) {
+    // A hand-removed directory leaves the process cwd pointing at a path that
+    // no longer exists. lsof still reports it, so scan every cwd once.
+    const outcome = Bun.spawnSync(["lsof", "-a", "-d", "cwd", "-Fn"], {
+      stdout: "pipe",
+      stderr: "ignore",
+      timeout: 10_000,
+      killSignal: "SIGKILL" as const,
+    });
+    const targets = bothPaths(worktree);
+    let pid = 0;
+    for (const line of outcome.stdout.toString().split("\n")) {
+      if (line.startsWith("p")) {
+        pid = Number(line.slice(1));
+        continue;
+      }
+      if (!line.startsWith("n") || pid <= 1) continue;
+      const cwd = line.slice(1);
+      if (targets.some((target) => cwd === target || cwd.startsWith(target + sep))) pids.add(pid);
+    }
+  }
   let killCount = 0;
-  for (const line of outcome.stdout.toString().split("\n")) {
-    const pid = Number(line.trim());
-    if (!Number.isInteger(pid) || pid <= 1 || pid === process.pid) continue;
+  for (const pid of pids) {
+    if (pid <= 1 || pid === process.pid) continue;
     try {
       process.kill(-pid, "SIGKILL");
     } catch {
@@ -335,10 +371,10 @@ function killWorktreeProcesses(worktree: string): number {
  * deleting the root would destroy the repository and every process in it.
  */
 function isManagedWorktree(root: string, worktree: string): boolean {
-  const resolvedBase = resolve(root, ".conductor", "worktrees");
-  const real = realPath(resolvedBase);
-  const target = existsSync(worktree) ? realPath(worktree) : resolve(worktree);
-  return [resolvedBase, real].some((base) => target === base || target.startsWith(base + sep));
+  const targets = bothPaths(worktree);
+  return bothPaths(resolve(root, ".conductor", "worktrees")).some((base) =>
+    targets.some((target) => target === base || target.startsWith(base + sep)),
+  );
 }
 
 function deleteWorktreeDirectory(db: Database, root: string, runId: string, worktree: string, now: number): void {
@@ -394,17 +430,16 @@ export function deleteRunWorktree(db: Database, request: RemoveRequest): boolean
 
 interface ReapCandidate {
   readonly run_id: string;
-  readonly run_status: string;
   readonly step_status: string;
   readonly plan_status: string;
 }
 
 function isTerminalCandidate(candidate: ReapCandidate): boolean {
-  if (["succeeded", "failed", "cancelled"].includes(candidate.run_status)) return true;
+  // The run finishing is not the step finishing: verification still merges
+  // from the worktree after the run reports success, so the step status is the
+  // only safe signal that the directory is no longer needed.
   if (["blocked", "stale", "done", "cancelled"].includes(candidate.step_status)) return true;
   if (["cancelled", "done"].includes(candidate.plan_status)) return true;
-  // Pausing a plan ends the workspace, even for a live run: leaving the
-  // directory lets a paused plan keep working and leaking.
   return candidate.plan_status === "paused";
 }
 
@@ -413,7 +448,7 @@ export function reapWorktrees(db: Database, request: ReapRequest): number {
   const candidates = rowsOf<ReapCandidate>(
     db
       .query(
-        `SELECT r.id AS run_id, r.status AS run_status, s.status AS step_status, p.status AS plan_status
+        `SELECT r.id AS run_id, s.status AS step_status, p.status AS plan_status
          FROM runs r JOIN steps s ON s.id = r.step_id JOIN plans p ON p.id = s.plan_id
          WHERE r.worktree_path IS NOT NULL ORDER BY r.id`,
       )
@@ -436,18 +471,24 @@ export function reapWorktrees(db: Database, request: ReapRequest): number {
  */
 export function reapOrphanWorktrees(db: Database, request: ReapRequest): number {
   const base = realPath(resolve(request.root, ".conductor", "worktrees"));
-  const livePaths = new Set(
-    rowsOf<{ worktree_path: string }>(
-      db
-        .query("SELECT worktree_path FROM runs WHERE worktree_path IS NOT NULL AND status IN (?, ?, ?)")
-        .all(...LIVE_RUN_STATES),
-    ).map((row) => resolve(row.worktree_path)),
-  );
+  const livePaths = new Set<string>();
+  for (const row of rowsOf<{ worktree_path: string }>(
+    db
+      .query(
+        `SELECT r.worktree_path AS worktree_path FROM runs r JOIN steps s ON s.id = r.step_id
+         WHERE r.worktree_path IS NOT NULL
+           AND (r.status IN (?, ?, ?) OR s.status IN ('pending', 'ready', 'running', 'verifying', 'repairing'))`,
+      )
+      .all(...LIVE_RUN_STATES),
+  )) {
+    for (const path of bothPaths(row.worktree_path)) livePaths.add(path);
+  }
   let reaped = 0;
   for (const entry of worktreeEntries(request.root)) {
     const path = realPath(entry.path);
-    if (!path.startsWith(base + sep)) continue;
-    if (livePaths.has(path)) continue;
+    const paths = bothPaths(entry.path);
+    if (!paths.some((path) => path.startsWith(base + sep))) continue;
+    if (paths.some((path) => livePaths.has(path))) continue;
     const outcome = Bun.spawnSync(["git", "-C", request.root, "worktree", "remove", "--force", path], {
       stdout: "pipe",
       stderr: "pipe",
@@ -475,8 +516,8 @@ export function reapOrphanWorktrees(db: Database, request: ReapRequest): number 
     db.query("SELECT id, worktree_path FROM runs WHERE worktree_path IS NOT NULL").all(),
   );
   for (const run of worktreeRows) {
-    const path = realPath(run.worktree_path);
-    if (livePaths.has(path) || existsSync(run.worktree_path)) continue;
+    const paths = bothPaths(run.worktree_path);
+    if (paths.some((path) => livePaths.has(path)) || existsSync(run.worktree_path)) continue;
     db.query("UPDATE runs SET worktree_path = NULL, updated_at = ? WHERE id = ? AND worktree_path = ?").run(
       request.now,
       run.id,
