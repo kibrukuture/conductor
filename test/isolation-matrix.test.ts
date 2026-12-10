@@ -332,6 +332,11 @@ describe("the isolation matrix", () => {
           caseData.db
             .query("UPDATE runs SET status = ? WHERE id = ?")
             .run(merged.merged ? "succeeded" : "failed", caseData.runId);
+          // Verification marks the step done after a merge, or blocked when the
+          // merge fails. The reaper is step-terminal, so the matrix does the same.
+          caseData.db
+            .query("UPDATE steps SET status = ? WHERE id = ?")
+            .run(merged.merged ? "done" : "blocked", caseData.stepId);
         }
         if (config.transition === "block") {
           caseData.db.query("UPDATE steps SET status = 'blocked' WHERE id = ?").run(caseData.stepId);
