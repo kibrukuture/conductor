@@ -161,7 +161,12 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
     return false;
   }
 
-  if (host.config.policy.isolateWorktrees) {
+  // A workspace outside git has no commits and no branches to isolate; the
+  // binding path already treats it as an explicit no-code-change run. Every
+  // real repository gets its own worktree.
+  const isRepository = gitText(host.workspaceRoot, ["rev-parse", "--is-inside-work-tree"]) === "true";
+  const hasWorktree = host.config.policy.isolateWorktrees && isRepository;
+  if (hasWorktree) {
     if (!adapter.capabilities().worktrees) {
       const detail = `runtime ${adapter.id} cannot isolate a worktree`;
       recordDispatchBlocked(host.db, step.plan_id, { ok: false, gate: "worktree_unsupported", detail }, now);
@@ -268,7 +273,7 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
     return false;
   }
   let workspaceText = "";
-  if (host.config.policy.isolateWorktrees) {
+  if (hasWorktree) {
     try {
       const worktree = createRunWorktree(host.db, {
         root: host.workspaceRoot,

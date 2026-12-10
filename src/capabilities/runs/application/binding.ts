@@ -81,8 +81,12 @@ export function recordRunBinding(db: Database, request: BindingRequest): Binding
   if (!run) throw new ConductorError("not_found", `run ${request.runId}`);
   const stepId = run.step_id;
   const evidence = evidenceFor(request.root, stepId, request.runId);
+  // Scope every git read to the tree this run owns. The shared root may carry
+  // another plan's worktree or dirty files, and this run must never bind them.
+  const cwd = run.worktree_path && existsSync(run.worktree_path) ? run.worktree_path : request.root;
+  const isGit = git(cwd, ["rev-parse", "--is-inside-work-tree"]).stdout === "true";
 
-  if (!existsSync(join(request.root, ".git"))) {
+  if (!isGit) {
     // A synthetic or non-git workspace has no commits; the explicit
     // no-code-change flag is the only honest binding it can carry.
     updateRun(
@@ -104,7 +108,7 @@ export function recordRunBinding(db: Database, request: BindingRequest): Binding
     return { bound: true, noCodeChange: true, reason: null };
   }
 
-  const head = run.result_commit ? { code: 0, stdout: run.result_commit } : git(request.root, ["rev-parse", "HEAD"]);
+  const head = run.result_commit ? { code: 0, stdout: run.result_commit } : git(cwd, ["rev-parse", "HEAD"]);
   if (head.code !== 0) {
     updateRun(
       db,
@@ -136,7 +140,7 @@ export function recordRunBinding(db: Database, request: BindingRequest): Binding
       reason: "the run has no recorded base commit; commit the work and retry",
     };
   }
-  const ancestorCheck = git(request.root, ["merge-base", "--is-ancestor", base, "HEAD"]);
+  const ancestorCheck = git(cwd, ["merge-base", "--is-ancestor", base, "HEAD"]);
   if (ancestorCheck.code !== 0) {
     return {
       bound: false,
@@ -144,26 +148,26 @@ export function recordRunBinding(db: Database, request: BindingRequest): Binding
       reason: "the run base is not an ancestor of HEAD; commit the work and retry",
     };
   }
-  const treeHash = git(request.root, ["rev-parse", "HEAD^{tree}"]);
-  const changed = git(request.root, ["diff", "--name-only", `${base}..HEAD`]);
+  const treeHash = git(cwd, ["rev-parse", "HEAD^{tree}"]);
+  const changed = git(cwd, ["diff", "--name-only", `${base}..HEAD`]);
   if (changed.code !== 0) {
     return { bound: false, noCodeChange: false, reason: `cannot diff ${base.slice(0, 12)}..HEAD` };
   }
   const changedPaths = changed.stdout.split("\n").filter((entry) => entry.length > 0);
   const gatePaths = changedPaths.filter(isGateFile);
   if (gatePaths.length > 0) {
-    const message = git(request.root, ["show", "-s", "--format=%B", "HEAD"]);
+    const message = git(cwd, ["show", "-s", "--format=%B", "HEAD"]);
     const verdict = authorizeGateChange(db, message.stdout, gatePaths, request.now);
     if (!verdict.ok) {
       return { bound: false, noCodeChange: false, reason: `gate change refused: ${verdict.reason}` };
     }
   }
-  const untrackedRun = git(request.root, ["ls-files", "--others", "--exclude-standard"]);
+  const untrackedRun = git(cwd, ["ls-files", "--others", "--exclude-standard"]);
   const untrackedPaths =
     untrackedRun.code === 0 ? untrackedRun.stdout.split("\n").filter((entry) => entry.length > 0) : [];
   // Porcelain keeps a leading status space, so read the raw stdout; the
   // trimmed git() helper would eat the first path's first character.
-  const dirtyRun = Bun.spawnSync(["git", "-C", request.root, "status", "--porcelain", "--untracked-files=no"], {
+  const dirtyRun = Bun.spawnSync(["git", "-C", cwd, "status", "--porcelain", "--untracked-files=no"], {
     stdout: "pipe",
     stderr: "pipe",
   });

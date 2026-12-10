@@ -56,6 +56,7 @@ export const HEAVY_TEST_FILES: readonly string[] = [
   "test/properties.test.ts",
   "test/recording-policy.test.ts",
   "test/soak.test.ts",
+  "test/isolation-matrix.test.ts",
   "test/state-machines.test.ts",
   "test/terminal-wiring.test.ts",
   "test/truth-reconciler.test.ts",

@@ -73,6 +73,22 @@ interface CommitCheck {
   readonly detail: string;
 }
 
+export type ProofReachability = "ancestor" | "content" | "missing" | "unknown";
+
+/**
+ * How a done step's proof relates to the plan ref. An ancestor commit is the
+ * proof; a ref commit with the recorded tree is the same content after a
+ * replay; anything else means the proof is gone.
+ */
+export function proofState(root: string, commit: string, tree: string | null, ref: string): ProofReachability {
+  const ancestor = gitOutput(root, ["merge-base", "--is-ancestor", commit, ref]);
+  if (ancestor.code === 0) return "ancestor";
+  if (ancestor.code !== 1) return "unknown";
+  if (!tree) return "missing";
+  const history = gitText(root, ["log", "--format=%T", ref])?.split("\n").filter(Boolean) ?? [];
+  return history.includes(tree) ? "content" : "missing";
+}
+
 /** Commit-bound facts first; the replay, when enabled, checks behaviour. */
 async function checkStep(
   candidate: TruthCandidate,
@@ -86,15 +102,15 @@ async function checkStep(
     return { reason: "commit_missing", detail: `${commit} is not a commit in ${root}` };
   }
 
-  const ancestorCheck = gitOutput(root, ["merge-base", "--is-ancestor", commit, ref]);
-  if (ancestorCheck.code === 1) {
-    return { reason: "commit_unreachable", detail: `${commit} is not an ancestor of ${ref}` };
-  }
-  if (ancestorCheck.code !== 0) {
+  const state = proofState(root, commit, candidate.result_tree, ref);
+  if (state === "missing") {
     return {
       reason: "commit_unreachable",
-      detail: `git could not compare ${commit} with ${ref}: ${ancestorCheck.stderr || `exit ${ancestorCheck.code}`}`,
+      detail: `${commit} is not an ancestor of ${ref} and no replayed tree matches`,
     };
+  }
+  if (state === "unknown") {
+    return { reason: "commit_unreachable", detail: `git could not compare ${commit} with ${ref}` };
   }
 
   const treeHash = gitText(root, ["rev-parse", `${commit}^{tree}`]);

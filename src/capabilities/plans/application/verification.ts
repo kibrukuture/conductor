@@ -3,6 +3,13 @@ import { type AcceptanceCriterion, attributeFailure, type JudgeContext, runAccep
 import { designReviewSections } from "#src/capabilities/compaction/index.ts";
 import { stepEvidenceGap } from "#src/capabilities/plans/application/evidence/step-evidence.ts";
 import { touchesUiSurface } from "#src/capabilities/plans/application/evidence/visual-evidence.ts";
+import {
+  classifyFailure,
+  digestFor,
+  MAX_ATTEMPTS,
+  shouldRepair,
+} from "#src/capabilities/plans/application/failure/classes.ts";
+import { requestRepair } from "#src/capabilities/plans/application/failure/request.ts";
 import { classifyFinalGateFailure } from "#src/capabilities/plans/application/final-gates.ts";
 import { readVerdict, recordVerdict } from "#src/capabilities/plans/application/verdict-cache.ts";
 import { VERDICT_DIR } from "#src/capabilities/plans/application/verdict-read.ts";
@@ -10,8 +17,10 @@ import { acceptancePaths } from "#src/capabilities/plans/application/verificatio
 import { verifyWithFrames } from "#src/capabilities/plans/application/visual-frames.ts";
 import {
   assertStepBound,
+  deleteRunWorktree,
   getLatestRunForStep,
   mergeRunWorktree,
+  reapWorktrees,
   recordRunBinding,
 } from "#src/capabilities/runs/index.ts";
 import type { FrameSource } from "#src/capabilities/visual/index.ts";
@@ -211,6 +220,14 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
     }
   }
   const now = host.now;
+  const repairKind = hasPassed ? null : classifyFailure(failureSummary ?? "");
+  // Repair replaces an immediate block. A failure that is already retryable
+  // keeps the existing retry path, with its transient budget and session.
+  if (!hasPassed && !isRetryable && repairKind && run && shouldRepair(repairKind, step.attempt_count)) {
+    requestRepair(host.db, step, repairKind, now);
+    host.logger.info("step repair requested", { stepId: step.id, kind: repairKind });
+    return false;
+  }
   const failureKind = hasPassed ? null : classifyFinalGateFailure(failureSummary, acceptance.outputTail);
   tx(host.db, () => {
     if (!hasPassed && run) {
@@ -267,7 +284,26 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
       now,
       failure: failureSummary,
     });
+    if (!hasPassed && repairKind && step.attempt_count >= MAX_ATTEMPTS) {
+      const digest = digestFor(repairKind);
+      host.db
+        .query("UPDATE steps SET dispatch_blocked_json = ? WHERE id = ?")
+        .run(JSON.stringify({ gate: "blocked", digest, rung: "cap" }), step.id);
+      audit(host.db, now, "system", "step.blocked", "step", step.id, undefined, {
+        kind: repairKind,
+        rung: "cap",
+        digest,
+      });
+    }
   });
+  if (run) {
+    try {
+      deleteRunWorktree(host.db, { root: workspace.root_path, runId: run.id, now, force: true });
+    } catch (error) {
+      host.logger.warn("could not reap the run worktree", { runId: run.id, error: String(error) });
+      reapWorktrees(host.db, { root: workspace.root_path, now });
+    }
+  }
   if (!hasPassed) host.metrics?.increment("verifications_failed");
   host.logger.info("step verified", { stepId: step.id, hasPassed, isRetryable });
   return hasPassed;

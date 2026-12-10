@@ -48,6 +48,8 @@ export interface TickHost {
   reapTimedOutRuns(): Promise<number>;
   reconcileUncertain(): Promise<number>;
   reconcileOrphanedSteps(): number;
+  reapWorktrees?(now: number): number;
+  requeueStaleSteps?(now: number): number;
   reapStaleThreads(now: number): number;
   reconcileTruth(): Promise<number>;
   rematerializeLostSessions(): Promise<{ replaced: number; paused: number }>;
@@ -91,7 +93,8 @@ export class TickLoop {
       (await this.host.reapStalledRuns()) +
       (await this.host.reapTimedOutRuns()) +
       (await this.host.reconcileUncertain()) +
-      this.host.reconcileOrphanedSteps();
+      this.host.reconcileOrphanedSteps() +
+      (this.host.reapWorktrees?.(now) ?? 0);
     // Session rematerialization used to run only at startup. Tick it too, at a
     // bounded cadence, so a thread that dies mid-run is repaired while running.
     if (now - this.lastReconcileAt >= Math.min(60_000, this.host.config.tuning.uncertainReconcileMs)) {
@@ -101,6 +104,7 @@ export class TickLoop {
     let truth = 0;
     if (now - this.lastTruthAt >= this.host.config.tuning.truthReconcileMs) {
       this.lastTruthAt = now;
+      this.host.requeueStaleSteps?.(now);
       truth = await this.host.reconcileTruth();
     }
     // A merged dependency releases its claims in truth reconciliation, so the

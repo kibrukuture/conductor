@@ -4,8 +4,9 @@ import { loadSkills, type Skill } from "#src/agent/skills.ts";
 import { EngineMaintenance } from "#src/capabilities/compaction/index.ts";
 import { type EventRow, EventStream } from "#src/capabilities/events/index.ts";
 import type { ModelCatalogSource } from "#src/capabilities/models/index.ts";
+import { requeueBlockedRepairs } from "#src/capabilities/plans/application/failure/request.ts";
 import type { RunPort } from "#src/capabilities/runs/application/port.ts";
-import { TickLoop } from "#src/capabilities/runs/index.ts";
+import { reapOrphanWorktrees, TickLoop } from "#src/capabilities/runs/index.ts";
 import { SessionAuth } from "#src/capabilities/sessions/index.ts";
 import { audit } from "#src/engine/domain.ts";
 import { buildHandlers } from "#src/engine/handlers.ts";
@@ -109,6 +110,17 @@ export class Conductor extends ServiceRuntime {
     this.tickLoop = new TickLoop(this);
     this.eventStream = new EventStream(this);
     this.handlers = buildHandlers(this);
+    // A crash can leave worktrees no transition ever reached. Clear them before
+    // the first dispatch, so a restart starts from a known directory set.
+    const isKnownWorkspace = this.db
+      .query("SELECT id FROM workspaces WHERE root_path = ? AND id IS NOT NULL")
+      .get(this.workspaceRoot);
+    try {
+      if (isKnownWorkspace) reapOrphanWorktrees(this.db, { root: this.workspaceRoot, now: this.now });
+      requeueBlockedRepairs(this.db, this.now, this.ownerId);
+    } catch (error) {
+      this.logger.warn("startup worktree sweep failed", { error: String(error) });
+    }
   }
 
   override get now(): number {
