@@ -35,7 +35,7 @@ export const DEFAULT_CONFIG: ConductorConfig = {
     autoPlanFromTasks: false,
     escalation: { enabled: false, extraAttempts: 1, role: "plan" },
     preferCheapExecution: false,
-    isolateWorktrees: false,
+    isolateWorktrees: true,
     graphAdmission: false,
     repoGateCommand: process.env["CONDUCTOR_REPO_GATE"] ?? "bun run gate",
   },

@@ -107,7 +107,7 @@ describe("dispatch records the attempt base", () => {
     const head = git(root, ["rev-parse", "HEAD"]);
     const recorded = await dispatchOne(root);
     expect(recorded.base).toBe(head);
-    expect(recorded.worktree).toBeNull();
+    expect(recorded.worktree).toContain(join(".conductor", "worktrees"));
     expect(recorded.kind).toBe("branch_merge_base");
   });
 
@@ -119,7 +119,7 @@ describe("dispatch records the attempt base", () => {
     const recorded = await dispatchOne(root);
     expect(recorded.base).toBe(head);
     expect(recorded.base).not.toBe(firstParent);
-    expect(recorded.worktree).toBeNull();
+    expect(recorded.worktree).toContain(join(".conductor", "worktrees"));
     expect(recorded.kind).toBe("branch_merge_base");
   });
 
@@ -130,18 +130,19 @@ describe("dispatch records the attempt base", () => {
     expect(run.base_commit).toBe(mergeHead);
     expect(run.base_commit).not.toBe(firstParent);
 
-    writeFileSync(join(root, "step.ts"), "export const step = 0;\n");
-    git(root, ["add", "step.ts"]);
-    git(root, ["commit", "-q", "-m", "track step"]);
-    writeFileSync(join(root, "step.ts"), "export const step = 1;\n");
+    const worktree = mustExist(run.worktree_path, "worktree");
+    writeFileSync(join(worktree, "step.ts"), "export const step = 0;\n");
+    git(worktree, ["add", "step.ts"]);
+    git(worktree, ["commit", "-q", "-m", "track step"]);
+    writeFileSync(join(worktree, "step.ts"), "export const step = 1;\n");
     const dirty = recordRunBinding(ctx.db, { runId: run.id, root, now: ctx.clock.now() });
     expect(dirty.bound).toBe(false);
     expect(dirty.reason).toContain("uncommitted tracked changes");
     expect(dirty.reason).not.toContain("gate change refused");
 
-    git(root, ["add", "step.ts"]);
-    git(root, ["commit", "-q", "-m", "step file"]);
-    const resultCommit = git(root, ["rev-parse", "HEAD"]);
+    git(worktree, ["add", "step.ts"]);
+    git(worktree, ["commit", "-q", "-m", "step file"]);
+    const resultCommit = git(worktree, ["rev-parse", "HEAD"]);
     const clean = recordRunBinding(ctx.db, { runId: run.id, root, now: ctx.clock.now() });
     expect(clean.bound).toBe(true);
     const binding = readBinding(ctx.db, run.id);
