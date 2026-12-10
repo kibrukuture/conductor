@@ -24,6 +24,8 @@ export const WORK_ONLY_RULE =
 
 /** Accepts ```json and a bare ``` fence. */
 const FENCED_JSON = /```(?:json)?[^\n]*\n([\s\S]*?)```/i;
+/** An opening fence line with no closing fence is a cut reply, not a missing fence. */
+const FENCE_OPEN = /```(?:json)?[^\n]*\n/i;
 
 export function extractFencedJson(text: string): string | null {
   return FENCED_JSON.exec(text ?? "")?.[1] ?? null;
@@ -31,8 +33,17 @@ export function extractFencedJson(text: string): string | null {
 
 /** Extracts the first fenced json block. Anything outside the fence is ignored. */
 export function parsePlanProposal(text: string): PlanProposal {
-  const match = FENCED_JSON.exec(text ?? "");
-  if (!match) throw new ConductorError("invalid_input", "no fenced json block found");
+  const source = text ?? "";
+  const match = FENCED_JSON.exec(source);
+  if (!match) {
+    if (FENCE_OPEN.test(source)) {
+      throw new ConductorError(
+        "invalid_input",
+        "the reply was truncated before the closing fence; the plan JSON is incomplete",
+      );
+    }
+    throw new ConductorError("invalid_input", "no fenced json block found");
+  }
   let parsed: unknown;
   try {
     parsed = JSON.parse(match[1] ?? "");

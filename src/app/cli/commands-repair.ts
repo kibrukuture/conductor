@@ -1,18 +1,19 @@
 import { type CliContext, type parseArgs, print } from "#src/app/cli/setup.ts";
+import { retryPlanningRequest } from "#src/capabilities/plans/index.ts";
 import { isRepairAction, isRepairEntity, repair } from "#src/capabilities/repairs/index.ts";
 import { repairLegacyUnverified } from "#src/capabilities/truth/index.ts";
 
-const USAGE = "usage: conductor repair <step|plan|finish|daemon> <id> --action <action> --reason <text>";
+const USAGE = "usage: conductor repair <step|plan|finish|daemon|planning> <id> --action <action> --reason <text>";
 
 /**
  * conductor repair --legacy [--dry-run] [--yes]
  * conductor repair <step|plan|finish|daemon> <id> --action <action> --reason <text>
  */
-export function handleRepairCommand(
+export async function handleRepairCommand(
   ctx: CliContext,
   parsed: ReturnType<typeof parseArgs>,
   command: string | undefined,
-): number | null {
+): Promise<number | null> {
   if (command !== "repair") return null;
   if (parsed.flags["legacy"] === true) {
     const report = repairLegacyUnverified(ctx.db, {
@@ -23,6 +24,25 @@ export function handleRepairCommand(
     return 0;
   }
   const sub = parsed.positionalArgs[1];
+  if (sub === "planning") {
+    const requestId = parsed.positionalArgs[2];
+    if (!requestId) {
+      ctx.err("a planning retry needs a request id");
+      return 1;
+    }
+    const action = typeof parsed.flags["action"] === "string" ? parsed.flags["action"] : "";
+    if (action !== "retry") {
+      ctx.err("a planning repair supports --action retry");
+      return 1;
+    }
+    const reason = typeof parsed.flags["reason"] === "string" ? parsed.flags["reason"] : "";
+    if (!reason.trim()) {
+      ctx.err("a planning retry needs --reason <text>");
+      return 1;
+    }
+    print(await retryPlanningRequest(ctx.conductor, { requestId, actor: "cli", reason }), ctx.out);
+    return 0;
+  }
   if (!isRepairEntity(sub)) {
     ctx.err(USAGE);
     return 1;

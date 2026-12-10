@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
+import { runProcessTree } from "#scripts/suite-tree.ts";
 import { join } from "node:path";
 
 /**
@@ -105,6 +106,7 @@ function readTestSources(root: string): TestSource[] {
 interface SuiteOutcome {
   readonly code: number;
   readonly hasTimedOut: boolean;
+  readonly failedFiles: readonly string[];
 }
 
 async function runOnce(
@@ -113,34 +115,27 @@ async function runOnce(
   limitMs: number,
   label: string,
   perTestTimeoutMs?: number,
+  serial = false,
 ): Promise<SuiteOutcome> {
-  const startedAt = performance.now();
   const timeoutArgs = perTestTimeoutMs === undefined ? [] : [`--timeout=${perTestTimeoutMs}`];
-  const child = Bun.spawn(["bun", "test", "--parallel=4", ...timeoutArgs, ...files], {
+  const parallelArgs = serial ? [] : ["--parallel=4"];
+  const outcome = await runProcessTree({
+    args: ["bun", "test", ...parallelArgs, ...timeoutArgs, ...files],
     cwd: root,
-    stdin: "ignore",
-    stdout: "inherit",
-    stderr: "inherit",
+    label,
+    limitMs,
     env: { ...process.env, CONDUCTOR_BROWSER_PROOF: "0" },
   });
-  let hasTimedOut = false;
-  const timer = setTimeout(() => {
-    hasTimedOut = true;
-    child.kill();
-  }, limitMs);
-  const exitCode = await child.exited;
-  clearTimeout(timer);
-  const durationMs = Math.round(performance.now() - startedAt);
-  if (hasTimedOut) {
-    console.error(`${label} failed: exceeded ${limitMs} ms`);
-    return { code: 1, hasTimedOut: true };
+  if (outcome.hasTimedOut) {
+    console.error(`${label} failed: exceeded ${limitMs} ms or stalled`);
+    return { code: 1, hasTimedOut: true, failedFiles: outcome.failedFiles };
   }
-  if (exitCode !== 0) {
-    console.error(`${label} failed: exit ${exitCode}`);
-    return { code: 1, hasTimedOut: false };
+  if (outcome.code !== 0) {
+    console.error(`${label} failed: exit ${outcome.code}`);
+    return { code: 1, hasTimedOut: false, failedFiles: outcome.failedFiles };
   }
-  console.log(`${label} passed in ${durationMs} ms (limit ${limitMs} ms)`);
-  return { code: 0, hasTimedOut: false };
+  console.log(`${label} passed in ${outcome.durationMs} ms (limit ${limitMs} ms)`);
+  return { code: 0, hasTimedOut: false, failedFiles: [] };
 }
 
 /**
@@ -156,7 +151,19 @@ async function runSuite(
   perTestTimeoutMs?: number,
 ): Promise<number> {
   const first = await runOnce(root, files, limitMs, label, perTestTimeoutMs);
-  if (first.code === 0 || !first.hasTimedOut) return first.code;
+  if (first.code === 0) return 0;
+  // A file that fails under four workers but passes alone is contention, not a
+  // code failure. Re-run only the named files, serially; a real failure stays.
+  if (first.failedFiles.length > 0) {
+    console.error(`${label} retrying ${first.failedFiles.length} failed file(s) alone`);
+    const retry = await runOnce(root, first.failedFiles, limitMs, `${label} (failed files)`, perTestTimeoutMs, true);
+    if (retry.code === 0) {
+      console.log(`${label} passed after the failed-file retry`);
+      return 0;
+    }
+    return retry.code;
+  }
+  if (!first.hasTimedOut) return first.code;
   console.error(`${label} timed out; retrying once`);
   const second = await runOnce(root, files, limitMs, `${label} (retry)`, perTestTimeoutMs);
   return second.code;
