@@ -321,7 +321,7 @@ function cwdPids(worktree: string): number[] {
       const pid = Number(entry);
       if (!Number.isInteger(pid) || pid <= 1) continue;
       try {
-        const cwd = readlinkSync(`/proc/${pid}/cwd`);
+        const cwd = readlinkSync(`/proc/${pid}/cwd`).replace(/ \(deleted\)$/, "");
         if (targets.some((target) => cwd === target || cwd.startsWith(target + sep))) pids.add(pid);
       } catch {
         // the process exited between readdir and readlink
