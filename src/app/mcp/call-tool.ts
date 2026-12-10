@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import { lintStepAcceptance } from "#src/agent/acceptance.ts";
 import { createDraftPlan, parsePlanProposal } from "#src/agent/planner.ts";
 import { instantiateTemplate, listTemplates } from "#src/agent/templates.ts";
+import { startHttpServer } from "#src/app/http.ts";
 import {
   acceptanceArg,
   lintStepsArg,
@@ -30,6 +31,7 @@ import { materializeManifest } from "#src/runtime/runtime.ts";
 import { ConductorError, parseJson, row as rowOf, textOf } from "#src/shared/core.ts";
 
 const TASK_STATUSES = ["new", "planned", "in_progress", "done", "dropped"] as const;
+const statusServers = new WeakMap<object, ReturnType<typeof startHttpServer>>();
 const APPROVAL_STATUSES = ["pending", "approved", "denied", "expired", "cancelled"] as const;
 
 export function resolveWorkspaceId(conductor: Conductor, args: Record<string, unknown>): string {
@@ -47,6 +49,28 @@ export function resolveWorkspaceId(conductor: Conductor, args: Record<string, un
 
 export async function callTool(conductor: Conductor, name: string, args: Record<string, unknown>): Promise<unknown> {
   switch (name) {
+    case "conductor_status_card": {
+      const action = textOf(args["action"]);
+      if (action !== "start" && action !== "stop" && action !== "status") {
+        throw new ConductorError("invalid_input", "status card action must be start, stop or status");
+      }
+      const existing = statusServers.get(conductor);
+      const url = (server: ReturnType<typeof startHttpServer>) => `http://127.0.0.1:${server.port}/status-card`;
+      if (action === "status") return existing ? { running: true, url: url(existing) } : { running: false };
+      if (action === "stop") {
+        if (existing) {
+          await existing.stop(true);
+          statusServers.delete(conductor);
+        }
+        return { running: false };
+      }
+      if (existing) return { running: true, url: url(existing) };
+      const requested = args["port"];
+      const port = typeof requested === "number" ? requested : 0;
+      const server = startHttpServer(conductor, { token: crypto.randomUUID(), port });
+      statusServers.set(conductor, server);
+      return { running: true, url: url(server), port: server.port };
+    }
     case "conductor_fact_publish": {
       const scope = oneOfArg(args, "scope", FACT_SCOPE_LIST);
       if (!scope) throw new ConductorError("invalid_input", "scope must be node, cohort, tree or global");
@@ -172,6 +196,15 @@ export async function callTool(conductor: Conductor, name: string, args: Record<
         requireApproach: args["requireApproach"] === true,
         author: args["author"] ? textOf(args["author"]) : "mcp",
       });
+    case "conductor_plan_priority": {
+      const priority = Number(args["priority"]);
+      if (!Number.isFinite(priority)) throw new ConductorError("invalid_input", "priority needs a number");
+      return conductor.setPlanPriority(
+        textOf(args["planId"]),
+        priority,
+        args["reason"] ? textOf(args["reason"]) : null,
+      );
+    }
     case "conductor_plan_propose_turn":
       return conductor.proposePlan({ sessionId: textOf(args["sessionId"]), goal: textOf(args["goal"]) });
     case "conductor_model_switch": {

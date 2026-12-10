@@ -121,6 +121,16 @@ export async function handlePlanCommand(
         print({ plan, steps: getPlanSteps(conductor.db, plan.id), finish: planProjection.finish }, ctx.out);
         return 0;
       }
+      if (sub === "priority") {
+        const planId = String(parsed.positionalArgs[2]);
+        const raw = parsed.positionalArgs[3] ?? flag(parsed.flags, "priority");
+        const priority = Number(raw);
+        if (!Number.isFinite(priority)) {
+          throw new ConductorError("invalid_input", "plan priority needs a number, lower runs first");
+        }
+        print(conductor.setPlanPriority(planId, priority, flag(parsed.flags, "reason") ?? null), ctx.out);
+        return 0;
+      }
       if (sub === "approve") {
         print(
           await conductor.approvePlan(String(parsed.positionalArgs[2]), "cli", flag(parsed.flags, "reason")),

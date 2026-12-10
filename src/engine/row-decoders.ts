@@ -16,6 +16,8 @@ const planRowSchema = z.object({
   title: z.string(),
   goal: z.string(),
   status: z.enum(["draft", "awaiting_approval", "active", "paused", "blocked", "done", "cancelled"]),
+  priority: z.number().int(),
+  priority_reason: z.string().nullable(),
   budget_id: z.string().nullable(),
   final_check_json: z.string().nullable(),
   final_check_status: z.enum(["none", "pending", "passed", "failed"]),

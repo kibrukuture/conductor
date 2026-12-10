@@ -22,6 +22,19 @@ export const PLAN_TOOLS: McpTool[] = [
     handler: (c, a) => callTool(c, "conductor_plan_from_template", a),
   },
   {
+    name: "conductor_plan_priority",
+    description: "Set a draft plan's queue priority. Lower numbers run first. Only a draft has a queue position.",
+    inputSchema: objectSchema(
+      {
+        planId: str("Plan id"),
+        priority: num("Priority number, lower runs first"),
+        reason: str("Why this position"),
+      },
+      ["planId", "priority"],
+    ),
+    handler: (c, a) => callTool(c, "conductor_plan_priority", a),
+  },
+  {
     name: "conductor_plan_lint",
     description:
       "Lint step acceptance criteria before proposing a plan. Reports weak commands, empty criteria, file checks with no assertion, and (under the strong policy) a step that names an external boundary without a negative criterion.",
