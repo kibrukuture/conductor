@@ -97,9 +97,12 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
     stepKey: step.key,
     ...(run ? { runId: run.id } : {}),
   });
+  // The run's product is its worktree. Acceptance, evidence and frames must
+  // read that tree, never the shared checkout that happens to be current.
+  const acceptanceRoot = run?.worktree_path ?? workspace.root_path;
   const checkCriteria = () =>
     runAcceptance(criteria, {
-      workspaceRoot: workspace.root_path,
+      workspaceRoot: acceptanceRoot,
       judge: host.judge,
       stepTitle: step.title,
       maxOutputBytes: host.config.tuning.verifyOutputBytes,
@@ -115,7 +118,7 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
           now: host.now,
           stepId: step.id,
           stepKey: step.key,
-          outputDir: `${workspace.root_path}/${VERDICT_DIR}/${step.id}`,
+          outputDir: `${acceptanceRoot}/${VERDICT_DIR}/${step.id}`,
           render: () => host.renderSurface?.(step) ?? { html: "<html><body></body></html>" },
           check: checkCriteria,
           logger: host.logger,
@@ -137,7 +140,7 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
   let isRetryable = acceptance.isRetryable;
   let failureSummary = acceptance.failureSummary;
   if (hasPassed) {
-    const isMissing = stepEvidenceGap(step, run, workspace.root_path);
+    const isMissing = stepEvidenceGap(step, run, acceptanceRoot);
     if (isMissing) {
       hasPassed = false;
       isRetryable = false;

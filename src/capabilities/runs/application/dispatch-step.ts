@@ -280,6 +280,7 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
         planId: plan.id,
         runId: run.id,
         now,
+        ...(plan.branch ? { baseRef: plan.branch } : {}),
       });
       workspaceText = `\n\n## Workspace\nWork in ${worktree.path} on branch ${worktree.branch}.`;
     } catch (error) {
