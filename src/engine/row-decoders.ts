@@ -1,6 +1,5 @@
 import { z } from "zod";
 import type { ArtifactRow } from "#src/capabilities/artifacts/domain/artifact.ts";
-import type { CampaignRow } from "#src/capabilities/campaigns/domain/campaign.ts";
 import type { EventRow } from "#src/capabilities/events/domain/event.ts";
 import type { LeaseRow } from "#src/capabilities/leases/domain/workspace-lease.ts";
 import type { PlanRow, StepRow } from "#src/capabilities/plans/domain/plan.ts";
@@ -16,12 +15,8 @@ const planRowSchema = z.object({
   version: z.number().int(),
   title: z.string(),
   goal: z.string(),
-  contract_key: z.string().nullable(),
-  surfaces_json: z.string(),
   status: z.enum(["draft", "awaiting_approval", "active", "paused", "blocked", "done", "cancelled"]),
   budget_id: z.string().nullable(),
-  parent_plan_id: z.string().nullable(),
-  parent_step_id: z.string().nullable(),
   final_check_json: z.string().nullable(),
   final_check_status: z.enum(["none", "pending", "passed", "failed"]),
   branch: z.string().nullable(),
@@ -59,11 +54,6 @@ const stepRowSchema = z.object({
   attempt_count: z.number().int(),
   model: z.string().nullable(),
   runtime: z.string().nullable(),
-  child_plan_id: z.string().nullable(),
-  delegate_json: z.string().nullable(),
-  verifier_json: z.string().nullable(),
-  verifier_plan_id: z.string().nullable(),
-  verifier_feedback: z.string().nullable(),
   model_variant: z.string().nullable(),
   effort_noted_at: z.number().int().nullable(),
   dispatch_blocked_json: z.string().nullable(),
@@ -166,23 +156,6 @@ const approvalRowSchema = z.object({
   created_at: z.number().int(),
   updated_at: z.number().int(),
 }) satisfies z.ZodType<ApprovalRow>;
-
-const campaignRowSchema = z.object({
-  id: z.string(),
-  workspace_id: z.string(),
-  session_id: z.string(),
-  goal: z.string(),
-  status: z.enum(["active", "paused", "done", "cancelled", "exhausted"]),
-  mode: z.enum(["serial", "graph"]),
-  max_plans: z.number().int(),
-  plan_count: z.number().int(),
-  started_at: z.number().int(),
-  deadline_at: z.number().int().nullable(),
-  last_plan_id: z.string().nullable(),
-  stop_reason: z.string().nullable(),
-  created_at: z.number().int(),
-  updated_at: z.number().int(),
-}) satisfies z.ZodType<CampaignRow>;
 
 const eventRowSchema = z.object({
   id: z.string(),
@@ -319,15 +292,6 @@ export function decodeApprovalRow(input: unknown): ApprovalRow {
 export function decodeApprovalRows(input: unknown): ApprovalRow[] {
   if (!Array.isArray(input)) throw new ConductorError("internal", "approvals.(rows): expected an array");
   return input.map((entry) => decodeApprovalRow(entry));
-}
-
-export function decodeCampaignRow(input: unknown): CampaignRow {
-  return decodeRow("campaigns", campaignRowSchema, input);
-}
-
-export function decodeCampaignRows(input: unknown): CampaignRow[] {
-  if (!Array.isArray(input)) throw new ConductorError("internal", "campaigns.(rows): expected an array");
-  return input.map((entry) => decodeCampaignRow(entry));
 }
 
 export function decodeEventRow(input: unknown): EventRow {

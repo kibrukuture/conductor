@@ -1,8 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { type AcceptanceCriterion, attributeFailure, type JudgeContext, runAcceptance } from "#src/agent/verify.ts";
-import { designReviewSections } from "#src/capabilities/compaction/index.ts";
 import { stepEvidenceGap } from "#src/capabilities/plans/application/evidence/step-evidence.ts";
-import { touchesUiSurface } from "#src/capabilities/plans/application/evidence/visual-evidence.ts";
 import {
   classifyFailure,
   digestFor,
@@ -24,16 +22,9 @@ import {
   recordRunBinding,
 } from "#src/capabilities/runs/index.ts";
 import type { FrameSource } from "#src/capabilities/visual/index.ts";
-import {
-  activatePlan,
-  audit,
-  completeVerification,
-  createPlan as createPlanRow,
-  getWorkspace,
-  submitPlan as submitPlanRow,
-} from "#src/engine/domain.ts";
-import type { PlanRow, SessionRow, StepRow } from "#src/engine/rows.ts";
-import { getPlan, getSession, markSessionAttached, upsertSession } from "#src/engine/store.ts";
+import { audit, completeVerification, getWorkspace } from "#src/engine/domain.ts";
+import type { StepRow } from "#src/engine/rows.ts";
+import { getPlan, getSession } from "#src/engine/store.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 import { parseJson, row as rowOf, rows as rowsOf, toJson } from "#src/shared/core.ts";
@@ -129,11 +120,6 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
     criteria: criteria.length,
     failures: acceptance.results.filter((r) => !r.hasPassed).length,
   });
-  // Acceptance passed but the step asks for an independent verdict first.
-  if (acceptance.hasPassed && step.verifier_json && !step.verifier_plan_id) {
-    await spawnVerifier(host, step, plan, session, workspace, host.now);
-    return false;
-  }
   // If the failure only names files this step never touched, it is not ours
   // to retry: block once instead of burning every attempt.
   let hasPassed = acceptance.hasPassed;
@@ -329,98 +315,3 @@ export async function verifyPendingSteps(
   }
   return verified;
 }
-
-// --------------------------------------------------------------- dispatch
-async function spawnVerifier(
-  host: VerificationHost,
-  step: StepRow,
-  plan: PlanRow,
-  session: SessionRow,
-  workspace: { id: string; root_path: string },
-  now: number,
-): Promise<void> {
-  const config = parseJson<{ rubric: string; maxAttempts?: number }>(step.verifier_json, { rubric: "" });
-  const adapter = host.runtimes[session.runtime] ?? host.runtime;
-  let verifierSession = session;
-  if (adapter.createSession) {
-    try {
-      const created = await adapter.createSession(
-        { id: workspace.id, rootPath: workspace.root_path },
-        { title: `Verifier: ${step.title}`, message: "Reply with exactly: ready" },
-      );
-      verifierSession = upsertSession(host.db, {
-        workspaceId: workspace.id,
-        runtime: adapter.id,
-        runtimeSessionId: created.id,
-        now,
-      });
-      markSessionAttached(host.db, verifierSession.id, now);
-    } catch (error) {
-      host.logger.warn("could not create a verifier session; using the parent session", {
-        error: String(error),
-      });
-    }
-  }
-  const verdictPath = `${VERDICT_DIR}/${step.id}.json`;
-  const designSections = designReviewSections(
-    config.rubric,
-    host.config.policy.requireDesignReview &&
-      touchesUiSurface({
-        title: step.title,
-        description: step.description,
-        acceptance: [step.acceptance_json],
-      }),
-  );
-  // A design review needs a finding for every section, enforced by the
-  // verdict command itself, not by hoping the reviewer is thorough.
-  const verdictCommand =
-    designSections.length > 0
-      ? `bun -e 'const v = require(process.cwd() + "/${verdictPath}"); const need = ${JSON.stringify(designSections)}; const miss = need.filter((k) => !v.findings || !v.findings[k]); process.exit(v.pass && miss.length === 0 ? 0 : 1)'`
-      : `bun -e 'const v = require(process.cwd() + "/${verdictPath}"); process.exit(v.pass ? 0 : 1)'`;
-  const child = createPlanRow(host.db, {
-    sessionId: verifierSession.id,
-    title: `Verify: ${step.title}`,
-    goal: `Independent review of step ${step.key}: ${config.rubric}`,
-    steps: [
-      {
-        key: "verdict",
-        title: "Independent review",
-        description: [
-          `You are reviewing the work for step ${step.key} (${step.title}). You did not write it; judge it strictly.`,
-          `Rubric: ${config.rubric}`,
-          `Write ${verdictPath} as {"pass": boolean, "reasons": string[]${
-            designSections.length > 0 ? ', "findings": { "<section>": string }' : ""
-          }}.`,
-          "Pass only if the rubric is genuinely met. Give concrete reasons for a rejection.",
-          ...(designSections.length > 0
-            ? [`Design review sections, one finding each: ${designSections.join(", ")}.`]
-            : []),
-        ].join("\n"),
-        acceptance: [{ kind: "command", command: verdictCommand }],
-        maxAttempts: config.maxAttempts ?? 1,
-      },
-    ],
-    parentPlanId: plan.id,
-    parentStepId: step.id,
-    author: "verifier",
-    now,
-  });
-  submitPlanRow(host.db, child.id, now);
-  activatePlan(host.db, child.id, now);
-  // The parent waits in `running` while the verifier owns the outcome;
-  // leaving it in `verifying` would re-verify it and mark it done.
-  host.db
-    .query(
-      "UPDATE steps SET status = 'running', verifier_plan_id = ?, updated_at = ? WHERE id = ? AND verifier_plan_id IS NULL",
-    )
-    .run(child.id, now, step.id);
-  audit(host.db, now, "system", "step.verifier_spawned", "step", step.id, undefined, {
-    verifierPlanId: child.id,
-    sessionId: verifierSession.id,
-  });
-}
-
-/**
- * A delegate step waits on its child plan without holding a runtime turn.
- * Child done promotes the parent to verifying, child failed repairs it.
- */

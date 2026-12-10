@@ -26,7 +26,6 @@ import { row as rowOf } from "#src/shared/core.ts";
 
 function decisionInput(action: StewardAction, input: Partial<StewardDecisionInput>): StewardDecisionInput {
   return {
-    campaignId: null,
     observedPlanId: null,
     observedStatus: null,
     observedFinish: null,

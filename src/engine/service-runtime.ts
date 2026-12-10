@@ -6,7 +6,6 @@ import { withEffect } from "#src/capabilities/effects/index.ts";
 import * as planLifecycle from "#src/capabilities/plans/index.ts";
 import * as promptComposition from "#src/capabilities/plans/index.ts";
 import {
-  advanceDelegations,
   type PlanRow,
   reconcileOrphanedSteps,
   runFinalGates,
@@ -45,14 +44,12 @@ import {
 import { failFinish } from "#src/engine/domain.ts";
 import { ServicePlans } from "#src/engine/service-plans.ts";
 import type { ConnectionHealth } from "#src/runtime/health.ts";
-import type { SessionPool } from "#src/runtime/pool.ts";
 import { row as rowOf } from "#src/shared/core.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";
 import type { SoundPlayer } from "#src/telemetry/sound.ts";
 import type { Tracer } from "#src/telemetry/tracing.ts";
 
 export abstract class ServiceRuntime extends ServicePlans {
-  declare readonly pool: SessionPool;
   declare readonly runs: RunPort;
   declare readonly skills: Skill[];
   declare readonly tickLoop: TickLoop;
@@ -216,10 +213,6 @@ export abstract class ServiceRuntime extends ServicePlans {
 
   async reapStalledRuns(stallMs = this.config.daemon.stallMs): Promise<number> {
     return reapStalledRuns(this, stallMs);
-  }
-
-  advanceDelegations(now = this.now): number {
-    return advanceDelegations(this, now);
   }
 
   /** A step left running with no live run goes back to repair (or blocks). */

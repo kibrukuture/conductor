@@ -122,7 +122,7 @@ export function selfCheck(conductor: Conductor, options: { fix?: boolean } = {})
     rowOf<{ n: number }>(
       db
         .query(
-          `SELECT COUNT(*) AS n FROM steps s WHERE s.status = 'running' AND s.child_plan_id IS NULL AND s.verifier_plan_id IS NULL
+          `SELECT COUNT(*) AS n FROM steps s WHERE s.status = 'running'
          AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.step_id = s.id AND r.status IN ('queued','running','uncertain'))`,
         )
         .get(),

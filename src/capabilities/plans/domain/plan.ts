@@ -18,12 +18,8 @@ export interface PlanRow {
   version: number;
   title: string;
   goal: string;
-  contract_key: string | null;
-  surfaces_json: string;
   status: PlanStatus;
   budget_id: string | null;
-  parent_plan_id: string | null;
-  parent_step_id: string | null;
   final_check_json: string | null;
   final_check_status: "none" | "pending" | "passed" | "failed";
   /** The one branch this plan owns, `conductor/<planId>`, created from master. */
@@ -54,11 +50,6 @@ export interface StepRow {
   attempt_count: number;
   model: string | null;
   runtime: string | null;
-  child_plan_id: string | null;
-  delegate_json: string | null;
-  verifier_json: string | null;
-  verifier_plan_id: string | null;
-  verifier_feedback: string | null;
   model_variant: string | null;
   effort_noted_at: number | null;
   dispatch_blocked_json: string | null;
@@ -84,18 +75,4 @@ export interface StepInput {
   model?: string | undefined;
   /** Runtime adapter id for this step, when a workspace has more than one. */
   runtime?: string | undefined;
-  /** Expand this step into its own child plan before doing any work. */
-  delegate?:
-    | {
-        title: string;
-        goal: string;
-        steps: StepInput[];
-        /** What the child is for; it selects a model role. */
-        kind?: "explore" | "review" | "implement" | "test" | undefined;
-        /** How much model the child needs. */
-        tier?: "small" | "standard" | "large" | undefined;
-      }
-    | undefined;
-  /** After acceptance passes, require an independent verdict against this rubric. */
-  verifyWith?: { rubric: string; maxAttempts?: number | undefined } | undefined;
 }

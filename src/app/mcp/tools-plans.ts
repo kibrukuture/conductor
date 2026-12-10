@@ -192,44 +192,4 @@ export const PLAN_TOOLS: McpTool[] = [
     destructive: true,
     handler: (c, a) => callTool(c, "conductor_stop", a),
   },
-  {
-    name: "conductor_graph_create",
-    description: "Create every draft and edge from a program manifest, idempotent by contract key.",
-    inputSchema: objectSchema(
-      {
-        campaignId: str("Campaign id"),
-        sessionId: str("Optional session id; defaults to the campaign session"),
-        manifest: { type: "object", description: "The program manifest" },
-      },
-      ["campaignId", "manifest"],
-    ),
-    handler: (c, a) => callTool(c, "conductor_graph_create", a),
-  },
-  {
-    name: "conductor_graph_list",
-    description: "The campaign graph: plans, edges, the ready frontier, active claims and the same status view.",
-    inputSchema: objectSchema({ campaignId: str("Campaign id") }, ["campaignId"]),
-    handler: (c, a) => callTool(c, "conductor_graph_list", a),
-  },
-  {
-    name: "conductor_graph_admit",
-    description: "Admit one draft through the guarded path: reserve its surface claims, submit and approve it.",
-    inputSchema: objectSchema({ campaignId: str("Campaign id"), planId: str("Plan id") }, ["campaignId", "planId"]),
-    handler: (c, a) => callTool(c, "conductor_graph_admit", a),
-  },
-  {
-    name: "conductor_graph_defer",
-    description: "Defer a plan from the Steward with a required reason. It stays in the pool and is not cancelled.",
-    inputSchema: objectSchema({ planId: str("Plan id"), reason: str("Why the plan is deferred") }, [
-      "planId",
-      "reason",
-    ]),
-    handler: (c, a) => callTool(c, "conductor_graph_defer", a),
-  },
-  {
-    name: "conductor_graph_claims",
-    description: "List the active surface claims for a campaign.",
-    inputSchema: objectSchema({ campaignId: str("Campaign id") }, ["campaignId"]),
-    handler: (c, a) => callTool(c, "conductor_graph_claims", a),
-  },
 ];

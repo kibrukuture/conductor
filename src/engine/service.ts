@@ -17,7 +17,6 @@ import { ConnectionHealth } from "#src/runtime/health.ts";
 import type { Integration } from "#src/runtime/integrations.ts";
 import type { Notifier } from "#src/runtime/notify.ts";
 import type { OAuthSession } from "#src/runtime/oauth.ts";
-import { SessionPool } from "#src/runtime/pool.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import { missingRuntime } from "#src/runtime/runtime.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
@@ -54,7 +53,6 @@ export class Conductor extends ServiceRuntime {
   override readonly logger: Logger;
   override readonly notifiers: Notifier[];
   override readonly skills: Skill[];
-  override readonly pool: SessionPool;
   override readonly health: ConnectionHealth;
   declare readonly metrics?: Metrics;
   override readonly sound: SoundPlayer;
@@ -92,7 +90,6 @@ export class Conductor extends ServiceRuntime {
     this.logger = options.logger ?? silentLogger;
     this.notifiers = options.notifiers ?? [];
     this.skills = this.config.skills.dir ? loadSkills(resolve(this.workspaceRoot, this.config.skills.dir)) : [];
-    this.pool = new SessionPool(this.config.pool.maxIdle);
     this.health = new ConnectionHealth({
       intervalMs: this.config.auth.healthIntervalMs,
       maxBackoffMs: this.config.auth.maxBackoffMs,

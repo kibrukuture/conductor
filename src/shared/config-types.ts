@@ -33,8 +33,6 @@ export interface ConductorConfig {
   integrations: Record<string, { enabled: boolean; options?: Record<string, unknown>; writeBack?: boolean }>;
   classifier: { askThreshold: number; proposeThreshold: number; version?: string };
   budgets: { workspace?: BudgetLimits; plan?: BudgetLimits; day?: BudgetLimits };
-  /** Graph campaign seat quotas: per workspace and per cohort. */
-  seats: { maxActiveSeats: number; cohortQuota: number };
   approvals: {
     channels: string[];
     planExpiryMinutes: number;
@@ -99,11 +97,6 @@ export interface ConductorConfig {
     preferCheapExecution: boolean;
     /** Create a worktree per run; a runtime without worktrees is blocked. */
     isolateWorktrees: boolean;
-    /**
-     * Admit from the plan graph. False keeps the serial one-active rule and
-     * stops the graph driver from admitting; true uses surface claims.
-     */
-    graphAdmission: boolean;
     /** The one command every plan must run before it can finish. */
     repoGateCommand: string;
   };
@@ -126,8 +119,6 @@ export interface ConductorConfig {
   continuation: { contextPressureRatio: number };
   /** Agent skills: markdown instructions matched to a step and injected into its prompt. */
   skills: { dir?: string; limit: number; maxTokens: number };
-  /** Idle runtime sessions kept warm per role. 0 disables the pool. */
-  pool: { maxIdle: number };
   /** Re-authorize with T3 by itself when a credential is rejected. */
   auth: { autoReauth: boolean; reauthTimeoutMs: number; healthIntervalMs: number; maxBackoffMs: number };
   /** Days to keep processed events and audit rows. 0 keeps everything. */

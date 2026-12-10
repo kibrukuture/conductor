@@ -73,7 +73,6 @@ describe("the Steward state migration", () => {
     expectContains(columnNames(db, "steward_decisions"), [
       "id",
       "workspace_id",
-      "campaign_id",
       "observed_plan_id",
       "observed_status",
       "observed_finish",

@@ -71,4 +71,3 @@ export type {
   WorktreeRecord,
   WorktreeRequest,
 } from "#src/capabilities/runs/domain/worktree.ts";
-export type { Seat, SeatStatus } from "#src/capabilities/sessions/index.ts";

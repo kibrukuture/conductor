@@ -112,7 +112,6 @@ export interface PlanningRequestRow {
   id: string;
   session_id: string;
   task_id: string | null;
-  campaign_id: string | null;
   goal: string;
   status: PlanningStatus;
   plan_id: string | null;

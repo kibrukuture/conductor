@@ -15,7 +15,6 @@ export type StewardHandoffPreflight =
 /** The handoff decision the Steward writes when it activates a draft. */
 export function handoffDecisionInput(chosenPlanId: string): StewardDecisionInput {
   return {
-    campaignId: null,
     observedPlanId: null,
     observedStatus: null,
     observedFinish: null,

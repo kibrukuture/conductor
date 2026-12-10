@@ -34,8 +34,6 @@ export interface StewardPlan {
   readonly id: string;
   readonly title: string;
   readonly status: string;
-  readonly campaignId: string | null;
-  readonly parentPlanId: string | null;
   readonly createdAt: number;
   readonly branch: string | null;
   readonly baseCommit: string | null;
@@ -82,7 +80,6 @@ export interface StewardState {
 export interface StewardDecision {
   readonly id: string;
   readonly workspaceId: string;
-  readonly campaignId: string | null;
   readonly observedPlanId: string | null;
   readonly observedStatus: string | null;
   readonly observedFinish: string | null;
@@ -123,8 +120,6 @@ interface PlanRow {
   readonly id: string;
   readonly title: string;
   readonly status: string;
-  readonly campaign_id: string | null;
-  readonly parent_plan_id: string | null;
   readonly created_at: number;
   readonly branch: string | null;
   readonly base_commit: string | null;
@@ -193,7 +188,6 @@ interface StateRow {
 interface DecisionRow {
   readonly id: string;
   readonly workspace_id: string;
-  readonly campaign_id: string | null;
   readonly observed_plan_id: string | null;
   readonly observed_status: string | null;
   readonly observed_finish: string | null;
@@ -259,7 +253,7 @@ export function stewardView(db: Database, workspaceId: string, now: number): Ste
   const planRows = rowsOf<PlanRow>(
     db
       .query(
-        `SELECT p.id, p.title, p.status, p.campaign_id, p.parent_plan_id, p.created_at, p.branch, p.base_commit,
+        `SELECT p.id, p.title, p.status, p.created_at, p.branch, p.base_commit,
                 p.final_check_status, p.version,
                 (SELECT pv.diff_json FROM plan_versions pv WHERE pv.plan_id = p.id AND pv.version = p.version) AS version_json,
                 f.plan_id AS finish_plan_id, f.finish_status, f.finish_error_json,
@@ -319,8 +313,6 @@ export function stewardView(db: Database, workspaceId: string, now: number): Ste
     id: row.id,
     title: row.title,
     status: row.status,
-    campaignId: row.campaign_id,
-    parentPlanId: row.parent_plan_id,
     createdAt: row.created_at,
     branch: row.branch,
     baseCommit: row.base_commit,
@@ -406,7 +398,7 @@ export function stewardView(db: Database, workspaceId: string, now: number): Ste
     const decision = rowOf<DecisionRow>(
       db
         .query(
-          `SELECT id, workspace_id, campaign_id, observed_plan_id, observed_status,
+          `SELECT id, workspace_id, observed_plan_id, observed_status,
                   observed_finish, chosen_plan_id, action, reason, fencing_token,
                   idempotency_key, created_at
            FROM steward_decisions
@@ -419,7 +411,6 @@ export function stewardView(db: Database, workspaceId: string, now: number): Ste
       lastDecision = {
         id: decision.id,
         workspaceId: decision.workspace_id,
-        campaignId: decision.campaign_id,
         observedPlanId: decision.observed_plan_id,
         observedStatus: decision.observed_status,
         observedFinish: decision.observed_finish,

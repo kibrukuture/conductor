@@ -10,54 +10,20 @@ export interface RunTargetHost {
   readonly runtimes: Record<string, RuntimeAdapter>;
 }
 
-function liveSeatStatus(db: Database, planId: string): string | null {
-  return (
-    rowOf<{ status: string }>(
-      db
-        .query(
-          "SELECT status FROM seats WHERE plan_id = ? AND released_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 1",
-        )
-        .get(planId),
-    )?.status ?? null
-  );
-}
-
-function activeSeatSession(db: Database, planId: string): SessionRow | null {
-  return rowOf<SessionRow>(
-    db
-      .query(
-        `SELECT ss.* FROM seats s JOIN sessions ss ON ss.id = s.session_id
-         WHERE s.plan_id = ? AND s.released_at IS NULL AND s.status IN ('active','waiting')
-           AND ss.detached_at IS NULL
-         ORDER BY s.created_at DESC, s.id DESC LIMIT 1`,
-      )
-      .get(planId),
-  );
-}
-
 /**
- * Resolves the runtime and session a step runs in. The plan's active seat
- * session wins, then the plan session. A seat never collapses to another
- * plan's session; the legacy runtime lookup only serves a plan with no seat.
+ * Resolves the runtime and session a step runs in. A step with its own runtime
+ * runs in the oldest attached session for that runtime in the workspace;
+ * otherwise it runs in the plan's session.
  */
 export function resolveTarget(
   host: RunTargetHost,
   step: StepRow,
   session: SessionRow,
 ): { adapter: RuntimeAdapter; target: SessionRow } | { error: string } {
-  const seatSession = activeSeatSession(host.db, step.plan_id);
-  const seatStatus = liveSeatStatus(host.db, step.plan_id);
-  if (!seatSession && seatStatus !== null) {
-    return { error: `plan ${step.plan_id} has a ${seatStatus} seat; refusing the origin session` };
-  }
-  const base = seatSession ?? session;
-  const runtimeName = step.runtime ?? base.runtime;
+  const runtimeName = step.runtime ?? session.runtime;
   const adapter = host.runtimes[runtimeName] ?? (host.runtime.id === runtimeName ? host.runtime : null);
   if (!adapter) return { error: `unknown runtime: ${runtimeName}` };
-  if (runtimeName === base.runtime) return { adapter, target: base };
-  if (seatSession) {
-    return { error: `seat session ${seatSession.id} runs ${base.runtime}; step requires ${runtimeName}` };
-  }
+  if (runtimeName === session.runtime) return { adapter, target: session };
   const target = rowOf<SessionRow>(
     host.db
       .query(

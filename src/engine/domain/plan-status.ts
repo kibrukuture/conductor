@@ -5,10 +5,9 @@ import {
   requirePlanFinish,
 } from "#src/capabilities/plans/adapters/finish-record.ts";
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/adapters/plan-repository.ts";
-import { findClaimConflict } from "#src/capabilities/plans/application/graph/graph-claim-check.ts";
 import type { FinishStatus, PlanStatus } from "#src/capabilities/plans/domain/plan.ts";
 import { audit, transition } from "#src/engine/domain/audit.ts";
-import { ConductorError, mustExist, parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { ConductorError, mustExist, parseJson, row as rowOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 
 export type { FinishCheck } from "#src/capabilities/plans/adapters/finish-record.ts";
@@ -31,45 +30,7 @@ function isRepositoryPlan(db: Database, planId: string): boolean {
   return gitRun.exitCode === 0 && gitRun.stdout.toString().trim() === "true";
 }
 
-interface PlanFamilyRow {
-  readonly id: string;
-  readonly parent_plan_id: string | null;
-  readonly status: string;
-}
-
-function isPlanOnPath(parentMap: ReadonlyMap<string, string | null>, ancestorId: string, planId: string): boolean {
-  let currentPlan = parentMap.get(planId) ?? null;
-  while (currentPlan) {
-    if (currentPlan === ancestorId) return true;
-    currentPlan = parentMap.get(currentPlan) ?? null;
-  }
-  return false;
-}
-
-/**
- * A graph campaign is claim-aware: another plan blocks only when it holds one of
- * this plan's surfaces. A serial campaign keeps the old one-active rule.
- */
-function hasOtherActivePlan(db: Database, planId: string): boolean {
-  const planRow = rowOf<{ workspace_id: string; mode: string | null }>(
-    db
-      .query(
-        `SELECT s.workspace_id AS workspace_id, c.mode AS mode
-         FROM plans p JOIN sessions s ON s.id = p.session_id
-         LEFT JOIN campaigns c ON c.id = p.campaign_id
-         WHERE p.id = ?`,
-      )
-      .get(planId),
-  );
-  if (!planRow) return false;
-  if (planRow.mode === "graph") return findClaimConflict(db, planId) !== null;
-  return otherActivePlanId(db, planId) !== null;
-}
-
-/**
- * The serial rule, ignoring the campaign mode: the id of another active plan in
- * the workspace, or null. With graphAdmission off this is the admission gate.
- */
+/** The id of another active plan in the workspace, or null. */
 export function otherActivePlanId(db: Database, planId: string): string | null {
   const planRow = rowOf<{ workspace_id: string }>(
     db
@@ -77,24 +38,16 @@ export function otherActivePlanId(db: Database, planId: string): string | null {
       .get(planId),
   );
   if (!planRow) return null;
-  const planList = rowsOf<PlanFamilyRow>(
+  const owner = rowOf<{ id: string }>(
     db
       .query(
-        `SELECT p.id, p.parent_plan_id, p.status FROM plans p JOIN sessions s ON s.id = p.session_id
-         WHERE s.workspace_id = ?`,
+        `SELECT p.id FROM plans p JOIN sessions s ON s.id = p.session_id
+         WHERE s.workspace_id = ? AND p.status = 'active' AND p.id != ?
+         ORDER BY p.created_at ASC, p.id ASC LIMIT 1`,
       )
-      .all(planRow.workspace_id),
+      .get(planRow.workspace_id, planId),
   );
-  const parentMap = new Map(planList.map((plan) => [plan.id, plan.parent_plan_id]));
-  return (
-    planList.find(
-      (plan) =>
-        plan.status === "active" &&
-        plan.id !== planId &&
-        !isPlanOnPath(parentMap, plan.id, planId) &&
-        !isPlanOnPath(parentMap, planId, plan.id),
-    )?.id ?? null
-  );
+  return owner?.id ?? null;
 }
 
 export function evaluatePlan(
@@ -125,7 +78,7 @@ export function evaluatePlan(
       plan.status === "blocked" &&
       plan.final_check_status !== "failed" &&
       unfinished.length > 0 &&
-      !hasOtherActivePlan(db, planId)
+      otherActivePlanId(db, planId) === null
     ) {
       transition(db, "plans", planId, ["blocked"], "active", {}, now);
       return mustExist(getPlan(db, planId), "row").status;
@@ -133,7 +86,6 @@ export function evaluatePlan(
     // A plan in a repository with no base has no branch and no merge to prove.
     // Outside a repository the no-base exception is explicit and remains.
     if (
-      plan.parent_plan_id === null &&
       plan.base_commit === null &&
       plan.final_check_status !== "pending" &&
       plan.final_check_status !== "failed" &&

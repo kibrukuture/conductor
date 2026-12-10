@@ -7,7 +7,7 @@
       "projectPath": "/Users/kibrukuture/.t3/scratch/2026-12-05-the-core-of-the-generalized-77f4f51d",
       "runtimeMode": "full-access",
       "provider": "opencode",
-      "model": "opencode-go/deepseek-v4.1-flash#high",
+      "model": "opencode-go/deepseek-v4.1-flash",
       "transport": "cli"
     }
   },
@@ -38,7 +38,12 @@
     "rematerializeSession": true,
     "requireResearchEvidence": true,
     "requireStrongAcceptance": true,
-    "requireDogfood": true
+    "requireDogfood": true,
+    "escalation": {
+      "enabled": true,
+      "extraAttempts": 1,
+      "role": "plan"
+    }
   },
   "approvals": {
     "channels": [
@@ -109,9 +114,5 @@
       "maxAttempts": 1000,
       "maxConcurrent": 2
     }
-  },
-  "seats": {
-    "maxActiveSeats": 4,
-    "cohortQuota": 2
   }
 }

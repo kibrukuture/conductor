@@ -47,7 +47,6 @@ export const HEAVY_TEST_FILES: readonly string[] = [
   "test/commit-push-policy.test.ts",
   "test/conflict-resolver.test.ts",
   "test/fuzz.test.ts",
-  "test/design-review.test.ts",
   "test/dispatch-diagnostics.test.ts",
   "test/event-cursor.test.ts",
   "test/land-policy.test.ts",

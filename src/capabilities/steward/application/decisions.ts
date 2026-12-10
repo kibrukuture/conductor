@@ -7,7 +7,6 @@ import { ConductorError, hashString, mustExist, row as rowOf, rows as rowsOf, ul
 import { tx } from "#src/shared/db.ts";
 
 export interface StewardDecisionInput {
-  readonly campaignId: string | null;
   readonly observedPlanId: string | null;
   readonly observedStatus: string | null;
   readonly observedFinish: string | null;
@@ -25,7 +24,6 @@ export interface StewardDecisionResult {
 interface DecisionRow {
   readonly id: string;
   readonly workspace_id: string;
-  readonly campaign_id: string | null;
   readonly observed_plan_id: string | null;
   readonly observed_status: string | null;
   readonly observed_finish: string | null;
@@ -37,14 +35,13 @@ interface DecisionRow {
   readonly created_at: number;
 }
 
-const DECISION_FIELDS = `id, workspace_id, campaign_id, observed_plan_id, observed_status,
+const DECISION_FIELDS = `id, workspace_id, observed_plan_id, observed_status,
   observed_finish, chosen_plan_id, action, reason, fencing_token, idempotency_key, created_at`;
 
 function mapDecision(decisionRow: DecisionRow): StewardDecision {
   return {
     id: decisionRow.id,
     workspaceId: decisionRow.workspace_id,
-    campaignId: decisionRow.campaign_id,
     observedPlanId: decisionRow.observed_plan_id,
     observedStatus: decisionRow.observed_status,
     observedFinish: decisionRow.observed_finish,
@@ -112,7 +109,6 @@ export function stewardIdempotencyKey(workspaceId: string, input: StewardDecisio
   return [
     "steward",
     workspaceId,
-    input.campaignId ?? "-",
     input.action,
     input.observedPlanId ?? "-",
     input.observedStatus ?? "-",
@@ -143,16 +139,15 @@ export function recordDecision(
     const isInserted =
       db
         .query(
-          `INSERT INTO steward_decisions (id, workspace_id, campaign_id, observed_plan_id,
+          `INSERT INTO steward_decisions (id, workspace_id, observed_plan_id,
              observed_status, observed_finish, chosen_plan_id, action, reason, fencing_token,
              idempotency_key, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(idempotency_key) DO NOTHING`,
         )
         .run(
           ulid(now),
           workspaceId,
-          input.campaignId,
           input.observedPlanId,
           input.observedStatus,
           input.observedFinish,

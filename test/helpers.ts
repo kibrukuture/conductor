@@ -53,7 +53,7 @@ export function makeCtx(
     options.config ??
     ({
       ...DEFAULT_CONFIG,
-      policy: { ...DEFAULT_CONFIG.policy, repoGateCommand: "true", graphAdmission: true },
+      policy: { ...DEFAULT_CONFIG.policy, repoGateCommand: "true" },
     } satisfies ConductorConfig);
   const conductor = new Conductor({
     db,

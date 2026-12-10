@@ -33,7 +33,6 @@ CREATE TABLE IF NOT EXISTS steward_state (
 CREATE TABLE IF NOT EXISTS steward_decisions (
   id TEXT PRIMARY KEY,
   workspace_id TEXT NOT NULL,
-  campaign_id TEXT,
   observed_plan_id TEXT,
   observed_status TEXT,
   observed_finish TEXT,
@@ -79,7 +78,6 @@ function addPlan(
     sessionId: string;
     version: number;
     status: string;
-    campaignId?: string | null;
     createdAt: number;
     branch?: string | null;
     baseCommit?: string | null;
@@ -87,16 +85,15 @@ function addPlan(
   },
 ): void {
   db.query(
-    `INSERT INTO plans (id, session_id, version, title, goal, status, campaign_id, branch, base_commit,
+    `INSERT INTO plans (id, session_id, version, title, goal, status, branch, base_commit,
        final_check_status, created_at, updated_at)
-     VALUES (?, ?, ?, ?, 'goal', ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, 'goal', ?, ?, ?, ?, ?, ?)`,
   ).run(
     input.id,
     input.sessionId,
     input.version,
     input.id,
     input.status,
-    input.campaignId ?? null,
     input.branch ?? `conductor/${input.id}`,
     input.baseCommit ?? "base-sha",
     input.finalCheck ?? "passed",
@@ -186,9 +183,9 @@ function addState(db: Database, workspaceId: string, lastPlanId: string): void {
 
 function addDecision(db: Database, id: string, workspaceId: string, chosenPlanId: string): void {
   db.query(
-    `INSERT INTO steward_decisions (id, workspace_id, campaign_id, observed_plan_id, observed_status,
+    `INSERT INTO steward_decisions (id, workspace_id, observed_plan_id, observed_status,
        observed_finish, chosen_plan_id, action, reason, fencing_token, idempotency_key, created_at)
-     VALUES (?, ?, NULL, NULL, NULL, NULL, ?, 'waiting', 'because', 3, ?, ?)`,
+     VALUES (?, ?, NULL, NULL, NULL, ?, 'waiting', 'because', 3, ?, ?)`,
   ).run(id, workspaceId, chosenPlanId, id, NOW);
 }
 
