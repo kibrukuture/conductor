@@ -1,4 +1,10 @@
 import { z } from "zod";
+import {
+  assertRepository,
+  ExternalCommandError,
+  runExternal,
+  runExternalSync,
+} from "#src/capabilities/truth/adapters/external-command.ts";
 import type {
   FinishGateDetail,
   FinishPullRequestPort,
@@ -8,24 +14,28 @@ import type {
 } from "#src/capabilities/truth/domain/finish.ts";
 import { ConductorError } from "#src/shared/core.ts";
 
-function run(command: string, args: readonly string[], root: string): string {
-  const outcome = Bun.spawnSync([command, ...args], { cwd: root, stdout: "pipe", stderr: "pipe" });
-  if (outcome.exitCode !== 0) {
-    throw new ConductorError(
-      "internal",
-      `${command} ${args.join(" ")} failed: ${outcome.stderr.toString().trim()} ${outcome.stdout.toString().trim()}`,
-    );
-  }
-  return outcome.stdout.toString().trim();
+const GIT_TIMEOUT_MS = 10_000;
+const GH_TIMEOUT_MS = 20_000;
+const ensuredRoots = new Set<string>();
+
+/** One cheap repository check per root; a non-repo fails before any gh call. */
+function ensureRepository(root: string): void {
+  if (ensuredRoots.has(root)) return;
+  assertRepository(root, GIT_TIMEOUT_MS);
+  ensuredRoots.add(root);
 }
 
 function git(root: string, args: readonly string[]): { code: number; stdout: string } {
-  const outcome = Bun.spawnSync(["git", "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
-  return { code: outcome.exitCode, stdout: outcome.stdout.toString().trim() };
+  ensureRepository(root);
+  const full = ["-C", root, ...args];
+  const outcome = runExternalSync("git", full, { timeoutMs: GIT_TIMEOUT_MS });
+  if (outcome.timedOut) throw new ExternalCommandError("git", full, "timeout", `killed after ${GIT_TIMEOUT_MS}ms`);
+  return { code: outcome.code, stdout: outcome.stdout.trim() };
 }
 
 function gh(root: string, args: readonly string[]): string {
-  return run("gh", args, root);
+  ensureRepository(root);
+  return runExternal("gh", args, { cwd: root, timeoutMs: GH_TIMEOUT_MS });
 }
 
 function decoded<T>(text: string, schema: z.ZodType<T>): T {
@@ -224,8 +234,8 @@ export class GitPlanRepo implements FinishRepo {
   }
 
   originBranchExists(branch: string): boolean {
-    const output = run("git", ["ls-remote", "--heads", "origin", `refs/heads/${branch}`], this.root);
-    return output.length > 0;
+    const outcome = git(this.root, ["ls-remote", "--heads", "origin", `refs/heads/${branch}`]);
+    return outcome.code === 0 && outcome.stdout.length > 0;
   }
 
   isAncestor(commit: string, base: string): boolean {
