@@ -1,11 +1,13 @@
 import { readFileSync } from "node:fs";
 import type { Server, ServerWebSocket } from "bun";
-import { json } from "#src/app/http-support.ts";
+import { runBoardAction } from "#src/app/board-actions.ts";
+import { body, errorResponse, json } from "#src/app/http-support.ts";
 import { statusSnapshot } from "#src/app/status-card.ts";
 import type { Conductor } from "#src/engine/service.ts";
 import { subscribeStatus } from "#src/shared/status-bus.ts";
 
 const PAGE = readFileSync(new URL("./status-card.html", import.meta.url), "utf8");
+const BOARD_TOKEN = crypto.randomUUID().replace(/-/g, "");
 
 export interface StatusBoard {
   readonly websocket: {
@@ -66,15 +68,15 @@ export function statusBoard(conductor: Conductor): StatusBoard {
   };
 }
 
-export function serveStatusCard(
+export async function serveStatusCard(
   conductor: Conductor,
   request: Request,
   server?: Server<unknown>,
-): Response | undefined {
+): Promise<Response | undefined> {
   const url = new URL(request.url);
   const name = url.pathname.replace(/^\/+/, "");
   if (name === "status-card" || name === "status-card/") {
-    return new Response(PAGE, {
+    return new Response(PAGE.replace("__BOARD_TOKEN__", BOARD_TOKEN), {
       headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
     });
   }
@@ -85,6 +87,33 @@ export function serveStatusCard(
   }
   if (name === "status-card.json") {
     return json(statusSnapshot(conductor));
+  }
+  if (name.startsWith("status-card/actions/")) {
+    if (request.method !== "POST") return json({ ok: false, error: "POST required" }, 405);
+    if (request.headers.get("x-conductor-board") !== BOARD_TOKEN) {
+      return json({ ok: false, error: "board token required" }, 403);
+    }
+    const parts = name.split("/");
+    const action = parts[2];
+    const planId = parts[3];
+    if (
+      !action ||
+      !planId ||
+      (action !== "pause" && action !== "resume" && action !== "retire" && action !== "priority")
+    ) {
+      return json({ ok: false, error: "unknown board action" }, 404);
+    }
+    try {
+      const outcome = runBoardAction({
+        conductor,
+        planId,
+        action,
+        body: await body(request),
+      });
+      return json({ ok: true, result: outcome });
+    } catch (error) {
+      return errorResponse(error);
+    }
   }
   return undefined;
 }

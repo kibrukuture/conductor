@@ -366,4 +366,50 @@ DROP TABLE IF EXISTS program_manifests;
 DROP TABLE IF EXISTS program_manifests;
 `,
   },
+  {
+    version: 54,
+    name: "status_v2",
+    sql: `
+ALTER TABLE plans ADD COLUMN priority INTEGER NOT NULL DEFAULT 100;
+ALTER TABLE plans ADD COLUMN priority_reason TEXT;
+CREATE INDEX ix_plans_priority ON plans(priority, created_at);
+
+CREATE TABLE plan_stage_events (
+  id          TEXT PRIMARY KEY,
+  plan_id     TEXT NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+  step_id     TEXT REFERENCES steps(id) ON DELETE CASCADE,
+  run_id      TEXT REFERENCES runs(id) ON DELETE CASCADE,
+  stage       TEXT NOT NULL CHECK (stage IN (
+                'final_check','pr','gate','merge','branch_delete','done'
+              )),
+  status      TEXT NOT NULL CHECK (status IN ('running','passed','failed','waiting','skipped')),
+  started_at  INTEGER NOT NULL,
+  ended_at    INTEGER,
+  duration_ms INTEGER,
+  attempt     INTEGER NOT NULL DEFAULT 0,
+  reason      TEXT,
+  detail_json TEXT CHECK (detail_json IS NULL OR json_valid(detail_json)),
+  dedupe_key  TEXT UNIQUE,
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL
+);
+CREATE INDEX ix_plan_stage_events_plan ON plan_stage_events(plan_id, started_at);
+CREATE INDEX ix_plan_stage_events_step ON plan_stage_events(step_id, started_at);
+CREATE INDEX ix_plan_stage_events_run ON plan_stage_events(run_id, started_at);
+
+CREATE TABLE run_file_changes (
+  run_id      TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+  path        TEXT NOT NULL,
+  old_path    TEXT,
+  change_kind TEXT NOT NULL CHECK (change_kind IN ('added','modified','deleted','renamed')),
+  additions   INTEGER,
+  deletions   INTEGER,
+  is_binary   INTEGER NOT NULL DEFAULT 0 CHECK (is_binary IN (0,1)),
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL,
+  PRIMARY KEY (run_id, path)
+);
+CREATE INDEX ix_run_file_changes_run ON run_file_changes(run_id);
+`,
+  },
 ];

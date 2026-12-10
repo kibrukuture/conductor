@@ -9,9 +9,9 @@ import { makeCtx } from "#test/helpers.ts";
 const PAGE = readFileSync(join(process.cwd(), "src/app/status-card.html"), "utf8");
 
 function durationSource(): string {
-  const start = PAGE.indexOf("const durationText =");
-  const end = PAGE.indexOf("const stepAria =", start);
-  if (start < 0 || end < 0) throw new Error("durationText source is missing");
+  const start = PAGE.indexOf("const duration = (ms) =>");
+  const end = PAGE.indexOf("const time =", start);
+  if (start < 0 || end < 0) throw new Error("duration source is missing");
   return PAGE.slice(start, end);
 }
 
@@ -19,10 +19,10 @@ describe("status live", () => {
   test("the elapsed formatter the page runs is honest", () => {
     const source = durationSource();
     const script = `${source}
-console.log(JSON.stringify([durationText(0), durationText(59000), durationText(60000), durationText(125000), durationText(null)]));`;
+console.log(JSON.stringify([duration(0), duration(59000), duration(60000), duration(125000), duration(null)]));`;
     const outcome = Bun.spawnSync(["bun", "-e", script], { stdout: "pipe", stderr: "pipe" });
     expect(outcome.exitCode).toBe(0);
-    expect(JSON.parse(outcome.stdout.toString())).toEqual(["0s", "59s", "1m 00s", "2m 05s", null]);
+    expect(JSON.parse(outcome.stdout.toString())).toEqual(["0s", "59s", "1m 00s", "2m 05s", "—"]);
   });
 
   test("a running step carries startedAt and its acceptance command", () => {
@@ -59,9 +59,9 @@ console.log(JSON.stringify([durationText(0), durationText(59000), durationText(6
 
   test("rows are keyed and the clock ticks client side, not from the snapshot", () => {
     expect(PAGE).toContain("data-step-id");
-    expect(PAGE).toContain("step().id");
-    expect(PAGE).toContain("Index");
-    expect(PAGE).toContain("durationText(clock() - step.startedAt)");
+    expect(PAGE).toContain("data-draft-id");
+    expect(PAGE).toContain("For");
+    expect(PAGE).toContain("duration(stageDuration(stage))");
     expect(PAGE).toContain("setInterval(() => setClock(Date.now()), 1000)");
     expect(PAGE).not.toContain("lastAction");
   });

@@ -23,7 +23,7 @@ export function createHttpHandler(
     if (webhook) return webhook;
 
     // The live status card is read-only and served on the same localhost daemon.
-    const cardResponse = serveStatusCard(conductor, req, server);
+    const cardResponse = await serveStatusCard(conductor, req, server);
     if (cardResponse !== undefined) return cardResponse;
 
     const auth = req.headers.get("authorization");
@@ -72,7 +72,7 @@ export function createRegistryHttpHandler(
     const url = new URL(req.url);
     const segments = url.pathname.split("/").filter(Boolean);
     const first = segments[0];
-    const cardResponse = serveStatusCard(registry.get(DEFAULT_DATABASE), req, server);
+    const cardResponse = await serveStatusCard(registry.get(DEFAULT_DATABASE), req, server);
     if (cardResponse !== undefined) return cardResponse;
     const isWebhook = first === "webhooks";
     if (!isWebhook) {

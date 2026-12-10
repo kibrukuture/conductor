@@ -1,7 +1,13 @@
 import { type StewardStatusRow, stewardStatus } from "#src/capabilities/steward/index.ts";
 import { getWorkspaceByRoot } from "#src/engine/domain.ts";
 import type { Conductor } from "#src/engine/service.ts";
-import { type StatusPlan, statusPlans } from "#src/engine/status-model.ts";
+import {
+  type StatusDraft,
+  type StatusPlan,
+  statusDrafts,
+  statusPlans,
+  statusRecentPlans,
+} from "#src/engine/status-model.ts";
 import {
   type StatusBlocker,
   type StatusCounts,
@@ -30,6 +36,10 @@ interface CardSnapshot {
   readonly counts: StatusCounts;
   readonly mergedCount: number;
   readonly plans: readonly StatusPlan[];
+  readonly drafts: readonly StatusDraft[];
+  readonly recentPlans: readonly StatusPlan[];
+  readonly revision: number;
+  readonly workspaceId: string | null;
   readonly blockers: readonly StatusBlocker[];
   readonly errors: readonly StatusError[];
   readonly attention: readonly string[];
@@ -47,6 +57,9 @@ export function statusSnapshot(conductor: Conductor): CardSnapshot {
   const stewardRow = workspace ? stewardStatus(db, workspace.id, now) : null;
   const counts = statusCounts(db);
   const plans = statusPlans(db, now);
+  const drafts = workspace ? statusDrafts(db, workspace.id, 100) : [];
+  const recentPlans = statusRecentPlans(db, now, 5);
+  const revision = now;
   const attentionList = plans
     .filter((plan) => plan.status === "blocked" || (plan.status === "active" && plan.currentStatus === "blocked"))
     .map((plan) => `${plan.title}: ${plan.currentStep ?? "blocked"}`);
@@ -68,6 +81,10 @@ export function statusSnapshot(conductor: Conductor): CardSnapshot {
     counts,
     mergedCount: statusMergedCount(db),
     plans,
+    drafts,
+    recentPlans,
+    revision,
+    workspaceId: workspace?.id ?? null,
     blockers: statusBlockers(db),
     errors: isQuiet ? [] : statusErrors(db),
     attention: isQuiet ? [] : attentionList,

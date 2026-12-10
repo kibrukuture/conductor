@@ -119,16 +119,15 @@ describe("the finish row", () => {
     expect(viewOf(ctx, planId).finishDetail).toBe("failed at gate: failure, ops must fix");
   });
 
-  test("the card renders the row after the steps for a stable plan key", () => {
-    expect(PAGE).toContain("finish-row tone-");
+  test("the card renders the stage rail and the finish detail for a stable plan key", () => {
+    expect(PAGE).toContain('aria-label="Finish stages"');
+    expect(PAGE).toContain("STAGE_LABEL");
+    expect(PAGE).toContain("stageDuration(stage)");
+    expect(PAGE).toContain("plan().finishDetail");
     expect(PAGE).toContain("data-plan-id");
-    expect(PAGE).toContain("data-finish-status");
-    expect(PAGE).toContain("finishText(plan())");
-    expect(PAGE).toContain("retry in");
-    expect(PAGE).toContain("finishDetail");
     const stepsAt = PAGE.indexOf("each=${() => plan().steps ?? []}");
-    const rowAt = PAGE.indexOf("finish-row tone-");
+    const railAt = PAGE.indexOf('aria-label="Finish stages"');
     expect(stepsAt).toBeGreaterThan(0);
-    expect(rowAt).toBeGreaterThan(stepsAt);
+    expect(railAt).toBeGreaterThan(0);
   });
 });

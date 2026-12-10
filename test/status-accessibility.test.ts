@@ -5,31 +5,24 @@ import { join } from "node:path";
 const PAGE = readFileSync(join(process.cwd(), "src/app/status-card.html"), "utf8");
 
 describe("status accessibility", () => {
-  test("the plan header is a native button that reports expansion", () => {
-    expect(PAGE).toContain('<button class="plan-head" type="button"');
-    expect(PAGE).toContain("aria-expanded=");
-    expect(PAGE).toContain("aria-controls=");
-    expect(PAGE).toContain("onClick=${() => togglePlan(plan())}");
+  test("the board names its regions and announces the active plan", () => {
+    expect(PAGE).toContain('aria-label="Filter board"');
+    expect(PAGE).toContain('aria-label="Finish stages"');
+    expect(PAGE).toContain('aria-live="polite"');
+    expect(PAGE).toContain('role="dialog"');
+    expect(PAGE).toContain('aria-modal="true"');
   });
 
-  test("only the active plan marks its current step", () => {
-    expect(PAGE).toContain('plan().status === "active" && plan().currentStepId === step().id');
+  test("steps and drafts carry stable test and screen-reader hooks", () => {
+    expect(PAGE).toContain("data-plan-id");
+    expect(PAGE).toContain("data-step-id");
+    expect(PAGE).toContain("data-draft-id");
+    expect(PAGE).toContain("aria-label=${() => step.status}");
   });
 
-  test("the checkbox is a 14px CSS control with an accessible state", () => {
-    expect(PAGE).toContain('role="checkbox"');
-    expect(PAGE).toContain("aria-checked=");
-    expect(PAGE).toContain("width: 14px; height: 14px");
-    expect(PAGE).toContain(".check.checked");
-    expect(PAGE).toContain(".check.mixed");
-    expect(PAGE).toContain(".check.warn");
-    expect(["✅", "❌", "⚠️", "✔", "✖"].some((glyph) => PAGE.includes(glyph))).toBe(false);
-  });
-
-  test("focus is visible and the checklist sits on the 8px grid", () => {
-    expect(PAGE).toContain(".plan-head:focus-visible");
+  test("focus is visible and motion can be reduced", () => {
+    expect(PAGE).toContain("button:focus-visible");
     expect(PAGE).toContain("outline: 2px solid var(--run)");
-    expect(PAGE).toContain("gap: 8px");
-    expect(PAGE).toContain("min-height: 48px");
+    expect(PAGE).toContain("prefers-reduced-motion");
   });
 });
