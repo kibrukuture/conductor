@@ -123,6 +123,42 @@ describe("the landed predicate", () => {
     expect(fake.calls).toEqual(["origin/master"]);
   });
 
+  test("a no-change landing with no pull request is landed", async () => {
+    const { db } = fixture();
+    setFinishPr(db, { number: 0, url: "", headSha: HEAD, state: "none" });
+    db.query("UPDATE plan_finish SET finish_merge_commit = ? WHERE plan_id = ?").run(HEAD, PLAN);
+    replaceEventPayload(db, {
+      planId: PLAN,
+      branch: BRANCH,
+      head: HEAD,
+      mergeCommit: HEAD,
+      base: "master",
+      pr: 0,
+      url: "",
+      isNoChange: true,
+    });
+    const result = await isPlanLanded(db, fakePorts().ports, PLAN);
+    expect(result).toEqual({ landed: true, missing: [] });
+  });
+
+  test("a no-change record without the explicit event flag is not landed", async () => {
+    const { db } = fixture();
+    setFinishPr(db, { number: 0, url: "", headSha: HEAD, state: "none" });
+    db.query("UPDATE plan_finish SET finish_merge_commit = ? WHERE plan_id = ?").run(HEAD, PLAN);
+    replaceEventPayload(db, {
+      planId: PLAN,
+      branch: BRANCH,
+      head: HEAD,
+      mergeCommit: HEAD,
+      base: "master",
+      pr: 0,
+      url: "",
+    });
+    const result = await isPlanLanded(db, fakePorts().ports, PLAN);
+    expect(result.landed).toBe(false);
+    expect(result.missing).toContain("finish_pull_request");
+  });
+
   test("a missing plan is not landed", async () => {
     const db = openDatabase(":memory:");
     const fake = fakePorts();
