@@ -15,7 +15,14 @@ function setup(runtime: FakeRuntime) {
   const db = openDatabase(":memory:");
   const clock = new FixedClock(1_700_000_000_000);
   const root = mkdtempSync(join(tmpdir(), "conductor-auth-"));
-  const conductor = new Conductor({ db, clock, runtime, ownerId: "daemon-a", workspaceRoot: root });
+  const conductor = new Conductor({
+    db,
+    clock,
+    runtime,
+    ownerId: "daemon-a",
+    workspaceRoot: root,
+    config: { ...DEFAULT_CONFIG, policy: { ...DEFAULT_CONFIG.policy, seatAllocation: false, graphAdmission: false } },
+  });
   const workspace = mustExist(
     conductor.registerWorkspace({ name: "a", rootPath: root }),
     "conductor.registerWorkspace({ name:  a , rootPath:",
@@ -83,6 +90,7 @@ describe("auth recovery", () => {
       workspaceRoot: root,
       config: {
         ...DEFAULT_CONFIG,
+        policy: { ...DEFAULT_CONFIG.policy, seatAllocation: false, graphAdmission: false },
         auth: { autoReauth: true, reauthTimeoutMs: 1000, healthIntervalMs: 60_000, maxBackoffMs: 300_000 },
         runtime: { id: "t3code", t3code: { enabled: true, mcpUrl: "http://127.0.0.1:1/mcp" } },
       },

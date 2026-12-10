@@ -32,7 +32,10 @@ function setup() {
     runtime,
     ownerId: "daemon-a",
     workspaceRoot: root,
-    config: { ...DEFAULT_CONFIG, policy: { ...DEFAULT_CONFIG.policy, repoGateCommand: "true" } },
+    config: {
+      ...DEFAULT_CONFIG,
+      policy: { ...DEFAULT_CONFIG.policy, seatAllocation: false, graphAdmission: false, repoGateCommand: "true" },
+    },
   });
   const workspace = mustExist(
     conductor.registerWorkspace({ name: "loop", rootPath: root }),
@@ -219,7 +222,11 @@ describe("the session loop", () => {
       runtime,
       ownerId: "d",
       workspaceRoot: "/tmp",
-      config: { ...DEFAULT_CONFIG, daemon: { ...DEFAULT_CONFIG.daemon, maxRunMs: 0 } },
+      config: {
+        ...DEFAULT_CONFIG,
+        policy: { ...DEFAULT_CONFIG.policy, seatAllocation: false, graphAdmission: false },
+        daemon: { ...DEFAULT_CONFIG.daemon, maxRunMs: 0 },
+      },
     });
     expect(await conductor.reapTimedOutRuns()).toBe(0);
   });

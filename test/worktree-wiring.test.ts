@@ -43,7 +43,7 @@ function setup(root: string, runtime: FakeRuntime) {
   runtime.addSession("rt-1", "ws");
   const config = {
     ...DEFAULT_CONFIG,
-    policy: { ...DEFAULT_CONFIG.policy, isolateWorktrees: true, autoAcceptPlans: true },
+    policy: { ...DEFAULT_CONFIG.policy, seatAllocation: false, graphAdmission: false, isolateWorktrees: true, autoAcceptPlans: true },
   };
   const conductor = new Conductor({ db, clock, runtime, config, ownerId: "daemon", workspaceRoot: root });
   const workspace = conductor.registerWorkspace({ name: "w", rootPath: root });
