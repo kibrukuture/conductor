@@ -28,6 +28,21 @@ export const STEWARD_TOOLS: McpTool[] = [
     handler: (c, a) => callTool(c, "conductor_steward_resume", a),
   },
   {
+    name: "conductor_steward_defer",
+    description: "Defer a plan from the Steward pool with a required reason.",
+    inputSchema: objectSchema({ planId: str("Plan id"), reason: str("Why the plan is deferred") }, [
+      "planId",
+      "reason",
+    ]),
+    handler: (c, a) => callTool(c, "conductor_steward_defer", a),
+  },
+  {
+    name: "conductor_steward_undefer",
+    description: "Return a deferred plan to the Steward pool.",
+    inputSchema: objectSchema({ planId: str("Plan id") }, ["planId"]),
+    handler: (c, a) => callTool(c, "conductor_steward_undefer", a),
+  },
+  {
     name: "conductor_steward_history",
     description: "The Steward decision ledger, newest first. Limit is 1 to 50.",
     inputSchema: objectSchema({

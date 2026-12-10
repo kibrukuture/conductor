@@ -44,6 +44,29 @@ export const PLAN_TOOLS: McpTool[] = [
     handler: (c, a) => callTool(c, "conductor_plan_priority", a),
   },
   {
+    name: "conductor_plan_pause",
+    description: "Pause an active plan. No new step dispatches until it is resumed.",
+    inputSchema: objectSchema({ planId: str("Plan id") }, ["planId"]),
+    handler: (c, a) => callTool(c, "conductor_plan_pause", a),
+  },
+  {
+    name: "conductor_plan_resume",
+    description: "Resume a paused plan when no other plan is active.",
+    inputSchema: objectSchema({ planId: str("Plan id") }, ["planId"]),
+    handler: (c, a) => callTool(c, "conductor_plan_resume", a),
+  },
+  {
+    name: "conductor_plan_list",
+    description: "List plans, optionally filtered by status.",
+    inputSchema: objectSchema({
+      status: {
+        type: "string",
+        enum: ["draft", "awaiting_approval", "active", "paused", "blocked", "done", "cancelled"],
+      },
+    }),
+    handler: (c, a) => callTool(c, "conductor_plan_list", a),
+  },
+  {
     name: "conductor_plan_lint",
     description:
       "Lint step acceptance criteria before proposing a plan. Reports weak commands, empty criteria, file checks with no assertion, and (under the strong policy) a step that names an external boundary without a negative criterion.",

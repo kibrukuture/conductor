@@ -16,14 +16,16 @@ import {
 } from "#src/app/mcp/args.ts";
 import { listApprovals } from "#src/capabilities/approvals/index.ts";
 import { FACT_SCOPE_LIST, listFacts, publishFact } from "#src/capabilities/facts/index.ts";
-import { getPlan, getPlanSteps, getStep } from "#src/capabilities/plans/index.ts";
+import { getPlan, getPlanSteps, getStep, listPlans } from "#src/capabilities/plans/index.ts";
 import { repair } from "#src/capabilities/repairs/index.ts";
 import { getSession, listSessions } from "#src/capabilities/sessions/index.ts";
 import {
   advanceStewardState,
+  deferStewardPlan,
   listStewardDecisions,
   setStewardPaused,
   stewardStatus,
+  undeferStewardPlan,
 } from "#src/capabilities/steward/index.ts";
 import { repairLegacyUnverified } from "#src/capabilities/truth/index.ts";
 import { blockStep, getWorkspace, listBudgets, listTasks, upsertTask } from "#src/engine/domain.ts";
@@ -32,6 +34,7 @@ import { materializeManifest } from "#src/runtime/runtime.ts";
 import { ConductorError, parseJson, row as rowOf, textOf } from "#src/shared/core.ts";
 
 const TASK_STATUSES = ["new", "planned", "in_progress", "done", "dropped"] as const;
+const PLAN_STATUSES = ["draft", "awaiting_approval", "active", "paused", "blocked", "done", "cancelled"] as const;
 const statusServers = new WeakMap<object, ReturnType<typeof startHttpServer>>();
 const APPROVAL_STATUSES = ["pending", "approved", "denied", "expired", "cancelled"] as const;
 
@@ -199,6 +202,69 @@ export async function callTool(conductor: Conductor, name: string, args: Record<
       });
     case "conductor_plan_delete":
       return deletePlanHard(conductor, textOf(args["planId"]), textOf(args["confirmTitle"]));
+    case "conductor_plan_pause":
+      return conductor.pausePlan(textOf(args["planId"]));
+    case "conductor_plan_resume":
+      return conductor.resumePlan(textOf(args["planId"]));
+    case "conductor_plan_list":
+      return listPlans(conductor.db, oneOfArg(args, "status", PLAN_STATUSES));
+    case "conductor_budget_set": {
+      const number = (raw: unknown) => (typeof raw === "number" ? raw : undefined);
+      return conductor.setBudget({
+        scope: oneOfArg(args, "scope", ["day", "workspace", "plan"]),
+        scopeId: args["scopeId"] ? textOf(args["scopeId"]) : undefined,
+        period: args["period"] ? textOf(args["period"]) : undefined,
+        attempts: number(args["attempts"]),
+        tokens: number(args["tokens"]),
+        minutes: number(args["minutes"]),
+        concurrent: number(args["concurrent"]),
+        reason: textOf(args["reason"]),
+        approvalToken: args["approvalToken"] ? textOf(args["approvalToken"]) : undefined,
+      });
+    }
+    case "conductor_resume":
+      conductor.resume("mcp");
+      return { resumed: true };
+    case "conductor_tick":
+      return conductor.tick();
+    case "conductor_selfcheck": {
+      const { selfCheck } = await import("#src/telemetry/selfcheck.ts");
+      return selfCheck(conductor, { fix: args["fix"] !== false });
+    }
+    case "conductor_why":
+      return conductor.explainStep(textOf(args["key"]), args["planId"] ? textOf(args["planId"]) : undefined);
+    case "conductor_session_create": {
+      const session = conductor.ensureSession({
+        workspaceId: resolveWorkspaceId(conductor, args),
+        runtime: args["runtime"] ? textOf(args["runtime"]) : conductor.runtime.id,
+        runtimeSessionId: textOf(args["runtimeSessionId"]),
+      });
+      if (args["attach"] === true) conductor.attachSession(session.id, "mcp");
+      return session;
+    }
+    case "conductor_session_attach":
+      conductor.attachSession(textOf(args["sessionId"]), "mcp");
+      return { attached: true };
+    case "conductor_session_detach":
+      conductor.detachSession(textOf(args["sessionId"]), "mcp");
+      return { detached: true };
+    case "conductor_steward_defer": {
+      const reason = textOf(args["reason"]).trim();
+      if (!reason) throw new ConductorError("invalid_input", "a deferral needs a reason");
+      return deferStewardPlan(
+        conductor.db,
+        resolveWorkspaceId(conductor, args),
+        textOf(args["planId"]),
+        "mcp",
+        reason,
+        conductor.now,
+      );
+    }
+    case "conductor_steward_undefer":
+      return {
+        planId: textOf(args["planId"]),
+        undeferred: undeferStewardPlan(conductor.db, resolveWorkspaceId(conductor, args), textOf(args["planId"])),
+      };
     case "conductor_plan_priority": {
       const priority = Number(args["priority"]);
       if (!Number.isFinite(priority)) throw new ConductorError("invalid_input", "priority needs a number");
