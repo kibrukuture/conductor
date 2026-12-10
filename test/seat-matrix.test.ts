@@ -11,7 +11,7 @@ const CASES = 1008;
 interface Case {
   readonly plan: (typeof PLAN_STATUSES)[number];
   readonly seat: (typeof SEAT_STATUSES)[number];
-  readonly isReleased: boolean;
+  readonly cohort: string;
   readonly hasPath: boolean;
   readonly branch: string | null;
   readonly isAttached: boolean;
@@ -21,9 +21,9 @@ function buildCase(index: number): Case {
   return {
     plan: PLAN_STATUSES[index % PLAN_STATUSES.length] ?? "active",
     seat: SEAT_STATUSES[Math.floor(index / PLAN_STATUSES.length) % SEAT_STATUSES.length] ?? "none",
-    isReleased: Math.floor(index / 42) % 2 === 1,
-    hasPath: Math.floor(index / 84) % 2 === 1,
-    branch: [null, "conductor/p", "conductor/other"][Math.floor(index / 168) % 3] ?? null,
+    cohort: Math.floor(index / 252) % 2 === 1 ? "secondary" : "default",
+    hasPath: Math.floor(index / 126) % 2 === 1,
+    branch: [null, "conductor/p", "conductor/other"][Math.floor(index / 42) % 3] ?? null,
     isAttached: Math.floor(index / 504) % 2 === 1,
   };
 }
@@ -48,7 +48,7 @@ describe("the seat lifecycle matrix", () => {
     const seen = new Set<string>();
     for (let index = 0; index < CASES; index++) {
       const item = buildCase(index);
-      const hash = `${item.plan}|${item.seat}|${item.isReleased}|${item.hasPath}|${item.branch ?? "-"}|${item.isAttached}`;
+      const hash = `${item.plan}|${item.seat}|${item.cohort}|${item.hasPath}|${item.branch ?? "-"}|${item.isAttached}`;
       expect(seen.has(hash)).toBe(false);
       seen.add(hash);
       const database = db();
@@ -61,21 +61,22 @@ describe("the seat lifecycle matrix", () => {
         database
           .query(
             `INSERT INTO seats (id,plan_id,session_id,cohort,status,branch,base_commit,worktree_path,lease_id,runtime,runtime_session_id,created_at,updated_at,released_at)
-             VALUES ('seat','p','s','default',?,?,NULL,?,NULL,'opencode','rt',?,?,?)`,
+             VALUES ('seat','p','s',?,?,?,NULL,?,NULL,'opencode','rt',?,?,?)`,
           )
           .run(
+            item.cohort,
             item.seat,
-            item.branch,
+            item.branch ?? "conductor/p",
             item.hasPath ? "/tmp/seat-matrix/work" : null,
             NOW,
             NOW,
-            item.isReleased ? NOW : null,
+            item.seat === "released" || item.seat === "quarantined" ? NOW : null,
           );
       }
       if (item.isAttached) database.query("UPDATE sessions SET attached_at = ? WHERE id='s'").run(NOW);
       else database.query("UPDATE sessions SET attached_at = NULL WHERE id='s'").run();
       const hasSeat = item.seat !== "none";
-      const expectsLive = hasSeat && !item.isReleased && item.seat !== "released" && item.seat !== "quarantined";
+      const expectsLive = hasSeat && item.seat !== "released" && item.seat !== "quarantined";
       // Liveness is the seat-read contract.
       expect(getActiveSeatForPlan(database, "p") !== null).toBe(expectsLive);
       const live = listActiveSeats(database, "w");
