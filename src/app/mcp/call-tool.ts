@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import { lintStepAcceptance } from "#src/agent/acceptance.ts";
 import { createDraftPlan, parsePlanProposal } from "#src/agent/planner.ts";
 import { instantiateTemplate, listTemplates } from "#src/agent/templates.ts";
+import { deletePlanHard } from "#src/app/board-actions.ts";
 import { startHttpServer } from "#src/app/http.ts";
 import {
   acceptanceArg,
@@ -196,6 +197,8 @@ export async function callTool(conductor: Conductor, name: string, args: Record<
         requireApproach: args["requireApproach"] === true,
         author: args["author"] ? textOf(args["author"]) : "mcp",
       });
+    case "conductor_plan_delete":
+      return deletePlanHard(conductor, textOf(args["planId"]), textOf(args["confirmTitle"]));
     case "conductor_plan_priority": {
       const priority = Number(args["priority"]);
       if (!Number.isFinite(priority)) throw new ConductorError("invalid_input", "priority needs a number");

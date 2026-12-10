@@ -21,7 +21,7 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
       [
         "conductor daemon | status | sessions | attach <session> | detach <session>",
         "conductor classify <request>",
-        "conductor plan create|propose|show|priority|approve|cancel|pause|resume",
+        "conductor plan create|propose|show|priority|delete|approve|cancel|pause|resume",
         "conductor step next|done|block|start",
         "conductor task list|create",
         "conductor approvals | approve <id> | deny <id>",

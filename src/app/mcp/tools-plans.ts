@@ -22,6 +22,15 @@ export const PLAN_TOOLS: McpTool[] = [
     handler: (c, a) => callTool(c, "conductor_plan_from_template", a),
   },
   {
+    name: "conductor_plan_delete",
+    description: "Hard delete a plan after confirming its exact title. Refused while a run is live.",
+    inputSchema: objectSchema({ planId: str("Plan id"), confirmTitle: str("The exact plan title") }, [
+      "planId",
+      "confirmTitle",
+    ]),
+    handler: (c, a) => callTool(c, "conductor_plan_delete", a),
+  },
+  {
     name: "conductor_plan_priority",
     description: "Set a draft plan's queue priority. Lower numbers run first. Only a draft has a queue position.",
     inputSchema: objectSchema(

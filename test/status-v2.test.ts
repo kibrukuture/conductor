@@ -268,3 +268,63 @@ describe("priority command and MCP surface", () => {
     expect(stopped["running"]).toBe(false);
   });
 });
+
+describe("plan hard delete", () => {
+  test("the CLI refuses a wrong title and deletes with the exact title", async () => {
+    const ctx = makeCtx({ attach: true });
+    const plan = ctx.conductor.createPlan({
+      sessionId: ctx.sessionId,
+      title: "delete cli",
+      goal: "delete",
+      steps: [{ key: "s", title: "s", description: "s", acceptance: [] }],
+    });
+    const wrong = await runCli(["plan", "delete", plan.id, "--confirm", "wrong"], {
+      conductor: ctx.conductor,
+      config: DEFAULT_CONFIG,
+      db: ctx.db,
+      out: () => undefined,
+      err: () => undefined,
+    }).catch(() => 1);
+    expect(wrong).toBe(1);
+    expect(ctx.db.query("SELECT id FROM plans WHERE id = ?").get(plan.id)).not.toBeNull();
+    const code = await runCli(["plan", "delete", plan.id, "--confirm", "delete cli"], {
+      conductor: ctx.conductor,
+      config: DEFAULT_CONFIG,
+      db: ctx.db,
+      out: () => undefined,
+      err: () => undefined,
+    });
+    expect(code).toBe(0);
+    expect(ctx.db.query("SELECT id FROM plans WHERE id = ?").get(plan.id)).toBeNull();
+  });
+
+  test("the MCP tool refuses a live run and deletes otherwise", async () => {
+    const ctx = makeCtx({ attach: true });
+    const plan = ctx.conductor.createPlan({
+      sessionId: ctx.sessionId,
+      title: "delete mcp",
+      goal: "delete",
+      steps: [{ key: "s", title: "s", description: "s", acceptance: [] }],
+    });
+    const step = mustExist(
+      rowOf<{ id: string }>(ctx.db.query("SELECT id FROM steps WHERE plan_id = ?").get(plan.id)),
+      "step",
+    );
+    ctx.db
+      .query(
+        `INSERT INTO runs (id, step_id, session_id, attempt, status, created_at, updated_at)
+         VALUES ('run-live-delete', ?, ?, 1, 'running', ?, ?)`,
+      )
+      .run(step.id, ctx.sessionId, ctx.clock.now(), ctx.clock.now());
+    let refused = false;
+    try {
+      await callTool(ctx.conductor, "conductor_plan_delete", { planId: plan.id, confirmTitle: "delete mcp" });
+    } catch {
+      refused = true;
+    }
+    expect(refused).toBe(true);
+    ctx.db.query("UPDATE runs SET status = 'failed' WHERE id = 'run-live-delete'").run();
+    await callTool(ctx.conductor, "conductor_plan_delete", { planId: plan.id, confirmTitle: "delete mcp" });
+    expect(ctx.db.query("SELECT id FROM plans WHERE id = ?").get(plan.id)).toBeNull();
+  });
+});
