@@ -55,4 +55,14 @@ describe("a planning reply longer than the old cap", () => {
   test("a reply with no fence still fails as no fence", () => {
     expect(() => parsePlanProposal(LONG)).toThrow("no fenced json block found");
   });
+
+  test("an opening fence with no closing fence reports truncation, not a missing fence", () => {
+    const cut = '```json\n{"title": "Long plan", "goal": "cut';
+    expect(() => parsePlanProposal(cut)).toThrow(/truncated before the closing fence/);
+    expect(() => parsePlanProposal(cut)).not.toThrow(/no fenced json block found/);
+  });
+
+  test("a closed but malformed fence reports malformed JSON", () => {
+    expect(() => parsePlanProposal('```json\n{"title": \n```')).toThrow(/malformed JSON/);
+  });
 });
