@@ -29,11 +29,33 @@ import { parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 
 export type StepTruth = "proven" | "unproven" | "none";
 export type StepCheck = "checked" | "mixed" | "unchecked" | "warning";
+export type StageName = "final_check" | "pr" | "gate" | "merge" | "branch_delete" | "done";
+export type StageStatus = "pending" | "running" | "passed" | "failed" | "waiting" | "skipped";
+
+export interface StatusFileChange {
+  readonly path: string;
+  readonly oldPath: string | null;
+  readonly kind: "added" | "modified" | "deleted" | "renamed";
+  readonly additions: number | null;
+  readonly deletions: number | null;
+  readonly isBinary: boolean;
+}
+
+export interface StatusStage {
+  readonly stage: StageName;
+  readonly status: StageStatus;
+  readonly startedAt: number | null;
+  readonly endedAt: number | null;
+  readonly durationMs: number | null;
+  readonly attempt: number;
+  readonly reason: string | null;
+}
 
 export interface StatusStep {
   readonly id: string;
   readonly key: string;
   readonly title: string;
+  readonly description: string;
   readonly status: string;
   readonly attempt: number;
   readonly maxAttempts: number;
@@ -49,14 +71,45 @@ export interface StatusStep {
   readonly truth: StepTruth;
   readonly check: StepCheck;
   readonly acceptance: string | null;
+  readonly files: readonly StatusFileChange[];
+  readonly additions: number;
+  readonly deletions: number;
+  readonly fileCount: number;
+}
+
+export interface StatusDraftStep {
+  readonly key: string;
+  readonly title: string;
+  readonly description: string;
+  readonly acceptance: string | null;
+  readonly dependsOn: readonly string[];
+}
+
+export interface StatusDraft {
+  readonly id: string;
+  readonly title: string;
+  readonly goal: string;
+  readonly queueRank: number;
+  readonly priority: number;
+  readonly priorityReason: string | null;
+  readonly createdAt: number;
+  readonly branch: string | null;
+  readonly baseCommit: string | null;
+  readonly stepCount: number;
+  readonly steps: readonly StatusDraftStep[];
 }
 
 export interface StatusPlan {
   readonly id: string;
   readonly title: string;
+  readonly goal: string;
   readonly status: string;
+  readonly priority: number;
+  readonly priorityReason: string | null;
+  readonly createdAt: number;
   readonly finalCheck: string;
   readonly branch: string | null;
+  readonly baseCommit: string | null;
   readonly currentStep: string | null;
   readonly currentStatus: string | null;
   readonly currentStepId: string | null;
@@ -74,7 +127,11 @@ export interface StatusPlan {
   readonly mergeCommit: string | null;
   readonly mergedAt: number | null;
   readonly branchDeletedAt: number | null;
+  readonly stages: readonly StatusStage[];
   readonly steps: readonly StatusStep[];
+  readonly additions: number;
+  readonly deletions: number;
+  readonly fileCount: number;
 }
 
 interface CurrentStep {
@@ -86,10 +143,15 @@ interface CurrentStep {
 interface PlanViewRow {
   readonly id: string;
   readonly title: string;
+  readonly goal: string;
   readonly status: string;
   readonly version: number;
+  readonly priority: number;
+  readonly priority_reason: string | null;
+  readonly created_at: number;
   readonly final_check_status: string;
   readonly branch: string | null;
+  readonly base_commit: string | null;
   readonly finish_status: FinishStatus;
   readonly finish_error_json: string | null;
   readonly finish_started_at: number | null;
@@ -100,9 +162,11 @@ interface PlanViewRow {
   readonly finish_merge_commit: string | null;
   readonly finish_merged_at: number | null;
   readonly finish_branch_deleted_at: number | null;
+  readonly completed_at: number | null;
 }
 
-const PLAN_VIEW_FIELDS = `p.id, p.title, p.status, p.version, p.final_check_status, p.branch,
+const PLAN_VIEW_FIELDS = `p.id, p.title, p.goal, p.status, p.version, p.priority, p.priority_reason, p.created_at,
+  p.final_check_status, p.branch, p.base_commit, p.completed_at,
   f.finish_status, f.finish_error_json, f.finish_started_at, f.finish_waiting_reason,
   f.finish_next_retry_at, f.finish_pr_json, f.finish_gate_json, f.finish_merge_commit,
   f.finish_merged_at, f.finish_branch_deleted_at`;
@@ -121,6 +185,52 @@ function currentStep(db: Database, planId: string, version: number): CurrentStep
       )
       .get(planId, version),
   );
+}
+
+function fileChangesForRun(db: Database, runId: string, changedPathsJson: string | null): StatusFileChange[] {
+  const rows = rowsOf<{
+    path: string;
+    old_path: string | null;
+    change_kind: StatusFileChange["kind"];
+    additions: number | null;
+    deletions: number | null;
+    is_binary: number;
+  }>(
+    db
+      .query(
+        `SELECT path, old_path, change_kind, additions, deletions, is_binary
+         FROM run_file_changes WHERE run_id = ? ORDER BY path`,
+      )
+      .all(runId),
+  );
+  if (rows.length > 0) {
+    return rows.map((row) => ({
+      path: row.path,
+      oldPath: row.old_path,
+      kind: row.change_kind,
+      additions: row.additions,
+      deletions: row.deletions,
+      isBinary: row.is_binary === 1,
+    }));
+  }
+  return parseJson<string[]>(changedPathsJson, []).map((path) => ({
+    path,
+    oldPath: null,
+    kind: "modified" as const,
+    additions: null,
+    deletions: null,
+    isBinary: false,
+  }));
+}
+
+function totals(files: readonly StatusFileChange[]): { additions: number; deletions: number } {
+  let additions = 0;
+  let deletions = 0;
+  for (const file of files) {
+    additions += file.additions ?? 0;
+    deletions += file.deletions ?? 0;
+  }
+  return { additions, deletions };
 }
 
 function stepView(db: Database, step: StepRow): StatusStep {
@@ -162,12 +272,15 @@ function stepView(db: Database, step: StepRow): StatusStep {
   const acceptance = parseJson<AcceptanceCriterion[]>(step.acceptance_json, []).find(
     (criterion): criterion is Extract<AcceptanceCriterion, { kind: "command" }> => criterion.kind === "command",
   );
+  const files = run ? fileChangesForRun(db, run.id, run.changed_paths_json) : [];
+  const fileTotals = totals(files);
   const startedAt = run?.started_at ?? null;
   const endedAt = run?.ended_at ?? null;
   return {
     id: step.id,
     key: step.key,
     title: step.title,
+    description: step.description,
     status: step.status,
     attempt: step.attempt_count,
     maxAttempts: step.max_attempts,
@@ -183,6 +296,10 @@ function stepView(db: Database, step: StepRow): StatusStep {
     truth,
     check,
     acceptance: acceptance?.command ?? null,
+    files,
+    additions: fileTotals.additions,
+    deletions: fileTotals.deletions,
+    fileCount: files.length,
   };
 }
 
@@ -218,7 +335,150 @@ function finishGate(json: string | null): StatusFinishGate | null {
   };
 }
 
-function buildPlan(db: Database, plan: PlanViewRow): StatusPlan {
+function stage(
+  stageName: StageName,
+  status: StageStatus,
+  startedAt: number | null,
+  endedAt: number | null,
+  now: number,
+  reason: string | null = null,
+  attempt = 0,
+): StatusStage {
+  const finishedAt = endedAt ?? (status === "running" || status === "waiting" ? now : null);
+  return {
+    stage: stageName,
+    status,
+    startedAt,
+    endedAt,
+    durationMs: startedAt !== null && finishedAt !== null ? Math.max(0, finishedAt - startedAt) : null,
+    attempt,
+    reason,
+  };
+}
+
+/**
+ * Six finish stages in one order. A recorded stage wins. A missing stage is
+ * derived only from the finish record's own timestamps, never guessed.
+ */
+interface RecordedStageRow {
+  readonly stage: StageName;
+  readonly status: StageStatus;
+  readonly started_at: number;
+  readonly ended_at: number | null;
+  readonly duration_ms: number | null;
+  readonly attempt: number;
+  readonly reason: string | null;
+}
+
+function finishStages(db: Database, plan: PlanViewRow, now: number): StatusStage[] {
+  const recorded = new Map<StageName, StatusStage>();
+  const recordedRows = rowsOf<RecordedStageRow>(
+    db
+      .query(
+        `SELECT stage, status, started_at, ended_at, duration_ms, attempt, reason
+         FROM plan_stage_events WHERE plan_id = ? ORDER BY started_at`,
+      )
+      .all(plan.id),
+  );
+  for (const row of recordedRows) {
+    recorded.set(row.stage, {
+      stage: row.stage,
+      status: row.status === "running" ? "running" : row.status,
+      startedAt: row.started_at,
+      endedAt: row.ended_at,
+      durationMs: row.duration_ms,
+      attempt: row.attempt,
+      reason: row.reason,
+    });
+  }
+
+  const pullRequest = finishPullRequest(plan.finish_pr_json);
+  const gate = finishGate(plan.finish_gate_json);
+  const finishStarted = plan.finish_started_at;
+
+  const final =
+    recorded.get("final_check") ??
+    stage(
+      "final_check",
+      plan.final_check_status === "passed"
+        ? "passed"
+        : plan.final_check_status === "failed"
+          ? "failed"
+          : plan.final_check_status === "pending"
+            ? "waiting"
+            : "pending",
+      null,
+      null,
+      now,
+      plan.final_check_status === "failed" ? "final check failed" : null,
+    );
+
+  const prFinishedAt = gate?.startedAt ?? plan.finish_merged_at ?? (plan.finish_status === "waiting" ? now : null);
+  const pr =
+    recorded.get("pr") ??
+    (finishStarted === null
+      ? stage("pr", "pending", null, null, now)
+      : pullRequest
+        ? stage("pr", "passed", finishStarted, prFinishedAt, now)
+        : plan.finish_status === "pending"
+          ? stage("pr", "running", finishStarted, null, now)
+          : stage(
+              "pr",
+              plan.finish_status === "failed" ? "failed" : "waiting",
+              finishStarted,
+              prFinishedAt,
+              now,
+              plan.finish_status === "failed" ? "pull request failed" : "waiting on the pull request",
+            ));
+
+  const gateFinishedAt = plan.finish_merged_at ?? (plan.finish_status === "waiting" ? now : null);
+  const gateStage =
+    recorded.get("gate") ??
+    (gate === null
+      ? stage("gate", "pending", null, null, now)
+      : stage(
+          "gate",
+          gate.status === "success" || gate.status === "passed"
+            ? "passed"
+            : gate.status === "failure" || gate.status === "failed"
+              ? "failed"
+              : plan.finish_merged_at !== null
+                ? "passed"
+                : "waiting",
+          gate.startedAt ?? finishStarted,
+          gateFinishedAt,
+          now,
+          gate.status === "failure" || gate.status === "failed" ? "CI gate failed" : null,
+        ));
+
+  const merge =
+    recorded.get("merge") ??
+    (plan.finish_merged_at === null
+      ? stage("merge", "pending", null, null, now)
+      : stage("merge", "passed", gateFinishedAt ?? plan.finish_merged_at, plan.finish_merged_at, now));
+
+  const branchDelete =
+    recorded.get("branch_delete") ??
+    (plan.finish_branch_deleted_at === null
+      ? stage("branch_delete", plan.finish_merged_at === null ? "pending" : "waiting", plan.finish_merged_at, null, now)
+      : stage(
+          "branch_delete",
+          "passed",
+          plan.finish_merged_at ?? plan.finish_branch_deleted_at,
+          plan.finish_branch_deleted_at,
+          now,
+        ));
+
+  const done =
+    recorded.get("done") ??
+    (plan.completed_at === null
+      ? stage("done", "pending", null, null, now)
+      : stage("done", "passed", plan.finish_merged_at ?? plan.completed_at, plan.completed_at, now));
+
+  return [final, pr, gateStage, merge, branchDelete, done];
+}
+
+function buildPlan(db: Database, plan: PlanViewRow, now: number): StatusPlan {
   const steps = getPlanSteps(db, plan.id, plan.version);
   const step = currentStep(db, plan.id, plan.version);
   const stepRows = steps.map((entry) => stepView(db, entry));
@@ -241,12 +501,20 @@ function buildPlan(db: Database, plan: PlanViewRow): StatusPlan {
     currentStatus: step?.status ?? null,
     currentReason: currentRow?.blockedReason ?? null,
   });
+  const additions = stepRows.reduce((total, entry) => total + entry.additions, 0);
+  const deletions = stepRows.reduce((total, entry) => total + entry.deletions, 0);
+  const fileCount = stepRows.reduce((total, entry) => total + entry.fileCount, 0);
   return {
     id: plan.id,
     title: plan.title,
+    goal: plan.goal,
     status: plan.status,
+    priority: plan.priority,
+    priorityReason: plan.priority_reason,
+    createdAt: plan.created_at,
     finalCheck: plan.final_check_status,
     branch: plan.branch,
+    baseCommit: plan.base_commit,
     currentStep: step?.key ?? null,
     currentStatus: step?.status ?? null,
     currentStepId: step?.id ?? null,
@@ -264,14 +532,18 @@ function buildPlan(db: Database, plan: PlanViewRow): StatusPlan {
     mergeCommit: finishFields.mergeCommit,
     mergedAt: finishFields.mergedAt,
     branchDeletedAt: finishFields.branchDeletedAt,
+    stages: finishStages(db, plan, now),
     steps: stepRows,
+    additions,
+    deletions,
+    fileCount,
   };
 }
 
 /** One plan by id, in the same shape as the plan set. */
-export function statusPlan(db: Database, planId: string): StatusPlan | null {
+export function statusPlan(db: Database, planId: string, now = Date.now()): StatusPlan | null {
   const plan = rowOf<PlanViewRow>(db.query(`SELECT ${PLAN_VIEW_FIELDS} ${PLAN_VIEW_FROM} WHERE p.id = ?`).get(planId));
-  return plan ? buildPlan(db, plan) : null;
+  return plan ? buildPlan(db, plan, now) : null;
 }
 
 /**
@@ -289,5 +561,87 @@ export function statusPlans(db: Database, now: number, limit = 6): StatusPlan[] 
                   p.updated_at DESC LIMIT ?`,
       )
       .all(now - 24 * 60 * 60_000, limit),
-  ).map((plan) => buildPlan(db, plan));
+  ).map((plan) => buildPlan(db, plan, now));
+}
+
+/** Recently finished or cancelled plans, for the board's history strip. */
+export function statusRecentPlans(db: Database, now: number, limit = 5): StatusPlan[] {
+  return rowsOf<PlanViewRow>(
+    db
+      .query(
+        `SELECT ${PLAN_VIEW_FIELDS} ${PLAN_VIEW_FROM}
+         WHERE p.status IN ('done','cancelled') AND p.updated_at > ?
+         ORDER BY p.updated_at DESC LIMIT ?`,
+      )
+      .all(now - 7 * 24 * 60 * 60_000, limit),
+  ).map((plan) => buildPlan(db, plan, now));
+}
+
+/** The numbered draft queue for one workspace. Lower priority number runs first. */
+export function statusDrafts(db: Database, workspaceId: string, limit = 50): StatusDraft[] {
+  const rows = rowsOf<{
+    id: string;
+    title: string;
+    goal: string;
+    priority: number;
+    priority_reason: string | null;
+    created_at: number;
+    branch: string | null;
+    base_commit: string | null;
+    queue_rank: number;
+    step_count: number;
+    version: number;
+  }>(
+    db
+      .query(
+        `SELECT p.id, p.title, p.goal, p.priority, p.priority_reason, p.created_at, p.branch, p.base_commit,
+                p.version,
+                ROW_NUMBER() OVER (ORDER BY p.priority ASC, p.created_at ASC, p.id ASC) AS queue_rank,
+                (SELECT COUNT(*) FROM steps s WHERE s.plan_id = p.id AND s.plan_version = p.version) AS step_count
+         FROM plans p JOIN sessions s ON s.id = p.session_id
+         WHERE p.status = 'draft' AND s.workspace_id = ?
+         ORDER BY p.priority ASC, p.created_at ASC, p.id ASC LIMIT ?`,
+      )
+      .all(workspaceId, limit),
+  );
+  return rows.map((row) => {
+    const steps = rowsOf<{
+      key: string;
+      title: string;
+      description: string;
+      acceptance_json: string;
+      depends_on_json: string;
+    }>(
+      db
+        .query(
+          `SELECT key, title, description, acceptance_json, depends_on_json
+           FROM steps WHERE plan_id = ? AND plan_version = ? ORDER BY created_at, key`,
+        )
+        .all(row.id, row.version),
+    );
+    return {
+      id: row.id,
+      title: row.title,
+      goal: row.goal,
+      queueRank: row.queue_rank,
+      priority: row.priority,
+      priorityReason: row.priority_reason,
+      createdAt: row.created_at,
+      branch: row.branch,
+      baseCommit: row.base_commit,
+      stepCount: row.step_count,
+      steps: steps.map((step) => {
+        const acceptance = parseJson<AcceptanceCriterion[]>(step.acceptance_json, []).find(
+          (criterion): criterion is Extract<AcceptanceCriterion, { kind: "command" }> => criterion.kind === "command",
+        );
+        return {
+          key: step.key,
+          title: step.title,
+          description: step.description,
+          acceptance: acceptance?.command ?? null,
+          dependsOn: parseJson<string[]>(step.depends_on_json, []),
+        };
+      }),
+    };
+  });
 }

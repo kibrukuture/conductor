@@ -13,6 +13,7 @@ export interface StatusCounts {
   readonly blockedSteps: number;
   readonly pendingApprovals: number;
   readonly uncertainRuns: number;
+  readonly draftPlans: number;
 }
 
 export interface StatusBlocker {
@@ -46,7 +47,8 @@ export function statusCounts(db: Database): StatusCounts {
             (SELECT COUNT(*) FROM steps s JOIN plans p ON p.id = s.plan_id AND s.plan_version = p.version
              WHERE s.status = 'blocked' AND p.status IN ('active','blocked')) AS blockedSteps,
             (SELECT COUNT(*) FROM approvals WHERE status = 'pending') AS pendingApprovals,
-            (SELECT COUNT(*) FROM runs WHERE status = 'uncertain') AS uncertainRuns`,
+            (SELECT COUNT(*) FROM runs WHERE status = 'uncertain') AS uncertainRuns,
+            (SELECT COUNT(*) FROM plans WHERE status = 'draft') AS draftPlans`,
         )
         .get(),
     ) ?? {
@@ -56,6 +58,7 @@ export function statusCounts(db: Database): StatusCounts {
       blockedSteps: 0,
       pendingApprovals: 0,
       uncertainRuns: 0,
+      draftPlans: 0,
     }
   );
 }

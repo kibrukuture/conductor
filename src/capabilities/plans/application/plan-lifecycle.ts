@@ -179,6 +179,31 @@ export function cancelPlan(host: PlanLifecycleHost, planId: string, reason?: str
   return cancelPlanRow(host.db, planId, host.now, reason);
 }
 
+/** Only a draft has a queue position. The value is the order, not a score. */
+export function setPlanPriority(
+  host: PlanLifecycleHost,
+  planId: string,
+  priority: number,
+  reason: string | null,
+): PlanRow {
+  const now = host.now;
+  const plan = getPlan(host.db, planId);
+  if (!plan) throw new ConductorError("not_found", `plan ${planId}`);
+  if (plan.status !== "draft") {
+    throw new ConductorError("conflict", `plan ${planId} is ${plan.status}; only a draft has a queue position`);
+  }
+  const priorityOrder = Math.max(1, Math.min(999, Math.trunc(priority)));
+  const changed = host.db
+    .query("UPDATE plans SET priority = ?, priority_reason = ?, updated_at = ? WHERE id = ? AND status = 'draft'")
+    .run(priorityOrder, reason, now, planId).changes;
+  if (changed !== 1) throw new ConductorError("conflict", `plan ${planId} changed while setting its priority`);
+  audit(host.db, now, "owner", "plan.priority_changed", "plan", planId, undefined, {
+    priority: priorityOrder,
+    reason,
+  });
+  return mustExist(getPlan(host.db, planId), "row");
+}
+
 export function unblockStep(host: PlanLifecycleHost, stepId: string): StepRow {
   return unblockStepRow(host.db, stepId, host.now);
 }

@@ -37,6 +37,7 @@ export {
 } from "#src/capabilities/runs/application/dispatch-diagnostics.ts";
 export { dispatchStep } from "#src/capabilities/runs/application/dispatch-step.ts";
 export { resolveTarget } from "#src/capabilities/runs/application/dispatch-target.ts";
+export { captureRunFileChanges, type FileChangeKind } from "#src/capabilities/runs/application/file-changes.ts";
 export { pollRuntime } from "#src/capabilities/runs/application/poll.ts";
 export {
   type InterruptRecoveryReport,

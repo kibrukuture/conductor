@@ -190,7 +190,7 @@ describe("status truth", () => {
 
   test("the page renders the model's check and does not re-derive it", () => {
     const page = readFileSync(join(process.cwd(), "src/app/status-card.html"), "utf8");
-    expect(page).toContain("step().check");
+    expect(page).toContain("`step ${step.status}`");
     expect(page).not.toContain("const stepCheck = ");
   });
 });

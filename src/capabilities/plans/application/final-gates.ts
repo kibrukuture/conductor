@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { type AcceptanceCriterion, runAcceptance } from "#src/agent/verify.ts";
 import { withEffect } from "#src/capabilities/effects/index.ts";
+import { finishStage, startStage } from "#src/capabilities/plans/application/stage-events.ts";
 import type { PlanRow } from "#src/capabilities/plans/domain/plan.ts";
 import { captureEvidence } from "#src/capabilities/truth/index.ts";
 import { recordCompletionVideo } from "#src/capabilities/visual/index.ts";
@@ -87,6 +88,15 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
     );
     const attempts = (attemptsRow?.n ?? 0) + 1;
 
+    const stageId = startStage({
+      db: host.db,
+      planId: plan.id,
+      stage: "final_check",
+      now,
+      attempt: attempts,
+      dedupeKey: `final:${plan.id}:${head ?? "no-head"}:${attempts}`,
+      detail: { head, attempts },
+    });
     const effectRun = await withEffect(
       { db: host.db, owner: host.ownerId, now: () => host.now },
       {
@@ -206,6 +216,38 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
           gate: "final-gate",
         });
       }
+    }
+    const finalRow = rowOf<{ final_check_status: string; final_check_kind: string | null }>(
+      host.db.query("SELECT final_check_status, final_check_kind FROM plans WHERE id = ?").get(plan.id),
+    );
+    if (effectRun.status === "busy") {
+      finishStage({
+        db: host.db,
+        id: stageId,
+        status: "waiting",
+        now,
+        reason: "waiting for final-gate capacity",
+      });
+    } else if (finalRow?.final_check_status === "passed") {
+      finishStage({ db: host.db, id: stageId, status: "passed", now, detail: { head, attempts } });
+    } else if (finalRow?.final_check_status === "failed") {
+      finishStage({
+        db: host.db,
+        id: stageId,
+        status: "failed",
+        now,
+        reason: finalRow.final_check_kind ?? "final check failed",
+        detail: { head, attempts },
+      });
+    } else {
+      finishStage({
+        db: host.db,
+        id: stageId,
+        status: "waiting",
+        now,
+        reason: finalRow?.final_check_kind ?? "retry scheduled",
+        detail: { head, attempts },
+      });
     }
     host.logger.info("final gate ran", {
       planId: plan.id,

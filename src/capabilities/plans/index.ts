@@ -40,6 +40,7 @@ export {
   decide,
   pausePlan,
   resumePlan,
+  setPlanPriority,
   submitPlan,
   unblockStep,
   updatePlan,
@@ -50,6 +51,13 @@ export {
   resolvePromptProfile,
   writePlanDocument,
 } from "#src/capabilities/plans/application/prompt-composition.ts";
+export {
+  finishStage,
+  type StageName,
+  type StageStatus,
+  skipStage,
+  startStage,
+} from "#src/capabilities/plans/application/stage-events.ts";
 export { validatePlanSteps } from "#src/capabilities/plans/application/validate-plan.ts";
 export {
   readVerdictReasons,

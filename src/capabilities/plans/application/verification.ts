@@ -15,6 +15,7 @@ import { acceptancePaths } from "#src/capabilities/plans/application/verificatio
 import { verifyWithFrames } from "#src/capabilities/plans/application/visual-frames.ts";
 import {
   assertStepBound,
+  captureRunFileChanges,
   deleteRunWorktree,
   getLatestRunForStep,
   mergeRunWorktree,
@@ -91,6 +92,24 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
   // The run's product is its worktree. Acceptance, evidence and frames must
   // read that tree, never the shared checkout that happens to be current.
   const acceptanceRoot = run?.worktree_path ?? workspace.root_path;
+  if (run) {
+    const files = rowOf<{
+      base_commit: string | null;
+      result_commit: string | null;
+      untracked_paths_json: string;
+    }>(host.db.query("SELECT base_commit, result_commit, untracked_paths_json FROM runs WHERE id = ?").get(run.id));
+    if (files) {
+      captureRunFileChanges({
+        db: host.db,
+        runId: run.id,
+        cwd: acceptanceRoot,
+        baseCommit: files.base_commit,
+        resultCommit: files.result_commit,
+        untrackedPaths: parseJson<string[]>(files.untracked_paths_json, []),
+        now: host.now,
+      });
+    }
+  }
   const checkCriteria = () =>
     runAcceptance(criteria, {
       workspaceRoot: acceptanceRoot,

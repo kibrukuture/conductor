@@ -7,23 +7,23 @@ import { makeCtx } from "#test/helpers.ts";
 const PAGE = readFileSync(join(process.cwd(), "src/app/status-card.html"), "utf8");
 
 describe("status checklist", () => {
-  test("the page renders expandable plan steps with proof checkboxes", () => {
-    expect(PAGE).toContain('class="plan-head"');
-    expect(PAGE).toContain("aria-expanded");
-    expect(PAGE).toContain("aria-controls");
-    expect(PAGE).toContain('role="checkbox"');
-    expect(PAGE).toContain("aria-checked");
+  test("the board renders numbered steps, files, timeline and drafts", () => {
+    expect(PAGE).toContain("data-plan-id");
     expect(PAGE).toContain("data-step-id");
-    expect(PAGE).toContain("aria-current");
-    expect(PAGE).toContain("stepSub");
-    expect(PAGE).toContain("step.check");
-    expect(PAGE).toContain("steps-");
+    expect(PAGE).toContain("data-draft-id");
+    expect(PAGE).toContain("Steps");
+    expect(PAGE).toContain("Files");
+    expect(PAGE).toContain("Timeline");
+    expect(PAGE).toContain("Finish stages");
+    expect(PAGE).toContain("Delete this plan?");
+    expect(PAGE).toContain("toggleDraft");
   });
 
-  test("the page keeps the active plan open and the others collapsed", () => {
-    expect(PAGE).toContain('?? plan.status === "active"');
-    expect(PAGE).toContain("togglePlan");
-    expect(PAGE).toContain('"display:none"');
+  test("filters and draft expansion are client state", () => {
+    expect(PAGE).toContain('view() === "drafts"');
+    expect(PAGE).toContain("setShowAll");
+    expect(PAGE).toContain("openDrafts");
+    expect(PAGE).toContain("setInterval(() => setClock(Date.now()), 1000)");
   });
 
   test("a plan snapshot carries the steps the checklist renders", () => {

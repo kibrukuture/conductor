@@ -78,7 +78,7 @@ describe("status card", () => {
     expect(text).toContain('"finishDetail":"PR #7, gate pending since ');
     expect(text).toContain(`"finishNextRetryAt":${now + 30_000}`);
     const page = await fetch(`http://127.0.0.1:${server.port}/status-card`);
-    expect(await page.text()).toContain("finish-row");
+    expect(await page.text()).toContain("Finish stages");
   });
 
   test("the daemon serves the page and the JSON snapshot without a token", async () => {
@@ -98,6 +98,52 @@ describe("status card", () => {
     const html = await page.text();
     expect(html).toContain("Conductor");
     expect(html).toContain("status-card.ws");
+    expect(html).toContain("Drafts");
+    expect(html).toContain("board-token");
+  });
+
+  test("the board actions are token guarded and delete needs the typed title", async () => {
+    const ctx = makeCtx({ attach: true });
+    const plan = ctx.conductor.createPlan({
+      sessionId: ctx.sessionId,
+      title: "board action plan",
+      goal: "act",
+      steps: [{ key: "s", title: "s", description: "s", acceptance: [] }],
+    });
+    ctx.db.query("UPDATE plans SET status = 'active' WHERE id = ?").run(plan.id);
+    const server = daemonServer(ctx.conductor);
+    const page = await fetch(`http://127.0.0.1:${server.port}/status-card`);
+    const html = await page.text();
+    const token = /name="board-token" content="([^"]+)"/.exec(html)?.[1] ?? "";
+    expect(token.length).toBeGreaterThan(10);
+
+    const unguarded = await fetch(`http://127.0.0.1:${server.port}/status-card/actions/pause/${plan.id}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    });
+    expect(unguarded.status).toBe(403);
+
+    const pause = await fetch(`http://127.0.0.1:${server.port}/status-card/actions/pause/${plan.id}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-conductor-board": token },
+      body: "{}",
+    });
+    expect(pause.status).toBe(200);
+
+    const wrongTitle = await fetch(`http://127.0.0.1:${server.port}/status-card/actions/retire/${plan.id}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-conductor-board": token },
+      body: JSON.stringify({ confirmTitle: "wrong" }),
+    });
+    expect(wrongTitle.status).toBe(400);
+
+    const rightTitle = await fetch(`http://127.0.0.1:${server.port}/status-card/actions/retire/${plan.id}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-conductor-board": token },
+      body: JSON.stringify({ confirmTitle: "board action plan" }),
+    });
+    expect(rightTitle.status).toBe(200);
   });
 
   test("a state change is pushed over the websocket", async () => {
