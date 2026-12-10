@@ -127,6 +127,21 @@ export function blockDependentSteps(
  */
 export function requeueStaleSteps(db: Database, now: number): number {
   return tx(db, () => {
+    // A repair cannot dispatch while its plan is blocked, and blocking is only
+    // allowed when no remedy exists. Reopen any plan that owns a repair.
+    const repairPlans = rowsOf<{ plan_id: string }>(
+      db
+        .query(
+          "SELECT DISTINCT s.plan_id AS plan_id FROM steps s JOIN plans p ON p.id = s.plan_id WHERE s.status IN ('repairing', 'stale') AND p.status = 'blocked'",
+        )
+        .all(),
+    );
+    for (const repairPlan of repairPlans) {
+      db.query("UPDATE plans SET status = 'active', updated_at = ? WHERE id = ? AND status = 'blocked'").run(
+        now,
+        repairPlan.plan_id,
+      );
+    }
     const steps = rowsOf<{ id: string; plan_id: string; stale_reason: string | null }>(
       db.query("SELECT id, plan_id, stale_reason FROM steps WHERE status = 'stale'").all(),
     );
