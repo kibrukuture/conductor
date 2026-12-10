@@ -4,6 +4,7 @@ import { designReviewSections } from "#src/capabilities/compaction/index.ts";
 import { stepEvidenceGap } from "#src/capabilities/plans/application/evidence/step-evidence.ts";
 import { touchesUiSurface } from "#src/capabilities/plans/application/evidence/visual-evidence.ts";
 import { classifyFinalGateFailure } from "#src/capabilities/plans/application/final-gates.ts";
+import { readVerdict, recordVerdict } from "#src/capabilities/plans/application/verdict-cache.ts";
 import { VERDICT_DIR } from "#src/capabilities/plans/application/verdict-read.ts";
 import { acceptancePaths } from "#src/capabilities/plans/application/verification-paths.ts";
 import { verifyWithFrames } from "#src/capabilities/plans/application/visual-frames.ts";
@@ -26,7 +27,7 @@ import type { PlanRow, SessionRow, StepRow } from "#src/engine/rows.ts";
 import { getPlan, getSession, markSessionAttached, upsertSession } from "#src/engine/store.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { parseJson, rows as rowsOf, toJson } from "#src/shared/core.ts";
+import { parseJson, row as rowOf, rows as rowsOf, toJson } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import type { Logger } from "#src/shared/logging.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";
@@ -63,6 +64,25 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
   if (!workspace) return false;
   const criteria = parseJson<AcceptanceCriterion[]>(step.acceptance_json, []);
   const run = getLatestRunForStep(host.db, step.id);
+  if (run?.result_commit && run.evidence_hash) {
+    const cached = readVerdict(host.db, {
+      stepId: step.id,
+      runId: run.id,
+      resultCommit: run.result_commit,
+      evidenceHash: run.evidence_hash,
+    });
+    if (cached === true) {
+      tx(host.db, () => {
+        completeVerification(host.db, { stepId: step.id, hasPassed: true, now: host.now, failure: "" });
+        audit(host.db, host.now, "system", "step.verdict_reused", "step", step.id, undefined, {
+          runId: run.id,
+          resultCommit: run.result_commit,
+          evidenceHash: run.evidence_hash,
+        });
+      });
+      return true;
+    }
+  }
   const span = host.tracer?.startSpan("conductor.verify", {
     planId: plan.id,
     stepKey: step.key,
@@ -149,6 +169,24 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
         runId: run.id,
         reason: failureSummary,
       });
+    }
+  }
+  if (hasPassed && run) {
+    const runFacts = rowOf<{ result_commit: string | null; evidence_hash: string | null }>(
+      host.db.query("SELECT result_commit, evidence_hash FROM runs WHERE id = ?").get(run.id),
+    );
+    if (runFacts?.result_commit && runFacts.evidence_hash) {
+      recordVerdict(
+        host.db,
+        {
+          stepId: step.id,
+          runId: run.id,
+          resultCommit: runFacts.result_commit,
+          evidenceHash: runFacts.evidence_hash,
+        },
+        host.now,
+        acceptance.outputTail,
+      );
     }
   }
   if (!acceptance.hasPassed && isRetryable) {
