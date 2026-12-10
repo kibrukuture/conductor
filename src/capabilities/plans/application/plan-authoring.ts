@@ -164,9 +164,6 @@ export function createPlan(
     author?: string | undefined;
     finalCheck?: AcceptanceCriterion[] | undefined;
     requireApproach?: boolean | undefined;
-    campaignId?: string | null | undefined;
-    contractKey?: string | null | undefined;
-    surfaces?: readonly string[] | undefined;
     outcome?: string | undefined;
   },
 ): PlanRow {
@@ -226,9 +223,6 @@ export function createPlan(
       goal: input.goal,
       steps,
       finalCheck,
-      campaignId: input.campaignId ?? null,
-      contractKey: input.contractKey ?? null,
-      surfaces: input.surfaces ?? [],
       outcome: input.outcome ?? null,
       author: input.author ?? "system",
       now: host.now,

@@ -3,11 +3,10 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getPlanSteps } from "#src/capabilities/plans/index.ts";
-import { getLatestRunForStep, recordRunBinding } from "#src/capabilities/runs/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock, parseJson, row } from "#src/shared/core.ts";
+import { FixedClock, row } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 const NOW = 1_700_000_000_000;
@@ -76,60 +75,6 @@ function dispatchPlan(conductor: Conductor, sessionId: string, key: string) {
 }
 
 describe("per-run isolation", () => {
-  test("two plans with dirty worktrees dispatch, bind and see only their own files", async () => {
-    const root = repo();
-    const fake = new FakeRuntime();
-    const { db, conductor, session } = setup(root, fake);
-    fake.addSession("rt-2", "ws");
-    const sessionB = conductor.ensureSession({ workspaceId: session.workspace_id, runtimeSessionId: "rt-2" });
-    conductor.attachSession(sessionB.id, "tester");
-    const planA = dispatchPlan(conductor, session.id, "a");
-    const planB = dispatchPlan(conductor, sessionB.id, "b");
-    const stepA = getPlanSteps(db, planA)[0];
-    const stepB = getPlanSteps(db, planB)[0];
-    if (!stepA || !stepB) throw new Error("missing steps");
-    expect(await conductor.startStep(stepA.id)).toBe(true);
-    expect(await conductor.startStep(stepB.id)).toBe(true);
-    const runA = getLatestRunForStep(db, stepA.id);
-    const runB = getLatestRunForStep(db, stepB.id);
-    if (!runA?.worktree_path || !runB?.worktree_path) throw new Error("no isolated worktree");
-    expect(runA.worktree_path).not.toBe(runB.worktree_path);
-    expect(runA.worktree_path).not.toBe(root);
-    expect(runB.worktree_path).not.toBe(root);
-
-    // Each agent commits its own file and leaves an untracked note in its tree.
-    writeFileSync(join(runA.worktree_path, "only-a.txt"), "a");
-    git(runA.worktree_path, ["add", "only-a.txt"]);
-    git(runA.worktree_path, ["commit", "-q", "-m", "a"]);
-    writeFileSync(join(runA.worktree_path, "note-a.txt"), "a");
-    writeFileSync(join(runB.worktree_path, "only-b.txt"), "b");
-    git(runB.worktree_path, ["add", "only-b.txt"]);
-    git(runB.worktree_path, ["commit", "-q", "-m", "b"]);
-    writeFileSync(join(runB.worktree_path, "note-b.txt"), "b");
-
-    // The shared root carries a third plan's dirty tracked file, which must not
-    // reach either binding.
-    writeFileSync(join(root, "base.txt"), "another plan was here\n");
-
-    const boundA = recordRunBinding(db, { runId: runA.id, root, now: NOW });
-    const boundB = recordRunBinding(db, { runId: runB.id, root, now: NOW });
-    expect(boundA.bound).toBe(true);
-    expect(boundB.bound).toBe(true);
-
-    const pathsA = row<{ paths: string }>(
-      db.query("SELECT changed_paths_json AS paths FROM runs WHERE id = ?").get(runA.id),
-    );
-    const pathsB = row<{ paths: string }>(
-      db.query("SELECT changed_paths_json AS paths FROM runs WHERE id = ?").get(runB.id),
-    );
-    const changedA = parseJson<string[]>(pathsA?.paths ?? "[]", []);
-    const changedB = parseJson<string[]>(pathsB?.paths ?? "[]", []);
-    expect(changedA).toEqual(["only-a.txt"]);
-    expect(changedB).toEqual(["only-b.txt"]);
-    expect(git(runA.worktree_path, ["status", "--porcelain"]).includes("only-b")).toBe(false);
-    expect(git(runB.worktree_path, ["status", "--porcelain"]).includes("only-a")).toBe(false);
-  }, 120_000);
-
   test("a runtime without worktrees blocks with a named reason and never falls back", async () => {
     const root = repo();
     const fake = new NoWorktreeRuntime();

@@ -232,4 +232,138 @@ CREATE TABLE step_verdicts (
 );
 `,
   },
+  {
+    version: 52,
+    name: "single_conductor_cleanup",
+    sql: `
+CREATE TABLE plans_new (
+  id           TEXT PRIMARY KEY,
+  session_id   TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  version      INTEGER NOT NULL DEFAULT 1,
+  title        TEXT NOT NULL,
+  goal         TEXT NOT NULL,
+  status       TEXT NOT NULL CHECK (status IN ('draft','awaiting_approval','active','paused','blocked','done','cancelled')),
+  budget_id    TEXT REFERENCES budgets(id) ON DELETE SET NULL,
+  created_at   INTEGER NOT NULL,
+  updated_at   INTEGER NOT NULL,
+  completed_at INTEGER,
+  final_check_json TEXT CHECK (final_check_json IS NULL OR json_valid(final_check_json)),
+  final_check_status TEXT NOT NULL DEFAULT 'none'
+    CHECK (final_check_status IN ('none','pending','passed','failed')),
+  branch TEXT,
+  base_commit TEXT,
+  finish_status TEXT NOT NULL DEFAULT 'none'
+    CHECK (finish_status IN ('none','pending','waiting','merged','failed')),
+  finish_error_json TEXT CHECK (finish_error_json IS NULL OR json_valid(finish_error_json)),
+  isolation TEXT NOT NULL DEFAULT 'own-worktree' CHECK (isolation IN ('own-worktree')),
+  outcome_json TEXT CHECK (outcome_json IS NULL OR json_valid(outcome_json)),
+  final_check_kind TEXT,
+  final_check_attempts INTEGER NOT NULL DEFAULT 0,
+  final_check_next_retry_at INTEGER,
+  final_check_head TEXT,
+  final_check_output_hash TEXT
+);
+INSERT INTO plans_new (
+  id, session_id, version, title, goal, status, budget_id, created_at, updated_at, completed_at,
+  final_check_json, final_check_status, branch, base_commit, finish_status, finish_error_json,
+  isolation, outcome_json, final_check_kind, final_check_attempts, final_check_next_retry_at,
+  final_check_head, final_check_output_hash
+)
+SELECT
+  id, session_id, version, title, goal, status, budget_id, created_at, updated_at, completed_at,
+  final_check_json, final_check_status, branch, base_commit, finish_status, finish_error_json,
+  isolation, outcome_json, final_check_kind, final_check_attempts, final_check_next_retry_at,
+  final_check_head, final_check_output_hash
+FROM plans;
+DROP TABLE plans;
+ALTER TABLE plans_new RENAME TO plans;
+CREATE INDEX ix_plans_session ON plans(session_id);
+CREATE INDEX ix_plans_status ON plans(status);
+CREATE INDEX ix_plans_branch ON plans(branch) WHERE branch IS NOT NULL;
+
+CREATE TABLE steps_new (
+  id             TEXT PRIMARY KEY,
+  plan_id        TEXT NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+  plan_version   INTEGER NOT NULL,
+  key            TEXT NOT NULL,
+  title          TEXT NOT NULL,
+  description    TEXT NOT NULL,
+  acceptance_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(acceptance_json)),
+  depends_on_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(depends_on_json)),
+  status         TEXT NOT NULL CHECK (status IN ('pending','ready','running','verifying','done','repairing','blocked','cancelled','stale','unverified')),
+  priority       INTEGER NOT NULL DEFAULT 0,
+  max_attempts   INTEGER NOT NULL DEFAULT 3,
+  attempt_count  INTEGER NOT NULL DEFAULT 0,
+  created_at     INTEGER NOT NULL,
+  updated_at     INTEGER NOT NULL,
+  model          TEXT,
+  escalated_at   INTEGER,
+  runtime        TEXT,
+  model_variant  TEXT,
+  effort_noted_at INTEGER,
+  dispatch_blocked_json TEXT CHECK (dispatch_blocked_json IS NULL OR json_valid(dispatch_blocked_json)),
+  stale_reason TEXT,
+  verify_next_at INTEGER,
+  transient_started_at INTEGER
+);
+INSERT INTO steps_new (
+  id, plan_id, plan_version, key, title, description, acceptance_json, depends_on_json, status,
+  priority, max_attempts, attempt_count, created_at, updated_at, model, escalated_at, runtime,
+  model_variant, effort_noted_at, dispatch_blocked_json, stale_reason, verify_next_at, transient_started_at
+)
+SELECT
+  id, plan_id, plan_version, key, title, description, acceptance_json, depends_on_json, status,
+  priority, max_attempts, attempt_count, created_at, updated_at, model, escalated_at, runtime,
+  model_variant, effort_noted_at, dispatch_blocked_json, stale_reason, verify_next_at, transient_started_at
+FROM steps;
+DROP TABLE steps;
+ALTER TABLE steps_new RENAME TO steps;
+CREATE UNIQUE INDEX ux_steps_plan_version_key ON steps(plan_id, plan_version, key);
+CREATE INDEX ix_steps_plan_status ON steps(plan_id, status);
+CREATE INDEX ix_steps_status_priority ON steps(status, priority);
+CREATE INDEX ix_steps_verify_next ON steps(status, verify_next_at);
+
+CREATE TABLE planning_requests_new (
+  id         TEXT PRIMARY KEY,
+  session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  task_id    TEXT REFERENCES tasks(id) ON DELETE SET NULL,
+  goal       TEXT NOT NULL,
+  status     TEXT NOT NULL CHECK (status IN ('pending','draft_created','failed','cancelled')),
+  plan_id    TEXT REFERENCES plans(id) ON DELETE SET NULL,
+  run_id     TEXT,
+  error      TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  retry_request_id TEXT
+);
+INSERT INTO planning_requests_new (
+  id, session_id, task_id, goal, status, plan_id, run_id, error, created_at, updated_at, retry_request_id
+)
+SELECT id, session_id, task_id, goal, status, plan_id, run_id, error, created_at, updated_at, retry_request_id
+FROM planning_requests;
+DROP TABLE planning_requests;
+ALTER TABLE planning_requests_new RENAME TO planning_requests;
+CREATE INDEX ix_planning_requests_status ON planning_requests(status);
+CREATE INDEX ix_planning_requests_session ON planning_requests(session_id);
+CREATE UNIQUE INDEX ux_planning_requests_task ON planning_requests(task_id) WHERE task_id IS NOT NULL;
+CREATE INDEX ix_planning_requests_retry ON planning_requests(retry_request_id);
+
+ALTER TABLE steward_decisions DROP COLUMN campaign_id;
+
+DROP TABLE IF EXISTS plan_admissions;
+DROP TABLE IF EXISTS plan_claims;
+DROP TABLE IF EXISTS plan_edges;
+DROP TABLE IF EXISTS seats;
+DROP TABLE IF EXISTS session_launches;
+DROP TABLE IF EXISTS campaigns;
+DROP TABLE IF EXISTS program_manifests;
+`,
+  },
+  {
+    version: 53,
+    name: "retire_program_manifests",
+    sql: `
+DROP TABLE IF EXISTS program_manifests;
+`,
+  },
 ];

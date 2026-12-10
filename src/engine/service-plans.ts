@@ -1,7 +1,5 @@
 import type { Classification } from "#src/agent/classifier.ts";
 import * as approvalFlow from "#src/capabilities/approvals/index.ts";
-import type { CampaignRow, CampaignStatus } from "#src/capabilities/campaigns/index.ts";
-import * as campaignLifecycle from "#src/capabilities/campaigns/index.ts";
 import type { EventRow, EventStream } from "#src/capabilities/events/index.ts";
 import * as eventLifecycle from "#src/capabilities/events/index.ts";
 import type { PlanRow, StepInput, StepRow } from "#src/capabilities/plans/index.ts";
@@ -31,37 +29,6 @@ export abstract class ServicePlans extends ServiceModels {
   }
 
   /** Applies the agent's planning reply: a validated draft, or a recorded failure. */
-
-  startCampaign(input: Parameters<typeof campaignLifecycle.startCampaign>[1]): CampaignRow {
-    return campaignLifecycle.startCampaign(this, input);
-  }
-
-  async advanceCampaigns(): Promise<number> {
-    return campaignLifecycle.advanceCampaigns(this);
-  }
-
-  /** The first message a new seat receives: the rendered briefing. */
-  renderSeatSeed(planId: string): { title: string; message: string } | null {
-    const briefing = planLifecycle.publishBriefing(this, planId);
-    if (!briefing) return null;
-    return { title: `Contract: ${briefing.contractKey ?? briefing.title}`, message: briefing.text };
-  }
-
-  /** Admits the ready frontier of every active graph campaign. */
-  async advancePlanGraph(): Promise<number> {
-    const advances = await planLifecycle.advancePlanGraph(this);
-    return advances.reduce((total, advance) => total + advance.admittedPlanIds.length, 0);
-  }
-
-  /** Gives the planner the goal, what is finished, and how to stop. */
-
-  stopCampaign(campaignId: string, reason = "stopped by user"): CampaignRow {
-    return campaignLifecycle.stopCampaign(this, campaignId, reason);
-  }
-
-  listCampaigns(status?: CampaignStatus): CampaignRow[] {
-    return campaignLifecycle.listCampaignLifecycle(this, status);
-  }
 
   requestApproval(input: Parameters<typeof approvalFlow.requestApproval>[1]): ApprovalRow {
     return approvalFlow.requestApproval(this, input);

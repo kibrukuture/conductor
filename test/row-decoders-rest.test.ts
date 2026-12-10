@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { getApproval } from "#src/capabilities/approvals/index.ts";
 import { listArtifacts } from "#src/capabilities/artifacts/index.ts";
-import { getCampaign, listCampaigns } from "#src/capabilities/campaigns/index.ts";
 import { getEvent } from "#src/capabilities/events/index.ts";
 import { getActiveLease } from "#src/capabilities/leases/index.ts";
 import { SqliteModelHealth } from "#src/capabilities/models/routing.ts";
@@ -10,7 +9,6 @@ import {
   decodeApprovalRow,
   decodeArtifactRow,
   decodeBudgetRow,
-  decodeCampaignRow,
   decodeEventRow,
   decodeLeaseRow,
   decodeMemoryRow,
@@ -38,10 +36,6 @@ function seed() {
     `INSERT INTO approvals (id, session_id, kind, payload_json, status, channel, requested_at, expires_at, created_at, updated_at)
      VALUES ('approval', 'session', 'plan_approval', '{}', 'pending', 'cli', ?, ?, ?, ?)`,
   ).run(NOW, NOW + 1000, NOW, NOW);
-  db.query(
-    `INSERT INTO campaigns (id, workspace_id, session_id, goal, status, max_plans, plan_count, started_at, created_at, updated_at)
-     VALUES ('campaign', 'ws', 'session', 'goal', 'active', 2, 0, ?, ?, ?)`,
-  ).run(NOW, NOW, NOW);
   db.query(
     `INSERT INTO events (id, source, source_event_id, type, payload_json, received_at, dedupe_key, status, attempts, created_at, updated_at)
      VALUES ('event', 'mcp', 'src-1', 'message', '{}', ?, 'dedupe-1', 'pending', 0, ?, ?)`,
@@ -71,7 +65,6 @@ describe("remaining row decoders", () => {
     const db = seed();
     expect(decodeBudgetRow(raw(db, "budgets")).id).toBe("budget");
     expect(decodeApprovalRow(raw(db, "approvals")).id).toBe("approval");
-    expect(decodeCampaignRow(raw(db, "campaigns")).id).toBe("campaign");
     expect(decodeEventRow(raw(db, "events")).id).toBe("event");
     expect(decodeArtifactRow(raw(db, "artifacts")).id).toBe("artifact");
     expect(decodeLeaseRow(raw(db, "leases")).id).toBe("lease");
@@ -83,7 +76,6 @@ describe("remaining row decoders", () => {
     const db = seed();
     expect(() => decodeBudgetRow({ ...raw(db, "budgets"), scope: "week" })).toThrow("budgets.scope");
     expect(() => decodeApprovalRow({ ...raw(db, "approvals"), status: "maybe" })).toThrow("approvals.status");
-    expect(() => decodeCampaignRow({ ...raw(db, "campaigns"), status: "maybe" })).toThrow("campaigns.status");
     expect(() => decodeEventRow({ ...raw(db, "events"), status: "maybe" })).toThrow("events.status");
     expect(() => decodeArtifactRow({ ...raw(db, "artifacts"), bytes: "ten" })).toThrow("artifacts.bytes");
     expect(() => decodeLeaseRow({ ...raw(db, "leases"), expires_at: null })).toThrow("leases.expires_at");
@@ -97,8 +89,6 @@ describe("remaining row decoders", () => {
     const db = seed();
     expect(getBudget(db, "budget")?.scope).toBe("day");
     expect(getApproval(db, "approval")?.status).toBe("pending");
-    expect(getCampaign(db, "campaign")?.status).toBe("active");
-    expect(listCampaigns(db)).toHaveLength(1);
     expect(getEvent(db, "event")?.status).toBe("pending");
     expect(listArtifacts(db)).toHaveLength(1);
     expect(getActiveLease(db, "session")?.owner_id).toBe("owner");
@@ -114,12 +104,7 @@ describe("remaining row decoders", () => {
   test("no adapter casts a row", async () => {
     const { readdirSync, readFileSync } = await import("node:fs");
     const { join } = await import("node:path");
-    const roots = [
-      "src/capabilities/plans",
-      "src/capabilities/runs",
-      "src/capabilities/sessions",
-      "src/capabilities/campaigns",
-    ];
+    const roots = ["src/capabilities/plans", "src/capabilities/runs", "src/capabilities/sessions"];
     for (const root of roots) {
       const dir = join(root, "adapters");
       let entries: string[] = [];

@@ -15,7 +15,7 @@ import {
 } from "#src/engine/domain.ts";
 import type { ApprovalRow, PlanRow, StepRow } from "#src/engine/rows.ts";
 import { getPlan, getPlanSteps, getSession } from "#src/engine/store.ts";
-import { ConductorError, hashString, isRecord, mustExist, parseJson, row as rowOf } from "#src/shared/core.ts";
+import { ConductorError, hashString, isRecord, mustExist, parseJson } from "#src/shared/core.ts";
 
 export { createPlan, updatePlan } from "#src/capabilities/plans/application/plan-authoring.ts";
 export type { PlanLifecycleHost } from "#src/capabilities/plans/application/plan-host.ts";
@@ -74,7 +74,7 @@ export async function decide(
   } else if (payload["scope"] === "plan" && approval.plan_id) {
     if (decision === "approved") {
       const approvalPlan = getPlan(host.db, approval.plan_id);
-      if (approvalPlan) assertPlanAdmission(host.db, approval.plan_id, host.config.policy.graphAdmission);
+      if (approvalPlan) assertPlanAdmission(host.db, approval.plan_id);
       attachPlanBranch(host, approval.plan_id);
       if (host.workspaceRoot) {
         refreshPlanBranch({ db: host.db, root: host.workspaceRoot, planId: approval.plan_id, now });
@@ -130,21 +130,11 @@ export function submitPlan(host: PlanLifecycleHost, planId: string): { plan: Pla
   const now = host.now;
   const draftPlan = getPlan(host.db, planId);
   if (!draftPlan) throw new ConductorError("not_found", `plan ${planId}`);
-  assertPlanAdmission(host.db, planId, host.config.policy.graphAdmission);
+  assertPlanAdmission(host.db, planId);
   if (host.workspaceRoot) {
     refreshPlanBranch({ db: host.db, root: host.workspaceRoot, planId, now });
   }
   const plan = submitPlanRow(host.db, planId, now);
-  // The campaign budget counts admissions, not drafts. The Steward and a manual
-  // submit both pass through here, so this is the one place the count moves.
-  const campaignRow = rowOf<{ campaign_id: string | null }>(
-    host.db.query("SELECT campaign_id FROM plans WHERE id = ?").get(planId),
-  );
-  if (campaignRow?.campaign_id) {
-    host.db
-      .query("UPDATE campaigns SET plan_count = plan_count + 1, updated_at = ? WHERE id = ?")
-      .run(now, campaignRow.campaign_id);
-  }
   if (host.config.policy.autoAcceptPlans) {
     attachPlanBranch(host, planId);
     const activatedPlan = activatePlan(host.db, planId, now);
@@ -181,7 +171,7 @@ export function pausePlan(host: PlanLifecycleHost, planId: string): PlanRow {
 export function resumePlan(host: PlanLifecycleHost, planId: string): PlanRow {
   const plan = getPlan(host.db, planId);
   if (!plan) throw new ConductorError("not_found", `plan ${planId}`);
-  if (plan.status === "paused") assertPlanAdmission(host.db, planId, host.config.policy.graphAdmission);
+  if (plan.status === "paused") assertPlanAdmission(host.db, planId);
   return resumePlanRow(host.db, planId, host.now);
 }
 

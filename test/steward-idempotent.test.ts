@@ -31,7 +31,6 @@ function decisionCount(db: Database): number {
 
 function waitingInput(): StewardDecisionInput {
   return {
-    campaignId: null,
     observedPlanId: "pl",
     observedStatus: "active",
     observedFinish: "none",
@@ -44,7 +43,6 @@ function waitingInput(): StewardDecisionInput {
 
 function poolInput(): StewardDecisionInput {
   return {
-    campaignId: null,
     observedPlanId: null,
     observedStatus: null,
     observedFinish: null,
@@ -57,7 +55,6 @@ function poolInput(): StewardDecisionInput {
 
 function handoffInput(): StewardDecisionInput {
   return {
-    campaignId: null,
     observedPlanId: null,
     observedStatus: null,
     observedFinish: null,
@@ -70,7 +67,6 @@ function handoffInput(): StewardDecisionInput {
 
 function approvalInput(): StewardDecisionInput {
   return {
-    campaignId: null,
     observedPlanId: null,
     observedStatus: null,
     observedFinish: null,

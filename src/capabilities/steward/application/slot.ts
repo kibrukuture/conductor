@@ -28,15 +28,9 @@ function kindOf(status: string): Exclude<StewardSlotKind, "none"> | null {
   }
 }
 
-/**
- * Active plans that compete for the workspace. A delegated child runs inside
- * its parent's slot, so a parent and its active child are one unit, not two
- * active plans.
- */
+/** Active plans that compete for the single workspace slot. */
 export function competingStewardPlans(stewardSnapshot: StewardView): StewardPlan[] {
-  const activePlans = stewardSnapshot.plans.filter((plan) => plan.status === "active");
-  const activePlanIds = new Set(activePlans.map((plan) => plan.id));
-  return activePlans.filter((plan) => plan.parentPlanId === null || !activePlanIds.has(plan.parentPlanId));
+  return stewardSnapshot.plans.filter((plan) => plan.status === "active");
 }
 
 /**

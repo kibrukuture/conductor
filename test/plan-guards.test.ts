@@ -112,32 +112,18 @@ describe("the new plan guards", () => {
     expect(event?.n).toBe(1);
   });
 
-  test("with graphAdmission off a second active plan is refused with the holder", () => {
+  test("a second active plan is refused with the holder", () => {
     const ctx = makeCtx({
       attach: true,
       config: {
         ...DEFAULT_CONFIG,
-        policy: { ...DEFAULT_CONFIG.policy, repoGateCommand: "true", graphAdmission: false },
+        policy: { ...DEFAULT_CONFIG.policy, repoGateCommand: "true" },
       },
     });
     const first = createPlan(ctx);
     ctx.db.query("UPDATE plans SET status = 'active' WHERE id = ?").run(first.id);
     const second = createPlan(ctx);
     expect(() => ctx.conductor.submitPlan(second.id)).toThrow(/already active in this workspace/);
-  });
-
-  test("with graphAdmission on two plans with no shared claim both submit", () => {
-    const ctx = makeCtx({
-      attach: true,
-      config: {
-        ...DEFAULT_CONFIG,
-        policy: { ...DEFAULT_CONFIG.policy, repoGateCommand: "true", graphAdmission: true },
-      },
-    });
-    const first = createPlan(ctx);
-    ctx.db.query("UPDATE plans SET status = 'active' WHERE id = ?").run(first.id);
-    const second = createPlan(ctx);
-    expect(() => ctx.conductor.submitPlan(second.id)).not.toThrow();
   });
 
   test("completeVerification accepts a bound succeeded run", () => {

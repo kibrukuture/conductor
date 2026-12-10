@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { getPlan, getStep } from "#src/capabilities/plans/adapters/plan-repository.ts";
+import { getStep } from "#src/capabilities/plans/adapters/plan-repository.ts";
 import type { StepRow, StepStatus } from "#src/capabilities/plans/domain/plan.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
 import { audit, transition } from "#src/engine/domain/audit.ts";
@@ -38,10 +38,7 @@ export function completeVerification(
           )
           .get(step.id),
       );
-      const childPlan = step.child_plan_id ? getPlan(db, step.child_plan_id) : null;
-      const hasChildProof = childPlan?.status === "done";
-      const hasBinding =
-        hasChildProof || (runRow !== null && (runRow.no_code_change === 1 || runRow.result_commit !== null));
+      const hasBinding = runRow !== null && (runRow.no_code_change === 1 || runRow.result_commit !== null);
       nextStatus = hasBinding ? "done" : "unverified";
       unboundRunId = hasBinding ? null : (runRow?.id ?? null);
     } else if ((input.isRetryable ?? true) && step.attempt_count < step.max_attempts) {

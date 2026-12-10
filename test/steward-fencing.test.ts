@@ -28,7 +28,6 @@ function seed(db: Database): void {
 
 function handoffInput(): StewardDecisionInput {
   return {
-    campaignId: null,
     observedPlanId: null,
     observedStatus: null,
     observedFinish: null,

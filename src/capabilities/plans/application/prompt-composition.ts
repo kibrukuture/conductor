@@ -243,13 +243,7 @@ export function composeForStep(
       },
       previousAttempt: failure
         ? { summary: failure.summary ?? "previous attempt failed", exitCode: null, outputTail: failure.output ?? "" }
-        : step.verifier_feedback
-          ? {
-              summary: `Independent review rejected the work: ${step.verifier_feedback}`,
-              exitCode: null,
-              outputTail: "",
-            }
-          : undefined,
+        : undefined,
       notDo: ["Do not modify unrelated files.", "Do not commit the .conductor directory."],
       verification,
     },

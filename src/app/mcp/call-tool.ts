@@ -13,35 +13,21 @@ import {
   stringRecordArg,
 } from "#src/app/mcp/args.ts";
 import { listApprovals } from "#src/capabilities/approvals/index.ts";
-import { getCampaign } from "#src/capabilities/campaigns/index.ts";
 import { FACT_SCOPE_LIST, listFacts, publishFact } from "#src/capabilities/facts/index.ts";
-import {
-  admitPlan,
-  createManifest,
-  frontierInput,
-  getPlan,
-  getPlanSteps,
-  getStep,
-  listActiveClaims,
-  listEdges,
-  listPlans,
-  readyDrafts,
-} from "#src/capabilities/plans/index.ts";
+import { getPlan, getPlanSteps, getStep } from "#src/capabilities/plans/index.ts";
 import { repair } from "#src/capabilities/repairs/index.ts";
 import { getSession, listSessions } from "#src/capabilities/sessions/index.ts";
 import {
   advanceStewardState,
-  deferStewardPlan,
   listStewardDecisions,
   setStewardPaused,
   stewardStatus,
 } from "#src/capabilities/steward/index.ts";
 import { repairLegacyUnverified } from "#src/capabilities/truth/index.ts";
 import { blockStep, getWorkspace, listBudgets, listTasks, upsertTask } from "#src/engine/domain.ts";
-import { graphStatus } from "#src/engine/graph-status.ts";
 import type { Conductor } from "#src/engine/service.ts";
 import { materializeManifest } from "#src/runtime/runtime.ts";
-import { ConductorError, parseJson, row as rowOf, rows as rowsOf, textOf, ulid } from "#src/shared/core.ts";
+import { ConductorError, parseJson, row as rowOf, textOf } from "#src/shared/core.ts";
 
 const TASK_STATUSES = ["new", "planned", "in_progress", "done", "dropped"] as const;
 const APPROVAL_STATUSES = ["pending", "approved", "denied", "expired", "cancelled"] as const;
@@ -176,66 +162,6 @@ export async function callTool(conductor: Conductor, name: string, args: Record<
       return conductor.classifyRequest(textOf(args["request"]), {
         mode: oneOfArg(args, "mode", ["off", "auto", "on"]),
       });
-    case "conductor_graph_create": {
-      const campaignId = textOf(args["campaignId"]);
-      const campaign = getCampaign(conductor.db, campaignId);
-      if (!campaign) throw new ConductorError("not_found", `campaign ${campaignId}`);
-      const sessionId = args["sessionId"] ? textOf(args["sessionId"]) : campaign.session_id;
-      return createManifest(conductor, { campaignId, sessionId, manifest: args["manifest"] });
-    }
-    case "conductor_graph_list": {
-      const campaignId = textOf(args["campaignId"]);
-      const campaign = getCampaign(conductor.db, campaignId);
-      if (!campaign) throw new ConductorError("not_found", `campaign ${campaignId}`);
-      const plans = rowsOf<{ id: string; title: string; status: string }>(
-        conductor.db
-          .query("SELECT id, title, status FROM plans WHERE campaign_id = ? ORDER BY created_at ASC, id ASC")
-          .all(campaignId),
-      );
-      return {
-        campaignId,
-        dag: { plans, edges: listEdges(conductor.db, campaignId) },
-        frontier: readyDrafts(frontierInput(conductor.db, campaignId)).map((draft) => draft.planId),
-        claims: listActiveClaims(conductor.db, campaignId).map((claim) => ({
-          planId: claim.planId,
-          surface: claim.surface,
-        })),
-        status: graphStatus(conductor.db, campaign.workspace_id, conductor.config.seats),
-      };
-    }
-    case "conductor_graph_admit": {
-      const campaignId = textOf(args["campaignId"]);
-      const campaign = getCampaign(conductor.db, campaignId);
-      if (!campaign) throw new ConductorError("not_found", `campaign ${campaignId}`);
-      const planId = textOf(args["planId"]);
-      const plan = getPlan(conductor.db, planId);
-      if (!plan) throw new ConductorError("not_found", `plan ${planId}`);
-      const claims = parseJson<string[]>(plan.surfaces_json, []).map((surface) => ({ surface, kind: "path" as const }));
-      const admittedPlan = await admitPlan(conductor, {
-        campaignId,
-        planId,
-        waveId: `tool-${ulid(conductor.now)}`,
-        claims,
-        now: conductor.now,
-      });
-      return { planId, status: admittedPlan.plan.status, reserved: admittedPlan.reservation.reserved.length };
-    }
-    case "conductor_graph_defer": {
-      const planId = textOf(args["planId"]);
-      const reason = textOf(args["reason"]).trim();
-      if (!reason) throw new ConductorError("invalid_input", "a deferral needs a reason");
-      const plan = getPlan(conductor.db, planId);
-      if (!plan) throw new ConductorError("not_found", `plan ${planId}`);
-      const session = getSession(conductor.db, plan.session_id);
-      if (!session) throw new ConductorError("not_found", `session ${plan.session_id}`);
-      return deferStewardPlan(conductor.db, session.workspace_id, planId, "mcp", reason, conductor.now);
-    }
-    case "conductor_graph_claims": {
-      const campaignId = textOf(args["campaignId"]);
-      const campaign = getCampaign(conductor.db, campaignId);
-      if (!campaign) throw new ConductorError("not_found", `campaign ${campaignId}`);
-      return listActiveClaims(conductor.db, campaignId);
-    }
     case "conductor_plan_create":
       return conductor.createPlan({
         sessionId: textOf(args["sessionId"]),
@@ -319,8 +245,7 @@ export async function callTool(conductor: Conductor, name: string, args: Record<
     case "conductor_plan_get": {
       const plan = getPlan(conductor.db, textOf(args["planId"]));
       if (!plan) throw new ConductorError("not_found", `plan ${textOf(args["planId"])}`);
-      const children = listPlans(conductor.db).filter((candidate) => candidate.parent_plan_id === plan.id);
-      return { plan, steps: getPlanSteps(conductor.db, plan.id), children };
+      return { plan, steps: getPlanSteps(conductor.db, plan.id) };
     }
     case "conductor_plan_update": {
       conductor.requireDestructiveToken(stringArg(args, "approvalToken"), ["destructive_action"], {

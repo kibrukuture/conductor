@@ -8,15 +8,14 @@ export function createPlanningRequest(
     id: string;
     sessionId: string;
     taskId?: string | null | undefined;
-    campaignId?: string | null | undefined;
     goal: string;
     now: number;
   },
 ): PlanningRequestRow {
   db.query(
-    `INSERT INTO planning_requests (id, session_id, task_id, campaign_id, goal, status, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)`,
-  ).run(input.id, input.sessionId, input.taskId ?? null, input.campaignId ?? null, input.goal, input.now, input.now);
+    `INSERT INTO planning_requests (id, session_id, task_id, goal, status, created_at, updated_at)
+     VALUES (?, ?, ?, ?, 'pending', ?, ?)`,
+  ).run(input.id, input.sessionId, input.taskId ?? null, input.goal, input.now, input.now);
   return mustExist(getPlanningRequest(db, input.id), "row");
 }
 

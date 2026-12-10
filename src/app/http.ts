@@ -48,7 +48,6 @@ const KNOWN_ROOTS = new Set([
   "stop",
   "webhooks",
   "models",
-  "campaigns",
 ]);
 
 /**

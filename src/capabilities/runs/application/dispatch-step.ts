@@ -3,7 +3,6 @@ import type { ComposedPrompt } from "#src/agent/prompt.ts";
 import { buildCanary } from "#src/capabilities/compaction/index.ts";
 import { acquireLease, getActiveLease, releaseLease } from "#src/capabilities/leases/index.ts";
 import { nextEffort } from "#src/capabilities/models/index.ts";
-import { type Delegation, expandDelegation } from "#src/capabilities/runs/application/dispatch-delegation.ts";
 import {
   clearDispatchBlocked,
   type DispatchDecision,
@@ -27,7 +26,6 @@ import {
 import type { PlanRow, SessionRow, StepRow } from "#src/engine/rows.ts";
 import { getPlan, getSession } from "#src/engine/store.ts";
 import type { ConnectionHealth } from "#src/runtime/health.ts";
-import type { SessionPool } from "#src/runtime/pool.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 import { ConductorError, hashString, mustExist, parseJson } from "#src/shared/core.ts";
@@ -61,7 +59,6 @@ export interface RunStepHost {
   readonly logger: Logger;
   readonly metrics?: Metrics;
   readonly tracer?: Tracer;
-  readonly pool: SessionPool;
   readonly health: ConnectionHealth;
   readonly runs: RunPort;
   writePlanDocument(plan: PlanRow, current: StepRow, rootPath: string): string;
@@ -122,13 +119,6 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
     return false;
   }
   const { adapter, target } = resolvedTarget;
-  // A delegate step expands into a child plan instead of sending a prompt.
-  const delegate = parseJson<Delegation | null>(step.delegate_json, null);
-  if (delegate && !step.child_plan_id) {
-    await expandDelegation(host, step, plan, session, adapter, delegate);
-    return false;
-  }
-
   // The attempt's base is a fact of dispatch, not a value inferred later. A
   // plan branch records its fork point; a plan with no branch falls back to its
   // recorded base; only a brand-new plan with neither reads the workspace HEAD.
@@ -321,7 +311,6 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
         runtimeRunId: runReply.runtimeRunId,
       });
     }
-    host.db.query("UPDATE steps SET verifier_feedback = NULL WHERE id = ?").run(step.id);
     if (hasContextPressure) {
       host.db.query("UPDATE sessions SET force_handoff_at = NULL, updated_at = ? WHERE id = ?").run(now, target.id);
     }

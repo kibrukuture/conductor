@@ -36,7 +36,7 @@ describe("the effect schema", () => {
   test("a fresh database has every table and column", () => {
     const db = new Database(":memory:");
     migrate(db, MIGRATIONS);
-    for (const table of ["effect_leases", "repairs", "session_launches", "daemon_instances", "program_manifests"]) {
+    for (const table of ["effect_leases", "repairs", "daemon_instances"]) {
       expect(hasTable(db, table)).toBe(true);
     }
     expect(hasColumn(db, "runs", "untracked_paths_json")).toBe(true);
@@ -49,9 +49,6 @@ describe("the effect schema", () => {
     expect(hasColumn(db, "plan_finish", "attempts")).toBe(true);
     expect(hasColumn(db, "sessions", "model_base")).toBe(true);
     expect(hasColumn(db, "sessions", "model_variant")).toBe(true);
-    expect(hasColumn(db, "seats", "parent_session_id")).toBe(true);
-    expect(hasColumn(db, "seats", "role")).toBe(true);
-    expect(hasColumn(db, "seats", "directory")).toBe(true);
     expect(hasColumn(db, "outbox", "next_retry_at")).toBe(true);
     expect(hasColumn(db, "outbox", "dead_letter_reason")).toBe(true);
     db.close();
@@ -92,10 +89,10 @@ describe("scripts/live-store.ts", () => {
     const db = new Database(join(root, ".conductor", "conductor.db"), { create: true });
     migrate(db, MIGRATIONS);
     db.query(
-      "INSERT INTO truth_events (id, event, hash, created_at, updated_at) VALUES ('e1', 'graph.admitted', 'h', ?, ?)",
+      "INSERT INTO truth_events (id, event, hash, created_at, updated_at) VALUES ('e1', 'custom.event', 'h', ?, ?)",
     ).run(Date.now(), Date.now());
     db.close();
-    writeFileSync(join(root, "conductor.json"), JSON.stringify({ policy: { graphAdmission: false } }));
+    writeFileSync(join(root, "conductor.json"), JSON.stringify({ policy: { requireDogfood: false } }));
     writeFileSync(join(root, "proof.txt"), "verdict: pass");
     mkdirSync(join(root, "proofs"));
     return root;
@@ -116,9 +113,9 @@ describe("scripts/live-store.ts", () => {
     expect(runLive(root, ["scalar", "select count(*) from plans", "0"]).code).toBe(0);
     expect(runLive(root, ["file", "proof.txt", "verdict: pass"]).code).toBe(0);
     expect(runLive(root, ["dir", "proofs"]).code).toBe(0);
-    expect(runLive(root, ["config", "graphAdmission", "false"]).code).toBe(0);
-    expect(runLive(root, ["config", "graphAdmission", "true"]).code).toBe(1);
-    expect(runLive(root, ["event", "graph.admitted", "60000"]).code).toBe(0);
-    expect(runLive(root, ["absent-event", "graph.admitted", "60000"]).code).toBe(1);
+    expect(runLive(root, ["config", "requireDogfood", "false"]).code).toBe(0);
+    expect(runLive(root, ["config", "requireDogfood", "true"]).code).toBe(1);
+    expect(runLive(root, ["event", "custom.event", "60000"]).code).toBe(0);
+    expect(runLive(root, ["absent-event", "custom.event", "60000"]).code).toBe(1);
   });
 });

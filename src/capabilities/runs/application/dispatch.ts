@@ -6,7 +6,6 @@ import { advancePlanReadiness, audit } from "#src/engine/domain.ts";
 import type { StepRow } from "#src/engine/rows.ts";
 import { getStep } from "#src/engine/store.ts";
 import type { ConnectionHealth } from "#src/runtime/health.ts";
-import type { SessionPool } from "#src/runtime/pool.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 import { ConductorError, mustExist, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
@@ -23,7 +22,6 @@ export interface RunDispatchHost {
   readonly now: number;
   readonly logger: Logger;
   readonly metrics?: Metrics;
-  readonly pool: SessionPool;
   readonly health: ConnectionHealth;
   readonly workspaceRoot: string;
   readonly runs: RunPort;

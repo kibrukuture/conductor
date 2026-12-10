@@ -34,11 +34,6 @@ export function createPlan(
     steps: StepInput[];
     budgetId?: string | null | undefined;
     finalCheck?: unknown[] | null | undefined;
-    parentPlanId?: string | null | undefined;
-    parentStepId?: string | null | undefined;
-    campaignId?: string | null | undefined;
-    contractKey?: string | null | undefined;
-    surfaces?: readonly string[] | undefined;
     outcome?: string | null | undefined;
     author?: string | undefined;
     reason?: string | undefined;
@@ -50,20 +45,15 @@ export function createPlan(
     const id = ulid();
     const finalCheck = input.finalCheck && input.finalCheck.length > 0 ? toJson(input.finalCheck) : null;
     db.query(
-      `INSERT INTO plans (id, session_id, campaign_id, contract_key, surfaces_json, outcome_json, version, title, goal, status, budget_id, parent_plan_id, parent_step_id, final_check_json, final_check_status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO plans (id, session_id, outcome_json, version, title, goal, status, budget_id, final_check_json, final_check_status, created_at, updated_at)
+       VALUES (?, ?, ?, 1, ?, ?, 'draft', ?, ?, ?, ?, ?)`,
     ).run(
       id,
       input.sessionId,
-      input.campaignId ?? null,
-      input.contractKey ?? null,
-      toJson(input.surfaces ?? []),
       input.outcome ? toJson({ text: input.outcome }) : null,
       input.title,
       input.goal,
       input.budgetId ?? null,
-      input.parentPlanId ?? null,
-      input.parentStepId ?? null,
       finalCheck,
       finalCheck ? "pending" : "none",
       input.now,
@@ -85,8 +75,8 @@ export function createPlan(
       const stepId = ulid();
       db.query(
         `INSERT INTO steps (id, plan_id, plan_version, key, title, description, acceptance_json, depends_on_json,
-           status, priority, max_attempts, attempt_count, model, runtime, delegate_json, verifier_json, created_at, updated_at)
-         VALUES (?, ?, 1, ?, ?, ?, ?, ?, 'pending', ?, ?, 0, ?, ?, ?, ?, ?, ?)`,
+           status, priority, max_attempts, attempt_count, model, runtime, created_at, updated_at)
+         VALUES (?, ?, 1, ?, ?, ?, ?, ?, 'pending', ?, ?, 0, ?, ?, ?, ?)`,
       ).run(
         stepId,
         id,
@@ -99,8 +89,6 @@ export function createPlan(
         step.maxAttempts ?? 3,
         step.model ?? null,
         step.runtime ?? null,
-        step.delegate ? toJson(step.delegate) : null,
-        step.verifyWith ? toJson(step.verifyWith) : null,
         input.now,
         input.now,
       );

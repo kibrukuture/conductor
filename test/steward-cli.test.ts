@@ -49,9 +49,9 @@ async function cli(ctx: TestCtx, args: string[]): Promise<{ code: number; text: 
 function addDecision(ctx: TestCtx, id: string, action: string, at: number): void {
   ctx.db
     .query(
-      `INSERT INTO steward_decisions (id, workspace_id, campaign_id, observed_plan_id, observed_status,
+      `INSERT INTO steward_decisions (id, workspace_id, observed_plan_id, observed_status,
          observed_finish, chosen_plan_id, action, reason, fencing_token, idempotency_key, created_at)
-       VALUES (?, ?, NULL, NULL, NULL, NULL, NULL, ?, 'because', 1, ?, ?)`,
+       VALUES (?, ?, NULL, NULL, NULL, NULL, ?, 'because', 1, ?, ?)`,
     )
     .run(id, ctx.workspaceId, action, id, at);
 }

@@ -15,7 +15,6 @@ export interface TickResult {
   verified: number;
   dispatched: number;
   truth: number;
-  admittedPlans: number;
 }
 
 interface MaintenanceLoop {
@@ -40,9 +39,6 @@ export interface TickHost {
   probeRuntimeHealth(now: number): Promise<number>;
   processOutbox(limit: number): Promise<number>;
   planNewTasks(): Promise<number>;
-  advanceCampaigns(): Promise<number>;
-  advancePlanGraph(): Promise<number>;
-  advanceDelegations(now: number): number;
   reconcileStaleRuns(): Promise<number>;
   reapStalledRuns(): Promise<number>;
   reapTimedOutRuns(): Promise<number>;
@@ -86,9 +82,7 @@ export class TickLoop {
     await this.host.probeRuntimeHealth(now);
     const outboxProcessed = await this.host.processOutbox(this.host.config.tuning.outboxBatch);
     await this.host.planNewTasks();
-    await this.host.advanceCampaigns();
     const reconciled =
-      this.host.advanceDelegations(now) +
       (await this.host.reconcileStaleRuns()) +
       (await this.host.reapStalledRuns()) +
       (await this.host.reapTimedOutRuns()) +
@@ -107,9 +101,6 @@ export class TickLoop {
       this.host.requeueStaleSteps?.(now);
       truth = await this.host.reconcileTruth();
     }
-    // A merged dependency releases its claims in truth reconciliation, so the
-    // graph admits on the same tick and before dispatch picks a step.
-    const admittedPlans = await this.host.advancePlanGraph();
     const approvals = await this.host.autoDecideApprovals();
     await this.host.runFinalGates();
     await this.host.finishReadyPlans();
@@ -132,6 +123,6 @@ export class TickLoop {
     const dispatched = await this.host.dispatchReadySteps(this.host.config.tuning.dispatchBatch);
     this.host.enqueueWriteBacks(now);
     playSounds(this.host, now);
-    return { events: ingested, outboxProcessed, approvals, reconciled, verified, dispatched, truth, admittedPlans };
+    return { events: ingested, outboxProcessed, approvals, reconciled, verified, dispatched, truth };
   }
 }

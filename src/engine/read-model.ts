@@ -12,7 +12,6 @@ import {
   searchIndex,
   setTaskStatus,
 } from "#src/engine/domain.ts";
-import { graphStatus } from "#src/engine/graph-status.ts";
 import type { PlanRow, TaskRow } from "#src/engine/rows.ts";
 import { statusLine } from "#src/engine/status-line.ts";
 import { statusPlans } from "#src/engine/status-model.ts";
@@ -23,7 +22,6 @@ import type { Metrics } from "#src/telemetry/metrics.ts";
 /** Read-only views for the agent and the status command. */
 export interface ReadModelHost {
   readonly db: Database;
-  readonly config?: { readonly seats: { readonly maxActiveSeats: number; readonly cohortQuota: number } };
   readonly workspaceRoot: string;
   readonly ownerId: string;
   readonly metrics?: Metrics;
@@ -83,9 +81,6 @@ export function status(host: ReadModelHost): Record<string, unknown> {
     ...counts,
     active_plan_branches: activeBranchList,
     plans: statusPlans(host.db, host.now),
-    graphStatus: workspace
-      ? graphStatus(host.db, workspace.id, host.config?.seats ?? { maxActiveSeats: 4, cohortQuota: 2 })
-      : null,
     budget_period: period,
     budget_attempts_used: budget?.used_attempts ?? null,
     budget_attempts_max: budget?.max_attempts ?? null,

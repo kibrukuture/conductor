@@ -22,7 +22,6 @@ const ACTIONS: StewardAction[] = [
 
 function input(action: StewardAction, planId: string): StewardDecisionInput {
   return {
-    campaignId: null,
     observedPlanId: planId,
     observedStatus: "active",
     observedFinish: "none",

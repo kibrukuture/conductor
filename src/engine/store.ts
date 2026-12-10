@@ -4,14 +4,6 @@
 // instead, which is the same data with no capability orchestration.
 
 export {
-  activeCampaignForSession,
-  createCampaign,
-  getCampaign,
-  listCampaigns,
-  updateCampaign,
-} from "#src/capabilities/campaigns/adapters/campaign-repository.ts";
-export type { CampaignRow, CampaignStatus } from "#src/capabilities/campaigns/domain/campaign.ts";
-export {
   countStepsByStatus,
   getPlan,
   getPlanSteps,

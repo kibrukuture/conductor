@@ -18,9 +18,7 @@ The v1 pool is the drafts in one workspace:
 - `plans.status = 'draft'`,
 - the owning session is attached and not detached,
 - the plan is not in `steward_deferrals`,
-- the plan belongs to the workspace through its session,
-- when the workspace has an active campaign, the plan belongs to the oldest
-  active campaign; otherwise the pool is the campaign-less drafts.
+- the plan belongs to the workspace through its session.
 
 The order is `plans.created_at ASC, plans.id ASC`. The id tie-break makes the
 order total and deterministic. `updated_at`, priority, title and rowid are not
@@ -30,7 +28,7 @@ The pool has no cap. A thousand drafts is a query result, not a scheduling
 problem. The Steward reads the oldest one it can admit.
 
 One Steward exists per workspace, and one active plan exists per workspace. The
-workspace is the writer boundary, so the rule is not per campaign.
+workspace is the writer boundary.
 
 ## The loop
 
@@ -182,7 +180,7 @@ them the Steward cannot distinguish a long run from a silent stall.
 
 `steward_decisions` is the append-only ledger:
 
-- `id`, `workspace_id`, `campaign_id`,
+- `id`, `workspace_id`,
 - the observed plan, status and finish,
 - the chosen plan,
 - `action` with a CHECK for every state: `handoff`, `waiting`, `landed`,
@@ -242,7 +240,7 @@ returns the row and `isInserted`.
 The key is:
 
 ```text
-steward:<workspace>:<campaign>:<action>:<observedPlan>:<observedStatus>:
+steward:<workspace>:<action>:<observedPlan>:<observedStatus>:
 <observedFinish>:<chosenPlan>:<mergeCommit>:<reasonHash>
 ```
 
@@ -375,8 +373,7 @@ tick selects a second draft and activates it. The slot observer must include
 
 `plans` has no `dependsOnPlans`, and no column records a deferral. Step
 dependencies are `steps.depends_on_json`. V1 therefore excludes only deferred,
-non-draft and other-workspace plans. The plan graph policy is a later policy,
-not a hidden column. Deferral is explicit in `steward_deferrals`.
+non-draft and other-workspace plans. Deferral is explicit in `steward_deferrals`.
 
 ### (d) Draft branches freeze their base at creation
 
@@ -423,8 +420,6 @@ The following are not in the correctness core:
   the prompt composer is the only compatible form, and it is not built.
 - speculative preparation. It needs branch creation at activation, or an
   explicit sync, because drafts currently freeze their branch at creation.
-- adaptive ordering and campaign fairness. Both are the plan graph policy, not
-  the chronological v1 policy.
 - the done-not-landed self-heal. The plan stays visible as `finish_gap`; a human
   fixes the missing record. The Steward does not fake a status change.
 
