@@ -335,8 +335,10 @@ function killWorktreeProcesses(worktree: string): number {
  * deleting the root would destroy the repository and every process in it.
  */
 function isManagedWorktree(root: string, worktree: string): boolean {
-  const base = realPath(resolve(root, ".conductor", "worktrees"));
-  return realPath(worktree).startsWith(base + sep);
+  const resolvedBase = resolve(root, ".conductor", "worktrees");
+  const real = realPath(resolvedBase);
+  const target = existsSync(worktree) ? realPath(worktree) : resolve(worktree);
+  return [resolvedBase, real].some((base) => target === base || target.startsWith(base + sep));
 }
 
 function deleteWorktreeDirectory(db: Database, root: string, runId: string, worktree: string, now: number): void {
@@ -357,15 +359,16 @@ function deleteWorktreeDirectory(db: Database, root: string, runId: string, work
     });
   }
   if (existsSync(worktree)) {
-    // Git refused or the registration is gone: clear the directory directly,
-    // then prune so a stale admin entry cannot block the next create.
+    // Git refused or the registration is gone: clear the directory directly.
     try {
       rmSync(worktree, { recursive: true, force: true });
     } catch {
       // a hand-removed directory is already the desired state
     }
-    Bun.spawnSync(["git", "-C", root, "worktree", "prune"], { stdout: "pipe", stderr: "pipe" });
   }
+  // Prune even when the directory was already gone by hand: the admin entry
+  // under .git/worktrees must not survive the claim.
+  Bun.spawnSync(["git", "-C", root, "worktree", "prune", "--expire", "now"], { stdout: "pipe", stderr: "pipe" });
   deleteEmptyParents(worktree, root);
   db.query("UPDATE runs SET worktree_path = NULL, updated_at = ? WHERE id = ? AND worktree_path = ?").run(
     now,
@@ -459,7 +462,7 @@ export function reapOrphanWorktrees(db: Database, request: ReapRequest): number 
     deleteEmptyParents(path, request.root);
     reaped += 1;
   }
-  Bun.spawnSync(["git", "-C", request.root, "worktree", "prune"], { stdout: "pipe", stderr: "pipe" });
+  Bun.spawnSync(["git", "-C", request.root, "worktree", "prune", "--expire", "now"], { stdout: "pipe", stderr: "pipe" });
   try {
     rmdirSync(base);
   } catch {

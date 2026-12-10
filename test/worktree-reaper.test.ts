@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -180,6 +180,36 @@ describe("the worktree reaper", () => {
       existsSync(join(root, ".conductor", "worktrees")) ? readdirSync(join(root, ".conductor", "worktrees")) : [],
     ).toEqual([]);
   }, 120_000);
+
+  test("a hand-removed directory, a hand-deleted branch and a stale registration are success", () => {
+    const root = repo();
+    const first = seedCase(root);
+    const dirGone = createRunWorktree(first.db, { root, planId: first.planId, runId: first.runId, now: NOW });
+    first.db.query("UPDATE runs SET status = 'failed' WHERE id = ?").run(first.runId);
+    rmSync(dirGone.path, { recursive: true, force: true });
+    expect(existsSync(dirGone.path)).toBe(false);
+    expect(deleteRunWorktree(first.db, { root, runId: first.runId, now: NOW, force: true })).toBe(true);
+    expect(statusOf(first, "runs", first.runId)).toBe("failed");
+    expect(leftovers(root).worktrees).toEqual([]);
+    expect(listWorktrees(root).every((entry) => !entry.path.includes(join(".conductor", "worktrees")))).toBe(true);
+
+    const second = seedCase(root);
+    const branchGone = createRunWorktree(second.db, { root, planId: second.planId, runId: second.runId, now: NOW });
+    second.db.query("UPDATE steps SET status = 'blocked' WHERE id = ?").run(second.stepId);
+    git(root, ["worktree", "remove", "--force", branchGone.path]);
+    git(root, ["branch", "-D", branchGone.branch]);
+    expect(deleteRunWorktree(second.db, { root, runId: second.runId, now: NOW, force: true })).toBe(true);
+    expect(existsSync(branchGone.path)).toBe(false);
+    expect(leftovers(root).branches).toEqual([]);
+
+    const third = seedCase(root);
+    createRunWorktree(third.db, { root, planId: third.planId, runId: third.runId, now: NOW });
+    third.db.query("UPDATE plans SET status = 'cancelled' WHERE id = ?").run(third.planId);
+    const reaped = reapWorktrees(third.db, { root, now: NOW });
+    expect(reaped).toBe(1);
+    expect(deleteRunWorktree(third.db, { root, runId: third.runId, now: NOW, force: true })).toBe(false);
+    expect(leftovers(root)).toEqual({ worktrees: [], branches: [] });
+  }, 60_000);
 
   test("the startup sweep clears worktrees that no transition reached", () => {
     const root = repo();
