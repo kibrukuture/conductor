@@ -194,8 +194,8 @@ export class GitHubPullRequestPort implements FinishPullRequestPort {
     if (remoteRun.code === 0) return Promise.resolve();
     // A merge may have deleted the branch already. Deleting an absent branch is
     // the same outcome as deleting a present one, so it is not a failure.
-    const remaining = git(this.root, ["ls-remote", "--heads", "origin", branch]);
-    if (remaining.code === 0 && remaining.stdout.trim() === "") return Promise.resolve();
+    const remoteRef = git(this.root, ["ls-remote", "--heads", "origin", branch]);
+    if (remoteRef.code === 0 && remoteRef.stdout.trim() === "") return Promise.resolve();
     throw new ConductorError("internal", `cannot delete origin/${branch}`);
   }
 }
