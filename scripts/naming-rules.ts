@@ -869,6 +869,8 @@ export interface CohesionViolation {
   readonly name: string;
   readonly rule: CohesionRule;
   readonly message: string;
+  /** The measured drift for a co-change violation, so a baseline can compare it. */
+  readonly share?: number;
 }
 
 /** A file may export this many distinct head nouns before it is a grab bag. */
@@ -1027,16 +1029,18 @@ export function coChangeShare(
   };
 }
 
-/** Files over the soft size need 0.8 of their commits inside their own folder. */
+/**
+ * A file's changes must mostly belong to its own folder. Size is not a factor:
+ * a long file that keeps changing with its concept passes, and a short file
+ * that changes for strangers more often than for its own folder does not.
+ */
 export function checkCoChange(
   file: string,
-  lines: number,
   commits: readonly Commit[],
   folderPrefix: string,
-  minShare = 0.8,
+  minShare = 0.5,
   minCommits = 3,
 ): CohesionViolation | null {
-  if (lines <= 300) return null;
   const { commits: touching, share } = coChangeShare(file, commits, folderPrefix);
   if (touching < minCommits || share >= minShare) return null;
   return {
@@ -1044,9 +1048,46 @@ export function checkCoChange(
     line: 1,
     name: file,
     rule: "co-change",
+    share,
     message: `${file}: ${(share * 100).toFixed(0)}% of its ${touching} commits landed with its folder (< ${
       minShare * 100
-    }%); it changes for foreign reasons`,
+    }%); most of its changes belong to another concept`,
+  };
+}
+
+/**
+ * A change may not turn a cohesive file into a drifting one. The base commit is
+ * the record: drift that already existed there is not charged to this change, so
+ * no baseline file or waiver is needed. A new file must earn a local majority
+ * once it has a history. Size is never part of the judgment.
+ */
+export function checkCoChangeRegression(input: {
+  readonly file: string;
+  readonly headShare: number;
+  readonly headCommits: number;
+  readonly baseShare: number | null;
+}): CohesionViolation | null {
+  if (input.baseShare === null) {
+    if (input.headCommits < 3 || input.headShare >= 0.5) return null;
+    return {
+      file: input.file,
+      line: 1,
+      name: input.file,
+      rule: "co-change",
+      share: input.headShare,
+      message: `${input.file}: a new file lands with its folder ${(input.headShare * 100).toFixed(0)}% of the time (< 50%); it changes for foreign reasons`,
+    };
+  }
+  if (input.baseShare < 0.5 || input.headShare >= 0.5) return null;
+  return {
+    file: input.file,
+    line: 1,
+    name: input.file,
+    rule: "co-change",
+    share: input.headShare,
+    message: `${input.file}: landed with its folder ${(input.baseShare * 100).toFixed(0)}% at the base and ${
+      (input.headShare * 100).toFixed(0)
+    }% now (< 50%); this change broke its cohesion`,
   };
 }
 

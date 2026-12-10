@@ -2,18 +2,18 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isRecord, stringList } from "#src/shared/core.ts";
 import { join, relative, resolve } from "node:path";
 import {
-  checkCoChange,
+  checkCoChangeRegression,
   checkFileCohesion,
   checkFolderCohesion,
   checkShallowFile,
-  collectDataHeads,
   type Commit,
+  coChangeShare,
+  collectDataHeads,
   folderPrefixOf,
   lintSource,
 } from "#scripts/naming-rules.ts";
 
 const ROOT = process.cwd();
-const BASELINE = "naming-baseline.json";
 
 function walk(dir: string): string[] {
   const out: string[] = [];
@@ -28,6 +28,7 @@ function walk(dir: string): string[] {
 
 interface Violation {
   readonly file: string;
+  readonly share?: number;
   readonly line: number;
   readonly name: string;
   readonly rule: string;
@@ -38,12 +39,21 @@ function key(violation: Violation): string {
   return `${violation.file}|${violation.rule}|${violation.name}`;
 }
 
-/** Source commits from the recent history, for the co-change check. */
-function readCommits(limit = 300): Commit[] {
-  const result = Bun.spawnSync(["git", "-C", ROOT, "log", `-n`, String(limit), "--name-only", "--pretty=format:__COMMIT__"], {
-    stdout: "pipe",
-    stderr: "ignore",
-  });
+function gitText(args: readonly string[]): string | null {
+  const result = Bun.spawnSync(["git", "-C", ROOT, ...args], { stdout: "pipe", stderr: "ignore" });
+  return result.exitCode === 0 ? result.stdout.toString().trim() : null;
+}
+
+/**
+ * The whole source history for a ref. A fixed recent window made the same
+ * commit report different drift locally and in CI, because the window slid with
+ * each merge checkout. Full history is the same in every clone.
+ */
+function readCommits(ref: string): Commit[] {
+  const result = Bun.spawnSync(
+    ["git", "-C", ROOT, "log", ref, "--name-only", "--pretty=format:__COMMIT__"],
+    { stdout: "pipe", stderr: "ignore" },
+  );
   if (result.exitCode !== 0) return [];
   const commits: Commit[] = [];
   let files: string[] = [];
@@ -62,14 +72,18 @@ function readCommits(limit = 300): Commit[] {
   return commits;
 }
 
-function readBaseline(): string[] | null {
-  try {
-    const parsed: unknown = JSON.parse(readFileSync(resolve(ROOT, BASELINE), "utf8"));
-    if (!isRecord(parsed)) return null;
-    return stringList(parsed["keys"]);
-  } catch {
-    return null;
-  }
+/** The commit the change started from, so a pre-existing drift is not charged to it. */
+function baseRef(): string | null {
+  const mergeBase = gitText(["merge-base", "HEAD", "origin/master"]);
+  if (mergeBase) return mergeBase;
+  return gitText(["rev-parse", "--verify", "origin/master"]) ?? gitText(["rev-parse", "--verify", "master"]);
+}
+
+function existsAt(ref: string, file: string): boolean {
+  return Bun.spawnSync(["git", "-C", ROOT, "cat-file", "-e", `${ref}:${file}`], {
+    stdout: "ignore",
+    stderr: "ignore",
+  }).exitCode === 0;
 }
 
 function readVocabulary(): Set<string> {
@@ -84,7 +98,6 @@ function readVocabulary(): Set<string> {
 }
 
 function main(): number {
-  const write = Bun.argv.includes("--write-baseline");
   const writeVocabulary = Bun.argv.includes("--write-vocabulary");
   const files = walk(resolve(ROOT, "src"));
   const violations: Violation[] = [];
@@ -107,11 +120,28 @@ function main(): number {
     writeFileSync(resolve(ROOT, "naming-vocabulary.json"), `${JSON.stringify({ heads }, null, 2)}\n`);
     console.log(`naming vocabulary written with ${heads.length} heads`);
   }
-  const commits = readCommits();
-  for (const { file, lines } of sources) {
-    const violation = checkCoChange(file, lines, commits, folderPrefixOf(file));
+
+  // A capability folder is a concept, so its files must change with it. The
+  // layers (shared, app, engine, runtime, agent, telemetry) are cross-cutting by
+  // design and are bounded by the one-concept rule instead. The gate judges the
+  // change, not the file: a drift that already existed at the base is not this
+  // change's debt, and no line count is ever a criterion.
+  const base = baseRef();
+  const headCommits = readCommits("HEAD");
+  const baseCommits = base ? readCommits(base) : [];
+  for (const { file } of sources) {
+    if (!file.startsWith("src/capabilities/")) continue;
+    const head = coChangeShare(file, headCommits, folderPrefixOf(file));
+    const baseShare = base && existsAt(base, file) ? coChangeShare(file, baseCommits, folderPrefixOf(file)).share : null;
+    const violation = checkCoChangeRegression({
+      file,
+      headShare: head.share,
+      headCommits: head.commits,
+      baseShare,
+    });
     if (violation) violations.push(violation);
   }
+
   const keys = [...new Set(violations.map(key))].sort();
   const counts = new Map<string, number>();
   for (const violation of violations) counts.set(violation.rule, (counts.get(violation.rule) ?? 0) + 1);
@@ -119,30 +149,17 @@ function main(): number {
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([rule, count]) => `  ${rule}: ${count}`)
     .join("\n");
-
-  if (write) {
-    writeFileSync(resolve(ROOT, BASELINE), `${JSON.stringify({ keys }, null, 2)}\n`);
-    console.log(`naming baseline written with ${keys.length} keys`);
-    console.log(summary);
-    return 0;
-  }
-
-  // A missing baseline means zero tolerance, which is the enforced end state.
-  const baseline = readBaseline() ?? [];
-  const known = new Set(baseline);
-  const added = keys.filter((entry) => !known.has(entry));
   console.log(`naming violations: ${keys.length} (${violations.length} sites)`);
   if (summary) console.log(summary);
-  if (added.length > 0) {
-    console.error(`new naming violations: ${added.length}`);
-    for (const entry of added) {
+  if (keys.length > 0) {
+    for (const entry of keys) {
       const violation = violations.find((candidate) => key(candidate) === entry);
       console.error(`  ${entry}`);
       if (violation) console.error(`    ${violation.message}`);
     }
     return 1;
   }
-  console.log("naming gate: no new violations");
+  console.log("naming gate: clean");
   return 0;
 }
 
