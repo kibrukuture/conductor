@@ -22,6 +22,15 @@ export const PLAN_TOOLS: McpTool[] = [
     handler: (c, a) => callTool(c, "conductor_plan_from_template", a),
   },
   {
+    name: "conductor_plan_delete",
+    description: "Hard delete a plan after confirming its exact title. Refused while a run is live.",
+    inputSchema: objectSchema({ planId: str("Plan id"), confirmTitle: str("The exact plan title") }, [
+      "planId",
+      "confirmTitle",
+    ]),
+    handler: (c, a) => callTool(c, "conductor_plan_delete", a),
+  },
+  {
     name: "conductor_plan_priority",
     description: "Set a draft plan's queue priority. Lower numbers run first. Only a draft has a queue position.",
     inputSchema: objectSchema(
@@ -33,6 +42,35 @@ export const PLAN_TOOLS: McpTool[] = [
       ["planId", "priority"],
     ),
     handler: (c, a) => callTool(c, "conductor_plan_priority", a),
+  },
+  {
+    name: "conductor_plan_abandon",
+    description: "Abandon a plan and record the reason.",
+    inputSchema: objectSchema({ planId: str("Plan id"), reason: str("Why the plan is abandoned") }, ["planId"]),
+    handler: (c, a) => callTool(c, "conductor_plan_abandon", a),
+  },
+  {
+    name: "conductor_plan_pause",
+    description: "Pause an active plan. No new step dispatches until it is resumed.",
+    inputSchema: objectSchema({ planId: str("Plan id") }, ["planId"]),
+    handler: (c, a) => callTool(c, "conductor_plan_pause", a),
+  },
+  {
+    name: "conductor_plan_resume",
+    description: "Resume a paused plan when no other plan is active.",
+    inputSchema: objectSchema({ planId: str("Plan id") }, ["planId"]),
+    handler: (c, a) => callTool(c, "conductor_plan_resume", a),
+  },
+  {
+    name: "conductor_plan_list",
+    description: "List plans, optionally filtered by status.",
+    inputSchema: objectSchema({
+      status: {
+        type: "string",
+        enum: ["draft", "awaiting_approval", "active", "paused", "blocked", "done", "cancelled"],
+      },
+    }),
+    handler: (c, a) => callTool(c, "conductor_plan_list", a),
   },
   {
     name: "conductor_plan_lint",

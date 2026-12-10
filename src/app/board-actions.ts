@@ -7,6 +7,7 @@ import {
   setPlanPriority,
 } from "#src/capabilities/plans/index.ts";
 import { deleteRunWorktree } from "#src/capabilities/runs/index.ts";
+import { audit } from "#src/engine/domain.ts";
 import type { Conductor } from "#src/engine/service.ts";
 import { ConductorError, mustExist, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
@@ -117,6 +118,58 @@ function moveDraft(conductor: Conductor, planId: string, direction: string): unk
     setPlanPriority(conductor, planId, (target + 1) * 10, "moved from the board queue");
     return { moved: true, position: target + 1 };
   });
+}
+
+/**
+ * Hard delete: remove the plan row and its dependent rows after the title is
+ * confirmed and no run is live. Worktrees and a merged branch are cleaned
+ * first; an unmerged branch is kept and reported, never silently deleted.
+ */
+export function deletePlanHard(conductor: Conductor, planId: string, confirmTitle: string): unknown {
+  const plan = mustExist(getPlan(conductor.db, planId), "plan");
+  if (confirmTitle.trim() !== plan.title) {
+    throw new ConductorError("invalid_input", "the typed title does not match the plan title");
+  }
+  if (liveRuns(conductor, planId).length > 0) {
+    throw new ConductorError("conflict", "a run is still live; pause and wait for it to stop before deleting");
+  }
+  let worktrees = 0;
+  const runs = rowsOf<{ id: string }>(
+    conductor.db.query("SELECT id FROM runs WHERE step_id IN (SELECT id FROM steps WHERE plan_id = ?)").all(planId),
+  );
+  for (const run of runs) {
+    try {
+      if (
+        deleteRunWorktree(conductor.db, {
+          root: conductor.workspaceRoot,
+          runId: run.id,
+          now: conductor.now,
+          force: true,
+        })
+      ) {
+        worktrees++;
+      }
+    } catch {
+      // A missing directory is already clean.
+    }
+  }
+  const branch = plan.branch
+    ? cleanupBranch({
+        db: conductor.db,
+        root: conductor.workspaceRoot,
+        branch: plan.branch,
+        planId,
+        actor: "board",
+        now: conductor.now,
+      })
+    : null;
+  conductor.db.query("DELETE FROM plans WHERE id = ?").run(planId);
+  audit(conductor.db, conductor.now, "owner", "plan.deleted", "plan", planId, undefined, {
+    title: plan.title,
+    worktrees,
+    branch,
+  });
+  return { deleted: true, worktrees, branch };
 }
 
 export function runBoardAction(input: BoardActionInput): unknown {

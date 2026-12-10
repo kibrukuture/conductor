@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { lintStepAcceptance } from "#src/agent/acceptance.ts";
 import { createDraftPlan, parsePlanProposal } from "#src/agent/planner.ts";
 import { instantiateTemplate } from "#src/agent/templates.ts";
+import { deletePlanHard } from "#src/app/board-actions.ts";
 import { type CliContext, findSessionId, type parseArgs, print } from "#src/app/cli/setup.ts";
 
 import { listApprovals } from "#src/capabilities/approvals/index.ts";
@@ -119,6 +120,12 @@ export async function handlePlanCommand(
         const planProjection = statusPlan(conductor.db, plan.id);
         if (!planProjection) throw new ConductorError("not_found", `plan view ${parsed.positionalArgs[2]}`);
         print({ plan, steps: getPlanSteps(conductor.db, plan.id), finish: planProjection.finish }, ctx.out);
+        return 0;
+      }
+      if (sub === "delete") {
+        const planId = String(parsed.positionalArgs[2]);
+        const confirmTitle = flag(parsed.flags, "confirm") ?? "";
+        print(deletePlanHard(conductor, planId, confirmTitle), ctx.out);
         return 0;
       }
       if (sub === "priority") {
