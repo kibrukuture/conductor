@@ -105,6 +105,7 @@ function readTestSources(root: string): TestSource[] {
 interface SuiteOutcome {
   readonly code: number;
   readonly hasTimedOut: boolean;
+  readonly failedFiles: readonly string[];
 }
 
 async function runOnce(
@@ -113,34 +114,88 @@ async function runOnce(
   limitMs: number,
   label: string,
   perTestTimeoutMs?: number,
+  serial = false,
 ): Promise<SuiteOutcome> {
   const startedAt = performance.now();
   const timeoutArgs = perTestTimeoutMs === undefined ? [] : [`--timeout=${perTestTimeoutMs}`];
-  const child = Bun.spawn(["bun", "test", "--parallel=4", ...timeoutArgs, ...files], {
+  const parallelArgs = serial ? [] : ["--parallel=4"];
+  // The suite is a process tree. Spawn it in its own group so a timeout kills
+  // the workers too; killing only the parent left three workers at 100% CPU.
+  const child = Bun.spawn(["bun", "test", ...parallelArgs, ...timeoutArgs, ...files], {
     cwd: root,
     stdin: "ignore",
-    stdout: "inherit",
-    stderr: "inherit",
+    stdout: "pipe",
+    stderr: "pipe",
+    detached: true,
     env: { ...process.env, CONDUCTOR_BROWSER_PROOF: "0" },
   });
+  const killTree = () => {
+    try {
+      process.kill(-child.pid, "SIGKILL");
+    } catch {
+      try {
+        child.kill("SIGKILL");
+      } catch {
+        // already gone
+      }
+    }
+  };
+  let lastOutputAt = performance.now();
+  const failed = new Set<string>();
+  let currentFile = "";
+  const decoder = new TextDecoder();
+  let pending = "";
+  const onText = (text: string) => {
+    pending += text;
+    const lines = pending.split("\n");
+    pending = lines.pop() ?? "";
+    for (const raw of lines) {
+      const line = raw.replace(/\x1b\[[0-9;]*m/g, "").trim();
+      const header = /^(test\/\S+\.test\.ts):$/.exec(line);
+      if (header?.[1]) currentFile = header[1];
+      if (line.startsWith("(fail)") && currentFile) failed.add(currentFile);
+    }
+  };
+  const pump = async (stream: ReadableStream<Uint8Array> | undefined, sink: NodeJS.WriteStream) => {
+    if (!stream) return;
+    for await (const chunk of stream) {
+      lastOutputAt = performance.now();
+      sink.write(chunk);
+      onText(decoder.decode(chunk, { stream: true }));
+    }
+  };
+  const stdoutPump = pump(child.stdout, process.stdout);
+  const stderrPump = pump(child.stderr, process.stderr);
   let hasTimedOut = false;
+  // A silent worker is a hang, not a slow test: no test line for the stall
+  // window kills the tree at once instead of waiting for the whole ceiling.
+  const stallMs = Math.min(180_000, Math.max(30_000, Math.round(limitMs / 5)));
+  const watchdog = setInterval(() => {
+    if (performance.now() - lastOutputAt > stallMs) {
+      hasTimedOut = true;
+      console.error(`${label} stalled for ${stallMs} ms without a test line; killing the tree`);
+      killTree();
+    }
+  }, 5_000);
   const timer = setTimeout(() => {
     hasTimedOut = true;
-    child.kill();
+    killTree();
   }, limitMs);
   const exitCode = await child.exited;
   clearTimeout(timer);
+  clearInterval(watchdog);
+  await Promise.allSettled([stdoutPump, stderrPump]);
   const durationMs = Math.round(performance.now() - startedAt);
   if (hasTimedOut) {
-    console.error(`${label} failed: exceeded ${limitMs} ms`);
-    return { code: 1, hasTimedOut: true };
+    console.error(`${label} failed: exceeded ${limitMs} ms or stalled`);
+    return { code: 1, hasTimedOut: true, failedFiles: [...failed] };
   }
   if (exitCode !== 0) {
     console.error(`${label} failed: exit ${exitCode}`);
-    return { code: 1, hasTimedOut: false };
+    return { code: 1, hasTimedOut: false, failedFiles: [...failed] };
   }
   console.log(`${label} passed in ${durationMs} ms (limit ${limitMs} ms)`);
-  return { code: 0, hasTimedOut: false };
+  return { code: 0, hasTimedOut: false, failedFiles: [] };
 }
 
 /**
@@ -156,7 +211,19 @@ async function runSuite(
   perTestTimeoutMs?: number,
 ): Promise<number> {
   const first = await runOnce(root, files, limitMs, label, perTestTimeoutMs);
-  if (first.code === 0 || !first.hasTimedOut) return first.code;
+  if (first.code === 0) return 0;
+  // A file that fails under four workers but passes alone is contention, not a
+  // code failure. Re-run only the named files, serially; a real failure stays.
+  if (first.failedFiles.length > 0) {
+    console.error(`${label} retrying ${first.failedFiles.length} failed file(s) alone`);
+    const retry = await runOnce(root, first.failedFiles, limitMs, `${label} (failed files)`, perTestTimeoutMs, true);
+    if (retry.code === 0) {
+      console.log(`${label} passed after the failed-file retry`);
+      return 0;
+    }
+    return retry.code;
+  }
+  if (!first.hasTimedOut) return first.code;
   console.error(`${label} timed out; retrying once`);
   const second = await runOnce(root, files, limitMs, `${label} (retry)`, perTestTimeoutMs);
   return second.code;

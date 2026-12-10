@@ -128,7 +128,9 @@ export async function isPlanLanded(
     missingFacts.push("merge_not_ancestor");
   }
 
-  if (plan.branch) {
+  // A branch with no base is not a repository plan: there is no merge to prove,
+  // so no git or gh call is made and no pull request is expected.
+  if (plan.base_commit && plan.branch) {
     if (ports.localBranchExists(plan.branch)) missingFacts.push("local_branch");
     if (ports.originBranchExists(plan.branch)) missingFacts.push("origin_branch");
 
