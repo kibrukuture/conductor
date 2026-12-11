@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { runProcessTree } from "#scripts/suite-tree.ts";
 import { join } from "node:path";
 
@@ -10,7 +11,9 @@ import { join } from "node:path";
  * The heaviest integration tests run in a second pass with their own ceiling.
  * `--check` runs the fast default pass. The measured heavy files run through
  * `--heavy` and in the CI shards, where the full suite is split across jobs.
- * Both passes use a four-worker pool; `--parallel` gives every test file a
+ * Both passes use a pool of up to eight workers (fewer on a smaller machine):
+ * measured on 14 cores, eight workers ran the default pass in 42 s against 64 s
+ * for four, and twelve were no faster. `--parallel` gives every test file a
  * fresh isolated global, so one file cannot leak a socket, timer or subprocess
  * into the next. The ceilings are five minutes for the default pass and eight
  * for the heavy pass, with a one-minute per-test limit, so a slow or dangling
@@ -103,6 +106,9 @@ function readTestSources(root: string): TestSource[] {
     }));
 }
 
+/** Workers for one pass: eight, or every core on a smaller machine. */
+const SUITE_WORKERS = Math.min(8, availableParallelism());
+
 interface SuiteOutcome {
   readonly code: number;
   readonly hasTimedOut: boolean;
@@ -118,7 +124,7 @@ async function runOnce(
   serial = false,
 ): Promise<SuiteOutcome> {
   const timeoutArgs = perTestTimeoutMs === undefined ? [] : [`--timeout=${perTestTimeoutMs}`];
-  const parallelArgs = serial ? [] : ["--parallel=4"];
+  const parallelArgs = serial ? [] : [`--parallel=${SUITE_WORKERS}`];
   const outcome = await runProcessTree({
     args: ["bun", "test", ...parallelArgs, ...timeoutArgs, ...files],
     cwd: root,
@@ -156,7 +162,7 @@ async function runSuite(
 ): Promise<number> {
   const first = await runOnce(root, files, limitMs, label, perTestTimeoutMs);
   if (first.code === 0) return 0;
-  // A file that fails under four workers but passes alone is contention, not a
+  // A file that fails under the worker pool but passes alone is contention, not a
   // code failure. Re-run only the named files, serially; a real failure stays.
   if (first.failedFiles.length > 0) {
     console.error(`${label} retrying ${first.failedFiles.length} failed file(s) alone`);
