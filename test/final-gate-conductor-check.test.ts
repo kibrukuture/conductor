@@ -38,7 +38,12 @@ async function settledPlanOn(root: string, finalCheck: { kind: "command"; comman
   const audits = ctx.db
     .query("SELECT action, after_json FROM audit_log WHERE entity_id = ? AND action LIKE 'plan.final_check_%'")
     .all(plan.id);
-  return { state, audits };
+  const repair = rowOf<{ key: string; status: string; description: string }>(
+    ctx.db
+      .query("SELECT key, status, description FROM steps WHERE plan_id = ? AND key LIKE 'final-repair-%'")
+      .get(plan.id),
+  );
+  return { state, audits, repair };
 }
 
 function checkOf(audit: unknown): Record<string, unknown> {
@@ -49,11 +54,17 @@ function checkOf(audit: unknown): Record<string, unknown> {
 }
 
 describe("the final gate runs the Conductor check", () => {
-  test("an `as` cast on the plan branch blocks the plan even when the extra criteria are `true`", async () => {
+  test("an `as` cast on the plan branch goes back to the agent even when the extra criteria are `true`", async () => {
     const root = workspaceWithBranch("export const port = JSON.parse('3') as number;\n");
-    const { state, audits } = await settledPlanOn(root, [{ kind: "command", command: "true" }]);
-    expect(state).toEqual({ status: "blocked", final_check_status: "failed", final_check_kind: "deterministic" });
+    const { state, audits, repair } = await settledPlanOn(root, [{ kind: "command", command: "true" }]);
+    // Never done, never waiting for a person: the plan stays active and the
+    // agent gets a repair step naming the exact rule.
+    expect(state).toEqual({ status: "active", final_check_status: "pending", final_check_kind: "deterministic" });
+    expect(repair?.key).toBe("final-repair-1");
+    expect(repair?.status).toBe("ready");
+    expect(repair?.description).toContain("CTS-AS");
     expect(audits).toHaveLength(1);
+    expect(isRecord(audits[0]) && audits[0]["action"]).toBe("plan.final_check_repair_requested");
     const check = checkOf(audits[0]);
     expect(check["state"]).toBe("noncompliant");
     expect(check["treeHash"]).toBe(git(root, ["rev-parse", "feature^{tree}"]));
@@ -72,11 +83,12 @@ describe("the final gate runs the Conductor check", () => {
   test("the plan branch is judged, not the clean master folder", async () => {
     const root = workspaceWithBranch("export const port = JSON.parse('3') as number;\n");
     expect(runConductorCheck(root).state).toBe("compliant");
-    const { state } = await settledPlanOn(root, []);
-    expect(state.final_check_status).toBe("failed");
+    const { state, repair } = await settledPlanOn(root, []);
+    expect(state.final_check_kind).toBe("deterministic");
+    expect(repair?.description).toContain("CTS-AS");
   });
 
-  test("a checker error retries once, then blocks", async () => {
+  test("a checker error retries once, then goes back as a repair step", async () => {
     const root = workspaceWithBranch(`${CLEAN_SOURCE}export const other = 2;\n`);
     const ctx = makeCtx({ attach: true, root, checkTarget: runConductorCheck });
     const plan = ctx.conductor.createPlan({ sessionId: ctx.sessionId, title: "t", goal: "g", steps: [STEP] });
@@ -90,6 +102,9 @@ describe("the final gate runs the Conductor check", () => {
     expect(status()).toEqual({ status: "active", final_check_status: "pending" });
     ctx.db.query("UPDATE plans SET final_check_next_retry_at = NULL WHERE id = ?").run(plan.id);
     await runFinalGates(ctx.conductor);
-    expect(status()).toEqual({ status: "blocked", final_check_status: "failed" });
+    expect(status()).toEqual({ status: "active", final_check_status: "pending" });
+    expect(
+      ctx.db.query("SELECT COUNT(*) AS n FROM steps WHERE plan_id = ? AND key = 'final-repair-1'").get(plan.id),
+    ).toEqual({ n: 1 });
   });
 });

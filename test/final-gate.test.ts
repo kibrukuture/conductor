@@ -57,18 +57,37 @@ describe("plan-level final gate", () => {
     expect(mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status).toBe("done");
   });
 
-  test("a failing gate blocks the plan and is audited", async () => {
+  test("a failed final check goes back to the agent, which fixes it; nobody is asked", async () => {
+    const plan = start([{ kind: "command", command: "test -f fixed.txt" }]);
+    await runPlan(ctx, plan.id, 40);
+    const done = mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)");
+    expect(done.status).toBe("done");
+    expect(done.final_check_status).toBe("passed");
+    const repair = mustExistRow(
+      rowOf<{ key: string; status: string; description: string }>(
+        ctx.db
+          .query("SELECT key, status, description FROM steps WHERE plan_id = ? AND key LIKE 'final-repair-%'")
+          .get(plan.id),
+      ),
+      "repair step",
+    );
+    expect(repair.key).toBe("final-repair-1");
+    expect(repair.status).toBe("done");
+    expect(repair.description).toContain("test -f fixed.txt");
+    expect(ctx.db.query("SELECT COUNT(*) AS n FROM approvals").get()).toEqual({ n: 0 });
+  });
+
+  test("a final check that cannot pass is repaired, never done, and ends failed with its reason", async () => {
     const plan = start([{ kind: "command", command: "echo gate broke >&2; exit 3" }]);
-    await runPlan(ctx, plan.id);
-    expect(mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").final_check_status).toBe("failed");
-    expect(mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status).toBe("blocked");
+    await runPlan(ctx, plan.id, 200);
     // A failed final gate never counts as done, even when every step is.
+    expect(getPlan(ctx.db, plan.id)?.status).toBe("blocked");
     await ctx.conductor.tick();
     expect(getPlan(ctx.db, plan.id)?.status).not.toBe("done");
     const audit = mustExistRow(
       rowOf<{
         after_json: string;
-      }>(ctx.db.query("SELECT after_json FROM audit_log WHERE action = 'plan.final_check_failed'").get()),
+      }>(ctx.db.query("SELECT after_json FROM audit_log WHERE action = 'plan.final_check_repair_requested'").get()),
       "row",
     );
     expect(audit.after_json).toContain("gate broke");

@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { auditPlans, missingProofPlans, refusedBrowserCommands } from "#scripts/plan-final-check.ts";
-import { classifyFinalGateFailure, runFinalGates } from "#src/capabilities/plans/application/final-gates.ts";
+import {
+  classifyFinalGateFailure,
+  FINAL_REPAIR_LIMIT,
+  runFinalGates,
+} from "#src/capabilities/plans/application/final-gates.ts";
 import { mustExist, row as rowOf } from "#src/shared/core.ts";
 import { makeCtx, standInCompliantCheck } from "#test/helpers.ts";
 
@@ -63,37 +67,59 @@ describe("the final gate classifier", () => {
     expect(classifyFinalGateFailure("command: exit 1, expected 0", "test failed")).toBe("deterministic");
   });
 
-  test("a deterministic failure blocks and names the output", async () => {
+  test("a deterministic failure goes back to the agent each round, then fails with its reason", async () => {
     const ctx = makeCtx({ attach: true });
     const plan = ctx.conductor.createPlan({
       sessionId: ctx.sessionId,
       title: "deterministic gate",
-      goal: "block on a real failure",
+      goal: "repair a real failure, then give up with a reason",
       finalCheck: [{ kind: "command", command: "false" }],
       steps: [{ key: "s", title: "S", description: "plain", acceptance: [{ kind: "command", command: "true" }] }],
     });
     ctx.db.query("UPDATE plans SET status = 'active' WHERE id = ?").run(plan.id);
     ctx.db.query("UPDATE steps SET status = 'done' WHERE plan_id = ?").run(plan.id);
-    const ran = await runFinalGates({
-      db: ctx.db,
-      config: ctx.conductor.config,
-      now: ctx.clock.now(),
-      logger: ctx.conductor.logger,
-      ownerId: "test",
-      checkTarget: standInCompliantCheck,
-    });
-    expect(ran).toBe(1);
-    const row = mustExist(
-      rowOf<{ status: string; final_check_status: string; final_check_kind: string | null }>(
-        ctx.db.query("SELECT status, final_check_status, final_check_kind FROM plans WHERE id = ?").get(plan.id),
-      ),
-      "plan",
-    );
-    expect(row).toMatchObject({
+    const gate = () =>
+      runFinalGates({
+        db: ctx.db,
+        config: ctx.conductor.config,
+        now: ctx.clock.now(),
+        logger: ctx.conductor.logger,
+        ownerId: "test",
+        checkTarget: standInCompliantCheck,
+      });
+    const state = () =>
+      mustExist(
+        rowOf<{ status: string; final_check_status: string; final_check_kind: string | null }>(
+          ctx.db.query("SELECT status, final_check_status, final_check_kind FROM plans WHERE id = ?").get(plan.id),
+        ),
+        "plan",
+      );
+    for (let round = 1; round <= FINAL_REPAIR_LIMIT; round++) {
+      expect(await gate()).toBe(1);
+      expect(state()).toMatchObject({
+        status: "active",
+        final_check_status: "pending",
+        final_check_kind: "deterministic",
+      });
+      const repair = rowOf<{ id: string; description: string }>(
+        ctx.db
+          .query("SELECT id, description FROM steps WHERE plan_id = ? AND key = ?")
+          .get(plan.id, `final-repair-${round}`),
+      );
+      expect(repair?.description).toContain('"command":"false"');
+      // The agent's repair step finishes; the gate runs again.
+      ctx.db.query("UPDATE steps SET status = 'done' WHERE id = ?").run(repair?.id ?? "");
+      ctx.clock.advance(1000);
+    }
+    expect(await gate()).toBe(1);
+    expect(state()).toMatchObject({
       status: "blocked",
       final_check_status: "failed",
       final_check_kind: "deterministic",
     });
+    expect(
+      ctx.db.query("SELECT COUNT(*) AS n FROM steps WHERE plan_id = ? AND key LIKE 'final-repair-%'").get(plan.id),
+    ).toEqual({ n: FINAL_REPAIR_LIMIT });
   });
 
   test("a timeout stays pending with a retry time and keeps the plan active", async () => {

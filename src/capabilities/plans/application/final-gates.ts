@@ -20,7 +20,7 @@ import { finishStage, startStage } from "#src/capabilities/plans/application/sta
 import type { PlanRow } from "#src/capabilities/plans/domain/plan.ts";
 import { captureEvidence } from "#src/capabilities/truth/index.ts";
 import { recordCompletionVideo } from "#src/capabilities/visual/index.ts";
-import { audit, evaluatePlan, getWorkspace } from "#src/engine/domain.ts";
+import { addPlanStep, audit, evaluatePlan, getWorkspace } from "#src/engine/domain.ts";
 import { getPlanSteps, getSession } from "#src/engine/store.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 import { hashString, parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
@@ -285,9 +285,18 @@ interface FinalFailure {
   readonly check: Record<string, unknown>;
 }
 
+/** How many times a failed final check goes back to the agent before the plan fails. */
+export const FINAL_REPAIR_LIMIT = 3;
+const FINAL_REPAIR_PREFIX = "final-repair-";
+const REPAIR_OUTPUT_CHARS = 6000;
+
 /**
- * A transient failure schedules a retry; a deterministic one blocks the plan.
- * The Conductor check and the plan's own criteria record failures the same way.
+ * A transient failure schedules a retry. A deterministic one goes back to the
+ * agent: Conductor adds a repair step carrying the exact failure, whose
+ * acceptance is the plan's own final criteria, and the gate runs again once it
+ * is done. Nobody is asked. Only after FINAL_REPAIR_LIMIT repairs does the
+ * plan fail, with the last failure recorded as the reason. The Conductor check
+ * and the plan's own criteria record failures the same way.
  */
 function recordFinalFailure(
   host: FinalGateHost,
@@ -320,6 +329,39 @@ function recordFinalFailure(
   }
   tx(host.db, () => {
     if (!context.isCurrent()) return;
+    const repairCount = finalRepairCount(host.db, failure.planId);
+    if (repairCount < FINAL_REPAIR_LIMIT) {
+      const plan = rowOf<{ final_check_json: string | null; status: string }>(
+        host.db.query("SELECT final_check_json, status FROM plans WHERE id = ?").get(failure.planId),
+      );
+      if (plan?.status !== "active") return;
+      const criteria = parseJson<AcceptanceCriterion[]>(plan.final_check_json, []);
+      const step = addPlanStep(host.db, {
+        planId: failure.planId,
+        key: `${FINAL_REPAIR_PREFIX}${repairCount + 1}`,
+        title: "Make the final check pass",
+        description: repairBrief(failure, criteria),
+        acceptance: criteria,
+        now,
+      });
+      host.db
+        .query(
+          `UPDATE plans SET final_check_status = 'pending', final_check_kind = 'deterministic',
+             final_check_attempts = ?, final_check_next_retry_at = NULL, final_check_head = ?,
+             final_check_output_hash = ?, updated_at = ? WHERE id = ?`,
+        )
+        .run(failure.attempts, failure.head, outputHash, now, failure.planId);
+      audit(host.db, now, "system", "plan.final_check_repair_requested", "plan", failure.planId, undefined, {
+        summary: failure.summary,
+        output: failure.output,
+        effectToken: context.token,
+        attempt: failure.attempts,
+        round: repairCount + 1,
+        stepId: step.id,
+        check: failure.check,
+      });
+      return;
+    }
     host.db
       .query(
         `UPDATE plans SET final_check_status = 'failed', final_check_kind = 'deterministic',
@@ -336,6 +378,35 @@ function recordFinalFailure(
       check: failure.check,
     });
   });
+}
+
+/** Repair steps Conductor already added for this plan's final check. */
+function finalRepairCount(db: Database, planId: string): number {
+  return (
+    rowOf<{ n: number }>(
+      db
+        .query("SELECT COUNT(*) AS n FROM steps WHERE plan_id = ? AND key LIKE ?")
+        .get(planId, `${FINAL_REPAIR_PREFIX}%`),
+    )?.n ?? 0
+  );
+}
+
+/** The exact failure, as the agent's next task. */
+function repairBrief(failure: FinalFailure, criteria: readonly AcceptanceCriterion[]): string {
+  const output =
+    failure.output.length > REPAIR_OUTPUT_CHARS ? failure.output.slice(-REPAIR_OUTPUT_CHARS) : failure.output;
+  return [
+    "Every step passed, but the plan's final check failed on the merged work. Fix the cause so the final check passes.",
+    "Do not weaken, skip or delete a check or a test; fix the code.",
+    "",
+    "The final check is Conductor's own check of the whole plan branch, plus these criteria:",
+    ...(criteria.length > 0 ? criteria.map((criterion) => `- ${JSON.stringify(criterion)}`) : ["- (none)"]),
+    "",
+    `Failure: ${failure.summary}`,
+    "",
+    "Output:",
+    output,
+  ].join("\n");
 }
 
 /**
