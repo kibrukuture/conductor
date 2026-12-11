@@ -10,6 +10,7 @@ import {
   exportedNames,
   folderPrefixOf,
   isSweep,
+  recordedShare,
   shallowSplit,
 } from "#scripts/naming-rules.ts";
 
@@ -170,6 +171,29 @@ describe("co-change", () => {
   test("drift that already existed at the base is not charged to the change", () => {
     expect(checkCoChangeRegression({ file: target, headShare: 0.3, headCommits: 20, baseShare: 0.4 })).toBeNull();
     expect(checkCoChangeRegression({ file: target, headShare: 0.5, headCommits: 20, baseShare: 0.78 })).toBeNull();
+  });
+
+  test("a base with no counted commit records nothing, so a first solo change passes", () => {
+    const sweepOnly: Commit[] = [
+      {
+        files: [
+          target,
+          "src/capabilities/plans/a.ts",
+          "src/capabilities/runs/b.ts",
+          "src/capabilities/repairs/c.ts",
+          "src/capabilities/truth/d.ts",
+          "src/capabilities/steward/e.ts",
+        ],
+      },
+    ];
+    const base = coChangeShare(target, sweepOnly, folderPrefixOf(target));
+    expect(base.commits).toBe(0);
+    expect(recordedShare(base)).toBeNull();
+    // The old code read this empty base as 100% and failed the change at 0%.
+    expect(
+      checkCoChangeRegression({ file: target, headShare: 0, headCommits: 1, baseShare: recordedShare(base) }),
+    ).toBeNull();
+    expect(recordedShare({ commits: 4, share: 0.75 })).toBe(0.75);
   });
 
   test("a new file must earn a local majority once it has a history", () => {

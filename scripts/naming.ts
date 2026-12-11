@@ -11,6 +11,7 @@ import {
   collectDataHeads,
   folderPrefixOf,
   lintSource,
+  recordedShare,
 } from "#scripts/naming-rules.ts";
 
 const ROOT = process.cwd();
@@ -131,7 +132,8 @@ function main(): number {
   for (const { file } of sources) {
     if (!file.startsWith("src/capabilities/")) continue;
     const head = coChangeShare(file, headCommits, folderPrefixOf(file));
-    const baseShare = base && existsAt(base, file) ? coChangeShare(file, baseCommits, folderPrefixOf(file)).share : null;
+    const baseShare =
+      base && existsAt(base, file) ? recordedShare(coChangeShare(file, baseCommits, folderPrefixOf(file))) : null;
     const violation = checkCoChangeRegression({
       file,
       headShare: head.share,
