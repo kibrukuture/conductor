@@ -3,11 +3,8 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { auditPlans, missingProofPlans, refusedBrowserCommands } from "#scripts/plan-final-check.ts";
-import {
-  classifyFinalGateFailure,
-  REPAIR_LEVEL_ORDER,
-  runFinalGates,
-} from "#src/capabilities/plans/application/final-gates.ts";
+import { classifyFinalGateFailure, runFinalGates } from "#src/capabilities/plans/application/final-gates.ts";
+import { REPAIR_LEVEL_ORDER } from "#src/capabilities/plans/application/repair-levels.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist, row as rowOf } from "#src/shared/core.ts";
 import { makeCtx, standInCompliantCheck } from "#test/helpers.ts";

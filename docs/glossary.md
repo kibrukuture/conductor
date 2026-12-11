@@ -279,16 +279,20 @@ dispatchable again with failure context attached.
 
 ## Block
 
-The terminal failure state of a step: attempts are exhausted, or the failure is not the step's
-to fix. A blocked step can still be escalated once.
+A step that is not running and not being repaired. A step blocked because it used up its
+attempts is stuck, not failed: escalation reopens it at the next repair level. A step blocked
+before its attempts ran out (by the owner or a dispatch gate) stays blocked until that cause is
+gone.
 
 - Witness: `blocked` step status, `blockStep`, `evaluatePlan`.
 - Not: a paused plan. Blocking is about one step; pausing is about the whole plan.
 
 ## Escalation
 
-One automatic rescue of a blocked step: extra attempts, the stronger model role, and the plan
-reopened if it was blocked.
+The automatic, unlimited rescue of a stuck step. Each time a step uses up its attempts it is
+reopened one level higher in `REPAIR_LEVEL_ORDER` (research, stronger model, new approach,
+repair, then the order repeats) with fresh attempts and that level's orders in its prompt, and
+the plan is reopened if it was blocked. There is no "the agent failed".
 
 - Witness: `escalated_at`, `escalateBlockedSteps`, `policy.escalation`.
 - Not: a retry. A retry stays in the same role and budget.

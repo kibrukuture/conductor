@@ -24,6 +24,8 @@ export interface PromptContext {
   researchInstruction?: string | undefined;
   /** The step touches a user surface; exercise it and record what happened. */
   dogfoodInstruction?: string | undefined;
+  /** The step kept failing; how Conductor wants this attempt approached. */
+  repairOrders?: string | undefined;
 }
 
 export interface PreviousAttempt {
@@ -187,6 +189,7 @@ function renderContext(context: PromptContext | undefined): string {
   if (context.memory) parts.push(`Relevant memory:\n${context.memory}`);
   if (context.researchInstruction) parts.push(context.researchInstruction);
   if (context.dogfoodInstruction) parts.push(context.dogfoodInstruction);
+  if (context.repairOrders) parts.push(`## How to approach this attempt\n${context.repairOrders}`);
   if (context.neighborSteps?.length) {
     parts.push(
       `Plan neighbors:\n${context.neighborSteps.map((s) => `- ${s.key}: ${s.title} (${s.status})`).join("\n")}`,
