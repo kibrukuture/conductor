@@ -11,6 +11,11 @@ import {
   isPassingState,
   summarizeVerdict,
 } from "#src/capabilities/enforcement/index.ts";
+import {
+  recordedCommandSpecs,
+  recordedExitFailure,
+  splitRecorded,
+} from "#src/capabilities/plans/application/evidence/step-evidence.ts";
 import { finishStage, startStage } from "#src/capabilities/plans/application/stage-events.ts";
 import type { PlanRow } from "#src/capabilities/plans/domain/plan.ts";
 import { captureEvidence } from "#src/capabilities/truth/index.ts";
@@ -113,11 +118,7 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
     const head = finalGateHead(plan, workspace.root_path);
     // The plan's own criteria only add to the Conductor check; none replaces it.
     const criteria = parseJson<AcceptanceCriterion[]>(plan.final_check_json, []);
-    const recordedCriteria = criteria.filter(
-      (criterion): criterion is Extract<AcceptanceCriterion, { kind: "command" }> =>
-        criterion.kind === "command" && criterion.record === true,
-    );
-    const rest = criteria.filter((criterion) => !(criterion.kind === "command" && criterion.record === true));
+    const { recordedCriteria, rest } = splitRecorded(criteria);
     const attemptsRow = rowOf<{ n: number }>(
       host.db.query("SELECT final_check_attempts AS n FROM plans WHERE id = ?").get(plan.id),
     );
@@ -170,19 +171,12 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
             runId: "final",
             cwd: workspace.root_path,
             now,
-            commands: recordedCriteria.map((criterion) => ({
-              command: criterion.command,
-              ...(criterion.cwd ? { cwd: criterion.cwd } : {}),
-              ...(criterion.timeoutMs ? { timeoutMs: criterion.timeoutMs } : {}),
-              record: true,
-            })),
+            commands: recordedCommandSpecs(recordedCriteria, workspace.root_path),
           });
-          recordedCriteria.forEach((criterion, index) => {
-            const exitCode = evidence.manifest.commands[index]?.exitCode ?? null;
-            if (exitCode !== (criterion.expectedExit ?? 0)) {
-              recordedFailure = `recorded command exited ${String(exitCode)}: ${criterion.command}`;
-            }
-          });
+          recordedFailure = recordedExitFailure(
+            recordedCriteria,
+            evidence.manifest.commands.map((command) => command.exitCode),
+          );
         }
         if (recordedCriteria.length === 0) {
           const tapePath = terminalDemoClaim(criteria);

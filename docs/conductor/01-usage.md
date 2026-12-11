@@ -141,7 +141,9 @@ agent working in that project can read and write every file there:
 | HTTP token | `<state>/workspaces/<name>-<hash>/token` |
 | Kill switch | `<state>/workspaces/<name>-<hash>/KILL` |
 | Daemon lock | `<state>/workspaces/<name>-<hash>/daemon.lock` |
-| Final-gate evidence and plan videos | `<state>/workspaces/<name>-<hash>/evidence`, `videos` |
+| Recorded step commands (`record: true`) | `<state>/workspaces/<name>-<hash>/evidence/steps/<step>/<run>/` |
+| Final-gate evidence and plan videos | `<state>/workspaces/<name>-<hash>/evidence/plans`, `videos` |
+| Failure frames | `<state>/workspaces/<name>-<hash>/frames/<step>/` |
 
 `<state>` is `CONDUCTOR_STATE_HOME` when set, else
 `~/Library/Application Support/Conductor` on macOS and
@@ -154,7 +156,10 @@ the workspace, and refuses to register a workspace that contains its database.
 
 The project's `.conductor/` folder still holds files written for the agent
 (plan documents, worktrees, the approach file). Conductor never trusts what it
-finds there.
+finds there. A `record: true` command is run by Conductor under its own
+recorder; a cast or manifest the agent leaves in the project is ignored.
+Dogfood records, screenshots and recording bundles are the agent's own work
+products: Conductor audits them, but they are never Conductor's evidence.
 
 **Upgrading.** The first start of this version moves an existing
 `<workspace>/.conductor/conductor.db`, `token` and `KILL` into the state folder.

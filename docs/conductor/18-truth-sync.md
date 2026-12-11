@@ -69,10 +69,13 @@ A `done` row is valid only when every link resolves. A missing link is `unverifi
 
 ## Mechanism 2: evidence bundle
 
-The verdict is captured by the engine, never written by the agent.
+The verdict is captured by the engine, never written by the agent. The bundle
+lives in Conductor's state folder, outside the project, so the agent can neither
+write nor rewrite it. Nothing under the project's `.conductor/evidence/` is ever
+read as evidence.
 
 ```
-.conductor/evidence/<step-id>/<run-id>/
+<state folder>/evidence/steps/<step-id>/<run-id>/
   manifest.json
   acceptance-01.stdout
   acceptance-01.stderr

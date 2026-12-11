@@ -31,7 +31,6 @@ import type { Tracer } from "#src/telemetry/tracing.ts";
 
 export type { Logger };
 export { jsonLogger, silentLogger };
-export const VERDICT_DIR = ".conductor/verdicts";
 export const APPROACH_STEP_KEY = "__approach";
 export const APPROACH_FILE = ".conductor/approach.md";
 export { parseCompletion } from "#src/agent/planner.ts";

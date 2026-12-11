@@ -253,7 +253,7 @@ verdict file. It is spawned only after the mechanical criteria pass.
 The verifier's structured outcome: pass or fail, reasons, and design findings. The word is a
 normalized synonym for "review result", never for an acceptance result.
 
-- Witness: `.conductor/verdicts/<step>.json`, `readVerdictReasons`.
+- Witness: the `step_verdicts` table, `recordVerdict`. Conductor never reads a verdict from the project.
 - Not: a criterion result. `CriterionResult` is one acceptance check.
 
 ## Final check
