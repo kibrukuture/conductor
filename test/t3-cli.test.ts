@@ -18,6 +18,23 @@ function runner(handler: (args: string[]) => CliResult): { run: CliRunner; calls
 const ok = (value: unknown): CliResult => ({ stdout: JSON.stringify(value), stderr: "", exitCode: 0 });
 
 describe("t3 cli adapter", () => {
+  test("a tracked thread it cannot read fails the run as a runtime failure, not a work failure", async () => {
+    const fake = runner((args) =>
+      args.includes("show")
+        ? { stdout: "", stderr: args.includes("th-gone") ? "thread not found" : "connection reset", exitCode: 1 }
+        : ok([]),
+    );
+    const adapter = new T3CliAdapter({ projectPath: "/tmp/p", runner: fake.run });
+    const events = await adapter.poll([
+      { runId: "run-1", sessionId: "th-gone" },
+      { runId: "run-2", sessionId: "th-flaky" },
+    ]);
+    const kinds = new Map(events.map((event) => [String(event.payload["sessionId"]), event.payload["runtimeFailure"]]));
+    expect(events.every((event) => event.type === "run_failed")).toBe(true);
+    expect(kinds.get("th-gone")).toBe("thread_missing");
+    expect(kinds.get("th-flaky")).toBe("unavailable");
+  });
+
   test("lists threads", async () => {
     const fake = runner(() => ok([{ threadId: "th-1", title: "one", status: "running" }]));
     const adapter = new T3CliAdapter({ projectPath: "/tmp/p", runner: fake.run });

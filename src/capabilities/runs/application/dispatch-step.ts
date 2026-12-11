@@ -11,6 +11,7 @@ import {
 } from "#src/capabilities/runs/application/dispatch-diagnostics.ts";
 import { resolveTarget } from "#src/capabilities/runs/application/dispatch-target.ts";
 import type { RunPort } from "#src/capabilities/runs/application/port.ts";
+import { settleRuntimeFailure } from "#src/capabilities/runs/application/runtime-settlement.ts";
 import { createRunWorktree } from "#src/capabilities/runs/application/worktree.ts";
 import type { RunRow } from "#src/capabilities/runs/domain/run.ts";
 import {
@@ -27,6 +28,7 @@ import type { PlanRow, SessionRow, StepRow } from "#src/engine/rows.ts";
 import { getPlan, getSession } from "#src/engine/store.ts";
 import type { ConnectionHealth } from "#src/runtime/health.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
+import { runtimeFailureKindOf } from "#src/runtime/runtime-failure.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 import { ConductorError, hashString, mustExist, parseJson } from "#src/shared/core.ts";
 import type { Logger } from "#src/shared/logging.ts";
@@ -275,6 +277,9 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
       workspaceText = `\n\n## Workspace\nWork in ${worktree.path} on branch ${worktree.branch}.`;
     } catch (error) {
       const detail = `could not create a run worktree: ${String(error)}`;
+      // The run never started: close it and hand its attempt back, so the
+      // block names the host problem without charging the step for it.
+      host.runs.finishCancelled(run.id, now, { restoreAttempt: true });
       blockStep(host.db, step.id, now, detail);
       host.db
         .query("UPDATE steps SET dispatch_blocked_json = ? WHERE id = ?")
@@ -324,6 +329,24 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
     span?.end("ok", { runId: run.id });
     return true;
   } catch (error) {
+    // The runtime itself failed (its CLI, an unreachable or vanished thread):
+    // the work was never attempted, so the attempt is handed back and the
+    // runtime is backed off instead of the step being charged.
+    const runtimeFailure = runtimeFailureKindOf(error);
+    if (runtimeFailure) {
+      settleRuntimeFailure(
+        host,
+        { runId: run.id, runtime: target.runtime, kind: runtimeFailure, error: String(error) },
+        now,
+      );
+      host.logger.warn("dispatch hit a runtime failure", {
+        stepId: step.id,
+        kind: runtimeFailure,
+        error: String(error),
+      });
+      span?.end("error", { runId: run.id, error: String(error).slice(0, 200) });
+      return false;
+    }
     // A refused prompt is not automatically retryable: a 401 or a bad request
     // will fail the same way three times and waste the attempts.
     const isRetryable = error instanceof ConductorError ? error.isRetryable : true;

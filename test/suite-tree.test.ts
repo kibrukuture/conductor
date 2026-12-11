@@ -40,6 +40,8 @@ const out = process.argv[2];
 const worker = 'import { appendFileSync } from "node:fs"; appendFileSync(String(process.env.CONDUCTOR_SUITE_RUN), process.pid + "\\n"); await Bun.sleep(300000);';
 const child = Bun.spawn(["bun", "-e", worker], { stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true });
 writeFileSync(out, child.pid + "\\n");
+// Output tells the stall watchdog the parent is alive; this test is about reaping.
+console.log("spawned " + child.pid);
 await Bun.sleep(1500);
 process.exit(0);
 `,
