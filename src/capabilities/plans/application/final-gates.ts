@@ -17,6 +17,7 @@ import {
   recordedExitFailure,
   splitRecorded,
 } from "#src/capabilities/plans/application/evidence/step-evidence.ts";
+import { LEVEL_ORDERS, type RepairLevel, repairLevelAt } from "#src/capabilities/plans/application/repair-levels.ts";
 import { finishStage, startStage } from "#src/capabilities/plans/application/stage-events.ts";
 import type { PlanRow } from "#src/capabilities/plans/domain/plan.ts";
 import { captureEvidence } from "#src/capabilities/truth/index.ts";
@@ -301,13 +302,6 @@ const FINAL_REPAIR_PREFIX = "final-repair-";
 const REPAIR_OUTPUT_CHARS = 6000;
 
 /**
- * How Conductor changes approach when the same failure keeps coming back with
- * no progress. There is no last level: after a new approach the ladder repeats.
- */
-export const REPAIR_LEVEL_ORDER = ["repair", "research", "stronger_model", "new_approach"] as const;
-export type RepairLevel = (typeof REPAIR_LEVEL_ORDER)[number];
-
-/**
  * An external failure (the network, a provider, the disk) is not the agent's to
  * fix: the gate waits and retries with capped backoff and never fails the plan.
  * A failure in the work always goes back to the agent, with no round limit:
@@ -355,7 +349,7 @@ function recordFinalFailure(
     const criteria = parseJson<AcceptanceCriterion[]>(plan.final_check_json, []);
     const repairNumber = finalRepairCount(host.db, failure.planId) + 1;
     const stuckCount = unchangedRepairCount(host.db, failure.planId, outputHash);
-    const level = REPAIR_LEVEL_ORDER[stuckCount % REPAIR_LEVEL_ORDER.length] ?? "repair";
+    const level = repairLevelAt(stuckCount);
     const model =
       level === "stronger_model"
         ? resolveModel(
@@ -424,24 +418,6 @@ function unchangedRepairCount(db: Database, planId: string, outputHash: string):
   }
   return count;
 }
-
-const LEVEL_ORDERS: Record<RepairLevel, readonly string[]> = {
-  repair: ["Fix the cause so the final check passes."],
-  research: [
-    "This exact failure came back after your last fix: the previous approach did not work.",
-    "Before changing code, research it deeply: search the web, read the official documentation and the source of",
-    "the tools and libraries involved, and find the real cause. Write down what you found and the sources, then fix it.",
-  ],
-  stronger_model: [
-    "This exact failure has survived repeated fixes and research. You are a stronger model brought in for it.",
-    "Re-read the failure from scratch, verify every assumption the earlier attempts made, and fix the real cause.",
-  ],
-  new_approach: [
-    "This exact failure has survived every fix so far. Stop repeating what was tried.",
-    "First write down what was tried and why it failed. Then solve it a different way: a different design,",
-    "library or structure for the failing part. The result must still pass every check.",
-  ],
-};
 
 /** The exact failure, as the agent's next task, with the level's orders. */
 function repairBrief(

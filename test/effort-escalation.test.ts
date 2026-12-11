@@ -92,9 +92,11 @@ describe("effort escalation", () => {
       return `${textIn(parsed, "from")}->${textIn(parsed, "to")}`;
     });
     expect(pairs).toEqual(["low->medium", "medium->high", "high->max"]);
+    // At max effort the step is stuck, not failed: Conductor reopens it at the
+    // next repair level instead of leaving it blocked.
     const step = mustExist(getPlanSteps(ctx.db, ctx.plan.id)[0], "getPlanSteps(ctx.db, ctx.plan.id)[0]");
-    expect(step.status).toBe("blocked");
-    expect(step.model_variant).toBe("max");
+    expect(step.status).not.toBe("done");
+    expect(step.escalated_at).not.toBeNull();
   });
 
   test("a runtime without switchModel notes it once and keeps dispatching", async () => {

@@ -1,10 +1,15 @@
 import type { Database } from "bun:sqlite";
 import { resolveModel, SqliteModelHealth } from "#src/capabilities/models/index.ts";
+import {
+  REPAIR_LEVEL_ORDER,
+  type RepairLevel,
+  repairLevelAt,
+} from "#src/capabilities/plans/application/repair-levels.ts";
 import { audit, enqueueOutbox } from "#src/engine/domain.ts";
 import type { StepRow } from "#src/engine/rows.ts";
 import { getPlan } from "#src/engine/store.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { rows as rowsOf } from "#src/shared/core.ts";
+import { row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 
 /** The state blocked-step escalation reads. */
@@ -14,10 +19,18 @@ export interface EscalationHost {
   readonly now: number;
 }
 
+/** Fresh attempts a stuck step gets at each new level. */
+const LEVEL_ATTEMPTS = 2;
+
 /**
- * A blocked step is not necessarily a dead end. Escalate it once: extra
- * attempts, the stronger role model, and the plan reopened if it was blocked.
- * `escalated_at` guarantees it happens at most once per step.
+ * A step that used up its attempts is stuck, not failed: there is no such
+ * thing as "the agent failed". Each time it gets stuck Conductor reopens it one
+ * level higher in REPAIR_LEVEL_ORDER (research, the stronger model, a new
+ * approach, then the order repeats), with fresh attempts and the level's
+ * orders in its repair prompt. Nobody is asked.
+ *
+ * Only steps that ran out of attempts climb. A step the owner blocked by hand,
+ * or one blocked for a truth reason (stale_reason), is left alone.
  */
 export function escalateBlockedSteps(host: EscalationHost): Promise<number> {
   const escalation = host.config.policy.escalation;
@@ -27,7 +40,7 @@ export function escalateBlockedSteps(host: EscalationHost): Promise<number> {
     host.db
       .query(
         `SELECT s.* FROM steps s JOIN plans p ON p.id = s.plan_id
-       WHERE s.status IN ('blocked','stale') AND s.escalated_at IS NULL AND s.attempt_count < 4
+       WHERE s.status = 'blocked' AND s.stale_reason IS NULL AND s.attempt_count >= s.max_attempts
          AND p.status IN ('active','blocked')
        ORDER BY s.priority DESC, s.created_at`,
       )
@@ -38,25 +51,33 @@ export function escalateBlockedSteps(host: EscalationHost): Promise<number> {
   for (const step of steps) {
     const plan = getPlan(host.db, step.plan_id);
     if (!plan) continue;
-    const resolved = resolveModel({ roles: host.config.models.roles }, escalation.role, health, now);
+    const levelNumber = stepLevelCount(host.db, step.id) + 1;
+    const level = repairLevelAt(levelNumber);
+    const model =
+      level === "stronger_model"
+        ? resolveModel({ roles: host.config.models.roles }, escalation.role, health, now).model
+        : null;
+    const extraAttempts = Math.max(LEVEL_ATTEMPTS, escalation.extraAttempts);
     const changed = tx(host.db, () => {
       const updated = host.db
         .query(
-          `UPDATE steps SET status = 'ready', max_attempts = MIN(4, max_attempts + ?), model = COALESCE(?, model),
+          `UPDATE steps SET status = 'ready', max_attempts = attempt_count + ?, model = COALESCE(?, model),
              escalated_at = ?, updated_at = ?
-           WHERE id = ? AND status IN ('blocked','stale') AND escalated_at IS NULL`,
+           WHERE id = ? AND status = 'blocked' AND attempt_count >= max_attempts`,
         )
-        .run(escalation.extraAttempts, resolved.model, now, now, step.id).changes;
+        .run(extraAttempts, model, now, now, step.id).changes;
       if (updated !== 1) return 0;
       audit(host.db, now, "system", "step.escalated", "step", step.id, undefined, {
-        extraAttempts: escalation.extraAttempts,
-        model: resolved.model,
+        extraAttempts,
+        level,
+        levelNumber,
+        model,
         role: escalation.role,
       });
       enqueueOutbox(host.db, {
         topic: "step.escalated",
-        payload: { stepId: step.id, planId: plan.id, model: resolved.model },
-        dedupeKey: `escalation:${step.id}`,
+        payload: { stepId: step.id, planId: plan.id, level, model },
+        dedupeKey: `escalation:${step.id}:${levelNumber}`,
         now,
       });
       if (plan.status === "blocked") {
@@ -69,4 +90,26 @@ export function escalateBlockedSteps(host: EscalationHost): Promise<number> {
     escalated += changed;
   }
   return Promise.resolve(escalated);
+}
+
+/** How many times this step has climbed a level already. */
+function stepLevelCount(db: Database, stepId: string): number {
+  return (
+    rowOf<{ n: number }>(
+      db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'step.escalated' AND entity_id = ?").get(stepId),
+    )?.n ?? 0
+  );
+}
+
+/** The level a step is working at now; "repair" until it first gets stuck. */
+export function currentStepLevel(db: Database, stepId: string): RepairLevel {
+  const latest = rowOf<{ level: string | null }>(
+    db
+      .query(
+        `SELECT json_extract(after_json, '$.level') AS level FROM audit_log
+         WHERE action = 'step.escalated' AND entity_id = ? ORDER BY id DESC LIMIT 1`,
+      )
+      .get(stepId),
+  );
+  return REPAIR_LEVEL_ORDER.find((level) => level === latest?.level) ?? "repair";
 }

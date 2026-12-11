@@ -6,12 +6,14 @@ import { detectResearchTriggers, researchInstruction, researchText } from "#src/
 import { renderSkills, type Skill, selectSkills } from "#src/agent/skills.ts";
 import { type AcceptanceCriterion, acceptanceToCommand } from "#src/agent/verify.ts";
 import { buildCheckpoint, renderCheckpoint } from "#src/capabilities/compaction/index.ts";
+import { currentStepLevel } from "#src/capabilities/plans/application/escalation.ts";
 import {
   dogfoodArtifactPath,
   dogfoodInstruction,
   dogfoodSurfaces,
 } from "#src/capabilities/plans/application/evidence/dogfood-evidence.ts";
 import { APPROACH_FILE, APPROACH_STEP_KEY } from "#src/capabilities/plans/application/plan-lifecycle.ts";
+import { LEVEL_ORDERS } from "#src/capabilities/plans/application/repair-levels.ts";
 import { getLatestRunForStep } from "#src/capabilities/runs/index.ts";
 import { getWorkspace, recall } from "#src/engine/domain.ts";
 import type { PlanRow, SessionRow, StepRow } from "#src/engine/rows.ts";
@@ -229,6 +231,7 @@ export function composeForStep(
         researchInstruction: researchTriggers.length > 0 ? researchInstruction(step.key, researchTriggers) : undefined,
         dogfoodInstruction:
           expected.length > 0 ? dogfoodInstruction(step.key, expected, dogfoodArtifactPath(step.key)) : undefined,
+        repairOrders: repairOrdersFor(host, step),
         projectRules: rulesSession ? projectRules(host, rulesSession) : undefined,
         checkpoint: rulesSession
           ? renderCheckpoint(buildCheckpoint(host.db, plan.id), host.config.compaction.checkpointTokens)
@@ -255,4 +258,17 @@ export function composeForStep(
     },
   );
   return { ...composed, text: `${statusLine(host)}\n\n${composed.text}` };
+}
+
+/**
+ * Once a step has been stuck, every attempt carries the orders of the level it
+ * reached: research, a stronger model, a new approach. A step that never got
+ * stuck gets none.
+ */
+function repairOrdersFor(host: PromptCompositionHost, step: StepRow): string | undefined {
+  const level = currentStepLevel(host.db, step.id);
+  if (level === "repair" && step.escalated_at === null) return undefined;
+  return [...LEVEL_ORDERS[level], "Never weaken, skip or delete a check or a test to make it pass; fix the work."].join(
+    "\n",
+  );
 }
