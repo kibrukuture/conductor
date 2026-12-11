@@ -100,10 +100,6 @@ export abstract class ServiceModels extends EngineApi {
   }
 
   /** After a successful reauth, blocked steps get a fresh attempt and their plans come back. */
-  clearReauthBlocks(sessionId: string, now = this.now): number {
-    return this.sessionAuth.clearReauthBlocks(sessionId, now);
-  }
-
   async startT3Login(input: sessionAttachment.T3LoginInput): Promise<sessionAttachment.T3LoginResult> {
     return this.sessionAuth.startT3Login(input);
   }

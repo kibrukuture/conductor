@@ -87,7 +87,6 @@ describe("reconnect taxonomy", () => {
       workspaceRoot: ctx.root,
       config: {
         ...DEFAULT_CONFIG,
-        policy: { ...DEFAULT_CONFIG.policy, rematerializeSession: true },
       },
     });
     const plan = conductor.createPlan({

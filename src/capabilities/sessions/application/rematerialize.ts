@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { acquireLease, getActiveLease } from "#src/capabilities/leases/index.ts";
 import { audit, getWorkspace, pausePlan } from "#src/engine/domain.ts";
 import { getSession, listPlans } from "#src/engine/store.ts";
-import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
+import type { RuntimeAdapter, RuntimeSession } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 import { ConductorError } from "#src/shared/core.ts";
 
@@ -16,6 +16,12 @@ export interface RematerializeHost {
   readonly ownerId: string;
 }
 
+/**
+ * Replaces a runtime session that no longer exists. The plan and the step are
+ * in every prompt and the code is in git, so the new session has what it needs.
+ * A runtime that cannot create one now is tried again on the next pass; it
+ * never stops the tick or the other plans.
+ */
 export async function rematerializeLostSessions(
   host: RematerializeHost,
 ): Promise<{ replaced: number; paused: number }> {
@@ -32,23 +38,32 @@ export async function rematerializeLostSessions(
     } catch (error) {
       if (!(error instanceof ConductorError) || error.code !== "not_found") continue;
     }
-    if (!host.config.policy.rematerializeSession || !adapter.createSession) {
+    if (!adapter.createSession) {
       pausePlan(host.db, plan.id, now, "runtime session lost");
       paused++;
       continue;
     }
     const workspace = getWorkspace(host.db, session.workspace_id);
     if (!workspace) continue;
-    const replacement = await adapter.createSession(
-      { id: workspace.id, rootPath: workspace.root_path },
-      {
-        title: `Conductor reattach: ${plan.title}`,
-        message: "Reply with exactly: ready. Conductor sends the plan and your step in the next message.",
-      },
-    );
+    let replacementSession: RuntimeSession;
+    try {
+      replacementSession = await adapter.createSession(
+        { id: workspace.id, rootPath: workspace.root_path },
+        {
+          title: `Conductor reattach: ${plan.title}`,
+          message: "Reply with exactly: ready. Conductor sends the plan and your step in the next message.",
+        },
+      );
+    } catch (error) {
+      audit(host.db, now, "system", "session.rematerialize_failed", "session", session.id, undefined, {
+        planId: plan.id,
+        error: String(error).slice(0, 300),
+      });
+      continue;
+    }
     host.db
       .query("UPDATE sessions SET runtime_session_id = ?, updated_at = ? WHERE id = ?")
-      .run(replacement.id, now, session.id);
+      .run(replacementSession.id, now, session.id);
     const lease = getActiveLease(host.db, session.id);
     if (lease) {
       host.db.query("UPDATE leases SET released_at = ?, updated_at = ? WHERE id = ?").run(now, now, lease.id);
@@ -69,7 +84,7 @@ export async function rematerializeLostSessions(
       {
         runtimeSessionId: session.runtime_session_id,
       },
-      { runtimeSessionId: replacement.id, planId: plan.id },
+      { runtimeSessionId: replacementSession.id, planId: plan.id },
     );
     replaced++;
   }

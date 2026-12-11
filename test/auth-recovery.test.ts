@@ -7,15 +7,22 @@ import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { ConductorError, FixedClock, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
+import { ConductorError, FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
-import { jsonRecord } from "#test/helpers.ts";
+import { jsonRecord, standInCompliantCheck } from "#test/helpers.ts";
 
 function setup(runtime: FakeRuntime) {
   const db = openDatabase(":memory:");
   const clock = new FixedClock(1_700_000_000_000);
   const root = mkdtempSync(join(tmpdir(), "conductor-auth-"));
-  const conductor = new Conductor({ db, clock, runtime, ownerId: "daemon-a", workspaceRoot: root });
+  const conductor = new Conductor({
+    checkTarget: standInCompliantCheck,
+    db,
+    clock,
+    runtime,
+    ownerId: "daemon-a",
+    workspaceRoot: root,
+  });
   const workspace = mustExist(
     conductor.registerWorkspace({ name: "a", rootPath: root }),
     "conductor.registerWorkspace({ name:  a , rootPath:",
@@ -28,15 +35,26 @@ function setup(runtime: FakeRuntime) {
     goal: "g",
     steps: [{ key: "s1", title: "one", description: "d", acceptance: [], maxAttempts: 3 }],
   });
-  return { db, conductor, plan, session };
+  return { db, clock, conductor, plan, session };
 }
 
-class ReauthFails extends FakeRuntime {
-  override async sendPrompt(): Promise<never> {
-    await Promise.resolve();
-    throw new ConductorError("approval_required", "MCP failed: 401", { reauth: true }, false);
+/** Refuses every prompt with the given error until the owner fixes the cause. */
+class RefusingRuntime extends FakeRuntime {
+  isRefusing = true;
+  private readonly refusal: ConductorError;
+
+  constructor(refusal: ConductorError) {
+    super();
+    this.refusal = refusal;
+  }
+
+  override sendPrompt(...input: Parameters<FakeRuntime["sendPrompt"]>): ReturnType<FakeRuntime["sendPrompt"]> {
+    return this.isRefusing ? Promise.reject(this.refusal) : super.sendPrompt(...input);
   }
 }
+
+const LOGIN_EXPIRED = new ConductorError("approval_required", "MCP failed: 401", { reauth: true }, false);
+const BAD_REQUEST = new ConductorError("internal", "MCP failed: 400", { status: 400 }, false);
 
 class TransientFails extends FakeRuntime {
   override async sendPrompt(): Promise<never> {
@@ -46,35 +64,47 @@ class TransientFails extends FakeRuntime {
 }
 
 describe("auth recovery", () => {
-  test("a 401 blocks once and asks the owner to re-login", async () => {
-    const runtime = new ReauthFails();
-    runtime.addSession("rt-1", "ws");
-    const ctx = setup(runtime);
-    ctx.conductor.submitPlan(ctx.plan.id);
-    await ctx.conductor.tick();
-    const step = mustExist(getPlanSteps(ctx.db, ctx.plan.id)[0], "getPlanSteps(ctx.db, ctx.plan.id)[0]");
-    expect(step.status).toBe("blocked");
-    expect(step.attempt_count).toBe(1);
-    const audit = mustExistRow(
-      rowOf<{
-        n: number;
-      }>(ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'session.reauth_required'").get()),
-      "row",
-    );
-    expect(audit.n).toBe(1);
-    const pending = listApprovals(ctx.db, "pending");
-    expect(pending.length).toBe(1);
-    expect(jsonRecord(mustExist(pending[0], "pending[0]").payload_json)["reauth"]).toBe(true);
-  });
+  test.each([
+    ["an expired login", LOGIN_EXPIRED, 1],
+    ["a refused prompt", BAD_REQUEST, 0],
+  ])(
+    "%s costs no attempt, never blocks, and the plan goes on once it is fixed",
+    async (_name, refusal, noticeCount) => {
+      const runtime = new RefusingRuntime(refusal);
+      runtime.addSession("rt-1", "ws");
+      const ctx = setup(runtime);
+      ctx.conductor.submitPlan(ctx.plan.id);
+      for (let index = 0; index < 12; index += 1) {
+        await ctx.conductor.tick();
+        const step = mustExist(getPlanSteps(ctx.db, ctx.plan.id)[0], "step");
+        expect(step.status).toBe("ready");
+        expect(step.attempt_count).toBe(0);
+        ctx.clock.advance(10 * 60_000);
+      }
+      // The owner is told once, not once per retry, and nothing waits on the answer.
+      const pending = listApprovals(ctx.db, "pending");
+      expect(pending.length).toBe(noticeCount);
+      if (pending[0]) expect(jsonRecord(pending[0].payload_json)["reauth"]).toBe(true);
+
+      // Fixed outside Conductor, for example by a login in another terminal.
+      runtime.isRefusing = false;
+      for (let index = 0; index < 12 && getPlan(ctx.db, ctx.plan.id)?.status !== "done"; index += 1) {
+        await ctx.conductor.tick();
+        ctx.clock.advance(10 * 60_000);
+      }
+      expect(getPlan(ctx.db, ctx.plan.id)?.status).toBe("done");
+    },
+  );
 
   test("a rejected credential reauthorizes itself and recovers the plan", async () => {
-    const runtime = new ReauthFails();
+    const runtime = new RefusingRuntime(LOGIN_EXPIRED);
     runtime.addSession("rt-1", "ws");
     const db = openDatabase(":memory:");
     const clock = new FixedClock(1_700_000_000_000);
     const root = mkdtempSync(join(tmpdir(), "conductor-reauth-"));
     let captured = "";
     const conductor = new Conductor({
+      checkTarget: standInCompliantCheck,
       db,
       clock,
       runtime,
@@ -90,6 +120,7 @@ describe("auth recovery", () => {
           await Promise.resolve();
           captured = "http://consent.example/authorize";
           capture(captured);
+          runtime.isRefusing = false;
           return { accessToken: "x", tokenType: "Bearer" };
         },
         load: () => null,
@@ -111,15 +142,13 @@ describe("auth recovery", () => {
     });
     conductor.submitPlan(plan.id);
     await conductor.tick();
-    for (
-      let i = 0;
-      i < 100 && mustExist(getPlanSteps(db, plan.id)[0], "getPlanSteps(db, plan.id)[0]").status !== "ready";
-      i++
-    )
-      await new Promise((r) => setTimeout(r, 10));
+    for (let index = 0; index < 20 && getPlan(db, plan.id)?.status !== "done"; index += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      clock.advance(5 * 60_000);
+      await conductor.tick();
+    }
     expect(captured).toContain("consent.example");
-    expect(mustExist(getPlanSteps(db, plan.id)[0], "getPlanSteps(db, plan.id)[0]").status).toBe("ready");
-    expect(mustExist(getPlan(db, plan.id), "getPlan(db, plan.id)").status).toBe("active");
+    expect(getPlan(db, plan.id)?.status).toBe("done");
   });
 
   test("a callback timeout returns without starting a second login", async () => {
@@ -130,6 +159,7 @@ describe("auth recovery", () => {
     const root = mkdtempSync(join(tmpdir(), "conductor-reauth-timeout-"));
     let logins = 0;
     const conductor = new Conductor({
+      checkTarget: standInCompliantCheck,
       db,
       clock,
       runtime,
@@ -161,6 +191,10 @@ describe("auth recovery", () => {
     conductor.attachSession(session.id, "tester");
     expect(await conductor.autoReauthorize(session.id)).toBe(false);
     // A second request joins the running login instead of starting another.
+    expect(await conductor.autoReauthorize(session.id)).toBe(false);
+    expect(logins).toBe(1);
+    // With no answer, the next automatic login waits; it opens a browser tab.
+    clock.advance(30 * 60_000);
     expect(await conductor.autoReauthorize(session.id)).toBe(false);
     expect(logins).toBe(1);
   });

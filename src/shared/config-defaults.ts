@@ -23,7 +23,6 @@ export const DEFAULT_CONFIG: ConductorConfig = {
   policy: {
     blockPlanOnBlockedStep: true,
     permissionMode: "safe",
-    rematerializeSession: false,
     requireStrongAcceptance: false,
     requireApproach: false,
     requireVisualEvidence: true,

@@ -21,7 +21,7 @@ import type { ConnectionHealth } from "#src/runtime/health.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import { runtimeFailureKindOf } from "#src/runtime/runtime-failure.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { ConductorError, hashString, mustExist, parseJson } from "#src/shared/core.ts";
+import { hashString, mustExist, parseJson } from "#src/shared/core.ts";
 import type { Logger } from "#src/shared/logging.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";
 import type { Tracer } from "#src/telemetry/tracing.ts";
@@ -301,9 +301,10 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
     span?.end("ok", { runId: run.id });
     return true;
   } catch (error) {
-    // The runtime itself failed (its CLI, an unreachable or vanished thread):
-    // the work was never attempted, so the attempt is handed back and the
-    // runtime is backed off instead of the step being charged.
+    // The runtime itself failed (its CLI, an unreachable or vanished thread, an
+    // expired login) or refused the prompt: the work was never attempted, so
+    // the attempt is handed back and the runtime is backed off instead of the
+    // step being charged or blocked.
     const runtimeFailure = runtimeFailureKindOf(error);
     if (runtimeFailure) {
       settleRuntimeFailure(
@@ -311,6 +312,7 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
         { runId: run.id, runtime: target.runtime, kind: runtimeFailure, error: String(error) },
         now,
       );
+      if (runtimeFailure === "login_expired") requestLogin(host, target.id, String(error), now);
       host.logger.warn("dispatch hit a runtime failure", {
         stepId: step.id,
         kind: runtimeFailure,
@@ -319,27 +321,37 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
       span?.end("error", { runId: run.id, error: String(error).slice(0, 200) });
       return false;
     }
-    // A refused prompt is not automatically retryable: a 401 or a bad request
-    // will fail the same way three times and waste the attempts.
-    const isRetryable = error instanceof ConductorError ? error.isRetryable : true;
-    host.runs.finishFailed(run.id, isRetryable, { error: String(error) }, now);
-    const details = error instanceof ConductorError ? error.details : undefined;
-    if (typeof details === "object" && details !== null && "reauth" in details && details.reauth === true) {
-      audit(host.db, now, "system", "session.reauth_required", "session", target.id, undefined, {
-        error: String(error).slice(0, 300),
-      });
-      host.requestApproval({
-        sessionId: target.id,
-        kind: "permission_reply",
-        payload: { reauth: true, message: "T3 authorization expired: run `conductor t3 login --url <mcp url>`" },
-        channel: host.config.approvals.channels[0] ?? "cli",
-        expiresAt: now + 24 * 3_600_000,
-        now,
-      });
-      if (host.config.auth.autoReauth) void host.autoReauthorize(target.id);
-    }
+    host.runs.finishFailed(run.id, true, { error: String(error) }, now);
     host.logger.error("dispatch failed", { stepId: step.id, error: String(error) });
     span?.end("error", { runId: run.id, error: String(error).slice(0, 200) });
     return false;
   }
+}
+
+/**
+ * Tells the owner a login expired, once while the notice is open, and starts
+ * the automatic login. Nothing waits on the answer: the runtime is backed off
+ * and tried again, so the plan goes on however the login gets renewed.
+ */
+function requestLogin(host: RunStepHost, sessionId: string, error: string, now: number): void {
+  audit(host.db, now, "system", "session.reauth_required", "session", sessionId, undefined, {
+    error: error.slice(0, 300),
+  });
+  const pendingRequest = host.db
+    .query(
+      `SELECT 1 FROM approvals WHERE session_id = ? AND status = 'pending' AND kind = 'permission_reply'
+         AND json_extract(payload_json, '$.reauth') = 1`,
+    )
+    .get(sessionId);
+  if (!pendingRequest) {
+    host.requestApproval({
+      sessionId,
+      kind: "permission_reply",
+      payload: { reauth: true, message: "T3 authorization expired: run `conductor t3 login --url <mcp url>`" },
+      channel: host.config.approvals.channels[0] ?? "cli",
+      expiresAt: now + 24 * 3_600_000,
+      now,
+    });
+  }
+  if (host.config.auth.autoReauth) void host.autoReauthorize(sessionId);
 }

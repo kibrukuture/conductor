@@ -45,14 +45,14 @@ describe("attempt accounting", () => {
       ctx.db.query("SELECT status, started_at FROM runs").all(),
     );
     expect(runs).toHaveLength(1);
-    expect(runs[0]?.status).toBe("failed");
+    // The prompt never reached the agent: the run is cancelled, not failed.
+    expect(runs[0]?.status).toBe("cancelled");
     expect(runs[0]?.started_at).toBeNull();
 
-    const step = rowsOf<{ id: string }>(ctx.db.query("SELECT id FROM steps").all())[0];
-    if (!step) throw new Error("step missing");
-    ctx.conductor.unblockStep(step.id);
-
+    // Nobody unblocks anything: the health probe reaches the runtime again.
     ctx.runtime.sendPrompt = original;
+    ctx.clock.advance(10 * 60_000);
+    await ctx.conductor.probeRuntimeHealth();
     expect(await ctx.conductor.dispatchReadySteps()).toBe(1);
     expect(usedAttempts(ctx)).toBe(1);
   });

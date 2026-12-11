@@ -3,7 +3,7 @@ import { audit } from "#src/engine/domain.ts";
 import { OAuthClient, type OAuthSession } from "#src/runtime/oauth.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 import { t3Transport } from "#src/shared/config.ts";
-import { ConductorError, isRecord, rows as rowsOf } from "#src/shared/core.ts";
+import { ConductorError, isRecord } from "#src/shared/core.ts";
 import type { Logger } from "#src/shared/logging.ts";
 
 interface PendingLogin {
@@ -41,8 +41,12 @@ export interface SessionAuthHost {
   readonly reauthMintCode?: () => { code: string; expiresAt: string };
 }
 
+/** How long between automatic logins, so an absent owner does not return to a pile of tabs. */
+export const AUTO_LOGIN_WAIT_MS = 60 * 60_000;
+
 export class SessionAuth {
   private pendingLogin: PendingLogin | null = null;
+  private lastAutoLoginAt = Number.NEGATIVE_INFINITY;
 
   private readonly host: SessionAuthHost;
 
@@ -56,12 +60,16 @@ export class SessionAuth {
   }
 
   /**
-   * Reconnects without a human command: starts the consent flow, waits for it,
-   * then releases the steps that were blocked only because of the credential.
+   * Reconnects without a human command: starts the consent flow and waits for
+   * it. Steps are never blocked by an expired login, so nothing needs releasing:
+   * the next health probe reaches the runtime and dispatch goes on. The flow
+   * opens a browser tab, so it starts at most once per AUTO_LOGIN_WAIT_MS.
    */
   async autoReauthorize(sessionId: string): Promise<boolean> {
     const mcpUrl = this.host.config.runtime.t3code?.mcpUrl;
     if (!mcpUrl || t3Transport(this.host.config) !== "mcp" || this.pendingLogin) return false;
+    if (this.host.now - this.lastAutoLoginAt < AUTO_LOGIN_WAIT_MS) return false;
+    this.lastAutoLoginAt = this.host.now;
     try {
       await this.startT3Login({
         mcpUrl,
@@ -69,8 +77,7 @@ export class SessionAuth {
         mintCode: this.host.reauthMintCode,
         timeoutMs: 15_000,
         onSuccess: () => {
-          const released = this.clearReauthBlocks(sessionId, this.host.now);
-          this.host.logger.info("reauthorized", { sessionId, releasedPlans: released });
+          this.host.logger.info("reauthorized", { sessionId });
         },
       });
     } catch (error) {
@@ -86,27 +93,6 @@ export class SessionAuth {
     );
     const outcome = await Promise.race([login.done.then(() => "done" as const), timeoutMs]);
     return outcome === "done";
-  }
-
-  clearReauthBlocks(sessionId: string, now = this.host.now): number {
-    const plans = rowsOf<{
-      id: string;
-    }>(this.host.db.query("SELECT id FROM plans WHERE session_id = ? AND status = 'blocked'").all(sessionId));
-    for (const plan of plans) {
-      this.host.db
-        .query(
-          `UPDATE steps SET status = 'ready',
-             max_attempts = CASE WHEN attempt_count >= max_attempts THEN attempt_count + 1 ELSE max_attempts END,
-             updated_at = ?
-           WHERE plan_id = ? AND status = 'blocked'`,
-        )
-        .run(now, plan.id);
-      this.host.db
-        .query("UPDATE plans SET status = 'active', updated_at = ? WHERE id = ? AND status = 'blocked'")
-        .run(now, plan.id);
-      audit(this.host.db, now, "system", "plan.recovered_after_reauth", "plan", plan.id);
-    }
-    return plans.length;
   }
 
   /**
