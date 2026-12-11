@@ -1,0 +1,34 @@
+import { ConductorError } from "#src/shared/core.ts";
+
+/**
+ * A failure of the runtime itself (its CLI exiting non-zero, unreadable
+ * output, a thread that no longer exists), as opposed to a failure of the work
+ * the runtime was asked to do. It is thrown only by runtime adapters, so the
+ * engine can tell the two apart by type instead of by matching error text.
+ *
+ * A missing thread keeps the `not_found` code: session rematerialization
+ * replaces exactly those threads.
+ */
+export class RuntimeUnavailableError extends ConductorError {
+  public readonly isThreadMissing: boolean;
+
+  constructor(message: string, isThreadMissing: boolean, details?: unknown) {
+    super(isThreadMissing ? "not_found" : "internal", message, details, !isThreadMissing);
+    this.isThreadMissing = isThreadMissing;
+    this.name = "RuntimeUnavailableError";
+  }
+}
+
+/** How a runtime failure is named in a run_failed event payload. */
+export type RuntimeFailureKind = "thread_missing" | "unavailable";
+
+export function runtimeFailureKindOf(error: unknown): RuntimeFailureKind | null {
+  if (!(error instanceof RuntimeUnavailableError)) return null;
+  return error.isThreadMissing ? "thread_missing" : "unavailable";
+}
+
+/** Reads the runtime failure a run_failed payload carries, if any. */
+export function runtimeFailureKindIn(payload: Record<string, unknown>): RuntimeFailureKind | null {
+  const kind = payload["runtimeFailure"];
+  return kind === "thread_missing" || kind === "unavailable" ? kind : null;
+}

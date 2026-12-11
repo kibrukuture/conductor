@@ -10,6 +10,7 @@ import type {
   TrackedRun,
   WorkspaceRef,
 } from "#src/runtime/runtime.ts";
+import { RuntimeUnavailableError, runtimeFailureKindOf } from "#src/runtime/runtime-failure.ts";
 import { bunCliRunner, type CliRunner, type PendingTurn, type T3CliOptions } from "#src/runtime/t3-cli-types.ts";
 
 export type { CliResult, CliRunner, T3CliOptions } from "#src/runtime/t3-cli-types.ts";
@@ -66,19 +67,17 @@ export class T3CliAdapter implements RuntimeAdapter {
     if (spawn.exitCode !== 0) {
       const detail = `${spawn.stderr}\n${spawn.stdout}`;
       const isMissing = /no longer available|not found|unknown thread|does not exist/i.test(detail);
-      throw new ConductorError(
-        isMissing ? "not_found" : "internal",
-        `t3 ${args.join(" ")} failed with exit ${spawn.exitCode}`,
-        { stderr: spawn.stderr.slice(-2000), stdout: spawn.stdout.slice(-2000) },
-        !isMissing,
-      );
+      throw new RuntimeUnavailableError(`t3 ${args.join(" ")} failed with exit ${spawn.exitCode}`, isMissing, {
+        stderr: spawn.stderr.slice(-2000),
+        stdout: spawn.stdout.slice(-2000),
+      });
     }
     const text = spawn.stdout.trim();
     if (!text) return null;
     try {
       return JSON.parse(text);
     } catch {
-      throw new ConductorError("internal", `t3 ${args.join(" ")} returned non-JSON output`, {
+      throw new RuntimeUnavailableError(`t3 ${args.join(" ")} returned non-JSON output`, false, {
         stdout: text.slice(-2000),
       });
     }
@@ -233,6 +232,8 @@ export class T3CliAdapter implements RuntimeAdapter {
               idempotencyKey: pending.idempotencyKey,
               runtimeSessionId: threadId,
               error: `thread unavailable: ${error instanceof Error ? error.message : String(error)}`,
+              // The runtime failed, not the work: the engine hands the attempt back.
+              runtimeFailure: runtimeFailureKindOf(error) ?? "unavailable",
             },
             receivedAt: this.now(),
           });

@@ -55,8 +55,13 @@ export function readGitChanges(root: string): GitChange[] | null {
     const status = block.slice(0, 2);
     const path = block.slice(3);
     changes.push({ path, status });
-    // A rename or copy carries the old path in the next NUL block.
-    if (status.includes("R") || status.includes("C")) index += 1;
+    // A rename or copy carries the old path in the next NUL block. A rename
+    // also removes it, so it is part of the change too.
+    if (status.includes("R") || status.includes("C")) {
+      index += 1;
+      const origin = blocks[index];
+      if (origin && status.includes("R")) changes.push({ path: origin, status });
+    }
   }
   return changes;
 }

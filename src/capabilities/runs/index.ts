@@ -50,6 +50,12 @@ export {
   recoverInterruptedAttempts,
 } from "#src/capabilities/runs/application/recovery.ts";
 export { resolveRun } from "#src/capabilities/runs/application/resolve-run.ts";
+export {
+  RUNTIME_FAILURE_LIMIT,
+  type RuntimeFailedRun,
+  type RuntimeSettlementHost,
+  settleRuntimeFailure,
+} from "#src/capabilities/runs/application/runtime-settlement.ts";
 export { settleRunUsage } from "#src/capabilities/runs/application/settlement.ts";
 export { playSounds, type SoundHost } from "#src/capabilities/runs/application/sound.ts";
 export { type TickHost, TickLoop, type TickResult } from "#src/capabilities/runs/application/tick.ts";

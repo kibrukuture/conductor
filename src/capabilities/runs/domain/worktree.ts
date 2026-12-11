@@ -29,4 +29,10 @@ export type MergeFailure = "missing" | "dirty" | "conflict" | "acceptance" | "mo
 
 export type MergeOutcome =
   | { readonly merged: true; readonly commit: string; readonly kind: MergeKind }
-  | { readonly merged: false; readonly kind: MergeFailure; readonly reason: string };
+  | {
+      readonly merged: false;
+      readonly kind: MergeFailure;
+      readonly reason: string;
+      /** The paths a conflict named, for the repair digest. */
+      readonly paths?: readonly string[];
+    };

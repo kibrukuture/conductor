@@ -22,6 +22,7 @@ import {
   reapWorktrees,
   recordRunBinding,
 } from "#src/capabilities/runs/index.ts";
+import { commitStep, readGitChanges, shouldCommit } from "#src/capabilities/truth/index.ts";
 import type { FrameSource } from "#src/capabilities/visual/index.ts";
 import { audit, completeVerification, getWorkspace } from "#src/engine/domain.ts";
 import type { StepRow } from "#src/engine/rows.ts";
@@ -55,6 +56,61 @@ function transientDelayMs(elapsedMs: number): number {
   return Math.min(8 * 60_000, 15_000 * 2 ** step) * (0.5 + Math.random() * 0.5);
 }
 
+/**
+ * Names the verdict a commit carries when the run recorded no evidence
+ * manifest: the step, the run, its criteria and the acceptance output.
+ */
+function verdictHash(step: StepRow, runId: string, output: string): string {
+  return new Bun.CryptoHasher("sha256").update([step.id, runId, step.acceptance_json, output].join("\0")).digest("hex");
+}
+
+interface VerifiedWork {
+  readonly worktree: string;
+  readonly planId: string;
+  readonly step: StepRow;
+  readonly runId: string;
+  readonly attempt: number;
+  readonly evidenceHash: string;
+}
+
+/**
+ * With `git.autoCommit: "onStep"`, Conductor commits a verified step's work
+ * itself before merging it: the agent is not trusted to commit, and the merge
+ * needs a clean worktree. Every change in a run's own worktree belongs to that
+ * run. Returns why the commit was refused, or null when there is nothing left
+ * uncommitted.
+ */
+function commitVerifiedWork(host: VerificationHost, work: VerifiedWork): string | null {
+  if (!shouldCommit(host.config.git)) return null;
+  const changes = readGitChanges(work.worktree);
+  if (changes === null) return "git status could not be read in the run worktree";
+  if (changes.length === 0) return null;
+  const outcome = commitStep({
+    root: work.worktree,
+    planId: work.planId,
+    stepId: work.step.id,
+    stepKey: work.step.key,
+    title: work.step.title,
+    attempt: work.attempt,
+    evidenceHash: work.evidenceHash,
+    acceptance: work.step.acceptance_json,
+    changedPaths: changes.map((change) => change.path),
+    secretScan: host.config.git.secretScan,
+    db: host.db,
+    runId: work.runId,
+    now: host.now,
+  });
+  if (outcome.committed) {
+    audit(host.db, host.now, "system", "step.auto_committed", "step", work.step.id, undefined, {
+      runId: work.runId,
+      commit: outcome.commit,
+      paths: outcome.changedPaths,
+    });
+    return null;
+  }
+  if (outcome.kind === "nothing") return null;
+  return `${outcome.kind}: ${outcome.reason}`;
+}
 export async function verifyStep(host: VerificationHost, step: StepRow): Promise<boolean> {
   if (step.status !== "verifying") return false;
   const plan = getPlan(host.db, step.plan_id);
@@ -144,6 +200,11 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
   let hasPassed = acceptance.hasPassed;
   let isRetryable = acceptance.isRetryable;
   let failureSummary = acceptance.failureSummary;
+  // Paths the repair digest names, when the failure knows them.
+  let repairFiles: readonly string[] = [];
+  // The plan branch moved or is checked out elsewhere: nothing is wrong with
+  // the work, so the merge is retried with backoff instead of charged.
+  let isMergeDeferred = false;
   if (hasPassed) {
     const isMissing = stepEvidenceGap(step, run, acceptanceRoot);
     if (isMissing) {
@@ -151,6 +212,25 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
       isRetryable = false;
       failureSummary = isMissing.reason;
       audit(host.db, host.now, "system", isMissing.action, "step", step.id, undefined, { reason: isMissing.reason });
+    }
+  }
+  if (hasPassed && run && host.config.policy.isolateWorktrees && run.worktree_path) {
+    const commitReason = commitVerifiedWork(host, {
+      worktree: run.worktree_path,
+      planId: plan.id,
+      step,
+      runId: run.id,
+      attempt: run.attempt,
+      evidenceHash: run.evidence_hash ?? verdictHash(step, run.id, acceptance.outputTail),
+    });
+    if (commitReason) {
+      hasPassed = false;
+      isRetryable = false;
+      failureSummary = `auto-commit refused: ${commitReason}`;
+      audit(host.db, host.now, "system", "step.auto_commit_refused", "step", step.id, undefined, {
+        runId: run.id,
+        reason: commitReason,
+      });
     }
   }
   if (hasPassed && run && host.config.policy.isolateWorktrees && run.worktree_path) {
@@ -163,7 +243,9 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
     });
     if (!mergeOutcome.merged) {
       hasPassed = false;
-      isRetryable = false;
+      isMergeDeferred = mergeOutcome.kind === "moved";
+      isRetryable = isMergeDeferred;
+      repairFiles = mergeOutcome.paths ?? [];
       failureSummary = `worktree merge failed: ${mergeOutcome.kind}: ${mergeOutcome.reason}`;
       audit(host.db, host.now, "system", "step.worktree_merge_failed", "step", step.id, undefined, {
         runId: run.id,
@@ -232,11 +314,15 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
   // Repair replaces an immediate block. A failure that is already retryable
   // keeps the existing retry path, with its transient budget and session.
   if (!hasPassed && !isRetryable && repairKind && run && shouldRepair(repairKind, step.attempt_count)) {
-    requestRepair(host.db, step, repairKind, now);
+    requestRepair(host.db, step, repairKind, now, { files: repairFiles });
     host.logger.info("step repair requested", { stepId: step.id, kind: repairKind });
     return false;
   }
-  const failureKind = hasPassed ? null : classifyFinalGateFailure(failureSummary, acceptance.outputTail);
+  const failureKind = hasPassed
+    ? null
+    : isMergeDeferred
+      ? "transient"
+      : classifyFinalGateFailure(failureSummary, acceptance.outputTail);
   tx(host.db, () => {
     if (!hasPassed && run) {
       const failure = {

@@ -185,6 +185,11 @@ function markStepOnMergeFailure(db: Database, run: RunRow, now: number): void {
   );
 }
 
+function isEnginePath(path: string): boolean {
+  const raw = path.replace(/^"/, "");
+  return raw === ".conductor" || raw.startsWith(".conductor/");
+}
+
 function mergeFailure(kind: MergeFailure, reason: string): MergeOutcome {
   return { merged: false, kind, reason };
 }
@@ -213,7 +218,16 @@ export async function mergeRunWorktree(db: Database, request: MergeRequest): Pro
   const worktree = run.worktree_path;
   if (!worktree || !existsSync(worktree)) return mergeFailure("missing", "the run has no worktree to merge");
 
-  const dirtyPaths = gitText(worktree, ["status", "--porcelain"]);
+  // Conductor's own files (evidence, plan documents) are written into the
+  // worktree and never merged; only the agent's uncommitted work refuses it.
+  // Raw output: trimming would eat the first line's leading status column.
+  const statusRun = Bun.spawnSync(["git", "-C", worktree, "status", "--porcelain"], { stdout: "pipe", stderr: "pipe" });
+  if (statusRun.exitCode !== 0) return mergeFailure("dirty", "git status could not be read in the worktree");
+  const dirtyPaths = statusRun.stdout
+    .toString()
+    .split("\n")
+    .filter((line) => line.trim().length > 0 && !isEnginePath(line.slice(3)))
+    .join("\n");
   if (dirtyPaths) return mergeFailure("dirty", `the worktree has uncommitted changes:\n${dirtyPaths}`);
 
   const planPath = worktreePath(request.root, request.planId, request.runId);
@@ -238,9 +252,19 @@ export async function mergeRunWorktree(db: Database, request: MergeRequest): Pro
       stderr: "pipe",
     });
     if (rebaseRun.exitCode !== 0) {
+      const conflictPaths = (gitText(worktree, ["diff", "--name-only", "--diff-filter=U"]) ?? "")
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0);
       Bun.spawnSync(["git", "-C", worktree, "rebase", "--abort"], { stdout: "pipe", stderr: "pipe" });
       markStepOnMergeFailure(db, run, request.now);
-      return mergeFailure("conflict", `rebase onto ${planBranchName(request.planId)} conflicted`);
+      const suffix = conflictPaths.length > 0 ? `: ${conflictPaths.slice(0, 20).join(", ")}` : "";
+      return {
+        merged: false,
+        kind: "conflict",
+        reason: `rebase onto ${planBranchName(request.planId)} conflicted${suffix}`,
+        paths: conflictPaths,
+      };
     }
   }
 

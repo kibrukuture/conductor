@@ -6,10 +6,18 @@ import type { EventRow } from "#src/capabilities/events/domain/event.ts";
 import * as planLifecycle from "#src/capabilities/plans/index.ts";
 import type { RunPort } from "#src/capabilities/runs/application/port.ts";
 import { resolveRun } from "#src/capabilities/runs/application/resolve-run.ts";
-import { finishRunFailed, finishRunSucceeded, settleRunUsage } from "#src/capabilities/runs/index.ts";
+import {
+  finishRunFailed,
+  finishRunSucceeded,
+  settleRuntimeFailure,
+  settleRunUsage,
+} from "#src/capabilities/runs/index.ts";
 import type { ApprovalRow } from "#src/engine/domain.ts";
 import { cancelPlan, getPlanningRequest, pausePlan, upsertTask } from "#src/engine/domain.ts";
+import { getSession } from "#src/engine/store.ts";
+import type { ConnectionHealth } from "#src/runtime/health.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
+import { runtimeFailureKindIn } from "#src/runtime/runtime-failure.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 import { parseJson } from "#src/shared/core.ts";
 import type { Logger } from "#src/shared/logging.ts";
@@ -26,6 +34,7 @@ export interface HandlerHost {
   readonly logger: Logger;
   readonly metrics?: Metrics;
   readonly runs: RunPort;
+  readonly health: ConnectionHealth;
   requestApproval(input: Parameters<typeof createApproval>[1]): ApprovalRow;
   attachSession(sessionId: string, actor: string): void;
   ensureDayBudget(workspaceId: string, now: number): { id: string };
@@ -54,6 +63,17 @@ export function buildHandlers(host: HandlerHost): Record<string, Handler> {
       const payload = parseJson<Record<string, unknown>>(event.payload_json, {});
       const run = resolveRun(host.runs, payload);
       if (!run) return;
+      // The runtime lost the run (an unreadable or vanished thread): not a
+      // failure of the work, so the attempt is handed back.
+      const runtimeFailure = runtimeFailureKindIn(payload);
+      const session = runtimeFailure ? getSession(host.db, run.session_id) : null;
+      if (runtimeFailure && session) {
+        const error = typeof payload["error"] === "string" ? payload["error"] : "runtime failure";
+        settleRuntimeFailure(host, { runId: run.id, runtime: session.runtime, kind: runtimeFailure, error }, now);
+        settleRunUsage(host, run.id, now);
+        host.metrics?.increment("runs_runtime_failed");
+        return;
+      }
       const isRetryable = payload["isRetryable"] !== false;
       finishRunFailed(host.db, run.id, isRetryable, payload, now);
       settleRunUsage(host, run.id, now);

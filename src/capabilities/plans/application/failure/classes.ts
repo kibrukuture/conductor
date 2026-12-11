@@ -5,6 +5,7 @@
 export type FailureKind =
   | "binding_missing"
   | "merge_failed"
+  | "commit_refused"
   | "acceptance_failed"
   | "evidence_gap"
   | "unrelated_failure"
@@ -23,7 +24,17 @@ export const MAX_ATTEMPTS = 4;
 
 export const FAILURE_RULES: readonly FailureRule[] = [
   { kind: "binding_missing", isTerminal: false, remedy: "commit the work in the run worktree, then re-verify" },
-  { kind: "merge_failed", isTerminal: false, remedy: "resolve the named conflicting paths, then re-verify" },
+  {
+    kind: "merge_failed",
+    isTerminal: false,
+    remedy:
+      "another step changed the named paths first: redo this step's change on the current plan branch, then re-verify",
+  },
+  {
+    kind: "commit_refused",
+    isTerminal: false,
+    remedy: "remove what the commit refused (a secret, or a change outside this step), then re-verify",
+  },
   { kind: "acceptance_failed", isTerminal: false, remedy: "fix the acceptance failure, then re-run the acceptance" },
   { kind: "evidence_gap", isTerminal: false, remedy: "re-run the acceptance so the evidence manifest is regenerated" },
   {
@@ -54,7 +65,10 @@ export function ruleFor(kind: FailureKind): FailureRule {
 
 export function classifyFailure(summary: string): FailureKind {
   if (summary.includes("run binding missing")) return "binding_missing";
+  // Uncommitted work is not a conflict: it needs a commit, not a resolution.
+  if (summary.includes("worktree merge failed: dirty")) return "binding_missing";
   if (summary.includes("worktree merge failed")) return "merge_failed";
+  if (summary.includes("auto-commit refused")) return "commit_refused";
   if (summary.includes("unrelated failure")) return "unrelated_failure";
   if (summary.includes("evidence")) return "evidence_gap";
   if (summary.includes("commit_unreachable") || summary.includes("stale")) return "identity_stale";
