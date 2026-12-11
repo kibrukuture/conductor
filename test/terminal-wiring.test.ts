@@ -208,7 +208,7 @@ describe("plan finish with a recorded demo", () => {
     expect(planRow?.status).toBe("done");
   }, 120_000);
 
-  test("a .tape claim without a cast blocks the plan", async () => {
+  test("a .tape claim without a cast goes back to the agent", async () => {
     const root = mkdtempSync(join(tmpdir(), "terminal-wiring-tape-"));
     writeFileSync(join(root, "demo.tape"), "Type 'echo demo'\n");
     const base = setup(root);
@@ -231,9 +231,13 @@ describe("plan finish with a recorded demo", () => {
       checkTarget: standInCompliantCheck,
     });
 
-    const failed = audits(base.db, "plan.final_check_failed", plan.id)[0];
+    const failed = audits(base.db, "plan.final_check_repair_requested", plan.id)[0];
     expect(failed?.["summary"]).toContain("cast that is missing");
     const planRow = row<{ status: string }>(base.db.query("SELECT status FROM plans WHERE id = ?").get(plan.id));
-    expect(planRow?.status).toBe("blocked");
+    expect(planRow?.status).toBe("active");
+    const repair = row<{ description: string }>(
+      base.db.query("SELECT description FROM steps WHERE plan_id = ? AND key = 'final-repair-1'").get(plan.id),
+    );
+    expect(repair?.description).toContain("cast that is missing");
   });
 });
