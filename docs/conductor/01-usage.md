@@ -171,7 +171,7 @@ Conductor refuses a database (default or `databasePath`) or state home inside
 the workspace, and refuses to register a workspace that contains its database.
 
 The project's `.conductor/` folder still holds files written for the agent
-(plan documents, worktrees, the approach file). Conductor never trusts what it
+(worktrees, the approach file). Conductor never trusts what it
 finds there. A `record: true` command is run by Conductor under its own
 recorder; a cast or manifest the agent leaves in the project is ignored.
 Dogfood records, screenshots and recording bundles are the agent's own work

@@ -143,17 +143,9 @@ export abstract class ServiceRuntime extends ServicePlans {
     return verifyPendingSteps(this, limit);
   }
 
-  writePlanDocument(plan: PlanRow, currentStep: StepRow, rootPath: string): string {
-    return promptComposition.writePlanDocument(this, plan, currentStep, rootPath);
-  }
-
   /** Recalled memories for a step, rendered and capped by memory.maxTokens. */
 
-  composeForStep(
-    step: StepRow,
-    plan: PlanRow,
-    options: { planDocumentPath?: string; contextPressure?: boolean } = {},
-  ): ComposedPrompt {
+  composeForStep(step: StepRow, plan: PlanRow, options: { hasContextPressure?: boolean } = {}): ComposedPrompt {
     return promptComposition.composeForStep(this, step, plan, options);
   }
 

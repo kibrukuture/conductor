@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
@@ -71,7 +71,7 @@ const TWO_STEPS = [
 ];
 
 describe("the session loop", () => {
-  test("every prompt is a delta: step, acceptance and a pointer to the plan, never the goal", async () => {
+  test("every prompt is a delta: step, acceptance and the plan summary, never a goal section", async () => {
     const ctx = setup();
     const plan = startPlan(ctx, TWO_STEPS);
     for (let i = 0; i < 10 && getPlan(ctx.db, plan.id)?.status !== "done"; i++) await ctx.conductor.tick();
@@ -79,7 +79,7 @@ describe("the session loop", () => {
     for (const prompt of ctx.prompts) {
       expect(prompt).not.toContain("## Goal");
       expect(prompt).not.toContain("## Constraints");
-      expect(prompt).toContain(`Plan document: .conductor/plans/${plan.id}.md`);
+      expect(prompt).toContain("## Plan\nPlan: p");
       expect(prompt).toContain("## Current step");
       expect(prompt).toContain("## Verification");
     }
@@ -87,19 +87,17 @@ describe("the session loop", () => {
     expect(ctx.prompts[1]).toContain("s2: second");
   });
 
-  test("the plan document is written into the workspace and tracks step state", async () => {
+  test("the plan in each prompt tracks step state", async () => {
     const ctx = setup();
     const plan = startPlan(ctx, TWO_STEPS);
-    await ctx.conductor.tick();
-    const file = join(ctx.root, ".conductor", "plans", `${plan.id}.md`);
-    const first = readFileSync(file, "utf8");
-    expect(first).toContain("# Plan: p");
+    for (let i = 0; i < 10 && getPlan(ctx.db, plan.id)?.status !== "done"; i++) await ctx.conductor.tick();
+    const first = ctx.prompts[0];
+    expect(first).toContain("Plan: p");
     expect(first).toContain("Goal: g");
     expect(first).toContain("s1: first");
     expect(first).toContain("s2: second [pending");
     expect(first).toContain("## Rules");
-    await ctx.conductor.tick();
-    const second = readFileSync(file, "utf8");
+    const second = ctx.prompts[1];
     expect(second).toContain("s1: first [done");
     expect(second).toContain("Current step: s2");
   });

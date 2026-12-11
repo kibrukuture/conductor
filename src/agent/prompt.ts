@@ -6,16 +6,12 @@ export interface PromptContext {
   files?: { path: string; content: string }[] | undefined;
   taskBody?: string | undefined;
   neighborSteps?: { key: string; title: string; status: string }[] | undefined;
-  /** Workspace-relative path of the live plan ledger the agent can read. */
-  planDocumentPath?: string | undefined;
   /** Written approach produced by the approach step, when the plan has one. */
   approachFile?: string | undefined;
   /** The chat is near its context limit; re-read the plan before acting. */
   contextPressure?: boolean | undefined;
-  /** Rendered skill bodies that apply to this step. */
+  /** Conductor's own rule notes that apply to this step (never the project's). */
   skills?: string | undefined;
-  /** Project rules (AGENTS.md) re-injected after a handoff. */
-  projectRules?: string | undefined;
   /** Seven-section structured checkpoint for a handoff. */
   checkpoint?: string | undefined;
   /** Recalled memories for this step, already capped by the memory budget. */
@@ -40,6 +36,8 @@ export interface PromptInput {
   step: { key: string; title: string; description: string };
   acceptance: AcceptanceCriterion[];
   constraints: string[];
+  /** The plan as Conductor holds it: phase, rules, steps and their statuses. */
+  plan?: string | undefined;
   context?: PromptContext | undefined;
   previousAttempt?: PreviousAttempt | undefined;
   notDo?: string[] | undefined;
@@ -50,9 +48,9 @@ export interface ComposeOptions {
   tokenBudget: number;
   secrets?: string[];
   /**
-   * Delta mode drops everything a warm chat already has (goal, constraints,
-   * full plan) and keeps only what changed: the step, its acceptance, the last
-   * failure and the verification command.
+   * Delta mode drops the goal and constraints sections and keeps the step, its
+   * acceptance, the plan summary, the last failure and the verification
+   * command.
    */
   delta?: boolean;
   /**
@@ -87,13 +85,17 @@ const SECTION_SHARES: { name: string; share: number }[] = [
   { name: "What not to do", share: 0.05 },
 ];
 
-/** Warm turns: no goal, no constraints, no plan. They are already in the chat. */
+/**
+ * Step turns. The plan has its own section and share, so a long plan never
+ * pushes the repair orders or the last failure out of the prompt.
+ */
 const DELTA_SECTIONS: { name: string; share: number }[] = [
-  { name: "Current step", share: 0.3 },
+  { name: "Current step", share: 0.25 },
   { name: "Acceptance criteria", share: 0.15 },
-  { name: "Relevant context", share: 0.1 },
-  { name: "Previous attempt", share: 0.35 },
-  { name: "What not to do", share: 0.1 },
+  { name: "Plan", share: 0.15 },
+  { name: "Relevant context", share: 0.15 },
+  { name: "Previous attempt", share: 0.25 },
+  { name: "What not to do", share: 0.05 },
 ];
 
 export function estimateTokens(text: string): number {
@@ -174,22 +176,19 @@ function renderContext(context: PromptContext | undefined): string {
   if (!context) return "(none)";
   const parts: string[] = [];
   if (context.taskBody) parts.push(context.taskBody);
-  if (context.planDocumentPath) {
-    parts.push(`Plan document: ${context.planDocumentPath} (authoritative; read it if you need the full plan)`);
-  }
+  // First: the context is cut from its end, and these orders must survive.
+  if (context.repairOrders) parts.push(`## How to approach this attempt\n${context.repairOrders}`);
   if (context.approachFile) parts.push(`Approach file: ${context.approachFile}`);
   if (context.contextPressure) {
     parts.push(
-      "Context pressure: this chat is near its limit. Read the plan document and continue from it, do not rely on memory.",
+      "Context pressure: this chat is near its limit. Continue from the Plan section of this message, do not rely on memory.",
     );
   }
-  if (context.skills) parts.push(`Skills (apply these):\n${context.skills}`);
-  if (context.projectRules) parts.push(`Project rules (AGENTS.md):\n${context.projectRules}`);
+  if (context.skills) parts.push(`Conductor rules (apply these):\n${context.skills}`);
   if (context.checkpoint) parts.push(`## Checkpoint\n${context.checkpoint}`);
   if (context.memory) parts.push(`Relevant memory:\n${context.memory}`);
   if (context.researchInstruction) parts.push(context.researchInstruction);
   if (context.dogfoodInstruction) parts.push(context.dogfoodInstruction);
-  if (context.repairOrders) parts.push(`## How to approach this attempt\n${context.repairOrders}`);
   if (context.neighborSteps?.length) {
     parts.push(
       `Plan neighbors:\n${context.neighborSteps.map((s) => `- ${s.key}: ${s.title} (${s.status})`).join("\n")}`,
@@ -228,6 +227,7 @@ export function composePrompt(input: PromptInput, options: ComposeOptions): Comp
     "Current step": `${input.step.key}: ${input.step.title}\n\n${input.step.description}`,
     "Acceptance criteria": renderAcceptance(input.acceptance),
     Constraints: input.constraints.length ? input.constraints.map((c) => `- ${c}`).join("\n") : "(none)",
+    Plan: input.plan ?? "(none)",
     "Relevant context": renderContext(input.context),
     "Previous attempt": renderPrevious(input.previousAttempt),
     "What not to do": input.notDo?.length ? input.notDo.map((c) => `- ${c}`).join("\n") : "(none)",
@@ -237,7 +237,7 @@ export function composePrompt(input: PromptInput, options: ComposeOptions): Comp
   const blocks: string[] = [];
   let hasAnyRedacted = false;
   for (const { name, share } of options.delta ? DELTA_SECTIONS : SECTION_SHARES) {
-    if (options.delta && name === "Previous attempt" && raw[name] === "(none)") continue;
+    if ((name === "Previous attempt" || name === "Plan") && options.delta && raw[name] === "(none)") continue;
     const sectionBudget = Math.floor(contentBudget * share);
     const isRedacted = redactSecrets(raw[name] ?? "", options.secrets);
     if (isRedacted.isRedacted) hasAnyRedacted = true;

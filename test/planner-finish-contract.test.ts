@@ -1,6 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import {
   createDraftPlan,
   type PlanProposal,
@@ -9,7 +7,7 @@ import {
   WORK_ONLY_RULE,
 } from "#src/agent/planner.ts";
 import { getPlanFinish } from "#src/capabilities/plans/adapters/finish-record.ts";
-import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
+import { getPlan, getPlanSteps, planSummary } from "#src/capabilities/plans/index.ts";
 import { mustExist } from "#src/shared/core.ts";
 import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
@@ -55,8 +53,7 @@ function initRepo(root: string, withCommit: boolean): void {
 function documentOf(ctx: TestCtx, planId: string): string {
   const plan = mustExist(getPlan(ctx.db, planId), "plan");
   const step = mustExist(getPlanSteps(ctx.db, planId)[0], "step");
-  const relative = ctx.conductor.writePlanDocument(plan, step, ctx.root);
-  return readFileSync(join(ctx.root, relative), "utf8");
+  return planSummary(ctx.conductor, plan, step);
 }
 
 describe("the planner finish contract", () => {

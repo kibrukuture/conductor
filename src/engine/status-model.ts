@@ -22,7 +22,7 @@ import { parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 
 /**
  * The one plan and step view every status surface reads. The card, the status
- * command, the plan document and the MCP status render this; no surface builds
+ * command, the plan summary and the MCP status render this; no surface builds
  * a second plan shape. Times and results come from the latest run, truth comes
  * from the engine's step binding, and the finish comes from its record.
  */

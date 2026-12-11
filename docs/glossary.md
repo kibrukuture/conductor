@@ -507,7 +507,7 @@ The original stored events are never destroyed.
 
 A rendered summary of plan state re-injected after a handoff or compaction.
 
-- Witness: `buildCheckpoint`, `renderCheckpoint`, `compaction.contextReinjectTokens`.
+- Witness: `buildCheckpoint`, `renderCheckpoint`.
 - Not: a plan version.
 
 ## Canary

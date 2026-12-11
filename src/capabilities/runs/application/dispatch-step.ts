@@ -54,13 +54,8 @@ export interface RunStepHost {
   readonly tracer?: Tracer;
   readonly health: ConnectionHealth;
   readonly runs: RunPort;
-  writePlanDocument(plan: PlanRow, current: StepRow, rootPath: string): string;
   applyModelRouting(step: StepRow, session: SessionRow, now: number): Promise<string | null>;
-  composeForStep(
-    step: StepRow,
-    plan: PlanRow,
-    options?: { planDocumentPath?: string | undefined; hasContextPressure?: boolean | undefined },
-  ): ComposedPrompt;
+  composeForStep(step: StepRow, plan: PlanRow, options?: { hasContextPressure?: boolean | undefined }): ComposedPrompt;
   ensureDayBudget(workspaceId: string, now: number): { id: string };
   requestApproval(input: {
     sessionId: string | null;
@@ -208,8 +203,6 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
     return false;
   }
 
-  const workspaceForDoc = getWorkspace(host.db, session.workspace_id);
-  const planDocumentPath = workspaceForDoc ? host.writePlanDocument(plan, step, workspaceForDoc.root_path) : undefined;
   await host.applyModelRouting(step, target, now);
   const hasContextPressure = target.force_handoff_at !== null;
   // A repair gets one level more reasoning effort when the runtime allows it.
@@ -228,7 +221,7 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
     }
   }
 
-  const composed = host.composeForStep(step, plan, { planDocumentPath, hasContextPressure });
+  const composed = host.composeForStep(step, plan, { hasContextPressure });
   const span = host.tracer?.startSpan("conductor.dispatch", {
     planId: plan.id,
     stepKey: step.key,

@@ -1,6 +1,6 @@
 import { existsSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { loadSkills, type Skill } from "#src/agent/skills.ts";
+import { join } from "node:path";
+import { CONDUCTOR_SKILLS_DIR, loadSkills, type Skill } from "#src/agent/skills.ts";
 import { EngineMaintenance } from "#src/capabilities/compaction/index.ts";
 import { type ConductorCheck, runConductorCheck } from "#src/capabilities/enforcement/index.ts";
 import { type EventRow, EventStream } from "#src/capabilities/events/index.ts";
@@ -92,7 +92,9 @@ export class Conductor extends ServiceRuntime {
     this.checkTarget = options.checkTarget ?? runConductorCheck;
     this.logger = options.logger ?? silentLogger;
     this.notifiers = options.notifiers ?? [];
-    this.skills = this.config.skills.dir ? loadSkills(resolve(this.workspaceRoot, this.config.skills.dir)) : [];
+    // Conductor's own rule notes, from Conductor's own folder. A project's
+    // skills, AGENTS.md or any other instruction file is never read.
+    this.skills = loadSkills(CONDUCTOR_SKILLS_DIR);
     this.health = new ConnectionHealth({
       intervalMs: this.config.auth.healthIntervalMs,
       maxBackoffMs: this.config.auth.maxBackoffMs,

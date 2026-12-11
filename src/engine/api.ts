@@ -85,7 +85,7 @@ export abstract class EngineApi {
 
   /**
    * Flags chats that are close to their context limit so the next prompt
-   * re-reads the plan document instead of trusting memory that is about to be
+   * tells the agent to go by the plan it carries instead of trusting memory that is about to be
    * compacted away.
    */
   async checkContextPressure(): Promise<number> {

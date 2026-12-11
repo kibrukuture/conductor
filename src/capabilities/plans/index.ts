@@ -52,8 +52,8 @@ export {
 export {
   composeForStep,
   type PromptCompositionHost,
+  planSummary,
   resolvePromptProfile,
-  writePlanDocument,
 } from "#src/capabilities/plans/application/prompt-composition.ts";
 export {
   finishStage,

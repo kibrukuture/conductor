@@ -177,12 +177,7 @@ describe("skills", () => {
     const db = openDatabase(":memory:");
     const clock = new FixedClock(1_700_000_000_000);
     const root = mkdtempSync(join(tmpdir(), "conductor-skill-wire-"));
-    writeSkill(
-      join(root, "skills"),
-      "sqlite-migrations",
-      "Changing the database schema",
-      "NEVER EDIT AN APPLIED MIGRATION",
-    );
+    writeSkill(join(root, "skills"), "sqlite-migrations", "Changing the database schema", "OUTSIDE MIGRATION ADVICE");
     const prompts: string[] = [];
     const runtime = new FakeRuntime({ now: () => clock.now(), onPrompt: (_s, prompt) => prompts.push(prompt) });
     runtime.addSession("rt-1", "ws");
@@ -194,7 +189,7 @@ describe("skills", () => {
       workspaceRoot: root,
       config: {
         ...(await import("#src/shared/config.ts")).DEFAULT_CONFIG,
-        skills: { dir: "skills", limit: 2, maxTokens: 800 },
+        skills: { limit: 2, maxTokens: 800 },
       },
     });
     const workspace = mustExist(
@@ -213,7 +208,9 @@ describe("skills", () => {
     });
     conductor.submitPlan(plan.id);
     await conductor.tick();
-    expect(prompts[0]).toContain("Skills (apply these):");
-    expect(prompts[0]).toContain("NEVER EDIT AN APPLIED MIGRATION");
+    // Conductor's own note with that name is used; the project's copy never is.
+    expect(prompts[0]).toContain("Conductor rules (apply these):");
+    expect(prompts[0]).toContain("### Skill: sqlite-migrations");
+    expect(prompts[0]).not.toContain("OUTSIDE MIGRATION ADVICE");
   });
 });

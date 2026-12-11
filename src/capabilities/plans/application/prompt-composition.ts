@@ -1,6 +1,4 @@
 import type { Database } from "bun:sqlite";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { type ComposedPrompt, composePrompt, estimateTokens } from "#src/agent/prompt.ts";
 import { detectResearchTriggers, researchInstruction, researchText } from "#src/agent/research.ts";
 import { renderSkills, type Skill, selectSkills } from "#src/agent/skills.ts";
@@ -15,14 +13,13 @@ import {
 import { APPROACH_FILE, APPROACH_STEP_KEY } from "#src/capabilities/plans/application/plan-lifecycle.ts";
 import { LEVEL_ORDERS } from "#src/capabilities/plans/application/repair-levels.ts";
 import { getLatestRunForStep } from "#src/capabilities/runs/index.ts";
-import { getWorkspace, recall } from "#src/engine/domain.ts";
-import type { PlanRow, SessionRow, StepRow } from "#src/engine/rows.ts";
+import { recall } from "#src/engine/domain.ts";
+import type { PlanRow, StepRow } from "#src/engine/rows.ts";
 import { statusLine } from "#src/engine/status-line.ts";
 import { statusPlan } from "#src/engine/status-model.ts";
 import { getPlanSteps, getSession } from "#src/engine/store.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 import { parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
-import { resolveInside } from "#src/shared/fs.ts";
 
 /** The state prompt composition reads. */
 export interface PromptCompositionHost {
@@ -36,18 +33,12 @@ export interface PromptCompositionHost {
 }
 
 /**
- * The plan is a document in the workspace, not a paragraph repeated in every
- * prompt. It is regenerated right before each dispatch so it is always the
- * state the agent is about to act on.
+ * The plan as Conductor holds it, carried inside every prompt. Nothing is
+ * written into the project: the agent cannot edit it, a new session gets the
+ * whole picture in its first message, and no file outside the worktree has to
+ * be readable.
  */
-export function writePlanDocument(
-  host: PromptCompositionHost,
-  plan: PlanRow,
-  currentStep: StepRow,
-  rootPath: string,
-): string {
-  const relative = `.conductor/plans/${plan.id}.md`;
-  const absolute = resolveInside(rootPath, relative);
+export function planSummary(host: PromptCompositionHost, plan: PlanRow, currentStep: StepRow): string {
   const steps = getPlanSteps(host.db, plan.id);
   const carriedKeys = rowsOf<{ key: string }>(
     host.db
@@ -69,53 +60,45 @@ export function writePlanDocument(
         ? "Final check"
         : currentStep.key;
   const lines = [
-    `# Plan: ${plan.title}`,
-    "",
+    `Plan: ${plan.title}`,
     `Goal: ${plan.goal}`,
     `Status: ${plan.status} (version ${plan.version})`,
     `Branch: ${plan.branch ?? "unrecorded"}${plan.base_commit ? ` (base ${plan.base_commit.slice(0, 12)})` : " (no base: workspace outside a repository)"}`,
     `Current step: ${currentPhase}`,
     ...(blocked?.gate ? [`Dispatch: waiting on ${blocked.gate} (${blocked.detail ?? ""})`] : []),
     "",
-    "## Finish (engine-owned)",
+    "### Finish (engine-owned)",
     `Status: ${finishStatus}`,
     `Detail: ${planProjection?.finishDetail ?? "no record"}`,
     ...(planProjection?.finishNextRetryAt
       ? [`Retry at: ${new Date(planProjection.finishNextRetryAt).toISOString()}`]
       : []),
     "",
-    "## Steps (authoritative)",
-    ...steps.map(
-      (s) => `- ${box(s.status)} ${s.key}: ${s.title} [${s.status}, attempts ${s.attempt_count}/${s.max_attempts}]`,
-    ),
-    "",
     ...(carriedKeys.length > 0 ? [`Done in earlier versions: ${carriedKeys.join(", ")}`, ""] : []),
     ...(steps.some((s) => s.key === APPROACH_STEP_KEY) ? [`Approach file: ${APPROACH_FILE}`, ""] : []),
-    "## Rules",
+    "### Rules",
     "Agent rules:",
     "- Work only inside the workspace root.",
     "- Do not push to the default branch. Use the conductor/ branch prefix.",
     "- Do not force push and do not delete branches.",
-    "- Do not print or commit secrets, including the .conductor directory.",
+    "- Do not print or commit secrets.",
     "Engine rules:",
     "- The engine finish opens or reuses the plan pull request.",
     "- It waits for the required gate on the exact head and merges.",
     "- It records the merge commit and deletes the plan branch after the merge.",
     "- These steps belong to the engine; the agent must not perform them.",
     "",
-    "## Step details",
-    ...steps.flatMap((s) => [
-      `### ${s.key}: ${s.title}`,
-      s.description,
-      `Acceptance: ${s.acceptance_json}`,
-      s.depends_on_json !== "[]" ? `Depends on: ${s.depends_on_json}` : "",
-      "",
-    ]),
     `Continue from the ${currentStep.key} step. Do not restart completed steps.`,
-  ].filter((line) => line !== "");
-  mkdirSync(join(absolute, ".."), { recursive: true });
-  writeFileSync(absolute, `${lines.join("\n")}\n`);
-  return relative;
+    "",
+    "### Steps (authoritative)",
+    ...steps.map(
+      (s) => `- ${box(s.status)} ${s.key}: ${s.title} [${s.status}, attempts ${s.attempt_count}/${s.max_attempts}]`,
+    ),
+  ];
+  return lines
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 /**
@@ -131,33 +114,6 @@ export function resolvePromptProfile(host: PromptCompositionHost, planId: string
     return /\b(fix|implement|build|refactor|migrate|debug)\b/i.test(`${step.title} ${step.description}`);
   });
   return isCodePlan ? "deliberate" : "concise";
-}
-
-/**
- * AGENTS.md re-injected after a handoff, bounded and read only inside the
- * workspace root. A symlink that escapes the root is never followed.
- */
-function projectRules(host: PromptCompositionHost, session: SessionRow): string | undefined {
-  const workspace = getWorkspace(host.db, session.workspace_id);
-  if (!workspace) return undefined;
-  let text: string;
-  try {
-    const path = resolveInside(workspace.root_path, "AGENTS.md");
-    if (!existsSync(path)) return undefined;
-    text = readFileSync(path, "utf8");
-  } catch {
-    return undefined;
-  }
-  const cap = host.config.compaction.contextReinjectTokens;
-  const lines: string[] = [];
-  for (const line of text.split("\n")) {
-    if (estimateTokens([...lines, line].join("\n")) > cap) {
-      lines.push("[...truncated]");
-      break;
-    }
-    lines.push(line);
-  }
-  return lines.join("\n");
 }
 
 function memoryFor(host: PromptCompositionHost, step: StepRow, plan: PlanRow): string | undefined {
@@ -180,9 +136,8 @@ export function composeForStep(
   host: PromptCompositionHost,
   step: StepRow,
   plan: PlanRow,
-  options: { planDocumentPath?: string | undefined; hasContextPressure?: boolean | undefined } = {},
+  options: { hasContextPressure?: boolean | undefined } = {},
 ): ComposedPrompt {
-  const rulesSession = options.hasContextPressure ? getSession(host.db, plan.session_id) : null;
   const acceptance = parseJson<AcceptanceCriterion[]>(step.acceptance_json, []);
   const verification = acceptanceToCommand(acceptance);
   const previousRun = getLatestRunForStep(host.db, step.id);
@@ -215,15 +170,15 @@ export function composeForStep(
     ? dogfoodSurfaces({ title: step.title, description: step.description, acceptance })
     : [];
   // Every prompt is a delta: the step, its acceptance, the last failure and
-  // the verification command. The plan lives in the plan document, not here.
+  // the verification command, with the plan summary Conductor holds.
   const composed = composePrompt(
     {
       goal: plan.goal,
       step: { key: step.key, title: step.title, description: step.description },
       acceptance,
       constraints: [],
+      plan: planSummary(host, plan, step),
       context: {
-        planDocumentPath: options.planDocumentPath,
         artifactPaths,
         approachFile: hasApproach ? APPROACH_FILE : undefined,
         contextPressure: options.hasContextPressure,
@@ -232,8 +187,7 @@ export function composeForStep(
         dogfoodInstruction:
           expected.length > 0 ? dogfoodInstruction(step.key, expected, dogfoodArtifactPath(step.key)) : undefined,
         repairOrders: repairOrdersFor(host, step),
-        projectRules: rulesSession ? projectRules(host, rulesSession) : undefined,
-        checkpoint: rulesSession
+        checkpoint: options.hasContextPressure
           ? renderCheckpoint(buildCheckpoint(host.db, plan.id), host.config.compaction.checkpointTokens)
           : undefined,
         skills: renderSkills(

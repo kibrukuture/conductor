@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { estimateTokens } from "#src/agent/prompt.ts";
 
 export interface Skill {
@@ -8,6 +8,9 @@ export interface Skill {
   body: string;
   path: string;
 }
+
+/** Conductor's own rule notes ship with Conductor; this is the only folder read. */
+export const CONDUCTOR_SKILLS_DIR = resolve(import.meta.dir, "../../skills");
 
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/;
 
