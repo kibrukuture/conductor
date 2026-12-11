@@ -64,7 +64,7 @@ const conductor = new Conductor({
   workspaceRoot: root,
   config: {
     ...DEFAULT_CONFIG,
-    policy: { ...DEFAULT_CONFIG.policy, autoAcceptPlans: true },
+    policy: { ...DEFAULT_CONFIG.policy },
     daemon: { ...DEFAULT_CONFIG.daemon, maxConcurrent: 1 },
   },
 });

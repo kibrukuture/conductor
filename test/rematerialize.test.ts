@@ -34,7 +34,7 @@ async function setup(options: { rematerialize: boolean; live?: boolean }): Promi
     workspaceRoot: root,
     config: {
       ...DEFAULT_CONFIG,
-      policy: { ...DEFAULT_CONFIG.policy, autoAcceptPlans: true, rematerializeSession: options.rematerialize },
+      policy: { ...DEFAULT_CONFIG.policy, rematerializeSession: options.rematerialize },
     },
   });
   const workspace = mustExist(

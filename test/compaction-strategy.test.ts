@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { z } from "zod";
 import { Conductor } from "#src/engine/service.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { mustExist, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { decoded, jsonRecord, makeCtx, type TestCtx, textIn } from "#test/helpers.ts";
 
 function setup(strategy: "runtime" | "local", nativeCompaction = false) {
@@ -45,8 +45,7 @@ async function underPressure(ctx: TestCtx, conductor: Conductor): Promise<void> 
 
 async function run(strategy: "runtime" | "local", native = false) {
   const { ctx, conductor, plan } = setup(strategy, native);
-  const submitted = conductor.submitPlan(plan.id);
-  await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+  conductor.submitPlan(plan.id);
   await underPressure(ctx, conductor);
   await conductor.tick();
   const audit = mustExistRow(

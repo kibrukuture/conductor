@@ -58,8 +58,7 @@ describe("state machines", () => {
           dependsOn: i === 0 ? [] : [`s${i - 1}`],
         }));
         const plan = conductor.createPlan({ sessionId: session.id, title: "p", goal: "g", steps });
-        const submitted = conductor.submitPlan(plan.id);
-        await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "t");
+        conductor.submitPlan(plan.id);
 
         for (let tick = 0; tick < length * 6 && getPlan(db, plan.id)?.status !== "done"; tick++) {
           const before = getPlanSteps(db, plan.id).filter((s) => s.status === "ready");

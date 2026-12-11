@@ -79,8 +79,7 @@ describe("effort escalation", () => {
 
   test("a first attempt uses the configured variant, each repair climbs one level", async () => {
     const ctx = setup();
-    const submitted = ctx.conductor.submitPlan(ctx.plan.id);
-    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+    ctx.conductor.submitPlan(ctx.plan.id);
     for (let i = 0; i < 14; i++) await ctx.conductor.tick();
 
     const variants = ctx.runtime.modelSwitches.map((s) => s.variant);
@@ -100,8 +99,7 @@ describe("effort escalation", () => {
 
   test("a runtime without switchModel notes it once and keeps dispatching", async () => {
     const ctx = setup({ canSwitch: false });
-    const submitted = ctx.conductor.submitPlan(ctx.plan.id);
-    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+    ctx.conductor.submitPlan(ctx.plan.id);
     for (let i = 0; i < 12; i++) await ctx.conductor.tick();
     const unsupported = mustExistRow(
       rowOf<{ n: number }>(

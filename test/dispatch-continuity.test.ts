@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { listRuns } from "#src/capabilities/runs/index.ts";
 import type { StepRow } from "#src/engine/rows.ts";
-import { mustExist, rows as rowsOf } from "#src/shared/core.ts";
+import { rows as rowsOf } from "#src/shared/core.ts";
 import { makeCtx } from "#test/helpers.ts";
 
 interface Pair {
@@ -18,7 +18,7 @@ function stepsOf(ctx: ReturnType<typeof makeCtx>, planId: string): Pair {
   return { first, second };
 }
 
-async function activePair(ctx: ReturnType<typeof makeCtx>): Promise<{ pair: Pair }> {
+function activePair(ctx: ReturnType<typeof makeCtx>): { pair: Pair } {
   const plan = ctx.conductor.createPlan({
     sessionId: ctx.sessionId,
     title: "queue",
@@ -34,8 +34,7 @@ async function activePair(ctx: ReturnType<typeof makeCtx>): Promise<{ pair: Pair
       },
     ],
   });
-  const submitted = ctx.conductor.submitPlan(plan.id);
-  await ctx.conductor.decide(mustExist(submitted.approval, "approval").id, "approved", "tester");
+  ctx.conductor.submitPlan(plan.id);
   return { pair: stepsOf(ctx, plan.id) };
 }
 
@@ -46,7 +45,7 @@ function drain(ctx: ReturnType<typeof makeCtx>): void {
 describe("dispatch derives readiness", () => {
   test("a dependency finished outside completion still releases its dependent", async () => {
     const ctx = makeCtx({ attach: true });
-    const { pair } = await activePair(ctx);
+    const { pair } = activePair(ctx);
     ctx.db.query("UPDATE steps SET status = 'done' WHERE id = ?").run(pair.first.id);
     ctx.db
       .query("UPDATE steps SET status = 'blocked', stale_reason = 'dependency_stale' WHERE id = ?")
@@ -67,7 +66,7 @@ describe("dispatch derives readiness", () => {
 
   test("a pending dependent is promoted before selection", async () => {
     const ctx = makeCtx({ attach: true });
-    const { pair } = await activePair(ctx);
+    const { pair } = activePair(ctx);
     ctx.db.query("UPDATE steps SET status = 'done' WHERE id = ?").run(pair.first.id);
 
     expect(await ctx.conductor.dispatchReadySteps()).toBe(1);
@@ -79,7 +78,7 @@ describe("dispatch derives readiness", () => {
 
   test("a stale dependency is not dispatched over", async () => {
     const ctx = makeCtx({ attach: true });
-    const { pair } = await activePair(ctx);
+    const { pair } = activePair(ctx);
     ctx.db.query("UPDATE steps SET status = 'stale' WHERE id = ?").run(pair.first.id);
     ctx.db
       .query("UPDATE steps SET status = 'blocked', stale_reason = 'dependency_stale' WHERE id = ?")

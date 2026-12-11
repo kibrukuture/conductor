@@ -17,7 +17,7 @@ The filesystem root a session works in, plus its policy snapshot. One database c
 
 ## Policy (configuration)
 
-The process-wide behaviour switches in `conductor.json`: permission mode, auto-accept, visual
+The process-wide behaviour switches in `conductor.json`: permission mode, visual
 evidence, design review, escalation, and whether plans may be rematerialized.
 
 - Witness: `ConductorConfig.policy`, `DEFAULT_CONFIG.policy`.

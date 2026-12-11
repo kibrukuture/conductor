@@ -11,8 +11,7 @@ async function runPlanToDone(ctx: TestCtx): Promise<string> {
     goal: "Move invoices to the new ledger table",
     steps: [{ key: "s1", title: "write the migration", description: "d", acceptance: [] }],
   });
-  const submitted = ctx.conductor.submitPlan(plan.id);
-  await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+  ctx.conductor.submitPlan(plan.id);
   for (let i = 0; i < 8 && getPlan(ctx.db, plan.id)?.status !== "done"; i++) await ctx.conductor.tick();
   expect(mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status).toBe("done");
   return plan.id;

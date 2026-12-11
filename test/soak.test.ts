@@ -23,7 +23,7 @@ describe("soak (fast)", () => {
       workspaceRoot: PROJECT_ROOT,
       config: {
         ...DEFAULT_CONFIG,
-        policy: { ...DEFAULT_CONFIG.policy, autoAcceptPlans: true },
+        policy: { ...DEFAULT_CONFIG.policy },
         budgets: { workspace: { maxTokens: 1_000_000, maxMinutes: 10_000, maxAttempts: 10_000, maxConcurrent: 4 } },
       },
     });

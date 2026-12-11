@@ -43,7 +43,6 @@ function setup(root: string, runtime: FakeRuntime) {
     policy: {
       ...DEFAULT_CONFIG.policy,
       isolateWorktrees: true,
-      autoAcceptPlans: true,
       graphAdmission: true,
     },
   };

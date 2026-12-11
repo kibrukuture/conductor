@@ -8,7 +8,7 @@ import { openRegistry, type Registry } from "#src/engine/registry.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist } from "#src/shared/core.ts";
-import { decoded, jsonObject } from "#test/helpers.ts";
+import { decoded, jsonObject, pendingApproval } from "#test/helpers.ts";
 
 const TOKEN = "registry-token";
 
@@ -45,6 +45,7 @@ describe("registry HTTP routing", () => {
       steps: [{ key: "s1", title: "one", description: "d", acceptance: [] }],
     });
     alpha.submitPlan(plan.id);
+    pendingApproval(alpha, Date.now(), session.id);
     server = startHttpServer(registry.get(), { token: TOKEN, port: 0, registry });
     base = `http://127.0.0.1:${server.port}`;
   });

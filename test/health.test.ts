@@ -77,8 +77,7 @@ describe("runtime health probe", () => {
       goal: "g",
       steps: [{ key: "s1", title: "one", description: "d", acceptance: [] }],
     });
-    const submitted = conductor.submitPlan(plan.id);
-    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+    conductor.submitPlan(plan.id);
 
     // Probe 1 fails: connection lost, dispatch paused.
     expect(await conductor.probeRuntimeHealth(clock.now())).toBe(1);

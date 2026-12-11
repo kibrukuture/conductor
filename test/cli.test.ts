@@ -74,8 +74,6 @@ describe("cli", () => {
     expect(decoded(shown.json, z.object({ steps: z.array(z.unknown()) })).steps.length).toBe(3);
 
     ctx.conductor.submitPlan(planId);
-    const approved = await run("plan", "approve", planId);
-    expect(decoded(approved.json, z.object({ status: z.string() })).status).toBe("approved");
     expect(mustExist(getPlan(ctx.db, planId), "getPlan(ctx.db, planId)").status).toBe("active");
   });
 

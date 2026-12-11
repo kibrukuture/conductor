@@ -56,12 +56,8 @@ describe("http api", () => {
       method: "POST",
       body: JSON.stringify({ request: "Build a REST API with auth, tests, and docs" }),
     });
-    const body = decoded(
-      await response.json(),
-      z.object({ classification: z.object({ decision: z.string() }), approval: z.object({ id: z.string() }) }),
-    );
-    expect(body.classification.decision).toBe("ask");
-    expect(body.approval.id).toBeTruthy();
+    const body = decoded(await response.json(), z.object({ classification: z.object({ decision: z.string() }) }));
+    expect(body.classification.decision).toBe("attached");
   });
 
   test("plans can be created and read", async () => {

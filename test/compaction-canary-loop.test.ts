@@ -51,8 +51,7 @@ const correctReply = (expected: ReturnType<typeof expectedCanary>) =>
 
 describe("canary loop", () => {
   test("a compaction arms the canary and the next prompt asks for it", async () => {
-    const { ctx, conductor, plan, submitted } = setup();
-    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+    const { ctx, conductor, plan } = setup();
     await seed(ctx, conductor);
     const expected = expectedCanary(ctx.db, plan.id);
     ctx.runtime.setContextUsage("rt-1", { tokens: 900, limit: 1000 });
@@ -72,8 +71,7 @@ describe("canary loop", () => {
   });
 
   test("a correct canary reply passes and is recorded", async () => {
-    const { ctx, conductor, plan, submitted } = setup();
-    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+    const { ctx, conductor, plan } = setup();
     await seed(ctx, conductor);
     const expected = expectedCanary(ctx.db, plan.id);
     ctx.runtime.setContextUsage("rt-1", { tokens: 900, limit: 1000 });
@@ -88,8 +86,7 @@ describe("canary loop", () => {
   });
 
   test("a wrong canary reply fails and re-injects the handoff", async () => {
-    const { ctx, conductor, submitted } = setup();
-    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+    const { ctx, conductor } = setup();
     await seed(ctx, conductor);
     ctx.runtime.setContextUsage("rt-1", { tokens: 900, limit: 1000 });
     ctx.runtime.scriptSession("rt-1", [
@@ -120,8 +117,7 @@ describe("canary loop", () => {
   });
 
   test("the outcome is recorded for tuning", async () => {
-    const { ctx, conductor, plan, submitted } = setup();
-    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+    const { ctx, conductor, plan } = setup();
     await seed(ctx, conductor);
     const expected = expectedCanary(ctx.db, plan.id);
     ctx.runtime.setContextUsage("rt-1", { tokens: 900, limit: 1000 });

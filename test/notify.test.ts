@@ -3,7 +3,16 @@ import { listApprovals } from "#src/capabilities/approvals/index.ts";
 import { CliNotifier, createNotifiers, HttpNotifier, type Notifier, T3Notifier } from "#src/runtime/notify.ts";
 import type { McpToolClient } from "#src/runtime/runtime.ts";
 import { mustExist, textOf } from "#src/shared/core.ts";
-import { fetchDouble, headersOf, jsonRecord, makeCtx, messageOf, rejectionOf, type TestCtx } from "#test/helpers.ts";
+import {
+  fetchDouble,
+  headersOf,
+  jsonRecord,
+  makeCtx,
+  messageOf,
+  pendingApproval,
+  rejectionOf,
+  type TestCtx,
+} from "#test/helpers.ts";
 
 const MESSAGE = { title: "plan_approval", body: '{"title":"p"}', approvalId: "ap_1", url: "https://x/1" };
 
@@ -93,11 +102,11 @@ describe("conductor approval routing", () => {
       workspaceRoot: ctx.root,
       notifiers: [notifier],
     });
-    const result = conductor.requestAttachment(ctx.sessionId, "Build a REST API with auth, tests, and docs");
+    const approval = pendingApproval(conductor, ctx.clock.now(), ctx.sessionId);
     await conductor.processOutbox();
     expect(delivered.length).toBe(1);
-    expect(mustExist(delivered[0], "delivered[0]").approvalId).toBe(mustExist(result.approval, "result.approval").id);
-    expect(mustExist(delivered[0], "delivered[0]").title).toBe("plan_approval");
+    expect(mustExist(delivered[0], "delivered[0]").approvalId).toBe(approval.id);
+    expect(mustExist(delivered[0], "delivered[0]").title).toBe("destructive_action");
   });
 
   test("a throwing notifier never prevents the approval row", async () => {
@@ -117,10 +126,8 @@ describe("conductor approval routing", () => {
         },
       ],
     });
-    const result = conductor.requestAttachment(ctx.sessionId, "Build a REST API with auth, tests, and docs");
+    const approval = pendingApproval(conductor, ctx.clock.now(), ctx.sessionId);
     await conductor.processOutbox();
-    expect(
-      listApprovals(ctx.db, "pending").find((a) => a.id === mustExist(result.approval, "result.approval").id),
-    ).toBeDefined();
+    expect(listApprovals(ctx.db, "pending").find((a) => a.id === approval.id)).toBeDefined();
   });
 });

@@ -51,8 +51,7 @@ async function runToEnd(ctx: ReturnType<typeof drive>, steps: typeof PLAIN_STEPS
       ? ctx.conductor.createPlan({ sessionId: ctx.session.id, title: "replay plan", goal: "g", steps })
       : { id: planId };
   if (planId === undefined) {
-    const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+    ctx.conductor.submitPlan(plan.id);
   }
   for (let i = 0; i < 20; i++) {
     const status = mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status;

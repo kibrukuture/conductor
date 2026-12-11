@@ -62,7 +62,7 @@ const conductor = new Conductor({
   workspaceRoot: cwd,
   config: {
     ...DEFAULT_CONFIG,
-    policy: { ...DEFAULT_CONFIG.policy, autoAcceptPlans: true },
+    policy: { ...DEFAULT_CONFIG.policy },
     daemon: { ...DEFAULT_CONFIG.daemon, maxConcurrent: 1, staleRunMs: 20 * 60_000 },
     prompt: { tokenBudget: 16_000, profile: "deliberate" },
   },

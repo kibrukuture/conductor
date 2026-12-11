@@ -76,8 +76,7 @@ describe("runtime send idempotency", () => {
       goal: "g",
       steps: [{ key: "s1", title: "one", description: "d", acceptance: [] }],
     });
-    const submitted = conductor.submitPlan(plan.id);
-    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+    conductor.submitPlan(plan.id);
     await conductor.tick();
     const run = mustExistRow(rowOf<{ id: string }>(db.query("SELECT id FROM runs LIMIT 1").get()), "row");
     expect(prompts[0]).toContain(MARKER(run.id));
@@ -107,8 +106,7 @@ describe("runtime send idempotency", () => {
       goal: "g",
       steps: [{ key: "s1", title: "one", description: "d", acceptance: [] }],
     });
-    const submitted = conductor.submitPlan(plan.id);
-    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+    conductor.submitPlan(plan.id);
     await conductor.tick();
     const audit = rowsOf<{
       action: string;

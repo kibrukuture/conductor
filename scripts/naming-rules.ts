@@ -1077,6 +1077,15 @@ export function checkCoChange(
  * no baseline file or waiver is needed. A new file must earn a local majority
  * once it has a history. Size is never part of the judgment.
  */
+/**
+ * The share a base commit records for a file, or null when it records nothing.
+ * A file only ever touched by sweeps has no counted commit, so its share is not
+ * evidence: inventing 100% for it would charge the first ordinary change.
+ */
+export function recordedShare(result: { readonly commits: number; readonly share: number }): number | null {
+  return result.commits === 0 ? null : result.share;
+}
+
 export function checkCoChangeRegression(input: {
   readonly file: string;
   readonly headShare: number;

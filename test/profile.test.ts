@@ -43,8 +43,7 @@ function setup(profile: ConductorConfig["prompt"]["profile"]) {
 
 async function run(ctx: ReturnType<typeof setup>, step: Parameters<Conductor["createPlan"]>[0]["steps"][number]) {
   const plan = ctx.conductor.createPlan({ sessionId: ctx.session.id, title: "p", goal: "g", steps: [step] });
-  const submitted = ctx.conductor.submitPlan(plan.id);
-  await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+  ctx.conductor.submitPlan(plan.id);
   await ctx.conductor.tick();
   return mustExist(ctx.prompts[0], "ctx.prompts[0]");
 }

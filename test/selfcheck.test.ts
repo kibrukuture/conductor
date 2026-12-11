@@ -5,7 +5,7 @@ import { daemonLockPath, selfCheck } from "#src/telemetry/selfcheck.ts";
 import { makeCtx } from "#test/helpers.ts";
 
 describe("self check", () => {
-  test("finds and repairs every seeded problem, then reports clean", async () => {
+  test("finds and repairs every seeded problem, then reports clean", () => {
     const ctx = makeCtx({ attach: true });
     const now = ctx.clock.now();
     // An expired lease.
@@ -17,8 +17,7 @@ describe("self check", () => {
       goal: "g",
       steps: [{ key: "s1", title: "one", description: "d", acceptance: [], maxAttempts: 1 }],
     });
-    const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+    ctx.conductor.submitPlan(plan.id);
     ctx.db.query("UPDATE steps SET status = 'ready', attempt_count = max_attempts WHERE plan_id = ?").run(plan.id);
     ctx.db.query("UPDATE plans SET status = 'blocked' WHERE id = ?").run(plan.id);
     // A stale pending planning request.

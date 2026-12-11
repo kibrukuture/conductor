@@ -30,7 +30,6 @@
     "cooldownMs": 300000
   },
   "policy": {
-    "autoAcceptPlans": true,
     "blockPlanOnBlockedStep": true,
     "permissionMode": "safe",
     "requireVisualEvidence": true,

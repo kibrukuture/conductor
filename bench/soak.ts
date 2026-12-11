@@ -35,7 +35,7 @@ const conductor = new Conductor({
   workspaceRoot: "/tmp",
   config: {
     ...DEFAULT_CONFIG,
-    policy: { ...DEFAULT_CONFIG.policy, autoAcceptPlans: true },
+    policy: { ...DEFAULT_CONFIG.policy },
     budgets: { workspace: { maxTokens: 100_000_000, maxMinutes: 100_000, maxAttempts: 100_000, maxConcurrent: 4 } },
   },
 });

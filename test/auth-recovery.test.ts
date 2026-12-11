@@ -50,8 +50,7 @@ describe("auth recovery", () => {
     const runtime = new ReauthFails();
     runtime.addSession("rt-1", "ws");
     const ctx = setup(runtime);
-    const submitted = ctx.conductor.submitPlan(ctx.plan.id);
-    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+    ctx.conductor.submitPlan(ctx.plan.id);
     await ctx.conductor.tick();
     const step = mustExist(getPlanSteps(ctx.db, ctx.plan.id)[0], "getPlanSteps(ctx.db, ctx.plan.id)[0]");
     expect(step.status).toBe("blocked");
@@ -110,8 +109,7 @@ describe("auth recovery", () => {
       goal: "g",
       steps: [{ key: "s1", title: "one", description: "d", acceptance: [], maxAttempts: 1 }],
     });
-    const submitted = conductor.submitPlan(plan.id);
-    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+    conductor.submitPlan(plan.id);
     await conductor.tick();
     for (
       let i = 0;
@@ -171,8 +169,7 @@ describe("auth recovery", () => {
     const runtime = new TransientFails();
     runtime.addSession("rt-1", "ws");
     const ctx = setup(runtime);
-    const submitted = ctx.conductor.submitPlan(ctx.plan.id);
-    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+    ctx.conductor.submitPlan(ctx.plan.id);
     await ctx.conductor.tick();
     expect(mustExist(getPlanSteps(ctx.db, ctx.plan.id)[0], "getPlanSteps(ctx.db, ctx.plan.id)[0]").status).toBe(
       "repairing",

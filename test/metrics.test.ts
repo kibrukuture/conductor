@@ -121,9 +121,9 @@ describe("conductor metrics", () => {
       goal: "g",
       steps: [{ key: "s1", title: "one", description: "d", acceptance: [] }],
     });
-    const submitted = conductor.submitPlan(plan.id);
-    expect(metrics.snapshot().gauges["approvals_pending"]).toBe(1);
-    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "t");
+    conductor.submitPlan(plan.id);
+    // A submitted plan starts at once: nothing waits for a person.
+    expect(metrics.snapshot().gauges["approvals_pending"] ?? 0).toBe(0);
     await conductor.tick();
     expect(metrics.snapshot().counters["runs_started"]).toBe(1);
     expect(metrics.snapshot().counters["steps_dispatched"]).toBe(1);
@@ -158,8 +158,7 @@ describe("conductor metrics", () => {
         },
       ],
     });
-    const submitted = conductor.submitPlan(plan.id);
-    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "t");
+    conductor.submitPlan(plan.id);
     await conductor.tick();
     await conductor.tick();
     expect(metrics.snapshot().counters["verifications_failed"]).toBe(1);

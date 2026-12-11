@@ -61,7 +61,6 @@ async function replay(ops: Op[]): Promise<ReplaySummary> {
 
   let planId: string | null = null;
   const seenTerminal = new Map<string, string>();
-  const seenUncertain = new Set<string>();
 
   const check = (op: Op) => {
     // 1. at most one active lease per session
@@ -84,15 +83,17 @@ async function replay(ops: Op[]): Promise<ReplaySummary> {
       }
     }
 
-    // 3. a terminal run never changes, 4. an uncertain run is never succeeded
+    // 3. a terminal run never changes. 4. recovery never guesses success: a
+    // crash leaves a live run uncertain, and only the runtime's own report of
+    // a finished turn may settle it as succeeded (dispatch treats an uncertain
+    // run as live, so no newer run can race it).
     for (const run of listRuns(db)) {
       const previous = seenTerminal.get(run.id);
       if (previous !== undefined)
         expect({ op, run: run.id, status: String(run.status) }).toEqual({ op, run: run.id, status: String(previous) });
-      if (TERMINAL_RUN.has(run.status)) seenTerminal.set(run.id, run.status);
-      if (run.status === "uncertain") seenUncertain.add(run.id);
-      if (seenUncertain.has(run.id))
+      if (op === "crash" && previous === undefined)
         expect({ op, run: run.id, status: run.status }).not.toEqual({ op, run: run.id, status: "succeeded" });
+      if (TERMINAL_RUN.has(run.status)) seenTerminal.set(run.id, run.status);
     }
   };
 
