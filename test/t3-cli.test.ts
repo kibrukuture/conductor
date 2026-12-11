@@ -18,10 +18,13 @@ function runner(handler: (args: string[]) => CliResult): { run: CliRunner; calls
 const ok = (value: unknown): CliResult => ({ stdout: JSON.stringify(value), stderr: "", exitCode: 0 });
 
 describe("t3 cli adapter", () => {
-  test("a tracked thread it cannot read fails the run as a runtime failure, not a work failure", async () => {
+  test("only a thread that is gone ends its run; one it cannot read now is read again", async () => {
+    let isReadable = false;
     const fake = runner((args) =>
       args.includes("show")
-        ? { stdout: "", stderr: args.includes("th-gone") ? "thread not found" : "connection reset", exitCode: 1 }
+        ? isReadable
+          ? ok({ thread: { status: "completed" }, messages: [{ role: "assistant", text: "done" }] })
+          : { stdout: "", stderr: args.includes("th-gone") ? "thread not found" : "connection reset", exitCode: 1 }
         : ok([]),
     );
     const adapter = new T3CliAdapter({ projectPath: "/tmp/p", runner: fake.run });
@@ -29,10 +32,50 @@ describe("t3 cli adapter", () => {
       { runId: "run-1", sessionId: "th-gone" },
       { runId: "run-2", sessionId: "th-flaky" },
     ]);
-    const kinds = new Map(events.map((event) => [String(event.payload["sessionId"]), event.payload["runtimeFailure"]]));
-    expect(events.every((event) => event.type === "run_failed")).toBe(true);
-    expect(kinds.get("th-gone")).toBe("thread_missing");
-    expect(kinds.get("th-flaky")).toBe("unavailable");
+    expect(events.map((event) => [event.type, event.payload["sessionId"], event.payload["runtimeFailure"]])).toEqual([
+      ["run_failed", "th-gone", "thread_missing"],
+    ]);
+    // The work the flaky thread finished meanwhile is not lost.
+    isReadable = true;
+    const later = await adapter.poll([{ runId: "run-2", sessionId: "th-flaky" }]);
+    expect(later.map((event) => [event.type, event.payload["sessionId"]])).toEqual([["turn_completed", "th-flaky"]]);
+  });
+
+  test("a folder T3 does not know yet is added as a project, then the thread starts", async () => {
+    let isAdded = false;
+    const fake = runner((args) => {
+      if (args.includes("add")) {
+        isAdded = true;
+        return { stdout: "Added project p-1 (p) at /tmp/p.", stderr: "", exitCode: 0 };
+      }
+      return isAdded
+        ? ok({ threadId: "th-1" })
+        : { stdout: "", stderr: "No T3 Code project matches '/tmp/p'. Pass a project id.", exitCode: 1 };
+    });
+    const adapter = new T3CliAdapter({ projectPath: "/tmp/p", runner: fake.run });
+    expect((await adapter.createSession({ id: "ws", rootPath: "/tmp/p" })).id).toBe("th-1");
+    expect(fake.calls.map((call) => call.slice(1, 3).join(" "))).toEqual([
+      "thread start",
+      "project add",
+      "thread start",
+    ]);
+  });
+
+  test("a turn the provider broke off is a runtime failure and carries the provider's reason", async () => {
+    const fake = runner(() =>
+      ok({ thread: { status: "failed" }, messages: [{ role: "assistant", text: "API Error: 400 no such model" }] }),
+    );
+    const adapter = new T3CliAdapter({ projectPath: "/tmp/p", runner: fake.run });
+    const [event] = await adapter.poll([{ runId: "run-1", sessionId: "th-1" }]);
+    expect(event?.payload["runtimeFailure"]).toBe("turn_broken");
+    expect(event?.payload["error"]).toContain("no such model");
+  });
+
+  test("an unknown project means T3 is up and has no threads, not that T3 is down", async () => {
+    const fake = runner(() => ({ stdout: "", stderr: "No T3 Code project matches '/tmp/p'.", exitCode: 1 }));
+    const adapter = new T3CliAdapter({ projectPath: "/tmp/p", runner: fake.run });
+    expect(await adapter.listSessions({ id: "ws", rootPath: "/tmp/p" })).toEqual([]);
+    expect(fake.calls[0]?.join(" ")).toContain("--project /tmp/p");
   });
 
   test("lists threads", async () => {

@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { audit } from "#src/engine/domain.ts";
 import type { ConnectionHealth } from "#src/runtime/health.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
+import { runtimeFailureKindOf } from "#src/runtime/runtime-failure.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 import { row as rowOf } from "#src/shared/core.ts";
 
@@ -17,9 +18,24 @@ export interface HealthProbeHost {
 }
 
 /**
- * Probes each runtime at most every healthIntervalMs. Audits only the
- * transitions (lost, reconnected), backs off exponentially, and hands a
- * persistently failing runtime to the reauth worker.
+ * The runtime just did something for Conductor, which proves more than a probe:
+ * whatever waited for it goes on now, not at the next probe.
+ */
+export function noteRuntimeWorks(
+  host: Pick<HealthProbeHost, "db" | "health">,
+  name: string,
+  now: number,
+  evidence: string,
+): void {
+  const { recovered } = host.health.recordSuccess(name, now);
+  if (recovered) audit(host.db, now, "system", "session.reconnected", "runtime", name, undefined, { evidence });
+}
+
+/**
+ * Probes a healthy runtime every healthIntervalMs and a failing one with a
+ * growing backoff that starts at seconds. Audits only the transitions (lost,
+ * reconnected). An expired login goes to the reauth worker; no other failure
+ * does, because logging in again cannot fix it.
  */
 export async function probeRuntimeHealth(host: HealthProbeHost, now = host.now): Promise<number> {
   let probed = 0;
@@ -28,17 +44,17 @@ export async function probeRuntimeHealth(host: HealthProbeHost, now = host.now):
     probed++;
     try {
       await adapter.listSessions({ id: "health", rootPath: host.workspaceRoot });
-      const { recovered } = host.health.recordSuccess(name);
-      if (recovered) audit(host.db, now, "system", "session.reconnected", "runtime", name);
+      noteRuntimeWorks(host, name, now, "probe");
     } catch (error) {
-      const { isLost, failures, backoffMs } = host.health.recordFailure(name, now);
+      const reason = String(error).slice(0, 200);
+      const { isLost, backoffMs } = host.health.recordFailure(name, now, reason);
       if (isLost) {
         audit(host.db, now, "system", "session.connection_lost", "runtime", name, undefined, {
-          error: String(error).slice(0, 200),
+          error: reason,
           backoffMs,
         });
       }
-      if (failures >= 3) {
+      if (host.config.auth.autoReauth && runtimeFailureKindOf(error) === "login_expired") {
         const session = rowOf<{ id: string }>(
           host.db
             .query(

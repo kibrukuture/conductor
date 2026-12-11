@@ -180,6 +180,43 @@ describe("the final gate classifier", () => {
     ).toEqual({ n: 0 });
   });
 
+  test("a check that hangs every time goes to the agent instead of being retried for good", async () => {
+    const { ctx, gate, repair } = gatedPlan("echo 'operation timed out'; exit 1");
+    let rounds = 0;
+    while (!repair(1) && rounds < 10) {
+      await gate();
+      rounds += 1;
+      ctx.clock.advance(10 * 60_000);
+    }
+    expect(rounds).toBe(4);
+    expect(repair(1)?.description).toContain("operation timed out");
+  });
+
+  test("a check that crashes is logged and waits before it runs again", async () => {
+    const { ctx, plan, state } = gatedPlan("true");
+    let calls = 0;
+    const crashingGate = () =>
+      runFinalGates({
+        db: ctx.db,
+        config: ctx.conductor.config,
+        now: ctx.clock.now(),
+        logger: ctx.conductor.logger,
+        ownerId: "test",
+        checkTarget: () => {
+          calls += 1;
+          throw new Error("checker crashed");
+        },
+      });
+    await crashingGate();
+    await crashingGate();
+    expect(calls).toBe(1);
+    expect(state()).toMatchObject({ status: "active", final_check_status: "pending" });
+    const retry = rowOf<{ final_check_next_retry_at: number }>(
+      ctx.db.query("SELECT final_check_next_retry_at FROM plans WHERE id = ?").get(plan.id),
+    );
+    expect(retry?.final_check_next_retry_at).toBeGreaterThan(ctx.clock.now());
+  });
+
   test("a timeout stays pending with a retry time and keeps the plan active", async () => {
     const ctx = makeCtx({ attach: true });
     const plan = ctx.conductor.createPlan({

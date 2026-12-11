@@ -13,10 +13,10 @@ import {
   settleRunUsage,
 } from "#src/capabilities/runs/index.ts";
 import type { ApprovalRow } from "#src/engine/domain.ts";
-import { cancelPlan, getPlanningRequest, pausePlan, upsertTask } from "#src/engine/domain.ts";
+import { cancelPlan, getPlanningRequest, upsertTask } from "#src/engine/domain.ts";
 import type { PlanningRequestRow } from "#src/engine/rows.ts";
 import { getSession } from "#src/engine/store.ts";
-import type { ConnectionHealth } from "#src/runtime/health.ts";
+import { type ConnectionHealth, threadHealthId } from "#src/runtime/health.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import { runtimeFailureKindIn } from "#src/runtime/runtime-failure.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
@@ -80,6 +80,7 @@ export function buildHandlers(host: HandlerHost): Record<string, Handler> {
       const run = resolveRun(host.runs, payload);
       if (!run) return;
       finishRunSucceeded(host.db, run.id, payload, now);
+      host.health.recordSuccess(threadHealthId(run.session_id), now);
       settleRunUsage(host, run.id, now);
       checkCanaryOutcome(host, run, payload, now);
       host.metrics?.increment("runs_succeeded");
@@ -188,10 +189,6 @@ export function buildHandlers(host: HandlerHost): Record<string, Handler> {
              AND session_id NOT IN (SELECT session_id FROM leases WHERE released_at IS NULL AND expires_at > ?)`,
         )
         .run(now, now);
-    },
-    budget_exhausted: (event, now) => {
-      const payload = parseJson<{ planId?: string }>(event.payload_json, {});
-      if (payload.planId) pausePlan(host.db, payload.planId, now, "budget exhausted");
     },
     kill_switch: (event, now) => {
       const payload = parseJson<{ planId?: string }>(event.payload_json, {});

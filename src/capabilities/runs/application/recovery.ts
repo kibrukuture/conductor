@@ -4,7 +4,9 @@ import { expireLeases } from "#src/capabilities/leases/index.ts";
 import type { RunPort } from "#src/capabilities/runs/application/port.ts";
 import type { RunRow } from "#src/capabilities/runs/domain/run.ts";
 import { audit, evaluatePlan, recoverOutbox, refreshReadySteps, transition } from "#src/engine/domain.ts";
+import type { SessionRow } from "#src/engine/rows.ts";
 import { getPlan, getPlanSteps, getSession, listPlans } from "#src/engine/store.ts";
+import type { ConnectionHealth } from "#src/runtime/health.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 import { rows as rowsOf } from "#src/shared/core.ts";
@@ -31,6 +33,7 @@ export interface RunRecoveryHost {
   readonly logger: Logger;
   readonly metrics?: Metrics;
   readonly runs: RunPort;
+  readonly health: ConnectionHealth;
   rematerializeLostSessions(): Promise<{ replaced: number; paused: number }>;
 }
 
@@ -44,7 +47,8 @@ export async function recover(host: RunRecoveryHost): Promise<RecoveryReport> {
   }
   const queued = host.runs.selectRuns("queued");
   for (const run of queued) {
-    host.runs.finishCancelled(run.id, now);
+    // Conductor stopped before the prompt was sent: the agent never tried.
+    host.runs.finishCancelled(run.id, now, { restoreAttempt: true });
   }
   const rematerialized = await host.rematerializeLostSessions();
   const recoveredOutbox = recoverOutbox(host.db, now);
@@ -228,6 +232,20 @@ export async function reconcileStaleRuns(
 }
 
 /**
+ * The turn could not be stopped, so its conversation may stay busy for good and
+ * hold every later step. It is left behind: the next tick gives the session a
+ * new conversation. T3's command line, for one, has no way to stop a turn.
+ */
+function abandonThread(host: RunRecoveryHost, session: SessionRow, runId: string, error: unknown): void {
+  audit(host.db, host.now, "system", "session.thread_abandoned", "session", session.id, undefined, {
+    runtimeSessionId: session.runtime_session_id,
+    runId,
+    error: String(error).slice(0, 300),
+  });
+  host.health.reportLostThread();
+}
+
+/**
  * A hung runtime turn reports "busy" forever, so the stale check cannot help.
  * After maxRunMs the run is interrupted and failed, and the step repairs.
  */
@@ -248,6 +266,7 @@ export async function reapTimedOutRuns(host: RunRecoveryHost, maxRunMs = host.co
       await adapter.interrupt(session.runtime_session_id);
     } catch (error) {
       host.logger.warn("could not interrupt a timed out run", { runId: run.id, error: String(error) });
+      abandonThread(host, session, run.id, error);
     }
     host.runs.finishFailed(run.id, true, { error: `run exceeded ${maxRunMs}ms and was interrupted` }, now);
     audit(host.db, now, "system", "run.timed_out", "run", run.id, undefined, { maxRunMs });
@@ -287,6 +306,7 @@ export async function reapStalledRuns(host: RunRecoveryHost, stallMs = host.conf
       await adapter.interrupt(session.runtime_session_id);
     } catch (error) {
       host.logger.warn("could not interrupt a stalled run", { runId: run.id, error: String(error) });
+      abandonThread(host, session, run.id, error);
     }
     host.runs.finishFailed(run.id, true, { error: `no activity for ${stallMs}ms; interrupted` }, now);
     audit(host.db, now, "system", "run.stalled", "run", run.id, undefined, { stallMs, lastActivityAt: last });

@@ -122,6 +122,36 @@ describe("the Conductor check on fixture repositories", () => {
     expect(verdict.treeHash).toBe(git(root, ["rev-parse", "feature^{tree}"]));
   });
 
+  test("declared packages that are not installed are installed for the check, without running their scripts", () => {
+    const marker = join(mkdtempSync(join(tmpdir(), "conductor-marker-")), "ran");
+    const root = fixtureRepo({
+      "vendor/units/package.json": JSON.stringify({
+        name: "units",
+        version: "1.0.0",
+        types: "index.d.ts",
+        scripts: { postinstall: `touch ${marker}` },
+      }),
+      "vendor/units/index.d.ts": "export declare const KELVIN: number;\n",
+      "package.json": JSON.stringify({ name: "x", dependencies: { units: "file:./vendor/units" } }),
+      "src/settings.ts": 'import { KELVIN } from "units";\n\nexport const port: number = KELVIN;\n',
+    });
+    const verdict = runConductorCheck(root);
+    expect(verdict.diagnostics).toEqual([]);
+    expect(verdict.state).toBe("compliant");
+    expect(existsSync(marker)).toBe(false);
+    expect(existsSync(join(root, "node_modules"))).toBe(false);
+  });
+
+  test("a declared package that does not exist is a finding that names it", () => {
+    const root = fixtureRepo({
+      "package.json": JSON.stringify({ name: "x", dependencies: { units: "file:./nowhere" } }),
+      "src/settings.ts": CLEAN_SOURCE,
+    });
+    const verdict = runConductorCheck(root);
+    expect(verdict.state).not.toBe("compliant");
+    expect(filesOf(verdict)).toContain("CTS-PACKAGES package.json");
+  });
+
   test("an unknown ref is an error, not a pass", () => {
     const root = fixtureRepo({ "src/settings.ts": CLEAN_SOURCE });
     const verdict = runConductorCheck(root, { ref: "no-such-branch" });

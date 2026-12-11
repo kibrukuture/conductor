@@ -23,7 +23,7 @@ export function requestRepair(
   const digest = digestFor(kind, detail);
   tx(db, () => {
     db.query(
-      "UPDATE steps SET status = 'repairing', max_attempts = ?, dispatch_blocked_json = ?, updated_at = ? WHERE id = ? AND status IN ('verifying','ready','running','repairing','blocked')",
+      "UPDATE steps SET status = 'repairing', max_attempts = max(max_attempts, ?), dispatch_blocked_json = ?, updated_at = ? WHERE id = ? AND status IN ('verifying','ready','running','repairing','blocked')",
     ).run(MAX_ATTEMPTS, JSON.stringify({ gate: "repair", digest, at: now }), now, step.id);
     db.query("UPDATE plans SET status = 'active', updated_at = ? WHERE id = ? AND status = 'blocked'").run(
       now,

@@ -1,4 +1,5 @@
 import { decodeT3Thread, decodeT3ThreadList, type T3ThreadPayload } from "#src/runtime/payloads.ts";
+import { isMissingThreadText, threadStatus } from "#src/runtime/runtime/t3-contract.ts";
 import type {
   PermissionDecision,
   PromptOptions,
@@ -37,6 +38,16 @@ export function turnSummary(text: string | undefined): TurnSummary {
   return { summary, summaryChars: summary.length };
 }
 
+function isUnknownProject(error: unknown): boolean {
+  return error instanceof ConductorError && /no T3 Code project matches/i.test(JSON.stringify(error.details ?? ""));
+}
+
+/** The start of the agent's last message, for an error line. */
+function lastReply(thread: T3ThreadPayload): string {
+  const last = [...(thread.messages ?? [])].reverse().find((message) => message.role === "assistant");
+  return (last?.text ?? "").slice(0, 300);
+}
+
 export class T3CliAdapter implements RuntimeAdapter {
   readonly id = "t3code";
   private projectPath: string;
@@ -66,7 +77,7 @@ export class T3CliAdapter implements RuntimeAdapter {
     const spawn = await this.runner(full);
     if (spawn.exitCode !== 0) {
       const detail = `${spawn.stderr}\n${spawn.stdout}`;
-      const isMissing = /no longer available|not found|unknown thread|does not exist/i.test(detail);
+      const isMissing = isMissingThreadText(detail);
       throw new RuntimeUnavailableError(`t3 ${args.join(" ")} failed with exit ${spawn.exitCode}`, isMissing, {
         stderr: spawn.stderr.slice(-2000),
         stdout: spawn.stdout.slice(-2000),
@@ -97,7 +108,15 @@ export class T3CliAdapter implements RuntimeAdapter {
   }
 
   async listSessions(workspace: WorkspaceRef): Promise<RuntimeSession[]> {
-    const threads = decodeT3ThreadList(await this.run(["thread", "list"])) ?? [];
+    let body: unknown;
+    try {
+      body = await this.run(["thread", "list", "--project", this.projectPath]);
+    } catch (error) {
+      // T3 answered: it is up, and a project it does not know has no threads yet.
+      if (isUnknownProject(error)) return [];
+      throw error;
+    }
+    const threads = decodeT3ThreadList(body) ?? [];
     return threads.map((thread) => this.toSession(thread, workspace.id));
   }
 
@@ -109,7 +128,7 @@ export class T3CliAdapter implements RuntimeAdapter {
       runtime: this.id,
       workspaceId,
       title: thread.title,
-      status: thread.status === "running" ? "busy" : thread.status === "completed" ? "idle" : "unknown",
+      status: threadStatus(thread.status),
       raw: thread,
     };
   }
@@ -146,13 +165,31 @@ export class T3CliAdapter implements RuntimeAdapter {
     }
   }
 
+  /** T3 starts threads only in projects it knows, so a new folder is added first. */
+  private async startThread(args: string[]): Promise<unknown> {
+    try {
+      return await this.run(args);
+    } catch (error) {
+      if (!isUnknownProject(error)) throw error;
+      const addArgs = [this.bin, "project", "add", this.projectPath, "--log-level", "none"];
+      if (this.baseDir) addArgs.push("--base-dir", this.baseDir);
+      const addRun = await this.runner(addArgs);
+      if (addRun.exitCode !== 0) {
+        throw new RuntimeUnavailableError(`t3 could not add the project ${this.projectPath}`, false, {
+          stderr: addRun.stderr.slice(-2000),
+        });
+      }
+      return await this.run(args);
+    }
+  }
+
   async createSession(workspace: WorkspaceRef, seed?: { title?: string; message?: string }): Promise<RuntimeSession> {
     const message = seed?.message ?? "Reply with exactly: ready";
     const args = ["thread", "start", this.projectPath, message];
     if (this.provider) args.push("--provider", this.provider);
     if (this.model) args.push("--model", this.model);
     if (seed?.title) args.push("--title", seed.title);
-    const body = await this.run(args);
+    const body = await this.startThread(args);
     const thread = this.threadOf(body);
     const id = thread.threadId ?? thread.id;
     if (!id) throw new ConductorError("internal", "T3 did not return a thread id", { body });
@@ -171,7 +208,7 @@ export class T3CliAdapter implements RuntimeAdapter {
     const startArgs = ["thread", "start", this.projectPath, prompt];
     if (this.provider) startArgs.push("--provider", this.provider);
     if (this.model) startArgs.push("--model", this.model);
-    const body = isExisting ? await this.run(["thread", "send", sessionId, prompt]) : await this.run(startArgs);
+    const body = isExisting ? await this.run(["thread", "send", sessionId, prompt]) : await this.startThread(startArgs);
     const threadId = this.threadOf(body).threadId ?? (isExisting ? sessionId : undefined);
     if (!threadId) {
       throw new ConductorError("internal", "T3 did not return a thread id", { body });
@@ -220,9 +257,11 @@ export class T3CliAdapter implements RuntimeAdapter {
         const body = await this.run(["thread", "show", threadId, "--messages", "1"]);
         thread = this.threadOf(body);
       } catch (error) {
-        // A tracked thread that cannot be read is not silent: fail the run so
-        // the plan can retry or block instead of waiting for maxRunMs.
-        if (trackedThreads.has(threadId)) {
+        // Only a thread that is gone ends its run. One that cannot be read now
+        // is most likely still working: ending the run would throw that work
+        // away and start it again, so it is read again on the next poll.
+        const kind = runtimeFailureKindOf(error);
+        if (kind === "thread_missing" && trackedThreads.has(threadId)) {
           events.push({
             source: this.id,
             sourceEventId: `${threadId}:unavailable:${++this.counter}`,
@@ -233,7 +272,7 @@ export class T3CliAdapter implements RuntimeAdapter {
               runtimeSessionId: threadId,
               error: `thread unavailable: ${error instanceof Error ? error.message : String(error)}`,
               // The runtime failed, not the work: the engine hands the attempt back.
-              runtimeFailure: runtimeFailureKindOf(error) ?? "unavailable",
+              runtimeFailure: kind,
             },
             receivedAt: this.now(),
           });
@@ -257,7 +296,7 @@ export class T3CliAdapter implements RuntimeAdapter {
           source: this.id,
           sourceEventId: `${threadId}:idle:${thread.updatedAt ?? ++this.counter}`,
           type: "run_failed",
-          payload: { ...base, error: "thread idle without a terminal run" },
+          payload: { ...base, error: "thread idle without a terminal run", runtimeFailure: "turn_broken" },
           receivedAt: this.now(),
         });
         this.pending.delete(threadId);
@@ -289,7 +328,13 @@ export class T3CliAdapter implements RuntimeAdapter {
           source: this.id,
           sourceEventId: `${threadId}:${status}:${thread.updatedAt ?? ++this.counter}`,
           type: "run_failed",
-          payload: { ...base, error: `thread ${status}` },
+          // T3 marks a turn failed when the provider broke off, not when the
+          // agent did poor work; the provider's reason is its last message.
+          payload: {
+            ...base,
+            error: `thread ${status}${lastReply(thread) ? `: ${lastReply(thread)}` : ""}`,
+            runtimeFailure: "turn_broken",
+          },
           receivedAt: this.now(),
         });
         this.pending.delete(threadId);

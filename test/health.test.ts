@@ -3,7 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Conductor } from "#src/engine/service.ts";
-import { ConnectionHealth } from "#src/runtime/health.ts";
+import { ConnectionHealth, FIRST_RETRY_MS } from "#src/runtime/health.ts";
 import { FakeRuntime, type WorkspaceRef } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, mustExist, rows as rowsOf } from "#src/shared/core.ts";
@@ -19,12 +19,24 @@ describe("ConnectionHealth", () => {
     expect(health.recordFailure("t3", 12_000).backoffMs).toBe(5000);
   });
 
+  test("the first look after a failure is seconds away, not the routine minute", () => {
+    const health = new ConnectionHealth({ intervalMs: 60_000, maxBackoffMs: 300_000 });
+    expect(health.recordFailure("t3", 0, "no answer").backoffMs).toBe(FIRST_RETRY_MS);
+    expect(health.recordFailure("t3", 2000, "still no answer").backoffMs).toBe(FIRST_RETRY_MS * 2);
+    expect(health.state("t3")).toMatchObject({ unhealthySince: 0, reason: "still no answer" });
+    health.recordSuccess("t3", 6000);
+    expect(health.state("t3")).toMatchObject({ unhealthySince: null, reason: null });
+    // A healthy runtime is looked at once a minute, not on every tick.
+    expect(health.canProbe("t3", 7000)).toBe(false);
+    expect(health.canProbe("t3", 66_000)).toBe(true);
+  });
+
   test("only the first failure of a streak is a transition", () => {
     const health = new ConnectionHealth({ intervalMs: 1000, maxBackoffMs: 5000 });
     expect(health.recordFailure("t3", 0).isLost).toBe(true);
     expect(health.recordFailure("t3", 1000).isLost).toBe(false);
-    expect(health.recordSuccess("t3").recovered).toBe(true);
-    expect(health.recordSuccess("t3").recovered).toBe(false);
+    expect(health.recordSuccess("t3", 2000).recovered).toBe(true);
+    expect(health.recordSuccess("t3", 2000).recovered).toBe(false);
   });
 
   test("a probe waits for the backoff", () => {

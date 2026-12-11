@@ -69,6 +69,19 @@ export interface RunStepHost {
   autoReauthorize(sessionId: string): Promise<boolean>;
 }
 
+/**
+ * One message per plan, limit and day. A plan waits on a budget for hours and
+ * dispatch looks every second, so a message per look would fill the outbox.
+ */
+function announceBudgetHold(db: Database, planId: string, gate: string, reason: string, now: number): void {
+  enqueueOutbox(db, {
+    topic: "budget.exhausted",
+    payload: { planId, gate, reason },
+    dedupeKey: `budget:${planId}:${gate}:${new Date(now).toISOString().slice(0, 10)}`,
+    now,
+  });
+}
+
 export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<boolean> {
   const now = host.now;
   // Every refusal names a gate. The same decision is what `conductor why`
@@ -76,12 +89,7 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
   const decision = await explainDispatch(host, step);
   if (!decision.ok) {
     if (decision.gate === "budget_exhausted" || decision.gate === "concurrency_limit") {
-      enqueueOutbox(host.db, {
-        topic: "budget.exhausted",
-        payload: { planId: step.plan_id, gate: decision.gate, reason: decision.detail },
-        dedupeKey: `budget:${step.plan_id}:${now}`,
-        now,
-      });
+      announceBudgetHold(host.db, step.plan_id, decision.gate, decision.detail, now);
     }
     // Every refused gate waits on a cause outside the work (the budget, the
     // runtime, Conductor's setup): the step stays ready with the reason shown,
@@ -194,12 +202,7 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
   if (!check.ok) {
     const gate = (check.reason ?? "").includes("concurrency") ? "concurrency_limit" : "budget_exhausted";
     const decision: DispatchDecision = { ok: false, gate, detail: check.reason ?? "budget exhausted" };
-    enqueueOutbox(host.db, {
-      topic: "budget.exhausted",
-      payload: { planId: plan.id, gate, reason: decision.detail },
-      dedupeKey: `budget:${plan.id}:${now}`,
-      now,
-    });
+    announceBudgetHold(host.db, plan.id, gate, decision.detail, now);
     recordDispatchBlocked(host.db, plan.id, decision, now);
     return false;
   }
@@ -280,6 +283,7 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
       metadata: { runId: run.id, planId: plan.id, stepId: step.id, title: `${step.key}: ${step.title}` },
     });
     host.runs.markRunning(run.id, now);
+    host.health.recordSuccess(target.runtime, now);
     // The attempt is charged only after the runtime accepted the prompt. A
     // refused send (401, dead endpoint, bad request) leaves the day budget
     // intact; the failed run is still recorded above by beginAttempt.

@@ -44,7 +44,12 @@ export const FAILURE_RULES: readonly FailureRule[] = [
   },
   { kind: "identity_stale", isTerminal: false, remedy: "re-verify the proof against the new plan head" },
   { kind: "worktree_unsupported", isTerminal: true, remedy: "none: the runtime cannot isolate a worktree" },
-  { kind: "gate_change_refused", isTerminal: true, remedy: "none without an approved gate-work change" },
+  {
+    kind: "gate_change_refused",
+    isTerminal: false,
+    remedy:
+      "put what was changed or removed in the named protected files back as it was; add a new script or a stricter option instead, then re-verify",
+  },
   { kind: "attempts_exhausted", isTerminal: true, remedy: "none: every rung of the ladder was used" },
 ];
 
@@ -64,6 +69,7 @@ export function ruleFor(kind: FailureKind): FailureRule {
 }
 
 export function classifyFailure(summary: string): FailureKind {
+  if (summary.includes("gate change refused")) return "gate_change_refused";
   if (summary.includes("run binding missing")) return "binding_missing";
   // Uncommitted work is not a conflict: it needs a commit, not a resolution.
   if (summary.includes("worktree merge failed: dirty")) return "binding_missing";
@@ -72,13 +78,17 @@ export function classifyFailure(summary: string): FailureKind {
   if (summary.includes("unrelated failure")) return "unrelated_failure";
   if (summary.includes("evidence")) return "evidence_gap";
   if (summary.includes("commit_unreachable") || summary.includes("stale")) return "identity_stale";
-  if (summary.includes("gate change refused")) return "gate_change_refused";
   if (summary.includes("worktree_unsupported") || summary.includes("cannot isolate")) return "worktree_unsupported";
   return "acceptance_failed";
 }
 
-export function shouldRepair(kind: FailureKind, attemptCount: number): boolean {
-  return !ruleFor(kind).isTerminal && attemptCount < MAX_ATTEMPTS;
+/**
+ * Whether the step may try again at its current level. A step that climbed a
+ * level was given more attempts than MAX_ATTEMPTS; stopping it earlier would
+ * block it with attempts left, and only a step that used them all climbs again.
+ */
+export function shouldRepair(kind: FailureKind, attemptCount: number, maxAttempts = MAX_ATTEMPTS): boolean {
+  return !ruleFor(kind).isTerminal && attemptCount < Math.max(MAX_ATTEMPTS, maxAttempts);
 }
 
 export function digestFor(

@@ -332,7 +332,32 @@ describe("t3code adapter", () => {
     expect(calls.some((c) => c.name === "t3_thread_send")).toBe(true);
   });
 
-  test("an unreadable thread becomes run_failed after three polls instead of hanging", async () => {
+  test("a thread that cannot be read now never ends its run", async () => {
+    const { client } = mockClient((name) => {
+      if (name === "t3_thread_launch") return { threadId: "th_1" };
+      throw new Error("connection reset");
+    });
+    const adapter = new T3CodeAdapter(client);
+    await adapter.sendPrompt("", "work", { idempotencyKey: "k1" });
+    for (let poll = 0; poll < 5; poll++) expect(await adapter.poll()).toEqual([]);
+  });
+
+  test("a gone thread is reported as missing, so it is replaced; an unknown tool is not", async () => {
+    const gone = new T3CodeAdapter(
+      mockClient(() => {
+        throw new Error("thread not found");
+      }).client,
+    );
+    expect(await rejectionOf(gone.getSession("th_1"))).toMatchObject({ code: "not_found" });
+    const broken = new T3CodeAdapter(
+      mockClient(() => {
+        throw new Error("Tool t3_thread_read not found");
+      }).client,
+    );
+    expect(await rejectionOf(broken.getSession("th_1"))).not.toMatchObject({ code: "not_found" });
+  });
+
+  test("a gone thread becomes run_failed after three polls instead of hanging", async () => {
     const { client } = mockClient((name) => {
       if (name === "t3_thread_launch") return { threadId: "th_gone" };
       throw new Error("thread not found");

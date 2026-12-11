@@ -56,6 +56,8 @@ export interface TickHost {
   advanceStewardState(): Promise<number>;
   escalateBlockedSteps(): Promise<number>;
   resumeRuntimePauses?(): number;
+  /** True once after a run lost its conversation, which is then replaced at once. */
+  takeLostThread?(): boolean;
   verifyPendingSteps(limit: number): Promise<number>;
   dispatchReadySteps(limit: number): Promise<number>;
   enqueueWriteBacks(now: number): number;
@@ -98,7 +100,8 @@ export class TickLoop {
       (this.host.reapWorktrees?.(now) ?? 0);
     // Session rematerialization used to run only at startup. Tick it too, at a
     // bounded cadence, so a thread that dies mid-run is repaired while running.
-    if (now - this.lastReconcileAt >= Math.min(60_000, this.host.config.tuning.uncertainReconcileMs)) {
+    const isLookDue = now - this.lastReconcileAt >= Math.min(60_000, this.host.config.tuning.uncertainReconcileMs);
+    if (this.host.takeLostThread?.() || isLookDue) {
       this.lastReconcileAt = now;
       await this.host.rematerializeLostSessions();
     }

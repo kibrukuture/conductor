@@ -161,6 +161,10 @@ export abstract class ServiceRuntime extends ServicePlans {
     return promptComposition.escalateBlockedSteps(this);
   }
 
+  takeLostThread(): boolean {
+    return this.health.takeLostThread();
+  }
+
   resumeRuntimePauses(): number {
     return resumeRuntimePauses(this);
   }

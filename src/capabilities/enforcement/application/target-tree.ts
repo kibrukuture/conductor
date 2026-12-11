@@ -1,6 +1,7 @@
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { providePackages } from "#src/capabilities/enforcement/application/package-install.ts";
 import { CHECK_RULES, type CheckRule } from "#src/capabilities/enforcement/domain/rule-catalog.ts";
 import type { CheckDiagnostic } from "#src/capabilities/enforcement/domain/verdict.ts";
 
@@ -127,20 +128,6 @@ function materialise(root: string, entries: readonly TreeEntry[], into: string):
 }
 
 /**
- * Installed packages are not in git, so each package folder of the tree (one
- * with a tracked package.json) gets the target's installed node_modules linked
- * in, for type declarations only. Nothing in them is run.
- */
-function linkInstalledPackages(root: string, checkRoot: string, fileEntries: readonly TreeEntry[]): void {
-  for (const entry of fileEntries) {
-    if (entry.path !== "package.json" && !entry.path.endsWith("/package.json")) continue;
-    const packageDir = dirname(entry.path);
-    const modulesDir = join(root, packageDir, "node_modules");
-    if (existsSync(modulesDir)) symlinkSync(modulesDir, join(checkRoot, packageDir, "node_modules"));
-  }
-}
-
-/**
  * Reads `ref` (or HEAD) of the repository at `targetRoot`. Without a ref the
  * working tree must also match HEAD: a check of files that are not the
  * committed tree proves nothing.
@@ -187,7 +174,11 @@ export function readTargetTree(targetRoot: string, ref: string | null): TargetTr
     rmSync(checkRoot, { recursive: true, force: true });
     return failed(root, finding(CHECK_RULES.checkerFailed, ".", "git cat-file failed"), treeHash);
   }
-  linkInstalledPackages(root, checkRoot, fileEntries);
+  const packageFiles = fileEntries
+    .map((entry) => entry.path)
+    .filter((path) => path === "package.json" || path.endsWith("/package.json"));
+  const installFailure = providePackages(root, checkRoot, packageFiles);
+  if (installFailure) diagnostics.push(finding(CHECK_RULES.packagesMissing, "package.json", installFailure));
   return { root, checkRoot, treeHash, sourceFiles, diagnostics };
 }
 

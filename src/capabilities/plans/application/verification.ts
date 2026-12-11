@@ -25,6 +25,7 @@ import {
   mergeRunWorktree,
   reapWorktrees,
   recordRunBinding,
+  refusedGateChange,
 } from "#src/capabilities/runs/index.ts";
 import { commitStep, readGitChanges, shouldCommit } from "#src/capabilities/truth/index.ts";
 import type { FrameSource } from "#src/capabilities/visual/index.ts";
@@ -67,6 +68,21 @@ function transientDelayMs(elapsedMs: number): number {
  */
 function verdictHash(step: StepRow, runId: string, output: string): string {
   return new Bun.CryptoHasher("sha256").update([step.id, runId, step.acceptance_json, output].join("\0")).digest("hex");
+}
+
+/** Stores why a run was sent back, where the next attempt's prompt reads it. */
+function recordFailure(
+  db: Database,
+  runId: string,
+  failure: { readonly summary: string; readonly output: string; readonly isRetryable: boolean },
+  now: number,
+): void {
+  db.query("UPDATE runs SET summary = ?, updated_at = ? WHERE id = ?").run(
+    `${failure.summary}\n${failure.output}`.slice(0, 4000),
+    now,
+    runId,
+  );
+  db.query("UPDATE attempts SET failure_json = ?, updated_at = ? WHERE run_id = ?").run(toJson(failure), now, runId);
 }
 
 interface VerifiedWork {
@@ -275,6 +291,22 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
       });
     }
   }
+  // Judged before the merge: refused work must never reach the plan branch.
+  const isMergedFromWorktree = host.config.policy.isolateWorktrees && Boolean(run?.worktree_path);
+  if (hasPassed && run?.worktree_path && run.base_commit && isMergedFromWorktree) {
+    const refusalReason = refusedGateChange(host.db, {
+      cwd: run.worktree_path,
+      runId: run.id,
+      base: run.base_commit,
+      planBase: plan.base_commit,
+      now: host.now,
+    });
+    if (refusalReason) {
+      hasPassed = false;
+      isRetryable = false;
+      failureSummary = `gate change refused: ${refusalReason}`;
+    }
+  }
   if (hasPassed && run && host.config.policy.isolateWorktrees && run.worktree_path) {
     const mergeOutcome = await mergeRunWorktree(host.db, {
       root: workspace.root_path,
@@ -301,6 +333,8 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
       root: workspace.root_path,
       now: host.now,
       evidence: evidenceHash ? { hash: evidenceHash, path: evidencePath } : null,
+      planBase: plan.base_commit,
+      hasGateVerdict: isMergedFromWorktree,
     });
     const bindingCheck = assertStepBound(host.db, step.id);
     if (!recorded.bound || !bindingCheck.bound) {
@@ -356,7 +390,14 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
   const repairKind = hasPassed ? null : classifyFailure(failureSummary ?? "");
   // Repair replaces an immediate block. A failure that is already retryable
   // keeps the existing retry path, with its transient budget and session.
-  if (!hasPassed && !isRetryable && repairKind && run && shouldRepair(repairKind, step.attempt_count)) {
+  if (
+    !hasPassed &&
+    !isRetryable &&
+    repairKind &&
+    run &&
+    shouldRepair(repairKind, step.attempt_count, step.max_attempts)
+  ) {
+    recordFailure(host.db, run.id, { summary: failureSummary, output: acceptance.outputTail, isRetryable }, now);
     requestRepair(host.db, step, repairKind, now, { files: repairFiles });
     host.logger.info("step repair requested", { stepId: step.id, kind: repairKind });
     return false;
@@ -368,23 +409,14 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
       : classifyFinalGateFailure(failureSummary, acceptance.outputTail);
   tx(host.db, () => {
     if (!hasPassed && run) {
-      const failure = {
-        summary: failureSummary,
-        output: acceptance.outputTail,
-        isRetryable,
-      };
-      host.db
-        .query("UPDATE runs SET summary = ?, updated_at = ? WHERE id = ?")
-        .run(`${failureSummary}\n${acceptance.outputTail}`.slice(0, 4000), now, run.id);
-      host.db
-        .query("UPDATE attempts SET failure_json = ?, updated_at = ? WHERE run_id = ?")
-        .run(toJson(failure), now, run.id);
+      recordFailure(host.db, run.id, { summary: failureSummary, output: acceptance.outputTail, isRetryable }, now);
     }
     if (!hasPassed && failureKind === "transient") {
       const startedAt = step.transient_started_at ?? now;
       const elapsedMs = now - startedAt;
       const budgetMs = host.config.acceptance.transientBudgetMs;
-      if (elapsedMs < budgetMs) {
+      // A branch that is busy elsewhere is never the agent's to fix: wait as long as it takes.
+      if (isMergeDeferred || elapsedMs < budgetMs) {
         const nextRetryAt = Math.round(now + transientDelayMs(elapsedMs));
         host.db
           .query(
@@ -405,12 +437,14 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
         elapsedMs,
         budgetMs,
       });
+      // Waited out long enough: a command that still times out is the work's to
+      // fix, so it goes back to the agent instead of blocking the step for good.
       completeVerification(host.db, {
         stepId: step.id,
         hasPassed: false,
-        isRetryable: false,
+        isRetryable: true,
         now,
-        failure: `${failureSummary} (transient budget exhausted after ${elapsedMs}ms)`,
+        failure: `${failureSummary} (still failing after ${elapsedMs}ms of retries)`,
       });
       return;
     }
@@ -421,7 +455,7 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
       now,
       failure: failureSummary,
     });
-    if (!hasPassed && repairKind && step.attempt_count >= MAX_ATTEMPTS) {
+    if (!hasPassed && repairKind && step.attempt_count >= Math.max(MAX_ATTEMPTS, step.max_attempts)) {
       const digest = digestFor(repairKind);
       host.db
         .query("UPDATE steps SET dispatch_blocked_json = ? WHERE id = ?")
