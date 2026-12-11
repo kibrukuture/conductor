@@ -54,15 +54,17 @@ jobs:
           agg --version
 
       - name: Run shard
+        # One shard takes under a minute; a stall fails here, not at the job limit.
+        timeout-minutes: 10
         env:
           CONDUCTOR_SKIP_SANDBOX_TESTS: "1"
           CONDUCTOR_BROWSER_PROOF: "0"
-        run: bun test --shard=${{ matrix.shard }}/${{ strategy.job-total }} --timeout=30000
+        run: bun test --shard=${{ matrix.shard }}/${{ strategy.job-total }} --parallel=4 --timeout=30000
 
-  gate:
-    name: gate
-    needs: shard
-    if: always()
+  # The static checks need none of the tests, so they run beside the shards
+  # instead of waiting for all four to finish.
+  checks:
+    name: checks
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -82,14 +84,25 @@ jobs:
       - name: Install type tools
         run: bun run tools:install
 
-      - name: Require every shard
-        if: needs.shard.result != 'success'
-        run: |
-          echo "one or more shards failed: ${{ needs.shard.result }}"
-          exit 1
-
       - name: Full gate checks
         env:
           CONDUCTOR_SKIP_SANDBOX_TESTS: "1"
         run: bun run gate:checks
 
+  # The one required check. It passes only when every shard and the static
+  # checks passed; a skipped, cancelled or failed job fails it.
+  gate:
+    name: gate
+    needs: [shard, checks]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every shard and the checks
+        if: needs.shard.result != 'success' || needs.checks.result != 'success'
+        run: |
+          echo "shards: ${{ needs.shard.result }}, checks: ${{ needs.checks.result }}"
+          exit 1
+
+      - name: All passed
+        run: echo "every shard and the static checks passed"

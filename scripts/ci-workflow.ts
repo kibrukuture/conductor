@@ -70,7 +70,20 @@ function checkWorkflow(workflow: Record<string, unknown>): Finding[] {
     ),
   );
   findings.push(check(shardRuns.some((run) => run.includes("apt-get install -y ffmpeg")), "shard installs ffmpeg"));
-  findings.push(check(shardRuns.includes(SHARD), "shard uses the native --shard command"));
+  findings.push(check(shardRuns.some((run) => run.startsWith(SHARD)), "shard uses the native --shard command"));
+
+  const checks = isRecord(jobs) ? jobs["checks"] : undefined;
+  findings.push(check(isRecord(checks), "job checks exists"));
+  if (!isRecord(checks)) return findings;
+  findings.push(check(typeof checks["runs-on"] === "string", "checks has a runner"));
+  findings.push(check(!warningOnly(checks), "checks has no continue-on-error or if: false"));
+  const checkSteps = gateSteps(checks);
+  const runs = checkSteps.map((step) => (typeof step["run"] === "string" ? step["run"] : ""));
+  const uses = checkSteps.map((step) => (typeof step["uses"] === "string" ? step["uses"] : ""));
+  findings.push(check(uses.some((use) => use.startsWith("oven-sh/setup-bun")), "setup-bun action"));
+  findings.push(check(runs.some((run) => run.includes("bun install")), "bun install runs"));
+  findings.push(check(runs.some((run) => run.includes("tools:install")), "type tools install runs"));
+  findings.push(check(runs.includes(GATE), "exact gate:checks command runs"));
 
   const gate = isRecord(jobs) ? jobs["gate"] : undefined;
   findings.push(check(isRecord(gate), "job gate exists"));
@@ -85,27 +98,21 @@ function checkWorkflow(workflow: Record<string, unknown>): Finding[] {
       ? [needs]
       : [];
   findings.push(check(needsList.includes("shard"), "gate needs the shard job"));
+  findings.push(check(needsList.includes("checks"), "gate needs the checks job"));
   findings.push(
-    check(typeof gate["if"] === "string" && gate["if"].startsWith("always()"), "gate aggregates every shard"),
+    check(typeof gate["if"] === "string" && gate["if"].startsWith("always()"), "gate aggregates every job"),
   );
-
-  const steps = gateSteps(gate);
-  const runs = steps.map((step) => (typeof step["run"] === "string" ? step["run"] : ""));
-  const uses = steps.map((step) => (typeof step["uses"] === "string" ? step["uses"] : ""));
-  findings.push(check(uses.some((use) => use.startsWith("oven-sh/setup-bun")), "setup-bun action"));
-  findings.push(check(runs.some((run) => run.includes("bun install")), "bun install runs"));
-  findings.push(check(runs.some((run) => run.includes("tools:install")), "type tools install runs"));
-  findings.push(check(runs.includes(GATE), "exact gate:checks command runs"));
   findings.push(
     check(
-      steps.some(
+      gateSteps(gate).some(
         (step) =>
           typeof step["if"] === "string" &&
           step["if"].includes("needs.shard.result") &&
+          step["if"].includes("needs.checks.result") &&
           typeof step["run"] === "string" &&
           step["run"].includes("exit 1"),
       ),
-      "gate fails when a shard fails",
+      "gate fails when a shard or the checks fail",
     ),
   );
   return findings;

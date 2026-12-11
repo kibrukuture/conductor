@@ -150,10 +150,18 @@ describe("the Conductor check on fixture repositories", () => {
 
   test("the checker leaves no temporary tree behind", () => {
     const root = fixtureRepo({ "src/settings.ts": CLEAN_SOURCE });
-    const before = new Set(readdirSync(tmpdir()));
-    runConductorCheck(root);
-    const after = readdirSync(tmpdir());
-    expect(after.filter((name) => name.startsWith("conductor-check-") && !before.has(name))).toEqual([]);
+    // A private temp folder: other test workers run the checker at the same
+    // time, and their trees in the shared folder are not this run's leftovers.
+    const privateTemp = mkdtempSync(join(tmpdir(), "check-leftovers-"));
+    const sharedTemp = process.env["TMPDIR"];
+    process.env["TMPDIR"] = privateTemp;
+    try {
+      runConductorCheck(root);
+    } finally {
+      if (sharedTemp === undefined) delete process.env["TMPDIR"];
+      else process.env["TMPDIR"] = sharedTemp;
+    }
+    expect(readdirSync(privateTemp)).toEqual([]);
   });
 });
 
