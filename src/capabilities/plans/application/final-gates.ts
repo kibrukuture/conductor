@@ -11,6 +11,7 @@ import {
   isPassingState,
   summarizeVerdict,
 } from "#src/capabilities/enforcement/index.ts";
+import { resolveModel, SqliteModelHealth } from "#src/capabilities/models/index.ts";
 import {
   recordedCommandSpecs,
   recordedExitFailure,
@@ -20,7 +21,7 @@ import { finishStage, startStage } from "#src/capabilities/plans/application/sta
 import type { PlanRow } from "#src/capabilities/plans/domain/plan.ts";
 import { captureEvidence } from "#src/capabilities/truth/index.ts";
 import { recordCompletionVideo } from "#src/capabilities/visual/index.ts";
-import { audit, evaluatePlan, getWorkspace } from "#src/engine/domain.ts";
+import { addPlanStep, audit, evaluatePlan, getWorkspace } from "#src/engine/domain.ts";
 import { getPlanSteps, getSession } from "#src/engine/store.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 import { hashString, parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
@@ -72,10 +73,21 @@ function verdictRecord(verdict: CheckVerdict): Record<string, unknown> {
  * acceptance with a stable output is deterministic. The classifier is the only
  * place that decides, so the tick and the repair command agree.
  */
+/**
+ * Failures outside the work: the network, DNS, a registry or provider that is
+ * down or rate-limited, a full disk. The agent cannot fix these, so they are
+ * waited out, never handed to it and never counted against the plan.
+ */
+const EXTERNAL_FAILURE =
+  /(enotfound|eai_again|getaddrinfo|could not resolve host|network is unreachable|etimedout|socket hang up|rate limit|too many requests|service unavailable|bad gateway|gateway timeout|no space left on device|enospc)/;
+
 export function classifyFinalGateFailure(summary: string, output: string): "transient" | "deterministic" {
   const text = `${summary}\n${output}`.toLowerCase();
   if (
-    /(timed out|timeout|exceeded|killed|sigterm|sigkill|infrastructure|no assertion|econnreset|econnrefused)/.test(text)
+    /(timed out|timeout|exceeded|killed|sigterm|sigkill|infrastructure|no assertion|econnreset|econnrefused)/.test(
+      text,
+    ) ||
+    EXTERNAL_FAILURE.test(text)
   ) {
     return "transient";
   }
@@ -285,9 +297,25 @@ interface FinalFailure {
   readonly check: Record<string, unknown>;
 }
 
+const FINAL_REPAIR_PREFIX = "final-repair-";
+const REPAIR_OUTPUT_CHARS = 6000;
+
 /**
- * A transient failure schedules a retry; a deterministic one blocks the plan.
- * The Conductor check and the plan's own criteria record failures the same way.
+ * How Conductor changes approach when the same failure keeps coming back with
+ * no progress. There is no last level: after a new approach the ladder repeats.
+ */
+export const REPAIR_LEVEL_ORDER = ["repair", "research", "stronger_model", "new_approach"] as const;
+export type RepairLevel = (typeof REPAIR_LEVEL_ORDER)[number];
+
+/**
+ * An external failure (the network, a provider, the disk) is not the agent's to
+ * fix: the gate waits and retries with capped backoff and never fails the plan.
+ * A failure in the work always goes back to the agent, with no round limit:
+ * Conductor adds a repair step carrying the exact failure, whose acceptance is
+ * the plan's own final criteria, and the gate runs again once it is done. When
+ * the same failure returns unchanged, the next repair climbs REPAIR_LEVEL_ORDER.
+ * Nobody is asked. The Conductor check and the plan's own criteria record
+ * failures the same way.
  */
 function recordFinalFailure(
   host: FinalGateHost,
@@ -320,22 +348,124 @@ function recordFinalFailure(
   }
   tx(host.db, () => {
     if (!context.isCurrent()) return;
+    const plan = rowOf<{ final_check_json: string | null; status: string }>(
+      host.db.query("SELECT final_check_json, status FROM plans WHERE id = ?").get(failure.planId),
+    );
+    if (plan?.status !== "active") return;
+    const criteria = parseJson<AcceptanceCriterion[]>(plan.final_check_json, []);
+    const repairNumber = finalRepairCount(host.db, failure.planId) + 1;
+    const stuckCount = unchangedRepairCount(host.db, failure.planId, outputHash);
+    const level = REPAIR_LEVEL_ORDER[stuckCount % REPAIR_LEVEL_ORDER.length] ?? "repair";
+    const model =
+      level === "stronger_model"
+        ? resolveModel(
+            { roles: host.config.models.roles },
+            host.config.policy.escalation.role,
+            new SqliteModelHealth(host.db),
+            now,
+          ).model
+        : null;
+    const step = addPlanStep(host.db, {
+      planId: failure.planId,
+      key: `${FINAL_REPAIR_PREFIX}${repairNumber}`,
+      title: "Make the final check pass",
+      description: repairBrief(failure, criteria, level, stuckCount),
+      acceptance: criteria,
+      model,
+      now,
+    });
     host.db
       .query(
-        `UPDATE plans SET final_check_status = 'failed', final_check_kind = 'deterministic',
+        `UPDATE plans SET final_check_status = 'pending', final_check_kind = 'deterministic',
            final_check_attempts = ?, final_check_next_retry_at = NULL, final_check_head = ?,
-           final_check_output_hash = ?, status = 'blocked', updated_at = ?
-         WHERE id = ? AND status = 'active'`,
+           final_check_output_hash = ?, updated_at = ? WHERE id = ?`,
       )
       .run(failure.attempts, failure.head, outputHash, now, failure.planId);
-    audit(host.db, now, "system", "plan.final_check_failed", "plan", failure.planId, undefined, {
+    audit(host.db, now, "system", "plan.final_check_repair_requested", "plan", failure.planId, undefined, {
       summary: failure.summary,
       output: failure.output,
+      outputHash,
       effectToken: context.token,
       attempt: failure.attempts,
+      repairNumber,
+      level,
+      model,
+      stepId: step.id,
       check: failure.check,
     });
   });
+}
+
+/** Repair steps Conductor already added for this plan's final check. */
+function finalRepairCount(db: Database, planId: string): number {
+  return (
+    rowOf<{ n: number }>(
+      db
+        .query("SELECT COUNT(*) AS n FROM steps WHERE plan_id = ? AND key LIKE ?")
+        .get(planId, `${FINAL_REPAIR_PREFIX}%`),
+    )?.n ?? 0
+  );
+}
+
+/** How many repairs in a row ended on this exact failure: no progress. */
+function unchangedRepairCount(db: Database, planId: string, outputHash: string): number {
+  const hashes = rowsOf<{ hash: string | null }>(
+    db
+      .query(
+        `SELECT json_extract(after_json, '$.outputHash') AS hash FROM audit_log
+         WHERE action = 'plan.final_check_repair_requested' AND entity_id = ? ORDER BY id DESC`,
+      )
+      .all(planId),
+  );
+  let count = 0;
+  for (const { hash } of hashes) {
+    if (hash !== outputHash) break;
+    count += 1;
+  }
+  return count;
+}
+
+const LEVEL_ORDERS: Record<RepairLevel, readonly string[]> = {
+  repair: ["Fix the cause so the final check passes."],
+  research: [
+    "This exact failure came back after your last fix: the previous approach did not work.",
+    "Before changing code, research it deeply: search the web, read the official documentation and the source of",
+    "the tools and libraries involved, and find the real cause. Write down what you found and the sources, then fix it.",
+  ],
+  stronger_model: [
+    "This exact failure has survived repeated fixes and research. You are a stronger model brought in for it.",
+    "Re-read the failure from scratch, verify every assumption the earlier attempts made, and fix the real cause.",
+  ],
+  new_approach: [
+    "This exact failure has survived every fix so far. Stop repeating what was tried.",
+    "First write down what was tried and why it failed. Then solve it a different way: a different design,",
+    "library or structure for the failing part. The result must still pass every check.",
+  ],
+};
+
+/** The exact failure, as the agent's next task, with the level's orders. */
+function repairBrief(
+  failure: FinalFailure,
+  criteria: readonly AcceptanceCriterion[],
+  level: RepairLevel,
+  stuckCount: number,
+): string {
+  const output =
+    failure.output.length > REPAIR_OUTPUT_CHARS ? failure.output.slice(-REPAIR_OUTPUT_CHARS) : failure.output;
+  return [
+    "Every step passed, but the plan's final check failed on the merged work.",
+    ...LEVEL_ORDERS[level],
+    "Never weaken, skip or delete a check or a test to make it pass; fix the work.",
+    ...(stuckCount > 0 ? [`The same failure has now come back ${stuckCount} time(s) unchanged.`] : []),
+    "",
+    "The final check is Conductor's own check of the whole plan branch, plus these criteria:",
+    ...(criteria.length > 0 ? criteria.map((criterion) => `- ${JSON.stringify(criterion)}`) : ["- (none)"]),
+    "",
+    `Failure: ${failure.summary}`,
+    "",
+    "Output:",
+    output,
+  ].join("\n");
 }
 
 /**

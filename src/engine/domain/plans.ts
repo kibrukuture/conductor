@@ -105,6 +105,47 @@ export function createPlan(
   });
 }
 
+/**
+ * Adds a step to an active plan at its current version, so Conductor can hand
+ * the agent more work without a person (a failed final check becomes a repair
+ * step). The caller owns the transaction.
+ */
+export function addPlanStep(
+  db: Database,
+  input: {
+    readonly planId: string;
+    readonly key: string;
+    readonly title: string;
+    readonly description: string;
+    readonly acceptance: unknown;
+    readonly model?: string | null;
+    readonly now: number;
+  },
+): StepRow {
+  const plan = getPlan(db, input.planId);
+  if (!plan) throw new ConductorError("not_found", `plan ${input.planId}`);
+  const stepId = ulid();
+  db.query(
+    `INSERT INTO steps (id, plan_id, plan_version, key, title, description, acceptance_json, depends_on_json,
+       status, priority, max_attempts, attempt_count, model, runtime, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, '[]', 'pending', 0, 3, 0, ?, NULL, ?, ?)`,
+  ).run(
+    stepId,
+    plan.id,
+    plan.version,
+    input.key,
+    input.title,
+    input.description,
+    toJson(input.acceptance),
+    input.model ?? null,
+    input.now,
+    input.now,
+  );
+  indexFor(db, "step", stepId, `${input.title} ${input.description}`, input.now);
+  refreshReadySteps(db, plan.id, input.now);
+  return mustExist(getStep(db, stepId), "row");
+}
+
 export function submitPlan(db: Database, planId: string, now: number): PlanRow {
   const ok = transition(db, "plans", planId, ["draft"], "awaiting_approval", {}, now);
   if (!ok) throw new ConductorError("conflict", "plan is not a draft");

@@ -64,6 +64,8 @@ export function makeCtx(
         if (key === "s1") writeFileSync(join(root, "a.txt"), "one");
         if (key === "s2") writeFileSync(join(root, "b.txt"), repairing ? "good" : "bad");
         if (key === "s3") writeFileSync(join(root, "c.txt"), "three");
+        // Handed a failed final check, the fake agent fixes it.
+        if (prompt.includes("Make the final check pass")) writeFileSync(join(root, "fixed.txt"), "fixed");
       },
     });
   const sessionRuntimeId = options.sessionRuntimeId ?? "rt-1";
