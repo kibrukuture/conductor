@@ -39,12 +39,15 @@ export class EventStream {
     this.abort = abort;
     const cursorKey = `runtime:${this.host.runtime.id}`;
     void (async () => {
+      // An agent that stays down is reported once, not on every reconnect.
+      let lastError = "";
       while (!abort.signal.aborted) {
         try {
           // Resume where the last consumed event left off, across restarts.
           const cursor = getIntegrationCursor(this.host.db, cursorKey);
           for await (const event of this.host.runtime.subscribeEvents(cursor ?? undefined)) {
             if (abort.signal.aborted) break;
+            lastError = "";
             this.host.ingestRuntimeEvent(event);
             await this.host.processOutbox(50);
             // The cursor marks consumption: an event we have seen is never
@@ -52,8 +55,9 @@ export class EventStream {
             setIntegrationCursor(this.host.db, cursorKey, event.sourceEventId, this.host.now);
           }
         } catch (error) {
-          if (!abort.signal.aborted) {
-            this.host.logger.warn("event stream error", { error: String(error) });
+          if (!abort.signal.aborted && String(error) !== lastError) {
+            lastError = String(error);
+            this.host.logger.warn("event stream error", { error: lastError });
           }
         }
         if (abort.signal.aborted) break;

@@ -29,6 +29,10 @@ export abstract class ServicePlans extends ServiceModels {
     return planLifecycle.planNewTasks(this, limit);
   }
 
+  async planIdeaTasks(): Promise<number> {
+    return planLifecycle.planIdeaTasks(this);
+  }
+
   /** Applies the agent's planning reply: a validated draft, or a recorded failure. */
 
   requestApproval(input: Parameters<typeof approvalFlow.requestApproval>[1]): ApprovalRow {

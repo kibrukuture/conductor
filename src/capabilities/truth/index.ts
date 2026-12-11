@@ -9,7 +9,6 @@ export {
 export type { GitHubMergePortOptions } from "#src/capabilities/truth/adapters/github-merge-port.ts";
 export { GitHubMergePort } from "#src/capabilities/truth/adapters/github-merge-port.ts";
 export {
-  commitIdentityArgs,
   finishPortsFor,
   hasOrigin,
   LocalPlanRepo,
@@ -35,6 +34,10 @@ export {
   createPlanBranch,
   ensurePlanBranch,
 } from "#src/capabilities/truth/application/branch/plan-create.ts";
+export {
+  ensureProjectRepository,
+  type ProjectRepositoryResult,
+} from "#src/capabilities/truth/application/branch/project-repository.ts";
 export {
   autosquashArgs,
   changeId,
@@ -165,6 +168,7 @@ export type {
   EvidenceOptions,
   EvidenceStream,
 } from "#src/capabilities/truth/domain/evidence.ts";
+export { finishRetryDelayMs } from "#src/capabilities/truth/domain/finish.ts";
 export type {
   FindingReason,
   TruthCandidate,

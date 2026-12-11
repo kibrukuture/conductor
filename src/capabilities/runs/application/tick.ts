@@ -39,6 +39,7 @@ export interface TickHost {
   probeRuntimeHealth(now: number): Promise<number>;
   processOutbox(limit: number): Promise<number>;
   planNewTasks(): Promise<number>;
+  planIdeaTasks?(): Promise<number>;
   reconcileStaleRuns(): Promise<number>;
   reapStalledRuns(): Promise<number>;
   reapTimedOutRuns(): Promise<number>;
@@ -87,6 +88,7 @@ export class TickLoop {
     await this.host.probeRuntimeHealth(now);
     const outboxProcessed = await this.host.processOutbox(this.host.config.tuning.outboxBatch);
     await this.host.planNewTasks();
+    await this.host.planIdeaTasks?.();
     const reconciled =
       (await this.host.reconcileStaleRuns()) +
       (await this.host.reapStalledRuns()) +

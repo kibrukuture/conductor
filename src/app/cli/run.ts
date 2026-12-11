@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { runCheckCommand } from "#src/app/cli/commands-check.ts";
 import { handlePlanCommand } from "#src/app/cli/commands-plan.ts";
 import { handleRepairCommand } from "#src/app/cli/commands-repair.ts";
+import { handleRunCommand } from "#src/app/cli/commands-run.ts";
 import { handleSessionCommand } from "#src/app/cli/commands-session.ts";
 import { handleStewardCommand } from "#src/app/cli/commands-steward.ts";
 import { handleSystemCommand } from "#src/app/cli/commands-system.ts";
@@ -20,6 +21,7 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
   if (!command || command === "help") {
     (context?.out ?? ((t) => process.stdout.write(`${t}\n`)))(
       [
+        'conductor run "<idea>"   plan it, build it, check it and merge it; run again to continue',
         "conductor daemon | status | sessions | attach <session> | detach <session>",
         "conductor check [path] [--ref <commit>] [--json]",
         "conductor classify <request>",
@@ -94,6 +96,8 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
         dbPath: flag(parsed.flags, "db"),
         database: flag(parsed.flags, "database"),
       });
+  const runCode = await handleRunCommand(ctx, parsed, command);
+  if (runCode !== null) return runCode;
   const sessionCode = handleSessionCommand(ctx, parsed, command, sub);
   if (sessionCode !== null) return sessionCode;
   const planCode = await handlePlanCommand(ctx, parsed, command, sub);

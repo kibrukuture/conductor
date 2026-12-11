@@ -59,6 +59,13 @@ export function git(root: string, args: readonly string[]): GitRun {
   };
 }
 
+/** Used only when the machine has no git identity, so a commit never fails on it. */
+const FALLBACK_IDENTITY_ARGS = ["-c", "user.name=Conductor", "-c", "user.email=conductor@localhost"] as const;
+
+export function commitIdentityArgs(root: string): readonly string[] {
+  return git(root, ["config", "user.email"]).stdout ? [] : FALLBACK_IDENTITY_ARGS;
+}
+
 /**
  * The project's main branch: the remote's default when there is one, then
  * `master` or `main`, then the branch checked out in a repository that uses

@@ -71,7 +71,8 @@ export class OpenCodeAdapter implements RuntimeAdapter {
     });
     if (!response.ok) {
       throw new ConductorError(
-        "internal",
+        // A session that is gone is replaced, not retried.
+        response.status === 404 ? "not_found" : "internal",
         `OpenCode ${init.method ?? "GET"} ${path} failed: ${response.status}`,
         {
           status: response.status,
