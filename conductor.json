@@ -34,7 +34,6 @@
     "permissionMode": "safe",
     "requireVisualEvidence": true,
     "requireDesignReview": true,
-    "rematerializeSession": true,
     "requireResearchEvidence": true,
     "requireStrongAcceptance": true,
     "requireDogfood": true,

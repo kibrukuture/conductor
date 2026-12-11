@@ -74,8 +74,6 @@ export interface ConductorConfig {
     blockPlanOnBlockedStep: boolean;
     /** ask: surface every permission. safe: auto-approve low-risk, ask for the rest. all: approve everything not hard-blocked. */
     permissionMode: "ask" | "safe" | "all";
-    /** Replace a runtime session that no longer exists instead of pausing the plan. */
-    rematerializeSession: boolean;
     /** Reject plans whose steps have weak or missing acceptance criteria. */
     requireStrongAcceptance: boolean;
     /** Prepend a written-approach step that every other step depends on. */

@@ -1,4 +1,4 @@
-import { ConductorError } from "#src/shared/core.ts";
+import { ConductorError, isRecord } from "#src/shared/core.ts";
 
 /**
  * A failure of the runtime itself (its CLI exiting non-zero, unreadable
@@ -20,15 +20,23 @@ export class RuntimeUnavailableError extends ConductorError {
 }
 
 /** How a runtime failure is named in a run_failed event payload. */
-export type RuntimeFailureKind = "thread_missing" | "unavailable";
+const RUNTIME_FAILURE_KINDS = ["thread_missing", "unavailable", "login_expired", "refused"] as const;
+export type RuntimeFailureKind = (typeof RUNTIME_FAILURE_KINDS)[number];
 
+/**
+ * Names the runtime failure behind an error, or null when the error may be
+ * retried as it is. A rejected login and a prompt the runtime refuses for good
+ * never reached the agent, so they say nothing about the work either.
+ */
 export function runtimeFailureKindOf(error: unknown): RuntimeFailureKind | null {
-  if (!(error instanceof RuntimeUnavailableError)) return null;
-  return error.isThreadMissing ? "thread_missing" : "unavailable";
+  if (error instanceof RuntimeUnavailableError) return error.isThreadMissing ? "thread_missing" : "unavailable";
+  if (!(error instanceof ConductorError)) return null;
+  if (isRecord(error.details) && error.details["reauth"] === true) return "login_expired";
+  return error.isRetryable ? null : "refused";
 }
 
 /** Reads the runtime failure a run_failed payload carries, if any. */
 export function runtimeFailureKindIn(payload: Record<string, unknown>): RuntimeFailureKind | null {
   const kind = payload["runtimeFailure"];
-  return kind === "thread_missing" || kind === "unavailable" ? kind : null;
+  return RUNTIME_FAILURE_KINDS.find((known) => known === kind) ?? null;
 }

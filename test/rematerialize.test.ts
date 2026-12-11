@@ -2,13 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { getPlan } from "#src/capabilities/plans/index.ts";
+import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { getSession } from "#src/capabilities/sessions/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
-import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { standInCompliantCheck } from "#test/helpers.ts";
 
 interface Ctx {
   db: ReturnType<typeof openDatabase>;
@@ -19,7 +19,7 @@ interface Ctx {
   planId: string;
 }
 
-async function setup(options: { rematerialize: boolean; live?: boolean }): Promise<Ctx> {
+async function setup(options: { live?: boolean } = {}): Promise<Ctx> {
   await Promise.resolve();
   const db = openDatabase(":memory:");
   const clock = new FixedClock(1_700_000_000_000);
@@ -27,15 +27,12 @@ async function setup(options: { rematerialize: boolean; live?: boolean }): Promi
   const runtime = new FakeRuntime({ now: () => clock.now() });
   runtime.addSession("rt-1", "ws");
   const conductor = new Conductor({
+    checkTarget: standInCompliantCheck,
     db,
     clock,
     runtime,
     ownerId: "daemon-a",
     workspaceRoot: root,
-    config: {
-      ...DEFAULT_CONFIG,
-      policy: { ...DEFAULT_CONFIG.policy, rematerializeSession: options.rematerialize },
-    },
   });
   const workspace = mustExist(
     conductor.registerWorkspace({ name: "r", rootPath: root }),
@@ -55,8 +52,8 @@ async function setup(options: { rematerialize: boolean; live?: boolean }): Promi
 }
 
 describe("session re-materialization", () => {
-  test("enabled: a lost session is replaced and the plan stays active", async () => {
-    const ctx = await setup({ rematerialize: true });
+  test("a lost session is replaced and the plan stays active", async () => {
+    const ctx = await setup();
     const report = await ctx.conductor.recover();
     expect(report).toBeDefined();
     const session = mustExist(getSession(ctx.db, ctx.sessionId), "getSession(ctx.db, ctx.sessionId)");
@@ -77,25 +74,29 @@ describe("session re-materialization", () => {
     expect(lease.owner_id).toBe("daemon-a");
   });
 
-  test("disabled: a lost session pauses the plan with a reason", async () => {
-    const ctx = await setup({ rematerialize: false });
-    await ctx.conductor.recover();
-    const plan = mustExist(getPlan(ctx.db, ctx.planId), "getPlan(ctx.db, ctx.planId)");
-    expect(plan.status).toBe("paused");
-    expect(mustExist(getSession(ctx.db, ctx.sessionId), "getSession(ctx.db, ctx.sessionId)").runtime_session_id).toBe(
-      "rt-1",
-    );
-    const audit = mustExistRow(
-      rowOf<{
-        after_json: string;
-      }>(ctx.db.query("SELECT after_json FROM audit_log WHERE action = 'plan.paused'").get()),
-      "row",
-    );
-    expect(audit.after_json).toContain("runtime session lost");
+  test("a runtime that cannot create a session yet is tried again, without stopping the tick", async () => {
+    const ctx = await setup();
+    const createSession = ctx.runtime.createSession.bind(ctx.runtime);
+    let isDown = true;
+    ctx.runtime.createSession = (workspace, seed) =>
+      isDown ? Promise.reject(new Error("connection refused")) : createSession(workspace, seed);
+
+    await ctx.conductor.tick();
+    const failed = rowsOf(ctx.db.query("SELECT 1 FROM audit_log WHERE action = 'session.rematerialize_failed'").all());
+    expect(failed.length).toBe(1);
+
+    isDown = false;
+    for (let index = 0; index < 20 && getPlan(ctx.db, ctx.planId)?.status !== "done"; index += 1) {
+      ctx.clock.advance(5 * 60_000);
+      await ctx.conductor.tick();
+    }
+    expect(getSession(ctx.db, ctx.sessionId)?.runtime_session_id).toStartWith("fake-session-");
+    expect(getPlan(ctx.db, ctx.planId)?.status).toBe("done");
+    expect(getPlanSteps(ctx.db, ctx.planId)[0]?.attempt_count).toBe(1);
   });
 
   test("live: a session that still exists is never replaced", async () => {
-    const ctx = await setup({ rematerialize: true, live: true });
+    const ctx = await setup({ live: true });
     const before = mustExist(getSession(ctx.db, ctx.sessionId), "getSession(ctx.db, ctx.sessionId)").runtime_session_id;
     await ctx.conductor.recover();
     expect(mustExist(getSession(ctx.db, ctx.sessionId), "getSession(ctx.db, ctx.sessionId)").runtime_session_id).toBe(
