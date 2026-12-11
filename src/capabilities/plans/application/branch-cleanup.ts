@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { appendTruthEvent } from "#src/capabilities/truth/index.ts";
+import { appendTruthEvent, mainBranch } from "#src/capabilities/truth/index.ts";
 import { audit } from "#src/engine/domain.ts";
 import { row as rowOf } from "#src/shared/core.ts";
 
@@ -69,7 +69,7 @@ function checkedOut(root: string, branch: string): boolean {
 }
 
 export function cleanupBranch(request: BranchCleanupRequest): BranchCleanupOutcome {
-  const baseRef = request.baseRef ?? "master";
+  const baseRef = request.baseRef ?? mainBranch(request.root);
   const remoteName = request.remote ?? "origin";
   if (request.branch === baseRef || request.branch === "master" || request.branch === "main") {
     return failure("base", `${request.branch} is the base branch and is never deleted`);

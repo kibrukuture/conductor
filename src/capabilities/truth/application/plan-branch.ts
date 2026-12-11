@@ -21,7 +21,7 @@ export interface PlanBranchRequest {
   readonly root: string;
   readonly planId: string;
   readonly now: number;
-  /** The branch a new plan branch starts from. `master` by default. */
+  /** The branch a new plan branch starts from. The project's main branch by default. */
   readonly baseRef?: string;
 }
 
@@ -57,6 +57,20 @@ export function git(root: string, args: readonly string[]): GitRun {
     stdout: run.stdout.toString().trim(),
     stderr: run.stderr.toString().trim(),
   };
+}
+
+/**
+ * The project's main branch: the remote's default when there is one, then
+ * `master` or `main`, then the branch checked out in a repository that uses
+ * neither. Conductor drives projects it did not create, so the name is read
+ * from the repository, never assumed.
+ */
+export function mainBranch(root: string): string {
+  const remoteHead = git(root, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]);
+  if (remoteHead.code === 0 && remoteHead.stdout) return remoteHead.stdout.replace(/^origin\//, "");
+  for (const name of ["master", "main"]) if (resolveBase(root, name)) return name;
+  const checkedOut = git(root, ["symbolic-ref", "--quiet", "--short", "HEAD"]).stdout;
+  return checkedOut && !checkedOut.startsWith("conductor/") ? checkedOut : "master";
 }
 
 /** The base a plan branches from: origin/<base> when present, else local. */
@@ -145,7 +159,7 @@ export function refreshPlanBranch(request: PlanBranchRefreshRequest): PlanBranch
       moved: false,
     };
   }
-  const baseRef = request.baseRef ?? "master";
+  const baseRef = request.baseRef ?? mainBranch(request.root);
   const target = resolveBase(request.root, baseRef);
   if (!target) throw new ConductorError("invalid_input", `cannot resolve base branch ${baseRef}`);
   const branchRef = plan.branch;

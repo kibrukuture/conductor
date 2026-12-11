@@ -14,6 +14,7 @@ import type { RunPort } from "#src/capabilities/runs/application/port.ts";
 import { settleRuntimeFailure } from "#src/capabilities/runs/application/runtime-settlement.ts";
 import { createRunWorktree } from "#src/capabilities/runs/application/worktree.ts";
 import type { RunRow } from "#src/capabilities/runs/domain/run.ts";
+import { mainBranch } from "#src/capabilities/truth/index.ts";
 import { appendAttempt, audit, chargeBudget, checkBudget, enqueueOutbox, getWorkspace } from "#src/engine/domain.ts";
 import type { PlanRow, SessionRow, StepRow } from "#src/engine/rows.ts";
 import { getPlan, getSession } from "#src/engine/store.ts";
@@ -105,7 +106,7 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
   // The attempt's base is a fact of dispatch, not a value inferred later. A
   // plan branch records its fork point; a plan with no branch falls back to its
   // recorded base; only a brand-new plan with neither reads the workspace HEAD.
-  const baseRef = "master";
+  const baseRef = mainBranch(host.workspaceRoot);
   const branchHead = plan.branch
     ? gitText(host.workspaceRoot, ["rev-parse", "--verify", plan.branch])
     : gitText(host.workspaceRoot, ["rev-parse", "--verify", "HEAD"]);

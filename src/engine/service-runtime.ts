@@ -39,8 +39,8 @@ import { requeueStaleSteps } from "#src/capabilities/truth/application/reconcile
 import {
   type FinishPorts,
   finishPlan,
-  GitHubPullRequestPort,
-  GitPlanRepo,
+  finishPortsFor,
+  mainBranch,
   reconcileTruth,
 } from "#src/capabilities/truth/index.ts";
 import { failFinish } from "#src/engine/domain.ts";
@@ -83,8 +83,7 @@ export abstract class ServiceRuntime extends ServicePlans {
     for (const planId of planIds) {
       const plan = planLifecycle.getPlan(this.db, planId);
       if (!plan?.branch) continue;
-      const repo = ports?.repo ?? new GitPlanRepo(this.workspaceRoot);
-      const port = ports?.port ?? new GitHubPullRequestPort(this.workspaceRoot);
+      const { repo, port } = ports ?? finishPortsFor(this.workspaceRoot);
       const head = repo.branchHead(plan.branch);
       const finishRow = rowOf<{ attempts: number; last_head: string | null }>(
         this.db.query("SELECT attempts, last_head FROM plan_finish WHERE plan_id = ?").get(planId),
@@ -111,6 +110,7 @@ export abstract class ServiceRuntime extends ServicePlans {
             now: this.now,
             port,
             repo,
+            baseRef: mainBranch(this.workspaceRoot),
             waitMs: 0,
           }),
       );
