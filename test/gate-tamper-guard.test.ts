@@ -42,6 +42,8 @@ describe("gate files", () => {
       "tsconfig.strict.json",
       "package.json",
       "conductor.json",
+      "src/capabilities/enforcement/application/syntax-scan.ts",
+      "src/capabilities/enforcement/application/type-check.ts",
     ]) {
       expect(isGateFile(path)).toBe(true);
     }

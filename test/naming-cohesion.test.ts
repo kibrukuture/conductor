@@ -9,6 +9,7 @@ import {
   coChangeShare,
   exportedNames,
   folderPrefixOf,
+  isSweep,
   shallowSplit,
 } from "#scripts/naming-rules.ts";
 
@@ -125,6 +126,19 @@ describe("co-change", () => {
     expect(violation?.rule).toBe("co-change");
     expect(violation?.message).toContain("25%");
     expect(violation?.share).toBeCloseTo(0.25);
+  });
+
+  test("a sweep across five capabilities counts neither for nor against a file", () => {
+    const sweep: Commit = {
+      files: [
+        target,
+        ...["runs", "models", "events", "sessions", "truth"].map((name) => `src/capabilities/${name}/a.ts`),
+      ],
+    };
+    expect(isSweep(sweep)).toBe(true);
+    expect(isSweep({ files: [target, stranger] })).toBe(false);
+    const commits: Commit[] = [{ files: [target, sibling] }, { files: [target, stranger] }, sweep, sweep];
+    expect(coChangeShare(target, commits, "src/capabilities/plans/")).toEqual({ commits: 2, together: 1, share: 0.5 });
   });
 
   test("a file that changes with its folder passes at any size", () => {

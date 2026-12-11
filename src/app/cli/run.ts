@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { runCheckCommand } from "#src/app/cli/commands-check.ts";
 import { handlePlanCommand } from "#src/app/cli/commands-plan.ts";
 import { handleRepairCommand } from "#src/app/cli/commands-repair.ts";
 import { handleSessionCommand } from "#src/app/cli/commands-session.ts";
@@ -20,6 +21,7 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
     (context?.out ?? ((t) => process.stdout.write(`${t}\n`)))(
       [
         "conductor daemon | status | sessions | attach <session> | detach <session>",
+        "conductor check [path] [--ref <commit>] [--json]",
         "conductor classify <request>",
         "conductor plan create|propose|show|priority|delete|approve|cancel|pause|resume",
         "conductor step next|done|block|start",
@@ -34,6 +36,10 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
       ].join("\n"),
     );
     return 0;
+  }
+  // The Conductor check reads no config and no database.
+  if (command === "check") {
+    return runCheckCommand(parsed, context?.out ?? ((text: string) => process.stdout.write(`${text}\n`)));
   }
   // Eval runs case files against the classifier or the planner. No database.
   if (command === "eval") {

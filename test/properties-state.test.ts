@@ -8,6 +8,7 @@ import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf, rows } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { standInCompliantCheck } from "#test/helpers.ts";
 
 type Op = "create" | "submit" | "approve" | "dispatch" | "complete" | "crash" | "cancel" | "lease" | "release";
 
@@ -41,7 +42,14 @@ async function replay(ops: Op[]): Promise<ReplaySummary> {
   const clock = new FixedClock(1_700_000_000_000);
   const runtime = new FakeRuntime({ now: () => clock.now() });
   runtime.addSession("rt-1", "ws");
-  const conductor = new Conductor({ db, clock, runtime, ownerId: "daemon-a", workspaceRoot: "/tmp" });
+  const conductor = new Conductor({
+    checkTarget: standInCompliantCheck,
+    db,
+    clock,
+    runtime,
+    ownerId: "daemon-a",
+    workspaceRoot: "/tmp",
+  });
   const workspace = mustExist(
     conductor.registerWorkspace({ name: "w", rootPath: "/tmp" }),
     "conductor.registerWorkspace({ name:  w , rootPath:",

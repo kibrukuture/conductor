@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { JudgeContext } from "#src/agent/verify.ts";
+import type { ConductorCheck } from "#src/capabilities/enforcement/index.ts";
 import type { ModelCatalogSource } from "#src/capabilities/models/index.ts";
 import type { Integration } from "#src/runtime/integrations.ts";
 import type { Notifier } from "#src/runtime/notify.ts";
@@ -35,4 +36,9 @@ export interface ConductorOptions {
   configPath?: string | undefined;
   /** The live model catalog, used to validate changes before they are written. */
   modelCatalog?: ModelCatalogSource | undefined;
+  /**
+   * Conductor's own check. Left out, the real checker runs; only a test that is
+   * not about enforcement passes a stand-in.
+   */
+  checkTarget?: ConductorCheck | undefined;
 }

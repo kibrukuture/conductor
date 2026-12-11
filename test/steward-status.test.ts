@@ -18,7 +18,7 @@ function statusCtx(): TestCtx {
     attach: true,
     config: {
       ...DEFAULT_CONFIG,
-      policy: { ...DEFAULT_CONFIG.policy, autoAcceptPlans: true, repoGateCommand: "true" },
+      policy: { ...DEFAULT_CONFIG.policy, autoAcceptPlans: true },
     },
   });
 }

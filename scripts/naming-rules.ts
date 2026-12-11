@@ -1012,12 +1012,29 @@ export interface Commit {
  * Share of a file's commits that also touched its own folder. Low share means
  * the file changes for reasons outside its neighbourhood.
  */
+/** A commit touching this many capability folders is a repository-wide sweep. */
+export const SWEEP_CAPABILITY_COUNT = 5;
+
+/**
+ * A sweep (a syntax migration, a rename across the tree) changes files for a
+ * reason that belongs to none of their folders, so it says nothing about any
+ * one file's concept and counts neither for nor against its cohesion.
+ */
+export function isSweep(commit: Commit): boolean {
+  const capabilities = new Set<string>();
+  for (const path of commit.files) {
+    const match = /^src\/capabilities\/([^/]+)\//.exec(path);
+    if (match?.[1]) capabilities.add(match[1]);
+  }
+  return capabilities.size >= SWEEP_CAPABILITY_COUNT;
+}
+
 export function coChangeShare(
   file: string,
   commits: readonly Commit[],
   folderPrefix: string,
 ): { commits: number; together: number; share: number } {
-  const touching = commits.filter((commit) => commit.files.includes(file));
+  const touching = commits.filter((commit) => commit.files.includes(file) && !isSweep(commit));
   const together = touching.filter((commit) =>
     commit.files.some((candidate) => candidate !== file && candidate.startsWith(folderPrefix)),
   );

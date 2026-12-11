@@ -1,0 +1,196 @@
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { CHECK_RULES, type CheckRule } from "#src/capabilities/enforcement/domain/rule-catalog.ts";
+import type { CheckDiagnostic } from "#src/capabilities/enforcement/domain/verdict.ts";
+
+/**
+ * The tree under check, read from git objects and written by Conductor into
+ * its own temporary folder. No checkout runs, so no hook, smudge filter or
+ * attribute of the target can change or hide a file, and the files checked
+ * are exactly the committed tree whatever the working folder holds.
+ */
+export interface TargetTree {
+  readonly root: string;
+  /** The folder holding the materialised tree, or null when nothing was written. */
+  readonly checkRoot: string | null;
+  readonly treeHash: string | null;
+  /** TypeScript sources, relative to the tree root, `/`-separated. */
+  readonly sourceFiles: readonly string[];
+  readonly diagnostics: readonly CheckDiagnostic[];
+}
+
+const TYPESCRIPT_SOURCE = /\.(ts|tsx|mts|cts)$/;
+const JAVASCRIPT_SOURCE = /\.(js|jsx|mjs|cjs)$/;
+const SYMLINK_MODE = "120000";
+
+interface GitOutput {
+  readonly code: number;
+  readonly stdout: Uint8Array;
+}
+
+interface TreeEntry {
+  readonly mode: string;
+  readonly type: string;
+  readonly object: string;
+  readonly path: string;
+}
+
+/** Git with the target's fsmonitor off and no inherited GIT_* redirection. */
+function gitIn(root: string, args: readonly string[], stdin?: string): GitOutput {
+  const env: Record<string, string> = {};
+  for (const [name, value] of Object.entries(process.env)) {
+    if (value !== undefined && !name.startsWith("GIT_")) env[name] = value;
+  }
+  const run = Bun.spawnSync(["git", "-C", root, "-c", "core.fsmonitor=false", ...args], {
+    stdin: stdin === undefined ? "ignore" : new TextEncoder().encode(stdin),
+    stdout: "pipe",
+    stderr: "pipe",
+    env,
+  });
+  return { code: run.exitCode, stdout: run.stdout };
+}
+
+function textOf(gitOutput: GitOutput): string {
+  return new TextDecoder().decode(gitOutput.stdout);
+}
+
+function finding(rule: CheckRule, file: string, detail?: string): CheckDiagnostic {
+  return {
+    ruleId: rule.id,
+    file,
+    line: 1,
+    column: 1,
+    message: detail ? `${rule.message}: ${detail}` : rule.message,
+    fixRecipe: rule.fixRecipe,
+  };
+}
+
+function nulSeparated(text: string): string[] {
+  return text.split("\0").filter((entry) => entry.length > 0);
+}
+
+function canonical(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
+}
+
+function failed(root: string, diagnostic: CheckDiagnostic, treeHash: string | null = null): TargetTree {
+  return { root, checkRoot: null, treeHash, sourceFiles: [], diagnostics: [diagnostic] };
+}
+
+function dirtyEntries(root: string): CheckDiagnostic[] {
+  const status = gitIn(root, ["status", "--porcelain=v1", "--untracked-files=all", "-z"]);
+  if (status.code !== 0) return [finding(CHECK_RULES.checkerFailed, ".", "git status failed")];
+  return nulSeparated(textOf(status)).map((entry) =>
+    finding(CHECK_RULES.dirtyTree, entry.slice(3), entry.slice(0, 2).trim()),
+  );
+}
+
+/** "<mode> <type> <object>\t<path>" entries of the whole tree. */
+function treeEntries(root: string, commit: string): TreeEntry[] | null {
+  const treeOutput = gitIn(root, ["ls-tree", "-r", "-z", "--full-tree", commit]);
+  if (treeOutput.code !== 0) return null;
+  return nulSeparated(textOf(treeOutput)).map((line) => {
+    const tabIndex = line.indexOf("\t");
+    const [mode = "", type = "", object = ""] = line.slice(0, tabIndex).split(" ");
+    return { mode, type, object, path: line.slice(tabIndex + 1) };
+  });
+}
+
+/**
+ * Writes every blob through one `git cat-file --batch`, whose output is
+ * "<object> blob <size>\n<bytes>\n" per request, in request order.
+ */
+function materialise(root: string, entries: readonly TreeEntry[], into: string): boolean {
+  if (entries.length === 0) return true;
+  const batchOutput = gitIn(root, ["cat-file", "--batch"], `${entries.map((entry) => entry.object).join("\n")}\n`);
+  if (batchOutput.code !== 0) return false;
+  const bytes = batchOutput.stdout;
+  let offset = 0;
+  for (const entry of entries) {
+    const newlineIndex = bytes.indexOf(10, offset);
+    if (newlineIndex < 0) return false;
+    const header = new TextDecoder().decode(bytes.subarray(offset, newlineIndex)).split(" ");
+    const size = Number(header[2]);
+    if (header[0] !== entry.object || !Number.isInteger(size)) return false;
+    const bodyOffset = newlineIndex + 1;
+    const path = join(into, entry.path);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, bytes.subarray(bodyOffset, bodyOffset + size));
+    offset = bodyOffset + size + 1;
+  }
+  return true;
+}
+
+/**
+ * Installed packages are not in git, so each package folder of the tree (one
+ * with a tracked package.json) gets the target's installed node_modules linked
+ * in, for type declarations only. Nothing in them is run.
+ */
+function linkInstalledPackages(root: string, checkRoot: string, fileEntries: readonly TreeEntry[]): void {
+  for (const entry of fileEntries) {
+    if (entry.path !== "package.json" && !entry.path.endsWith("/package.json")) continue;
+    const packageDir = dirname(entry.path);
+    const modulesDir = join(root, packageDir, "node_modules");
+    if (existsSync(modulesDir)) symlinkSync(modulesDir, join(checkRoot, packageDir, "node_modules"));
+  }
+}
+
+/**
+ * Reads `ref` (or HEAD) of the repository at `targetRoot`. Without a ref the
+ * working tree must also match HEAD: a check of files that are not the
+ * committed tree proves nothing.
+ */
+export function readTargetTree(targetRoot: string, ref: string | null): TargetTree {
+  const root = canonical(targetRoot);
+  const topLevel = gitIn(root, ["rev-parse", "--show-toplevel"]);
+  if (topLevel.code !== 0) return failed(root, finding(CHECK_RULES.notARepository, "."));
+  const topLevelPath = textOf(topLevel).trim();
+  if (canonical(topLevelPath) !== root) {
+    return failed(root, finding(CHECK_RULES.notARepository, ".", `the repository root is ${topLevelPath}`));
+  }
+  const revision = ref ?? "HEAD";
+  const commit = gitIn(root, ["rev-parse", "--verify", "--quiet", `${revision}^{commit}`]);
+  if (commit.code !== 0) return failed(root, finding(CHECK_RULES.noCommit, ".", `no commit at ${revision}`));
+  const commitId = textOf(commit).trim();
+  const tree = gitIn(root, ["rev-parse", "--verify", "--quiet", `${commitId}^{tree}`]);
+  if (tree.code !== 0) return failed(root, finding(CHECK_RULES.noCommit, ".", `no tree at ${revision}`));
+  const treeHash = textOf(tree).trim();
+  const entries = treeEntries(root, commitId);
+  if (entries === null) return failed(root, finding(CHECK_RULES.checkerFailed, ".", "git ls-tree failed"), treeHash);
+
+  const diagnostics: CheckDiagnostic[] = ref === null ? dirtyEntries(root) : [];
+  const sourceFiles: string[] = [];
+  const fileEntries: TreeEntry[] = [];
+  for (const entry of entries) {
+    if (entry.type !== "blob") continue;
+    const isSource = TYPESCRIPT_SOURCE.test(entry.path);
+    if (JAVASCRIPT_SOURCE.test(entry.path)) {
+      diagnostics.push(finding(CHECK_RULES.unsupportedFile, entry.path));
+    } else if (entry.mode === SYMLINK_MODE) {
+      if (isSource) diagnostics.push(finding(CHECK_RULES.unsupportedFile, entry.path, "a symlinked source file"));
+    } else {
+      fileEntries.push(entry);
+      if (isSource) sourceFiles.push(entry.path);
+    }
+  }
+  if (sourceFiles.length === 0) {
+    diagnostics.push(finding(CHECK_RULES.noSourceFiles, "."));
+    return { root, checkRoot: null, treeHash, sourceFiles, diagnostics };
+  }
+  const checkRoot = realpathSync(mkdtempSync(join(tmpdir(), "conductor-check-")));
+  if (!materialise(root, fileEntries, checkRoot)) {
+    rmSync(checkRoot, { recursive: true, force: true });
+    return failed(root, finding(CHECK_RULES.checkerFailed, ".", "git cat-file failed"), treeHash);
+  }
+  linkInstalledPackages(root, checkRoot, fileEntries);
+  return { root, checkRoot, treeHash, sourceFiles, diagnostics };
+}
+
+export function releaseTargetTree(tree: TargetTree): void {
+  if (tree.checkRoot) rmSync(tree.checkRoot, { recursive: true, force: true });
+}

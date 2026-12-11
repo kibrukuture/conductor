@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { auditPlans, missingProofPlans, refusedBrowserCommands } from "#scripts/plan-final-check.ts";
 import { classifyFinalGateFailure, runFinalGates } from "#src/capabilities/plans/application/final-gates.ts";
 import { mustExist, row as rowOf } from "#src/shared/core.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { makeCtx, standInCompliantCheck } from "#test/helpers.ts";
 
 const CLEAN = JSON.stringify([{ kind: "command", command: "bun test --parallel=1 && bun run lint:strict" }]);
 const BROWSER = JSON.stringify([{ kind: "command", command: "bun test test/browser-dogfood.test.ts" }]);
@@ -80,6 +80,7 @@ describe("the final gate classifier", () => {
       now: ctx.clock.now(),
       logger: ctx.conductor.logger,
       ownerId: "test",
+      checkTarget: standInCompliantCheck,
     });
     expect(ran).toBe(1);
     const row = mustExist(
@@ -112,6 +113,7 @@ describe("the final gate classifier", () => {
       now: ctx.clock.now(),
       logger: ctx.conductor.logger,
       ownerId: "test",
+      checkTarget: standInCompliantCheck,
     });
     expect(ran).toBe(1);
     const row = mustExist(
@@ -171,6 +173,7 @@ describe("the final gate claim", () => {
       now: ctx.clock.now(),
       logger: ctx.conductor.logger,
       ownerId: "test",
+      checkTarget: standInCompliantCheck,
     });
     expect(ran).toBe(0);
     const waiting = mustExist(
@@ -201,6 +204,7 @@ describe("the final gate claim", () => {
       now: ctx.clock.now(),
       logger: ctx.conductor.logger,
       ownerId: "test",
+      checkTarget: standInCompliantCheck,
     });
     expect(ran).toBe(1);
     const lease = mustExist(

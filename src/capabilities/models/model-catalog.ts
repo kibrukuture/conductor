@@ -30,7 +30,11 @@ export interface ModelCatalogSource {
 export class StaticModelCatalog implements ModelCatalogSource {
   readonly name = "static";
 
-  constructor(private readonly entries: ModelCatalogEntry[]) {}
+  private readonly entries: ModelCatalogEntry[];
+
+  constructor(entries: ModelCatalogEntry[]) {
+    this.entries = entries;
+  }
 
   list(): Promise<ModelCatalogEntry[]> {
     return Promise.resolve([...this.entries]);
@@ -103,7 +107,11 @@ export function closestModels(query: string, entries: ModelCatalogEntry[], limit
 export class T3CatalogSource implements ModelCatalogSource {
   readonly name = "t3";
 
-  constructor(private readonly options: { bin: string; mcpUrl: string }) {}
+  private readonly options: { bin: string; mcpUrl: string };
+
+  constructor(options: { bin: string; mcpUrl: string }) {
+    this.options = options;
+  }
 
   async list(): Promise<ModelCatalogEntry[]> {
     const token = this.mintToken();
@@ -178,7 +186,11 @@ export class OpencodeCatalogSource implements ModelCatalogSource {
   readonly name = "opencode";
   private cached?: { at: number; entries: ModelCatalogEntry[] };
 
-  constructor(private readonly options: { bin?: string; metadataUrl?: string; ttlMs?: number } = {}) {}
+  private readonly options: { bin?: string; metadataUrl?: string; ttlMs?: number };
+
+  constructor(options: { bin?: string; metadataUrl?: string; ttlMs?: number } = {}) {
+    this.options = options;
+  }
 
   async list(): Promise<ModelCatalogEntry[]> {
     const ttlMs = this.options.ttlMs ?? 60_000;
@@ -238,7 +250,11 @@ function variantsOf(model: ModelsDevModel | undefined): string[] {
 export class FallbackCatalogSource implements ModelCatalogSource {
   readonly name = "fallback";
 
-  constructor(private readonly sources: ModelCatalogSource[]) {}
+  private readonly sources: ModelCatalogSource[];
+
+  constructor(sources: ModelCatalogSource[]) {
+    this.sources = sources;
+  }
 
   async list(): Promise<ModelCatalogEntry[]> {
     const errors: string[] = [];

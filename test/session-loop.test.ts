@@ -10,6 +10,7 @@ import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { MIGRATIONS, migrate, openDatabase } from "#src/shared/db.ts";
+import { standInCompliantCheck } from "#test/helpers.ts";
 
 function setup() {
   const db = openDatabase(":memory:");
@@ -27,12 +28,13 @@ function setup() {
   });
   runtime.addSession("rt-1", "ws");
   const conductor = new Conductor({
+    checkTarget: standInCompliantCheck,
     db,
     clock,
     runtime,
     ownerId: "daemon-a",
     workspaceRoot: root,
-    config: { ...DEFAULT_CONFIG, policy: { ...DEFAULT_CONFIG.policy, repoGateCommand: "true" } },
+    config: { ...DEFAULT_CONFIG, policy: DEFAULT_CONFIG.policy },
   });
   const workspace = mustExist(
     conductor.registerWorkspace({ name: "loop", rootPath: root }),
@@ -214,6 +216,7 @@ describe("the session loop", () => {
     const runtime = new FakeRuntime({ now: () => clock.now() });
     runtime.addSession("rt", "ws");
     const conductor = new Conductor({
+      checkTarget: standInCompliantCheck,
       db,
       clock,
       runtime,
@@ -368,7 +371,14 @@ describe("blocked plans", () => {
     }
     const runtime = new SendFails({ now: () => clock.now() });
     runtime.addSession("rt-1", "ws");
-    const conductor = new Conductor({ db, clock, runtime, ownerId: "d", workspaceRoot: "/tmp" });
+    const conductor = new Conductor({
+      checkTarget: standInCompliantCheck,
+      db,
+      clock,
+      runtime,
+      ownerId: "d",
+      workspaceRoot: "/tmp",
+    });
     const workspace = mustExist(
       conductor.registerWorkspace({ name: "w", rootPath: "/tmp" }),
       "conductor.registerWorkspace({ name:  w , rootPath:",

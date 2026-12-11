@@ -55,7 +55,8 @@ export function createPlan(
       input.goal,
       input.budgetId ?? null,
       finalCheck,
-      finalCheck ? "pending" : "none",
+      // The Conductor check is owed by every plan, with or without extra criteria.
+      "pending",
       input.now,
       input.now,
     );

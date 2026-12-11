@@ -12,7 +12,7 @@ export function renderBriefing(input: BriefingInput): string {
       input.budget.dayMinutes ?? "none"
     }, attempts ${input.budget.dayAttempts ?? "none"}, concurrent ${input.budget.dayConcurrent ?? "none"}`,
     `Repo: ${input.repo.workspaceRoot}; branch ${input.repo.branch ?? "none"}; base ${input.repo.baseCommit ?? "none"}`,
-    `Verification: ${input.verification.repoGateCommand}; visual ${input.verification.requireVisualEvidence}, research ${
+    `Verification: conductor check ${input.verification.checker}; visual ${input.verification.requireVisualEvidence}, research ${
       input.verification.requireResearchEvidence
     }, dogfood ${input.verification.requireDogfood}`,
   ].join("\n");

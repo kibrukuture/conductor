@@ -23,7 +23,11 @@ export interface StreamHost {
 export class EventStream {
   private abort: AbortController | null = null;
 
-  constructor(private readonly host: StreamHost) {}
+  private readonly host: StreamHost;
+
+  constructor(host: StreamHost) {
+    this.host = host;
+  }
 
   get streaming(): boolean {
     return this.abort !== null;

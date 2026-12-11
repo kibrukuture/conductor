@@ -1,8 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { getPlan } from "#src/capabilities/plans/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { mustExist, parseJson } from "#src/shared/core.ts";
-import { includeRepoGate } from "#src/shared/gates.ts";
+import { isRecord, mustExist, parseJson } from "#src/shared/core.ts";
 import { makeCtx } from "#test/helpers.ts";
 
 const STEP = {
@@ -12,25 +11,24 @@ const STEP = {
   acceptance: [{ kind: "command", command: "true" }],
 };
 
-describe("repo gate", () => {
-  test("the gate is prepended and never duplicated", () => {
-    const gate = DEFAULT_CONFIG.policy.repoGateCommand;
-    expect(includeRepoGate([], gate)).toEqual([{ kind: "command", command: gate }]);
-    const custom = { kind: "command" as const, command: "echo custom" };
-    expect(includeRepoGate([custom], gate)).toEqual([{ kind: "command", command: gate }, custom]);
-    expect(includeRepoGate([{ kind: "command", command: gate }], gate)).toHaveLength(1);
+/**
+ * There is no configurable gate command any more: the Conductor check always
+ * runs in the final gate, and a plan's own criteria only add to it.
+ */
+describe("the final check criteria", () => {
+  test("the config has no gate command a target could set", () => {
+    expect(isRecord(DEFAULT_CONFIG.policy) && "repoGateCommand" in DEFAULT_CONFIG.policy).toBe(false);
   });
 
-  test("createPlan stores the gate even when the caller supplies none", () => {
+  test("createPlan stores no command when the caller supplies none", () => {
     const ctx = makeCtx({ attach: true });
     const plan = ctx.conductor.createPlan({ sessionId: ctx.sessionId, title: "gate", goal: "gate", steps: [STEP] });
     const stored = mustExist(getPlan(ctx.db, plan.id), "plan");
-    const criteria = parseJson<{ kind: string; command?: string }[]>(stored.final_check_json, []);
-    expect(criteria[0]).toEqual({ kind: "command", command: "true" });
+    expect(parseJson<unknown[]>(stored.final_check_json, [])).toEqual([]);
     expect(stored.final_check_status).toBe("pending");
   });
 
-  test("a caller cannot remove the gate", () => {
+  test("a caller's criteria are stored as given, as extras", () => {
     const ctx = makeCtx({ attach: true });
     const plan = ctx.conductor.createPlan({
       sessionId: ctx.sessionId,
@@ -41,6 +39,6 @@ describe("repo gate", () => {
     });
     const stored = mustExist(getPlan(ctx.db, plan.id), "plan");
     const criteria = parseJson<{ kind: string; command?: string }[]>(stored.final_check_json, []);
-    expect(criteria.map((entry) => entry.command)).toEqual(["true", "echo custom"]);
+    expect(criteria.map((entry) => entry.command)).toEqual(["echo custom"]);
   });
 });

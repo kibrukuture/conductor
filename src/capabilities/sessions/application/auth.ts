@@ -44,7 +44,11 @@ export interface SessionAuthHost {
 export class SessionAuth {
   private pendingLogin: PendingLogin | null = null;
 
-  constructor(private readonly host: SessionAuthHost) {}
+  private readonly host: SessionAuthHost;
+
+  constructor(host: SessionAuthHost) {
+    this.host = host;
+  }
 
   /** The in-flight login, read through a method so a guard cannot narrow it. */
   private currentLogin(): PendingLogin | null {

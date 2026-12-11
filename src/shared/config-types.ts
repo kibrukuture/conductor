@@ -97,8 +97,6 @@ export interface ConductorConfig {
     preferCheapExecution: boolean;
     /** Create a worktree per run; a runtime without worktrees is blocked. */
     isolateWorktrees: boolean;
-    /** The one command every plan must run before it can finish. */
-    repoGateCommand: string;
   };
   logging: { level: string; redactPromptBodies: boolean; file?: string; maxBytes: number; keep: number };
   http: { port: number; token?: string };

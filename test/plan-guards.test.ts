@@ -117,7 +117,7 @@ describe("the new plan guards", () => {
       attach: true,
       config: {
         ...DEFAULT_CONFIG,
-        policy: { ...DEFAULT_CONFIG.policy, repoGateCommand: "true" },
+        policy: DEFAULT_CONFIG.policy,
       },
     });
     const first = createPlan(ctx);

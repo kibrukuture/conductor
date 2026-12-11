@@ -22,14 +22,15 @@
     "lint:naming": "bun run scripts/naming.ts",
     "naming:ledger": "bun run scripts/naming-ledger.ts",
     "typecheck:strict": "bun run scripts/typecheck-strict.ts",
-    "lint:strict": "node tools/typecheck/node_modules/eslint/bin/eslint.js -c tools/typecheck/eslint.config.mjs --max-warnings=0 src test bench scripts bin demo",
+    "lint:conductor-check": "bun bin/conductor.ts check . --ref HEAD",
+    "lint:strict": "bun tools/typecheck/node_modules/eslint/bin/eslint.js -c tools/typecheck/eslint.config.ts --flag unstable_native_nodejs_ts_config --no-inline-config --max-warnings=0 src test bench scripts bin demo",
     "lint:imports": "bun run scripts/imports.ts --mode=error",
     "lint:assertions": "bun run scripts/assertions.ts",
     "lint:schemas": "bun run scripts/schemas.ts --check",
     "tools:install": "bun install --cwd tools/typecheck",
     "proof:browser": "bun run scripts/proof-browser.ts",
     "gate": "bun run gate:checks && bun run scripts/default-suite.ts --check",
-    "gate:checks": "bun run lint:structure && bun run lint:imports && bun run lint:assertions && bun run lint:schemas && bun run lint:naming && bun run lint:strict && bun run typecheck:strict && bunx tsc --noEmit && bunx biome check ."
+    "gate:checks": "bun run lint:structure && bun run lint:imports && bun run lint:assertions && bun run lint:conductor-check && bun run lint:schemas && bun run lint:naming && bun run lint:strict && bun run typecheck:strict && bunx tsc --noEmit && bunx biome check ."
   },
   "devDependencies": {
     "@babel/parser": "^8.1.5",
@@ -55,6 +56,7 @@
   },
   "dependencies": {
     "@trycua/cua": "0.31.18",
+    "typescript-compiler": "npm:typescript@6.0.3",
     "zod": "^4"
   }
 }

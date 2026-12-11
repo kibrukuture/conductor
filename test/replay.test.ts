@@ -9,14 +9,21 @@ import { FakeRuntime, type RuntimeAdapter } from "#src/runtime/runtime.ts";
 import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { loadTape, saveTape, TapeRecorder, TapeReplayer } from "#src/telemetry/replay.ts";
-import { rejectionOf, THREE_STEPS } from "#test/helpers.ts";
+import { rejectionOf, standInCompliantCheck, THREE_STEPS } from "#test/helpers.ts";
 
 const PLAIN_STEPS = THREE_STEPS.map((step) => ({ ...step, acceptance: [] }));
 
 function drive(runtime: RuntimeAdapter, runtimeId = runtime.id, fixedSessionId?: string) {
   const db = openDatabase(":memory:");
   const clock = new FixedClock(1_700_000_000_000);
-  const conductor = new Conductor({ db, clock, runtime, ownerId: "replay", workspaceRoot: "/tmp" });
+  const conductor = new Conductor({
+    checkTarget: standInCompliantCheck,
+    db,
+    clock,
+    runtime,
+    ownerId: "replay",
+    workspaceRoot: "/tmp",
+  });
   const workspace = mustExist(
     conductor.registerWorkspace({ name: "r", rootPath: "/tmp" }),
     "conductor.registerWorkspace({ name:  r , rootPath:",

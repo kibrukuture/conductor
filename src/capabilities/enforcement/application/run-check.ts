@@ -1,0 +1,79 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import * as ts from "typescript-compiler";
+import { scanSyntax } from "#src/capabilities/enforcement/application/syntax-scan.ts";
+import { readTargetTree, releaseTargetTree } from "#src/capabilities/enforcement/application/target-tree.ts";
+import { typeCheck } from "#src/capabilities/enforcement/application/type-check.ts";
+import { CHECK_RULES } from "#src/capabilities/enforcement/domain/rule-catalog.ts";
+import {
+  type CheckDiagnostic,
+  type CheckVerdict,
+  stateOfDiagnostics,
+} from "#src/capabilities/enforcement/domain/verdict.ts";
+
+/** Bumped whenever a rule is added, removed or changes meaning. */
+export const CHECKER_VERSION = `cts-1+typescript-${ts.version}`;
+
+export interface ConductorCheckOptions {
+  /**
+   * The commit to check. Without one, HEAD is checked and the working tree
+   * must match it.
+   */
+  readonly ref?: string | null;
+}
+
+/** The check as a port, so a host can be given the real checker or a test stand-in. */
+export type ConductorCheck = (targetRoot: string, options?: ConductorCheckOptions) => CheckVerdict;
+
+function failure(error: unknown): CheckDiagnostic {
+  const detail = error instanceof Error ? error.message : String(error);
+  return {
+    ruleId: CHECK_RULES.checkerFailed.id,
+    file: ".",
+    line: 1,
+    column: 1,
+    message: `${CHECK_RULES.checkerFailed.message}: ${detail}`,
+    fixRecipe: CHECK_RULES.checkerFailed.fixRecipe,
+  };
+}
+
+function inspect(targetRoot: string, ref: string | null): { treeHash: string | null; diagnostics: CheckDiagnostic[] } {
+  const tree = readTargetTree(targetRoot, ref);
+  try {
+    const diagnostics: CheckDiagnostic[] = [...tree.diagnostics];
+    const checkRoot = tree.checkRoot;
+    if (checkRoot === null) return { treeHash: tree.treeHash, diagnostics };
+    for (const file of tree.sourceFiles) {
+      diagnostics.push(...scanSyntax(readFileSync(join(checkRoot, file), "utf8"), file));
+    }
+    diagnostics.push(...typeCheck(checkRoot, tree.sourceFiles));
+    return { treeHash: tree.treeHash, diagnostics };
+  } finally {
+    releaseTargetTree(tree);
+  }
+}
+
+/**
+ * The one Conductor check: git decides which files exist, Conductor's own
+ * rules and compiler judge them, and nothing in the target can change either.
+ * Any failure of the checker itself is an `error` verdict, never a pass.
+ */
+export function runConductorCheck(targetRoot: string, options: ConductorCheckOptions = {}): CheckVerdict {
+  const started = performance.now();
+  let treeHash: string | null = null;
+  let diagnostics: CheckDiagnostic[];
+  try {
+    const outcome = inspect(targetRoot, options.ref ?? null);
+    treeHash = outcome.treeHash;
+    diagnostics = outcome.diagnostics;
+  } catch (error) {
+    diagnostics = [failure(error)];
+  }
+  return {
+    state: stateOfDiagnostics(diagnostics),
+    diagnostics,
+    treeHash,
+    checkerVersion: CHECKER_VERSION,
+    durationMs: Math.round(performance.now() - started),
+  };
+}

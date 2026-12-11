@@ -11,6 +11,7 @@ import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, isRecord, mustExist, row, rows } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { jsonLogger } from "#src/shared/logging.ts";
+import { standInCompliantCheck } from "#test/helpers.ts";
 
 const NOW = 1_700_000_000_000;
 const PASSING = "printf 'wired evidence\\n'; sleep 1";
@@ -151,6 +152,7 @@ describe("plan finish with a recorded demo", () => {
       now: NOW,
       logger: jsonLogger("error"),
       ownerId: "test",
+      checkTarget: standInCompliantCheck,
     });
 
     const manifestPath = join(root, ".conductor", "evidence", "plans", plan.id, "final", "manifest.json");
@@ -187,6 +189,7 @@ describe("plan finish with a recorded demo", () => {
       now: NOW,
       logger: jsonLogger("error"),
       ownerId: "test",
+      checkTarget: standInCompliantCheck,
     });
 
     const failed = audits(base.db, "plan.final_check_failed", plan.id)[0];

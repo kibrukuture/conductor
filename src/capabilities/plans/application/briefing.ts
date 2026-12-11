@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { CHECKER_VERSION } from "#src/capabilities/enforcement/index.ts";
 import { getPlan, getPlanSteps, getSession } from "#src/engine/store.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 import { parseJson, row as rowOf } from "#src/shared/core.ts";
@@ -28,7 +29,8 @@ export interface BriefingRepo {
 }
 
 export interface BriefingVerification {
-  readonly repoGateCommand: string;
+  /** The Conductor checker every plan must pass; not configurable. */
+  readonly checker: string;
   readonly requireVisualEvidence: boolean;
   readonly requireResearchEvidence: boolean;
   readonly requireDogfood: boolean;
@@ -93,7 +95,7 @@ export function briefingInput(host: BriefingHost, planId: string): BriefingInput
       baseCommit: plan.base_commit,
     },
     verification: {
-      repoGateCommand: host.config.policy.repoGateCommand,
+      checker: CHECKER_VERSION,
       requireVisualEvidence: host.config.policy.requireVisualEvidence,
       requireResearchEvidence: host.config.policy.requireResearchEvidence,
       requireDogfood: host.config.policy.requireDogfood,

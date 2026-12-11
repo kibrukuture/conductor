@@ -211,6 +211,12 @@ codebase.
 
 ### Engine behaviour
 
+> **Status (PR-1):** the behaviour below is a design, not what the engine does.
+> There is no `requireStrictTypes` policy, no per-step type gate, no protected-path
+> diff and no `typegate.config_changed` audit. What runs today is the Conductor
+> check in the final gate only; see [24-conductor-check.md](24-conductor-check.md).
+> Per-step checks are PR-3, not yet implemented.
+
 1. `createPlan` refuses a plan whose session has `requireStrictTypes` on and whose
    workspace lacks the two scripts. Fail at plan time, not at step time.
 2. Dispatch appends two `command` criteria to every step, after the authored ones. The plan

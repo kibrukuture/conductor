@@ -64,7 +64,11 @@ export class TickLoop {
   private lastReconcileAt = 0;
   private lastTruthAt = 0;
 
-  constructor(private readonly host: TickHost) {}
+  private readonly host: TickHost;
+
+  constructor(host: TickHost) {
+    this.host = host;
+  }
 
   async tick(): Promise<TickResult> {
     const now = this.host.now;

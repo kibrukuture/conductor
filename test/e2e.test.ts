@@ -9,7 +9,7 @@ import type { NormalizedEvent } from "#src/runtime/integrations.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
-import { THREE_STEPS } from "#test/helpers.ts";
+import { standInCompliantCheck, THREE_STEPS } from "#test/helpers.ts";
 
 test("end to end: repair, duplicate event, restart mid-plan, done", async () => {
   const root = mkdtempSync(join(tmpdir(), "conductor-e2e-"));
@@ -28,7 +28,14 @@ test("end to end: repair, duplicate event, restart mid-plan, done", async () => 
   runtime.addSession("rt-1", "ws");
 
   const dbA = openDatabase(dbPath);
-  const a = new Conductor({ db: dbA, clock, runtime, ownerId: "daemon-a", workspaceRoot: root });
+  const a = new Conductor({
+    checkTarget: standInCompliantCheck,
+    db: dbA,
+    clock,
+    runtime,
+    ownerId: "daemon-a",
+    workspaceRoot: root,
+  });
   const workspace = mustExist(
     a.registerWorkspace({ name: "e2e", rootPath: root }),
     "a.registerWorkspace({ name:  e2e , rootPath: root",
@@ -82,7 +89,14 @@ test("end to end: repair, duplicate event, restart mid-plan, done", async () => 
   dbA.close();
   clock.advance(61_000);
   const dbB = openDatabase(dbPath);
-  const b = new Conductor({ db: dbB, clock, runtime, ownerId: "daemon-b", workspaceRoot: root });
+  const b = new Conductor({
+    checkTarget: standInCompliantCheck,
+    db: dbB,
+    clock,
+    runtime,
+    ownerId: "daemon-b",
+    workspaceRoot: root,
+  });
   const recovery = await b.recover();
   expect(recovery.uncertainRuns).toBe(1);
 

@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { handleMcpMessage } from "#src/app/mcp.ts";
+import { CHECKER_VERSION } from "#src/capabilities/enforcement/index.ts";
 import { briefingInput } from "#src/capabilities/plans/application/briefing.ts";
 import { publishBriefing, renderBriefing } from "#src/capabilities/plans/application/briefing-render.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
@@ -52,7 +53,7 @@ describe("the briefing query", () => {
     expect(briefing?.acceptance.finalCheck).toEqual([]);
     expect(briefing?.budget).toMatchObject({ dayTokens: 1000, dayConcurrent: 2 });
     expect(briefing?.repo).toEqual({ workspaceRoot: "/tmp/ws", branch: "conductor/p-main", baseCommit: "base-sha" });
-    expect(briefing?.verification.repoGateCommand).toBe(DEFAULT_CONFIG.policy.repoGateCommand);
+    expect(briefing?.verification.checker).toBe(CHECKER_VERSION);
   });
 
   test("an unknown plan has no briefing", () => {

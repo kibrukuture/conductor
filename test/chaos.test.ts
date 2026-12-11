@@ -11,6 +11,7 @@ import type { NormalizedEvent } from "#src/runtime/integrations.ts";
 import { FakeRuntime, type RuntimeCapabilities, type RuntimeEvent } from "#src/runtime/runtime.ts";
 import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { standInCompliantCheck } from "#test/helpers.ts";
 
 class StreamingRuntime extends FakeRuntime {
   private queued: RuntimeEvent[] = [];
@@ -56,7 +57,14 @@ describe("chaos", () => {
     });
     runtime.addSession("rt-1", "ws");
     const dbA = openDatabase(dbPath);
-    const a = new Conductor({ db: dbA, clock, runtime, ownerId: "daemon-a", workspaceRoot: root });
+    const a = new Conductor({
+      checkTarget: standInCompliantCheck,
+      db: dbA,
+      clock,
+      runtime,
+      ownerId: "daemon-a",
+      workspaceRoot: root,
+    });
     const workspace = mustExist(
       a.registerWorkspace({ name: "c", rootPath: root }),
       "a.registerWorkspace({ name:  c , rootPath: root })",
@@ -79,7 +87,14 @@ describe("chaos", () => {
     dbA.close();
 
     const dbB = openDatabase(dbPath);
-    const b = new Conductor({ db: dbB, clock, runtime, ownerId: "daemon-b", workspaceRoot: root });
+    const b = new Conductor({
+      checkTarget: standInCompliantCheck,
+      db: dbB,
+      clock,
+      runtime,
+      ownerId: "daemon-b",
+      workspaceRoot: root,
+    });
     const report = await b.recover();
     expect(report.uncertainRuns).toBe(1);
     const uncertain = mustExist(
@@ -105,7 +120,14 @@ describe("chaos", () => {
     const clock = new FixedClock(1_000);
     const runtime = new FakeRuntime({ now: () => clock.now() });
     runtime.addSession("rt", "ws");
-    const a = new Conductor({ db, clock, runtime, ownerId: "a", workspaceRoot: root });
+    const a = new Conductor({
+      checkTarget: standInCompliantCheck,
+      db,
+      clock,
+      runtime,
+      ownerId: "a",
+      workspaceRoot: root,
+    });
     const workspace = mustExist(
       a.registerWorkspace({ name: "l", rootPath: root }),
       "a.registerWorkspace({ name:  l , rootPath: root })",
@@ -113,7 +135,14 @@ describe("chaos", () => {
     const session = a.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt" });
     a.attachSession(session.id, "t");
     clock.advance(61_000);
-    const b = new Conductor({ db, clock, runtime, ownerId: "b", workspaceRoot: root });
+    const b = new Conductor({
+      checkTarget: standInCompliantCheck,
+      db,
+      clock,
+      runtime,
+      ownerId: "b",
+      workspaceRoot: root,
+    });
     b.attachSession(session.id, "t");
     expect(mustExist(getActiveLease(db, session.id), "getActiveLease(db, session.id)").owner_id).toBe("b");
   });
@@ -124,7 +153,14 @@ describe("chaos", () => {
     const clock = new FixedClock(1_000);
     const runtime = new FakeRuntime({ now: () => clock.now() });
     runtime.addSession("rt", "ws");
-    const a = new Conductor({ db, clock, runtime, ownerId: "a", workspaceRoot: root });
+    const a = new Conductor({
+      checkTarget: standInCompliantCheck,
+      db,
+      clock,
+      runtime,
+      ownerId: "a",
+      workspaceRoot: root,
+    });
     const workspace = mustExist(
       a.registerWorkspace({ name: "l", rootPath: root }),
       "a.registerWorkspace({ name:  l , rootPath: root })",
@@ -133,7 +169,14 @@ describe("chaos", () => {
     a.attachSession(session.id, "t");
     expect(mustExist(getActiveLease(db, session.id), "getActiveLease(db, session.id)").owner_id).toBe("a");
     clock.advance(61_000);
-    const b = new Conductor({ db, clock, runtime, ownerId: "b", workspaceRoot: root });
+    const b = new Conductor({
+      checkTarget: standInCompliantCheck,
+      db,
+      clock,
+      runtime,
+      ownerId: "b",
+      workspaceRoot: root,
+    });
     const report = await b.recover();
     expect(report.expiredLeases).toBe(1);
     expect(getActiveLease(db, session.id)).toBeNull();
@@ -146,7 +189,14 @@ describe("chaos", () => {
     const clock = new FixedClock(1_000);
     const runtime = new FakeRuntime();
     runtime.addSession("rt", "ws");
-    const conductor = new Conductor({ db, clock, runtime, ownerId: "a", workspaceRoot: "/tmp" });
+    const conductor = new Conductor({
+      checkTarget: standInCompliantCheck,
+      db,
+      clock,
+      runtime,
+      ownerId: "a",
+      workspaceRoot: "/tmp",
+    });
     const workspace = mustExist(
       conductor.registerWorkspace({ name: "o", rootPath: "/tmp" }),
       "conductor.registerWorkspace({ name:  o , rootPath:",
@@ -166,7 +216,14 @@ describe("chaos", () => {
     const db = openDatabase(":memory:");
     const clock = new FixedClock(1_000);
     const runtime = new FakeRuntime();
-    const conductor = new Conductor({ db, clock, runtime, ownerId: "a", workspaceRoot: "/tmp" });
+    const conductor = new Conductor({
+      checkTarget: standInCompliantCheck,
+      db,
+      clock,
+      runtime,
+      ownerId: "a",
+      workspaceRoot: "/tmp",
+    });
     const workspace = mustExist(
       conductor.registerWorkspace({ name: "d", rootPath: "/tmp" }),
       "conductor.registerWorkspace({ name:  d , rootPath:",
@@ -184,13 +241,27 @@ describe("chaos", () => {
     const clock = new FixedClock(1_000);
     const streaming = new StreamingRuntime({ now: () => clock.now() });
     streaming.addSession("rt", "ws");
-    const conductor = new Conductor({ db, clock, runtime: streaming, ownerId: "a", workspaceRoot: "/tmp" });
+    const conductor = new Conductor({
+      checkTarget: standInCompliantCheck,
+      db,
+      clock,
+      runtime: streaming,
+      ownerId: "a",
+      workspaceRoot: "/tmp",
+    });
     const workspace = mustExist(
       conductor.registerWorkspace({ name: "stream", rootPath: "/tmp" }),
       "conductor.registerWorkspace({ name:  stream , root",
     );
     conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt" });
-    const push = new Conductor({ db, clock, runtime: streaming, ownerId: "a", workspaceRoot: "/tmp" });
+    const push = new Conductor({
+      checkTarget: standInCompliantCheck,
+      db,
+      clock,
+      runtime: streaming,
+      ownerId: "a",
+      workspaceRoot: "/tmp",
+    });
 
     streaming.push({
       source: "opencode",
@@ -219,7 +290,14 @@ describe("chaos", () => {
     const clock = new FixedClock(1_000);
     const runtime = new FakeRuntime({ now: () => clock.now() });
     runtime.addSession("rt", "ws");
-    const conductor = new Conductor({ db, clock, runtime, ownerId: "a", workspaceRoot: "/tmp" });
+    const conductor = new Conductor({
+      checkTarget: standInCompliantCheck,
+      db,
+      clock,
+      runtime,
+      ownerId: "a",
+      workspaceRoot: "/tmp",
+    });
     const workspace = mustExist(
       conductor.registerWorkspace({ name: "q", rootPath: "/tmp" }),
       "conductor.registerWorkspace({ name:  q , rootPath:",
