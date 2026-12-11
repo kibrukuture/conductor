@@ -53,13 +53,16 @@ jobs:
           asciinema --version
           agg --version
 
+      # Not --parallel: on Linux a parallel worker that touches process.stdout
+      # and process.stderr (Playwright does on import) fails with EEXIST from
+      # epoll_ctl in Bun 1.4.5. macOS is unaffected; the local suite stays parallel.
       - name: Run shard
         # One shard takes under a minute; a stall fails here, not at the job limit.
         timeout-minutes: 10
         env:
           CONDUCTOR_SKIP_SANDBOX_TESTS: "1"
           CONDUCTOR_BROWSER_PROOF: "0"
-        run: bun test --shard=${{ matrix.shard }}/${{ strategy.job-total }} --parallel=4 --timeout=30000
+        run: bun test --shard=${{ matrix.shard }}/${{ strategy.job-total }} --timeout=30000
 
   # The static checks need none of the tests, so they run beside the shards
   # instead of waiting for all four to finish.
