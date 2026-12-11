@@ -65,6 +65,13 @@ describe("t3 cli adapter", () => {
     expect(event?.payload["error"]).toContain("no such model");
   });
 
+  test("an unknown project means T3 is up and has no threads, not that T3 is down", async () => {
+    const fake = runner(() => ({ stdout: "", stderr: "No T3 Code project matches '/tmp/p'.", exitCode: 1 }));
+    const adapter = new T3CliAdapter({ projectPath: "/tmp/p", runner: fake.run });
+    expect(await adapter.listSessions({ id: "ws", rootPath: "/tmp/p" })).toEqual([]);
+    expect(fake.calls[0]?.join(" ")).toContain("--project /tmp/p");
+  });
+
   test("lists threads", async () => {
     const fake = runner(() => ok([{ threadId: "th-1", title: "one", status: "running" }]));
     const adapter = new T3CliAdapter({ projectPath: "/tmp/p", runner: fake.run });

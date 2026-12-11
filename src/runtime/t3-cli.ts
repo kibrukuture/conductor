@@ -37,6 +37,10 @@ export function turnSummary(text: string | undefined): TurnSummary {
   return { summary, summaryChars: summary.length };
 }
 
+function isUnknownProject(error: unknown): boolean {
+  return error instanceof ConductorError && /no T3 Code project matches/i.test(JSON.stringify(error.details ?? ""));
+}
+
 /** The start of the agent's last message, for an error line. */
 function lastReply(thread: T3ThreadPayload): string {
   const last = [...(thread.messages ?? [])].reverse().find((message) => message.role === "assistant");
@@ -103,7 +107,15 @@ export class T3CliAdapter implements RuntimeAdapter {
   }
 
   async listSessions(workspace: WorkspaceRef): Promise<RuntimeSession[]> {
-    const threads = decodeT3ThreadList(await this.run(["thread", "list"])) ?? [];
+    let body: unknown;
+    try {
+      body = await this.run(["thread", "list", "--project", this.projectPath]);
+    } catch (error) {
+      // T3 answered: it is up, and a project it does not know has no threads yet.
+      if (isUnknownProject(error)) return [];
+      throw error;
+    }
+    const threads = decodeT3ThreadList(body) ?? [];
     return threads.map((thread) => this.toSession(thread, workspace.id));
   }
 
@@ -157,8 +169,7 @@ export class T3CliAdapter implements RuntimeAdapter {
     try {
       return await this.run(args);
     } catch (error) {
-      const output = error instanceof ConductorError ? JSON.stringify(error.details ?? "") : "";
-      if (!/no T3 Code project matches/i.test(output)) throw error;
+      if (!isUnknownProject(error)) throw error;
       const addArgs = [this.bin, "project", "add", this.projectPath, "--log-level", "none"];
       if (this.baseDir) addArgs.push("--base-dir", this.baseDir);
       const addRun = await this.runner(addArgs);
