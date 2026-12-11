@@ -56,6 +56,15 @@ function commitFile(target: Repo, path: string, content: string, message = `add 
   };
 }
 
+/** Conductor's own repository, where its gate sources are protected too. */
+function conductorRepo(): Repo {
+  const target = repo();
+  commitFile(target, "src/capabilities/enforcement/domain/rule-catalog.ts", "rules");
+  commitFile(target, "conductor.json", '{"a":1}');
+  commitFile(target, "src/shared/db.ts", "schema");
+  return target;
+}
+
 function revert(target: Repo, sha: string): string {
   git(target.dir, ["revert", "--no-edit", sha]);
   return git(target.dir, ["rev-parse", "HEAD"]);
@@ -247,7 +256,7 @@ describe("truth reconciler", () => {
   });
 
   test("a later declaration can approve the path a step tripped over", async () => {
-    const target = repo();
+    const target = conductorRepo();
     const seedData = seed([{ key: "first", status: "done" }], target.dir);
     const step = commitFile(target, "src/a.ts", "a");
     bindRun(seedData, { step: "first", commit: step });
@@ -267,7 +276,7 @@ describe("truth reconciler", () => {
   });
 
   test("a stale step is re-proven once an approved gate change explains it", async () => {
-    const target = repo();
+    const target = conductorRepo();
     const seedData = seed(
       [
         { key: "first", status: "done" },
@@ -300,7 +309,7 @@ describe("truth reconciler", () => {
   });
 
   test("a protected file changed after the commit is stale", async () => {
-    const target = repo();
+    const target = conductorRepo();
     const seedData = seed([{ key: "gated", status: "done" }], target.dir);
     const step = commitFile(target, "src/a.ts", "a");
     bindRun(seedData, { step: "gated", commit: step });

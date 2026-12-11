@@ -40,7 +40,6 @@ export interface TruthOptions {
   readonly verifyAcceptance?: boolean;
   readonly timeoutMs?: number;
   readonly maxOutputBytes?: number;
-  readonly protectedPaths?: readonly string[];
   /** Paths changed by a commit carrying a Conductor-Gate-Work declaration. */
   readonly approvedPaths?: ReadonlySet<string>;
 }
@@ -56,6 +55,8 @@ export interface TruthCandidate {
   readonly acceptance_json: string;
   readonly depends_on_json: string;
   readonly root_path: string;
+  readonly branch: string | null;
+  readonly plan_base_commit: string | null;
   readonly run_id: string | null;
   readonly base_commit: string | null;
   readonly result_commit: string | null;

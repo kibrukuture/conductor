@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { type AcceptanceCriterion, runAcceptance } from "#src/agent/verify.ts";
+import { readGateDiff } from "#src/capabilities/approvals/index.ts";
 import { repairUnverifiedSteps, settleTouchedPlans } from "#src/capabilities/truth/application/repair.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
 import type {
@@ -12,8 +13,6 @@ import type {
 import { parseJson, rows as rowsOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { PROTECTED_GATE_FILES } from "#src/shared/gates.ts";
-
-/** Files whose change after a step's commit invalidates that step's proof. */
 
 interface GitOutcome {
   readonly code: number;
@@ -43,14 +42,17 @@ function pathList(text: string): string[] {
     .sort();
 }
 
-/** Every done step that has a succeeded run to prove it. */
+/**
+ * Every done step of an unfinished plan that has a succeeded run to prove it. A
+ * merged plan is history: the project moves on, and that never undoes it.
+ */
 function readCandidates(db: Database): TruthCandidate[] {
   return rowsOf<TruthCandidate>(
     db
       .query(
         `SELECT s.id AS step_id, s.plan_id, s.plan_version, s.key, s.status AS step_status,
                 s.stale_reason, s.acceptance_json, s.depends_on_json,
-                w.root_path, r.id AS run_id, r.base_commit, r.result_commit, r.result_tree,
+                w.root_path, p.branch, p.base_commit AS plan_base_commit, r.id AS run_id, r.base_commit, r.result_commit, r.result_tree,
                 r.changed_paths_json, r.evidence_hash, r.no_code_change
          FROM steps s
          JOIN plans p ON p.id = s.plan_id AND p.version = s.plan_version
@@ -62,6 +64,7 @@ function readCandidates(db: Database): TruthCandidate[] {
          )
          WHERE s.status IN ('done','stale')
            AND p.status != 'cancelled'
+           AND p.id NOT IN (${MERGED_PLAN_IDS})
          ORDER BY s.plan_id, s.key`,
       )
       .all(),
@@ -135,15 +138,13 @@ async function checkStep(
     return { reason: "reverted", detail: `${commit} was reverted by ${revertCommit}` };
   }
 
-  const protectedPaths = options.protectedPaths ?? PROTECTED_GATE_FILES;
   const approvedSet = options.approvedPaths ?? new Set<string>();
-  const changedProtectedPaths = pathList(
-    gitText(root, ["diff", "--name-only", `${commit}..${ref}`, "--", ...protectedPaths]) ?? "",
-  ).filter((path) => !approvedSet.has(path));
-  if (changedProtectedPaths.length > 0) {
+  const gateDiff = readGateDiff({ cwd: root, base: commit, head: ref, planBase: candidate.plan_base_commit });
+  const weakenedPaths = gateDiff.weakenedFiles.map((entry) => entry.path).filter((path) => !approvedSet.has(path));
+  if (weakenedPaths.length > 0) {
     return {
       reason: "protected_path_changed",
-      detail: `${changedProtectedPaths.slice(0, 5).join(", ")} changed after ${commit}`,
+      detail: `${weakenedPaths.slice(0, 5).join(", ")} changed after ${commit}`,
     };
   }
 
@@ -207,7 +208,13 @@ function reproveStep(db: Database, candidate: TruthCandidate, now: number): bool
   });
 }
 
-import { blockDependentSteps, readStaleSteps, staleStep } from "#src/capabilities/truth/application/reconcile-stale.ts";
+import {
+  blockDependentSteps,
+  MERGED_PLAN_IDS,
+  readStaleSteps,
+  restoreMergedPlans,
+  staleStep,
+} from "#src/capabilities/truth/application/reconcile-stale.ts";
 
 function gateWorkPaths(root: string, ref: string): Set<string> {
   const paths = new Set<string>();
@@ -227,9 +234,17 @@ function gateWorkPaths(root: string, ref: string): Set<string> {
   return paths;
 }
 
+/**
+ * Where a plan's work is: its own branch until that is merged. The main folder
+ * has none of it yet, so comparing with that would call all of it lost.
+ */
+function planRef(root: string, branch: string | null): string {
+  return branch && gitText(root, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]) ? branch : "HEAD";
+}
+
 export async function reconcileTruth(db: Database, options: TruthOptions): Promise<TruthReport> {
   const now = options.now;
-  const ref = options.ref ?? "HEAD";
+  restoreMergedPlans(db, now);
   const findings: TruthFinding[] = [];
   let checkedSteps = 0;
   let unboundSteps = 0;
@@ -237,7 +252,7 @@ export async function reconcileTruth(db: Database, options: TruthOptions): Promi
   let staleSteps = 0;
   let reprovenSteps = 0;
 
-  const approvedByRoot = new Map<string, ReadonlySet<string>>();
+  const approvedByRef = new Map<string, ReadonlySet<string>>();
   const staleByPlan = new Map<string, { version: number; keys: Set<string> }>();
   const addStaleStep = (planId: string, planVersion: number, key: string) => {
     const entry = staleByPlan.get(planId) ?? { version: planVersion, keys: new Set<string>() };
@@ -268,10 +283,12 @@ export async function reconcileTruth(db: Database, options: TruthOptions): Promi
     const commit = candidate.result_commit;
     if (!commit) continue;
     const root = options.root ?? candidate.root_path;
-    let approvedPaths = approvedByRoot.get(root);
+    const ref = options.ref ?? planRef(root, candidate.branch);
+    const refKey = `${root}\0${ref}`;
+    let approvedPaths = approvedByRef.get(refKey);
     if (!approvedPaths) {
       approvedPaths = options.approvedPaths ?? gateWorkPaths(root, ref);
-      approvedByRoot.set(root, approvedPaths);
+      approvedByRef.set(refKey, approvedPaths);
     }
     const check = await checkStep(db, candidate, commit, root, ref, { ...options, approvedPaths });
     if (!check) {

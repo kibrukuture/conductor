@@ -20,9 +20,48 @@ interface StaleRow {
   readonly key: string;
 }
 
-/** Protected paths a declared gate-work commit was allowed to change. */
+/** Plans whose work is merged, as a subquery. */
+export const MERGED_PLAN_IDS = "SELECT plan_id FROM plan_finish WHERE finish_status = 'merged'";
+
 export function readStaleSteps(db: Database): StaleRow[] {
   return rowsOf<StaleRow>(db.query("SELECT id, plan_id, plan_version, key FROM steps WHERE status = 'stale'").all());
+}
+
+/**
+ * Puts back a merged plan that an older re-check reopened. It compared merged
+ * work with whatever the project had become since, so a later change could send
+ * finished steps back to an agent.
+ */
+export function restoreMergedPlans(db: Database, now: number): number {
+  return tx(db, () => {
+    const steps = rowsOf<{ id: string; plan_id: string; key: string; stale_reason: string }>(
+      db
+        .query(
+          `SELECT id, plan_id, key, stale_reason FROM steps
+           WHERE status IN ('stale', 'repairing', 'unverified') AND stale_reason IS NOT NULL
+             AND plan_id IN (${MERGED_PLAN_IDS})`,
+        )
+        .all(),
+    );
+    for (const step of steps) {
+      db.query("UPDATE steps SET status = 'done', stale_reason = NULL, updated_at = ? WHERE id = ?").run(now, step.id);
+      appendTruthEvent(db, {
+        stepId: step.id,
+        runId: null,
+        event: "step.reproven",
+        payload: { key: step.key, previous: step.stale_reason, reason: "the plan is merged" },
+        now,
+      });
+    }
+    for (const planId of new Set(steps.map((step) => step.plan_id))) {
+      db.query(
+        `UPDATE plans SET status = 'done', updated_at = ?1 WHERE id = ?2 AND status IN ('active', 'blocked')
+           AND NOT EXISTS (SELECT 1 FROM steps WHERE plan_id = ?2 AND plan_version = plans.version
+                           AND status NOT IN ('done', 'cancelled'))`,
+      ).run(now, planId);
+    }
+    return steps.length;
+  });
 }
 
 export function staleStep(
@@ -126,6 +165,7 @@ export function blockDependentSteps(
  * The row keeps stale_reason so the repair prompt names the cause.
  */
 export function requeueStaleSteps(db: Database, now: number): number {
+  restoreMergedPlans(db, now);
   return tx(db, () => {
     // A repair cannot dispatch while its plan is blocked, and blocking is only
     // allowed when no remedy exists. Reopen any plan that owns a repair.
