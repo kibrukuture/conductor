@@ -35,6 +35,36 @@ describe("t3 cli adapter", () => {
     expect(kinds.get("th-flaky")).toBe("unavailable");
   });
 
+  test("a folder T3 does not know yet is added as a project, then the thread starts", async () => {
+    let isAdded = false;
+    const fake = runner((args) => {
+      if (args.includes("add")) {
+        isAdded = true;
+        return { stdout: "Added project p-1 (p) at /tmp/p.", stderr: "", exitCode: 0 };
+      }
+      return isAdded
+        ? ok({ threadId: "th-1" })
+        : { stdout: "", stderr: "No T3 Code project matches '/tmp/p'. Pass a project id.", exitCode: 1 };
+    });
+    const adapter = new T3CliAdapter({ projectPath: "/tmp/p", runner: fake.run });
+    expect((await adapter.createSession({ id: "ws", rootPath: "/tmp/p" })).id).toBe("th-1");
+    expect(fake.calls.map((call) => call.slice(1, 3).join(" "))).toEqual([
+      "thread start",
+      "project add",
+      "thread start",
+    ]);
+  });
+
+  test("a turn the provider broke off is a runtime failure and carries the provider's reason", async () => {
+    const fake = runner(() =>
+      ok({ thread: { status: "failed" }, messages: [{ role: "assistant", text: "API Error: 400 no such model" }] }),
+    );
+    const adapter = new T3CliAdapter({ projectPath: "/tmp/p", runner: fake.run });
+    const [event] = await adapter.poll([{ runId: "run-1", sessionId: "th-1" }]);
+    expect(event?.payload["runtimeFailure"]).toBe("unavailable");
+    expect(event?.payload["error"]).toContain("no such model");
+  });
+
   test("lists threads", async () => {
     const fake = runner(() => ok([{ threadId: "th-1", title: "one", status: "running" }]));
     const adapter = new T3CliAdapter({ projectPath: "/tmp/p", runner: fake.run });
