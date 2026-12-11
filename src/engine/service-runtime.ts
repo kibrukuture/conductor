@@ -26,6 +26,7 @@ import {
   reconcileUncertain,
   recover,
   recoverInterruptedAttempts,
+  resumeRuntimePauses,
   startStep,
   type TickLoop,
   type TickResult,
@@ -166,6 +167,10 @@ export abstract class ServiceRuntime extends ServicePlans {
 
   async escalateBlockedSteps(): Promise<number> {
     return promptComposition.escalateBlockedSteps(this);
+  }
+
+  resumeRuntimePauses(): number {
+    return resumeRuntimePauses(this);
   }
 
   /** The configured role catalog plus the health of every model seen. */

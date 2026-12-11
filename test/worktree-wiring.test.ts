@@ -80,7 +80,7 @@ describe("worktree wiring", () => {
     expect(run?.base_commit).toBe(git(root, ["rev-parse", "master"]));
   });
 
-  test("a runtime without worktrees is blocked with a named gate", async () => {
+  test("a runtime without worktrees waits with a named gate", async () => {
     const root = repo();
     const { db, conductor, plan } = setup(root, new NoWorktreeRuntime());
     const stepId = await dispatchOne(conductor, plan.id);
@@ -88,7 +88,7 @@ describe("worktree wiring", () => {
     const step = row<{ status: string; dispatch_blocked_json: string | null }>(
       db.query("SELECT status, dispatch_blocked_json FROM steps WHERE id = ?").get(stepId),
     );
-    expect(step?.status).toBe("blocked");
+    expect(step?.status).toBe("ready");
     expect(step?.dispatch_blocked_json).toContain("worktree_unsupported");
   });
 

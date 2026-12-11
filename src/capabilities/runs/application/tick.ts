@@ -54,6 +54,7 @@ export interface TickHost {
   finishReadyPlans(): Promise<number>;
   advanceStewardState(): Promise<number>;
   escalateBlockedSteps(): Promise<number>;
+  resumeRuntimePauses?(): number;
   verifyPendingSteps(limit: number): Promise<number>;
   dispatchReadySteps(limit: number): Promise<number>;
   enqueueWriteBacks(now: number): number;
@@ -123,6 +124,7 @@ export class TickLoop {
       });
     }
     await this.host.escalateBlockedSteps();
+    this.host.resumeRuntimePauses?.();
     const verified = await this.host.verifyPendingSteps(this.host.config.tuning.verifyBatch);
     const dispatched = await this.host.dispatchReadySteps(this.host.config.tuning.dispatchBatch);
     this.host.enqueueWriteBacks(now);

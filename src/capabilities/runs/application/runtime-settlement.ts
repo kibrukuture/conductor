@@ -1,10 +1,10 @@
 import type { Database } from "bun:sqlite";
 import type { RunPort } from "#src/capabilities/runs/application/port.ts";
-import { audit, pausePlan } from "#src/engine/domain.ts";
+import { audit, pausePlan, resumePlan } from "#src/engine/domain.ts";
 import { getPlan, getStep } from "#src/engine/store.ts";
 import type { ConnectionHealth } from "#src/runtime/health.ts";
 import type { RuntimeFailureKind } from "#src/runtime/runtime-failure.ts";
-import { rows as rowsOf } from "#src/shared/core.ts";
+import { row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 
 /**
  * Runtime failures in a row, for one step, before its plan is paused. A
@@ -40,8 +40,9 @@ export interface RuntimeFailedRun {
  * seconds of the thread going away.
  *
  * After RUNTIME_FAILURE_LIMIT runtime failures in a row the plan is paused,
- * with the reason, for the operator: still not a failed attempt, and resuming
- * the plan continues where it stopped.
+ * with the reason: still not a failed attempt. The pause waits on an outside
+ * cause, so Conductor resumes it itself (resumeRuntimePauses) once the runtime
+ * is healthy again; nobody has to.
  */
 export function settleRuntimeFailure(host: RuntimeSettlementHost, failedRun: RuntimeFailedRun, now: number): void {
   // A late or repeated report for a run that already ended changes nothing.
@@ -87,4 +88,51 @@ function runtimeFailureStreak(db: Database, stepId: string): number {
     count += 1;
   }
   return count;
+}
+
+/** How long a runtime pause waits before Conductor tries the runtime again. */
+export const RUNTIME_PAUSE_WAIT_MS = 5 * 60_000;
+const RUNTIME_PAUSE_PREFIX = "runtime ";
+
+/**
+ * A plan Conductor paused for its runtime (repeated runtime failures, or a
+ * lost runtime session) is waiting on an outside cause, not on a person. Once
+ * the wait has passed and the runtime is not unhealthy, Conductor resumes it.
+ * If the runtime still fails, the plan is paused again and waits again. A pause
+ * the owner made, or any other reason, is left alone.
+ */
+export function resumeRuntimePauses(host: {
+  readonly db: Database;
+  readonly health: ConnectionHealth;
+  readonly now: number;
+}): number {
+  const paused = rowsOf<{ id: string; runtime: string }>(
+    host.db
+      .query(
+        `SELECT p.id, s.runtime FROM plans p JOIN sessions s ON s.id = p.session_id
+         WHERE p.status = 'paused' AND s.detached_at IS NULL`,
+      )
+      .all(),
+  );
+  let resumeCount = 0;
+  for (const plan of paused) {
+    const pauseRecord = rowOf<{ at: number; reason: string | null }>(
+      host.db
+        .query(
+          `SELECT at, json_extract(after_json, '$.reason') AS reason FROM audit_log
+           WHERE action = 'plan.paused' AND entity_id = ? ORDER BY id DESC LIMIT 1`,
+        )
+        .get(plan.id),
+    );
+    if (!pauseRecord?.reason?.startsWith(RUNTIME_PAUSE_PREFIX)) continue;
+    if (host.now - pauseRecord.at < RUNTIME_PAUSE_WAIT_MS) continue;
+    if (host.health.isUnhealthy(plan.runtime)) continue;
+    resumePlan(host.db, plan.id, host.now);
+    audit(host.db, host.now, "system", "plan.auto_resumed", "plan", plan.id, undefined, {
+      pausedFor: pauseRecord.reason,
+      runtime: plan.runtime,
+    });
+    resumeCount++;
+  }
+  return resumeCount;
 }

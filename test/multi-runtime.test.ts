@@ -62,7 +62,7 @@ describe("multi-runtime routing", () => {
     expect(runs.map((r) => r.session_id)).toEqual([ctx.sessionA.id, ctx.sessionB.id]);
   });
 
-  test("an unknown runtime blocks the step with a reason", async () => {
+  test("an unknown runtime makes the step wait with the reason shown", async () => {
     const ctx = setup();
     const plan = ctx.conductor.createPlan({
       sessionId: ctx.sessionA.id,
@@ -73,17 +73,20 @@ describe("multi-runtime routing", () => {
     ctx.conductor.submitPlan(plan.id);
     await ctx.conductor.tick();
     const step = mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]");
-    expect(step.status).toBe("blocked");
+    // A setup problem is outside the work: the step waits, ready, and is
+    // tried again every tick, so it resumes once the runtime exists.
+    expect(step.status).toBe("ready");
+    expect(step.dispatch_blocked_json).toContain("unknown runtime");
     const audit = mustExistRow(
       rowOf<{
         after_json: string;
-      }>(ctx.db.query("SELECT after_json FROM audit_log WHERE action = 'step.blocked'").get()),
+      }>(ctx.db.query("SELECT after_json FROM audit_log WHERE action = 'dispatch.blocked'").get()),
       "row",
     );
     expect(audit.after_json).toContain("unknown runtime");
   });
 
-  test("a runtime with no session in the workspace blocks with a reason", async () => {
+  test("a runtime with no session in the workspace makes the step wait with a reason", async () => {
     const ctx = setup();
     // Detach B so it is not a candidate.
     ctx.conductor.detachSession(ctx.sessionB.id, "tester");
@@ -95,6 +98,8 @@ describe("multi-runtime routing", () => {
     });
     ctx.conductor.submitPlan(plan.id);
     await ctx.conductor.tick();
-    expect(mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]").status).toBe("blocked");
+    const waiting = mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]");
+    expect(waiting.status).toBe("ready");
+    expect(waiting.dispatch_blocked_json).toContain("runtime_unknown");
   });
 });
