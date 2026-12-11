@@ -1,14 +1,7 @@
 import { GitHubPullRequestPort, GitPlanRepo } from "#src/capabilities/truth/adapters/plan-pr.ts";
-import { git } from "#src/capabilities/truth/application/plan-branch.ts";
+import { commitIdentityArgs, git } from "#src/capabilities/truth/application/plan-branch.ts";
 import type { FinishPorts, FinishPullRequestPort, OpenPullRequest } from "#src/capabilities/truth/domain/finish.ts";
 import { ConductorError } from "#src/shared/core.ts";
-
-/** Used only when the machine has no git identity, so a commit never fails on it. */
-const FALLBACK_IDENTITY_ARGS = ["-c", "user.name=Conductor", "-c", "user.email=conductor@localhost"] as const;
-
-export function commitIdentityArgs(root: string): readonly string[] {
-  return git(root, ["config", "user.email"]).stdout ? [] : FALLBACK_IDENTITY_ARGS;
-}
 
 export function hasOrigin(root: string): boolean {
   return git(root, ["remote", "get-url", "origin"]).code === 0;

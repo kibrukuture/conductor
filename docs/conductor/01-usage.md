@@ -72,9 +72,23 @@ conductor plan create ...              # requires an attached session
 MCP also exposes `conductor_classify`, `conductor_session_get` and the approval
 tools.
 
+## From an idea to merged work
+
+```sh
+conductor run "Build a page that shows the weather"
+```
+
+Run it in the project's folder, which may be empty. Conductor makes the folder a git
+repository when it is not one, plans the idea, builds it, checks it and merges it. The
+idea is stored first: after Ctrl-C or a crash, `conductor run` continues it. An agent
+that is down, a reply that never comes and a plan that cannot be read are tried again
+without end. When `conductor daemon` already works in the project, `run` hands it the
+idea and shows its progress.
+
 ## CLI
 
 ```
+conductor run "<idea>"
 conductor daemon
 conductor status
 conductor sessions

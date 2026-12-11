@@ -25,11 +25,19 @@ export {
   runFinalGates,
 } from "#src/capabilities/plans/application/final-gates.ts";
 export {
+  listUnfinishedIdeas,
+  planIdeaTasks,
+  readIdeaError,
+  readTaskRequest,
+  submitIdea,
+} from "#src/capabilities/plans/application/idea/idea-task.ts";
+export {
   type OrphanedStepHost,
   reconcileOrphanedSteps,
 } from "#src/capabilities/plans/application/orphaned-steps.ts";
 export type { PlanDraftHost, PlanningRetryResult } from "#src/capabilities/plans/application/plan-draft.ts";
 export {
+  failPlanningRequest,
   planNewTasks,
   proposePlan,
   retryPlanningRequest,

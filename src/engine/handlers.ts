@@ -14,6 +14,7 @@ import {
 } from "#src/capabilities/runs/index.ts";
 import type { ApprovalRow } from "#src/engine/domain.ts";
 import { cancelPlan, getPlanningRequest, pausePlan, upsertTask } from "#src/engine/domain.ts";
+import type { PlanningRequestRow } from "#src/engine/rows.ts";
 import { getSession } from "#src/engine/store.ts";
 import type { ConnectionHealth } from "#src/runtime/health.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
@@ -40,14 +41,38 @@ export interface HandlerHost {
   ensureDayBudget(workspaceId: string, now: number): { id: string };
 }
 
+/**
+ * The planning request a turn event belongs to. A planning turn has no run
+ * row: its idempotency key is the request id, which a runtime that picked the
+ * turn up again after a restart reports as `tracked:<id>`.
+ */
+function planningRequestOf(db: Database, payload: Record<string, unknown>): PlanningRequestRow | null {
+  const key = payload["idempotencyKey"];
+  return typeof key === "string" ? getPlanningRequest(db, key.replace(/^tracked:/, "")) : null;
+}
+
+/** A planning turn that failed or was stopped; true when the event was one. */
+function endPlanningTurn(host: HandlerHost, payload: Record<string, unknown>, now: number): boolean {
+  const planning = planningRequestOf(host.db, payload);
+  if (!planning) return false;
+  const reason = payload["error"] ?? payload["reason"];
+  if (planning.status === "pending") {
+    planLifecycle.failPlanningRequest(
+      host,
+      planning,
+      typeof reason === "string" ? reason : "the planning turn failed",
+      now,
+    );
+  }
+  return true;
+}
+
 /** The runtime and integration event handlers, keyed by event type. */
 export function buildHandlers(host: HandlerHost): Record<string, Handler> {
   return {
     turn_completed: (event, now) => {
       const payload = parseJson<Record<string, unknown>>(event.payload_json, {});
-      // A planning turn has no run row: its idempotency key is the request id.
-      const requestId = typeof payload["idempotencyKey"] === "string" ? payload["idempotencyKey"] : null;
-      const planning = requestId ? getPlanningRequest(host.db, requestId) : null;
+      const planning = planningRequestOf(host.db, payload);
       if (planning) {
         if (planning.status === "pending") planLifecycle.settlePlanningRequest(host, planning, payload, now);
         return;
@@ -61,6 +86,7 @@ export function buildHandlers(host: HandlerHost): Record<string, Handler> {
     },
     run_failed: (event, now) => {
       const payload = parseJson<Record<string, unknown>>(event.payload_json, {});
+      if (endPlanningTurn(host, payload, now)) return;
       const run = resolveRun(host.runs, payload);
       if (!run) return;
       // The runtime lost the run (an unreadable or vanished thread): not a
@@ -84,6 +110,7 @@ export function buildHandlers(host: HandlerHost): Record<string, Handler> {
     // interrupts can never block it at max attempts.
     run_interrupted: (event, now) => {
       const payload = parseJson<Record<string, unknown>>(event.payload_json, {});
+      if (endPlanningTurn(host, payload, now)) return;
       const run = resolveRun(host.runs, payload);
       if (!run) return;
       host.runs.finishCancelled(run.id, now, { restoreAttempt: true });

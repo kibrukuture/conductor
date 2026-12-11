@@ -22,7 +22,7 @@ export type PlanDraftHost = PlanLifecycleHost;
  * comes back as a normal turn event and is settled by the event handler, so a
  * restart never loses the request.
  */
-function composePlanningPrompt(host: PlanDraftHost, goal: string): string {
+function composePlanningPrompt(host: PlanDraftHost, goal: string, rejection: string | null = null): string {
   return composePrompt(
     {
       goal,
@@ -40,6 +40,15 @@ function composePlanningPrompt(host: PlanDraftHost, goal: string): string {
       ],
       context: {},
       notDo: ["Do not edit files in this turn."],
+      ...(rejection
+        ? {
+            previousAttempt: {
+              summary: `Your last plan was not accepted: ${rejection}`,
+              exitCode: null,
+              outputTail: "",
+            },
+          }
+        : {}),
       verification: {
         command: "(no command: your reply is the plan)",
         expected: "one fenced json block matching the shape",
@@ -54,18 +63,30 @@ function composePlanningPrompt(host: PlanDraftHost, goal: string): string {
   ).text;
 }
 
-async function sendPlanningPrompt(host: PlanDraftHost, request: PlanningRequestRow): Promise<void> {
+/** Why the request this one retries failed, when the agent had been asked. */
+export function previousRejection(host: Pick<PlanDraftHost, "db">, requestId: string): string | null {
+  const previous = rowOf<{ error: string | null }>(
+    host.db
+      .query("SELECT error FROM planning_requests WHERE retry_request_id = ? AND run_id IS NOT NULL")
+      .get(requestId),
+  );
+  return previous?.error ?? null;
+}
+
+export async function sendPlanningPrompt(host: PlanDraftHost, request: PlanningRequestRow): Promise<void> {
   const session = getSession(host.db, request.session_id);
   if (!session) throw new ConductorError("not_found", `session ${request.session_id}`);
   if (!session.attached_at || session.detached_at) {
     throw new ConductorError("policy_denied", "session is not attached; accept the plan approval first");
   }
-  const prompt = composePlanningPrompt(host, request.goal);
+  const prompt = composePlanningPrompt(host, request.goal, previousRejection(host, request.id));
   try {
-    await host.runtime.sendPrompt(session.runtime_session_id, prompt, {
+    const runHandle = await host.runtime.sendPrompt(session.runtime_session_id, prompt, {
       idempotencyKey: request.id,
       metadata: { planningRequestId: request.id, title: "Plan: draft" },
     });
+    // A recorded run means the agent was asked and a reply is expected.
+    updatePlanningRequest(host.db, request.id, { runId: runHandle.runtimeRunId }, host.now);
   } catch (error) {
     updatePlanningRequest(
       host.db,
@@ -127,20 +148,36 @@ export async function retryPlanningRequest(
   if (failed.status !== "failed") {
     throw new ConductorError("conflict", `planning request ${failed.id} is ${failed.status}; retry needs failed`);
   }
+  const retryId = replacePlanningRequest(host, failed, { ...input, sessionId: failed.session_id });
+  const retry = mustExist(getPlanningRequest(host.db, retryId), "row");
+  await sendPlanningPrompt(host, retry);
+  return { requestId: retryId, replayed: false };
+}
+
+/**
+ * Closes a request that ended without a plan and opens its replacement. The
+ * task moves to the replacement, because a task has one request at a time.
+ */
+export function replacePlanningRequest(
+  host: PlanDraftHost,
+  endedRequest: PlanningRequestRow,
+  input: { readonly sessionId: string; readonly actor: string; readonly reason: string },
+): string {
   const retryId = ulid(host.now);
   tx(host.db, () => {
     const changed = host.db
       .query(
-        `UPDATE planning_requests SET status = 'cancelled', retry_request_id = ?, updated_at = ?
-         WHERE id = ? AND status = 'failed' AND retry_request_id IS NULL`,
+        `UPDATE planning_requests SET status = 'cancelled', task_id = NULL, retry_request_id = ?, updated_at = ?
+         WHERE id = ? AND status IN ('failed','cancelled') AND retry_request_id IS NULL`,
       )
-      .run(retryId, host.now, failed.id).changes;
-    if (changed !== 1) throw new ConductorError("conflict", `planning request ${failed.id} changed while retrying`);
+      .run(retryId, host.now, endedRequest.id).changes;
+    if (changed !== 1)
+      throw new ConductorError("conflict", `planning request ${endedRequest.id} changed while retrying`);
     createPlanningRequest(host.db, {
       id: retryId,
-      sessionId: failed.session_id,
-      taskId: failed.task_id,
-      goal: failed.goal,
+      sessionId: input.sessionId,
+      taskId: endedRequest.task_id,
+      goal: endedRequest.goal,
       now: host.now,
     });
     audit(
@@ -149,17 +186,15 @@ export async function retryPlanningRequest(
       input.actor,
       "planning.retried",
       "planning_request",
-      failed.id,
-      { status: "failed" },
+      endedRequest.id,
+      { status: endedRequest.status },
       {
         retryRequestId: retryId,
         reason: input.reason,
       },
     );
   });
-  const retry = mustExist(getPlanningRequest(host.db, retryId), "row");
-  await sendPlanningPrompt(host, retry);
-  return { requestId: retryId, replayed: false };
+  return retryId;
 }
 
 /**
@@ -179,7 +214,7 @@ export async function planNewTasks(host: PlanDraftHost, limit = 10): Promise<num
     host.db
       .query(
         `SELECT t.* FROM tasks t
-       WHERE t.status = 'new'
+       WHERE t.status = 'new' AND t.dedupe_key NOT LIKE 'idea:%'
          AND NOT EXISTS (SELECT 1 FROM planning_requests p WHERE p.task_id = t.id)
        ORDER BY t.priority DESC, t.created_at LIMIT ?`,
       )
@@ -209,7 +244,8 @@ export function settlePlanningRequest(
 ): void {
   const summary = typeof payload["summary"] === "string" ? payload["summary"] : "";
   try {
-    const proposal = parsePlanProposal(summary);
+    // Every planned piece of work is merged; the planner cannot opt out of it.
+    const proposal = { ...parsePlanProposal(summary), finish: undefined };
     validateProposal(proposal);
     const plan = createDraftPlan(host.db, (input) => createPlan(host, input), request.session_id, proposal);
     updatePlanningRequest(host.db, request.id, { status: "draft_created", planId: plan.id }, now);
@@ -231,10 +267,17 @@ export function settlePlanningRequest(
     const hint = summary
       ? ` (reply ${summary.length} chars, starts: ${summary.slice(0, 160).replace(/\s+/g, " ")})`
       : " (empty reply)";
-    updatePlanningRequest(host.db, request.id, { status: "failed", error: `${message}${hint}` }, now);
-    audit(host.db, now, "system", "planning.failed", "planning_request", request.id, undefined, {
-      error: message,
-      replyChars: summary.length,
-    });
+    failPlanningRequest(host, request, `${message}${hint}`, now);
   }
+}
+
+/** Records why a planning turn gave no plan. An idea is then asked again. */
+export function failPlanningRequest(
+  host: PlanDraftHost,
+  request: PlanningRequestRow,
+  error: string,
+  now: number,
+): void {
+  updatePlanningRequest(host.db, request.id, { status: "failed", error }, now);
+  audit(host.db, now, "system", "planning.failed", "planning_request", request.id, undefined, { error });
 }

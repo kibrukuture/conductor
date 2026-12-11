@@ -1,0 +1,190 @@
+import type { PlanDraftHost } from "#src/capabilities/plans/application/plan-draft.ts";
+import {
+  failPlanningRequest,
+  previousRejection,
+  replacePlanningRequest,
+  sendPlanningPrompt,
+} from "#src/capabilities/plans/application/plan-draft.ts";
+import { finishRetryDelayMs } from "#src/capabilities/truth/index.ts";
+import { audit, createPlanningRequest, upsertTask } from "#src/engine/domain.ts";
+import type { PlanningRequestRow, TaskRow } from "#src/engine/rows.ts";
+import { getSession } from "#src/engine/store.ts";
+import { ConductorError, hashString, mustExist, row as rowOf, rows as rowsOf, ulid } from "#src/shared/core.ts";
+
+/** After this many rejected plans in one session, the next one starts fresh. */
+const REPLIES_PER_SESSION = 3;
+
+export interface IdeaTaskHost extends PlanDraftHost {
+  ensureSession(input: { workspaceId: string; runtimeSessionId: string }): { readonly id: string };
+}
+
+/**
+ * Stores the owner's idea, so a crash cannot lose it. Giving the same idea
+ * again while it is unfinished continues it instead of starting a second one.
+ */
+export function submitIdea(host: Pick<PlanDraftHost, "db" | "now">, idea: string): TaskRow {
+  const text = idea.trim();
+  if (!text) throw new ConductorError("invalid_input", "the idea is empty");
+  const keyPrefix = `idea:${hashString(text)}:`;
+  const unfinished = listUnfinishedIdeas(host).find((task) => task.dedupe_key.startsWith(keyPrefix));
+  if (unfinished) return unfinished;
+  const id = ulid();
+  return upsertTask(host.db, {
+    source: "manual",
+    sourceId: id,
+    title: (text.split("\n")[0] ?? text).slice(0, 120),
+    body: text,
+    dedupeKey: `${keyPrefix}${id}`,
+    now: host.now,
+  }).task;
+}
+
+/** Every idea that has no plan yet, or whose plan has not ended. */
+export function listUnfinishedIdeas(host: Pick<PlanDraftHost, "db">): TaskRow[] {
+  return rowsOf<TaskRow>(
+    host.db
+      .query(
+        `SELECT t.* FROM tasks t LEFT JOIN plans p ON p.id = t.plan_id
+         WHERE t.dedupe_key LIKE 'idea:%'
+           AND (t.status = 'new' OR (p.id IS NOT NULL AND p.status NOT IN ('done','cancelled')))
+         ORDER BY t.created_at, t.id`,
+      )
+      .all(),
+  );
+}
+
+/** Why an idea has no plan yet, or null when its first planning turn is under way. */
+export function readIdeaError(host: Pick<PlanDraftHost, "db">, taskId: string): string | null {
+  const request = readTaskRequest(host, taskId);
+  if (request) return request.error ?? previousRejection(host, request.id);
+  const errorRecord = rowOf<{ error: string | null }>(
+    host.db
+      .query(
+        `SELECT json_extract(after_json, '$.error') AS error FROM audit_log
+         WHERE action = 'idea.delayed' AND entity_id = ? ORDER BY rowid DESC LIMIT 1`,
+      )
+      .get(taskId),
+  );
+  return errorRecord?.error ?? null;
+}
+
+/** The current planning request of a task, if it was ever asked for a plan. */
+export function readTaskRequest(host: Pick<PlanDraftHost, "db">, taskId: string): PlanningRequestRow | null {
+  return rowOf<PlanningRequestRow>(host.db.query("SELECT * FROM planning_requests WHERE task_id = ?").get(taskId));
+}
+
+/**
+ * Moves every idea one step closer to a plan. Nothing here ends an idea: a
+ * runtime that is down, a reply that never comes and a plan that cannot be
+ * read are all tried again, less often the longer it has been going on.
+ */
+export async function planIdeaTasks(host: IdeaTaskHost): Promise<number> {
+  if (host.isKilled?.() ?? false) return 0;
+  const tasks = listUnfinishedIdeas(host).filter((task) => task.status === "new");
+  let sentCount = 0;
+  for (const task of tasks) {
+    try {
+      if (await advanceIdea(host, task)) sentCount++;
+    } catch (error) {
+      // Remembering the time here is what spaces out the next try.
+      host.db.query("UPDATE tasks SET updated_at = ? WHERE id = ?").run(host.now, task.id);
+      const message = String(error).slice(0, 300);
+      audit(host.db, host.now, "system", "idea.delayed", "task", task.id, undefined, { error: message });
+      host.logger.warn("the idea could not be sent yet; it is tried again", { taskId: task.id, error: message });
+    }
+  }
+  return sentCount;
+}
+
+async function advanceIdea(host: IdeaTaskHost, task: TaskRow): Promise<boolean> {
+  const request = readTaskRequest(host, task.id);
+  const retryDelayMs = finishRetryDelayMs(task.created_at, host.now);
+  // A task that was touched after it was created had a failed try.
+  const hasRecentRetry = task.updated_at > task.created_at && host.now - task.updated_at < retryDelayMs;
+  if (hasRecentRetry) return false;
+
+  if (!request) {
+    const sessionId = await openIdeaSession(host, task);
+    const goal = task.body ?? task.title;
+    createPlanningRequest(host.db, { id: ulid(), sessionId, taskId: task.id, goal, now: host.now });
+    return sendWhenIdle(host, mustExist(readTaskRequest(host, task.id), "planning request"));
+  }
+  if (request.status === "pending") {
+    if (host.now - request.updated_at > host.config.daemon.maxRunMs) {
+      failPlanningRequest(host, request, request.run_id ? "no reply came" : "the session never became free", host.now);
+      return false;
+    }
+    return request.run_id ? false : sendWhenIdle(host, request);
+  }
+  if (host.now - request.updated_at < retryDelayMs) return false;
+  const sessionId = (await isSessionUsable(host, request)) ? request.session_id : await openIdeaSession(host, task);
+  const reason = request.error ?? "the request was cancelled";
+  replacePlanningRequest(host, request, { sessionId, actor: "system", reason });
+  return sendWhenIdle(host, mustExist(readTaskRequest(host, task.id), "planning request"));
+}
+
+/** A new session may still be answering its first message. */
+async function sendWhenIdle(host: IdeaTaskHost, request: PlanningRequestRow): Promise<boolean> {
+  const session = mustExist(getSession(host.db, request.session_id), "session");
+  try {
+    if ((await host.runtime.getSession(session.runtime_session_id)).status === "busy") return false;
+    await sendPlanningPrompt(host, request);
+    return true;
+  } catch (error) {
+    failPlanningRequest(host, request, String(error).slice(0, 300), host.now);
+    return false;
+  }
+}
+
+/** Each idea gets a session of its own, so two ideas never share a context. */
+async function openIdeaSession(host: IdeaTaskHost, task: TaskRow): Promise<string> {
+  if (!host.runtime.createSession) {
+    throw new ConductorError("invalid_input", `runtime ${host.runtime.id} cannot start a session`);
+  }
+  const workspace = mustExist(
+    rowOf<{ id: string; root_path: string }>(
+      host.db.query("SELECT id, root_path FROM workspaces WHERE root_path = ?").get(host.workspaceRoot ?? ""),
+    ),
+    "workspace",
+  );
+  const runtimeSession = await host.runtime.createSession(
+    { id: workspace.id, rootPath: workspace.root_path },
+    {
+      title: `Conductor: ${task.title}`,
+      message: "Reply with exactly: ready. Conductor sends the work in the next message.",
+    },
+  );
+  const session = host.ensureSession({ workspaceId: workspace.id, runtimeSessionId: runtimeSession.id });
+  host.attachSession(session.id, "system");
+  return session.id;
+}
+
+/**
+ * The same session keeps what the agent learned about the project. It is left
+ * when it is gone, still hangs on the last turn, or keeps giving bad plans.
+ */
+async function isSessionUsable(host: IdeaTaskHost, request: PlanningRequestRow): Promise<boolean> {
+  const session = getSession(host.db, request.session_id);
+  if (!session?.attached_at || session.detached_at) return false;
+  const requestCount = mustExist(
+    rowOf<{ n: number }>(
+      host.db
+        .query(
+          `WITH RECURSIVE earlier(id) AS (
+             SELECT ?
+             UNION ALL SELECT p.id FROM planning_requests p JOIN earlier e ON p.retry_request_id = e.id
+           )
+           SELECT COUNT(*) AS n FROM planning_requests p JOIN earlier e ON p.id = e.id WHERE p.session_id = ?`,
+        )
+        .get(request.id, session.id),
+    ),
+    "row",
+  ).n;
+  if (requestCount >= REPLIES_PER_SESSION) return false;
+  try {
+    return (await host.runtime.getSession(session.runtime_session_id)).status !== "busy";
+  } catch (error) {
+    if (error instanceof ConductorError && error.code === "not_found") return false;
+    throw error;
+  }
+}
