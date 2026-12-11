@@ -65,14 +65,16 @@ describe("the verification failure budget", () => {
     expect(auditCount(ctx, "step.verify_retried", stepId)).toBeGreaterThanOrEqual(5);
   });
 
-  test("the transient budget ends in a block with the evidence", async () => {
+  test("the transient budget ends with the agent, carrying the evidence, never in a block", async () => {
     const ctx = makeCtx({ attach: true });
     const stepId = verifyingStep(ctx, { kind: "command", command: "sleep 5", timeoutMs: 100 });
     await ctx.conductor.verifyPendingSteps();
     const step = stepState(ctx, stepId);
     ctx.clock.set(mustExist(step.transient_started_at, "transient_started_at") + 31 * 60_000);
     await ctx.conductor.verifyPendingSteps();
-    expect(stepState(ctx, stepId).status).toBe("blocked");
+    expect(stepState(ctx, stepId).status).toBe("repairing");
+    // The next attempt gets a fresh waiting time.
+    expect(stepState(ctx, stepId).transient_started_at).toBeNull();
     expect(auditCount(ctx, "step.verify_budget_exhausted", stepId)).toBe(1);
     const audit = mustExist(
       rowOf<{ after_json: string }>(

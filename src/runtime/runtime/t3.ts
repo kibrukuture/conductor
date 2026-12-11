@@ -14,6 +14,7 @@ import {
   type PendingThreadTurn,
   type T3CodeOptions,
   type T3Thread,
+  threadAwareClient,
   threadId,
   threadStatus,
 } from "#src/runtime/runtime/t3-contract.ts";
@@ -46,7 +47,7 @@ export class T3CodeAdapter implements RuntimeAdapter {
   private launchOptions: Pick<T3CodeOptions, "runtimeMode" | "workspaceStrategy" | "modelSelection" | "sendMode">;
 
   constructor(client: McpToolClient, options: T3CodeOptions = {}) {
-    this.client = client;
+    this.client = threadAwareClient(client);
     if (options.projectId !== undefined) this.projectId = options.projectId;
     this.now = options.now ?? (() => Date.now());
     this.launchOptions = {

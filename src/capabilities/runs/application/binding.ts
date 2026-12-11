@@ -1,9 +1,8 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
-import { authorizeGateChange } from "#src/capabilities/approvals/index.ts";
+import { refusedGateChange } from "#src/capabilities/runs/application/gate-guard.ts";
 import type { RunRow } from "#src/capabilities/runs/domain/run.ts";
 import { ConductorError, row as rowOf, toJson } from "#src/shared/core.ts";
-import { isGateFile } from "#src/shared/gates.ts";
 
 export interface BindingRequest {
   readonly runId: string;
@@ -14,6 +13,10 @@ export interface BindingRequest {
    * hash of its verdict. Nothing in the project is ever read as evidence.
    */
   readonly evidence: { readonly hash: string; readonly path: string | null } | null;
+  /** The commit the plan started from, for judging protected files. */
+  readonly planBase?: string | null;
+  /** True when the protected files were already judged, before the merge. */
+  readonly hasGateVerdict?: boolean;
 }
 
 export interface BindingResult {
@@ -141,18 +144,20 @@ export function recordRunBinding(db: Database, request: BindingRequest): Binding
     };
   }
   const treeHash = git(cwd, ["rev-parse", "HEAD^{tree}"]);
-  const changed = git(cwd, ["diff", "--name-only", `${base}..HEAD`]);
+  const changed = git(cwd, ["diff", "--no-renames", "--name-only", `${base}..HEAD`]);
   if (changed.code !== 0) {
     return { bound: false, noCodeChange: false, reason: `cannot diff ${base.slice(0, 12)}..HEAD` };
   }
   const changedPaths = changed.stdout.split("\n").filter((entry) => entry.length > 0);
-  const gatePaths = changedPaths.filter(isGateFile);
-  if (gatePaths.length > 0) {
-    const message = git(cwd, ["show", "-s", "--format=%B", "HEAD"]);
-    const verdict = authorizeGateChange(db, message.stdout, gatePaths, request.now);
-    if (!verdict.ok) {
-      return { bound: false, noCodeChange: false, reason: `gate change refused: ${verdict.reason}` };
-    }
+  if (request.hasGateVerdict !== true) {
+    const refusalReason = refusedGateChange(db, {
+      cwd,
+      runId: request.runId,
+      base,
+      planBase: request.planBase ?? null,
+      now: request.now,
+    });
+    if (refusalReason) return { bound: false, noCodeChange: false, reason: `gate change refused: ${refusalReason}` };
   }
   const untrackedRun = git(cwd, ["ls-files", "--others", "--exclude-standard"]);
   const untrackedPaths =

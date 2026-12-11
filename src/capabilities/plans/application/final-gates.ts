@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { type AcceptanceCriterion, runAcceptance } from "#src/agent/verify.ts";
 import { withEffect } from "#src/capabilities/effects/index.ts";
 import {
+  CHECK_RULES,
   type CheckState,
   type CheckVerdict,
   type ConductorCheck,
@@ -43,6 +44,16 @@ export interface FinalGateHost {
 }
 
 /**
+ * Transient failures in a row before a failure is handed to the agent after
+ * all. An outside problem lasts longer than a slow command, so it is waited
+ * out longer; but the text of a failure can only suggest its cause (a project
+ * about rate limits prints "rate limit" when its own test fails), and a check
+ * that hangs because of the work times out every time. Neither may wait forever.
+ */
+const OUTSIDE_RETRY_LIMIT = 12;
+const TIMEOUT_RETRY_LIMIT = 3;
+
+/**
  * How a failed Conductor check is retried. A rule finding or an unprovable
  * tree is deterministic: the same tree fails the same way. A checker that
  * could not run gets one retry, then blocks instead of looping.
@@ -70,11 +81,6 @@ function verdictRecord(verdict: CheckVerdict): Record<string, unknown> {
 }
 
 /**
- * A wall clock, a killed child or an infrastructure exit is transient. A failed
- * acceptance with a stable output is deterministic. The classifier is the only
- * place that decides, so the tick and the repair command agree.
- */
-/**
  * Failures outside the work: the network, DNS, a registry or provider that is
  * down or rate-limited, a full disk. The agent cannot fix these, so they are
  * waited out, never handed to it and never counted against the plan.
@@ -82,6 +88,11 @@ function verdictRecord(verdict: CheckVerdict): Record<string, unknown> {
 const EXTERNAL_FAILURE =
   /(enotfound|eai_again|getaddrinfo|could not resolve host|network is unreachable|etimedout|socket hang up|rate limit|too many requests|service unavailable|bad gateway|gateway timeout|no space left on device|enospc)/;
 
+/**
+ * A wall clock, a killed child or an infrastructure exit is transient. A failed
+ * acceptance with a stable output is deterministic. The classifier is the only
+ * place that decides, so the tick and the repair command agree.
+ */
 export function classifyFinalGateFailure(summary: string, output: string): "transient" | "deterministic" {
   const text = `${summary}\n${output}`.toLowerCase();
   if (
@@ -105,7 +116,7 @@ function finalGateHead(plan: PlanRow, root: string): string | null {
 }
 
 function backoffMs(attempts: number): number {
-  return Math.min(8 * 60_000, 15_000 * 2 ** attempts) * Math.random();
+  return Math.min(8 * 60_000, 15_000 * 2 ** attempts) * (0.5 + Math.random() * 0.5);
 }
 
 export async function runFinalGates(host: FinalGateHost): Promise<number> {
@@ -163,7 +174,12 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
         if (!isPassingState(verdict.state)) {
           const summary = summarizeVerdict(verdict);
           const output = formatVerdict(verdict);
-          const kind = classifyCheckFailure(verdict.state, attempts);
+          const hasInstallProblem = verdict.diagnostics.some(
+            (entry) => entry.ruleId === CHECK_RULES.packagesMissing.id,
+          );
+          const kind = hasInstallProblem
+            ? classifyFinalGateFailure(summary, output)
+            : classifyCheckFailure(verdict.state, attempts);
           recordFinalFailure(host, context, {
             planId: plan.id,
             kind,
@@ -235,6 +251,15 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
       },
     );
     if (effectRun.status === "done") ran++;
+    if (effectRun.status === "failed") {
+      // The check itself crashed. Without a retry time the next tick would run
+      // it again at once, every second, with nothing to show for it.
+      const nextRetryAt = Math.round(now + backoffMs(attempts));
+      host.db
+        .query("UPDATE plans SET final_check_attempts = ?, final_check_next_retry_at = ?, updated_at = ? WHERE id = ?")
+        .run(attempts, nextRetryAt, now, plan.id);
+      host.logger.error("final gate crashed", { planId: plan.id, error: effectRun.reason, nextRetryAt });
+    }
     if (effectRun.status === "busy") {
       const lastWaitingAudit = rowOf<{ at: number | null }>(
         host.db
@@ -318,7 +343,10 @@ function recordFinalFailure(
 ): void {
   const now = host.now;
   const outputHash = hashString(failure.output);
-  if (failure.kind === "transient") {
+  const retryLimit = EXTERNAL_FAILURE.test(`${failure.summary}\n${failure.output}`.toLowerCase())
+    ? OUTSIDE_RETRY_LIMIT
+    : TIMEOUT_RETRY_LIMIT;
+  if (failure.kind === "transient" && transientStreak(host.db, failure.planId) < retryLimit) {
     const nextRetryAt = now + backoffMs(failure.attempts);
     tx(host.db, () => {
       if (!context.isCurrent()) return;
@@ -388,6 +416,21 @@ function recordFinalFailure(
       check: failure.check,
     });
   });
+}
+
+/** How many times in a row the final check was only waited out, since it last went to the agent. */
+function transientStreak(db: Database, planId: string): number {
+  return (
+    rowOf<{ n: number }>(
+      db
+        .query(
+          `SELECT COUNT(*) AS n FROM audit_log WHERE action = 'plan.final_check_retried' AND entity_type = 'plan' AND entity_id = ?1
+             AND id > COALESCE((SELECT MAX(id) FROM audit_log
+                                WHERE action = 'plan.final_check_repair_requested' AND entity_type = 'plan' AND entity_id = ?1), '')`,
+        )
+        .get(planId),
+    )?.n ?? 0
+  );
 }
 
 /** Repair steps Conductor already added for this plan's final check. */

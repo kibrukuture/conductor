@@ -19,8 +19,11 @@ export class RuntimeUnavailableError extends ConductorError {
   }
 }
 
-/** How a runtime failure is named in a run_failed event payload. */
-const RUNTIME_FAILURE_KINDS = ["thread_missing", "unavailable", "login_expired", "refused"] as const;
+/**
+ * How a runtime failure is named in a run_failed event payload. `turn_broken`
+ * is a turn the model provider broke off: the runtime is up and said so.
+ */
+const RUNTIME_FAILURE_KINDS = ["thread_missing", "unavailable", "login_expired", "refused", "turn_broken"] as const;
 export type RuntimeFailureKind = (typeof RUNTIME_FAILURE_KINDS)[number];
 
 /**
@@ -33,6 +36,11 @@ export function runtimeFailureKindOf(error: unknown): RuntimeFailureKind | null 
   if (!(error instanceof ConductorError)) return null;
   if (isRecord(error.details) && error.details["reauth"] === true) return "login_expired";
   return error.isRetryable ? null : "refused";
+}
+
+/** Whether a failure says the whole runtime is down, rather than one conversation on it. */
+export function isRuntimeWide(kind: RuntimeFailureKind): boolean {
+  return kind === "unavailable" || kind === "login_expired";
 }
 
 /** Reads the runtime failure a run_failed payload carries, if any. */

@@ -16,6 +16,7 @@ import { resolveTarget } from "#src/capabilities/runs/application/dispatch-targe
 import { checkBudget } from "#src/engine/domain.ts";
 import type { StepRow } from "#src/engine/rows.ts";
 import { getPlan, getSession } from "#src/engine/store.ts";
+import { type ConnectionHealth, type HealthState, threadHealthId } from "#src/runtime/health.ts";
 import { mustExist, row as rowOf } from "#src/shared/core.ts";
 
 function localChecks(input: LocalInput, step: StepRow): DispatchCheck[] {
@@ -117,6 +118,17 @@ function localChecks(input: LocalInput, step: StepRow): DispatchCheck[] {
   return checks;
 }
 
+/**
+ * What dispatch waits for: the runtime until something proves it works again,
+ * or this one conversation until its backoff has passed. Trying is the only
+ * way to learn whether a conversation works, so its wait ends by itself.
+ */
+function healthHold(health: ConnectionHealth, runtime: string, sessionId: string, now: number): HealthState | null {
+  if (health.isUnhealthy(runtime)) return health.state(runtime);
+  const threadState = health.state(threadHealthId(sessionId));
+  return threadState.unhealthy && now < threadState.nextProbeAt ? threadState : null;
+}
+
 function decisionOf(checks: readonly DispatchCheck[]): DispatchDecision {
   const blocked = checks.find((check) => !check.ok);
   if (!blocked) return { ok: true };
@@ -176,14 +188,16 @@ export async function dispatchTrace(facts: DispatchFacts, step: StepRow): Promis
       : hasPassed("thread_busy", `no active run on session ${target.id}`),
   );
 
-  if (!facts.health.isUnhealthy(target.runtime)) {
-    checks.push(hasPassed("runtime_unhealthy", `${target.runtime} is reachable`));
-  } else {
-    const state = facts.health.state(target.runtime);
-    checks.push(
-      failed("runtime_unhealthy", `${target.runtime}: ${state.failures} failure(s)`, state.nextProbeAt || undefined),
-    );
-  }
+  const waitState = healthHold(facts.health, target.runtime, target.id, facts.now);
+  checks.push(
+    waitState
+      ? failed(
+          "runtime_unhealthy",
+          `${target.runtime}: ${waitState.reason ?? "not reachable"} (failed ${waitState.failures} time(s), next try ${new Date(waitState.nextProbeAt).toISOString()})`,
+          waitState.unhealthySince ?? undefined,
+        )
+      : hasPassed("runtime_unhealthy", `${target.runtime} is reachable`),
+  );
 
   if (activeRun) return { decision: decisionOf(checks), checks };
 

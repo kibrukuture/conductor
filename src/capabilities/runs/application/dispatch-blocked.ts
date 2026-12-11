@@ -36,12 +36,17 @@ export function recordDispatchBlocked(
   db.query(
     "UPDATE steps SET dispatch_blocked_json = ?, updated_at = ? WHERE plan_id = ? AND status IN ('ready','repairing')",
   ).run(payloadJson, now, planId);
-  // One row per action per minute: the tick repeats every second, a refusal
-  // does not need a row every second.
-  const last = rowOf<{ at: number | null }>(
-    db.query("SELECT MAX(at) AS at FROM audit_log WHERE action = ? AND entity_id = ?").get(action, planId),
+  // The tick repeats every second and a refusal does not need a row every
+  // second: one a minute, and one at once when the cause changes.
+  const last = rowOf<{ at: number; gate: string | null }>(
+    db
+      .query(
+        `SELECT at, json_extract(after_json, '$.gate') AS gate FROM audit_log
+         WHERE action = ? AND entity_id = ? ORDER BY id DESC LIMIT 1`,
+      )
+      .get(action, planId),
   );
-  if (last?.at && now - last.at < 60_000) return;
+  if (last && last.gate === decision.gate && now - last.at < 60_000) return;
   audit(db, now, "system", action, "plan", planId, undefined, {
     gate: decision.gate,
     detail: decision.detail,

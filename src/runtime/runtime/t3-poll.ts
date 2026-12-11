@@ -1,6 +1,7 @@
 import { decodeT3Messages, decodeT3Poll } from "#src/runtime/payloads.ts";
 import { type McpToolClient, type PendingThreadTurn, TERMINAL_RUN } from "#src/runtime/runtime/t3-contract.ts";
 import type { RuntimeEvent, TrackedRun } from "#src/runtime/runtime/types.ts";
+import { ConductorError } from "#src/shared/core.ts";
 
 export interface T3PollHost {
   readonly id: string;
@@ -56,8 +57,12 @@ export async function pollT3(host: T3PollHost, trackedRuns?: TrackedRun[]): Prom
       body = decodeT3Poll(await host.client.callTool("t3_thread_read", { threadId: id, limit: 1, runLimit: 1 }));
       pending.failures = 0;
     } catch (error) {
-      pending.failures = (pending.failures ?? 0) + 1;
-      if (pending.failures >= 3) {
+      // Only a thread that is gone ends its run; one that cannot be read now is
+      // most likely still working, so it is read again on the next poll.
+      const isMissing = error instanceof ConductorError && error.code === "not_found";
+      pending.failures = isMissing ? (pending.failures ?? 0) + 1 : 0;
+      // A run read from the database starts a new count on every poll.
+      if (pending.failures >= 3 || (isMissing && pending.trackedRuns)) {
         events.push({
           source: host.id,
           sourceEventId: `${id}:unreadable:${host.nextCounter()}`,
@@ -67,7 +72,7 @@ export async function pollT3(host: T3PollHost, trackedRuns?: TrackedRun[]): Prom
             runtimeSessionId: id,
             idempotencyKey: pending.idempotencyKey,
             error: `thread is unreadable: ${String(error)}`,
-            isRetryable: true,
+            runtimeFailure: "thread_missing",
           },
           receivedAt: host.now(),
         });
@@ -118,7 +123,8 @@ export async function pollT3(host: T3PollHost, trackedRuns?: TrackedRun[]): Prom
         source: host.id,
         sourceEventId: dedupe,
         type: "run_failed",
-        payload: { ...base, error: `thread ${status}` },
+        // The provider broke the turn off; that says nothing about the work.
+        payload: { ...base, error: `thread ${status}`, runtimeFailure: "turn_broken" },
         receivedAt: host.now(),
       });
       host.pending.delete(id);

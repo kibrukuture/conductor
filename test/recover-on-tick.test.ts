@@ -18,7 +18,7 @@ function adapterFor(state: { thread?: FakeThread }): T3CliAdapter {
     runner: async (args) => {
       await Promise.resolve();
       const id = args[3];
-      if (!state.thread) return { stdout: "", stderr: "not found", exitCode: 1 };
+      if (!state.thread) return { stdout: "", stderr: "Thread missing is no longer available.", exitCode: 1 };
       return {
         stdout: JSON.stringify({
           thread: {
@@ -61,7 +61,7 @@ describe("recover on tick", () => {
     expect(events[0]?.payload["idempotencyKey"]).toBe("tracked:run-2");
   });
 
-  test("an unreadable tracked thread fails the run instead of waiting", async () => {
+  test("a tracked thread that is gone fails the run instead of waiting", async () => {
     const adapter = adapterFor({});
     const events = await adapter.poll([{ sessionId: "missing", runId: "run-3" }]);
     expect(events.length).toBe(1);

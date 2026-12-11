@@ -1,10 +1,34 @@
 import type { T3ThreadPayload } from "#src/runtime/payloads.ts";
 import type { RuntimeSession } from "#src/runtime/runtime/types.ts";
 
+import { RuntimeUnavailableError } from "#src/runtime/runtime-failure.ts";
 import { ConductorError } from "#src/shared/core.ts";
 
 export interface McpToolClient {
   callTool(name: string, args: Record<string, unknown>): Promise<unknown>;
+}
+
+/**
+ * Whether T3's own words say a thread is gone. T3 has no error code for it, so
+ * the words are matched, and they must be about a thread: an unknown tool or
+ * project is another problem, and replacing the thread would not solve it.
+ */
+export function isMissingThreadText(text: string): boolean {
+  return /\bthread\b.*(no longer available|not found|does not exist)|\b(unknown|no such) thread\b/i.test(text);
+}
+
+/** The client, with a gone thread reported as the typed error the engine replaces threads on. */
+export function threadAwareClient(client: McpToolClient): McpToolClient {
+  return {
+    async callTool(name, args) {
+      try {
+        return await client.callTool(name, args);
+      } catch (error) {
+        if (typeof args["threadId"] !== "string" || !isMissingThreadText(String(error))) throw error;
+        throw new RuntimeUnavailableError(`${name} failed: ${String(error)}`, true);
+      }
+    },
+  };
 }
 
 export interface T3CodeOptions {
@@ -41,6 +65,8 @@ export function firstLine(text: string): string {
 export function threadStatus(status: string | undefined): RuntimeSession["status"] {
   if (status === "running" || status === "starting" || status === "preparing" || status === "queued") return "busy";
   if (status === "idle" || status === "completed" || status === "waiting") return "idle";
+  // A turn that ended badly has ended: the thread takes the next message.
+  if (status === "failed" || status === "interrupted" || status === "cancelled") return "idle";
   return "unknown";
 }
 

@@ -1,4 +1,5 @@
 import { decodeT3Thread, decodeT3ThreadList, type T3ThreadPayload } from "#src/runtime/payloads.ts";
+import { isMissingThreadText, threadStatus } from "#src/runtime/runtime/t3-contract.ts";
 import type {
   PermissionDecision,
   PromptOptions,
@@ -76,7 +77,7 @@ export class T3CliAdapter implements RuntimeAdapter {
     const spawn = await this.runner(full);
     if (spawn.exitCode !== 0) {
       const detail = `${spawn.stderr}\n${spawn.stdout}`;
-      const isMissing = /no longer available|not found|unknown thread|does not exist/i.test(detail);
+      const isMissing = isMissingThreadText(detail);
       throw new RuntimeUnavailableError(`t3 ${args.join(" ")} failed with exit ${spawn.exitCode}`, isMissing, {
         stderr: spawn.stderr.slice(-2000),
         stdout: spawn.stdout.slice(-2000),
@@ -127,7 +128,7 @@ export class T3CliAdapter implements RuntimeAdapter {
       runtime: this.id,
       workspaceId,
       title: thread.title,
-      status: thread.status === "running" ? "busy" : thread.status === "completed" ? "idle" : "unknown",
+      status: threadStatus(thread.status),
       raw: thread,
     };
   }
@@ -256,9 +257,11 @@ export class T3CliAdapter implements RuntimeAdapter {
         const body = await this.run(["thread", "show", threadId, "--messages", "1"]);
         thread = this.threadOf(body);
       } catch (error) {
-        // A tracked thread that cannot be read is not silent: fail the run so
-        // the plan can retry or block instead of waiting for maxRunMs.
-        if (trackedThreads.has(threadId)) {
+        // Only a thread that is gone ends its run. One that cannot be read now
+        // is most likely still working: ending the run would throw that work
+        // away and start it again, so it is read again on the next poll.
+        const kind = runtimeFailureKindOf(error);
+        if (kind === "thread_missing" && trackedThreads.has(threadId)) {
           events.push({
             source: this.id,
             sourceEventId: `${threadId}:unavailable:${++this.counter}`,
@@ -269,7 +272,7 @@ export class T3CliAdapter implements RuntimeAdapter {
               runtimeSessionId: threadId,
               error: `thread unavailable: ${error instanceof Error ? error.message : String(error)}`,
               // The runtime failed, not the work: the engine hands the attempt back.
-              runtimeFailure: runtimeFailureKindOf(error) ?? "unavailable",
+              runtimeFailure: kind,
             },
             receivedAt: this.now(),
           });
@@ -293,7 +296,7 @@ export class T3CliAdapter implements RuntimeAdapter {
           source: this.id,
           sourceEventId: `${threadId}:idle:${thread.updatedAt ?? ++this.counter}`,
           type: "run_failed",
-          payload: { ...base, error: "thread idle without a terminal run" },
+          payload: { ...base, error: "thread idle without a terminal run", runtimeFailure: "turn_broken" },
           receivedAt: this.now(),
         });
         this.pending.delete(threadId);
@@ -330,7 +333,7 @@ export class T3CliAdapter implements RuntimeAdapter {
           payload: {
             ...base,
             error: `thread ${status}${lastReply(thread) ? `: ${lastReply(thread)}` : ""}`,
-            runtimeFailure: "unavailable",
+            runtimeFailure: "turn_broken",
           },
           receivedAt: this.now(),
         });

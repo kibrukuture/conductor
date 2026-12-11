@@ -2,8 +2,8 @@ import type { Database } from "bun:sqlite";
 import type { RunPort } from "#src/capabilities/runs/application/port.ts";
 import { audit, pausePlan, resumePlan } from "#src/engine/domain.ts";
 import { getPlan, getStep } from "#src/engine/store.ts";
-import type { ConnectionHealth } from "#src/runtime/health.ts";
-import type { RuntimeFailureKind } from "#src/runtime/runtime-failure.ts";
+import { type ConnectionHealth, threadHealthId } from "#src/runtime/health.ts";
+import { isRuntimeWide, type RuntimeFailureKind } from "#src/runtime/runtime-failure.ts";
 import { row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 
 /**
@@ -32,12 +32,12 @@ export interface RuntimeFailedRun {
  * gone, or its CLI failed. That says nothing about the step's work, so it must
  * never cost the step an attempt or block it.
  *
- * The attempt is handed back and the step returns to ready. The runtime is
- * marked unhealthy, so the `runtime_unhealthy` dispatch gate holds the step
- * with exponential backoff until the health probe reaches the runtime again.
- * That pause also gives session rematerialization its turn to replace a thread
- * that no longer exists, instead of the step burning every attempt within
- * seconds of the thread going away.
+ * The attempt is handed back and the step returns to ready. The conversation
+ * waits with a growing backoff, so a provider that is down is not hammered. The
+ * runtime itself is marked unhealthy, which holds every plan on it, only when
+ * the failure says the runtime is down; a lost conversation or a broken-off
+ * turn holds its own plan alone. A lost conversation is replaced on the next
+ * tick.
  *
  * After RUNTIME_FAILURE_LIMIT runtime failures in a row the plan is paused,
  * with the reason: still not a failed attempt. The pause waits on an outside
@@ -49,7 +49,10 @@ export function settleRuntimeFailure(host: RuntimeSettlementHost, failedRun: Run
   const live = host.runs.selectRun(failedRun.runId);
   if (!live || !["queued", "running", "uncertain"].includes(live.status)) return;
   host.runs.finishCancelled(failedRun.runId, now, { restoreAttempt: true });
-  const { failures, backoffMs } = host.health.recordFailure(failedRun.runtime, now);
+  const reason = failedRun.error.slice(0, 200);
+  const { failures, backoffMs } = host.health.recordFailure(threadHealthId(live.session_id), now, reason);
+  if (isRuntimeWide(failedRun.kind)) host.health.recordFailure(failedRun.runtime, now, reason);
+  if (failedRun.kind === "thread_missing") host.health.reportLostThread();
   audit(host.db, now, "system", "run.runtime_failed", "run", failedRun.runId, undefined, {
     runtime: failedRun.runtime,
     kind: failedRun.kind,

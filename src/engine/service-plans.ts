@@ -12,6 +12,7 @@ import { ServiceModels } from "#src/engine/service-models.ts";
 import type { NormalizedEvent } from "#src/runtime/integrations.ts";
 import type { Notifier } from "#src/runtime/notify.ts";
 import type { RuntimeEvent } from "#src/runtime/runtime.ts";
+import { runtimeFailureKindIn } from "#src/runtime/runtime-failure.ts";
 import { assertOutsideWorkspace } from "#src/shared/state-dir.ts";
 
 export abstract class ServicePlans extends ServiceModels {
@@ -166,6 +167,9 @@ export abstract class ServicePlans extends ServiceModels {
   // ----------------------------------------------------------------- events
 
   ingestRuntimeEvent(event: RuntimeEvent, now = this.now): boolean {
+    if (runtimeFailureKindIn(event.payload) === null) {
+      sessionAttachment.noteRuntimeWorks(this, event.source, now, `event ${event.type}`);
+    }
     return eventLifecycle.ingestRuntimeEvent(this.db, event, now);
   }
 

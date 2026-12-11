@@ -64,6 +64,11 @@ export const CHECK_RULES = {
     "the repository has no commit to check",
     "Commit the sources first; the verdict is bound to a commit tree.",
   ),
+  packagesMissing: rule(
+    "CTS-PACKAGES",
+    "the declared packages could not be installed",
+    "Declare only packages that exist, at versions that exist, and keep the lockfile in step with package.json.",
+  ),
   checkerFailed: rule(
     "CTS-CHECKER-FAILED",
     "the Conductor checker failed to run",

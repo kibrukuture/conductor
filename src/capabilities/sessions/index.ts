@@ -25,7 +25,11 @@ export {
   type T3LoginInput,
   type T3LoginResult,
 } from "#src/capabilities/sessions/application/auth.ts";
-export { type HealthProbeHost, probeRuntimeHealth } from "#src/capabilities/sessions/application/health-probe.ts";
+export {
+  type HealthProbeHost,
+  noteRuntimeWorks,
+  probeRuntimeHealth,
+} from "#src/capabilities/sessions/application/health-probe.ts";
 export {
   type RematerializeHost,
   rematerializeLostSessions,

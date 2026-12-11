@@ -52,7 +52,7 @@ describe("failure classes and the ladder", () => {
     const terminal = FAILURE_RULES.filter((rule) => rule.isTerminal)
       .map((rule) => rule.kind)
       .sort();
-    expect(terminal).toEqual(["attempts_exhausted", "gate_change_refused", "worktree_unsupported"]);
+    expect(terminal).toEqual(["attempts_exhausted", "worktree_unsupported"]);
     for (const rule of FAILURE_RULES) expect(rule.remedy.length).toBeGreaterThan(0);
     expect(ruleFor("binding_missing").remedy).toContain("commit");
     expect(ruleFor("merge_failed").isTerminal).toBe(false);
@@ -79,6 +79,9 @@ describe("failure classes and the ladder", () => {
     expect(() => requestRepair(db, step, "worktree_unsupported", NOW)).toThrow("terminal");
     expect(shouldRepair("binding_missing", 1)).toBe(true);
     expect(shouldRepair("binding_missing", MAX_ATTEMPTS)).toBe(false);
+    // A step that climbed a level was given more attempts, and may use them.
+    expect(shouldRepair("binding_missing", MAX_ATTEMPTS, MAX_ATTEMPTS + 2)).toBe(true);
+    expect(shouldRepair("gate_change_refused", 1)).toBe(true);
     expect(shouldRepair("acceptance_failed", MAX_ATTEMPTS - 1)).toBe(true);
     expect(digestFor("merge_failed", { files: ["x.ts", "y.ts"] }).files).toEqual(["x.ts", "y.ts"]);
   });
