@@ -9,7 +9,7 @@ import { listApprovals } from "#src/capabilities/approvals/index.ts";
 
 import { getPlan, getPlanSteps, listPlans } from "#src/capabilities/plans/index.ts";
 import { repair } from "#src/capabilities/repairs/index.ts";
-import { finishPlan, GitHubPullRequestPort, GitPlanRepo } from "#src/capabilities/truth/index.ts";
+import { finishPlan, finishPortsFor, mainBranch } from "#src/capabilities/truth/index.ts";
 import { blockStep, listBudgets, listTasks } from "#src/engine/domain.ts";
 import { statusPlan } from "#src/engine/status-model.ts";
 
@@ -107,8 +107,8 @@ export async function handlePlanCommand(
           db: conductor.db,
           planId,
           now: conductor.clock.now(),
-          port: new GitHubPullRequestPort(conductor.workspaceRoot),
-          repo: new GitPlanRepo(conductor.workspaceRoot),
+          ...finishPortsFor(conductor.workspaceRoot),
+          baseRef: mainBranch(conductor.workspaceRoot),
           waitMs: 15 * 60_000,
         });
         print(outcome, ctx.out);

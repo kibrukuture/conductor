@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync
 import { dirname, join, resolve } from "node:path";
 import { scanSecrets } from "#src/capabilities/truth/application/git-policy.ts";
 import { GATE_PATHS } from "#src/capabilities/truth/application/merge-referee.ts";
+import { mainBranch } from "#src/capabilities/truth/application/plan-branch.ts";
 import { ulid } from "#src/shared/core.ts";
 
 export interface ConflictRequest {
@@ -143,7 +144,7 @@ async function solveWithModel(
         'Resolve this git conflict. Return JSON only: {"content":"the full resolved file"}.',
         "Do not leave conflict markers. The content must parse in its language.",
         `File: ${path}`,
-        `Target branch: ${request.target ?? "master"}`,
+        `Target branch: ${request.target ?? mainBranch(request.root)}`,
         lastError ? `Previous attempt failed validation: ${lastError}` : "",
         "Conflicted file:",
         body,
@@ -243,7 +244,7 @@ export async function resolveConflicts(request: ConflictRequest): Promise<Confli
     return failure("not_repo", `${request.root} is not a git work tree`);
   }
   const branchName = request.branch.replace(/^refs\/heads\//, "");
-  const target = (request.target ?? "master").replace(/^refs\/heads\//, "");
+  const target = (request.target ?? mainBranch(request.root)).replace(/^refs\/heads\//, "");
   if (!gitText(request.root, ["rev-parse", "--verify", `refs/heads/${branchName}`])) {
     return failure("branch_missing", `branch ${branchName} does not exist`);
   }

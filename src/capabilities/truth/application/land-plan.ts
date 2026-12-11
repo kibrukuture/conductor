@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, rmSync, symlinkSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { planBranch } from "#src/capabilities/truth/application/commit-graph.ts";
+import { mainBranch } from "#src/capabilities/truth/application/plan-branch.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
 import { row as rowOf, rows as rowsOf, ulid } from "#src/shared/core.ts";
 
@@ -209,7 +210,7 @@ export async function landPlan(request: LandRequest): Promise<LandOutcome> {
   }
 
   const remoteName = request.remote ?? "origin";
-  const target = (request.target ?? "master").replace(/^refs\/heads\//, "");
+  const target = (request.target ?? mainBranch(request.root)).replace(/^refs\/heads\//, "");
   const branchName = request.branch.replace(/^refs\/heads\//, "");
   const expected = planBranch(request.planId);
   if (branchName !== expected) {

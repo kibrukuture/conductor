@@ -62,7 +62,7 @@ const CHECK = z.object({
   detailsUrl: z.string().optional(),
   startedAt: z.string().optional(),
 });
-const PR_JSON = z.object({ statusCheckRollup: z.array(CHECK).default([]) });
+const PR_JSON = z.object({ statusCheckRollup: z.array(CHECK).default([]), updatedAt: z.string().optional() });
 const MERGE_JSON = z.object({ mergeCommit: z.object({ oid: z.string() }).nullable() });
 
 function gateStatus(
@@ -83,6 +83,46 @@ function gateStatus(
   }
   if (gates.every((entry) => entry.conclusion === "SUCCESS" || entry.state === "SUCCESS")) return "success";
   return "pending";
+}
+
+/** How long a pull request gets to show its checks before none are expected. */
+export const CHECKS_APPEAR_MS = 2 * 60_000;
+
+const PASSED_CONCLUSION_SET = new Set(["SUCCESS", "SKIPPED", "NEUTRAL"]);
+
+export interface PullRequestChecks {
+  readonly checks: readonly z.infer<typeof CHECK>[];
+  /** When the pull request last moved, or null when the provider did not say. */
+  readonly updatedAt: number | null;
+}
+
+/**
+ * The gate of a pull request. A check named `gate` decides when there is one.
+ * Other projects name their checks differently or have none, so there every
+ * check must pass, and no check at all means Conductor's own final check, which
+ * already passed, is the gate. Checks take a moment to appear after a push, so
+ * neither answer counts until CHECKS_APPEAR_MS have gone by.
+ */
+export function pullRequestGate(input: PullRequestChecks, now: number): "pending" | "success" | "failure" {
+  const namedChecks = input.checks.filter(isNamedGate);
+  if (namedChecks.length > 0) return gateStatus(namedChecks);
+  const status = gateStatus(
+    input.checks.map((entry) =>
+      PASSED_CONCLUSION_SET.has(entry.conclusion ?? "") ? { ...entry, conclusion: "SUCCESS" } : entry,
+    ),
+  );
+  if (status === "failure") return "failure";
+  const isSettled = input.updatedAt !== null && now - input.updatedAt >= CHECKS_APPEAR_MS;
+  if (!isSettled) return "pending";
+  return input.checks.length === 0 ? "success" : status;
+}
+
+function isNamedGate(entry: z.infer<typeof CHECK>): boolean {
+  return (
+    entry.name === "gate" ||
+    entry.context === "gate" ||
+    (typeof entry.name === "string" && entry.name.endsWith("/gate"))
+  );
 }
 
 /** The real pull request surface: gh for the PR and its gate, git for refs. */
@@ -165,29 +205,28 @@ export class GitHubPullRequestPort implements FinishPullRequestPort {
   }
 
   gateState(prNumber: number): Promise<"pending" | "success" | "failure"> {
-    return Promise.resolve(gateStatus(this.gateEntries(prNumber)));
+    return Promise.resolve(pullRequestGate(this.checksOf(prNumber), Date.now()));
   }
 
   gateDetail(prNumber: number): Promise<FinishGateDetail | null> {
-    const gates = this.gateEntries(prNumber);
-    if (gates.length === 0) return Promise.resolve(null);
-    const first = gates[0];
-    const startedAt = first?.startedAt ? Date.parse(first.startedAt) : Number.NaN;
+    const pullRequestChecks = this.checksOf(prNumber);
+    const first = pullRequestChecks.checks.find(isNamedGate) ?? pullRequestChecks.checks[0];
+    if (!first) return Promise.resolve(null);
+    const startedAt = first.startedAt ? Date.parse(first.startedAt) : Number.NaN;
     return Promise.resolve({
-      status: gateStatus(gates),
-      runUrl: first?.detailsUrl ?? null,
+      status: pullRequestGate(pullRequestChecks, Date.now()),
+      runUrl: first.detailsUrl ?? null,
       startedAt: Number.isFinite(startedAt) ? startedAt : null,
     });
   }
 
-  private gateEntries(prNumber: number) {
-    const pullJson = decoded(gh(this.root, ["pr", "view", String(prNumber), "--json", "statusCheckRollup"]), PR_JSON);
-    return pullJson.statusCheckRollup.filter(
-      (entry) =>
-        entry.name === "gate" ||
-        entry.context === "gate" ||
-        (typeof entry.name === "string" && entry.name.endsWith("/gate")),
+  private checksOf(prNumber: number): PullRequestChecks {
+    const pullJson = decoded(
+      gh(this.root, ["pr", "view", String(prNumber), "--json", "statusCheckRollup,updatedAt"]),
+      PR_JSON,
     );
+    const updatedAt = Date.parse(pullJson.updatedAt ?? "");
+    return { checks: pullJson.statusCheckRollup, updatedAt: Number.isFinite(updatedAt) ? updatedAt : null };
   }
 
   async merge(prNumber: number, headSha: string): Promise<string> {

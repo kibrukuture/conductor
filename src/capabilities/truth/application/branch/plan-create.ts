@@ -2,6 +2,7 @@ import { planBranch } from "#src/capabilities/truth/application/commit-graph.ts"
 import {
   branchCommit,
   git,
+  mainBranch,
   type PlanBranchEnsureRequest,
   type PlanBranchRecord,
   type PlanBranchRequest,
@@ -31,7 +32,7 @@ export function createPlanBranch(request: PlanBranchRequest): PlanBranchRecord {
     throw new ConductorError("conflict", `branch ${branchRef} already exists at ${isExisting}`);
   }
 
-  const baseRef = request.baseRef ?? "master";
+  const baseRef = request.baseRef ?? mainBranch(request.root);
   const baseCommit = resolveBase(request.root, baseRef);
   if (!baseCommit) throw new ConductorError("invalid_input", `cannot resolve base branch ${baseRef}`);
 
@@ -60,7 +61,7 @@ export function createPlanBranch(request: PlanBranchRequest): PlanBranchRecord {
 
 /**
  * Records and, when the workspace is a repository with the base branch,
- * creates the plan branch `conductor/<planId>` from master. A plan created
+ * creates the plan branch `conductor/<planId>` from the project's main branch. A plan created
  * outside a repository (a planning-only workspace) still records its branch
  * name; landing later refuses until the recorded base exists.
  */
@@ -83,7 +84,7 @@ export function ensurePlanBranch(request: PlanBranchEnsureRequest): PlanBranchSt
   }
   if (!isRepo || plan.base_commit) return { planId, branch: branchRef, baseCommit: plan.base_commit, isRepo };
 
-  const baseRef = request.baseRef ?? "master";
+  const baseRef = request.baseRef ?? mainBranch(request.root);
   const baseCommit = resolveBase(request.root, baseRef);
   if (!baseCommit) return { planId, branch: branchRef, baseCommit: null, isRepo };
 

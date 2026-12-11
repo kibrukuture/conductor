@@ -19,7 +19,13 @@ import type { StewardPlan, StewardView } from "#src/capabilities/steward/applica
 import { stewardView } from "#src/capabilities/steward/application/view.ts";
 import type { LandedPorts, LandedResult } from "#src/capabilities/steward/domain/landed.ts";
 import { STEWARD_STALL_MS } from "#src/capabilities/steward/domain/timing.ts";
-import { GitHubPullRequestPort, GitPlanRepo } from "#src/capabilities/truth/index.ts";
+import {
+  GitHubPullRequestPort,
+  GitPlanRepo,
+  hasOrigin,
+  LocalPlanRepo,
+  mainBranch,
+} from "#src/capabilities/truth/index.ts";
 import { audit, transition } from "#src/engine/domain/audit.ts";
 import { getWorkspaceByRoot } from "#src/engine/domain.ts";
 import { row as rowOf } from "#src/shared/core.ts";
@@ -38,14 +44,16 @@ function decisionInput(action: StewardAction, input: Partial<StewardDecisionInpu
 }
 
 function landedPorts(root: string): LandedPorts {
-  const repo = new GitPlanRepo(root);
+  const hasRemoteOrigin = hasOrigin(root);
+  const repo = hasRemoteOrigin ? new GitPlanRepo(root) : new LocalPlanRepo(root);
   const pullRequests = new GitHubPullRequestPort(root);
   return {
     localBranchExists: (branch) => repo.localBranchExists(branch),
     originBranchExists: (branch) => repo.originBranchExists(branch),
     isAncestor: (commit, base) => repo.isAncestor(commit, base),
-    findOpenPr: (branch) => pullRequests.findOpenPr(branch),
-    findMergedPr: (branch) => pullRequests.findMergedPr(branch),
+    // A project with no remote has no pull requests to ask about.
+    findOpenPr: (branch) => (hasRemoteOrigin ? pullRequests.findOpenPr(branch) : Promise.resolve(null)),
+    findMergedPr: (branch) => (hasRemoteOrigin ? pullRequests.findMergedPr(branch) : Promise.resolve(null)),
   };
 }
 
@@ -330,7 +338,7 @@ export async function advanceStewardState(host: PlanLifecycleHost, ports?: Lande
   if (slotState.kind === "done") {
     let landedCheck: LandedResult;
     try {
-      landedCheck = await isPlanLanded(host.db, ports ?? landedPorts(root), slotState.plan.id, "master");
+      landedCheck = await isPlanLanded(host.db, ports ?? landedPorts(root), slotState.plan.id, mainBranch(root));
     } catch (error) {
       recordDecision(
         host.db,
