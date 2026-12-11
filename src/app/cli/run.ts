@@ -5,9 +5,9 @@ import { handleRepairCommand } from "#src/app/cli/commands-repair.ts";
 import { handleSessionCommand } from "#src/app/cli/commands-session.ts";
 import { handleStewardCommand } from "#src/app/cli/commands-steward.ts";
 import { handleSystemCommand } from "#src/app/cli/commands-system.ts";
-import { buildConductor, type CliContext, defaultConfigPath, parseArgs, print } from "#src/app/cli/setup.ts";
+import { buildConductor, type CliContext, parseArgs, print } from "#src/app/cli/setup.ts";
+import { resolveConfig } from "#src/app/config-source.ts";
 import { McpHttpClient } from "#src/app/mcp-http.ts";
-
 import { OAuthClient } from "#src/runtime/oauth.ts";
 import { loadConfig } from "#src/shared/config.ts";
 import { ConductorError, flag } from "#src/shared/core.ts";
@@ -60,7 +60,10 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
   // database and runtime so they work from any directory.
   if (command === "t3" && (sub === "login" || sub === "status" || sub === "tools")) {
     const url = String(
-      parsed.flags["url"] ?? loadConfig(defaultConfigPath(flag(parsed.flags, "config"))).runtime.t3code?.mcpUrl ?? "",
+      parsed.flags["url"] ??
+        resolveConfig({ explicitPath: flag(parsed.flags, "config"), cwd: process.cwd(), env: process.env }).config
+          .runtime.t3code?.mcpUrl ??
+        "",
     );
     if (!url) throw new ConductorError("invalid_input", "pass --url <mcp url>");
     const out = context?.out ?? ((t: string) => process.stdout.write(`${t}\n`));

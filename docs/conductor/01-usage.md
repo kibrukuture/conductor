@@ -4,8 +4,23 @@ This document covers configuration and the three surfaces: CLI, MCP, HTTP.
 
 ## Configuration
 
-Conductor reads `conductor.json` from the workspace root (or the path in
-`--config` / `CONDUCTOR_CONFIG`). Environment variables override the file.
+Conductor's config comes from Conductor, never from the project it drives. It
+reads, in order: its defaults, then the workspace's config file in Conductor's
+state folder (`<state>/workspaces/<name>-<hash>/config.json`, mode 0600,
+created empty on first start), then the owner's `CONDUCTOR_*` environment
+variables. `--config <file>` replaces the state folder's file with one you
+name; a file inside the project is refused.
+
+A `conductor.json` in the project is **never read**. Conductor logs one warning
+that it is ignored. To use settings from such a file, import it yourself; the
+import is audited with the file's hash and takes effect on the next start:
+
+```sh
+conductor config import ./conductor.json   # copy a file into Conductor's config
+conductor config path                       # where Conductor's config lives
+```
+
+The file's shape:
 
 ```json
 {
@@ -138,6 +153,7 @@ agent working in that project can read and write every file there:
 | What | Where |
 |---|---|
 | Database | `<state>/workspaces/<name>-<hash>/conductor.db` (unless `databasePath` is set) |
+| Config | `<state>/workspaces/<name>-<hash>/config.json` (unless `--config` names a file outside the project) |
 | HTTP token | `<state>/workspaces/<name>-<hash>/token` |
 | Kill switch | `<state>/workspaces/<name>-<hash>/KILL` |
 | Daemon lock | `<state>/workspaces/<name>-<hash>/daemon.lock` |
@@ -213,7 +229,7 @@ Then point the runtime at the same URL and select the MCP transport:
 
 ### Transport decision
 
-T3 is reached over the CLI by default. `conductor.json` records this as
+T3 is reached over the CLI by default. Conductor's config records this as
 `"transport": "cli"`; the MCP-over-HTTP client (`mcpUrl`) is an opt-in
 alternative, and the browser reauthorization flow only runs on that transport.
 An explicit `"transport": "mcp"` without `mcpUrl` is a configuration error, not

@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, statfsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { resolveConfig } from "#src/app/config-source.ts";
 import { McpHttpClient } from "#src/app/mcp-http.ts";
 import { createModelCatalog } from "#src/capabilities/models/index.ts";
 import { getSession } from "#src/capabilities/sessions/index.ts";
@@ -9,7 +10,7 @@ import { createIntegration, type Integration } from "#src/runtime/integrations.t
 import { createNotifiers } from "#src/runtime/notify.ts";
 import { GenericHttpAdapter, OpenCodeAdapter, type RuntimeAdapter, T3CodeAdapter } from "#src/runtime/runtime.ts";
 import { T3CliAdapter } from "#src/runtime/t3-cli.ts";
-import { type ConductorConfig, loadConfig, t3Transport } from "#src/shared/config.ts";
+import { type ConductorConfig, t3Transport } from "#src/shared/config.ts";
 import { ConductorError, mustExist, row as rowOf, textOf } from "#src/shared/core.ts";
 import type { Database } from "#src/shared/db.ts";
 import { createRotatingLogger } from "#src/shared/logging.ts";
@@ -119,13 +120,6 @@ export function resolveHttpToken(workspaceRoot: string, config: ConductorConfig)
   return token;
 }
 
-/** Use ./conductor.json when present, so the CLI picks up workspace settings by default. */
-export function defaultConfigPath(explicit?: string): string | undefined {
-  if (explicit) return explicit;
-  const local = join(process.cwd(), "conductor.json");
-  return existsSync(local) ? local : undefined;
-}
-
 export function buildConductor(
   options: {
     configPath?: string | undefined;
@@ -134,9 +128,9 @@ export function buildConductor(
     database?: string | undefined;
   } = {},
 ): CliContext {
-  const configPath = defaultConfigPath(options.configPath);
-  const config = loadConfig(configPath, process.env);
-  const workspaceRoot = config.workspaceRoot ?? process.cwd();
+  // Conductor's own config only: a conductor.json in the project is ignored.
+  const source = resolveConfig({ explicitPath: options.configPath, cwd: process.cwd(), env: process.env });
+  const { config, configPath, workspaceRoot } = source;
   const runtime = createRuntime(config);
   const metrics = config.metrics.enabled ? new InMemoryMetrics() : undefined;
   const registry = openRegistry(options.dbPath ? { ...config, databasePath: options.dbPath } : config, {
@@ -168,6 +162,13 @@ export function buildConductor(
   });
   const conductor = registry.get(options.database);
   const db = conductor.db;
+  if (source.ignoredProjectConfig) {
+    conductor.logger.warn("the project's conductor.json is ignored; Conductor reads only its own config", {
+      ignored: source.ignoredProjectConfig,
+      configPath,
+      importWith: `conductor config import ${source.ignoredProjectConfig}`,
+    });
+  }
   const isExisting = rowOf<{
     id: string;
   }>(db.query("SELECT id FROM workspaces WHERE root_path = ?").get(workspaceRoot));

@@ -17,8 +17,8 @@ import {
   toolResultOf,
 } from "#test/helpers.ts";
 
-function cliFor(_cwdConfig: string): { cli: CliContext; output: string[] } {
-  const ctx = makeCtx();
+function cliFor(configPath: string): { cli: CliContext; output: string[] } {
+  const ctx = makeCtx(configPath ? { configPath } : {});
   const output: string[] = [];
   return {
     output,
@@ -41,12 +41,12 @@ describe("model selection surfaces", () => {
     expect(Array.isArray(catalog["health"])).toBe(true);
   });
 
-  test("conductor models set writes the role into a conductor.json and keeps other keys", async () => {
+  test("conductor models set writes the role into Conductor's config and keeps other keys", async () => {
     const dir = mkdtempSync(join(tmpdir(), "conductor-models-"));
     const path = join(dir, "conductor.json");
     writeFileSync(path, JSON.stringify({ http: { port: 9999 }, models: { cooldownMs: 1234 } }));
     const { cli, output } = cliFor(path);
-    const code = await runCli(["models", "set", "execute", "deepseek/a", "deepseek/b", "--config", path], cli);
+    const code = await runCli(["models", "set", "execute", "deepseek/a", "deepseek/b"], cli);
     expect(code).toBe(0);
     const written = jsonRecord(readFileSync(path, "utf8"));
     const models = recordIn(written, "models");
@@ -58,9 +58,7 @@ describe("model selection surfaces", () => {
 
   test("conductor models set without a config file fails", async () => {
     const { cli } = cliFor("");
-    const failure = await rejectionOf(
-      runCli(["models", "set", "plan", "x", "--config", "/nonexistent/conductor.json"], cli),
-    );
+    const failure = await rejectionOf(runCli(["models", "set", "plan", "x"], cli));
     expect(messageOf(failure).length).toBeGreaterThan(0);
   });
 
