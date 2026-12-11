@@ -1,54 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runProcessTree } from "#scripts/suite-tree.ts";
-
-const DECOY = `
-import { appendFileSync, writeFileSync } from "node:fs";
-const out = process.argv[2];
-const mode = process.argv[3] ?? "hang";
-const count = Number(process.argv[4] ?? "12");
-writeFileSync(out, "");
-for (let index = 0; index < count; index++) {
-  const child = Bun.spawn(["sleep", "300"], { stdin: "ignore", stdout: "ignore", stderr: "ignore" });
-  appendFileSync(out, child.pid + "\\n");
-}
-if (mode === "exit") process.exit(0);
-await Bun.sleep(300000);
-`;
-
-function isAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function waitDead(pids: readonly number[], timeoutMs = 3_000): Promise<boolean> {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (pids.every((pid) => !isAlive(pid))) return true;
-    await Bun.sleep(100);
-  }
-  return pids.every((pid) => !isAlive(pid));
-}
-
-function readPids(path: string): number[] {
-  return readFileSync(path, "utf8")
-    .split("\n")
-    .map((line) => Number(line.trim()))
-    .filter((pid) => Number.isInteger(pid) && pid > 0);
-}
-
-function decoyDir(): { dir: string; script: string; pids: string } {
-  const dir = mkdtempSync(join(tmpdir(), "conductor-tree-"));
-  const script = join(dir, "decoy.ts");
-  writeFileSync(script, DECOY);
-  return { dir, script, pids: join(dir, "pids.txt") };
-}
+import { decoyDir, readPids, waitDead } from "#test/suite-tree-fixtures.ts";
 
 describe("the suite process tree", () => {
   test("a stalled tree with twelve workers is killed and leaves no process", async () => {
@@ -172,38 +127,4 @@ process.exit(0);
       rmSync(dir, { recursive: true, force: true });
     }
   }, 30_000);
-});
-
-describe("the repeated kill canary", () => {
-  test("five cycles of twenty-four workers leave no pid and no monotonic memory", async () => {
-    const readings: number[] = [];
-    for (let cycle = 0; cycle < 5; cycle++) {
-      const { dir, script, pids } = decoyDir();
-      try {
-        const outcome = await runProcessTree({
-          args: ["bun", script, pids, "hang", "24"],
-          cwd: dir,
-          label: `canary ${cycle}`,
-          limitMs: 30_000,
-          stallMs: 3_000,
-          quiet: true,
-        });
-        expect(outcome.hasTimedOut).toBe(true);
-        const children = readPids(pids);
-        expect(children.length).toBe(24);
-        expect(await waitDead(children)).toBe(true);
-      } finally {
-        rmSync(dir, { recursive: true, force: true });
-      }
-      Bun.gc(true);
-      readings.push(process.memoryUsage().rss);
-    }
-    const first = readings[0] ?? 0;
-    const last = readings[readings.length - 1] ?? 0;
-    expect(last - first).toBeLessThan(150 * 1024 * 1024);
-    // A real leak grows every cycle; allocator noise of a few MB is not a leak.
-    const deltas = readings.slice(1).map((reading, index) => reading - (readings[index] ?? 0));
-    const grewEveryCycle = deltas.every((delta) => delta > 4 * 1024 * 1024);
-    expect(grewEveryCycle).toBe(false);
-  }, 120_000);
 });

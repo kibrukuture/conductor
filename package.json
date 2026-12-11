@@ -23,7 +23,7 @@
     "naming:ledger": "bun run scripts/naming-ledger.ts",
     "typecheck:strict": "bun run scripts/typecheck-strict.ts",
     "lint:conductor-check": "bun bin/conductor.ts check . --ref HEAD",
-    "lint:strict": "bun tools/typecheck/node_modules/eslint/bin/eslint.js -c tools/typecheck/eslint.config.ts --flag unstable_native_nodejs_ts_config --no-inline-config --max-warnings=0 src test bench scripts bin demo",
+    "lint:strict": "bun tools/typecheck/node_modules/eslint/bin/eslint.js -c tools/typecheck/eslint.config.ts --flag unstable_native_nodejs_ts_config --no-inline-config --max-warnings=0 --cache --cache-location node_modules/.cache/eslint/ --cache-strategy content src test bench scripts bin demo",
     "lint:imports": "bun run scripts/imports.ts --mode=error",
     "lint:assertions": "bun run scripts/assertions.ts",
     "lint:schemas": "bun run scripts/schemas.ts --check",
