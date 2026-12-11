@@ -14,16 +14,7 @@ import type { RunPort } from "#src/capabilities/runs/application/port.ts";
 import { settleRuntimeFailure } from "#src/capabilities/runs/application/runtime-settlement.ts";
 import { createRunWorktree } from "#src/capabilities/runs/application/worktree.ts";
 import type { RunRow } from "#src/capabilities/runs/domain/run.ts";
-import {
-  appendAttempt,
-  audit,
-  blockStep,
-  chargeBudget,
-  checkBudget,
-  enqueueOutbox,
-  evaluatePlan,
-  getWorkspace,
-} from "#src/engine/domain.ts";
+import { appendAttempt, audit, chargeBudget, checkBudget, enqueueOutbox, getWorkspace } from "#src/engine/domain.ts";
 import type { PlanRow, SessionRow, StepRow } from "#src/engine/rows.ts";
 import { getPlan, getSession } from "#src/engine/store.ts";
 import type { ConnectionHealth } from "#src/runtime/health.ts";
@@ -96,13 +87,10 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
         now,
       });
     }
+    // Every refused gate waits on a cause outside the work (the budget, the
+    // runtime, Conductor's setup): the step stays ready with the reason shown,
+    // and dispatch tries again each tick, so it resumes once the cause is gone.
     recordDispatchBlocked(host.db, step.plan_id, decision, now);
-    // An unknown runtime cannot heal by waiting; the existing contract blocks
-    // the step so the plan shows what to fix.
-    if (decision.gate === "runtime_unknown") {
-      blockStep(host.db, step.id, now, decision.detail);
-      evaluatePlan(host.db, step.plan_id, now);
-    }
     return false;
   }
 
@@ -116,8 +104,6 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
       { ok: false, gate: "runtime_unknown", detail: resolvedTarget.error },
       now,
     );
-    blockStep(host.db, step.id, now, resolvedTarget.error);
-    evaluatePlan(host.db, step.plan_id, now);
     return false;
   }
   const { adapter, target } = resolvedTarget;
@@ -162,15 +148,11 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
     if (!adapter.capabilities().worktrees) {
       const detail = `runtime ${adapter.id} cannot isolate a worktree`;
       recordDispatchBlocked(host.db, step.plan_id, { ok: false, gate: "worktree_unsupported", detail }, now);
-      blockStep(host.db, step.id, now, detail);
-      evaluatePlan(host.db, step.plan_id, now);
       return false;
     }
     if (!dispatchBase) {
       const detail = `workspace ${host.workspaceRoot} has no git HEAD for a worktree`;
       recordDispatchBlocked(host.db, step.plan_id, { ok: false, gate: "worktree_failed", detail }, now);
-      blockStep(host.db, step.id, now, detail);
-      evaluatePlan(host.db, step.plan_id, now);
       return false;
     }
   }
@@ -278,13 +260,10 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
     } catch (error) {
       const detail = `could not create a run worktree: ${String(error)}`;
       // The run never started: close it and hand its attempt back, so the
-      // block names the host problem without charging the step for it.
+      // host problem costs the step nothing. The step waits with the reason
+      // shown and is tried again on the next tick.
       host.runs.finishCancelled(run.id, now, { restoreAttempt: true });
-      blockStep(host.db, step.id, now, detail);
-      host.db
-        .query("UPDATE steps SET dispatch_blocked_json = ? WHERE id = ?")
-        .run(JSON.stringify({ gate: "worktree_failed", detail, at: now }), step.id);
-      evaluatePlan(host.db, step.plan_id, now);
+      recordDispatchBlocked(host.db, step.plan_id, { ok: false, gate: "worktree_failed", detail }, now);
       return false;
     }
   }

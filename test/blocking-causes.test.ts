@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getPlanSteps } from "#src/capabilities/plans/index.ts";
-import { getLatestRunForStep, RUNTIME_FAILURE_LIMIT } from "#src/capabilities/runs/index.ts";
+import { getLatestRunForStep, RUNTIME_FAILURE_LIMIT, RUNTIME_PAUSE_WAIT_MS } from "#src/capabilities/runs/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import type { PromptOptions, RunHandle } from "#src/runtime/runtime/types.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
@@ -226,7 +226,9 @@ describe("a runtime that cannot carry the run", () => {
   test("that keeps failing pauses the plan with the reason, and never blocks the step", async () => {
     const runtime = new UnreachableRuntime();
     const state = setup(repo(), runtime);
-    for (let index = 0; index < RUNTIME_FAILURE_LIMIT + 2; index += 1) {
+    const planStatus = () =>
+      row<{ status: string }>(state.db.query("SELECT status FROM plans WHERE id = ?").get(state.plan.id))?.status;
+    for (let index = 0; index < RUNTIME_FAILURE_LIMIT + 2 && planStatus() !== "paused"; index += 1) {
       await state.conductor.tick();
       state.clock.advance(60 * 60_000);
     }
@@ -240,5 +242,25 @@ describe("a runtime that cannot carry the run", () => {
       state.db.query("SELECT after_json FROM audit_log WHERE action = 'plan.paused' ORDER BY at DESC LIMIT 1").get(),
     );
     expect(reason?.after_json).toContain(`${RUNTIME_FAILURE_LIMIT} times in a row`);
+
+    // The pause waits on the runtime, not on a person: after the wait Conductor
+    // resumes it itself, tries again, and pauses again while it still fails.
+    state.clock.advance(RUNTIME_PAUSE_WAIT_MS);
+    await state.conductor.tick();
+    expect(auditCount(state, "plan.auto_resumed")).toBe(1);
+    expect(runtime.sends).toBe(RUNTIME_FAILURE_LIMIT + 1);
+    expect(planStatus()).toBe("paused");
+    expect(stepOf(state).attempt_count).toBe(0);
+  });
+
+  test("a pause the owner made is never resumed by Conductor", async () => {
+    const state = setup(repo(), new FakeRuntime());
+    state.conductor.pausePlan(state.plan.id);
+    state.clock.advance(RUNTIME_PAUSE_WAIT_MS * 10);
+    await state.conductor.tick();
+    expect(
+      row<{ status: string }>(state.db.query("SELECT status FROM plans WHERE id = ?").get(state.plan.id))?.status,
+    ).toBe("paused");
+    expect(auditCount(state, "plan.auto_resumed")).toBe(0);
   });
 });

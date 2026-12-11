@@ -74,7 +74,7 @@ function dispatchPlan(conductor: Conductor, sessionId: string, key: string) {
 }
 
 describe("per-run isolation", () => {
-  test("a runtime without worktrees blocks with a named reason and never falls back", async () => {
+  test("a runtime without worktrees waits with a named reason and never falls back", async () => {
     const root = repo();
     const fake = new NoWorktreeRuntime();
     const { db, conductor, session } = setup(root, fake);
@@ -85,7 +85,7 @@ describe("per-run isolation", () => {
     const blockedStep = row<{ status: string; blocked: string | null }>(
       db.query("SELECT status, dispatch_blocked_json AS blocked FROM steps WHERE id = ?").get(step.id),
     );
-    expect(blockedStep?.status).toBe("blocked");
+    expect(blockedStep?.status).toBe("ready");
     expect(blockedStep?.blocked).toContain("worktree_unsupported");
     const rootRuns = row<{ count: number }>(
       db.query("SELECT COUNT(*) AS count FROM runs WHERE worktree_path = ?").get(root),

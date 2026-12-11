@@ -280,9 +280,12 @@ dispatchable again with failure context attached.
 ## Block
 
 A step that is not running and not being repaired. A step blocked because it used up its
-attempts is stuck, not failed: escalation reopens it at the next repair level. A step blocked
-before its attempts ran out (by the owner or a dispatch gate) stays blocked until that cause is
-gone.
+attempts is stuck, not failed: escalation reopens it at the next repair level. A step the owner
+blocks stays blocked until the owner says otherwise. A setup problem (unknown runtime, no
+worktree support, a worktree that could not be made) never blocks a step: it stays ready with
+the reason in `dispatch_blocked_json`, and dispatch tries again every tick. A plan Conductor
+paused for its runtime is resumed by Conductor once the runtime is healthy
+(`resumeRuntimePauses`); an owner pause is never resumed automatically.
 
 - Witness: `blocked` step status, `blockStep`, `evaluatePlan`.
 - Not: a paused plan. Blocking is about one step; pausing is about the whole plan.

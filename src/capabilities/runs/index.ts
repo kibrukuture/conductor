@@ -52,8 +52,10 @@ export {
 export { resolveRun } from "#src/capabilities/runs/application/resolve-run.ts";
 export {
   RUNTIME_FAILURE_LIMIT,
+  RUNTIME_PAUSE_WAIT_MS,
   type RuntimeFailedRun,
   type RuntimeSettlementHost,
+  resumeRuntimePauses,
   settleRuntimeFailure,
 } from "#src/capabilities/runs/application/runtime-settlement.ts";
 export { settleRunUsage } from "#src/capabilities/runs/application/settlement.ts";
