@@ -1,6 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { existsSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { existsSync } from "node:fs";
 import { authorizeGateChange } from "#src/capabilities/approvals/index.ts";
 import type { RunRow } from "#src/capabilities/runs/domain/run.ts";
 import { ConductorError, row as rowOf, toJson } from "#src/shared/core.ts";
@@ -10,6 +9,11 @@ export interface BindingRequest {
   readonly runId: string;
   readonly root: string;
   readonly now: number;
+  /**
+   * The evidence Conductor produced for this run: its own manifest, or the
+   * hash of its verdict. Nothing in the project is ever read as evidence.
+   */
+  readonly evidence: { readonly hash: string; readonly path: string | null } | null;
 }
 
 export interface BindingResult {
@@ -26,17 +30,6 @@ interface GitRun {
 function git(root: string, args: readonly string[]): GitRun {
   const run = Bun.spawnSync(["git", "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
   return { code: run.exitCode, stdout: run.stdout.toString().trim() };
-}
-
-function sha256(text: string): string {
-  return new Bun.CryptoHasher("sha256").update(text).digest("hex");
-}
-
-function evidenceFor(root: string, stepId: string, runId: string): { hash: string; path: string } | null {
-  const path = join(root, ".conductor", "evidence", stepId, runId, "manifest.json");
-  if (!existsSync(path)) return null;
-  const bytes = readFileSync(path);
-  return { hash: sha256(bytes.toString("utf8")), path: relative(root, path) };
 }
 
 interface BindingFields {
@@ -79,8 +72,7 @@ function updateRun(db: Database, runId: string, fields: BindingFields, now: numb
 export function recordRunBinding(db: Database, request: BindingRequest): BindingResult {
   const run = rowOf<RunRow>(db.query("SELECT * FROM runs WHERE id = ?").get(request.runId));
   if (!run) throw new ConductorError("not_found", `run ${request.runId}`);
-  const stepId = run.step_id;
-  const evidence = evidenceFor(request.root, stepId, request.runId);
+  const evidence = { hash: request.evidence?.hash ?? null, path: request.evidence?.path ?? null };
   // Scope every git read to the tree this run owns. The shared root may carry
   // another plan's worktree or dirty files, and this run must never bind them.
   const cwd = run.worktree_path && existsSync(run.worktree_path) ? run.worktree_path : request.root;
@@ -98,8 +90,8 @@ export function recordRunBinding(db: Database, request: BindingRequest): Binding
         resultTree: null,
         changedPaths: toJson([]),
         untrackedPaths: toJson([]),
-        evidenceHash: evidence?.hash ?? null,
-        evidencePath: evidence?.path ?? null,
+        evidenceHash: evidence.hash,
+        evidencePath: evidence.path,
         worktreePath: run.worktree_path ?? request.root,
         noCodeChange: 1,
       },
@@ -119,8 +111,8 @@ export function recordRunBinding(db: Database, request: BindingRequest): Binding
         resultTree: null,
         changedPaths: toJson([]),
         untrackedPaths: toJson([]),
-        evidenceHash: evidence?.hash ?? null,
-        evidencePath: evidence?.path ?? null,
+        evidenceHash: evidence.hash,
+        evidencePath: evidence.path,
         worktreePath: run.worktree_path ?? request.root,
         noCodeChange: 1,
       },
@@ -192,8 +184,8 @@ export function recordRunBinding(db: Database, request: BindingRequest): Binding
         resultTree: null,
         changedPaths: toJson(changedPaths),
         untrackedPaths: toJson(untrackedPaths),
-        evidenceHash: evidence?.hash ?? null,
-        evidencePath: evidence?.path ?? null,
+        evidenceHash: evidence.hash,
+        evidencePath: evidence.path,
         worktreePath: run.worktree_path ?? request.root,
         noCodeChange: 0,
       },
@@ -216,8 +208,8 @@ export function recordRunBinding(db: Database, request: BindingRequest): Binding
       resultTree: treeHash.code === 0 ? treeHash.stdout : null,
       changedPaths: toJson(changedPaths),
       untrackedPaths: toJson(untrackedPaths),
-      evidenceHash: evidence?.hash ?? null,
-      evidencePath: evidence?.path ?? null,
+      evidenceHash: evidence.hash,
+      evidencePath: evidence.path,
       worktreePath: run.worktree_path ?? request.root,
       noCodeChange: isNoCodeChange ? 1 : 0,
     },

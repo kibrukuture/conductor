@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { ensurePlanFinish } from "#src/capabilities/plans/adapters/finish-record.ts";
 import { assertStepBound, recordRunBinding } from "#src/capabilities/runs/index.ts";
 import { mustExist, row } from "#src/shared/core.ts";
@@ -101,7 +101,7 @@ describe("run binding", () => {
     const head = git(f.root, ["rev-parse", "HEAD"]);
     const tree = git(f.root, ["rev-parse", "HEAD^{tree}"]);
 
-    const result = recordRunBinding(f.db, { runId: f.runId, root: f.root, now: NOW });
+    const result = recordRunBinding(f.db, { runId: f.runId, root: f.root, now: NOW, evidence: null });
     expect(result.bound).toBe(true);
     expect(result.noCodeChange).toBe(false);
 
@@ -118,7 +118,7 @@ describe("run binding", () => {
   test("a run with no changes is an explicit no-code-change", () => {
     const f = fixture();
     f.db.query("UPDATE runs SET base_commit = ? WHERE id = ?").run(f.base, f.runId);
-    const result = recordRunBinding(f.db, { runId: f.runId, root: f.root, now: NOW });
+    const result = recordRunBinding(f.db, { runId: f.runId, root: f.root, now: NOW, evidence: null });
     expect(result.bound).toBe(true);
     expect(result.noCodeChange).toBe(true);
     const run = readRun(f.db, f.runId);
@@ -129,7 +129,7 @@ describe("run binding", () => {
 
   test("a run with no recorded base is unbound and asks for a commit", () => {
     const f = fixture();
-    const result = recordRunBinding(f.db, { runId: f.runId, root: f.root, now: NOW });
+    const result = recordRunBinding(f.db, { runId: f.runId, root: f.root, now: NOW, evidence: null });
     expect(result.bound).toBe(false);
     expect(result.noCodeChange).toBe(false);
     expect(result.reason).toContain("no recorded base");
@@ -141,7 +141,7 @@ describe("run binding", () => {
     const f = fixture();
     f.db.query("UPDATE runs SET base_commit = ? WHERE id = ?").run(f.base, f.runId);
     writeFileSync(join(f.root, "base.txt"), "dirty\n");
-    const result = recordRunBinding(f.db, { runId: f.runId, root: f.root, now: NOW });
+    const result = recordRunBinding(f.db, { runId: f.runId, root: f.root, now: NOW, evidence: null });
     expect(result.bound).toBe(false);
     expect(result.reason).toContain("uncommitted tracked changes");
     expect(result.reason).toContain("base.txt");
@@ -155,7 +155,7 @@ describe("run binding", () => {
     git(f.root, ["add", "."]);
     git(f.root, ["commit", "-q", "-m", "change"]);
     writeFileSync(join(f.root, "untracked.json"), "{}\n");
-    const result = recordRunBinding(f.db, { runId: f.runId, root: f.root, now: NOW });
+    const result = recordRunBinding(f.db, { runId: f.runId, root: f.root, now: NOW, evidence: null });
     expect(result.bound).toBe(true);
     expect(result.reason).toBeNull();
     expect(JSON.parse(readRun(f.db, f.runId).untracked_paths_json ?? "[]")).toEqual(["untracked.json"]);
@@ -164,25 +164,37 @@ describe("run binding", () => {
   test("a non-git workspace records an explicit no-code-change", () => {
     const root = mkdtempSync(join(tmpdir(), "conductor-binding-nogit-"));
     const f = fixture(root);
-    const result = recordRunBinding(f.db, { runId: f.runId, root, now: NOW });
+    const result = recordRunBinding(f.db, { runId: f.runId, root, now: NOW, evidence: null });
     expect(result.bound).toBe(true);
     expect(result.noCodeChange).toBe(true);
     expect(readRun(f.db, f.runId).no_code_change).toBe(1);
   });
 
-  test("the evidence manifest is bound by hash and path", () => {
+  test("a manifest planted in the project is never bound as evidence", () => {
     const f = fixture();
     f.db.query("UPDATE runs SET base_commit = ? WHERE id = ?").run(f.base, f.runId);
     const dir = join(f.root, ".conductor", "evidence", f.stepId, f.runId);
-    mkdirSync(dirname(join(dir, "manifest.json")), { recursive: true });
-    const body = `${JSON.stringify({ version: 1, commands: [], artifacts: [] }, null, 2)}\n`;
-    writeFileSync(join(dir, "manifest.json"), body);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "manifest.json"), `${JSON.stringify({ version: 1, commands: [], artifacts: [] })}\n`);
 
-    recordRunBinding(f.db, { runId: f.runId, root: f.root, now: NOW });
+    recordRunBinding(f.db, { runId: f.runId, root: f.root, now: NOW, evidence: null });
     const run = readRun(f.db, f.runId);
-    const expected = new Bun.CryptoHasher("sha256").update(body).digest("hex");
-    expect(run.evidence_hash).toBe(expected);
-    expect(run.evidence_path).toBe(join(".conductor", "evidence", f.stepId, f.runId, "manifest.json"));
+    expect(run.evidence_hash).toBeNull();
+    expect(run.evidence_path).toBeNull();
+  });
+
+  test("binding records the evidence Conductor produced", () => {
+    const f = fixture();
+    f.db.query("UPDATE runs SET base_commit = ? WHERE id = ?").run(f.base, f.runId);
+    recordRunBinding(f.db, {
+      runId: f.runId,
+      root: f.root,
+      now: NOW,
+      evidence: { hash: "conductor-hash", path: "/state/manifest.json" },
+    });
+    const run = readRun(f.db, f.runId);
+    expect(run.evidence_hash).toBe("conductor-hash");
+    expect(run.evidence_path).toBe("/state/manifest.json");
   });
 
   test("a run with no binding is refused", () => {

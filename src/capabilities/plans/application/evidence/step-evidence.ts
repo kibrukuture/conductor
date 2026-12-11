@@ -1,46 +1,125 @@
 import { existsSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import type { AcceptanceCriterion } from "#src/agent/verify.ts";
 import { dogfoodGap } from "#src/capabilities/plans/application/evidence/dogfood-evidence.ts";
 import type { StepInput } from "#src/capabilities/plans/domain/plan.ts";
-import { readEvidenceManifest } from "#src/capabilities/truth/index.ts";
+import { captureEvidence } from "#src/capabilities/truth/index.ts";
 import { auditRecordingBundle } from "#src/capabilities/visual/index.ts";
 import type { StepRow } from "#src/engine/rows.ts";
 import { isRecord, parseJson } from "#src/shared/core.ts";
+import { resolveInside } from "#src/shared/fs.ts";
 
-/** A record: true criterion is only satisfied by a matching cast in the bundle. */
-export function recordedCastGap(
-  step: StepRow,
-  run: { readonly id: string; readonly evidence_path: string | null } | null,
+type CommandCriterion = Extract<AcceptanceCriterion, { kind: "command" }>;
+
+function isRecorded(criterion: AcceptanceCriterion): criterion is CommandCriterion {
+  return criterion.kind === "command" && criterion.record === true;
+}
+
+/**
+ * Splits criteria into the commands Conductor records itself (`record: true`)
+ * and the rest. A recorded command runs once, under the recorder, never also
+ * as a plain check.
+ */
+export function splitRecorded(criteria: readonly AcceptanceCriterion[]): {
+  readonly recordedCriteria: CommandCriterion[];
+  readonly rest: AcceptanceCriterion[];
+} {
+  return {
+    recordedCriteria: criteria.filter(isRecorded),
+    rest: criteria.filter((criterion) => !isRecorded(criterion)),
+  };
+}
+
+/**
+ * The recorder's command list. A criterion's cwd is resolved inside the tree
+ * being checked, exactly as a plain command check resolves it, so it can never
+ * run in Conductor's own folder or escape the project.
+ */
+export function recordedCommandSpecs(
+  criteria: readonly CommandCriterion[],
   root: string,
+): { command: string; cwd: string; timeoutMs?: number; record: true }[] {
+  return criteria.map((criterion) => ({
+    command: criterion.command,
+    cwd: criterion.cwd ? resolveInside(root, criterion.cwd) : root,
+    ...(criterion.timeoutMs ? { timeoutMs: criterion.timeoutMs } : {}),
+    record: true,
+  }));
+}
+
+/** The first recorded command that did not exit as its criterion expects. */
+export function recordedExitFailure(
+  criteria: readonly CommandCriterion[],
+  exitCodes: readonly (number | null)[],
 ): string | null {
-  const recorded = parseJson<AcceptanceCriterion[]>(step.acceptance_json, []).filter(
-    (criterion): criterion is Extract<AcceptanceCriterion, { kind: "command" }> =>
-      criterion.kind === "command" && criterion.record === true,
-  );
-  if (recorded.length === 0) return null;
-  const evidence = run?.evidence_path
-    ? join(root, dirname(run.evidence_path))
-    : join(root, ".conductor", "evidence", step.id, run?.id ?? "unbound");
-  const manifestPath = join(evidence, "manifest.json");
-  const sessions = existsSync(manifestPath) ? (readEvidenceManifest(manifestPath).terminal ?? []) : [];
-  const isMissing = recorded.find((criterion) => !sessions.some((entry) => entry.command === criterion.command));
-  return isMissing ? `recorded command has no cast in the evidence bundle: ${isMissing.command}` : null;
+  const index = criteria.findIndex((criterion, at) => (exitCodes[at] ?? null) !== (criterion.expectedExit ?? 0));
+  const failed = criteria[index];
+  if (!failed) return null;
+  return `recorded command exited ${String(exitCodes[index] ?? null)}, expected ${failed.expectedExit ?? 0}: ${failed.command}`;
+}
+
+export type CapturedStepEvidence =
+  | {
+      /** sha256 of Conductor's manifest: the run's evidence hash. */
+      readonly hash: string;
+      /** Absolute path of the manifest, in Conductor's state folder. */
+      readonly path: string;
+      /** The first recorded command that did not exit as expected, or null. */
+      readonly failure: string | null;
+    }
+  | {
+      readonly hash: null;
+      readonly path: null;
+      /** The recorder could not run, or a cwd left the project; a retry repeats it. */
+      readonly failure: string;
+    };
+
+/**
+ * Conductor runs a step's recorded commands itself and keeps the casts in its
+ * own state folder. Nothing the agent writes in the project is accepted as a
+ * recording: the agent cannot forge a cast, and a step never waits for one.
+ */
+export async function captureStepEvidence(input: {
+  readonly stateDir: string;
+  readonly stepId: string;
+  readonly runId: string;
+  readonly cwd: string;
+  readonly now: number;
+  readonly recordedCriteria: readonly CommandCriterion[];
+}): Promise<CapturedStepEvidence> {
+  try {
+    const evidence = await captureEvidence({
+      outputRoot: join(input.stateDir, "evidence", "steps"),
+      stepId: input.stepId,
+      runId: input.runId,
+      cwd: input.cwd,
+      now: input.now,
+      commands: recordedCommandSpecs(input.recordedCriteria, input.cwd),
+    });
+    return {
+      hash: evidence.manifestHash,
+      path: evidence.manifestPath,
+      failure: recordedExitFailure(
+        input.recordedCriteria,
+        evidence.manifest.commands.map((command) => command.exitCode),
+      ),
+    };
+  } catch (error) {
+    return { hash: null, path: null, failure: `recorded commands could not run: ${String(error)}` };
+  }
 }
 
 export interface StepEvidenceGap {
-  readonly action: "step.cast_missing" | "step.dogfood_missing" | "step.recording_missing";
+  readonly action: "step.dogfood_missing" | "step.recording_missing";
   readonly reason: string;
 }
 
-/** The first evidence gap for a passed step: a claimed cast or dogfood record. */
-export function stepEvidenceGap(
-  step: StepRow,
-  run: { readonly id: string; readonly evidence_path: string | null } | null,
-  root: string,
-): StepEvidenceGap | null {
-  const recorded = recordedCastGap(step, run, root);
-  if (recorded) return { action: "step.cast_missing", reason: recorded };
+/**
+ * The first gap in the agent's own work products for a passed step: a claimed
+ * dogfood record or recording bundle. These are the agent's deliverables and
+ * are audited in depth; Conductor's own evidence is captured, never read here.
+ */
+export function stepEvidenceGap(step: StepRow, root: string): StepEvidenceGap | null {
   const record = dogfoodGap(step, root);
   if (record) return { action: "step.dogfood_missing", reason: record };
   const recordingFailure = recordingGap(step, root);

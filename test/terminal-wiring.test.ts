@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getPlanSteps, runFinalGates, type VerificationHost, verifyStep } from "#src/capabilities/plans/index.ts";
@@ -106,30 +106,68 @@ describe("recorded command criteria", () => {
   }, 120_000);
 });
 
-describe("a step may not claim a cast it does not have", () => {
-  test("record: true without a bundle fails verification", async () => {
-    const root = mkdtempSync(join(tmpdir(), "terminal-wiring-gap-"));
+describe("Conductor records a step's commands itself", () => {
+  function recordedStep(root: string, command: string, extra: Record<string, unknown> = {}) {
     const base = setup(root);
     const plan = base.conductor.createPlan({
       sessionId: base.session.id,
-      title: "claim",
-      goal: "needs a cast",
+      title: "recorded",
+      goal: "record the demo",
       steps: [
         {
           key: "demo",
           title: "Demo",
           description: "terminal demo",
-          acceptance: [{ kind: "command", command: "true", record: true }],
+          acceptance: [{ kind: "command", command, record: true, ...extra }],
         },
       ],
     });
     base.db.query("UPDATE steps SET status = 'verifying' WHERE plan_id = ?").run(plan.id);
-    const step = getPlanSteps(base.db, plan.id)[0];
-    if (!step) throw new Error("missing step");
+    const step = mustExist(getPlanSteps(base.db, plan.id)[0], "step");
+    return { base, step };
+  }
+
+  test("a recorded command passes on Conductor's own cast, kept in the state folder", async () => {
+    const root = mkdtempSync(join(tmpdir(), "terminal-wiring-step-"));
+    const { base, step } = recordedStep(root, PASSING);
+
+    expect(await verifyStep(hostFor(base), step)).toBe(true);
+    const manifestPath = join(workspaceStateDir(root), "evidence", "steps", step.id, "no-run", "manifest.json");
+    const entry = mustExist((readEvidenceManifest(manifestPath).terminal ?? [])[0], "terminal entry");
+    expect(replayCast(entry.cast.path).output).toContain("wired evidence");
+    expect(existsSync(join(root, ".conductor", "evidence"))).toBe(false);
+  }, 120_000);
+
+  test("a manifest the agent planted in the project cannot pass a failing command", async () => {
+    const root = mkdtempSync(join(tmpdir(), "terminal-wiring-forged-"));
+    const { base, step } = recordedStep(root, FAILING);
+    const forged = join(root, ".conductor", "evidence", step.id, "no-run");
+    mkdirSync(forged, { recursive: true });
+    writeFileSync(
+      join(forged, "manifest.json"),
+      JSON.stringify({
+        version: 1,
+        generatedAt: "2026-01-01T00:00:00Z",
+        tools: {},
+        environment: {},
+        commands: [{ command: FAILING, exitCode: 0 }],
+        artifacts: [],
+        terminal: [{ command: FAILING, exitCode: 0 }],
+      }),
+    );
 
     expect(await verifyStep(hostFor(base), step)).toBe(false);
-    const gaps = audits(base.db, "step.cast_missing", step.id);
-    expect(gaps[0]?.["reason"]).toContain("no cast");
+    const failures = audits(base.db, "step.recorded_command_failed", step.id);
+    expect(failures[0]?.["reason"]).toContain("exited 3, expected 0");
+  }, 120_000);
+
+  test("a recorded command may not run outside the project", async () => {
+    const root = mkdtempSync(join(tmpdir(), "terminal-wiring-escape-"));
+    const { base, step } = recordedStep(root, PASSING, { cwd: "../.." });
+
+    expect(await verifyStep(hostFor(base), step)).toBe(false);
+    const failures = audits(base.db, "step.recorded_command_failed", step.id);
+    expect(failures[0]?.["reason"]).toContain("recorded commands could not run");
   }, 120_000);
 });
 

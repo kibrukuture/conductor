@@ -1,6 +1,11 @@
 import type { Database } from "bun:sqlite";
+import { join } from "node:path";
 import { type AcceptanceCriterion, attributeFailure, type JudgeContext, runAcceptance } from "#src/agent/verify.ts";
-import { stepEvidenceGap } from "#src/capabilities/plans/application/evidence/step-evidence.ts";
+import {
+  captureStepEvidence,
+  splitRecorded,
+  stepEvidenceGap,
+} from "#src/capabilities/plans/application/evidence/step-evidence.ts";
 import {
   classifyFailure,
   digestFor,
@@ -10,7 +15,6 @@ import {
 import { requestRepair } from "#src/capabilities/plans/application/failure/request.ts";
 import { classifyFinalGateFailure } from "#src/capabilities/plans/application/final-gates.ts";
 import { readVerdict, recordVerdict } from "#src/capabilities/plans/application/verdict-cache.ts";
-import { VERDICT_DIR } from "#src/capabilities/plans/application/verdict-read.ts";
 import { acceptancePaths } from "#src/capabilities/plans/application/verification-paths.ts";
 import { verifyWithFrames } from "#src/capabilities/plans/application/visual-frames.ts";
 import {
@@ -32,6 +36,7 @@ import type { ConductorConfig } from "#src/shared/config.ts";
 import { parseJson, row as rowOf, rows as rowsOf, toJson } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import type { Logger } from "#src/shared/logging.ts";
+import { workspaceStateDir } from "#src/shared/state-dir.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";
 import type { Tracer } from "#src/telemetry/tracing.ts";
 
@@ -166,8 +171,11 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
       });
     }
   }
+  // Recorded commands run under Conductor's recorder, once; the rest are checks.
+  const { recordedCriteria, rest } = splitRecorded(criteria);
+  const stateDir = workspaceStateDir(workspace.root_path);
   const checkCriteria = () =>
-    runAcceptance(criteria, {
+    runAcceptance(rest, {
       workspaceRoot: acceptanceRoot,
       judge: host.judge,
       stepTitle: step.title,
@@ -184,7 +192,8 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
           now: host.now,
           stepId: step.id,
           stepKey: step.key,
-          outputDir: `${acceptanceRoot}/${VERDICT_DIR}/${step.id}`,
+          // Conductor's frames, kept where the agent cannot rewrite them.
+          outputDir: join(stateDir, "frames", step.id),
           render: () => host.renderSurface?.(step) ?? { html: "<html><body></body></html>" },
           check: checkCriteria,
           logger: host.logger,
@@ -205,8 +214,41 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
   // The plan branch moved or is checked out elsewhere: nothing is wrong with
   // the work, so the merge is retried with backoff instead of charged.
   let isMergeDeferred = false;
+  // The run's evidence is Conductor's own: the manifest of the commands it
+  // recorded, or the hash of the verdict it just reached. Never a file the
+  // agent could have written.
+  let evidenceHash = run ? verdictHash(step, run.id, acceptance.outputTail) : null;
+  let evidencePath: string | null = null;
+  // Recorded commands always run when the checks pass, with or without a run:
+  // skipping them would pass a step on criteria nobody executed.
+  if (hasPassed && recordedCriteria.length > 0) {
+    const capture = await captureStepEvidence({
+      stateDir,
+      stepId: step.id,
+      runId: run?.id ?? "no-run",
+      cwd: acceptanceRoot,
+      now: host.now,
+      recordedCriteria,
+    });
+    if (capture.hash !== null) {
+      evidenceHash = capture.hash;
+      evidencePath = capture.path;
+    }
+    if (capture.failure) {
+      hasPassed = false;
+      // A command that exited wrong is the work's to fix; a recorder that
+      // cannot run is not, and retrying would only repeat it.
+      isRetryable = capture.hash !== null;
+      failureSummary = capture.failure;
+      audit(host.db, host.now, "system", "step.recorded_command_failed", "step", step.id, undefined, {
+        runId: run?.id ?? null,
+        reason: capture.failure,
+        manifest: capture.path,
+      });
+    }
+  }
   if (hasPassed) {
-    const isMissing = stepEvidenceGap(step, run, acceptanceRoot);
+    const isMissing = stepEvidenceGap(step, acceptanceRoot);
     if (isMissing) {
       hasPassed = false;
       isRetryable = false;
@@ -221,7 +263,7 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
       step,
       runId: run.id,
       attempt: run.attempt,
-      evidenceHash: run.evidence_hash ?? verdictHash(step, run.id, acceptance.outputTail),
+      evidenceHash: evidenceHash ?? verdictHash(step, run.id, acceptance.outputTail),
     });
     if (commitReason) {
       hasPassed = false;
@@ -258,6 +300,7 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
       runId: run.id,
       root: workspace.root_path,
       now: host.now,
+      evidence: evidenceHash ? { hash: evidenceHash, path: evidencePath } : null,
     });
     const bindingCheck = assertStepBound(host.db, step.id);
     if (!recorded.bound || !bindingCheck.bound) {
@@ -332,7 +375,7 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
       };
       host.db
         .query("UPDATE runs SET summary = ?, updated_at = ? WHERE id = ?")
-        .run(`${acceptance.failureSummary}\n${acceptance.outputTail}`.slice(0, 4000), now, run.id);
+        .run(`${failureSummary}\n${acceptance.outputTail}`.slice(0, 4000), now, run.id);
       host.db
         .query("UPDATE attempts SET failure_json = ?, updated_at = ? WHERE run_id = ?")
         .run(toJson(failure), now, run.id);
