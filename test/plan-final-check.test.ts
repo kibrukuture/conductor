@@ -1,10 +1,14 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { auditPlans, missingProofPlans, refusedBrowserCommands } from "#scripts/plan-final-check.ts";
 import {
   classifyFinalGateFailure,
-  FINAL_REPAIR_LIMIT,
+  REPAIR_LEVEL_ORDER,
   runFinalGates,
 } from "#src/capabilities/plans/application/final-gates.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist, row as rowOf } from "#src/shared/core.ts";
 import { makeCtx, standInCompliantCheck } from "#test/helpers.ts";
 
@@ -67,13 +71,19 @@ describe("the final gate classifier", () => {
     expect(classifyFinalGateFailure("command: exit 1, expected 0", "test failed")).toBe("deterministic");
   });
 
-  test("a deterministic failure goes back to the agent each round, then fails with its reason", async () => {
-    const ctx = makeCtx({ attach: true });
+  function gatedPlan(command: string) {
+    const ctx = makeCtx({
+      attach: true,
+      config: {
+        ...DEFAULT_CONFIG,
+        models: { ...DEFAULT_CONFIG.models, roles: { ...DEFAULT_CONFIG.models.roles, plan: ["strong-model"] } },
+      },
+    });
     const plan = ctx.conductor.createPlan({
       sessionId: ctx.sessionId,
-      title: "deterministic gate",
-      goal: "repair a real failure, then give up with a reason",
-      finalCheck: [{ kind: "command", command: "false" }],
+      title: "gate",
+      goal: "never give up on the work",
+      finalCheck: [{ kind: "command", command }],
       steps: [{ key: "s", title: "S", description: "plain", acceptance: [{ kind: "command", command: "true" }] }],
     });
     ctx.db.query("UPDATE plans SET status = 'active' WHERE id = ?").run(plan.id);
@@ -94,32 +104,83 @@ describe("the final gate classifier", () => {
         ),
         "plan",
       );
-    for (let round = 1; round <= FINAL_REPAIR_LIMIT; round++) {
+    const repair = (round: number) =>
+      rowOf<{ id: string; description: string; model: string | null }>(
+        ctx.db
+          .query("SELECT id, description, model FROM steps WHERE plan_id = ? AND key = ?")
+          .get(plan.id, `final-repair-${round}`),
+      );
+    const finish = (round: number) => {
+      ctx.db.query("UPDATE steps SET status = 'done' WHERE id = ?").run(repair(round)?.id ?? "");
+      ctx.clock.advance(1000);
+    };
+    return { ctx, plan, gate, state, repair, finish };
+  }
+
+  test("the same failure never fails the plan: each unchanged round climbs the ladder, then it repeats", async () => {
+    const { ctx, gate, state, repair, finish } = gatedPlan("false");
+    const rounds = REPAIR_LEVEL_ORDER.length + 1;
+    for (let round = 1; round <= rounds; round++) {
       expect(await gate()).toBe(1);
       expect(state()).toMatchObject({
         status: "active",
         final_check_status: "pending",
         final_check_kind: "deterministic",
       });
-      const repair = rowOf<{ id: string; description: string }>(
-        ctx.db
-          .query("SELECT id, description FROM steps WHERE plan_id = ? AND key = ?")
-          .get(plan.id, `final-repair-${round}`),
-      );
-      expect(repair?.description).toContain('"command":"false"');
-      // The agent's repair step finishes; the gate runs again.
-      ctx.db.query("UPDATE steps SET status = 'done' WHERE id = ?").run(repair?.id ?? "");
-      ctx.clock.advance(1000);
+      expect(repair(round)?.description).toContain('"command":"false"');
+      finish(round);
     }
-    expect(await gate()).toBe(1);
-    expect(state()).toMatchObject({
-      status: "blocked",
-      final_check_status: "failed",
-      final_check_kind: "deterministic",
+    const rungs = ctx.db
+      .query(
+        "SELECT json_extract(after_json, '$.level') AS level FROM audit_log WHERE action = 'plan.final_check_repair_requested' ORDER BY id",
+      )
+      .all();
+    expect(rungs).toEqual([...REPAIR_LEVEL_ORDER, "repair"].map((level) => ({ level })));
+    expect(repair(2)?.description).toContain("research it deeply");
+    const strongerModel = rowOf<{ model: string | null }>(
+      ctx.db
+        .query(
+          "SELECT json_extract(after_json, '$.model') AS model FROM audit_log WHERE action = 'plan.final_check_repair_requested' AND json_extract(after_json, '$.level') = 'stronger_model'",
+        )
+        .get(),
+    );
+    expect(strongerModel?.model).toBe("strong-model");
+    expect(repair(3)?.model).toBe(strongerModel?.model ?? null);
+    expect(repair(1)?.model).toBeNull();
+    expect(repair(4)?.description).toContain("solve it a different way");
+    expect(state().status).toBe("active");
+    expect(ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'plan.final_check_failed'").get()).toEqual({
+      n: 0,
     });
+  });
+
+  test("a failure that changes is progress: the next repair starts at the bottom rung", async () => {
+    const marker = join(mkdtempSync(join(tmpdir(), "conductor-progress-")), "round");
+    writeFileSync(marker, "1");
+    const { ctx, gate, finish } = gatedPlan(`echo "failure $(cat ${marker})"; exit 1`);
+    await gate();
+    finish(1);
+    await gate();
+    finish(2);
+    writeFileSync(marker, "2");
+    await gate();
+    const rungs = ctx.db
+      .query(
+        "SELECT json_extract(after_json, '$.level') AS level FROM audit_log WHERE action = 'plan.final_check_repair_requested' ORDER BY id",
+      )
+      .all();
+    expect(rungs).toEqual([{ level: "repair" }, { level: "research" }, { level: "repair" }]);
+  });
+
+  test("an outside problem is waited out: no repair step, no failure", async () => {
+    const { ctx, plan, gate, state } = gatedPlan(
+      "echo 'npm ERR! getaddrinfo ENOTFOUND registry.npmjs.org' >&2; exit 1",
+    );
+    await gate();
+    expect(state()).toMatchObject({ status: "active", final_check_status: "pending", final_check_kind: "transient" });
     expect(
       ctx.db.query("SELECT COUNT(*) AS n FROM steps WHERE plan_id = ? AND key LIKE 'final-repair-%'").get(plan.id),
-    ).toEqual({ n: FINAL_REPAIR_LIMIT });
+    ).toEqual({ n: 0 });
   });
 
   test("a timeout stays pending with a retry time and keeps the plan active", async () => {

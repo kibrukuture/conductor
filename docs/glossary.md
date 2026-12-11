@@ -259,9 +259,12 @@ normalized synonym for "review result", never for an acceptance result.
 ## Final check
 
 A plan-level gate that runs only after every step is done or cancelled. A plan with a pending
-final check stays active. A failed final check goes back to the agent: Conductor adds a
-`final-repair-N` step carrying the exact failure, and the gate runs again once it is done. Only
-after `FINAL_REPAIR_LIMIT` rounds does the plan fail, with the last failure as its reason.
+final check stays active. An outside failure (network, DNS, a registry or provider down, a full
+disk) is waited out with capped backoff and never fails the plan. A failure in the work goes back
+to the agent with no round limit: Conductor adds a `final-repair-N` step carrying the exact
+failure, and the gate runs again once it is done. When the same failure returns unchanged, the
+next repair climbs `REPAIR_LEVEL_ORDER`: repair, research (web and docs), stronger model, new
+approach, then the order repeats.
 
 - Witness: `final_check_json`, `final_check_status`, `runFinalGates`.
 - Not: a step acceptance criterion, even though both use the same criterion shape.

@@ -118,6 +118,7 @@ export function addPlanStep(
     readonly title: string;
     readonly description: string;
     readonly acceptance: unknown;
+    readonly model?: string | null;
     readonly now: number;
   },
 ): StepRow {
@@ -127,7 +128,7 @@ export function addPlanStep(
   db.query(
     `INSERT INTO steps (id, plan_id, plan_version, key, title, description, acceptance_json, depends_on_json,
        status, priority, max_attempts, attempt_count, model, runtime, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, '[]', 'pending', 0, 3, 0, NULL, NULL, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, '[]', 'pending', 0, 3, 0, ?, NULL, ?, ?)`,
   ).run(
     stepId,
     plan.id,
@@ -136,6 +137,7 @@ export function addPlanStep(
     input.title,
     input.description,
     toJson(input.acceptance),
+    input.model ?? null,
     input.now,
     input.now,
   );

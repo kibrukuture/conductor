@@ -77,11 +77,11 @@ describe("plan-level final gate", () => {
     expect(ctx.db.query("SELECT COUNT(*) AS n FROM approvals").get()).toEqual({ n: 0 });
   });
 
-  test("a final check that cannot pass is repaired, never done, and ends failed with its reason", async () => {
+  test("a final check that cannot pass goes back to the agent and never counts as done", async () => {
     const plan = start([{ kind: "command", command: "echo gate broke >&2; exit 3" }]);
     await runPlan(ctx, plan.id, 200);
     // A failed final gate never counts as done, even when every step is.
-    expect(getPlan(ctx.db, plan.id)?.status).toBe("blocked");
+    expect(getPlan(ctx.db, plan.id)?.status).not.toBe("done");
     await ctx.conductor.tick();
     expect(getPlan(ctx.db, plan.id)?.status).not.toBe("done");
     const audit = mustExistRow(
