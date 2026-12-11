@@ -89,6 +89,15 @@ export function makeCtx(
   return { db, clock, runtime, conductor, root, workspaceId: workspace.id, sessionId: session.id };
 }
 
+/**
+ * A fresh, empty project folder. Conductor refuses a project folder that
+ * contains its own state, so a test never uses a shared folder like /tmp,
+ * which on Linux also holds the test state folder.
+ */
+export function projectDir(): string {
+  return mkdtempSync(join(tmpdir(), "conductor-project-"));
+}
+
 export const THREE_STEPS = [
   {
     key: "s1",

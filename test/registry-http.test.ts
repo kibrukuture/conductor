@@ -29,7 +29,7 @@ describe("registry HTTP routing", () => {
     const dir = mkdtempSync(join(tmpdir(), "conductor-registry-http-"));
     const runtime = new FakeRuntime();
     runtime.addSession("rt-alpha", "ws");
-    registry = openRegistry(config(dir), { workspaceRoot: dir, runtime });
+    registry = openRegistry(config(dir), { workspaceRoot: join(dir, "project"), runtime });
     // Distinguish the databases: alpha has one pending approval, the others none.
     const alpha = registry.get("alpha");
     const workspace = mustExist(

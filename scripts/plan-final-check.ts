@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { defaultDatabasePath } from "#src/shared/state-dir.ts";
 
 /**
  * Plan final checks are unit and integration only. A real browser or CUA proof
@@ -121,7 +121,7 @@ function readPlans(db: Database): PlanAudit[] {
 }
 
 function openDatabase(): Database {
-  const path = process.env["CONDUCTOR_DB"]?.trim() || join(process.cwd(), ".conductor", "conductor.db");
+  const path = process.env["CONDUCTOR_DB"]?.trim() || defaultDatabasePath(process.cwd());
   if (!existsSync(path)) throw new Error(`plan database not found: ${path}`);
   return new Database(path, { readonly: true });
 }

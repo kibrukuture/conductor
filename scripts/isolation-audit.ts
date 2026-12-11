@@ -9,6 +9,7 @@ import { dirname, join, resolve } from "node:path";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { row, rows } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { defaultDatabasePath } from "#src/shared/state-dir.ts";
 
 const WORKTREE = process.cwd();
 
@@ -32,7 +33,7 @@ interface RunPathRow {
 }
 
 function countRuns(): { total: number; atRoot: number; isolated: number } {
-  const db = openDatabase(join(ROOT, ".conductor/conductor.db"));
+  const db = openDatabase(defaultDatabasePath(ROOT));
   const paths = rows<RunPathRow>(db.query("SELECT id, worktree_path FROM runs WHERE worktree_path IS NOT NULL").all());
   return {
     total: paths.length,
@@ -42,7 +43,7 @@ function countRuns(): { total: number; atRoot: number; isolated: number } {
 }
 
 function seatCount(): number {
-  const db = openDatabase(join(ROOT, ".conductor/conductor.db"));
+  const db = openDatabase(defaultDatabasePath(ROOT));
   const seats = row<{ count: number }>(db.query("SELECT COUNT(*) AS count FROM seats").get());
   return seats?.count ?? 0;
 }

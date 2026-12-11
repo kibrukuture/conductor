@@ -1,0 +1,89 @@
+import { chmodSync, existsSync, mkdirSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { ConductorError } from "#src/shared/core.ts";
+
+/**
+ * Where Conductor keeps what it trusts: the database, the HTTP token, the kill
+ * switch and the daemon lock. It is never inside a project Conductor drives,
+ * because the agent working in that project can read and write everything
+ * there. Only the owner's environment can move it (CONDUCTOR_STATE_HOME).
+ */
+export function stateHome(env: Readonly<Record<string, string | undefined>> = process.env): string {
+  const explicit = env["CONDUCTOR_STATE_HOME"]?.trim();
+  if (explicit) return resolve(explicit);
+  const homeDir = env["HOME"]?.trim() || homedir();
+  if (process.platform === "darwin") return join(homeDir, "Library", "Application Support", "Conductor");
+  const xdgState = env["XDG_STATE_HOME"]?.trim();
+  return join(xdgState ? resolve(xdgState) : join(homeDir, ".local", "state"), "conductor");
+}
+
+/**
+ * The real path, resolved through the nearest folder that exists, so a path
+ * not created yet still compares correctly across symlinks (/var on macOS).
+ */
+function realOrResolved(path: string): string {
+  const absolute = resolve(path);
+  let existing = absolute;
+  while (!existsSync(existing)) {
+    const parent = dirname(existing);
+    if (parent === existing) return absolute;
+    existing = parent;
+  }
+  return join(realpathSync(existing), relative(existing, absolute));
+}
+
+/** True when `path` is `root` itself or lies below it. */
+export function isInside(root: string, path: string): boolean {
+  const offset = relative(realOrResolved(root), realOrResolved(path));
+  if (offset === "") return true;
+  return offset !== ".." && !offset.startsWith(`..${sep}`) && !isAbsolute(offset);
+}
+
+/** A stable, readable folder name for one workspace: its name and a hash of its real path. */
+export function workspaceKey(workspaceRoot: string): string {
+  const realRoot = realOrResolved(workspaceRoot);
+  const digest = new Bun.CryptoHasher("sha256").update(realRoot).digest("hex").slice(0, 16);
+  const label =
+    basename(realRoot)
+      .replace(/[^A-Za-z0-9._-]/g, "_")
+      .slice(0, 40) || "workspace";
+  return `${label}-${digest}`;
+}
+
+/**
+ * The workspace's own state folder, created with mode 0700. Refuses a folder
+ * inside the workspace: state there is state the agent controls.
+ */
+export function workspaceStateDir(
+  workspaceRoot: string,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): string {
+  const path = join(stateHome(env), "workspaces", workspaceKey(workspaceRoot));
+  assertOutsideWorkspace(workspaceRoot, path, "the state folder");
+  if (!existsSync(path)) mkdirSync(path, { recursive: true, mode: 0o700 });
+  chmodSync(path, 0o700);
+  return path;
+}
+
+/** Refuses any Conductor-owned path that lies inside the project it drives. */
+export function assertOutsideWorkspace(workspaceRoot: string, path: string, label: string): void {
+  // An in-memory database has no file anyone else can open.
+  if (path === ":memory:" || path === "") return;
+  if (isInside(workspaceRoot, path)) {
+    throw new ConductorError(
+      "policy_denied",
+      `${label} ${path} is inside the workspace ${workspaceRoot}; Conductor's state must live outside every project it drives`,
+    );
+  }
+}
+
+/** The default database for a workspace. */
+export function defaultDatabasePath(workspaceRoot: string): string {
+  return join(workspaceStateDir(workspaceRoot), "conductor.db");
+}
+
+/** Where a workspace kept its state before LOCK-1: inside the project. */
+export function legacyStateDir(workspaceRoot: string): string {
+  return join(workspaceRoot, ".conductor");
+}

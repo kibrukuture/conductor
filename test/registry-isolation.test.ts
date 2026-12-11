@@ -30,7 +30,11 @@ const STEPS = [{ key: "one", title: "One", description: "Do one thing" }];
 describe("registry isolation", () => {
   test("two databases hold independent plans, leases and sessions", () => {
     const dir = mkdtempSync(join(tmpdir(), "conductor-isolation-"));
-    const registry = openRegistry(config(dir), { runtime: runtime(), workspaceRoot: dir, ownerId: "daemon-a" });
+    const registry = openRegistry(config(dir), {
+      runtime: runtime(),
+      workspaceRoot: join(dir, "project"),
+      ownerId: "daemon-a",
+    });
     const alpha = registry.get("alpha");
     const beta = registry.get("beta");
 
@@ -78,7 +82,11 @@ describe("registry isolation", () => {
 
   test("reopening the same paths sees the written plan", () => {
     const dir = mkdtempSync(join(tmpdir(), "conductor-isolation-"));
-    const first = openRegistry(config(dir), { runtime: runtime(), workspaceRoot: dir, ownerId: "daemon-a" });
+    const first = openRegistry(config(dir), {
+      runtime: runtime(),
+      workspaceRoot: join(dir, "project"),
+      ownerId: "daemon-a",
+    });
     const alpha = first.get("alpha");
     const workspace = mustExist(alpha.registerWorkspace({ name: "A", rootPath: "/tmp/a" }), "alpha workspace");
     const session = alpha.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-a" });
@@ -91,7 +99,11 @@ describe("registry isolation", () => {
     });
     first.closeAll();
 
-    const second = openRegistry(config(dir), { runtime: runtime(), workspaceRoot: dir, ownerId: "daemon-a" });
+    const second = openRegistry(config(dir), {
+      runtime: runtime(),
+      workspaceRoot: join(dir, "project"),
+      ownerId: "daemon-a",
+    });
     const reopened = mustExist(
       listPlans(second.get("alpha").db).find((candidate) => candidate.id === plan.id),
       "reopened plan",

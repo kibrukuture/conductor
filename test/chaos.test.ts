@@ -11,7 +11,9 @@ import type { NormalizedEvent } from "#src/runtime/integrations.ts";
 import { FakeRuntime, type RuntimeCapabilities, type RuntimeEvent } from "#src/runtime/runtime.ts";
 import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
-import { standInCompliantCheck } from "#test/helpers.ts";
+import { projectDir, standInCompliantCheck } from "#test/helpers.ts";
+
+const PROJECT_ROOT = projectDir();
 
 class StreamingRuntime extends FakeRuntime {
   private queued: RuntimeEvent[] = [];
@@ -46,7 +48,7 @@ function event(id: string): NormalizedEvent {
 describe("chaos", () => {
   test("restart mid-run marks the run uncertain, then runtime evidence resolves it", async () => {
     const root = mkdtempSync(join(tmpdir(), "conductor-chaos-"));
-    const dbPath = join(root, "db.sqlite");
+    const dbPath = join(mkdtempSync(join(tmpdir(), "conductor-state-db-")), "db.sqlite");
     const clock = new FixedClock(1_700_000_000_000);
     const runtime = new FakeRuntime({
       now: () => clock.now(),
@@ -195,10 +197,10 @@ describe("chaos", () => {
       clock,
       runtime,
       ownerId: "a",
-      workspaceRoot: "/tmp",
+      workspaceRoot: PROJECT_ROOT,
     });
     const workspace = mustExist(
-      conductor.registerWorkspace({ name: "o", rootPath: "/tmp" }),
+      conductor.registerWorkspace({ name: "o", rootPath: PROJECT_ROOT }),
       "conductor.registerWorkspace({ name:  o , rootPath:",
     );
     conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt" });
@@ -222,10 +224,10 @@ describe("chaos", () => {
       clock,
       runtime,
       ownerId: "a",
-      workspaceRoot: "/tmp",
+      workspaceRoot: PROJECT_ROOT,
     });
     const workspace = mustExist(
-      conductor.registerWorkspace({ name: "d", rootPath: "/tmp" }),
+      conductor.registerWorkspace({ name: "d", rootPath: PROJECT_ROOT }),
       "conductor.registerWorkspace({ name:  d , rootPath:",
     );
     conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt" });
@@ -247,10 +249,10 @@ describe("chaos", () => {
       clock,
       runtime: streaming,
       ownerId: "a",
-      workspaceRoot: "/tmp",
+      workspaceRoot: PROJECT_ROOT,
     });
     const workspace = mustExist(
-      conductor.registerWorkspace({ name: "stream", rootPath: "/tmp" }),
+      conductor.registerWorkspace({ name: "stream", rootPath: PROJECT_ROOT }),
       "conductor.registerWorkspace({ name:  stream , root",
     );
     conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt" });
@@ -260,7 +262,7 @@ describe("chaos", () => {
       clock,
       runtime: streaming,
       ownerId: "a",
-      workspaceRoot: "/tmp",
+      workspaceRoot: PROJECT_ROOT,
     });
 
     streaming.push({
@@ -296,10 +298,10 @@ describe("chaos", () => {
       clock,
       runtime,
       ownerId: "a",
-      workspaceRoot: "/tmp",
+      workspaceRoot: PROJECT_ROOT,
     });
     const workspace = mustExist(
-      conductor.registerWorkspace({ name: "q", rootPath: "/tmp" }),
+      conductor.registerWorkspace({ name: "q", rootPath: PROJECT_ROOT }),
       "conductor.registerWorkspace({ name:  q , rootPath:",
     );
     const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt" });

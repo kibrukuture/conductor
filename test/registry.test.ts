@@ -12,6 +12,7 @@ import { errorOf } from "#test/helpers.ts";
 function config(dir: string): ConductorConfig {
   return {
     ...DEFAULT_CONFIG,
+    workspaceRoot: join(dir, "project"),
     databasePath: join(dir, "default.db"),
     databases: { alpha: join(dir, "alpha.db"), beta: join(dir, "beta.db") },
   };
@@ -89,12 +90,15 @@ describe("named database registry", () => {
     const path = join(dir, "conductor.json");
     writeFileSync(path, JSON.stringify(config(dir)));
     const cli = join(process.cwd(), "bin", "conductor.ts");
-    const good = Bun.spawnSync(["bun", "run", cli, "models", "--database", "alpha", "--config", path]);
+    const good = Bun.spawnSync(["bun", "run", cli, "models", "--database", "alpha", "--config", path], {
+      env: { ...process.env },
+    });
     expect(good.exitCode).toBe(0);
     expect(good.stdout.toString()).toContain("roles");
 
     const bad = Bun.spawnSync(["bun", "run", cli, "models", "--database", "nope", "--config", path], {
       stderr: "pipe",
+      env: { ...process.env },
     });
     expect(bad.exitCode).not.toBe(0);
   });

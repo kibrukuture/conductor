@@ -7,7 +7,9 @@ import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { InMemoryMetrics } from "#src/telemetry/metrics.ts";
-import { numberIn, recordIn, recordsOf, textIn, toolResultOf } from "#test/helpers.ts";
+import { numberIn, projectDir, recordIn, recordsOf, textIn, toolResultOf } from "#test/helpers.ts";
+
+const PROJECT_ROOT = projectDir();
 
 const TABLES = ["events", "runs", "steps", "plans", "outbox", "approvals", "budgets", "budget_ledger", "memories"];
 
@@ -29,12 +31,12 @@ async function setup(withMetrics: boolean) {
     clock,
     runtime,
     ownerId: "daemon-a",
-    workspaceRoot: "/tmp",
+    workspaceRoot: PROJECT_ROOT,
     metrics,
     config: { ...DEFAULT_CONFIG, policy: { ...DEFAULT_CONFIG.policy, autoAcceptPlans: true } },
   });
   const workspace = mustExist(
-    conductor.registerWorkspace({ name: "o", rootPath: "/tmp" }),
+    conductor.registerWorkspace({ name: "o", rootPath: PROJECT_ROOT }),
     "conductor.registerWorkspace({ name:  o , rootPath:",
   );
   const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });

@@ -9,7 +9,9 @@ import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
-import { decoded, standInCompliantCheck } from "#test/helpers.ts";
+import { decoded, projectDir, standInCompliantCheck } from "#test/helpers.ts";
+
+const PROJECT_ROOT = projectDir();
 
 describe("state machines", () => {
   test("plan validation rejects duplicate keys, unknown deps and cycles", () => {
@@ -41,10 +43,10 @@ describe("state machines", () => {
           clock,
           runtime,
           ownerId: "p",
-          workspaceRoot: "/tmp",
+          workspaceRoot: PROJECT_ROOT,
         });
         const workspace = mustExist(
-          conductor.registerWorkspace({ name: "p", rootPath: "/tmp" }),
+          conductor.registerWorkspace({ name: "p", rootPath: PROJECT_ROOT }),
           "conductor.registerWorkspace({ name:  p , rootPath:",
         );
         const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt" });

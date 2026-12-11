@@ -10,7 +10,9 @@ import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { MIGRATIONS, migrate, openDatabase } from "#src/shared/db.ts";
-import { standInCompliantCheck } from "#test/helpers.ts";
+import { projectDir, standInCompliantCheck } from "#test/helpers.ts";
+
+const PROJECT_ROOT = projectDir();
 
 function setup() {
   const db = openDatabase(":memory:");
@@ -221,7 +223,7 @@ describe("the session loop", () => {
       clock,
       runtime,
       ownerId: "d",
-      workspaceRoot: "/tmp",
+      workspaceRoot: PROJECT_ROOT,
       config: { ...DEFAULT_CONFIG, daemon: { ...DEFAULT_CONFIG.daemon, maxRunMs: 0 } },
     });
     expect(await conductor.reapTimedOutRuns()).toBe(0);
@@ -377,10 +379,10 @@ describe("blocked plans", () => {
       clock,
       runtime,
       ownerId: "d",
-      workspaceRoot: "/tmp",
+      workspaceRoot: PROJECT_ROOT,
     });
     const workspace = mustExist(
-      conductor.registerWorkspace({ name: "w", rootPath: "/tmp" }),
+      conductor.registerWorkspace({ name: "w", rootPath: PROJECT_ROOT }),
       "conductor.registerWorkspace({ name:  w , rootPath:",
     );
     const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });

@@ -1,4 +1,4 @@
-import { Database } from "bun:sqlite";
+import type { Database } from "bun:sqlite";
 import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -217,10 +217,14 @@ function canonical(input: unknown): string {
   return JSON.stringify(input);
 }
 
+/**
+ * Conductor's own database, as the engine passed it. There is no fallback: a
+ * database found in the project folder is the agent's to write, so a criterion
+ * without Conductor's database fails instead of trusting one.
+ */
 function openReadOnly(ctx: VerifyContext): { db: Database; close: () => void } {
   if (ctx.db) return { db: ctx.db, close: () => undefined };
-  const db = new Database(`${ctx.workspaceRoot}/.conductor/conductor.db`, { readonly: true });
-  return { db, close: () => db.close() };
+  throw new Error("this criterion reads Conductor's database, and none was given");
 }
 
 function readOnlyQuery(query: string): string {

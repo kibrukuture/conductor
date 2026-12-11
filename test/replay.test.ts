@@ -9,7 +9,9 @@ import { FakeRuntime, type RuntimeAdapter } from "#src/runtime/runtime.ts";
 import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { loadTape, saveTape, TapeRecorder, TapeReplayer } from "#src/telemetry/replay.ts";
-import { rejectionOf, standInCompliantCheck, THREE_STEPS } from "#test/helpers.ts";
+import { projectDir, rejectionOf, standInCompliantCheck, THREE_STEPS } from "#test/helpers.ts";
+
+const PROJECT_ROOT = projectDir();
 
 const PLAIN_STEPS = THREE_STEPS.map((step) => ({ ...step, acceptance: [] }));
 
@@ -22,10 +24,10 @@ function drive(runtime: RuntimeAdapter, runtimeId = runtime.id, fixedSessionId?:
     clock,
     runtime,
     ownerId: "replay",
-    workspaceRoot: "/tmp",
+    workspaceRoot: PROJECT_ROOT,
   });
   const workspace = mustExist(
-    conductor.registerWorkspace({ name: "r", rootPath: "/tmp" }),
+    conductor.registerWorkspace({ name: "r", rootPath: PROJECT_ROOT }),
     "conductor.registerWorkspace({ name:  r , rootPath:",
   );
   // Replay keeps the recorded conductor session id so recorded event payloads

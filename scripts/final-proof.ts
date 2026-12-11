@@ -14,6 +14,7 @@ import { parseTrailers } from "#src/capabilities/truth/index.ts";
 import { row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { decode } from "#src/shared/schema.ts";
 import { z } from "zod";
+import { defaultDatabasePath } from "#src/shared/state-dir.ts";
 
 /**
  * The final live proof. `--capture` reads one real plan from the database and
@@ -25,7 +26,7 @@ import { z } from "zod";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".conductor", "proof");
-const DB_PATH = join(ROOT, ".conductor", "conductor.db");
+const DB_PATH = defaultDatabasePath(ROOT);
 const REMOTE = "origin";
 const BASE = "master";
 const GATE_COMMANDS = [

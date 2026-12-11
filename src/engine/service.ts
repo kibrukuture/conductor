@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { loadSkills, type Skill } from "#src/agent/skills.ts";
 import { EngineMaintenance } from "#src/capabilities/compaction/index.ts";
@@ -24,6 +24,7 @@ import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { type Clock, ConductorError, systemClock } from "#src/shared/core.ts";
 import type { Database } from "#src/shared/db.ts";
 import { jsonLogger, type Logger, silentLogger } from "#src/shared/logging.ts";
+import { workspaceStateDir } from "#src/shared/state-dir.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";
 import { type SoundPlayer, silentSound } from "#src/telemetry/sound.ts";
 import type { Tracer } from "#src/telemetry/tracing.ts";
@@ -127,8 +128,13 @@ export class Conductor extends ServiceRuntime {
     return this.clock.now();
   }
 
+  private killFile: string | null = null;
+
+  // The kill switch is in Conductor's own state folder: inside the project,
+  // the agent could delete it to resume a stopped daemon.
   private killPath(): string {
-    return join(this.workspaceRoot, ".conductor", "KILL");
+    this.killFile ??= join(workspaceStateDir(this.workspaceRoot), "KILL");
+    return this.killFile;
   }
 
   override isKilled(): boolean {
@@ -137,8 +143,7 @@ export class Conductor extends ServiceRuntime {
 
   stop(reason: string, actor = "cli"): void {
     const now = this.now;
-    mkdirSync(join(this.workspaceRoot, ".conductor"), { recursive: true });
-    writeFileSync(this.killPath(), reason);
+    writeFileSync(this.killPath(), reason, { mode: 0o600 });
     audit(this.db, now, actor, "daemon.stopped", "workspace", this.workspaceRoot, undefined, { reason });
   }
 

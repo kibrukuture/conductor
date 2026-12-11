@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { isRecord } from "#src/shared/core.ts";
+import { defaultDatabasePath } from "#src/shared/state-dir.ts";
 
 /**
  * Read-only live acceptance. Every plan whose outcome is a row, a column, a
@@ -17,7 +18,7 @@ import { isRecord } from "#src/shared/core.ts";
  *   bun run scripts/live-store.ts absent-event <name> <sinceMs>
  */
 
-const DATABASE = ".conductor/conductor.db";
+const DATABASE = defaultDatabasePath(process.cwd());
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 function fail(message: string): never {

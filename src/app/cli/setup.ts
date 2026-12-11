@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, statfsSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readFileSync, statfsSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { McpHttpClient } from "#src/app/mcp-http.ts";
 import { createModelCatalog } from "#src/capabilities/models/index.ts";
 import { getSession } from "#src/capabilities/sessions/index.ts";
@@ -13,6 +13,7 @@ import { type ConductorConfig, loadConfig, t3Transport } from "#src/shared/confi
 import { ConductorError, mustExist, row as rowOf, textOf } from "#src/shared/core.ts";
 import type { Database } from "#src/shared/db.ts";
 import { createRotatingLogger } from "#src/shared/logging.ts";
+import { workspaceStateDir } from "#src/shared/state-dir.ts";
 import { InMemoryMetrics } from "#src/telemetry/metrics.ts";
 import { createSoundPlayer } from "#src/telemetry/sound.ts";
 
@@ -109,9 +110,10 @@ export function createIntegrations(config: ConductorConfig): Integration[] {
 
 export function resolveHttpToken(workspaceRoot: string, config: ConductorConfig): string {
   if (config.http.token) return config.http.token;
-  const path = join(workspaceRoot, ".conductor", "token");
+  // The token lives in Conductor's own state folder: inside the project, the
+  // agent could read it and call the owner API.
+  const path = join(workspaceStateDir(workspaceRoot), "token");
   if (existsSync(path)) return readFileSync(path, "utf8").trim();
-  mkdirSync(dirname(path), { recursive: true });
   const token = crypto.randomUUID().replace(/-/g, "");
   writeFileSync(path, token, { mode: 0o600 });
   return token;
