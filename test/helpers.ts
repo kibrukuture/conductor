@@ -45,6 +45,8 @@ export function makeCtx(
     attach?: boolean;
     sessionRuntimeId?: string;
     config?: ConductorConfig;
+    /** The Conductor-owned config file that model and budget changes save to. */
+    configPath?: string;
     /** The Conductor check; left out, the always-compliant stand-in. */
     checkTarget?: ConductorCheck;
   } = {},
@@ -78,6 +80,7 @@ export function makeCtx(
     ownerId: options.ownerId ?? "daemon-a",
     workspaceRoot: root,
     config,
+    ...(options.configPath ? { configPath: options.configPath } : {}),
     checkTarget: options.checkTarget ?? standInCompliantCheck,
   });
   const workspace = mustExist(
