@@ -23,5 +23,11 @@ export {
   gateApprovalId,
   requestGateApproval,
 } from "#src/capabilities/approvals/application/gate-approval.ts";
+export {
+  type GateDiff,
+  type GateDiffRequest,
+  readGateDiff,
+  type WeakenedFile,
+} from "#src/capabilities/approvals/application/gate-diff.ts";
 export { gateWeakening } from "#src/capabilities/approvals/application/gate-weakening.ts";
 export { isGateFile, PROTECTED_GATE_FILES } from "#src/shared/gates.ts";

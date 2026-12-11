@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ensurePlanFinish } from "#src/capabilities/plans/adapters/finish-record.ts";
@@ -9,6 +9,7 @@ import { reconcileTruth } from "#src/capabilities/truth/index.ts";
 import { evaluatePlan } from "#src/engine/domain/plans.ts";
 import { row } from "#src/shared/core.ts";
 import { MIGRATIONS, migrate, openDatabase } from "#src/shared/db.ts";
+import { writeFiles } from "#test/enforcement-fixtures.ts";
 
 const NOW = 1_700_000_000_000;
 
@@ -18,13 +19,14 @@ function git(root: string, args: readonly string[]): string {
   return run.stdout.toString().trim();
 }
 
-function repo(): { root: string; commit: string; tree: string } {
+function repo(files: Record<string, string> = {}): { root: string; commit: string; tree: string } {
   const root = mkdtempSync(join(tmpdir(), "conductor-strict-"));
   git(root, ["init", "-q"]);
   git(root, ["checkout", "-q", "-b", "main"]);
   git(root, ["config", "user.email", "conductor@local"]);
   git(root, ["config", "user.name", "Conductor"]);
   writeFileSync(join(root, "a.ts"), "export const a = 1;\n");
+  writeFiles(root, files);
   git(root, ["add", "."]);
   git(root, ["commit", "-q", "-m", "a"]);
   return {
@@ -187,10 +189,12 @@ describe("strict truth", () => {
   });
 
   test("a declared gate-work change does not stale the step, an undeclared one does", async () => {
-    const code = repo();
+    const code = repo({
+      "src/capabilities/enforcement/domain/rule-catalog.ts": "export const rules = 1;\n",
+      "src/shared/db.ts": "export const schema = 1;\n",
+    });
     const setup = seed([{ key: "first" }], code.root);
     bind(setup, "first", { commit: code.commit, tree: code.tree, paths: JSON.stringify([]) });
-    mkdirSync(join(code.root, "src/shared"), { recursive: true });
     writeFileSync(join(code.root, "src/shared/db.ts"), "export const schema = 2;\n");
     git(code.root, ["add", "."]);
     git(code.root, ["commit", "-q", "-m", "gate work"]);
