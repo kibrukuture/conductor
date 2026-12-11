@@ -1,13 +1,10 @@
-import { resolve } from "node:path";
 import { type CliContext, doctor, type parseArgs, print, resolveHttpToken } from "#src/app/cli/setup.ts";
-import { importConfig } from "#src/app/config-source.ts";
 import { Daemon } from "#src/app/daemon.ts";
 import { startHttpServer } from "#src/app/http.ts";
 import { serveMcpStdio } from "#src/app/mcp.ts";
 import { listEvents } from "#src/capabilities/events/index.ts";
 import { FACT_SCOPE_LIST, listFacts, publishFact } from "#src/capabilities/facts/index.ts";
 import { writeRoleModels } from "#src/capabilities/models/index.ts";
-import { audit } from "#src/engine/domain.ts";
 
 import { ConductorError, flag, isOneOf } from "#src/shared/core.ts";
 import { HttpMetricsExporter } from "#src/telemetry/metrics.ts";
@@ -58,30 +55,6 @@ export async function handleSystemCommand(
     case "compaction-stats":
       print(conductor.compactionStats(parsed.flags["days"] ? Number(parsed.flags["days"]) : undefined), ctx.out);
       return 0;
-    case "config": {
-      // Owner-only: Conductor's config lives in its state folder, never in the project.
-      const configPath = conductor.configPath;
-      if (!configPath) throw new ConductorError("invalid_input", "this Conductor has no config file");
-      if (sub === "import") {
-        const sourcePath = parsed.positionalArgs[2];
-        if (!sourcePath) throw new ConductorError("invalid_input", "usage: conductor config import <file>");
-        const outcome = importConfig(resolve(sourcePath), configPath);
-        audit(conductor.db, conductor.now, "owner", "config.imported", "config", configPath, undefined, {
-          source: resolve(sourcePath),
-          sha256: outcome.sha256,
-        });
-        print(
-          { imported: resolve(sourcePath), configPath, sha256: outcome.sha256, takesEffect: "next start" },
-          ctx.out,
-        );
-        return 0;
-      }
-      if (sub === "path" || sub === undefined) {
-        print({ configPath }, ctx.out);
-        return 0;
-      }
-      throw new ConductorError("invalid_input", "usage: conductor config [path | import <file>]");
-    }
     case "models": {
       if (sub === "set") {
         const role = parsed.positionalArgs[2];

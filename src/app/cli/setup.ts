@@ -166,7 +166,6 @@ export function buildConductor(
     conductor.logger.warn("the project's conductor.json is ignored; Conductor reads only its own config", {
       ignored: source.ignoredProjectConfig,
       configPath,
-      importWith: `conductor config import ${source.ignoredProjectConfig}`,
     });
   }
   const isExisting = rowOf<{

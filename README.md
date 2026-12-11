@@ -46,12 +46,11 @@ bun run typecheck
 bun run lint
 ```
 
-Conductor's config lives in its state folder, never in the project
-(`conductor config path` prints where). A `conductor.json` in a project is
-ignored; `conductor config import <file>` copies one in on your say-so. This
-repo's [conductor.json](conductor.json) is an example that points the runtime at
-the local T3 MCP endpoint with full access, auto-accepts plans, and keeps
-`permissionMode: safe` so only irreversible actions reach you.
+Conductor needs no setup: its rules are built in. Your few choices (which agent
+and model run) are made with commands such as `conductor models set`, and
+Conductor keeps them in its own state folder. A `conductor.json` in a project is
+never read. This repo's [conductor.json](conductor.json) is only an example of
+the settings shape.
 
 `demo:t3` and `demo:t3mcp` need a running T3 Code server and an authenticated
 provider on this machine (`demo:t3mcp` also needs `conductor t3 login`). They

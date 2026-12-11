@@ -4,23 +4,23 @@ This document covers configuration and the three surfaces: CLI, MCP, HTTP.
 
 ## Configuration
 
-Conductor's config comes from Conductor, never from the project it drives. It
-reads, in order: its defaults, then the workspace's config file in Conductor's
-state folder (`<state>/workspaces/<name>-<hash>/config.json`, mode 0600,
-created empty on first start), then the owner's `CONDUCTOR_*` environment
-variables. `--config <file>` replaces the state folder's file with one you
-name; a file inside the project is refused.
+Conductor needs no setup: its rules are built in, not configured. Point it at
+a project and it runs.
+
+The few choices that are yours (which agent and model run, tokens) are made
+with Conductor's own commands, such as `conductor models set execute <model>`.
+Conductor keeps them in one settings file in its state folder
+(`<state>/settings.json`, mode 0600) that it writes itself; you never edit it
+and no project can supply it. The owner's `CONDUCTOR_*` environment variables
+apply on top. `--config <file>` names a different settings file; one inside
+the project is refused.
 
 A `conductor.json` in the project is **never read**. Conductor logs one warning
-that it is ignored. To use settings from such a file, import it yourself; the
-import is audited with the file's hash and takes effect on the next start:
+that it is ignored, and nothing else happens.
 
-```sh
-conductor config import ./conductor.json   # copy a file into Conductor's config
-conductor config path                       # where Conductor's config lives
-```
-
-The file's shape:
+Many settings below still exist today. They are being cut down to the owner
+choices only: anything that changes how strict Conductor is will stop being a
+setting at all (see the enforcement plan, PR-2). The settings shape:
 
 ```json
 {
@@ -153,7 +153,7 @@ agent working in that project can read and write every file there:
 | What | Where |
 |---|---|
 | Database | `<state>/workspaces/<name>-<hash>/conductor.db` (unless `databasePath` is set) |
-| Config | `<state>/workspaces/<name>-<hash>/config.json` (unless `--config` names a file outside the project) |
+| Owner settings (models, tokens) | `<state>/settings.json`, written by Conductor's own commands |
 | HTTP token | `<state>/workspaces/<name>-<hash>/token` |
 | Kill switch | `<state>/workspaces/<name>-<hash>/KILL` |
 | Daemon lock | `<state>/workspaces/<name>-<hash>/daemon.lock` |
