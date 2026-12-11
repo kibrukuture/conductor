@@ -1,7 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
+import { getPlan, getPlanSteps, planSummary } from "#src/capabilities/plans/index.ts";
 import { completeVerification, evaluatePlan } from "#src/engine/domain.ts";
 import { statusPlan } from "#src/engine/status-model.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config-defaults.ts";
@@ -32,8 +30,7 @@ function settlePlan(ctx: TestCtx, planId: string): void {
 function documentOf(ctx: TestCtx, planId: string): string {
   const plan = mustExist(getPlan(ctx.db, planId), "plan");
   const step = mustExist(getPlanSteps(ctx.db, planId)[0], "step");
-  const relative = ctx.conductor.writePlanDocument(plan, step, ctx.root);
-  return readFileSync(join(ctx.root, relative), "utf8");
+  return planSummary(ctx.conductor, plan, step);
 }
 
 describe("the new plan guards", () => {

@@ -43,7 +43,7 @@ export async function rematerializeLostSessions(
       { id: workspace.id, rootPath: workspace.root_path },
       {
         title: `Conductor reattach: ${plan.title}`,
-        message: `Read .conductor/plans/${plan.id}.md and reply with exactly: ready`,
+        message: "Reply with exactly: ready. Conductor sends the plan and your step in the next message.",
       },
     );
     host.db

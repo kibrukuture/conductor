@@ -22,7 +22,7 @@ function blockedJson(decision: DispatchDecision, now: number): string {
 
 /**
  * Attaches the refusal to every step that could have run, so status and the
- * plan document can name it. Audits once per distinct refusal, not per tick.
+ * plan summary can name it. Audits once per distinct refusal, not per tick.
  */
 export function recordDispatchBlocked(
   db: Database,
@@ -55,7 +55,7 @@ export function clearDispatchBlocked(db: Database, planId: string, now: number):
   ).run(now, planId);
 }
 
-/** The refusal shown by status and the plan document, if any step carries one. */
+/** The refusal shown by status and the plan summary, if any step carries one. */
 export function readDispatchBlocked(
   db: Database,
 ): { stepKey: string; planId: string; gate: DispatchGate; detail: string; at: number } | null {

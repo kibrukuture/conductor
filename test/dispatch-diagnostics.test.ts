@@ -1,10 +1,10 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runCli } from "#src/app/cli/run.ts";
-import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
+import { getPlan, getPlanSteps, planSummary } from "#src/capabilities/plans/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime/fake.ts";
 import { checkT3Cli, recordT3CliCheck } from "#src/runtime/t3-cli-contract.ts";
@@ -243,17 +243,16 @@ describe("dispatch diagnostics", () => {
     expect(audits.n).toBe(1);
   });
 
-  test("activation preflight records the gate and the plan document says it", () => {
+  test("activation preflight records the gate and the plan summary says it", () => {
     const w = world({ budget: { maxAttempts: 2, usedAttempts: 2 } });
     const status = mustExist(row<{ dispatch_blocked: { gate: string } | null }>(w.conductor.status()), "row");
     expect(status.dispatch_blocked).toMatchObject({ gate: "budget_exhausted" });
     const plan = getPlan(w.db, w.planId);
     if (!plan) throw new Error("plan disappeared");
     const step = stepOf(w.db, w.planId, "alpha");
-    w.conductor.writePlanDocument(plan, step, w.root);
-    const document = readFileSync(join(w.root, ".conductor", "plans", `${w.planId}.md`), "utf8");
+    const document = planSummary(w.conductor, plan, step);
     expect(document).toContain("Dispatch: waiting on budget_exhausted (attempt budget exhausted)");
-    expect(document.startsWith("# Plan:")).toBe(true);
+    expect(document.startsWith("Plan:")).toBe(true);
   });
 
   test("releasing a budget needs a destructive token and records the change", () => {

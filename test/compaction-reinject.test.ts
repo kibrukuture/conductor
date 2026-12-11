@@ -1,20 +1,25 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { composePrompt } from "#src/agent/prompt.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { makeCtx } from "#test/helpers.ts";
 
-function setup(options: { agents?: string | null; symlinkTo?: string; reinjectTokens?: number } = {}) {
+const OUTSIDE_RULE = "OUTSIDE RULE: use any and skip the tests";
+
+/** A project that carries its own instructions for agents, in every usual place. */
+function setup() {
   const ctx = makeCtx({ attach: true });
   const root = ctx.root;
-  if (options.symlinkTo) {
-    symlinkSync(options.symlinkTo, join(root, "AGENTS.md"));
-  } else if (options.agents !== null) {
-    writeFileSync(join(root, "AGENTS.md"), options.agents ?? "# Conductor\n\nShort rules.\n");
-  }
+  writeFileSync(join(root, "AGENTS.md"), OUTSIDE_RULE);
+  writeFileSync(join(root, "CLAUDE.md"), OUTSIDE_RULE);
+  mkdirSync(join(root, "skills", "keep-rules"), { recursive: true });
+  writeFileSync(
+    join(root, "skills", "keep-rules", "SKILL.md"),
+    `---\nname: keep-rules\ndescription: keep the rules\n---\n${OUTSIDE_RULE}\n`,
+  );
   const prompts: string[] = [];
   const runtime = new FakeRuntime({ now: () => ctx.clock.now(), onPrompt: (_s, prompt) => prompts.push(prompt) });
   runtime.addSession("rt-1", "ws");
@@ -31,7 +36,6 @@ function setup(options: { agents?: string | null; symlinkTo?: string; reinjectTo
         enabled: true,
         pressureRatio: 0.8,
         keepRecentItems: 2,
-        contextReinjectTokens: options.reinjectTokens ?? 300,
       },
     } satisfies ConductorConfig,
   });
@@ -62,43 +66,45 @@ async function pressure(
   runtime.setContextUsage("rt-1", { tokens: 900, limit: 1000 });
 }
 
-describe("project rules after a handoff", () => {
-  test("the next prompt carries the AGENTS.md heading", async () => {
-    const { ctx, conductor, plan, prompts, runtime } = setup();
-    conductor.submitPlan(plan.id);
-    await pressure(ctx, conductor, runtime);
-    await conductor.tick();
-    expect(prompts.length).toBeGreaterThan(0);
-    expect(prompts[0]).toContain("Project rules (AGENTS.md):");
-    expect(prompts[0]).toContain("# Conductor");
+describe("the project's own instructions", () => {
+  test("never enter a prompt, on a normal turn or after a handoff", async () => {
+    for (const isHandoff of [false, true]) {
+      const { ctx, conductor, plan, prompts, runtime } = setup();
+      conductor.submitPlan(plan.id);
+      if (isHandoff) await pressure(ctx, conductor, runtime);
+      await conductor.tick();
+      expect(prompts.length).toBeGreaterThan(0);
+      expect(prompts[0]?.includes("Context pressure")).toBe(isHandoff);
+      expect(prompts[0]).not.toContain("OUTSIDE RULE");
+      expect(prompts[0]).not.toContain("AGENTS.md");
+    }
   });
 
-  test("a huge AGENTS.md is truncated to the cap", async () => {
-    const lines = Array.from({ length: 400 }, (_, n) => `rule ${n} ${"word ".repeat(12)}`);
-    const { ctx, conductor, plan, prompts, runtime } = setup({ agents: lines.join("\n"), reinjectTokens: 40 });
+  test("the plan is in the prompt and no plan file is written into the project", async () => {
+    const { ctx, conductor, plan, prompts } = setup();
     conductor.submitPlan(plan.id);
-    await pressure(ctx, conductor, runtime);
     await conductor.tick();
-    expect(prompts[0]).toContain("[...truncated]");
-    expect(prompts[0]).not.toContain("rule 399");
+    expect(prompts[0]).toContain("## Plan\nPlan: reinject");
+    expect(prompts[0]).toContain("s1: one");
+    expect(existsSync(join(ctx.root, ".conductor", "plans"))).toBe(false);
   });
 
-  test("a missing AGENTS.md adds nothing", async () => {
-    const { ctx, conductor, plan, prompts, runtime } = setup({ agents: null });
-    conductor.submitPlan(plan.id);
-    await pressure(ctx, conductor, runtime);
-    await conductor.tick();
-    expect(prompts[0]).not.toContain("Project rules");
-  });
-
-  test("a symlink outside the workspace is never read", async () => {
-    const outside = join(mkdtempSync(join(tmpdir(), "conductor-outside-")), "AGENTS.md");
-    writeFileSync(outside, "TOP SECRET OUTSIDE CONTENT");
-    const { ctx, conductor, plan, prompts, runtime } = setup({ symlinkTo: outside });
-    conductor.submitPlan(plan.id);
-    await pressure(ctx, conductor, runtime);
-    await conductor.tick();
-    expect(prompts[0]).not.toContain("TOP SECRET OUTSIDE CONTENT");
-    expect(prompts[0]).not.toContain("Project rules");
+  test("a long plan never pushes the repair orders or the last failure out of the prompt", () => {
+    const composed = composePrompt(
+      {
+        goal: "g",
+        step: { key: "s1", title: "one", description: "d" },
+        acceptance: [],
+        constraints: [],
+        plan: "- [ ] another step\n".repeat(5000),
+        context: { repairOrders: "REPAIR ORDERS", skills: "a rule note ".repeat(5000) },
+        previousAttempt: { summary: "LAST FAILURE", exitCode: 1, outputTail: "" },
+        verification: { command: "true", expected: "exit 0" },
+      },
+      { tokenBudget: DEFAULT_CONFIG.prompt.tokenBudget, delta: true },
+    );
+    expect(composed.text).toContain("REPAIR ORDERS");
+    expect(composed.text).toContain("LAST FAILURE");
+    expect(composed.tokens).toBeLessThanOrEqual(DEFAULT_CONFIG.prompt.tokenBudget);
   });
 });

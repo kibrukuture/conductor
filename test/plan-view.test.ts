@@ -7,7 +7,7 @@ import {
   recordFinishMerge,
   recordFinishWaiting,
 } from "#src/capabilities/plans/adapters/finish-record.ts";
-import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
+import { getPlan, getPlanSteps, planSummary } from "#src/capabilities/plans/index.ts";
 import { setPlanFinishStatus } from "#src/engine/domain.ts";
 import { type StatusPlan, statusPlan, statusPlans } from "#src/engine/status-model.ts";
 import { mustExist } from "#src/shared/core.ts";
@@ -46,8 +46,7 @@ function byId(plans: readonly StatusPlan[], planId: string): StatusPlan {
 function documentOf(ctx: TestCtx, planId: string): string {
   const plan = mustExist(getPlan(ctx.db, planId), "plan");
   const step = mustExist(getPlanSteps(ctx.db, planId)[0], "step");
-  const path = ctx.conductor.writePlanDocument(plan, step, ctx.root);
-  return readFileSync(join(ctx.root, path), "utf8");
+  return planSummary(ctx.conductor, plan, step);
 }
 
 describe("the one plan view", () => {

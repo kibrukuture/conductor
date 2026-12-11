@@ -26,6 +26,9 @@ and bun test is green.
 
 Evidence: Claude Code reloads CLAUDE.md and memory from disk around the summary.
 
+Superseded: Conductor no longer reads AGENTS.md or writes a plan file into the
+project. The plan is carried in every prompt. The original design was:
+
 Design: after a compaction, the next prompt includes a bounded "Project rules"
 block read from AGENTS.md (capped by `compaction.contextReinjectTokens`, default
 300), plus the plan-document pointer that already exists. Never inline more than

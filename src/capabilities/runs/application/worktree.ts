@@ -218,7 +218,7 @@ export async function mergeRunWorktree(db: Database, request: MergeRequest): Pro
   const worktree = run.worktree_path;
   if (!worktree || !existsSync(worktree)) return mergeFailure("missing", "the run has no worktree to merge");
 
-  // Conductor's own files (evidence, plan documents) are written into the
+  // Conductor's own files (evidence) are written into the
   // worktree and never merged; only the agent's uncommitted work refuses it.
   // Raw output: trimming would eat the first line's leading status column.
   const statusRun = Bun.spawnSync(["git", "-C", worktree, "status", "--porcelain"], { stdout: "pipe", stderr: "pipe" });

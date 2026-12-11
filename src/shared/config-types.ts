@@ -114,8 +114,8 @@ export interface ConductorConfig {
   };
   /** Context pressure forces a plan-document handoff before compaction. */
   continuation: { contextPressureRatio: number };
-  /** Agent skills: markdown instructions matched to a step and injected into its prompt. */
-  skills: { dir?: string; limit: number; maxTokens: number };
+  /** Conductor's own rule notes (its skills folder) matched to a step and put in its prompt. */
+  skills: { limit: number; maxTokens: number };
   /** Re-authorize with T3 by itself when a credential is rejected. */
   auth: { autoReauth: boolean; reauthTimeoutMs: number; healthIntervalMs: number; maxBackoffMs: number };
   /** Days to keep processed events and audit rows. 0 keeps everything. */
@@ -142,7 +142,6 @@ export interface ConductorConfig {
     maxSummaryPasses: number;
     canary: boolean;
     maxFacts: number;
-    contextReinjectTokens: number;
     checkpointTokens: number;
     minFillRatio: number;
     cooldownMs: number;
