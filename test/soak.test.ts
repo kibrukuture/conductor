@@ -4,7 +4,9 @@ import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
-import { standInCompliantCheck } from "#test/helpers.ts";
+import { projectDir, standInCompliantCheck } from "#test/helpers.ts";
+
+const PROJECT_ROOT = projectDir();
 
 describe("soak (fast)", () => {
   test("20 plans over bounded ticks leave nothing stuck and the database bounded", async () => {
@@ -18,7 +20,7 @@ describe("soak (fast)", () => {
       clock,
       runtime,
       ownerId: "soak",
-      workspaceRoot: "/tmp",
+      workspaceRoot: PROJECT_ROOT,
       config: {
         ...DEFAULT_CONFIG,
         policy: { ...DEFAULT_CONFIG.policy, autoAcceptPlans: true },
@@ -26,7 +28,7 @@ describe("soak (fast)", () => {
       },
     });
     const workspace = mustExist(
-      conductor.registerWorkspace({ name: "s", rootPath: "/tmp" }),
+      conductor.registerWorkspace({ name: "s", rootPath: PROJECT_ROOT }),
       "conductor.registerWorkspace({ name:  s , rootPath:",
     );
     const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-soak" });

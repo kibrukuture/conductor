@@ -13,7 +13,7 @@ import { standInCompliantCheck, THREE_STEPS } from "#test/helpers.ts";
 
 test("end to end: repair, duplicate event, restart mid-plan, done", async () => {
   const root = mkdtempSync(join(tmpdir(), "conductor-e2e-"));
-  const dbPath = join(root, "conductor.db");
+  const dbPath = join(mkdtempSync(join(tmpdir(), "conductor-state-db-")), "conductor.db");
   const clock = new FixedClock(1_700_000_000_000);
   const runtime = new FakeRuntime({
     now: () => clock.now(),

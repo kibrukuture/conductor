@@ -11,6 +11,7 @@ import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, isRecord, mustExist, row, rows } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { jsonLogger } from "#src/shared/logging.ts";
+import { workspaceStateDir } from "#src/shared/state-dir.ts";
 import { standInCompliantCheck } from "#test/helpers.ts";
 
 const NOW = 1_700_000_000_000;
@@ -197,7 +198,7 @@ describe("completion video from plan finish", () => {
       checkTarget: standInCompliantCheck,
     });
 
-    const videoPath = join(root, ".conductor", "videos", `${plan.id}.mp4`);
+    const videoPath = join(workspaceStateDir(root), "videos", `${plan.id}.mp4`);
     expect(existsSync(videoPath)).toBe(true);
     const recorded = audits(base.db, "plan.video_recorded", plan.id)[0];
     expect(recorded?.["path"]).toBe(videoPath);
@@ -228,7 +229,7 @@ describe("completion video from plan finish", () => {
       checkTarget: standInCompliantCheck,
     });
 
-    expect(existsSync(join(root, ".conductor", "videos", `${plan.id}.mp4`))).toBe(false);
+    expect(existsSync(join(workspaceStateDir(root), "videos", `${plan.id}.mp4`))).toBe(false);
     const skippedModels = audits(base.db, "plan.video_skipped", plan.id)[0];
     expect(skippedModels?.["reason"]).toBe("fewer than two image artifacts");
     const planRow = row<{ status: string }>(base.db.query("SELECT status FROM plans WHERE id = ?").get(plan.id));

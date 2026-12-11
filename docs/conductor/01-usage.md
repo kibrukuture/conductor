@@ -10,7 +10,7 @@ Conductor reads `conductor.json` from the workspace root (or the path in
 ```json
 {
   "workspaceRoot": "/path/to/workspace",
-  "databasePath": "/path/to/workspace/.conductor/conductor.db",
+  "databasePath": "/path/outside/the/workspace/conductor.db",
   "runtime": { "id": "opencode", "baseUrl": "http://127.0.0.1:49374", "token": "{env:OPENCODE_TOKEN}" },
   "integrations": {
     "linear": { "enabled": false },
@@ -130,10 +130,43 @@ MCP server configuration in OpenCode:
 }
 ```
 
+## Where Conductor keeps its state
+
+Everything Conductor trusts lives outside the project it drives, because the
+agent working in that project can read and write every file there:
+
+| What | Where |
+|---|---|
+| Database | `<state>/workspaces/<name>-<hash>/conductor.db` (unless `databasePath` is set) |
+| HTTP token | `<state>/workspaces/<name>-<hash>/token` |
+| Kill switch | `<state>/workspaces/<name>-<hash>/KILL` |
+| Daemon lock | `<state>/workspaces/<name>-<hash>/daemon.lock` |
+| Final-gate evidence and plan videos | `<state>/workspaces/<name>-<hash>/evidence`, `videos` |
+
+`<state>` is `CONDUCTOR_STATE_HOME` when set, else
+`~/Library/Application Support/Conductor` on macOS and
+`$XDG_STATE_HOME/conductor` (default `~/.local/state/conductor`) elsewhere.
+`<hash>` is the first 16 hex characters of the SHA-256 of the workspace's real
+path. Each workspace folder is mode 0700.
+
+Conductor refuses a database (default or `databasePath`) or state home inside
+the workspace, and refuses to register a workspace that contains its database.
+
+The project's `.conductor/` folder still holds files written for the agent
+(plan documents, worktrees, the approach file). Conductor never trusts what it
+finds there.
+
+**Upgrading.** The first start of this version moves an existing
+`<workspace>/.conductor/conductor.db`, `token` and `KILL` into the state folder.
+The database is copied with `VACUUM INTO`, checked (`integrity_check` and row
+counts), and only then removed from the project; a `state.migrated` audit row
+records the move. If a daemon is still running from the old location, startup
+stops with an error: stop that daemon first.
+
 ## HTTP API
 
 `conductor daemon` binds 127.0.0.1 and requires `Authorization: Bearer <token>`.
-The token is `http.token`, or `.conductor/token` (generated with mode 600).
+The token is `http.token`, or `token` in the state folder (generated with mode 600).
 
 Routes: `GET /health`, `GET /status`, `GET /sessions`, `GET /sessions/:id`,
 `POST /sessions/:id/classify`, `POST /sessions/:id/promote`,

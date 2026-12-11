@@ -27,7 +27,7 @@ interface SurfaceEnv {
 
 function seed(): SurfaceEnv {
   const root = mkdtempSync(join(tmpdir(), "conductor-surfaces-"));
-  const dbPath = join(root, "conductor.db");
+  const dbPath = join(mkdtempSync(join(tmpdir(), "conductor-state-db-")), "conductor.db");
   const db = openDatabase(dbPath);
   const clock = new FixedClock(NOW);
   const runtime = new FakeRuntime({ now: () => clock.now(), onPrompt: () => {} });

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { migrate } from "#src/shared/db.ts";
 import { MIGRATIONS } from "#src/shared/migrations.ts";
+import { defaultDatabasePath } from "#src/shared/state-dir.ts";
 
 const roots: string[] = [];
 const SCRIPT = resolve(import.meta.dir, "..", "scripts", "live-store.ts");
@@ -28,7 +29,12 @@ function hasColumn(db: Database, table: string, column: string): boolean {
 }
 
 function runLive(cwd: string, args: readonly string[]): { code: number; out: string; err: string } {
-  const result = Bun.spawnSync(["bun", "run", SCRIPT, ...args], { cwd, stdout: "pipe", stderr: "pipe" });
+  const result = Bun.spawnSync(["bun", "run", SCRIPT, ...args], {
+    cwd,
+    stdout: "pipe",
+    stderr: "pipe",
+    env: { ...process.env },
+  });
   return { code: result.exitCode, out: result.stdout.toString(), err: result.stderr.toString() };
 }
 
@@ -85,8 +91,8 @@ describe("scripts/live-store.ts", () => {
   function seed(): string {
     const root = mkdtempSync(join(tmpdir(), "live-store-"));
     roots.push(root);
-    mkdirSync(join(root, ".conductor"), { recursive: true });
-    const db = new Database(join(root, ".conductor", "conductor.db"), { create: true });
+    // The script reads the project's database from Conductor's state folder.
+    const db = new Database(defaultDatabasePath(root), { create: true });
     migrate(db, MIGRATIONS);
     db.query(
       "INSERT INTO truth_events (id, event, hash, created_at, updated_at) VALUES ('e1', 'custom.event', 'h', ?, ?)",

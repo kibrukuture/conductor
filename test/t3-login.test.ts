@@ -4,7 +4,9 @@ import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, rows as rowsOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
-import { messageOf, rejectionOf } from "#test/helpers.ts";
+import { messageOf, projectDir, rejectionOf } from "#test/helpers.ts";
+
+const PROJECT_ROOT = projectDir();
 
 function setup() {
   const db = openDatabase(":memory:");
@@ -14,7 +16,7 @@ function setup() {
     clock,
     runtime: new FakeRuntime({ now: () => clock.now() }),
     ownerId: "daemon-a",
-    workspaceRoot: "/tmp",
+    workspaceRoot: PROJECT_ROOT,
     config: DEFAULT_CONFIG,
   });
   return { db, clock, conductor };

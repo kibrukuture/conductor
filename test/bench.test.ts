@@ -18,7 +18,9 @@ import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
-import { makeCtx, THREE_STEPS } from "#test/helpers.ts";
+import { makeCtx, projectDir, THREE_STEPS } from "#test/helpers.ts";
+
+const PROJECT_ROOT = projectDir();
 
 const bench = (name: string, fn: () => Promise<void> | void) => test(`bench: ${name}`, fn);
 
@@ -270,9 +272,9 @@ describe("conductor bench", () => {
     const db = openDatabase(":memory:");
     const clock = new FixedClock(1_000);
     const runtime = new FakeRuntime();
-    const conductor = new Conductor({ db, clock, runtime, ownerId: "bench", workspaceRoot: "/tmp" });
+    const conductor = new Conductor({ db, clock, runtime, ownerId: "bench", workspaceRoot: PROJECT_ROOT });
     const workspace = mustExist(
-      conductor.registerWorkspace({ name: "replay", rootPath: "/tmp" }),
+      conductor.registerWorkspace({ name: "replay", rootPath: PROJECT_ROOT }),
       "conductor.registerWorkspace({ name:  replay , root",
     );
     conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt" });

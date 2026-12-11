@@ -518,7 +518,7 @@ repairs, a failed canary.
 
 The workspace-level stop flag that halts dispatch without cancelling plans.
 
-- Witness: `.conductor/KILL`, `CONDUCTOR_KILL`, `isKilled`.
+- Witness: `KILL` in the state folder, `CONDUCTOR_KILL`, `isKilled`.
 - Not: pausing a plan or stopping a campaign.
 
 ## Runtime

@@ -1,11 +1,12 @@
 import { Database } from "bun:sqlite";
+import { defaultDatabasePath } from "#src/shared/state-dir.ts";
 
 /**
  * One-time live proof for the unverified repair. Read-only: it opens the
  * database without migrations and asserts the accepted end state.
  */
 
-const DB_PATH = ".conductor/conductor.db";
+const DB_PATH = defaultDatabasePath(process.cwd());
 const ARCHIVED_PLANS = [
   "01M97TENSDP0WCTJWVQZRSETZH",
   "01M98E3YGZ0C0QZKPTXPS2KJ2F",

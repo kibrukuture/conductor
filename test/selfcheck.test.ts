@@ -1,8 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { writeFileSync } from "node:fs";
 import { mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
-import { selfCheck } from "#src/telemetry/selfcheck.ts";
+import { daemonLockPath, selfCheck } from "#src/telemetry/selfcheck.ts";
 import { makeCtx } from "#test/helpers.ts";
 
 describe("self check", () => {
@@ -40,8 +39,7 @@ describe("self check", () => {
       )
       .run(now - 60_000);
     // A daemon lock held by a dead pid.
-    mkdirSync(join(ctx.root, ".conductor"), { recursive: true });
-    writeFileSync(join(ctx.root, ".conductor", "daemon.lock"), "999999");
+    writeFileSync(daemonLockPath(ctx.root), "999999");
 
     const first = selfCheck(ctx.conductor, { fix: true });
     const byName = (name: string) =>

@@ -5,7 +5,9 @@ import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { HttpMetricsExporter, InMemoryMetrics, metricKey } from "#src/telemetry/metrics.ts";
-import { decoded, fetchDouble } from "#test/helpers.ts";
+import { decoded, fetchDouble, projectDir } from "#test/helpers.ts";
+
+const PROJECT_ROOT = projectDir();
 
 describe("in-memory metrics", () => {
   test("counters and gauges with sorted tags", () => {
@@ -106,9 +108,9 @@ describe("conductor metrics", () => {
     const runtime = new FakeRuntime({ now: () => clock.now() });
     runtime.addSession("rt", "ws");
     const metrics = new InMemoryMetrics();
-    const conductor = new Conductor({ db, clock, runtime, ownerId: "m", workspaceRoot: "/tmp", metrics });
+    const conductor = new Conductor({ db, clock, runtime, ownerId: "m", workspaceRoot: PROJECT_ROOT, metrics });
     const workspace = mustExist(
-      conductor.registerWorkspace({ name: "m", rootPath: "/tmp" }),
+      conductor.registerWorkspace({ name: "m", rootPath: PROJECT_ROOT }),
       "conductor.registerWorkspace({ name:  m , rootPath:",
     );
     const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt" });
@@ -135,9 +137,9 @@ describe("conductor metrics", () => {
     const runtime = new FakeRuntime({ now: () => clock.now() });
     runtime.addSession("rt", "ws");
     const metrics = new InMemoryMetrics();
-    const conductor = new Conductor({ db, clock, runtime, ownerId: "m", workspaceRoot: "/tmp", metrics });
+    const conductor = new Conductor({ db, clock, runtime, ownerId: "m", workspaceRoot: PROJECT_ROOT, metrics });
     const workspace = mustExist(
-      conductor.registerWorkspace({ name: "m", rootPath: "/tmp" }),
+      conductor.registerWorkspace({ name: "m", rootPath: PROJECT_ROOT }),
       "conductor.registerWorkspace({ name:  m , rootPath:",
     );
     const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt" });

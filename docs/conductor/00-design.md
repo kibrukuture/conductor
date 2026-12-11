@@ -1145,7 +1145,7 @@ max wall minutes, max attempts and max concurrent runs.
 
 Safety rules:
 
-- Global kill switch: `~/.conductor/KILL` or `.conductor/KILL`, plus
+- Global kill switch: `KILL` in the workspace's state folder (outside the project), plus
   `conductor stop`.
 - No push to the default branch. Branch prefix `conductor/`.
 - No force push. No branch deletion.

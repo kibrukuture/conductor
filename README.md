@@ -18,7 +18,7 @@ If T3 Code updates and the Conductor tools disappear, **nothing is lost**. The e
 >    - name: `conductor`
 >    - command: `bun`
 >    - args: `["run", "<workspace>/bin/conductor.ts", "mcp"]`
->    - env: `CONDUCTOR_DATABASE=<workspace>/.conductor/conductor.db`, `CONDUCTOR_WORKSPACE=<workspace>`
+>    - env: `CONDUCTOR_WORKSPACE=<workspace>` (the database is found in Conductor's state folder; a `CONDUCTOR_DATABASE` inside the workspace is refused, except the old default `<workspace>/.conductor/conductor.db`, which is migrated)
 > 3. Verify: call `conductor_status`. It must return the workspace root and `killed: false`.
 >
 > `<workspace>` is the directory containing this README. Do not touch the database or the plans.
@@ -123,11 +123,12 @@ interface cannot approve permission requests.
 
 ## Safety defaults
 
-- Binds to 127.0.0.1 and requires a bearer token (`.conductor/token`, mode 600).
+- Binds to 127.0.0.1 and requires a bearer token (`token` in the state folder, mode 600).
 - No push to the default branch, no force push, no branch deletion.
 - Merge and destructive actions require human approval.
 - Secrets are redacted from prompts and never stored in SQLite.
-- The kill switch is `.conductor/KILL` or `CONDUCTOR_KILL=1`.
+- The kill switch is `KILL` in the state folder, or `CONDUCTOR_KILL=1`.
+- All state Conductor trusts (database, token, kill switch, daemon lock, final-gate evidence) lives in its state folder, outside every project it drives. See [Where Conductor keeps its state](docs/conductor/01-usage.md#where-conductor-keeps-its-state).
 
 ## Runtimes
 

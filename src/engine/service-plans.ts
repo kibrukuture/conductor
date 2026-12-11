@@ -12,6 +12,7 @@ import { ServiceModels } from "#src/engine/service-models.ts";
 import type { NormalizedEvent } from "#src/runtime/integrations.ts";
 import type { Notifier } from "#src/runtime/notify.ts";
 import type { RuntimeEvent } from "#src/runtime/runtime.ts";
+import { assertOutsideWorkspace } from "#src/shared/state-dir.ts";
 
 export abstract class ServicePlans extends ServiceModels {
   declare readonly notifiers: Notifier[];
@@ -45,6 +46,9 @@ export abstract class ServicePlans extends ServiceModels {
   // ------------------------------------------------------------- workspaces
 
   registerWorkspace(input: { name: string; rootPath: string; policy?: unknown }): ReturnType<typeof getWorkspace> {
+    // A workspace that holds Conductor's own database would hand that database
+    // to the agent working in it. Checked on every call, not only for new rows.
+    assertOutsideWorkspace(input.rootPath, this.db.filename, "Conductor's database");
     return sessionAttachment.registerWorkspace(this, input);
   }
 

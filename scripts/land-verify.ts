@@ -1,14 +1,14 @@
 import { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { parseTrailers } from "#src/capabilities/truth/index.ts";
 import { rows } from "#src/shared/core.ts";
+import { defaultDatabasePath } from "#src/shared/state-dir.ts";
 
 const ROOT = process.env["CONDUCTOR_ROOT"]?.trim() || process.cwd();
 const BRANCH = process.env["BRANCH"]?.trim() || "conductor/bootstrap-structure";
 const BASE = process.env["BASE"]?.trim() || "master";
 const REMOTE = process.env["REMOTE"]?.trim() || "origin";
-const DB_PATH = process.env["CONDUCTOR_DB"]?.trim() || join(ROOT, ".conductor", "conductor.db");
+const DB_PATH = process.env["CONDUCTOR_DB"]?.trim() || defaultDatabasePath(ROOT);
 
 interface Check {
   readonly name: string;

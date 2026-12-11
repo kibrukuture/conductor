@@ -4,6 +4,9 @@ import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime, type RuntimeEvent } from "#src/runtime/runtime.ts";
 import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { projectDir } from "#test/helpers.ts";
+
+const PROJECT_ROOT = projectDir();
 
 class StreamingRuntime extends FakeRuntime {
   readonly cursors: (string | undefined)[] = [];
@@ -58,9 +61,9 @@ describe("persistent runtime event cursor", () => {
     const clock = new FixedClock(1_700_000_000_000);
     const runtime = new StreamingRuntime([event("e1"), event("e2"), event("e3")]);
     runtime.addSession("rt-1", "ws");
-    const conductor = new Conductor({ db, clock, runtime, ownerId: "cursor", workspaceRoot: "/tmp" });
+    const conductor = new Conductor({ db, clock, runtime, ownerId: "cursor", workspaceRoot: PROJECT_ROOT });
     const workspace = mustExist(
-      conductor.registerWorkspace({ name: "c", rootPath: "/tmp" }),
+      conductor.registerWorkspace({ name: "c", rootPath: PROJECT_ROOT }),
       "conductor.registerWorkspace({ name:  c , rootPath:",
     );
     conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
@@ -81,7 +84,13 @@ describe("persistent runtime event cursor", () => {
 
     // Simulated restart: the cursor is read back and the stream resumes after e3.
     const restarted = new StreamingRuntime([event("e1"), event("e2"), event("e3")]);
-    const conductor2 = new Conductor({ db, clock, runtime: restarted, ownerId: "cursor-2", workspaceRoot: "/tmp" });
+    const conductor2 = new Conductor({
+      db,
+      clock,
+      runtime: restarted,
+      ownerId: "cursor-2",
+      workspaceRoot: PROJECT_ROOT,
+    });
     conductor2.startEventStream();
     await waitFor(() => restarted.cursors.length > 0);
     conductor2.stopEventStream();

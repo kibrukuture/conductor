@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { availableParallelism } from "node:os";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { availableParallelism, tmpdir } from "node:os";
 import { runProcessTree } from "#scripts/suite-tree.ts";
 import { join } from "node:path";
 
@@ -131,6 +131,10 @@ interface SuiteOutcome {
   readonly failedFiles: readonly string[];
 }
 
+function suiteStateHome(): string {
+  return mkdtempSync(join(tmpdir(), "conductor-suite-state-"));
+}
+
 async function runOnce(
   root: string,
   files: readonly string[],
@@ -146,7 +150,9 @@ async function runOnce(
     cwd: root,
     label,
     limitMs,
-    env: { ...process.env, CONDUCTOR_BROWSER_PROOF: "0" },
+    // A suite run never touches the owner's real Conductor state folder, even
+    // from a process a test spawns.
+    env: { ...process.env, CONDUCTOR_BROWSER_PROOF: "0", CONDUCTOR_STATE_HOME: suiteStateHome() },
   });
   if (outcome.hasTimedOut) {
     console.error(`${label} failed: exceeded ${limitMs} ms or stalled`);

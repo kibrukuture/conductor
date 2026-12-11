@@ -22,6 +22,7 @@ import { hashString, parseJson, row as rowOf, rows as rowsOf } from "#src/shared
 import { tx } from "#src/shared/db.ts";
 import { resolveInside } from "#src/shared/fs.ts";
 import type { Logger } from "#src/shared/logging.ts";
+import { workspaceStateDir } from "#src/shared/state-dir.ts";
 
 /** The state a plan-level final check reads. */
 export interface FinalGateHost {
@@ -163,7 +164,8 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
         let recordedFailure: string | null = null;
         if (recordedCriteria.length > 0) {
           const evidence = await captureEvidence({
-            outputRoot: join(workspace.root_path, ".conductor", "evidence", "plans"),
+            // Conductor's own record, kept where the agent cannot rewrite it.
+            outputRoot: join(workspaceStateDir(workspace.root_path), "evidence", "plans"),
             stepId: plan.id,
             runId: "final",
             cwd: workspace.root_path,
@@ -188,6 +190,7 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
         }
         const acceptance = await runAcceptance(rest, {
           workspaceRoot: workspace.root_path,
+          db: host.db,
           maxOutputBytes: host.config.tuning.verifyOutputBytes,
         });
         const hasPassed = acceptance.hasPassed && recordedFailure === null;
@@ -384,7 +387,7 @@ async function recordPlanVideo(
     const fps = Math.max(0.1, Math.min(2, frames.length / 20));
     const video = await recordCompletionVideo({
       frames,
-      outputPath: join(root, ".conductor", "videos", `${planId}.mp4`),
+      outputPath: join(workspaceStateDir(root), "videos", `${planId}.mp4`),
       fps,
       minSeconds: 15,
       maxSeconds: 45,

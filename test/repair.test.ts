@@ -155,7 +155,7 @@ describe("the repair command", () => {
     const root = resolve(import.meta.dir, "..");
     const result = Bun.spawnSync(
       ["bun", "bin/conductor.ts", "repair", "plan", "01M9NONEXISTENT", "--action", "retry-final", "--reason", ""],
-      { cwd: root, stdout: "pipe", stderr: "pipe" },
+      { cwd: root, stdout: "pipe", stderr: "pipe", env: { ...process.env } },
     );
     expect(result.exitCode).toBe(1);
   });

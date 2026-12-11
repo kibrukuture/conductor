@@ -1,11 +1,14 @@
 import { mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { getSession, type SessionRow } from "#src/capabilities/sessions/index.ts";
+import { audit } from "#src/engine/domain.ts";
 import { Conductor } from "#src/engine/service.ts";
+import { migrateLegacyState } from "#src/engine/state-migration.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 import { ConductorError } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { assertOutsideWorkspace, defaultDatabasePath, legacyStateDir } from "#src/shared/state-dir.ts";
 
 export const DEFAULT_DATABASE = "default";
 
@@ -90,10 +93,34 @@ export function openRegistry(config: ConductorConfig, options: RegistryOptions =
       }),
     );
   };
-  open(DEFAULT_DATABASE, config.databasePath ?? join(workspaceRoot, ".conductor", "conductor.db"));
+  // Conductor's state never lives in the project it drives: the agent there
+  // can read and write every file in it.
+  // The old default path (older setups pass it explicitly) means "the default
+  // database": it is migrated out, never opened in place.
+  const isDefaultDatabase =
+    config.databasePath === undefined ||
+    resolve(workspaceRoot, config.databasePath) === join(resolve(legacyStateDir(workspaceRoot)), "conductor.db");
+  const databasePath = isDefaultDatabase ? defaultDatabasePath(workspaceRoot) : (config.databasePath ?? "");
+  assertOutsideWorkspace(workspaceRoot, databasePath, "the database");
+  for (const path of Object.values(config.databases ?? {})) assertOutsideWorkspace(workspaceRoot, path, "the database");
+  const migration = migrateLegacyState(workspaceRoot, { databasePath, isDefaultDatabase });
+  open(DEFAULT_DATABASE, databasePath);
   for (const [name, path] of Object.entries(config.databases ?? {})) {
     if (conductors.has(name)) throw new ConductorError("invalid_input", `duplicate database name: ${name}`);
     open(name, path);
+  }
+  const defaultConductor = conductors.get(DEFAULT_DATABASE);
+  if (defaultConductor && migration.moved.length > 0) {
+    audit(
+      defaultConductor.db,
+      defaultConductor.now,
+      "system",
+      "state.migrated",
+      "workspace",
+      workspaceRoot,
+      undefined,
+      migration,
+    );
   }
   return new Registry(conductors);
 }

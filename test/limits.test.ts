@@ -9,6 +9,9 @@ import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { projectDir } from "#test/helpers.ts";
+
+const PROJECT_ROOT = projectDir();
 
 function conductorWith(overrides: Partial<ConductorConfig> = {}) {
   const db = openDatabase(":memory:");
@@ -18,7 +21,7 @@ function conductorWith(overrides: Partial<ConductorConfig> = {}) {
     clock,
     runtime: new FakeRuntime({ now: () => clock.now() }),
     ownerId: "daemon-a",
-    workspaceRoot: "/tmp",
+    workspaceRoot: PROJECT_ROOT,
     config: { ...DEFAULT_CONFIG, ...overrides },
   });
   return { db, clock, conductor };
@@ -46,7 +49,7 @@ describe("configurable tuning", () => {
       clock,
       runtime,
       ownerId: "daemon-a",
-      workspaceRoot: "/tmp",
+      workspaceRoot: PROJECT_ROOT,
       config: {
         ...DEFAULT_CONFIG,
         policy: { ...DEFAULT_CONFIG.policy, autoAcceptPlans: true },
@@ -87,12 +90,12 @@ describe("configurable limits", () => {
       clock: ctx.clock,
       runtime: ctx.conductor.runtime,
       ownerId: "daemon-a",
-      workspaceRoot: "/tmp",
+      workspaceRoot: PROJECT_ROOT,
       notifiers: [notifier],
       config: { ...DEFAULT_CONFIG, retry: { baseMs: 1, maxMs: 2, maxAttempts: 2, offlineMs: 1 } },
     });
     const workspace = mustExist(
-      conductor.registerWorkspace({ name: "w", rootPath: "/tmp" }),
+      conductor.registerWorkspace({ name: "w", rootPath: PROJECT_ROOT }),
       "conductor.registerWorkspace({ name:  w , rootPath:",
     );
     const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });

@@ -4,6 +4,9 @@ import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { projectDir } from "#test/helpers.ts";
+
+const PROJECT_ROOT = projectDir();
 
 const DAY = 86_400_000;
 
@@ -15,7 +18,7 @@ function setup(retention: ConductorConfig["retention"]) {
     clock,
     runtime: new FakeRuntime({ now: () => clock.now() }),
     ownerId: "daemon-a",
-    workspaceRoot: "/tmp",
+    workspaceRoot: PROJECT_ROOT,
     config: { ...DEFAULT_CONFIG, retention },
   });
   return { db, clock, conductor };

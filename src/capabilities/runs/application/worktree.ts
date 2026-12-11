@@ -280,6 +280,7 @@ export async function mergeRunWorktree(db: Database, request: MergeRequest): Pro
     if (criteria.length > 0) {
       const acceptanceRun = await runAcceptance(criteria, {
         workspaceRoot: worktree,
+        db,
         maxOutputBytes: request.maxOutputBytes ?? 8000,
         defaultTimeoutMs: request.timeoutMs ?? 10 * 60_000,
       });

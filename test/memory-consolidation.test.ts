@@ -4,6 +4,9 @@ import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { projectDir } from "#test/helpers.ts";
+
+const PROJECT_ROOT = projectDir();
 
 const DAY = 86_400_000;
 
@@ -17,11 +20,11 @@ function setup(memory: Partial<ConductorConfig["memory"]> = {}) {
     clock,
     runtime,
     ownerId: "daemon-a",
-    workspaceRoot: "/tmp",
+    workspaceRoot: PROJECT_ROOT,
     config: { ...DEFAULT_CONFIG, memory: { ...DEFAULT_CONFIG.memory, ...memory } },
   });
   const workspace = mustExist(
-    conductor.registerWorkspace({ name: "m", rootPath: "/tmp" }),
+    conductor.registerWorkspace({ name: "m", rootPath: PROJECT_ROOT }),
     "conductor.registerWorkspace({ name:  m , rootPath:",
   );
   const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });

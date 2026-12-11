@@ -91,6 +91,7 @@ export function proofState(root: string, commit: string, tree: string | null, re
 
 /** Commit-bound facts first; the replay, when enabled, checks behaviour. */
 async function checkStep(
+  db: Database,
   candidate: TruthCandidate,
   commit: string,
   root: string,
@@ -150,6 +151,7 @@ async function checkStep(
     const criteria = parseJson<AcceptanceCriterion[]>(candidate.acceptance_json, []);
     const acceptanceRun = await runAcceptance(criteria, {
       workspaceRoot: root,
+      db,
       maxOutputBytes: options.maxOutputBytes ?? 8000,
       defaultTimeoutMs: options.timeoutMs ?? 10 * 60_000,
     });
@@ -271,7 +273,7 @@ export async function reconcileTruth(db: Database, options: TruthOptions): Promi
       approvedPaths = options.approvedPaths ?? gateWorkPaths(root, ref);
       approvedByRoot.set(root, approvedPaths);
     }
-    const check = await checkStep(candidate, commit, root, ref, { ...options, approvedPaths });
+    const check = await checkStep(db, candidate, commit, root, ref, { ...options, approvedPaths });
     if (!check) {
       if (candidate.step_status === "stale" && reproveStep(db, candidate, now)) {
         reprovenSteps++;

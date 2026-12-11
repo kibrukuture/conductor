@@ -6,6 +6,7 @@ import { recoverOutbox } from "#src/engine/domain.ts";
 import type { Conductor } from "#src/engine/service.ts";
 import { checkT3Cli, recordT3CliCheck } from "#src/runtime/t3-cli-contract.ts";
 import { ConductorError, mustExist, row as rowOf } from "#src/shared/core.ts";
+import { legacyStateDir, workspaceStateDir } from "#src/shared/state-dir.ts";
 
 export interface CheckResult {
   name: string;
@@ -14,7 +15,7 @@ export interface CheckResult {
 }
 
 export function daemonLockPath(workspaceRoot: string): string {
-  return join(workspaceRoot, ".conductor", "daemon.lock");
+  return join(workspaceStateDir(workspaceRoot), "daemon.lock");
 }
 
 export function isPidAlive(pid: number): boolean {
@@ -89,6 +90,19 @@ export function selfCheck(conductor: Conductor, options: { fix?: boolean } = {})
   } else {
     checks.push({ name: "daemon lock", status: "ok", detail: "no lock held" });
   }
+
+  // State left in the project from before LOCK-1 is never read, but the agent
+  // can still read it there. It is reported, never deleted automatically.
+  const leftInProject = ["conductor.db", "token", "KILL"].filter((name) =>
+    existsSync(join(legacyStateDir(conductor.workspaceRoot), name)),
+  );
+  report(
+    "state in project",
+    leftInProject.length > 0,
+    leftInProject.length > 0
+      ? `${leftInProject.join(", ")} still in ${legacyStateDir(conductor.workspaceRoot)} (never read; delete after checking)`
+      : "no Conductor state inside the project",
+  );
 
   const expiredLeases = mustExist(
     rowOf<{ n: number }>(

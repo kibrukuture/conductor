@@ -16,6 +16,9 @@ import { FakeRuntime, type ModelTarget } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { projectDir } from "#test/helpers.ts";
+
+const PROJECT_ROOT = projectDir();
 
 const CATALOG: ModelCatalog = {
   roles: { plan: ["frontier-1", "frontier-2"], execute: ["deepseek-1", "deepseek-2"], review: [] },
@@ -99,7 +102,7 @@ describe("model health", () => {
       clock,
       runtime: new FakeRuntime(),
       ownerId: "h",
-      workspaceRoot: "/tmp",
+      workspaceRoot: PROJECT_ROOT,
       config: { ...DEFAULT_CONFIG, models: { ...DEFAULT_CONFIG.models, cooldownMs: 60_000 } },
     });
     const health = new SqliteModelHealth(db);
@@ -189,9 +192,9 @@ describe("dispatch with a catalog", () => {
     const clock = new FixedClock(1);
     const runtime = new FlakySwitchRuntime();
     runtime.addSession("rt", "ws");
-    const conductor = new Conductor({ db, clock, runtime, ownerId: "d", workspaceRoot: "/tmp" });
+    const conductor = new Conductor({ db, clock, runtime, ownerId: "d", workspaceRoot: PROJECT_ROOT });
     const workspace = mustExist(
-      conductor.registerWorkspace({ name: "n", rootPath: "/tmp" }),
+      conductor.registerWorkspace({ name: "n", rootPath: PROJECT_ROOT }),
       "conductor.registerWorkspace({ name:  n , rootPath:",
     );
     const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt" });
