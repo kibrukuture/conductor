@@ -131,14 +131,19 @@ function tupleHash(item: StressCase): string {
 }
 
 class CaseFailure extends Error {
-  constructor(
-    readonly caseId: number,
-    readonly tupleHash: string,
-    readonly causeName: string,
-    readonly expected: string,
-    readonly observed: string,
-  ) {
+  readonly caseId: number;
+  readonly tupleHash: string;
+  readonly causeName: string;
+  readonly expected: string;
+  readonly observed: string;
+
+  constructor(caseId: number, tupleHash: string, causeName: string, expected: string, observed: string) {
     super(`case ${caseId} ${tupleHash}: ${causeName} expected ${expected} observed ${observed}`);
+    this.caseId = caseId;
+    this.tupleHash = tupleHash;
+    this.causeName = causeName;
+    this.expected = expected;
+    this.observed = observed;
   }
 }
 

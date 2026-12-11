@@ -4,7 +4,7 @@ The finish is part of the plan, not a side loop. A plan has four phases and the
 tick drives all four in order:
 
 1. **work**: the plan steps an agent runs.
-2. **final check**: the plan's own acceptance, including the repository gate.
+2. **final check**: the Conductor check on the plan branch's commit ([24-conductor-check.md](24-conductor-check.md)), then the plan's own extra criteria.
 3. **finish**: the engine opens or reuses the pull request, waits for the gate on
    the exact head, merges, verifies the merge on the base, records it and deletes
    the branch.

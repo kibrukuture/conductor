@@ -2,6 +2,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { z } from "zod";
+import type { CheckVerdict, ConductorCheck } from "#src/capabilities/enforcement/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { contentOf, decodeMcpReply, decodeToolCall, numberOf, recordOf } from "#src/runtime/payloads.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
@@ -19,6 +20,20 @@ export interface TestCtx {
   sessionId: string;
 }
 
+/**
+ * A Conductor check that always passes, for tests that are not about
+ * enforcement and whose workspaces are not git repositories. Enforcement tests
+ * use the real checker on fixture repositories instead. Production has no such
+ * stand-in: a Conductor built without one runs the real checker.
+ */
+export const standInCompliantCheck: ConductorCheck = (): CheckVerdict => ({
+  state: "compliant",
+  diagnostics: [],
+  treeHash: "stand-in",
+  checkerVersion: "stand-in",
+  durationMs: 0,
+});
+
 export function makeCtx(
   options: {
     db?: Database;
@@ -30,6 +45,8 @@ export function makeCtx(
     attach?: boolean;
     sessionRuntimeId?: string;
     config?: ConductorConfig;
+    /** The Conductor check; left out, the always-compliant stand-in. */
+    checkTarget?: ConductorCheck;
   } = {},
 ): TestCtx {
   const db = options.db ?? openDatabase(options.dbPath ?? ":memory:");
@@ -53,7 +70,6 @@ export function makeCtx(
     options.config ??
     ({
       ...DEFAULT_CONFIG,
-      policy: { ...DEFAULT_CONFIG.policy, repoGateCommand: "true" },
     } satisfies ConductorConfig);
   const conductor = new Conductor({
     db,
@@ -62,6 +78,7 @@ export function makeCtx(
     ownerId: options.ownerId ?? "daemon-a",
     workspaceRoot: root,
     config,
+    checkTarget: options.checkTarget ?? standInCompliantCheck,
   });
   const workspace = mustExist(
     conductor.registerWorkspace({ name: "test", rootPath: root }),

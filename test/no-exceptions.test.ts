@@ -19,7 +19,7 @@ const ESLINT_CONFIG = /(?:^|\/)eslint\.config\.(?:mjs|cjs|js|ts)$/;
 const BASELINES = new Set(["naming-baseline.json", "structure-baseline.json", "tsconfig.strict-baseline.json"]);
 const SUPPRESSIONS = "eslint-suppressions.json";
 const SOFT_PROOFS = new Set(["structure-cohesion.json"]);
-const CONFIG_FILES = ["package.json", "tools/typecheck/eslint.config.mjs"];
+const CONFIG_FILES = ["package.json", "tools/typecheck/eslint.config.ts"];
 
 const ESLINT_DISABLE = /^\s*(?:\/\/|\/\*|\*)\s*eslint-disable/;
 const TS_ESCAPE = /^\s*(?:\/\/|\/\*|\*)\s*@ts-(?:ignore|expect-error|nocheck)/;
@@ -197,7 +197,7 @@ describe("the no-exceptions scanner", () => {
   test("a warn severity fails", () => {
     const findings = scanTree([
       CLEAN,
-      { path: "tools/typecheck/eslint.config.mjs", source: 'export default { rules: { "no-console": "warn" } };' },
+      { path: "tools/typecheck/eslint.config.ts", source: 'export default { rules: { "no-console": "warn" } };' },
     ]);
     expect(findings.map((finding) => finding.kind)).toContain("warn-only");
   });

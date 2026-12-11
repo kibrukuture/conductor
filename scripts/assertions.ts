@@ -1,17 +1,18 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { parse } from "@babel/parser";
-import * as t from "@babel/types";
+import { scanSyntax } from "#src/capabilities/enforcement/index.ts";
 
 /**
  * The assertion gate is absolute: no `as` (except `as const`), no angle-bracket
- * assertion, no `any`, and no non-null `!` anywhere in the tree. There is no
- * baseline and no ratchet, so a single new site fails the gate.
+ * assertion, no `any`, no non-null `!` and no TypeScript suppression comment
+ * anywhere in the tree. There is no baseline and no ratchet, so a single new
+ * site fails the gate. The rules themselves are the Conductor check's syntax
+ * rules; this script only keeps Conductor's own gate output stable.
  */
 
 const ROOTS: readonly string[] = ["src", "test", "bench", "scripts", "bin", "demo"];
 
-export type AssertionRule = "as-cast" | "type-assertion" | "non-null" | "any";
+export type AssertionRule = "as-cast" | "type-assertion" | "non-null" | "any" | "ts-directive";
 
 export interface AssertionReport {
   readonly file: string;
@@ -19,29 +20,21 @@ export interface AssertionReport {
   readonly line: number;
 }
 
-/** Every assertion node in one file, with the rule it violates. */
+const RULE_NAMES: Readonly<Record<string, AssertionRule>> = {
+  "CTS-AS": "as-cast",
+  "CTS-ANGLE": "type-assertion",
+  "CTS-NONNULL": "non-null",
+  "CTS-ANY": "any",
+  "CTS-TS-DIRECTIVE": "ts-directive",
+};
+
+/** Every assertion site in one file, with the rule it violates. */
 export function scanSource(source: string, file: string): AssertionReport[] {
-  const ast = parse(source, { sourceType: "module", plugins: ["typescript"], errorRecovery: true });
   const report: AssertionReport[] = [];
-  t.traverseFast(ast, (node) => {
-    const line = node.loc?.start.line ?? 1;
-    if (t.isTSAsExpression(node)) {
-      // as const is a literal-type annotation, not a type escape hatch.
-      if (!isConstAssertion(node)) report.push({ file, rule: "as-cast", line });
-      return;
-    }
-    if (t.isTSTypeAssertion(node)) {
-      report.push({ file, rule: "type-assertion", line });
-      return;
-    }
-    if (t.isTSNonNullExpression(node)) {
-      report.push({ file, rule: "non-null", line });
-      return;
-    }
-    if (t.isTSAnyKeyword(node)) {
-      report.push({ file, rule: "any", line });
-    }
-  });
+  for (const diagnostic of scanSyntax(source, file)) {
+    const rule = RULE_NAMES[diagnostic.ruleId];
+    if (rule) report.push({ file, rule, line: diagnostic.line });
+  }
   return report;
 }
 
@@ -58,10 +51,6 @@ export function scanTree(root: string): AssertionReport[] {
 /** The gate's verdict: every reported site is a failure, with no allowance. */
 export function evaluateAssertions(report: readonly AssertionReport[]): { clean: boolean; sites: AssertionReport[] } {
   return { clean: report.length === 0, sites: [...report] };
-}
-
-function isConstAssertion(node: t.TSAsExpression): boolean {
-  return t.isTSTypeReference(node.typeAnnotation) && t.isIdentifier(node.typeAnnotation.typeName, { name: "const" });
 }
 
 function walk(dir: string, base: string): string[] {

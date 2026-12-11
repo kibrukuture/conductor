@@ -24,7 +24,11 @@ export interface Clock {
 export const systemClock: Clock = { now: () => Date.now() };
 
 export class FixedClock implements Clock {
-  constructor(private t: number) {}
+  private t: number;
+
+  constructor(t: number) {
+    this.t = t;
+  }
   now(): number {
     return this.t;
   }
@@ -47,13 +51,15 @@ export type ErrorCode =
   | "internal";
 
 export class ConductorError extends Error {
-  constructor(
-    public readonly code: ErrorCode,
-    message: string,
-    public readonly details?: unknown,
-    public readonly isRetryable: boolean = false,
-  ) {
+  public readonly code: ErrorCode;
+  public readonly details: unknown;
+  public readonly isRetryable: boolean;
+
+  constructor(code: ErrorCode, message: string, details?: unknown, isRetryable: boolean = false) {
     super(message);
+    this.code = code;
+    this.details = details;
+    this.isRetryable = isRetryable;
     this.name = "ConductorError";
   }
 }

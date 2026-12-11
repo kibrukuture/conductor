@@ -80,6 +80,13 @@ export const GATE_PATHS: readonly string[] = [
   "scripts/cohesion.ts",
   "test/merge-referee.test.ts",
   "scripts/schemas.ts",
+  "src/capabilities/enforcement/application/run-check.ts",
+  "src/capabilities/enforcement/application/syntax-scan.ts",
+  "src/capabilities/enforcement/application/target-tree.ts",
+  "src/capabilities/enforcement/application/type-check.ts",
+  "src/capabilities/enforcement/domain/rule-catalog.ts",
+  "src/capabilities/enforcement/domain/verdict.ts",
+  "tools/typecheck/eslint.config.ts",
   "tsconfig.strict-baseline.json",
   "tsconfig.strict.json",
 ];

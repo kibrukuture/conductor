@@ -3,6 +3,7 @@ import type { Skill } from "#src/agent/skills.ts";
 import * as approvalFlow from "#src/capabilities/approvals/index.ts";
 import * as compactionLifecycle from "#src/capabilities/compaction/index.ts";
 import { withEffect } from "#src/capabilities/effects/index.ts";
+import type { ConductorCheck } from "#src/capabilities/enforcement/index.ts";
 import * as planLifecycle from "#src/capabilities/plans/index.ts";
 import * as promptComposition from "#src/capabilities/plans/index.ts";
 import {
@@ -57,6 +58,7 @@ export abstract class ServiceRuntime extends ServicePlans {
   declare readonly metrics?: Metrics;
   declare readonly tracer?: Tracer;
   declare readonly sound: SoundPlayer;
+  declare readonly checkTarget: ConductorCheck;
   async autoDecideApprovals(limit = 50): Promise<number> {
     return approvalFlow.autoDecideApprovals(this, limit);
   }

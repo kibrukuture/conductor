@@ -11,6 +11,7 @@ import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, isRecord, mustExist, row, rows } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { jsonLogger } from "#src/shared/logging.ts";
+import { standInCompliantCheck } from "#test/helpers.ts";
 
 const NOW = 1_700_000_000_000;
 
@@ -193,6 +194,7 @@ describe("completion video from plan finish", () => {
       now: NOW,
       logger: jsonLogger("error"),
       ownerId: "test",
+      checkTarget: standInCompliantCheck,
     });
 
     const videoPath = join(root, ".conductor", "videos", `${plan.id}.mp4`);
@@ -223,6 +225,7 @@ describe("completion video from plan finish", () => {
       now: NOW,
       logger: jsonLogger("error"),
       ownerId: "test",
+      checkTarget: standInCompliantCheck,
     });
 
     expect(existsSync(join(root, ".conductor", "videos", `${plan.id}.mp4`))).toBe(false);

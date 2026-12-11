@@ -110,16 +110,15 @@ export function evaluatePlan(
       });
       return mustExist(getPlan(db, planId), "row").status;
     }
-    // A plan with an unrun or failed final gate is not done, even when every step is.
-    // Nor is it done before its branch has a recorded merge.
-    const isGatePending = plan.final_check_status === "pending";
-    const hasGateFailed = plan.final_check_status === "failed";
+    // A plan is done only after its final gate, which always runs the Conductor
+    // check, has passed. An unrun ('none' or 'pending') or failed gate keeps it
+    // open, even when every step is done. Nor is it done before its merge.
+    const hasGatePassed = plan.final_check_status === "passed";
     // A real plan is done only after the engine finish recorded its merge.
     // A workspace outside a repository has no merge to wait for.
     const hasFinishMergeEvent = plan.base_commit === null || plan.finish_status === "merged";
     if (
-      !isGatePending &&
-      !hasGateFailed &&
+      hasGatePassed &&
       hasFinishMergeEvent &&
       unfinished.length === 0 &&
       blocked.length === 0 &&

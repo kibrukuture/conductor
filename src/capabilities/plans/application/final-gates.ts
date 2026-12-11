@@ -3,6 +3,14 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { type AcceptanceCriterion, runAcceptance } from "#src/agent/verify.ts";
 import { withEffect } from "#src/capabilities/effects/index.ts";
+import {
+  type CheckState,
+  type CheckVerdict,
+  type ConductorCheck,
+  formatVerdict,
+  isPassingState,
+  summarizeVerdict,
+} from "#src/capabilities/enforcement/index.ts";
 import { finishStage, startStage } from "#src/capabilities/plans/application/stage-events.ts";
 import type { PlanRow } from "#src/capabilities/plans/domain/plan.ts";
 import { captureEvidence } from "#src/capabilities/truth/index.ts";
@@ -13,7 +21,6 @@ import type { ConductorConfig } from "#src/shared/config.ts";
 import { hashString, parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { resolveInside } from "#src/shared/fs.ts";
-import { includeRepoGate } from "#src/shared/gates.ts";
 import type { Logger } from "#src/shared/logging.ts";
 
 /** The state a plan-level final check reads. */
@@ -23,6 +30,35 @@ export interface FinalGateHost {
   readonly now: number;
   readonly logger: Logger;
   readonly ownerId: string;
+  /** Conductor's own check. Production always wires the real checker. */
+  readonly checkTarget: ConductorCheck;
+}
+
+/**
+ * How a failed Conductor check is retried. A rule finding or an unprovable
+ * tree is deterministic: the same tree fails the same way. A checker that
+ * could not run gets one retry, then blocks instead of looping.
+ */
+export function classifyCheckFailure(state: CheckState, attempt: number): "transient" | "deterministic" {
+  switch (state) {
+    case "error":
+      return attempt < 2 ? "transient" : "deterministic";
+    case "compliant":
+    case "noncompliant":
+    case "unverified":
+      return "deterministic";
+  }
+}
+
+/** The verdict as stored in audit rows: everything a later reader needs to re-judge it. */
+function verdictRecord(verdict: CheckVerdict): Record<string, unknown> {
+  return {
+    state: verdict.state,
+    treeHash: verdict.treeHash,
+    checkerVersion: verdict.checkerVersion,
+    durationMs: verdict.durationMs,
+    diagnostics: verdict.diagnostics,
+  };
 }
 
 /**
@@ -74,10 +110,8 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
     const workspace = session ? getWorkspace(host.db, session.workspace_id) : null;
     if (!workspace) continue;
     const head = finalGateHead(plan, workspace.root_path);
-    const criteria = includeRepoGate(
-      parseJson<AcceptanceCriterion[]>(plan.final_check_json, []),
-      host.config.policy.repoGateCommand,
-    );
+    // The plan's own criteria only add to the Conductor check; none replaces it.
+    const criteria = parseJson<AcceptanceCriterion[]>(plan.final_check_json, []);
     const recordedCriteria = criteria.filter(
       (criterion): criterion is Extract<AcceptanceCriterion, { kind: "command" }> =>
         criterion.kind === "command" && criterion.record === true,
@@ -109,6 +143,23 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
         classify: (error) => classifyFinalGateFailure(String(error), ""),
       },
       async (context) => {
+        // The plan branch's exact commit is judged, never whatever the main folder has checked out.
+        const verdict = host.checkTarget(workspace.root_path, { ref: plan.branch ? (head ?? plan.branch) : null });
+        if (!isPassingState(verdict.state)) {
+          const summary = summarizeVerdict(verdict);
+          const output = formatVerdict(verdict);
+          const kind = classifyCheckFailure(verdict.state, attempts);
+          recordFinalFailure(host, context, {
+            planId: plan.id,
+            kind,
+            attempts,
+            head,
+            summary,
+            output,
+            check: verdictRecord(verdict),
+          });
+          return { hasPassed: false };
+        }
         let recordedFailure: string | null = null;
         if (recordedCriteria.length > 0) {
           const evidence = await captureEvidence({
@@ -141,7 +192,6 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
         });
         const hasPassed = acceptance.hasPassed && recordedFailure === null;
         const summary = recordedFailure ?? acceptance.failureSummary;
-        const outputHash = hashString(acceptance.outputTail);
         if (hasPassed) {
           await recordPlanVideo(host, plan.id, workspace.root_path, attempts, context.token);
           tx(host.db, () => {
@@ -157,49 +207,20 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
             audit(host.db, now, "system", "plan.final_check_passed", "plan", plan.id, undefined, {
               effectToken: context.token,
               attempt: attempts,
+              check: verdictRecord(verdict),
             });
           });
           return { hasPassed: true };
         }
-        const kind = classifyFinalGateFailure(summary, acceptance.outputTail);
-        if (kind === "transient") {
-          const nextRetryAt = now + backoffMs(attempts);
-          tx(host.db, () => {
-            if (!context.isCurrent()) return;
-            host.db
-              .query(
-                `UPDATE plans SET final_check_status = 'pending', final_check_kind = 'transient',
-                   final_check_attempts = ?, final_check_next_retry_at = ?, final_check_head = ?,
-                   final_check_output_hash = ?, updated_at = ? WHERE id = ?`,
-              )
-              .run(attempts, nextRetryAt, head, outputHash, now, plan.id);
-            audit(host.db, now, "system", "plan.final_check_retried", "plan", plan.id, undefined, {
-              summary,
-              output: acceptance.outputTail,
-              nextRetryAt,
-              attempts,
-              effectToken: context.token,
-            });
-          });
-        } else {
-          tx(host.db, () => {
-            if (!context.isCurrent()) return;
-            host.db
-              .query(
-                `UPDATE plans SET final_check_status = 'failed', final_check_kind = 'deterministic',
-                   final_check_attempts = ?, final_check_next_retry_at = NULL, final_check_head = ?,
-                   final_check_output_hash = ?, status = 'blocked', updated_at = ?
-                 WHERE id = ? AND status = 'active'`,
-              )
-              .run(attempts, head, outputHash, now, plan.id);
-            audit(host.db, now, "system", "plan.final_check_failed", "plan", plan.id, undefined, {
-              summary,
-              output: acceptance.outputTail,
-              effectToken: context.token,
-              attempt: attempts,
-            });
-          });
-        }
+        recordFinalFailure(host, context, {
+          planId: plan.id,
+          kind: classifyFinalGateFailure(summary, acceptance.outputTail),
+          attempts,
+          head,
+          summary,
+          output: acceptance.outputTail,
+          check: verdictRecord(verdict),
+        });
         return { hasPassed: false };
       },
     );
@@ -255,6 +276,69 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
     });
   }
   return ran;
+}
+
+interface FinalFailure {
+  readonly planId: string;
+  readonly kind: "transient" | "deterministic";
+  readonly attempts: number;
+  readonly head: string | null;
+  readonly summary: string;
+  readonly output: string;
+  readonly check: Record<string, unknown>;
+}
+
+/**
+ * A transient failure schedules a retry; a deterministic one blocks the plan.
+ * The Conductor check and the plan's own criteria record failures the same way.
+ */
+function recordFinalFailure(
+  host: FinalGateHost,
+  context: { readonly token: number; isCurrent(): boolean },
+  failure: FinalFailure,
+): void {
+  const now = host.now;
+  const outputHash = hashString(failure.output);
+  if (failure.kind === "transient") {
+    const nextRetryAt = now + backoffMs(failure.attempts);
+    tx(host.db, () => {
+      if (!context.isCurrent()) return;
+      host.db
+        .query(
+          `UPDATE plans SET final_check_status = 'pending', final_check_kind = 'transient',
+             final_check_attempts = ?, final_check_next_retry_at = ?, final_check_head = ?,
+             final_check_output_hash = ?, updated_at = ? WHERE id = ?`,
+        )
+        .run(failure.attempts, nextRetryAt, failure.head, outputHash, now, failure.planId);
+      audit(host.db, now, "system", "plan.final_check_retried", "plan", failure.planId, undefined, {
+        summary: failure.summary,
+        output: failure.output,
+        nextRetryAt,
+        attempts: failure.attempts,
+        effectToken: context.token,
+        check: failure.check,
+      });
+    });
+    return;
+  }
+  tx(host.db, () => {
+    if (!context.isCurrent()) return;
+    host.db
+      .query(
+        `UPDATE plans SET final_check_status = 'failed', final_check_kind = 'deterministic',
+           final_check_attempts = ?, final_check_next_retry_at = NULL, final_check_head = ?,
+           final_check_output_hash = ?, status = 'blocked', updated_at = ?
+         WHERE id = ? AND status = 'active'`,
+      )
+      .run(failure.attempts, failure.head, outputHash, now, failure.planId);
+    audit(host.db, now, "system", "plan.final_check_failed", "plan", failure.planId, undefined, {
+      summary: failure.summary,
+      output: failure.output,
+      effectToken: context.token,
+      attempt: failure.attempts,
+      check: failure.check,
+    });
+  });
 }
 
 /**

@@ -1,14 +1,3 @@
-import type { AcceptanceCriterion } from "#src/agent/verify.ts";
-
-/**
- * The repo gate is mandatory. A plan may add its own checks, but it can never
- * remove this one, so the local final gate and CI run the same command.
- */
-export function includeRepoGate(criteria: readonly AcceptanceCriterion[], command: string): AcceptanceCriterion[] {
-  const hasGate = criteria.some((criterion) => criterion.kind === "command" && criterion.command.trim() === command);
-  return hasGate ? [...criteria] : [{ kind: "command", command }, ...criteria];
-}
-
 /**
  * Files whose change can alter what a proof means, so an earlier step is
  * re-checked against today's gate. This is deliberately short: it holds the
@@ -29,6 +18,13 @@ export const PROTECTED_GATE_FILES = [
   "scripts/schemas.ts",
   "scripts/structure.ts",
   "scripts/typecheck-strict.ts",
+  "src/capabilities/enforcement/application/run-check.ts",
+  "src/capabilities/enforcement/application/syntax-scan.ts",
+  "src/capabilities/enforcement/application/target-tree.ts",
+  "src/capabilities/enforcement/application/type-check.ts",
+  "src/capabilities/enforcement/domain/rule-catalog.ts",
+  "src/capabilities/enforcement/domain/verdict.ts",
+  "tools/typecheck/eslint.config.ts",
   "src/shared/db.ts",
   "src/shared/truth-migrations.ts",
   "structure-baseline.json",

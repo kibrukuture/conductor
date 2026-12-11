@@ -87,7 +87,11 @@ function gateStatus(
 
 /** The real pull request surface: gh for the PR and its gate, git for refs. */
 export class GitHubPullRequestPort implements FinishPullRequestPort {
-  constructor(private readonly root: string) {}
+  private readonly root: string;
+
+  constructor(root: string) {
+    this.root = root;
+  }
 
   openOrFind(input: {
     readonly branch: string;
@@ -212,7 +216,11 @@ export class GitHubPullRequestPort implements FinishPullRequestPort {
 
 /** The local ref surface finish needs. */
 export class GitPlanRepo implements FinishRepo {
-  constructor(private readonly root: string) {}
+  private readonly root: string;
+
+  constructor(root: string) {
+    this.root = root;
+  }
 
   fetch(): void {
     const fetchRun = git(this.root, ["fetch", "origin"]);

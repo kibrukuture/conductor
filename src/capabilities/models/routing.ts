@@ -136,7 +136,11 @@ export function writeRoleModels(configPath: string, role: ModelRole, models: Mod
 
 /** Reads the persisted cooldowns from `model_health`. */
 export class SqliteModelHealth implements ModelHealth {
-  constructor(private db: Database) {}
+  private db: Database;
+
+  constructor(db: Database) {
+    this.db = db;
+  }
 
   isDown(model: string, now: number): boolean {
     const raw = this.db.query("SELECT * FROM model_health WHERE model = ?").get(model);

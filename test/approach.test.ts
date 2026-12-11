@@ -37,7 +37,6 @@ function setup(options: { requireApproachPolicy?: boolean; onPrompt?: (key: stri
       policy: {
         ...DEFAULT_CONFIG.policy,
         requireApproach: options.requireApproachPolicy ?? false,
-        repoGateCommand: "true",
       },
     },
   });

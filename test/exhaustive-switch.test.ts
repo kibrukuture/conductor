@@ -80,7 +80,7 @@ export function run(mode: Mode): string {
   });
 
   test("the eslint switch-exhaustiveness rule is enabled", () => {
-    const config = readFileSync(join(ROOT, "tools/typecheck/eslint.config.mjs"), "utf8");
+    const config = readFileSync(join(ROOT, "tools/typecheck/eslint.config.ts"), "utf8");
     expect(config).toContain("switch-exhaustiveness-check");
   });
 });

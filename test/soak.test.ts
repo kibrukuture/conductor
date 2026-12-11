@@ -4,6 +4,7 @@ import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { standInCompliantCheck } from "#test/helpers.ts";
 
 describe("soak (fast)", () => {
   test("20 plans over bounded ticks leave nothing stuck and the database bounded", async () => {
@@ -12,6 +13,7 @@ describe("soak (fast)", () => {
     const runtime = new FakeRuntime({ now: () => clock.now() });
     runtime.addSession("rt-soak", "ws");
     const conductor = new Conductor({
+      checkTarget: standInCompliantCheck,
       db,
       clock,
       runtime,

@@ -19,7 +19,11 @@ export {
   renderBriefing,
 } from "#src/capabilities/plans/application/briefing-render.ts";
 export { type EscalationHost, escalateBlockedSteps } from "#src/capabilities/plans/application/escalation.ts";
-export { type FinalGateHost, runFinalGates } from "#src/capabilities/plans/application/final-gates.ts";
+export {
+  classifyCheckFailure,
+  type FinalGateHost,
+  runFinalGates,
+} from "#src/capabilities/plans/application/final-gates.ts";
 export {
   type OrphanedStepHost,
   reconcileOrphanedSteps,

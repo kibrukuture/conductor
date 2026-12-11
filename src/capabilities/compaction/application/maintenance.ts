@@ -19,7 +19,11 @@ export class EngineMaintenance {
   private lastOptimizeAt = 0;
   private lastConsolidateAt = 0;
 
-  constructor(private readonly host: MaintenanceHost) {}
+  private readonly host: MaintenanceHost;
+
+  constructor(host: MaintenanceHost) {
+    this.host = host;
+  }
 
   /** True when the consolidation interval has elapsed; updates the clock. */
   dueForConsolidation(now = this.host.now): boolean {

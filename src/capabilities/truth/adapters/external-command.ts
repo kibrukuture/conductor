@@ -4,13 +4,17 @@ export type ExternalFailure = "timeout" | "not-a-repository" | "command-failed";
 
 /** A typed external failure, so a caller can retry a timeout but not a bad root. */
 export class ExternalCommandError extends ConductorError {
-  constructor(
-    readonly command: string,
-    readonly args: readonly string[],
-    readonly failure: ExternalFailure,
-    readonly detail: string,
-  ) {
+  readonly command: string;
+  readonly args: readonly string[];
+  readonly failure: ExternalFailure;
+  readonly detail: string;
+
+  constructor(command: string, args: readonly string[], failure: ExternalFailure, detail: string) {
     super("internal", `${command} ${args.join(" ")} ${failure}: ${detail}`, { command, args, failure });
+    this.command = command;
+    this.args = args;
+    this.failure = failure;
+    this.detail = detail;
   }
 }
 

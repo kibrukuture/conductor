@@ -12,7 +12,7 @@ import type { NormalizedEvent } from "#src/runtime/integrations.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { type Database, openDatabase } from "#src/shared/db.ts";
-import { jsonRecord, messageOf, rejectionOf, textIn } from "#test/helpers.ts";
+import { jsonRecord, messageOf, rejectionOf, standInCompliantCheck, textIn } from "#test/helpers.ts";
 
 interface Ctx {
   db: Database;
@@ -39,7 +39,14 @@ function setup(): Ctx {
     },
   });
   runtime.addSession("rt-1", "ws");
-  const conductor = new Conductor({ db, clock, runtime, ownerId: "daemon-a", workspaceRoot: root });
+  const conductor = new Conductor({
+    checkTarget: standInCompliantCheck,
+    db,
+    clock,
+    runtime,
+    ownerId: "daemon-a",
+    workspaceRoot: root,
+  });
   const workspace = mustExist(
     conductor.registerWorkspace({ name: "test", rootPath: root }),
     "conductor.registerWorkspace({ name:  test , rootPa",
@@ -108,6 +115,7 @@ describe("service flows", () => {
   test("a second daemon cannot attach to a leased session", () => {
     ctx.conductor.attachSession(ctx.sessionId, "tester");
     const other = new Conductor({
+      checkTarget: standInCompliantCheck,
       db: ctx.db,
       clock: ctx.clock,
       runtime: ctx.runtime,
@@ -270,6 +278,7 @@ describe("service flows", () => {
     const runtime = new RecordingRuntime({ now: () => ctx.clock.now() });
     runtime.addSession("rt-1", "ws");
     const conductor = new Conductor({
+      checkTarget: standInCompliantCheck,
       db: ctx.db,
       clock: ctx.clock,
       runtime,

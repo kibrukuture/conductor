@@ -16,7 +16,6 @@ import type { PlanRow, StepInput } from "#src/engine/rows.ts";
 import { getPlan, getPlanSteps, getSession, validatePlanSteps } from "#src/engine/store.ts";
 import { ConductorError, mustExist, row as rowOf, toJson, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
-import { includeRepoGate } from "#src/shared/gates.ts";
 
 export function updatePlan(
   host: PlanLifecycleHost,
@@ -215,7 +214,8 @@ export function createPlan(
         })),
       ]
     : withEvidence;
-  const finalCheck = includeRepoGate(input.finalCheck ?? [], host.config.policy.repoGateCommand);
+  // A plan's own final criteria only add to the Conductor check, which always runs.
+  const finalCheck = input.finalCheck ?? [];
   return tx(host.db, () => {
     const created = createPlanRow(host.db, {
       sessionId: input.sessionId,

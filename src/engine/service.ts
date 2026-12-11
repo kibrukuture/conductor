@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { loadSkills, type Skill } from "#src/agent/skills.ts";
 import { EngineMaintenance } from "#src/capabilities/compaction/index.ts";
+import { type ConductorCheck, runConductorCheck } from "#src/capabilities/enforcement/index.ts";
 import { type EventRow, EventStream } from "#src/capabilities/events/index.ts";
 import type { ModelCatalogSource } from "#src/capabilities/models/index.ts";
 import { requeueBlockedRepairs } from "#src/capabilities/plans/application/failure/request.ts";
@@ -50,6 +51,7 @@ export class Conductor extends ServiceRuntime {
   override readonly ownerId: string;
   override readonly workspaceRoot: string;
   readonly judge?: ConductorOptions["judge"];
+  override readonly checkTarget: ConductorCheck;
   override readonly logger: Logger;
   override readonly notifiers: Notifier[];
   override readonly skills: Skill[];
@@ -87,6 +89,7 @@ export class Conductor extends ServiceRuntime {
     this.ownerId = options.ownerId ?? `conductor:${process.pid}:${Date.now()}`;
     this.workspaceRoot = options.workspaceRoot ?? this.config.workspaceRoot ?? process.cwd();
     this.judge = options.judge;
+    this.checkTarget = options.checkTarget ?? runConductorCheck;
     this.logger = options.logger ?? silentLogger;
     this.notifiers = options.notifiers ?? [];
     this.skills = this.config.skills.dir ? loadSkills(resolve(this.workspaceRoot, this.config.skills.dir)) : [];

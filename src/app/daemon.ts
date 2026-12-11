@@ -7,12 +7,17 @@ export class Daemon {
   private ticking = false;
   private lastFlush = 0;
 
-  constructor(
-    private conductor: Conductor,
-    private tickMs = 1000,
-    private exporter?: HttpMetricsExporter,
-    private flushMs = 30_000,
-  ) {}
+  private conductor: Conductor;
+  private tickMs: number;
+  private exporter: HttpMetricsExporter | undefined;
+  private flushMs: number;
+
+  constructor(conductor: Conductor, tickMs = 1000, exporter?: HttpMetricsExporter, flushMs = 30_000) {
+    this.conductor = conductor;
+    this.tickMs = tickMs;
+    this.exporter = exporter;
+    this.flushMs = flushMs;
+  }
 
   async start(): Promise<void> {
     this.stopped = false;

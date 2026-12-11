@@ -76,7 +76,7 @@ export function digestFor(
     kind,
     remedy: rule.remedy,
     files: detail.files ?? [],
-    commands: ["bun run gate"],
+    commands: ["conductor check"],
     postCondition: "the acceptance passes on the repaired tree and the run binds",
     evidenceHashes: detail.evidenceHashes ?? [],
   };

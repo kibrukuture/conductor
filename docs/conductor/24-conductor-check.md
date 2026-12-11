@@ -1,0 +1,60 @@
+# The Conductor check
+
+The Conductor check is the one verdict a target's code must pass before a plan can
+finish. It is Conductor's own code, rules and compiler. Nothing in the target
+(scripts, configs, AGENTS.md, skills, environment) can change what it checks or
+how. This replaces the old configurable repository gate (`policy.repoGateCommand`,
+default `bun run gate`), which ran whatever the target's `package.json` said. A
+target whose `gate` script was `true` passed every plan.
+
+## What runs
+
+`conductor check [path] [--ref <commit>] [--json]`, and the same function from
+the final gate.
+
+1. **Git decides the files.** The commit (`--ref`, or HEAD) is read with
+   `git ls-tree` and `git cat-file --batch`, and Conductor writes the blobs into
+   its own temporary folder. No checkout runs, so no hook, smudge filter,
+   `export-ignore` attribute or `core.fsmonitor` of the target can run code or
+   hide a file. Without `--ref`, the working tree must also match HEAD.
+2. **Syntax rules**, read with the same TypeScript parser as the type check:
+   no `as` (except `as const`), no `<T>value`, no non-null `!` (including
+   `let x!: T` and `field!: T`), no `any`, and no `@ts-ignore`,
+   `@ts-expect-error` or `@ts-nocheck`.
+3. **Type check** with Conductor's pinned TypeScript 5.9 compiler API and its
+   strict flag set (`strict`, `exactOptionalPropertyTypes`,
+   `noUncheckedIndexedAccess`, `noPropertyAccessFromIndexSignature`,
+   `noImplicitReturns`, `noUnusedLocals`, `noUnusedParameters`,
+   `erasableSyntaxOnly`, `noUncheckedSideEffectImports`, `allowJs: false`, and
+   the rest of `tsconfig.strict.json`). From the target's `tsconfig.json` only
+   `paths`, `baseUrl`, `jsx`, `lib`, `types` and `moduleResolution` are read.
+   `extends` is not followed. Every strictness flag is forced.
+
+## The verdict
+
+| State | Meaning | Final gate |
+|---|---|---|
+| `compliant` | no finding | passes, then the plan's extra criteria run |
+| `noncompliant` | a rule or type finding | plan blocked (deterministic) |
+| `unverified` | JavaScript source, a symlinked source, no TypeScript, or uncommitted changes | plan blocked |
+| `error` | not a repository root, no such commit, or the checker failed | one retry, then blocked |
+
+Only `compliant` passes. Every verdict carries the git tree hash it judged and
+the checker version, and the final gate writes the whole verdict into the
+`plan.final_check_passed`, `plan.final_check_failed` or
+`plan.final_check_retried` audit row.
+
+Each finding is `{ ruleId, file, line, column, message, fixRecipe }`; the fix
+recipe says what to write instead.
+
+## What does not exist yet
+
+- **A repair loop after a failed final check.** A noncompliant plan is blocked;
+  the agent is not yet sent the diagnostics to fix them (PR-3).
+- **Per-step checks.** Steps still pass on their own acceptance criteria; the
+  Conductor check runs only in the final gate (PR-3).
+- **Lockdown.** The check reads the target's installed `node_modules` for type
+  declarations, Conductor state still lives inside the target, and the agent is
+  not sandboxed (LOCK-1 to LOCK-3).
+- **The plan's extra final criteria** still run as shell commands in the
+  workspace root, not on the plan branch, with Conductor's environment.
