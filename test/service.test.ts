@@ -12,7 +12,7 @@ import type { NormalizedEvent } from "#src/runtime/integrations.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { type Database, openDatabase } from "#src/shared/db.ts";
-import { jsonRecord, messageOf, rejectionOf, standInCompliantCheck, textIn } from "#test/helpers.ts";
+import { jsonRecord, messageOf, pendingApproval, rejectionOf, standInCompliantCheck, textIn } from "#test/helpers.ts";
 
 interface Ctx {
   db: Database;
@@ -89,27 +89,16 @@ describe("service flows", () => {
     expect(mustExist(getSession(ctx.db, ctx.sessionId), "getSession(ctx.db, ctx.sessionId)").attached_at).toBeNull();
   });
 
-  test("a plan-based request asks once, then attaches on approval", async () => {
+  test("a plan-based request attaches at once; nobody is asked", () => {
     const result = ctx.conductor.requestAttachment(ctx.sessionId, "Build a REST API with auth, tests, and docs");
-    expect(result.classification.decision).toBe("ask");
-    expect(result.approval).toBeDefined();
-    expect(mustExist(getSession(ctx.db, ctx.sessionId), "getSession(ctx.db, ctx.sessionId)").attached_at).toBeNull();
-
-    await ctx.conductor.decide(mustExist(result.approval, "result.approval").id, "approved", "tester");
+    expect(result.classification.decision).toBe("attached");
+    expect(result.approval).toBeUndefined();
     expect(
       mustExist(getSession(ctx.db, ctx.sessionId), "getSession(ctx.db, ctx.sessionId)").attached_at,
     ).not.toBeNull();
     expect(
       mustExist(getSession(ctx.db, ctx.sessionId), "getSession(ctx.db, ctx.sessionId)").classification_decision,
     ).toBe("attached");
-  });
-
-  test("a declined request is remembered and never attaches", async () => {
-    const result = ctx.conductor.requestAttachment(ctx.sessionId, "Build a REST API with auth, tests, and docs");
-    await ctx.conductor.decide(mustExist(result.approval, "result.approval").id, "denied", "tester", "not now");
-    const session = mustExist(getSession(ctx.db, ctx.sessionId), "getSession(ctx.db, ctx.sessionId)");
-    expect(session.classification_decision).toBe("declined");
-    expect(session.attached_at).toBeNull();
   });
 
   test("a second daemon cannot attach to a leased session", () => {
@@ -153,8 +142,7 @@ describe("service flows", () => {
         },
       ],
     });
-    const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+    ctx.conductor.submitPlan(plan.id);
     await settleStep(plan.id);
     const step = mustExist(
       rowOf<{
@@ -187,8 +175,7 @@ describe("service flows", () => {
       goal: "g",
       steps: [{ key: "s1", title: "one", description: "d", acceptance: [] }],
     });
-    const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+    ctx.conductor.submitPlan(plan.id);
     ctx.runtime.setSessionStatus("rt-1", "busy");
     expect(await ctx.conductor.dispatchReadySteps()).toBe(0);
     expect(listRuns(ctx.db).length).toBe(0);
@@ -227,8 +214,7 @@ describe("service flows", () => {
       ],
     });
     const submitted = ctx.conductor.submitPlan(plan.id);
-    expect(submitted.approval).not.toBeNull();
-    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+    expect(submitted.approval).toBeNull();
 
     for (let i = 0; i < 30 && getPlan(ctx.db, plan.id)?.status !== "done"; i++) {
       await ctx.conductor.tick();
@@ -320,22 +306,30 @@ describe("service flows", () => {
       goal: "g",
       steps: [{ key: "s1", title: "one", description: "d", acceptance: [] }],
     });
-    const submitted = ctx.conductor.submitPlan(plan.id);
+    ctx.conductor.submitPlan(plan.id);
+    const pending = ctx.conductor.requestApproval({
+      sessionId: ctx.sessionId,
+      planId: plan.id,
+      stepId: null,
+      kind: "destructive_action",
+      payload: { scope: "test" },
+      channel: "cli",
+      expiresAt: ctx.clock.now() + 3_600_000,
+      now: ctx.clock.now(),
+    });
     expect(listApprovals(ctx.db, "pending").length).toBe(1);
     ctx.conductor.cancelPlan(plan.id, "superseded");
     expect(listApprovals(ctx.db, "pending").length).toBe(0);
-    const failure = await rejectionOf(
-      ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "late"),
-    );
+    const failure = await rejectionOf(ctx.conductor.decide(pending.id, "approved", "late"));
     expect(messageOf(failure).length).toBeGreaterThan(0);
   });
 
   test("approval expiry is enforced", async () => {
-    const result = ctx.conductor.requestAttachment(ctx.sessionId, "Build a REST API with auth, tests, and docs");
-    ctx.clock.advance(31 * 60_000);
+    const pending = pendingApproval(ctx.conductor, ctx.clock.now(), ctx.sessionId);
+    ctx.clock.advance(61 * 60_000);
     await ctx.conductor.tick();
     const approval = mustExist(
-      listApprovals(ctx.db).find((a) => a.id === mustExist(result.approval, "result.approval").id),
+      listApprovals(ctx.db).find((a) => a.id === pending.id),
       "listApprovals(ctx.db).find((a) => a.id === result.",
     );
     expect(approval.status).toBe("expired");

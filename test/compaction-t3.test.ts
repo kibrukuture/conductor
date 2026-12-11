@@ -41,7 +41,7 @@ function setup(): { ctx: TestCtx; conductor: Conductor } {
     workspaceRoot: ctx.root,
     config: {
       ...DEFAULT_CONFIG,
-      policy: { ...DEFAULT_CONFIG.policy, autoAcceptPlans: true },
+      policy: { ...DEFAULT_CONFIG.policy },
       compaction: {
         ...DEFAULT_CONFIG.compaction,
         enabled: true,

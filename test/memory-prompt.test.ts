@@ -39,8 +39,7 @@ async function dispatchStep(ctx: ReturnType<typeof setup>, title: string, descri
     goal: "g",
     steps: [{ key: "s1", title, description, acceptance: [] }],
   });
-  const submitted = ctx.conductor.submitPlan(plan.id);
-  await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+  ctx.conductor.submitPlan(plan.id);
   await ctx.conductor.tick();
   return mustExist(ctx.prompts.at(-1), "ctx.prompts.at(-1)");
 }

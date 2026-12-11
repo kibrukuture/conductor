@@ -73,8 +73,7 @@ describe("cost accounting", () => {
       goal: "g",
       steps: [{ key: "s1", title: "one", description: "d", acceptance: [], model: "pricey/model" }],
     });
-    const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+    ctx.conductor.submitPlan(plan.id);
     ctx.runtime.scriptSession("rt-1", [{ outcome: "ok", payload: { usage: { input: 1_000_000, output: 1_000_000 } } }]);
     await ctx.conductor.tick();
     await ctx.conductor.tick();
@@ -101,8 +100,7 @@ describe("cost accounting", () => {
       goal: "g",
       steps: [{ key: "s1", title: "one", description: "d", acceptance: [], model: "pricey/model" }],
     });
-    const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+    ctx.conductor.submitPlan(plan.id);
     await ctx.conductor.tick();
     await ctx.conductor.tick();
     expect(
@@ -120,8 +118,7 @@ describe("price-aware routing", () => {
       goal: "g",
       steps: [{ key: "s1", title: "one", description: "d", acceptance: [] }],
     });
-    const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+    ctx.conductor.submitPlan(plan.id);
     await ctx.conductor.tick();
     expect(ctx.runtime.modelSwitches.map((s) => s.model)).toEqual(["cheap/model"]);
   });
@@ -134,8 +131,7 @@ describe("price-aware routing", () => {
       goal: "g",
       steps: [{ key: "s1", title: "one", description: "d", acceptance: [] }],
     });
-    const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+    ctx.conductor.submitPlan(plan.id);
     await ctx.conductor.tick();
     expect(ctx.runtime.modelSwitches.map((s) => s.model)).toEqual(["pricey/model"]);
   });
@@ -148,8 +144,7 @@ describe("price-aware routing", () => {
       goal: "g",
       steps: [{ key: "research", title: "research it", description: "d", acceptance: [] }],
     });
-    const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+    ctx.conductor.submitPlan(plan.id);
     await ctx.conductor.tick();
     expect(ctx.runtime.modelSwitches.map((s) => s.model)).toEqual(["frontier/model"]);
     expect(mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]").model).toBe(

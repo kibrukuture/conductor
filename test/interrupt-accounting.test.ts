@@ -35,10 +35,9 @@ const ONE_STEP = [
   },
 ];
 
-async function startPlan(ctx: ReturnType<typeof setup>, steps = ONE_STEP) {
+function startPlan(ctx: ReturnType<typeof setup>, steps = ONE_STEP) {
   const plan = ctx.conductor.createPlan({ sessionId: ctx.session.id, title: "p", goal: "g", steps });
-  const submitted = ctx.conductor.submitPlan(plan.id);
-  await ctx.conductor.decide(mustExist(submitted.approval, "approval").id, "approved", "tester");
+  ctx.conductor.submitPlan(plan.id);
   return plan;
 }
 
@@ -93,7 +92,7 @@ describe("an interrupted turn is not a failed attempt", () => {
 
   test("the handler cancels the run, hands the attempt back and leaves the plan active", async () => {
     const ctx = setup();
-    const plan = await startPlan(ctx);
+    const plan = startPlan(ctx);
     const run = beginRun(ctx, plan.id, "run-1");
     const ingested = ctx.conductor.ingestRuntimeEvent(
       {
@@ -118,7 +117,7 @@ describe("an interrupted turn is not a failed attempt", () => {
 
   test("three interrupts at max attempts never block the step", async () => {
     const ctx = setup();
-    const plan = await startPlan(ctx);
+    const plan = startPlan(ctx);
     ctx.db.query("UPDATE steps SET max_attempts = 3 WHERE plan_id = ?").run(plan.id);
     for (let i = 1; i <= 3; i++) {
       beginRun(ctx, plan.id, `run-${i}`);
@@ -141,9 +140,9 @@ describe("an interrupted turn is not a failed attempt", () => {
     expect(getPlan(ctx.db, plan.id)?.status).toBe("active");
   });
 
-  test("a recorded interrupt is repaired: runs cancelled, attempt restored, plan released and audited", async () => {
+  test("a recorded interrupt is repaired: runs cancelled, attempt restored, plan released and audited", () => {
     const ctx = setup();
-    const plan = await startPlan(ctx);
+    const plan = startPlan(ctx);
     const stepId = stepOf(ctx, plan.id).id;
     ctx.db.query("UPDATE steps SET status = 'blocked', attempt_count = 3 WHERE id = ?").run(stepId);
     for (let i = 1; i <= 3; i++) {

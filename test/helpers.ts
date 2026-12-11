@@ -207,3 +207,20 @@ export async function rejectionOf(operation: Promise<unknown>): Promise<unknown>
 export function messageOf(input: unknown): string {
   return input instanceof Error ? input.message : textOf(input);
 }
+
+/**
+ * A pending approval, for tests of the approval plumbing (outbox, notifiers,
+ * metrics). Plans never create one any more: no human approves a plan.
+ */
+export function pendingApproval(conductor: Conductor, now: number, sessionId: string | null = null) {
+  return conductor.requestApproval({
+    sessionId,
+    planId: null,
+    stepId: null,
+    kind: "destructive_action",
+    payload: { scope: "test" },
+    channel: "cli",
+    expiresAt: now + 3_600_000,
+    now,
+  });
+}

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Conductor } from "#src/engine/service.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
+import { mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
 import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 function setup(compaction: Partial<ConductorConfig["compaction"]> = {}) {
@@ -55,8 +55,7 @@ async function seedTape(ctx: TestCtx, conductor: Conductor): Promise<void> {
 
 describe("compaction trigger", () => {
   test("pressure at a boundary compacts, audits, stores the artifact and flags a handoff", async () => {
-    const { ctx, conductor, submitted } = setup();
-    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+    const { ctx, conductor } = setup();
     await seedTape(ctx, conductor);
     ctx.runtime.setContextUsage("rt-1", { tokens: 900, limit: 1000 });
     await conductor.tick();
@@ -85,8 +84,7 @@ describe("compaction trigger", () => {
   });
 
   test("it does not compact twice in a row (cooldown)", async () => {
-    const { ctx, conductor, submitted } = setup();
-    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+    const { ctx, conductor } = setup();
     await seedTape(ctx, conductor);
     ctx.runtime.setContextUsage("rt-1", { tokens: 900, limit: 1000 });
     await conductor.tick();
@@ -96,8 +94,7 @@ describe("compaction trigger", () => {
   });
 
   test("an active run refuses compaction", async () => {
-    const { ctx, conductor, submitted } = setup();
-    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+    const { ctx, conductor } = setup();
     await seedTape(ctx, conductor);
     await conductor.dispatchReadySteps(); // a run is now running
     ctx.runtime.setContextUsage("rt-1", { tokens: 990, limit: 1000 });
@@ -106,8 +103,7 @@ describe("compaction trigger", () => {
   });
 
   test("low pressure does nothing", async () => {
-    const { ctx, conductor, submitted } = setup();
-    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+    const { ctx, conductor } = setup();
     await seedTape(ctx, conductor);
     ctx.runtime.setContextUsage("rt-1", { tokens: 100, limit: 1000 });
     await conductor.tick();
@@ -118,8 +114,7 @@ describe("compaction trigger", () => {
   });
 
   test("a projection with nothing to gain is a no-op", async () => {
-    const { ctx, conductor, submitted } = setup();
-    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+    const { ctx, conductor } = setup();
     // No tape at all: there is nothing to project.
     ctx.runtime.setContextUsage("rt-1", { tokens: 990, limit: 1000 });
     await conductor.tick();
@@ -131,8 +126,7 @@ describe("compaction trigger", () => {
   });
 
   test("compaction disabled means pressure only flags a handoff", async () => {
-    const { ctx, conductor, submitted } = setup({ enabled: false });
-    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+    const { ctx, conductor } = setup({ enabled: false });
     await seedTape(ctx, conductor);
     ctx.runtime.setContextUsage("rt-1", { tokens: 900, limit: 1000 });
     await conductor.tick();

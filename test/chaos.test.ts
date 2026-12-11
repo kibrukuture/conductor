@@ -81,8 +81,7 @@ describe("chaos", () => {
         { key: "s1", title: "first", description: "d", acceptance: [{ kind: "file", path: "a.txt", contains: "one" }] },
       ],
     });
-    const submitted = a.submitPlan(plan.id);
-    await a.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "t");
+    a.submitPlan(plan.id);
     await a.tick();
     expect(mustExist(listRuns(dbA)[0], "listRuns(dbA)[0]").status).toBe("running");
     const runId = mustExist(listRuns(dbA)[0], "listRuns(dbA)[0]").id;

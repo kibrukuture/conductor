@@ -17,7 +17,7 @@ describe("plan-level final gate", () => {
     ctx = makeCtx({ attach: true });
   });
 
-  async function start(finalCheck?: { kind: "command"; command: string }[]) {
+  function start(finalCheck?: { kind: "command"; command: string }[]) {
     const plan = ctx.conductor.createPlan({
       sessionId: ctx.sessionId,
       title: "gated",
@@ -25,20 +25,19 @@ describe("plan-level final gate", () => {
       steps: THREE_STEPS,
       finalCheck,
     });
-    const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+    ctx.conductor.submitPlan(plan.id);
     return plan;
   }
 
   test("a plan with no caller gate still runs the repo gate", async () => {
-    const plan = await start();
+    const plan = start();
     await runPlan(ctx, plan.id);
     expect(mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status).toBe("done");
     expect(mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").final_check_status).toBe("passed");
   });
 
   test("a pending gate keeps the plan active even when every step is done", async () => {
-    const plan = await start([{ kind: "command", command: "true" }]);
+    const plan = start([{ kind: "command", command: "true" }]);
     // Run until all steps are done.
     for (let i = 0; i < 20; i++) {
       const steps = rowsOf<{ status: string }>(
@@ -52,14 +51,14 @@ describe("plan-level final gate", () => {
   });
 
   test("a passing gate ends the plan done", async () => {
-    const plan = await start([{ kind: "command", command: "test -d ." }]);
+    const plan = start([{ kind: "command", command: "test -d ." }]);
     await runPlan(ctx, plan.id);
     expect(mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").final_check_status).toBe("passed");
     expect(mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status).toBe("done");
   });
 
   test("a failing gate blocks the plan and is audited", async () => {
-    const plan = await start([{ kind: "command", command: "echo gate broke >&2; exit 3" }]);
+    const plan = start([{ kind: "command", command: "echo gate broke >&2; exit 3" }]);
     await runPlan(ctx, plan.id);
     expect(mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").final_check_status).toBe("failed");
     expect(mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status).toBe("blocked");
@@ -76,7 +75,7 @@ describe("plan-level final gate", () => {
   });
 
   test("steps still gate each other before the final check runs", async () => {
-    const plan = await start([{ kind: "command", command: "true" }]);
+    const plan = start([{ kind: "command", command: "true" }]);
     await ctx.conductor.tick();
     const steps = rowsOf<{ key: string; status: string }>(
       ctx.db.query("SELECT key, status FROM steps WHERE plan_id = ? AND plan_version = 1 ORDER BY key").all(plan.id),

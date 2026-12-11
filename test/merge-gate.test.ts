@@ -11,7 +11,6 @@ const AUTO = {
   ...DEFAULT_CONFIG,
   policy: {
     ...DEFAULT_CONFIG.policy,
-    autoAcceptPlans: true,
     requireVisualEvidence: false,
     requireResearchEvidence: false,
   },

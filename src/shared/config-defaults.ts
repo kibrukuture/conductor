@@ -21,7 +21,6 @@ export const DEFAULT_CONFIG: ConductorConfig = {
   models: { roles: { plan: [], execute: [], review: [] }, cooldownMs: 300_000, prices: {} },
   notifications: { sound: "none" },
   policy: {
-    autoAcceptPlans: false,
     blockPlanOnBlockedStep: true,
     permissionMode: "safe",
     rematerializeSession: false,

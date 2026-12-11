@@ -41,7 +41,7 @@ function setup(root: string, runtime: FakeRuntime, autoCommit: "off" | "onStep" 
   runtime.addSession("rt-1", "ws");
   const config = {
     ...DEFAULT_CONFIG,
-    policy: { ...DEFAULT_CONFIG.policy, isolateWorktrees: true, autoAcceptPlans: true },
+    policy: { ...DEFAULT_CONFIG.policy, isolateWorktrees: true },
     git: { ...DEFAULT_CONFIG.git, autoCommit },
   };
   const conductor = new Conductor({ db, clock, runtime, config, ownerId: "daemon", workspaceRoot: root });

@@ -30,7 +30,6 @@ function setup(options: { enabled: boolean }) {
       },
       policy: {
         ...DEFAULT_CONFIG.policy,
-        autoAcceptPlans: true,
         escalation: { enabled: options.enabled, extraAttempts: 1, role: "plan" },
       },
     },

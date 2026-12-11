@@ -211,8 +211,7 @@ describe("skills", () => {
         { key: "s1", title: "add a migration", description: "database migration for a new table", acceptance: [] },
       ],
     });
-    const submitted = conductor.submitPlan(plan.id);
-    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+    conductor.submitPlan(plan.id);
     await conductor.tick();
     expect(prompts[0]).toContain("Skills (apply these):");
     expect(prompts[0]).toContain("NEVER EDIT AN APPLIED MIGRATION");

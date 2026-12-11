@@ -137,7 +137,7 @@ describe("conductor spans", () => {
       ownerId: "daemon-a",
       workspaceRoot: root,
       tracer,
-      config: { ...DEFAULT_CONFIG, policy: { ...DEFAULT_CONFIG.policy, autoAcceptPlans: true } },
+      config: { ...DEFAULT_CONFIG, policy: { ...DEFAULT_CONFIG.policy } },
     });
     const workspace = mustExist(
       conductor.registerWorkspace({ name: "t", rootPath: root }),

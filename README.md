@@ -118,7 +118,7 @@ resolved with runtime evidence.
 - `all`: approve everything except the hard denials.
 - `ask`: surface every request.
 
-`policy.autoAcceptPlans: true` removes the plan approval too. The T3 permission
+Plans are never waiting for approval: a submitted plan starts at once. The T3 permission
 prompts are a separate layer owned by T3: they are answered by the thread's
 runtime mode (`runtime.t3code.runtimeMode`), not by Conductor, because T3's MCP
 interface cannot approve permission requests.

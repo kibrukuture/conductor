@@ -14,13 +14,12 @@ import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf } from "
 import { openDatabase } from "#src/shared/db.ts";
 import { makeCtx, type TestCtx, THREE_STEPS } from "#test/helpers.ts";
 
-async function approvedPlan(
+function approvedPlan(
   ctx: TestCtx,
   steps: StepInput[] = [{ key: "s1", title: "one", description: "d", acceptance: [] }],
 ) {
   const plan = ctx.conductor.createPlan({ sessionId: ctx.sessionId, title: "bench", goal: "g", steps });
-  const submitted = ctx.conductor.submitPlan(plan.id);
-  await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "bench");
+  ctx.conductor.submitPlan(plan.id);
   return plan;
 }
 
@@ -33,9 +32,9 @@ describe("bench: plans and runs", () => {
     expect(mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]").status).toBe("ready");
   });
 
-  test("02 dependencies gate the next step", async () => {
+  test("02 dependencies gate the next step", () => {
     const ctx = makeCtx({ attach: true });
-    const plan = await approvedPlan(ctx, THREE_STEPS);
+    const plan = approvedPlan(ctx, THREE_STEPS);
     const steps = getPlanSteps(ctx.db, plan.id);
     expect(
       mustExist(
@@ -74,7 +73,7 @@ describe("bench: plans and runs", () => {
 
   test("05 a plan is done only when every step is done", async () => {
     const ctx = makeCtx({ attach: true });
-    const plan = await approvedPlan(ctx);
+    const plan = approvedPlan(ctx);
     for (let i = 0; i < 6; i++) await ctx.conductor.tick();
     expect(mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status).toBe("done");
     expect(getPlanSteps(ctx.db, plan.id).every((s) => s.status === "done")).toBe(true);
@@ -82,7 +81,7 @@ describe("bench: plans and runs", () => {
 
   test("06 a blocked step blocks the plan", async () => {
     const ctx = makeCtx({ attach: true });
-    const plan = await approvedPlan(ctx, [
+    const plan = approvedPlan(ctx, [
       {
         key: "s1",
         title: "never",
@@ -96,9 +95,9 @@ describe("bench: plans and runs", () => {
     expect(mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status).toBe("blocked");
   });
 
-  test("07 cancelling a plan cancels its open steps", async () => {
+  test("07 cancelling a plan cancels its open steps", () => {
     const ctx = makeCtx({ attach: true });
-    const plan = await approvedPlan(ctx);
+    const plan = approvedPlan(ctx);
     ctx.conductor.cancelPlan(plan.id, "bench");
     expect(mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status).toBe("cancelled");
     expect(getPlanSteps(ctx.db, plan.id).every((s) => ["done", "cancelled"].includes(s.status))).toBe(true);
@@ -113,8 +112,7 @@ describe("bench: plans and runs", () => {
       steps: [{ key: "s1", title: "one", description: "d", acceptance: [] }],
       finalCheck: [{ kind: "command", command: "true" }],
     });
-    const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "bench");
+    ctx.conductor.submitPlan(plan.id);
     await ctx.conductor.tick();
     await ctx.conductor.tick();
     expect(mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").final_check_status).toBe("pending");
@@ -125,7 +123,7 @@ describe("bench: plans and runs", () => {
 
   test("09 a dispatch creates one running run", async () => {
     const ctx = makeCtx({ attach: true });
-    await approvedPlan(ctx);
+    approvedPlan(ctx);
     await ctx.conductor.tick();
     const runs = listRuns(ctx.db);
     expect(runs.length).toBe(1);
@@ -134,7 +132,7 @@ describe("bench: plans and runs", () => {
 
   test("10 a completed turn moves the step to verifying and a pass to done", async () => {
     const ctx = makeCtx({ attach: true });
-    const plan = await approvedPlan(ctx);
+    const plan = approvedPlan(ctx);
     await ctx.conductor.tick();
     await ctx.conductor.tick();
     expect(mustExist(listRuns(ctx.db)[0], "listRuns(ctx.db)[0]").status).toBe("succeeded");
@@ -143,7 +141,7 @@ describe("bench: plans and runs", () => {
 
   test("11 a failed verification repairs while attempts remain", async () => {
     const ctx = makeCtx({ attach: true });
-    const plan = await approvedPlan(ctx, [
+    const plan = approvedPlan(ctx, [
       {
         key: "s1",
         title: "one",
@@ -162,7 +160,7 @@ describe("bench: plans and runs", () => {
 
   test("12 a crash leaves the run uncertain, never succeeded", async () => {
     const ctx = makeCtx({ attach: true });
-    await approvedPlan(ctx);
+    approvedPlan(ctx);
     await ctx.conductor.tick();
     await ctx.conductor.recover();
     expect(mustExist(listRuns(ctx.db)[0], "listRuns(ctx.db)[0]").status).toBe("uncertain");
@@ -332,7 +330,7 @@ describe("bench: budgets and safety", () => {
       workspaceRoot: root,
       config: {
         ...DEFAULT_CONFIG,
-        policy: { ...DEFAULT_CONFIG.policy, autoAcceptPlans: true },
+        policy: { ...DEFAULT_CONFIG.policy },
         budgets: { workspace },
       },
     });

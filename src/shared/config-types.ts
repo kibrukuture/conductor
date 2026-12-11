@@ -71,7 +71,6 @@ export interface ConductorConfig {
   /** `plan` sounds when a plan finishes, `turn` sounds on every run too. */
   notifications: { sound: "none" | "turn" | "plan" };
   policy: {
-    autoAcceptPlans: boolean;
     blockPlanOnBlockedStep: boolean;
     /** ask: surface every permission. safe: auto-approve low-risk, ask for the rest. all: approve everything not hard-blocked. */
     permissionMode: "ask" | "safe" | "all";

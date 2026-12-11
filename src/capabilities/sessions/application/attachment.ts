@@ -85,7 +85,8 @@ export function classifyRequest(
       ask: host.config.classifier.askThreshold,
       propose: host.config.classifier.proposeThreshold,
     },
-    autoAccept: options.autoAccept ?? host.config.policy.autoAcceptPlans,
+    // Conductor takes the work on itself; nobody is asked.
+    autoAccept: options.autoAccept ?? true,
   });
 }
 

@@ -76,8 +76,7 @@ describe("conductor bench", () => {
   bench("10 dependency gating holds the next step until the first is done", async () => {
     const ctx = makeCtx({ attach: true });
     const plan = ctx.conductor.createPlan({ sessionId: ctx.sessionId, title: "gate", goal: "g", steps: THREE_STEPS });
-    const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "bench");
+    ctx.conductor.submitPlan(plan.id);
     const first = getPlanSteps(ctx.db, plan.id);
     expect(
       mustExist(
@@ -123,8 +122,7 @@ describe("conductor bench", () => {
         },
       ],
     });
-    const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "bench");
+    ctx.conductor.submitPlan(plan.id);
     for (
       let i = 0;
       i < 8 && mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]").status !== "blocked";
@@ -138,8 +136,7 @@ describe("conductor bench", () => {
   bench("12 a plan is done only when every step is done", async () => {
     const ctx = makeCtx({ attach: true });
     const plan = ctx.conductor.createPlan({ sessionId: ctx.sessionId, title: "done", goal: "g", steps: THREE_STEPS });
-    const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "bench");
+    ctx.conductor.submitPlan(plan.id);
     for (let i = 0; i < 20 && mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status !== "done"; i++) {
       if (mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status === "done") break;
       const planNow = mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)");
@@ -185,8 +182,7 @@ describe("conductor bench", () => {
       goal: "g",
       steps: [{ key: "s1", title: "one", description: "d", acceptance: [] }],
     });
-    const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "bench");
+    ctx.conductor.submitPlan(plan.id);
     await ctx.conductor.dispatchReadySteps();
     expect(mustExist(listRuns(ctx.db)[0], "listRuns(ctx.db)[0]").status).toBe("running");
     await ctx.conductor.recover();

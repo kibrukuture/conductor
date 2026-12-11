@@ -19,7 +19,7 @@ function config(overrides: Partial<ConductorConfig> = {}): ConductorConfig {
   return {
     ...DEFAULT_CONFIG,
     ...overrides,
-    policy: { ...DEFAULT_CONFIG.policy, autoAcceptPlans: true },
+    policy: { ...DEFAULT_CONFIG.policy },
   };
 }
 

@@ -38,7 +38,7 @@ setting at all (see the enforcement plan, PR-2). The settings shape:
   "budgets": { "workspace": { "maxTokens": 2000000, "maxMinutes": 480, "maxAttempts": 40, "maxConcurrent": 2 } },
   "approvals": { "channels": ["cli"], "planExpiryMinutes": 30, "permissionExpiryMinutes": 10, "mergeExpiryMinutes": 1440 },
   "prompt": { "tokenBudget": 12000 },
-  "policy": { "autoAcceptPlans": false, "blockPlanOnBlockedStep": true },
+  "policy": { "blockPlanOnBlockedStep": true },
   "logging": { "level": "info", "redactPromptBodies": true },
   "http": { "port": 7717 },
   "daemon": { "tickMs": 1000, "leaseTtlMs": 60000, "heartbeatMs": 20000, "maxConcurrent": 2 }

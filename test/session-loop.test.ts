@@ -48,10 +48,9 @@ function setup() {
   return { db, clock, runtime, conductor, root, session, prompts };
 }
 
-async function startPlan(ctx: ReturnType<typeof setup>, steps: Parameters<Conductor["createPlan"]>[0]["steps"]) {
+function startPlan(ctx: ReturnType<typeof setup>, steps: Parameters<Conductor["createPlan"]>[0]["steps"]) {
   const plan = ctx.conductor.createPlan({ sessionId: ctx.session.id, title: "p", goal: "g", steps });
-  const submitted = ctx.conductor.submitPlan(plan.id);
-  await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+  ctx.conductor.submitPlan(plan.id);
   return plan;
 }
 
@@ -74,7 +73,7 @@ const TWO_STEPS = [
 describe("the session loop", () => {
   test("every prompt is a delta: step, acceptance and a pointer to the plan, never the goal", async () => {
     const ctx = setup();
-    const plan = await startPlan(ctx, TWO_STEPS);
+    const plan = startPlan(ctx, TWO_STEPS);
     for (let i = 0; i < 10 && getPlan(ctx.db, plan.id)?.status !== "done"; i++) await ctx.conductor.tick();
     expect(ctx.prompts.length).toBe(2);
     for (const prompt of ctx.prompts) {
@@ -90,7 +89,7 @@ describe("the session loop", () => {
 
   test("the plan document is written into the workspace and tracks step state", async () => {
     const ctx = setup();
-    const plan = await startPlan(ctx, TWO_STEPS);
+    const plan = startPlan(ctx, TWO_STEPS);
     await ctx.conductor.tick();
     const file = join(ctx.root, ".conductor", "plans", `${plan.id}.md`);
     const first = readFileSync(file, "utf8");
@@ -107,7 +106,7 @@ describe("the session loop", () => {
 
   test("every step is injected into the same runtime session, never a new chat", async () => {
     const ctx = setup();
-    const plan = await startPlan(ctx, TWO_STEPS);
+    const plan = startPlan(ctx, TWO_STEPS);
     for (let i = 0; i < 10 && getPlan(ctx.db, plan.id)?.status !== "done"; i++) await ctx.conductor.tick();
     const runs = listRuns(ctx.db);
     expect(runs.length).toBe(2);
@@ -117,7 +116,7 @@ describe("the session loop", () => {
 
   test("a run past maxRunMs is interrupted and retried even while the runtime says busy", async () => {
     const ctx = setup();
-    const plan = await startPlan(ctx, TWO_STEPS);
+    const plan = startPlan(ctx, TWO_STEPS);
     const step = mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]");
     ctx.db
       .query(
@@ -144,7 +143,7 @@ describe("the session loop", () => {
 
   test("a run with no runtime activity is interrupted as stalled", async () => {
     const ctx = setup();
-    const plan = await startPlan(ctx, TWO_STEPS);
+    const plan = startPlan(ctx, TWO_STEPS);
     const step = mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]");
     ctx.db
       .query(
@@ -171,7 +170,7 @@ describe("the session loop", () => {
 
   test("a stalled run's error is carried into the repair prompt", async () => {
     const ctx = setup();
-    const plan = await startPlan(ctx, TWO_STEPS);
+    const plan = startPlan(ctx, TWO_STEPS);
     const step = mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]");
     ctx.db
       .query(
@@ -192,7 +191,7 @@ describe("the session loop", () => {
 
   test("a run with recent activity is left alone", async () => {
     const ctx = setup();
-    const plan = await startPlan(ctx, TWO_STEPS);
+    const plan = startPlan(ctx, TWO_STEPS);
     const step = mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]");
     ctx.db
       .query(
@@ -231,7 +230,7 @@ describe("the session loop", () => {
 
   test("a stale running run survives while the runtime is busy", async () => {
     const ctx = setup();
-    const plan = await startPlan(ctx, TWO_STEPS);
+    const plan = startPlan(ctx, TWO_STEPS);
     const step = mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]");
     ctx.db
       .query(
@@ -251,7 +250,7 @@ describe("the session loop", () => {
 
   test("a stale running run becomes uncertain when the runtime is idle, then retries", async () => {
     const ctx = setup();
-    const plan = await startPlan(ctx, TWO_STEPS);
+    const plan = startPlan(ctx, TWO_STEPS);
     const step = mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]");
     ctx.db
       .query(
@@ -308,7 +307,7 @@ describe("migrations", () => {
 describe("ownership", () => {
   test("a failed step is never skipped: its dependents never run", async () => {
     const ctx = setup();
-    const plan = await startPlan(ctx, [
+    const plan = startPlan(ctx, [
       {
         key: "s1",
         title: "broken",
@@ -346,7 +345,7 @@ describe("ownership", () => {
 describe("blocked plans", () => {
   test("unblocking the last blocked step reactivates the plan", async () => {
     const ctx = setup();
-    const plan = await startPlan(ctx, TWO_STEPS);
+    const plan = startPlan(ctx, TWO_STEPS);
     const step = mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]");
     ctx.conductor.db.query("UPDATE steps SET status = 'blocked' WHERE id = ?").run(step.id);
     ctx.conductor.db.query("UPDATE plans SET status = 'blocked' WHERE id = ?").run(plan.id);
@@ -393,8 +392,7 @@ describe("blocked plans", () => {
       goal: "g",
       steps: [{ key: "s1", title: "s", description: "d", acceptance: [], maxAttempts: 1 }],
     });
-    const submitted = conductor.submitPlan(plan.id);
-    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "t");
+    conductor.submitPlan(plan.id);
     await conductor.tick();
     expect(mustExist(getPlan(db, plan.id), "getPlan(db, plan.id)").status).toBe("blocked");
   });

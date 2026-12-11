@@ -6,7 +6,7 @@ import { makeCtx } from "#test/helpers.ts";
 function budgetConfig(maxAttempts: number) {
   return {
     ...DEFAULT_CONFIG,
-    policy: { ...DEFAULT_CONFIG.policy, autoAcceptPlans: true },
+    policy: { ...DEFAULT_CONFIG.policy },
     budgets: { day: { maxAttempts, maxConcurrent: 2 } },
   };
 }

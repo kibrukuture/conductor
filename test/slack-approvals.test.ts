@@ -6,6 +6,7 @@ import { getApproval } from "#src/capabilities/approvals/index.ts";
 import { SlackApprovalNotifier } from "#src/runtime/notify.ts";
 import { mustExist, textOf } from "#src/shared/core.ts";
 import {
+  pendingApproval as createApproval,
   decoded,
   fetchDouble,
   headersOf,
@@ -118,8 +119,7 @@ describe("slack interactive endpoint", () => {
 
   async function pendingApproval(): Promise<string> {
     await Promise.resolve();
-    const result = ctx.conductor.requestAttachment(ctx.sessionId, "Build a REST API with auth, tests, and docs");
-    return mustExist(result.approval, "result.approval").id;
+    return createApproval(ctx.conductor, ctx.clock.now(), ctx.sessionId).id;
   }
 
   test("a signed approve button approves the approval", async () => {

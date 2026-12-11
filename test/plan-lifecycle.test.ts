@@ -16,7 +16,7 @@ function ctx() {
     attach: true,
     config: {
       ...DEFAULT_CONFIG,
-      policy: { ...DEFAULT_CONFIG.policy, autoAcceptPlans: true },
+      policy: { ...DEFAULT_CONFIG.policy },
     },
   });
 }
@@ -37,6 +37,8 @@ describe("plan lifecycle", () => {
     const result = target.conductor.submitPlan(plan.id);
     expect(result.plan.status).toBe("active");
     expect(result.approval).toBeNull();
+    // No human is ever asked: not even a pending approval row is written.
+    expect(target.db.query("SELECT COUNT(*) AS n FROM approvals").get()).toEqual({ n: 0 });
   });
 
   test("submitting a non-draft is a conflict", () => {

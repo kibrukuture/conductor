@@ -49,22 +49,21 @@ function setup(options: { usage?: { tokens: number; limit?: number } | null; noC
   return { db, clock, runtime, conductor, session, prompts };
 }
 
-async function startPlan(ctx: ReturnType<typeof setup>) {
+function startPlan(ctx: ReturnType<typeof setup>) {
   const plan = ctx.conductor.createPlan({
     sessionId: ctx.session.id,
     title: "p",
     goal: "g",
     steps: [{ key: "s1", title: "one", description: "d", acceptance: [] }],
   });
-  const submitted = ctx.conductor.submitPlan(plan.id);
-  await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+  ctx.conductor.submitPlan(plan.id);
   return plan;
 }
 
 describe("context pressure", () => {
   test("high usage forces a handoff note on the next prompt and clears the flag", async () => {
     const ctx = setup({ usage: { tokens: 900, limit: 1000 } });
-    const plan = await startPlan(ctx);
+    const plan = startPlan(ctx);
     await ctx.conductor.tick();
     expect(ctx.prompts[0]).toContain("Context pressure");
     expect(
@@ -79,7 +78,7 @@ describe("context pressure", () => {
 
   test("low usage does not", async () => {
     const ctx = setup({ usage: { tokens: 100, limit: 1000 } });
-    await startPlan(ctx);
+    startPlan(ctx);
     await ctx.conductor.tick();
     expect(ctx.prompts[0]).not.toContain("Context pressure");
     expect(
@@ -89,7 +88,7 @@ describe("context pressure", () => {
 
   test("a runtime without contextUsage is a no-op", async () => {
     const ctx = setup({ noContextUsage: true });
-    await startPlan(ctx);
+    startPlan(ctx);
     await ctx.conductor.tick();
     expect(ctx.prompts[0]).not.toContain("Context pressure");
     expect(await ctx.conductor.checkContextPressure()).toBe(0);
@@ -97,14 +96,14 @@ describe("context pressure", () => {
 
   test("usage without a limit is ignored", async () => {
     const ctx = setup({ usage: { tokens: 900 } });
-    await startPlan(ctx);
+    startPlan(ctx);
     await ctx.conductor.tick();
     expect(ctx.prompts[0]).not.toContain("Context pressure");
   });
 
   test("the flag stays set while dispatch is blocked by an in-flight run", async () => {
     const ctx = setup({ usage: { tokens: 950, limit: 1000 } });
-    await startPlan(ctx);
+    startPlan(ctx);
     await ctx.conductor.tick(); // dispatches s1 with the note, clears the flag
     expect(ctx.prompts[0]).toContain("Context pressure");
     expect(

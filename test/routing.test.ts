@@ -160,8 +160,7 @@ describe("dispatch with a catalog", () => {
       goal: "g",
       steps: [{ key: "s1", title: "one", description: "d", acceptance: [] }],
     });
-    const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+    ctx.conductor.submitPlan(plan.id);
     await ctx.conductor.tick();
     expect(ctx.runtime.modelSwitches.map((s) => s.model)).toEqual(["up-model"]);
     const actions = rowsOf<{
@@ -181,8 +180,7 @@ describe("dispatch with a catalog", () => {
       goal: "g",
       steps: [{ key: "research", title: "research it", description: "d", acceptance: [] }],
     });
-    const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+    ctx.conductor.submitPlan(plan.id);
     await ctx.conductor.tick();
     expect(ctx.runtime.modelSwitches.map((s) => s.model)).toEqual(["frontier-1"]);
   });
@@ -205,8 +203,7 @@ describe("dispatch with a catalog", () => {
       goal: "g",
       steps: [{ key: "s1", title: "one", description: "d", acceptance: [], model: "explicit-model" }],
     });
-    const submitted = conductor.submitPlan(plan.id);
-    await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "t");
+    conductor.submitPlan(plan.id);
     await conductor.tick();
     expect(runtime.modelSwitches.map((s) => s.model)).toEqual(["explicit-model"]);
   });

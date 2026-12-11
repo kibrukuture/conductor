@@ -104,8 +104,7 @@ describe("approach step", () => {
       requireApproach: true,
       finalCheck: [{ kind: "command", command: "bun -e 'process.exit(1)'" }],
     });
-    const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+    ctx.conductor.submitPlan(plan.id);
 
     await ctx.conductor.tick();
     const afterFirst = getPlanSteps(ctx.db, plan.id);

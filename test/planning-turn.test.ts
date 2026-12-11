@@ -53,7 +53,7 @@ describe("planning turn", () => {
       "listPlans(ctx.db).find((p) => p.id === request.pla",
     );
     expect(plan.title).toBe("add a health endpoint");
-    expect(plan.status).toBe("awaiting_approval");
+    expect(plan.status).toBe("active");
     expect(ctx.db.query("SELECT COUNT(*) AS n FROM steps WHERE plan_id = ?").get(plan.id)).toEqual({ n: 2 });
   });
 

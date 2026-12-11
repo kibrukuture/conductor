@@ -24,7 +24,7 @@ function advanceCtx(): TestCtx {
     attach: true,
     config: {
       ...DEFAULT_CONFIG,
-      policy: { ...DEFAULT_CONFIG.policy, autoAcceptPlans: true },
+      policy: { ...DEFAULT_CONFIG.policy },
     },
   });
 }

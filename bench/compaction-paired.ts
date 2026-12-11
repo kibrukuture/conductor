@@ -137,8 +137,7 @@ export async function runScenario(scenario: Scenario, policy: CompactionPolicy):
       },
     ],
   });
-  const submitted = conductor.submitPlan(plan.id);
-  await conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "paired");
+  conductor.submitPlan(plan.id);
 
   const drive = async (target: Conductor) => {
     for (let i = 0; i < 40; i++) {

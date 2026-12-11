@@ -49,8 +49,7 @@ test("end to end: repair, duplicate event, restart mid-plan, done", async () => 
     goal: "Create the three files.",
     steps: THREE_STEPS,
   });
-  const submitted = a.submitPlan(plan.id);
-  await a.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+  a.submitPlan(plan.id);
 
   // Run until step one is done and step two is in flight.
   for (let i = 0; i < 20; i++) {

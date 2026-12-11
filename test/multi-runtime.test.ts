@@ -50,8 +50,7 @@ describe("multi-runtime routing", () => {
   test("each step is dispatched to its own runtime session", async () => {
     const ctx = setup();
     const plan = ctx.conductor.createPlan({ sessionId: ctx.sessionA.id, title: "p", goal: "g", steps: STEPS });
-    const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+    ctx.conductor.submitPlan(plan.id);
     for (let i = 0; i < 10 && ctx.promptsB.length === 0; i++) await ctx.conductor.tick();
 
     expect(ctx.promptsA.length).toBe(1);
@@ -71,8 +70,7 @@ describe("multi-runtime routing", () => {
       goal: "g",
       steps: [{ key: "x", title: "ghost", description: "d", acceptance: [], runtime: "ghost" }],
     });
-    const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+    ctx.conductor.submitPlan(plan.id);
     await ctx.conductor.tick();
     const step = mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]");
     expect(step.status).toBe("blocked");
@@ -95,8 +93,7 @@ describe("multi-runtime routing", () => {
       goal: "g",
       steps: [mustExist(STEPS[1], "STEPS[1]")],
     });
-    const submitted = ctx.conductor.submitPlan(plan.id);
-    await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+    ctx.conductor.submitPlan(plan.id);
     await ctx.conductor.tick();
     expect(mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]").status).toBe("blocked");
   });

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { Conductor } from "#src/engine/service.ts";
 import { isNetworkError, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { makeCtx, pendingApproval } from "#test/helpers.ts";
 
 describe("network error classification", () => {
   test("recognizes offline failures", () => {
@@ -52,7 +52,7 @@ describe("outbox during an outage", () => {
       workspaceRoot: ctx.root,
       notifiers: [offline],
     });
-    conductor.requestAttachment(ctx.sessionId, "Build a REST API with auth, tests, and docs");
+    pendingApproval(conductor, ctx.clock.now(), ctx.sessionId);
     await conductor.processOutbox();
 
     const first = mustExistRow(
@@ -99,7 +99,7 @@ describe("outbox during an outage", () => {
       workspaceRoot: ctx.root,
       notifiers: [broken],
     });
-    conductor.requestAttachment(ctx.sessionId, "Build a REST API with auth, tests, and docs");
+    pendingApproval(conductor, ctx.clock.now(), ctx.sessionId);
     for (let i = 0; i < 12; i++) {
       ctx.db.query("UPDATE outbox SET available_at = 0 WHERE status = 'pending'").run();
       await conductor.processOutbox();

@@ -97,7 +97,6 @@ describe("disk guard", () => {
 
   test("an impossible free-space threshold blocks dispatch and audits once", async () => {
     const ctx = setup(Number.MAX_SAFE_INTEGER);
-    await ctx.conductor.decide(mustExist(ctx.submitted.approval, "ctx.submitted.approval").id, "approved", "tester");
     expect(await ctx.conductor.dispatchReadySteps()).toBe(0);
     expect(mustExistRow(rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM runs").get()), "row").n).toBe(0);
     const audits = rowsOf<{
@@ -118,7 +117,6 @@ describe("disk guard", () => {
 
   test("a zero threshold allows dispatch", async () => {
     const ctx = setup(0);
-    await ctx.conductor.decide(mustExist(ctx.submitted.approval, "ctx.submitted.approval").id, "approved", "tester");
     expect(await ctx.conductor.dispatchReadySteps()).toBe(1);
   });
 });

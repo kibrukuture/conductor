@@ -34,7 +34,7 @@ describe("generalization: many sessions and workspaces in one Conductor", () => 
       runtime,
       ownerId: "daemon-a",
       workspaceRoot: mustExist(roots[0], "roots[0]"),
-      config: { ...DEFAULT_CONFIG, policy: { ...DEFAULT_CONFIG.policy, autoAcceptPlans: true } },
+      config: { ...DEFAULT_CONFIG, policy: { ...DEFAULT_CONFIG.policy } },
     });
     const wsA = mustExist(
       conductor.registerWorkspace({ name: "a", rootPath: mustExist(roots[0], "roots[0]") }),

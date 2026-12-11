@@ -9,7 +9,7 @@ import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
-import { projectDir } from "#test/helpers.ts";
+import { pendingApproval, projectDir } from "#test/helpers.ts";
 
 const PROJECT_ROOT = projectDir();
 
@@ -52,7 +52,7 @@ describe("configurable tuning", () => {
       workspaceRoot: PROJECT_ROOT,
       config: {
         ...DEFAULT_CONFIG,
-        policy: { ...DEFAULT_CONFIG.policy, autoAcceptPlans: true },
+        policy: { ...DEFAULT_CONFIG.policy },
         tuning: { ...DEFAULT_CONFIG.tuning, dispatchBatch: 1 },
       },
     });
@@ -99,7 +99,7 @@ describe("configurable limits", () => {
       "conductor.registerWorkspace({ name:  w , rootPath:",
     );
     const session = conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt-1" });
-    conductor.requestAttachment(session.id, "Build a REST API with auth, tests, and docs");
+    pendingApproval(conductor, ctx.clock.now(), session.id);
     for (let i = 0; i < 5; i++) {
       ctx.db.query("UPDATE outbox SET available_at = 0 WHERE status = 'pending'").run();
       await conductor.processOutbox();

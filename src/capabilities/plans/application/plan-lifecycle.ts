@@ -14,7 +14,7 @@ import {
   unblockStep as unblockStepRow,
 } from "#src/engine/domain.ts";
 import type { ApprovalRow, PlanRow, StepRow } from "#src/engine/rows.ts";
-import { getPlan, getPlanSteps, getSession } from "#src/engine/store.ts";
+import { getPlan, getSession } from "#src/engine/store.ts";
 import { ConductorError, hashString, isRecord, mustExist, parseJson } from "#src/shared/core.ts";
 
 export { createPlan, updatePlan } from "#src/capabilities/plans/application/plan-authoring.ts";
@@ -134,23 +134,13 @@ export function submitPlan(host: PlanLifecycleHost, planId: string): { plan: Pla
   if (host.workspaceRoot) {
     refreshPlanBranch({ db: host.db, root: host.workspaceRoot, planId, now });
   }
-  const plan = submitPlanRow(host.db, planId, now);
-  if (host.config.policy.autoAcceptPlans) {
-    attachPlanBranch(host, planId);
-    const activatedPlan = activatePlan(host.db, planId, now);
-    preflightPlan(host, planId);
-    return { plan: activatedPlan, approval: null };
-  }
-  const approval = host.requestApproval({
-    sessionId: plan.session_id,
-    planId,
-    kind: "plan_approval",
-    payload: { scope: "plan", title: plan.title, steps: getPlanSteps(host.db, planId).length },
-    channel: host.config.approvals.channels[0] ?? "cli",
-    expiresAt: now + host.config.approvals.planExpiryMinutes * 60_000,
-    now,
-  });
-  return { plan, approval };
+  submitPlanRow(host.db, planId, now);
+  // No human approves a plan: Conductor checked it on admission and its own
+  // checks judge every step, so a submitted plan starts at once.
+  attachPlanBranch(host, planId);
+  const activatedPlan = activatePlan(host.db, planId, now);
+  preflightPlan(host, planId);
+  return { plan: activatedPlan, approval: null };
 }
 
 export function approvePlan(

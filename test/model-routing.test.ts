@@ -37,8 +37,7 @@ async function runStep(ctx: ReturnType<typeof setup>, model?: string) {
     goal: "g",
     steps: [{ key: "s1", title: "one", description: "d", acceptance: [], model }],
   });
-  const submitted = ctx.conductor.submitPlan(plan.id);
-  await ctx.conductor.decide(mustExist(submitted.approval, "submitted.approval").id, "approved", "tester");
+  ctx.conductor.submitPlan(plan.id);
   await ctx.conductor.tick();
   return plan;
 }
