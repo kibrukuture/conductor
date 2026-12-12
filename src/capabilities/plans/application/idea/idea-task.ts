@@ -208,7 +208,7 @@ export async function openPlanningSession(host: IdeaTaskHost, title: string): Pr
  */
 async function isSessionUsable(host: IdeaTaskHost, request: PlanningRequestRow): Promise<boolean> {
   const session = getSession(host.db, request.session_id);
-  if (!session?.attached_at || session.detached_at) return false;
+  if (typeof session?.attached_at !== "number" || session.detached_at !== null) return false;
   const requestCount = mustExist(
     checkedRow(
       countRowSchema,

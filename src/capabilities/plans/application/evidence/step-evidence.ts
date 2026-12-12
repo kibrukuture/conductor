@@ -43,7 +43,7 @@ export function recordedCommandSpecs(
   return criteria.map((criterion) => ({
     command: criterion.command,
     cwd: criterion.cwd ? resolveInside(root, criterion.cwd) : root,
-    ...(criterion.timeoutMs ? { timeoutMs: criterion.timeoutMs } : {}),
+    ...(criterion.timeoutMs !== undefined ? { timeoutMs: criterion.timeoutMs } : {}),
     record: true,
   }));
 }

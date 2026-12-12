@@ -88,7 +88,9 @@ export async function withRetry<T>(fn: () => Promise<T>, options: RetryOptions =
       const isRetryable = error instanceof HttpError ? error.isRetryable : true;
       if (!isRetryable || attempt === attempts - 1) break;
       const backoff =
-        error instanceof HttpError && error.retryAfterMs ? error.retryAfterMs : (options.baseMs ?? 250 * 2 ** attempt);
+        error instanceof HttpError && error.retryAfterMs !== undefined
+          ? error.retryAfterMs
+          : (options.baseMs ?? 250 * 2 ** attempt);
       await sleep(backoff);
     }
   }

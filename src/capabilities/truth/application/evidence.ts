@@ -96,13 +96,7 @@ async function runCommand(
   dir: string,
   defaultCwd: string,
   maxOutputBytes: number,
-  terminals: EvidenceTerminal[],
 ): Promise<EvidenceCommandResult> {
-  if (spec.record) {
-    const recorded = await runRecordedCommand(spec, index, dir, spec.cwd ?? defaultCwd, maxOutputBytes);
-    terminals.push(recorded.terminal);
-    return recorded.commandResult;
-  }
   const cwd = spec.cwd ?? defaultCwd;
   const timeoutMs = spec.timeoutMs ?? 120_000;
   const started = performance.now();
@@ -233,10 +227,17 @@ export async function captureEvidence(options: EvidenceOptions): Promise<Evidenc
   mkdirSync(dir, { recursive: true });
   mkdirSync(dirname(dir), { recursive: true });
 
+  const maxOutputBytes = options.maxOutputBytes ?? 1_000_000;
   const commands: EvidenceCommandResult[] = [];
   const sessions: EvidenceTerminal[] = [];
   for (const [index, spec] of options.commands.entries()) {
-    commands.push(await runCommand(spec, index, dir, cwd, options.maxOutputBytes ?? 1_000_000, sessions));
+    if (spec.record) {
+      const recorded = await runRecordedCommand(spec, index, dir, spec.cwd ?? cwd, maxOutputBytes);
+      commands.push(recorded.commandResult);
+      sessions.push(recorded.terminal);
+    } else {
+      commands.push(await runCommand(spec, index, dir, cwd, maxOutputBytes));
+    }
   }
   const recordedPaths = sessions.flatMap((entry) => [entry.cast.path, entry.gif.path, entry.video.path]);
   const artifacts = [...(options.artifacts ?? []), ...recordedPaths].map(artifactOf);

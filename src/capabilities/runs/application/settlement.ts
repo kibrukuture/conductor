@@ -28,7 +28,8 @@ export function settleRunUsage(host: RunSettlementHost, runId: string, now: numb
   const total = tokens.input + tokens.output;
   if (total === 0) return;
   const cost = modelCost(step.model ?? "", usage, host.config.models.prices);
-  const minutes = run.started_at && run.ended_at ? Math.ceil((run.ended_at - run.started_at) / 60_000) : 0;
+  const minutes =
+    run.started_at !== null && run.ended_at !== null ? Math.ceil((run.ended_at - run.started_at) / 60_000) : 0;
   const budget = host.ensureDayBudget(session.workspace_id, now);
   chargeBudget(host.db, budget.id, { tokens: total, minutes }, now);
   recordBudgetLedger(host.db, { budgetId: budget.id, runId, tokens: total, minutes, cost, now });

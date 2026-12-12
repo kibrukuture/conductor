@@ -66,8 +66,7 @@ export function finishDetail(facts: FinishRowFacts): string {
   }
   if (facts.finishStatus === "waiting") {
     const since = utcTime(facts.gate?.startedAt ?? facts.startedAt);
-    if (facts.pullRequest?.number)
-      return `PR #${facts.pullRequest.number}, gate pending${since ? ` since ${since}` : ""}`;
+    if (facts.pullRequest) return `PR #${facts.pullRequest.number}, gate pending${since ? ` since ${since}` : ""}`;
     return `waiting on the pull request gate${since ? ` since ${since}` : ""}`;
   }
   if (facts.finishStatus === "pending") return "opening the PR";

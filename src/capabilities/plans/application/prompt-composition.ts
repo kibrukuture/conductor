@@ -82,7 +82,7 @@ export function planSummary(host: PromptCompositionHost, plan: PlanRow, currentS
     "### Finish (engine-owned)",
     `Status: ${finishStatus}`,
     `Detail: ${planProjection?.finishDetail ?? "no record"}`,
-    ...(planProjection?.finishNextRetryAt
+    ...(typeof planProjection?.finishNextRetryAt === "number"
       ? [`Retry at: ${new Date(planProjection.finishNextRetryAt).toISOString()}`]
       : []),
     "",

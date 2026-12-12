@@ -175,7 +175,7 @@ export async function landPlan(request: LandRequest): Promise<LandOutcome> {
     landPlanRowSchema,
     request.db.query("SELECT MAX(version) AS version FROM schema_migrations").get(),
   );
-  if (!migration?.version || migration.version < 23) {
+  if (typeof migration?.version !== "number" || migration.version < 23) {
     return failure(
       "schema",
       `database schema is at ${migration?.version ?? "unknown"}, landing needs 23`,
