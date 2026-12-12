@@ -12,7 +12,7 @@ import {
 } from "#src/capabilities/enforcement/domain/verdict.ts";
 
 /** Bumped whenever a rule is added, removed or changes meaning. */
-export const CHECKER_VERSION = `cts-1+typescript-${ts.version}`;
+export const CHECKER_VERSION = `cts-2+typescript-${ts.version}`;
 
 export interface ConductorCheckOptions {
   /**

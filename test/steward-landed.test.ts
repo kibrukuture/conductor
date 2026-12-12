@@ -266,8 +266,7 @@ describe("the landed predicate", () => {
   test("an event without a merge commit is not landed", async () => {
     const { db } = fixture();
     const payload = parseJson<Record<string, unknown>>(eventPayload(db).payload_json, {});
-    delete payload["mergeCommit"];
-    replaceEventPayload(db, payload);
+    replaceEventPayload(db, { ...payload, mergeCommit: undefined });
     const result = await isPlanLanded(db, fakePorts().ports, PLAN);
     expect(result.landed).toBe(false);
     expect(result.missing).toContain("merge_event_commit");
@@ -346,8 +345,7 @@ describe("the landed predicate", () => {
     const { db } = fixture();
     db.query("UPDATE plan_finish SET finish_merge_commit = NULL WHERE plan_id = ?").run(PLAN);
     const payload = parseJson<Record<string, unknown>>(eventPayload(db).payload_json, {});
-    delete payload["mergeCommit"];
-    replaceEventPayload(db, payload);
+    replaceEventPayload(db, { ...payload, mergeCommit: undefined });
     setFinishPr(db, { number: 9, url: "https://example.test/pr/9", headSha: HEAD, state: "merged" });
     const fake = fakePorts({
       merged: { commit: "228dbc13", head: HEAD, number: 9, url: "https://example.test/pr/9" },

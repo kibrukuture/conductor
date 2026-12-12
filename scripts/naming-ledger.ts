@@ -115,13 +115,13 @@ export function verifyDeclaration(declaration: NamingDeclaration): LedgerEntry {
 function annotationText(source: string, node: t.Identifier): string | null {
   const start = node.typeAnnotation?.start;
   const end = node.typeAnnotation?.end;
-  if (start == null || end == null) return null;
+  if (typeof start !== "number" || typeof end !== "number") return null;
   return source.slice(start, end).replace(/^:\s*/, "").trim();
 }
 
 function typeNodeText(source: string, node: t.Node | null | undefined): string | null {
   if (!node) return null;
-  if (node.start == null || node.end == null) return null;
+  if (typeof node.start !== "number" || typeof node.end !== "number") return null;
   return source
     .slice(node.start, node.end)
     .replace(/^:\s*/, "")

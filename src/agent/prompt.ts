@@ -41,6 +41,8 @@ export interface PromptInput {
   context?: PromptContext | undefined;
   previousAttempt?: PreviousAttempt | undefined;
   notDo?: string[] | undefined;
+  /** Conductor's rules on source code. Never cut: a rule left out is a failed check later. */
+  codeRules?: string | undefined;
   verification: { command: string; expected: string };
 }
 
@@ -250,6 +252,11 @@ export function composePrompt(input: PromptInput, options: ComposeOptions): Comp
     ? "\n\nDiscipline: write a 2-3 line approach before editing. After editing, review your diff and test edge cases, not just the happy path."
     : "";
   const verification = `## Verification\nRun exactly:\n\`\`\`\n${input.verification.command}\n\`\`\`\nExpected: ${input.verification.expected}\n\nRun it yourself before finishing. If it fails, fix the cause and run it again.${discipline}`;
+  if (input.codeRules) {
+    const codeRules = `## Code rules\n${input.codeRules}`;
+    sections.push({ name: "Code rules", tokens: estimateTokens(codeRules) });
+    blocks.push(codeRules);
+  }
   const assembled = [...blocks, verification].join("\n\n");
   const final = redactSecrets(assembled, options.secrets);
   sections.push({ name: "Verification", tokens: estimateTokens(verification) });

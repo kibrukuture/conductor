@@ -4,6 +4,7 @@ import { detectResearchTriggers, researchInstruction, researchText } from "#src/
 import { renderSkills, type Skill, selectSkills } from "#src/agent/skills.ts";
 import { type AcceptanceCriterion, acceptanceToCommand } from "#src/agent/verify.ts";
 import { buildCheckpoint, renderCheckpoint } from "#src/capabilities/compaction/index.ts";
+import { renderCodeRules } from "#src/capabilities/enforcement/index.ts";
 import { currentStepLevel } from "#src/capabilities/plans/application/escalation.ts";
 import {
   dogfoodArtifactPath,
@@ -202,6 +203,7 @@ export function composeForStep(
         ? { summary: failure.summary ?? "previous attempt failed", exitCode: null, outputTail: failure.output ?? "" }
         : undefined,
       notDo: ["Do not modify unrelated files.", "Do not commit the .conductor directory."],
+      codeRules: renderCodeRules(),
       verification,
     },
     {

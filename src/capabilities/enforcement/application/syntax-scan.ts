@@ -1,5 +1,6 @@
 import type { Node } from "typescript-compiler";
 import * as ts from "typescript-compiler";
+import { isAllowedSyntax, syntaxReplacement } from "#src/capabilities/enforcement/application/allowed-syntax.ts";
 import { CHECK_RULES, type CheckRule } from "#src/capabilities/enforcement/domain/rule-catalog.ts";
 import type { CheckDiagnostic } from "#src/capabilities/enforcement/domain/verdict.ts";
 
@@ -58,8 +59,11 @@ function directiveFindings(sourceFile: ts.SourceFile, file: string): CheckDiagno
 export function scanSyntax(source: string, file: string): CheckDiagnostic[] {
   const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, scriptKindOf(file));
   const findings: CheckDiagnostic[] = [];
-  const visit = (node: Node): void => {
-    const broken = ruleOf(node);
+  const visit = (node: Node, isInsideRejected: boolean): void => {
+    const named = ruleOf(node);
+    // One rejected construct is one finding; its parts are not listed again.
+    const isRejected = !named && !isInsideRejected && !isAllowedSyntax(node);
+    const broken = isRejected ? { ...CHECK_RULES.syntax, ...syntaxReplacement(node) } : named;
     if (broken) {
       const position = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
       findings.push({
@@ -71,9 +75,9 @@ export function scanSyntax(source: string, file: string): CheckDiagnostic[] {
         fixRecipe: broken.fixRecipe,
       });
     }
-    ts.forEachChild(node, visit);
+    ts.forEachChild(node, (child) => visit(child, isInsideRejected || isRejected));
   };
-  visit(sourceFile);
+  visit(sourceFile, false);
   findings.push(...directiveFindings(sourceFile, file));
   return findings;
 }

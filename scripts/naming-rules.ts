@@ -578,7 +578,7 @@ function identifierOf(node: t.Node | null | undefined): string | null {
 
 function typedAnnotation(identifier: t.Identifier): { text: string; start: number } | null {
   const annotation = identifier.typeAnnotation;
-  if (!annotation || annotation.start == null || annotation.end == null) return null;
+  if (!annotation || typeof annotation.start !== "number" || typeof annotation.end !== "number") return null;
   return { text: "", start: annotation.start };
 }
 
@@ -669,7 +669,7 @@ export function lintSource(sourceText: string, options: LintOptions = {}): Namin
   const typeTextOf = (identifier: t.Identifier): string | null => {
     const end = identifier.typeAnnotation?.end;
     const start = identifier.typeAnnotation?.typeAnnotation.start;
-    if (end == null || start == null) return null;
+    if (typeof end !== "number" || typeof start !== "number") return null;
     return sourceText.slice(start, end).trim();
   };
 
@@ -716,7 +716,7 @@ export function lintSource(sourceText: string, options: LintOptions = {}): Namin
     const annotation = typedAnnotation(identifier);
     if (!annotation) return;
     const end = identifier.typeAnnotation?.end;
-    if (end == null) return;
+    if (typeof end !== "number") return;
     const text = sourceText.slice(annotation.start, end).replace(/^:\s*/, "").trim();
     if (!text) return;
     if (/^(string|number|boolean|unknown|void|never|any)$/.test(text)) return;

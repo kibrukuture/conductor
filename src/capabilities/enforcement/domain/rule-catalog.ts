@@ -8,32 +8,83 @@ export interface CheckRule {
   readonly fixRecipe: string;
 }
 
+/** A rule on how source code is written, with the code that proves it fires and the code that shows it stays quiet. */
+export interface SourceRule extends CheckRule {
+  readonly bad: readonly string[];
+  readonly good: readonly string[];
+}
+
 function rule(id: string, message: string, fixRecipe: string): CheckRule {
   return { id, message, fixRecipe };
 }
 
-export const CHECK_RULES = {
-  as: rule(
+function source(
+  id: string,
+  message: string,
+  fixRecipe: string,
+  bad: readonly string[],
+  good: readonly string[],
+): SourceRule {
+  return { id, message, fixRecipe, bad, good };
+}
+
+/**
+ * The rules read from the syntax alone. A rule without both kinds of example
+ * fails the build, and the agent's prompt is generated from this list.
+ */
+export const SOURCE_RULES = {
+  syntax: {
+    id: "CTS-SYNTAX",
+    message: "this syntax is not part of Conductor TS",
+    fixRecipe:
+      "Only listed syntax is allowed. Write the same thing with functions, plain objects, types and named imports.",
+    bad: [
+      "enum Color { Red }",
+      "namespace Tools { export const a = 1; }",
+      "var a = 1;",
+      "for (const key in record) use(key);",
+    ],
+    good: ['type Color = "red" | "blue";', "const a = 1;", "for (const key of keys) use(key);"],
+  },
+  as: source(
     "CTS-AS",
     "type assertion with `as` is not allowed",
     "Decode unknown data with a schema (zod safeParse) or narrow it with a type guard; `as const` is the only allowed form.",
+    ["const a = value as string;"],
+    ["const a = [1, 2] as const;", "const a = { b: 1 } satisfies Record<string, number>;"],
   ),
-  angle: rule(
+  angle: source(
     "CTS-ANGLE",
     "angle-bracket type assertion `<T>value` is not allowed",
     "Decode unknown data with a schema or narrow it with a type guard instead of asserting its type.",
+    ["const a = <number>value;"],
+    ["const a = identity<number>(value);"],
   ),
-  nonNull: rule(
+  nonNull: source(
     "CTS-NONNULL",
     "non-null assertion `!` is not allowed",
     "Handle the null or undefined case explicitly: check it, throw a named error, or return early.",
+    ["const a = value!;", "let a!: number;", "class A { b!: number }"],
+    ["const a = b !== c;", "const a = b?.c ?? 0;"],
   ),
-  any: rule("CTS-ANY", "the `any` type is not allowed", "Use `unknown` and narrow it, or write the precise type."),
-  tsDirective: rule(
+  any: source(
+    "CTS-ANY",
+    "the `any` type is not allowed",
+    "Use `unknown` and narrow it, or write the precise type.",
+    ["const a: any = 1;", "function f(a: any[]): void {}"],
+    ["const a: unknown = 1;"],
+  ),
+  tsDirective: source(
     "CTS-TS-DIRECTIVE",
     "a TypeScript suppression comment is not allowed",
     "Remove the @ts-ignore / @ts-expect-error / @ts-nocheck comment and fix the type error it hides.",
+    ["// @ts-ignore\nconst a = 1;", "/* @ts-expect-error */\nconst a = 1;", "// @ts-nocheck\nconst a = 1;"],
+    ["// mentions @ts-ignore in prose\nconst a = 1;", 'const note = "// @ts-ignore";'],
   ),
+} as const satisfies Readonly<Record<string, SourceRule>>;
+
+export const CHECK_RULES = {
+  ...SOURCE_RULES,
   typeError: rule(
     "CTS-TSC",
     "type error under Conductor's strict compiler settings",

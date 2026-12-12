@@ -1,0 +1,119 @@
+import { describe, expect, test } from "bun:test";
+import { composePrompt } from "#src/agent/prompt.ts";
+import { renderCodeRules, runConductorCheck, SOURCE_RULES, scanSyntax } from "#src/capabilities/enforcement/index.ts";
+import { CLEAN_SOURCE, fixtureRepo } from "#test/enforcement-fixtures.ts";
+
+function ruleIds(source: string, file = "src/a.ts"): string[] {
+  return scanSyntax(source, file).map((diagnostic) => diagnostic.ruleId);
+}
+
+describe("every source rule proves itself", () => {
+  for (const rule of Object.values(SOURCE_RULES)) {
+    test(`${rule.id} rejects its bad examples and accepts its good ones`, () => {
+      expect(rule.bad.length).toBeGreaterThan(0);
+      expect(rule.good.length).toBeGreaterThan(0);
+      for (const source of rule.bad) expect(new Set(ruleIds(source))).toEqual(new Set([rule.id]));
+      for (const source of rule.good) expect(ruleIds(source)).toEqual([]);
+    });
+  }
+
+  test("no two rules share an id", () => {
+    const ids = Object.values(SOURCE_RULES).map((rule) => rule.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe("syntax outside the allowed list", () => {
+  const REJECTED: Readonly<Record<string, string>> = {
+    "declare module": 'declare module "untyped" { export const a: number; }',
+    "declare global": "declare global { interface Window { a: number } }",
+    "const enum": "const enum Color { Red }",
+    using: "using handle = open();",
+    "await using": "await using handle = open();",
+    "do while": "do { step(); } while (busy);",
+    label: "outer: while (busy) { step(); }",
+    with: "with (scope) { step(); }",
+    debugger: "debugger;",
+    "empty statement": "const a = 1;;",
+    decorator: "@sealed class A {}",
+    setter: "class A { set size(next: number) {} }",
+    "object setter": "const a = { set size(next: number) {} };",
+    static: "class A { static size = 1; }",
+    "static block": "class A { static { step(); } }",
+    protected: "class A { protected size = 1; }",
+    "hash private": "class A { #size = 1; }",
+    "class expression": "const A = class {};",
+    "function expression": "const f = function () {};",
+    "loose equal": "const a = b == c;",
+    "loose unequal": "const a = b != c;",
+    comma: "const a = (b, c);",
+    delete: "delete record.name;",
+    "import equals": 'import fs = require("fs");',
+    "export equals": "export = settings;",
+    "export namespace": 'export * as tools from "#src/tools.ts";',
+    "import type call": 'type A = import("zod").ZodType;',
+    "this type": "interface A { next: () => this }",
+    "new target": "function f() { return new.target; }",
+    "unlisted construct": "type A = { new (): number };",
+  };
+  for (const [name, source] of Object.entries(REJECTED)) {
+    test(`${name} is one CTS-SYNTAX finding`, () => {
+      expect(ruleIds(source)).toEqual(["CTS-SYNTAX"]);
+    });
+  }
+
+  test("ordinary code, types, tagged templates and JSX are allowed", () => {
+    const source = `import { z } from "zod";
+export type Pick2<T> = { readonly [K in keyof T]?: T[K] };
+export type Item<T> = T extends readonly (infer U)[] ? U : never;
+export type Route = \`/\${string}\`;
+export type Pair = [first: number, ...rest: string[]];
+export async function list(names: readonly string[]): Promise<string> {
+  for (const [index, name] of names.entries()) if (index > 2 && name !== "") break;
+  const text = await Bun.$\`ls \${names}\`.text();
+  return text ?? z.string().parse(names[0]);
+}
+`;
+    expect(ruleIds(source)).toEqual([]);
+    expect(ruleIds("export const a = <><b id='x' {...rest}>{1} two</b><br /></>;", "src/a.tsx")).toEqual([]);
+  });
+
+  test("a rejected construct hides no other rule inside it", () => {
+    expect(ruleIds("namespace A { export const a = b as string; }")).toEqual(["CTS-SYNTAX", "CTS-AS"]);
+  });
+
+  test("the finding names the construct and says what to write instead", () => {
+    const [finding] = scanSyntax("enum Status { Open }", "src/a.ts");
+    expect(finding?.message).toBe("`enum` is not part of Conductor TS");
+    expect(finding?.fixRecipe).toContain('type Status = "open" | "closed"');
+  });
+
+  test("a project with an enum is noncompliant", () => {
+    const root = fixtureRepo({ "src/a.ts": CLEAN_SOURCE, "src/status.ts": "export enum Status {\n  Open,\n}\n" });
+    const verdict = runConductorCheck(root);
+    expect(verdict.state).toBe("noncompliant");
+    expect(verdict.diagnostics.map((entry) => `${entry.ruleId} ${entry.file}:${entry.line}`)).toContain(
+      "CTS-SYNTAX src/status.ts:1",
+    );
+  });
+});
+
+describe("the agent is told the rules", () => {
+  test("the text names every rule and is never cut to fit", () => {
+    const text = renderCodeRules();
+    for (const rule of Object.values(SOURCE_RULES)) expect(text).toContain(`${rule.id}: `);
+    expect(text).toContain("`enum`");
+    const prompt = composePrompt(
+      {
+        goal: "g",
+        step: { key: "s", title: "t", description: "d" },
+        acceptance: [],
+        constraints: [],
+        codeRules: text,
+        verification: { command: "true", expected: "exit 0" },
+      },
+      { tokenBudget: 1, delta: true },
+    );
+    expect(prompt.text).toContain(text);
+  });
+});
