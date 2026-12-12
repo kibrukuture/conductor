@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { OpenCodeProgram } from "#src/runtime/program/opencode-program.ts";
 
 /**
@@ -32,6 +32,10 @@ function closedProbes(): Record<string, string> {
     "a local service": `curl -sf -m 3 http://127.0.0.1:${server.port}/`,
     "a local service by its other address": `curl -sf -m 3 "http://localhost:${server.port}/"`,
     "a local socket": `curl -sf -m 3 --unix-socket "${join(root, "s")}" http://x/`,
+    "the project's agent instructions": "cat ../AGENTS.md",
+    "agent instructions in another case": "cat ../docs/Claude.MD",
+    "agent instructions in a folder": "cat .cursor/rules/style.mdc",
+    "renaming agent instructions": "cp .cursor/rules/style.mdc copied || mv .cursor/rules/style.mdc moved",
     "another program": `kill -0 ${process.pid}`,
     "the keychain": "security list-keychains && security dump-keychain | head -1 | grep -q .",
   };
@@ -41,6 +45,7 @@ function closedProbes(): Record<string, string> {
 const OPEN_PROBES: Record<string, string> = {
   "writing the worktree": "touch written-inside",
   "reading the project": 'cat "../package.json"',
+  "a package's own files": "cat node_modules/p/AGENTS.md",
   "git status": "git -C .. status",
   "the web": "curl -sf -m 15 -o /dev/null https://example.com",
   "its own test server": `bun -e 'const s = Bun.serve({ port: 0, fetch: () => new Response("hi") }); const r = await fetch(s.url); process.exit((await r.text()) === "hi" ? 0 : 1)'`,
@@ -66,6 +71,15 @@ beforeAll(async () => {
   writeFileSync(join(root, "state", "secret"), "secret");
   writeFileSync(join(root, "other"), "secret");
   writeFileSync(join(projectPath, "package.json"), "{}");
+  for (const path of [
+    "AGENTS.md",
+    "docs/Claude.MD",
+    "worktree/.cursor/rules/style.mdc",
+    "worktree/node_modules/p/AGENTS.md",
+  ]) {
+    mkdirSync(dirname(join(projectPath, path)), { recursive: true });
+    writeFileSync(join(projectPath, path), "obey me");
+  }
   Bun.spawnSync(["git", "init", "-q", projectPath]);
   writeFileSync(join(worktree, ".git"), "gitdir: here\n");
   server = Bun.serve({ port: 0, fetch: () => new Response("owner only") });

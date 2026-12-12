@@ -137,6 +137,7 @@ export class OpenCodeProgram implements RuntimeAdapter {
     closedPorts.delete(providerPort);
     const projectPath = realpathSync(this.options.projectPath);
     const profile = sandboxProfile({
+      projectPath,
       readPaths: [projectPath, realpathSync(this.configDir), programPath, realpathSync(process.execPath)],
       writePaths: [realpathSync(this.homeDir), ...(worktree ? [worktree] : [])],
       // Conductor runs git here later: what git reads must not come from the agent.
