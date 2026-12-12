@@ -40,7 +40,7 @@ const stepFailureSchema = z.object({
   summary: z.string().optional(),
   output: z.string().optional(),
   failedCriteria: z.array(z.number().int()).optional(),
-  agentNote: z.string().nullish(),
+  agentMessage: z.string().nullish(),
 });
 type StepFailure = z.infer<typeof stepFailureSchema>;
 
@@ -103,10 +103,10 @@ function readLatestReview(db: Database, step: StepRow): PlanningRequestRow | nul
 
 function composeReviewPrompt(host: PlanDraftHost, step: StepRow): string {
   const failure = readStepFailure(host.db, step);
-  const replaceable = new Set(replaceableIndexes(step, failure));
+  const replaceableKeys = new Set(replaceableIndexes(step, failure));
   const criteria = storedAcceptance(step.acceptance_json).map(
     (criterion, index) =>
-      `${index}. [${replaceable.has(index) ? "failed, may be replaced" : "may not be changed"}] ${JSON.stringify(criterion)}`,
+      `${index}. [${replaceableKeys.has(index) ? "failed, may be replaced" : "may not be changed"}] ${JSON.stringify(criterion)}`,
   );
   return composePrompt(
     {
@@ -131,7 +131,7 @@ function composeReviewPrompt(host: PlanDraftHost, step: StepRow): string {
       previousAttempt: {
         summary: failure.summary ?? "",
         exitCode: null,
-        outputTail: [failure.agentNote ? `The agent said: ${failure.agentNote}` : "", failure.output ?? ""]
+        outputTail: [failure.agentMessage ? `The agent said: ${failure.agentMessage}` : "", failure.output ?? ""]
           .filter((text) => text !== "")
           .join("\n\n"),
       },
@@ -184,11 +184,11 @@ export async function reviewStep(host: IdeaTaskHost, step: StepRow): Promise<Ste
 }
 
 function correctedCriteria(step: StepRow, correction: StepCorrection, failure: StepFailure): AcceptanceCriterion[] {
-  const replaceable = new Set(replaceableIndexes(step, failure));
+  const replaceableKeys = new Set(replaceableIndexes(step, failure));
   const criteria = storedAcceptance(step.acceptance_json);
   for (const replacement of correction.replacements) {
     // Deleting the index also refuses a second replacement of the same criterion.
-    if (!replaceable.delete(replacement.criterion)) {
+    if (!replaceableKeys.delete(replacement.criterion)) {
       throw new ConductorError("invalid_input", `criterion ${replacement.criterion} may not be replaced`);
     }
     if (!runsProgram(replacement.command)) {
@@ -202,8 +202,11 @@ function correctedCriteria(step: StepRow, correction: StepCorrection, failure: S
 function correctStep(host: PlanDraftHost, step: StepRow, correction: StepCorrection, now: number): void {
   const acceptance = correctedCriteria(step, correction, readStepFailure(host.db, step));
   const { title, description } = correction;
-  const dependsOn = textListSchema.parse(parseJson(step.depends_on_json));
-  validatePlanSteps([{ key: step.key, title, description, acceptance, dependsOn }], new Set(dependsOn));
+  const dependencyKeys = textListSchema.parse(parseJson(step.depends_on_json));
+  validatePlanSteps(
+    [{ key: step.key, title, description, acceptance, dependsOn: dependencyKeys }],
+    new Set(dependencyKeys),
+  );
   host.db
     .query("UPDATE steps SET title = ?, description = ?, acceptance_json = ?, updated_at = ? WHERE id = ?")
     .run(title, description, toJson(acceptance), now, step.id);

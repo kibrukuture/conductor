@@ -86,7 +86,7 @@ function verdictHash(step: StepRow, runId: string, output: string): string {
   return new Bun.CryptoHasher("sha256").update([step.id, runId, step.acceptance_json, output].join("\0")).digest("hex");
 }
 
-const agentNoteRowSchema = z.object({ summary: z.string().nullable(), agentNote: z.string().nullable() });
+const agentMessageRowSchema = z.object({ summary: z.string().nullable(), agentMessage: z.string().nullable() });
 
 /** Stores why a run was sent back, where the next attempt's prompt reads it. */
 function recordFailure(
@@ -103,23 +103,23 @@ function recordFailure(
 ): void {
   // The failure takes the place of the agent's last message, which may say why
   // the step cannot be passed. A step verified twice already kept it.
-  const earlier = checkedRow(
-    agentNoteRowSchema,
+  const earlierRow = checkedRow(
+    agentMessageRowSchema,
     db
       .query(
-        `SELECT r.summary, json_extract(a.failure_json, '$.agentNote') AS agentNote
+        `SELECT r.summary, json_extract(a.failure_json, '$.agentMessage') AS agentMessage
          FROM runs r LEFT JOIN attempts a ON a.run_id = r.id WHERE r.id = ? ORDER BY a.number DESC LIMIT 1`,
       )
       .get(runId),
   );
-  const agentNote = (earlier?.agentNote ?? earlier?.summary ?? "").slice(0, 4000);
+  const agentMessage = (earlierRow?.agentMessage ?? earlierRow?.summary ?? "").slice(0, 4000);
   db.query("UPDATE runs SET summary = ?, updated_at = ? WHERE id = ?").run(
     `${failure.summary}\n${failure.output}`.slice(0, 4000),
     now,
     runId,
   );
   db.query("UPDATE attempts SET failure_json = ?, updated_at = ? WHERE run_id = ?").run(
-    toJson({ ...failure, agentNote }),
+    toJson({ ...failure, agentMessage }),
     now,
     runId,
   );
