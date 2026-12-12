@@ -8,14 +8,14 @@ The database records intent and acceptance. Git records reality. Nothing links t
 
 Observed in one session:
 
-| Claim | Reality |
-|---|---|
-| `model-config-mcp` is `blocked` | The code exists in the working tree: `conductor_models_catalog`, `_validate`, `_set`, live-catalog validation, `writeJsonAtomic`, `models.changed` audit, `test/models-mcp.test.ts`. Uncommitted. |
-| `subq-window is done` (agent message) | The database says `cancelled`. The config edit is on disk. |
-| `compaction-gate` is `done` | The code was uncommitted when it was marked done. |
-| The tree is clean after a step | 29 files are dirty across `src/`, `deploy/` and `conductor.json`. |
-| A step result is a fact | `steps` and `runs` have no commit, tree, evidence or worktree column. |
-| The work was committed and pushed | It was, but only because the human asked. The engine neither required the commit nor performed the push. |
+| Claim                                 | Reality                                                                                                                                                                                           |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model-config-mcp` is `blocked`       | The code exists in the working tree: `conductor_models_catalog`, `_validate`, `_set`, live-catalog validation, `writeJsonAtomic`, `models.changed` audit, `test/models-mcp.test.ts`. Uncommitted. |
+| `subq-window is done` (agent message) | The database says `cancelled`. The config edit is on disk.                                                                                                                                        |
+| `compaction-gate` is `done`           | The code was uncommitted when it was marked done.                                                                                                                                                 |
+| The tree is clean after a step        | 29 files are dirty across `src/`, `deploy/` and `conductor.json`.                                                                                                                                 |
+| A step result is a fact               | `steps` and `runs` have no commit, tree, evidence or worktree column.                                                                                                                             |
+| The work was committed and pushed     | It was, but only because the human asked. The engine neither required the commit nor performed the push.                                                                                          |
 
 The database is not lying on purpose. It simply has nothing to compare against. `done`
 means an acceptance command exited 0 once, in a workspace that may have been dirty

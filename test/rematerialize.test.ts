@@ -10,7 +10,7 @@ import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { FixedClock, mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";
-import { standInCompliantCheck } from "#test/conductor-fixture.ts";
+import { standInProject } from "#test/conductor-fixture.ts";
 
 interface Ctx {
   db: ReturnType<typeof openDatabase>;
@@ -29,7 +29,7 @@ async function setup(options: { live?: boolean } = {}): Promise<Ctx> {
   const runtime = new FakeRuntime({ now: () => clock.now() });
   runtime.addSession("rt-1", "ws");
   const conductor = new Conductor({
-    checkTarget: standInCompliantCheck,
+    ...standInProject,
     db,
     clock,
     runtime,

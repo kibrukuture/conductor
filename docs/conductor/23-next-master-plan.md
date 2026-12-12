@@ -21,28 +21,28 @@ the remaining ledger items; keep visual proof deterministic.
 
 ## Decisions to confirm before dispatch
 
-| # | Decision | Recommendation |
-|---|---|---|
-| D1 | Import prefix | `#src/*` from `package.json` `imports`, with explicit `.ts` extensions. Node-standard, runtime-enforced, one map, one gate. Do not use `~/`. |
-| D2 | Schema library | Zod v4 for boundary decoders. ArkType if inference quality matters more than ecosystem; typia only if a build transformer is acceptable (it is not, today). |
-| D3 | Browser | Keep Playwright as binary provider + direct Chromium capture. Browser Use/Stagehand/Browserbase only for future exploratory dogfood, never acceptance. |
-| D3b | Rule strictness | No warn mode, no temporary exception, no waived check. A plan passes only when every rule passes. Baselines and suppressions are debt with a deadline of zero; the final gate fails on any remaining one. |
-| D4 | Landing | Only complete plans land. Rebase, full gate on the combined tree, protected `master`, required CI, merge queue, merge/rebase merge (never squash). |
-| D5 | Terminal evidence | asciinema `.cast` is the primary record of a real command session; agg + ffmpeg make the MP4. VHS makes the deterministic final demo. The cast is never replaced by the video. |
-| D6 | Computer use | Cua sandbox plus the existing Conductor model. No second agent framework. Sandbox only, action log + video required, deterministic final assertion, bounded repair loop. Archived projects (UI-TARS Desktop, Bytebot) are not adopted. |
-| D7 | AI merge | The AI is a required check, not a reviewer approval. It may block or pass, never waive a deterministic gate. Conflicts use Mergiraf first, then a model with generate-validate-retry, then the full gate. Auto-merge runs only when every required check is green. |
+| #   | Decision          | Recommendation                                                                                                                                                                                                                                                     |
+| --- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| D1  | Import prefix     | `#src/*` from `package.json` `imports`, with explicit `.ts` extensions. Node-standard, runtime-enforced, one map, one gate. Do not use `~/`.                                                                                                                       |
+| D2  | Schema library    | Zod v4 for boundary decoders. ArkType if inference quality matters more than ecosystem; typia only if a build transformer is acceptable (it is not, today).                                                                                                        |
+| D3  | Browser           | Keep Playwright as binary provider + direct Chromium capture. Browser Use/Stagehand/Browserbase only for future exploratory dogfood, never acceptance.                                                                                                             |
+| D3b | Rule strictness   | No warn mode, no temporary exception, no waived check. A plan passes only when every rule passes. Baselines and suppressions are debt with a deadline of zero; the final gate fails on any remaining one.                                                          |
+| D4  | Landing           | Only complete plans land. Rebase, full gate on the combined tree, protected `master`, required CI, merge queue, merge/rebase merge (never squash).                                                                                                                 |
+| D5  | Terminal evidence | asciinema `.cast` is the primary record of a real command session; agg + ffmpeg make the MP4. VHS makes the deterministic final demo. The cast is never replaced by the video.                                                                                     |
+| D6  | Computer use      | Cua sandbox plus the existing Conductor model. No second agent framework. Sandbox only, action log + video required, deterministic final assertion, bounded repair loop. Archived projects (UI-TARS Desktop, Bytebot) are not adopted.                             |
+| D7  | AI merge          | The AI is a required check, not a reviewer approval. It may block or pass, never waive a deterministic gate. Conflicts use Mergiraf first, then a model with generate-validate-retry, then the full gate. Auto-merge runs only when every required check is green. |
 
 ## Dispatch shape
 
 This is a roadmap, not one monolithic plan. Dispatch it as four Conductor plans so a
 blocked step does not stall everything and the budget stays sane:
 
-| Plan | Steps | Outcome |
-|---|---|---|
-| 1. Landing and imports | A1–A10, B1–B4 (14) | `master` protected, AI merge gate calibrated, this branch landed by the bot, `#src` enforced everywhere |
-| 2. No `as` and truth binding | C1–C8, D1–D3 (11) | assertion gate at zero, decoders at every boundary, runs bound to commits |
-| 3. Visual, computer use, remaining | E1–E4, F1–F13 (17) | terminal and screen evidence, Cua loop, skills, campaign lock, tamper guard |
-| 4. Zero exceptions and final | H1–H9, G1 (10) | no suppressions, no baselines, no soft proofs, strict flags, final proof |
+| Plan                               | Steps              | Outcome                                                                                                 |
+| ---------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------- |
+| 1. Landing and imports             | A1–A10, B1–B4 (14) | `master` protected, AI merge gate calibrated, this branch landed by the bot, `#src` enforced everywhere |
+| 2. No `as` and truth binding       | C1–C8, D1–D3 (11)  | assertion gate at zero, decoders at every boundary, runs bound to commits                               |
+| 3. Visual, computer use, remaining | E1–E4, F1–F13 (17) | terminal and screen evidence, Cua loop, skills, campaign lock, tamper guard                             |
+| 4. Zero exceptions and final       | H1–H9, G1 (10)     | no suppressions, no baselines, no soft proofs, strict flags, final proof                                |
 
 Plan 1 must land before Plan 2 starts. Plan 2 and 3 can overlap only if they touch
 different capabilities; the merge queue decides the landing. Plan 4 starts only after
@@ -54,12 +54,12 @@ All four plans exist in Conductor on session `01M96KQH04Q2GJVD2ZK2B4TBV3`.
 Plan 1 is active; Plans 2 to 4 are drafts and are not allowed to dispatch until their
 predecessor lands.
 
-| Plan | Conductor id | Status | Steps |
-|---|---|---|---|
-| 1. AI landing and #src imports | `01M994RWTC1BHP5GVGC8V1Q8PS` | active, `land-policy` ready | 14 |
-| 2. No `as`, boundaries and truth binding | `01M994TGC179H8ZP8YFS44H83V` | draft | 11 |
-| 3. Visual, terminal, computer use, remaining | `01M994TWGJNFX89RF2ZNMCPK2G` | draft | 17 |
-| 4. Zero exceptions and final proof | `01M994V56W86ATZG3FY7GRVB51` | draft | 10 |
+| Plan                                         | Conductor id                 | Status                      | Steps |
+| -------------------------------------------- | ---------------------------- | --------------------------- | ----- |
+| 1. AI landing and #src imports               | `01M994RWTC1BHP5GVGC8V1Q8PS` | active, `land-policy` ready | 14    |
+| 2. No `as`, boundaries and truth binding     | `01M994TGC179H8ZP8YFS44H83V` | draft                       | 11    |
+| 3. Visual, terminal, computer use, remaining | `01M994TWGJNFX89RF2ZNMCPK2G` | draft                       | 17    |
+| 4. Zero exceptions and final proof           | `01M994V56W86ATZG3FY7GRVB51` | draft                       | 10    |
 
 Creating all four as drafts is intentional: nothing is dropped, but they do not run in
 parallel on one branch. After Plan 1 lands, Plan 2 is submitted and activated with the

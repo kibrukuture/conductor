@@ -61,12 +61,12 @@ the final gate.
 
 ## The verdict
 
-| State | Meaning | Final gate |
-|---|---|---|
-| `compliant` | no finding | passes, then the plan's extra criteria run |
-| `noncompliant` | a rule or type finding | plan blocked (deterministic) |
-| `unverified` | JavaScript source, a symlinked source, no TypeScript, or uncommitted changes | plan blocked |
-| `error` | not a repository root, no such commit, or the checker failed | one retry, then blocked |
+| State          | Meaning                                                                      | Final gate                                 |
+| -------------- | ---------------------------------------------------------------------------- | ------------------------------------------ |
+| `compliant`    | no finding                                                                   | passes, then the plan's extra criteria run |
+| `noncompliant` | a rule or type finding                                                       | plan blocked (deterministic)               |
+| `unverified`   | JavaScript source, a symlinked source, no TypeScript, or uncommitted changes | plan blocked                               |
+| `error`        | not a repository root, no such commit, or the checker failed                 | one retry, then blocked                    |
 
 Only `compliant` passes. Every verdict carries the git tree hash it judged and
 the checker version, and the final gate writes the whole verdict into the

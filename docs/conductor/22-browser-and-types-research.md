@@ -19,14 +19,14 @@ supports it. Vendor benchmarks are labelled as vendor claims, not measurements.
 
 ### The 2026 tool landscape
 
-| Tool | Layer | What it is for | Why it is not a drop-in replacement for proof |
-|---|---|---|---|
-| Playwright | Browser runtime + test runner | Deterministic, code-first control of Chromium, Firefox, WebKit | It already works; it also installs the browser binary we use |
-| Playwright MCP | MCP server over Playwright, 25 tools | A coding agent drives a browser one tool call at a time | Every step is a model turn; it is an agent interface, not an evidence engine |
-| Chrome DevTools MCP | MCP server over Puppeteer/Chrome, 33 tools (3 in slim) | Debugging: traces, Lighthouse, network, console, memory | Chrome-only, token-heavy snapshots, meant for an agent session, not a daemon |
-| Browser Use | Python agent over CDP | Open-ended tasks in unknown pages; cloud or local | A model decides the clicks; nondeterministic and token-costly, the opposite of evidence |
-| Stagehand v4 | TypeScript/Python SDK over Playwright | Scripted flow with `act/observe/extract` where selectors break | It removed the built-in agent loop in v4; it is an SDK, not a proof runner |
-| Browserbase | Hosted Chromium infrastructure | Concurrency, proxies, sessions, replay | Infrastructure, not a driver; adds a vendor and browser-hour cost |
+| Tool                | Layer                                                  | What it is for                                                 | Why it is not a drop-in replacement for proof                                           |
+| ------------------- | ------------------------------------------------------ | -------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Playwright          | Browser runtime + test runner                          | Deterministic, code-first control of Chromium, Firefox, WebKit | It already works; it also installs the browser binary we use                            |
+| Playwright MCP      | MCP server over Playwright, 25 tools                   | A coding agent drives a browser one tool call at a time        | Every step is a model turn; it is an agent interface, not an evidence engine            |
+| Chrome DevTools MCP | MCP server over Puppeteer/Chrome, 33 tools (3 in slim) | Debugging: traces, Lighthouse, network, console, memory        | Chrome-only, token-heavy snapshots, meant for an agent session, not a daemon            |
+| Browser Use         | Python agent over CDP                                  | Open-ended tasks in unknown pages; cloud or local              | A model decides the clicks; nondeterministic and token-costly, the opposite of evidence |
+| Stagehand v4        | TypeScript/Python SDK over Playwright                  | Scripted flow with `act/observe/extract` where selectors break | It removed the built-in agent loop in v4; it is an SDK, not a proof runner              |
+| Browserbase         | Hosted Chromium infrastructure                         | Concurrency, proxies, sessions, replay                         | Infrastructure, not a driver; adds a vendor and browser-hour cost                       |
 
 Primary sources:
 
@@ -67,7 +67,7 @@ for acceptance evidence.
    and video before a plan needs them.
 2. Chrome DevTools MCP and the OpenCode browser stay agent tools for exploratory
    debugging and dogfooding. They are never an acceptance source.
-3. Browser Use / Stagehand / Browserbase are only considered for a future *dogfood*
+3. Browser Use / Stagehand / Browserbase are only considered for a future _dogfood_
    agent that explores the product UI. They add model variance and cost, so they cannot
    satisfy "deterministic evidence".
 4. If download size matters, use `playwright install --only-shell` for headless-only CI.
@@ -219,11 +219,11 @@ Terminal work is currently invisible. A command gate records stdout/stderr hashe
 session a person can watch. Two maintained tools solve that, and they solve different
 problems.
 
-| Tool | Output | Strength | Limit |
-|---|---|---|---|
-| asciinema CLI | `.cast` (asciicast v3, newline-delimited JSON) | Records the real terminal session an agent ran, lightweight, replayable, exact timing | Needs `agg` plus ffmpeg for a video a non-terminal viewer will watch |
-| agg | GIF from `.cast` | Converts the real cast, no re-run | GIF only; ffmpeg is still needed for MP4 |
-| VHS | `.tape` script to GIF/MP4/WebM/PNG/text | Deterministic, scripted, headless replay, golden text output | It is a scripted demo, not proof that an agent actually ran the commands |
+| Tool          | Output                                         | Strength                                                                              | Limit                                                                    |
+| ------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| asciinema CLI | `.cast` (asciicast v3, newline-delimited JSON) | Records the real terminal session an agent ran, lightweight, replayable, exact timing | Needs `agg` plus ffmpeg for a video a non-terminal viewer will watch     |
+| agg           | GIF from `.cast`                               | Converts the real cast, no re-run                                                     | GIF only; ffmpeg is still needed for MP4                                 |
+| VHS           | `.tape` script to GIF/MP4/WebM/PNG/text        | Deterministic, scripted, headless replay, golden text output                          | It is a scripted demo, not proof that an agent actually ran the commands |
 
 Sources:
 
@@ -251,17 +251,17 @@ Use both, for different evidence:
 The important 2026 correction: two popular projects are archived, so "popular" is not the
 same as maintained.
 
-| Project | State | What it gives Conductor | Fit |
-|---|---|---|---|
-| Cua (`trycua/cua`) | Active, 34.9k stars, MIT core | Cross-OS sandboxes, Cua Driver for keyboard/mouse/screenshots, TypeScript SDK/MCP, Lume VMs, recording/streaming | **Best fit.** A computer for our existing agent, not a second agent framework |
-| Agent-S (`simular-ai/Agent-S`) | Active, 13.1k stars, Apache-2.0 | Python computer-use agent, OSWorld work, local sandbox | Research/evaluation; useful as a benchmark competitor, not as Conductor's loop |
-| E2B open-computer-use / desktop | Active | Hosted or self-hosted Linux desktop sandbox with screenshots and input | Viable infrastructure; cloud dependency for the hosted path |
-| Open Interpreter | Active | Local code/computer agent | A second agent runtime; would duplicate Conductor |
-| UI-TARS Desktop | **Archived 2026-11-09** | GUI agent app and model stack | Do not adopt the archived app; the model may be used separately |
-| Bytebot | **Archived 2026-03-07** | Containerized Linux desktop agent | Do not adopt |
-| Browser Use | Active, Python agent | Goal-driven browser agent | Browser-only; nondeterministic, Python sidecar |
-| Stagehand | Active, TS SDK | Scripted browser with AI steps | Good for exploratory browser dogfood, not full desktop |
-| OpenAI CUA, Claude computer use, Gemini computer use | Proprietary models | Frontier vision-action | API dependency and cost; not self-hosted |
+| Project                                              | State                           | What it gives Conductor                                                                                          | Fit                                                                            |
+| ---------------------------------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Cua (`trycua/cua`)                                   | Active, 34.9k stars, MIT core   | Cross-OS sandboxes, Cua Driver for keyboard/mouse/screenshots, TypeScript SDK/MCP, Lume VMs, recording/streaming | **Best fit.** A computer for our existing agent, not a second agent framework  |
+| Agent-S (`simular-ai/Agent-S`)                       | Active, 13.1k stars, Apache-2.0 | Python computer-use agent, OSWorld work, local sandbox                                                           | Research/evaluation; useful as a benchmark competitor, not as Conductor's loop |
+| E2B open-computer-use / desktop                      | Active                          | Hosted or self-hosted Linux desktop sandbox with screenshots and input                                           | Viable infrastructure; cloud dependency for the hosted path                    |
+| Open Interpreter                                     | Active                          | Local code/computer agent                                                                                        | A second agent runtime; would duplicate Conductor                              |
+| UI-TARS Desktop                                      | **Archived 2026-11-09**         | GUI agent app and model stack                                                                                    | Do not adopt the archived app; the model may be used separately                |
+| Bytebot                                              | **Archived 2026-03-07**         | Containerized Linux desktop agent                                                                                | Do not adopt                                                                   |
+| Browser Use                                          | Active, Python agent            | Goal-driven browser agent                                                                                        | Browser-only; nondeterministic, Python sidecar                                 |
+| Stagehand                                            | Active, TS SDK                  | Scripted browser with AI steps                                                                                   | Good for exploratory browser dogfood, not full desktop                         |
+| OpenAI CUA, Claude computer use, Gemini computer use | Proprietary models              | Frontier vision-action                                                                                           | API dependency and cost; not self-hosted                                       |
 
 Primary sources:
 

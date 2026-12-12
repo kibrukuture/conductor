@@ -374,7 +374,7 @@ export const CHECK_RULES = {
   typeError: rule(
     "CTS-TSC",
     "type error under Conductor's strict compiler settings",
-    "Fix the type error. The target's own tsconfig strictness flags are ignored; Conductor's strict set always applies.",
+    "Fix the type error. Conductor's own compiler settings always apply and the project's tsconfig.json is not read; files of the project are imported as `#src/...`.",
   ),
   unsupportedFile: rule(
     "CTS-UNSUPPORTED-FILE",
@@ -400,6 +400,16 @@ export const CHECK_RULES = {
     "CTS-NO-COMMIT",
     "the repository has no commit to check",
     "Commit the sources first; the verdict is bound to a commit tree.",
+  ),
+  testsFailed: rule(
+    "CTS-TESTS-FAILED",
+    "the project's tests do not pass",
+    "Conductor runs `bun test` on the committed files. Fix the code, or the test when the test is wrong.",
+  ),
+  noTests: rule(
+    "CTS-NO-TESTS",
+    "`bun test` ran no test, so nothing shows that this works",
+    'Write tests in `test/` as `name.test.ts`, with `test` and `expect` from "bun:test", for what the project promises to do.',
   ),
   packagesMissing: rule(
     "CTS-PACKAGES",

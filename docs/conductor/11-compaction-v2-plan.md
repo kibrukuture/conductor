@@ -11,6 +11,7 @@ not an essay. Skills hold detail that is loaded on demand (Anthropic skills
 guidance: concise, progressive disclosure, one level of references).
 
 Design:
+
 - Write AGENTS.md, under 50 lines: what Conductor is in two sentences, the
   commands (bun test, bunx tsc --noEmit, bunx biome check ., the benches), the
   layout, and pointers to docs/conductor/03-house-rules.md and skills/.

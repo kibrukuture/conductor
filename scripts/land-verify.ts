@@ -1,13 +1,10 @@
 import { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
+import { z } from "zod";
 import { parseTrailers } from "#src/capabilities/truth/index.ts";
 import { asRecord, recordList } from "#src/shared/core.ts";
-import { defaultDatabasePath } from "#src/shared/state-dir.ts";
-import { z } from "zod";
 import { checkedRows } from "#src/shared/schema.ts";
-
-
-
+import { defaultDatabasePath } from "#src/shared/state-dir.ts";
 
 const ROOT = process.env["CONDUCTOR_ROOT"]?.trim() || process.cwd();
 const BRANCH = process.env["BRANCH"]?.trim() || "conductor/bootstrap-structure";
@@ -35,7 +32,8 @@ function ghJson(args: readonly string[]): unknown {
 function repository(): string {
   const body = ghJson(["repo", "view", "--json", "nameWithOwner"]);
   const bodyRecord = asRecord(body);
-  if (!bodyRecord || typeof bodyRecord["nameWithOwner"] !== "string") throw new Error("cannot read the repository name");
+  if (!bodyRecord || typeof bodyRecord["nameWithOwner"] !== "string")
+    throw new Error("cannot read the repository name");
   return bodyRecord["nameWithOwner"];
 }
 
@@ -72,7 +70,9 @@ function truthRows(planId: string): TruthRow[] {
   try {
     const table = db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'truth_events'").get();
     if (!table) throw new Error(`truth_events is missing from ${DB_PATH}; the schema predates v21`);
-    const found = checkedRows(truthRowSchema, db
+    const found = checkedRows(
+      truthRowSchema,
+      db
         .query(
           `SELECT event, commit_sha FROM truth_events
            WHERE event IN ('plan.landed','merge.reviewed')
@@ -123,7 +123,9 @@ function main(): number {
   checks.push({
     name: "local and remote base are equal",
     hasPassed: equal,
-    detail: equal ? `${BASE} = ${REMOTE}/${BASE} = ${localBase.stdout}` : `${BASE}=${localBase.stdout} ${REMOTE}/${BASE}=${remoteBase.stdout}`,
+    detail: equal
+      ? `${BASE} = ${REMOTE}/${BASE} = ${localBase.stdout}`
+      : `${BASE}=${localBase.stdout} ${REMOTE}/${BASE}=${remoteBase.stdout}`,
   });
 
   try {
@@ -158,7 +160,8 @@ function main(): number {
       checks.push({
         name: "plan.landed exists",
         hasPassed: landed.length > 0,
-        detail: landed.length > 0 ? `commit ${landed[landed.length - 1]?.commit_sha ?? "unknown"}` : "no plan.landed event",
+        detail:
+          landed.length > 0 ? `commit ${landed[landed.length - 1]?.commit_sha ?? "unknown"}` : "no plan.landed event",
       });
       checks.push({
         name: "merge.reviewed exists",
@@ -173,7 +176,8 @@ function main(): number {
   return report(checks);
 }
 
-function report(checks: readonly Check[]): number {  for (const check of checks) {
+function report(checks: readonly Check[]): number {
+  for (const check of checks) {
     console.log(`${check.hasPassed ? "ok" : "FAIL"} ${check.name}: ${check.detail}`);
   }
   const failed = checks.filter((check) => !check.hasPassed).length;

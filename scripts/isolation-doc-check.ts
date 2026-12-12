@@ -4,9 +4,9 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { z } from "zod";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { checkedJson } from "#src/shared/schema.ts";
-import { z } from "zod";
 
 const ROOT = process.cwd();
 const DOC = join(ROOT, "docs/conductor/32-run-isolation.md");

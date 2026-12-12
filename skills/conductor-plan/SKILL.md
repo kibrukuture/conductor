@@ -1,4 +1,5 @@
 ---
+
 name: conductor-plan
 description: Authoring a Conductor plan or acceptance criteria. Use when proposing steps, writing acceptance, or deciding how to verify a step.
 ---

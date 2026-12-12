@@ -2,7 +2,14 @@ import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CONDUCTOR_SKILLS_DIR, loadSkills, type Skill } from "#src/agent/skills.ts";
 import { EngineMaintenance } from "#src/capabilities/compaction/index.ts";
-import { type ConductorCheck, runConductorCheck } from "#src/capabilities/enforcement/index.ts";
+import {
+  type ConductorCheck,
+  type ProjectPreparation,
+  type ProjectTestRun,
+  prepareProject,
+  runConductorCheck,
+  runProjectTests,
+} from "#src/capabilities/enforcement/index.ts";
 import { type EventRow, EventStream } from "#src/capabilities/events/index.ts";
 import type { ModelCatalogSource } from "#src/capabilities/models/index.ts";
 import { requeueBlockedRepairs } from "#src/capabilities/plans/application/failure/request.ts";
@@ -50,6 +57,8 @@ export class Conductor extends ServiceRuntime {
   override readonly workspaceRoot: string;
   readonly judge?: ConductorOptions["judge"];
   override readonly checkTarget: ConductorCheck;
+  override readonly prepareProject: ProjectPreparation;
+  override readonly testTarget: ProjectTestRun;
   override readonly logger: Logger;
   override readonly notifiers: Notifier[];
   override readonly skills: Skill[];
@@ -85,6 +94,8 @@ export class Conductor extends ServiceRuntime {
     this.workspaceRoot = options.workspaceRoot ?? this.config.workspaceRoot ?? process.cwd();
     this.judge = options.judge;
     this.checkTarget = options.checkTarget ?? runConductorCheck;
+    this.prepareProject = options.prepareProject ?? prepareProject;
+    this.testTarget = options.testTarget ?? runProjectTests;
     this.logger = options.logger ?? silentLogger;
     this.notifiers = options.notifiers ?? [];
     // Conductor's own rule notes, from Conductor's own folder. A project's

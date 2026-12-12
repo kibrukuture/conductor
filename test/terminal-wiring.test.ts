@@ -14,7 +14,7 @@ import { openDatabase } from "#src/shared/db.ts";
 import { jsonLogger } from "#src/shared/logging.ts";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 import { workspaceStateDir } from "#src/shared/state-dir.ts";
-import { standInCompliantCheck } from "#test/conductor-fixture.ts";
+import { standInProject } from "#test/conductor-fixture.ts";
 
 const NOW = 1_700_000_000_000;
 const PASSING = "printf 'wired evidence\\n'; sleep 1";
@@ -56,7 +56,7 @@ function hostFor(base: {
     runtimes: { [base.runtime.id]: base.runtime },
     logger: jsonLogger("error"),
     changedFiles: () => [],
-    checkTarget: standInCompliantCheck,
+    ...standInProject,
   };
 }
 
@@ -195,7 +195,7 @@ describe("plan finish with a recorded demo", () => {
       now: () => NOW,
       logger: jsonLogger("error"),
       ownerId: "test",
-      checkTarget: standInCompliantCheck,
+      ...standInProject,
     });
 
     const manifestPath = join(workspaceStateDir(root), "evidence", "plans", plan.id, "final", "manifest.json");
@@ -233,7 +233,7 @@ describe("plan finish with a recorded demo", () => {
       now: () => NOW,
       logger: jsonLogger("error"),
       ownerId: "test",
-      checkTarget: standInCompliantCheck,
+      ...standInProject,
     });
 
     const failed = audits(base.db, "plan.final_check_repair_requested", plan.id)[0];

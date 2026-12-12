@@ -5,15 +5,15 @@
     "": {
       "name": "2026-12-05-the-core-of-the-generalized-77f4f51d",
       "dependencies": {
+        "@biomejs/biome": "^2.6.10",
         "@trycua/cua": "0.31.18",
+        "@types/bun": "^1.4.5",
         "typescript-compiler": "npm:typescript@6.0.3",
         "zod": "^4",
       },
       "devDependencies": {
         "@babel/parser": "^8.1.5",
         "@babel/types": "^8.1.5",
-        "@biomejs/biome": "^2.6.10",
-        "@types/bun": "^1.4.5",
         "@types/pixelmatch": "^7.1.0",
         "expect-type": "^1.4.0",
         "fast-check": "^4.11.0",
@@ -219,10 +219,10 @@
 
     "typescript-compiler": ["typescript@6.0.3", "", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="],
 
-    "undici-types": ["undici-types@8.14.1", "", {}, "sha512-yzyRonQ9qjBl2nyeY0t5/7K6j54Liqfi7zPRCn+GH1a+sIAUG+PMatjpIeKyZKgphmKmvtl5nX7xa3J6RJMqgQ=="],
+    "undici-types": ["undici-types@8.9.0", "", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
 
     "zod": ["zod@4.6.7", "", {}, "sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg=="],
 
-    "@types/node/undici-types": ["undici-types@8.9.0", "", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
+    "bun-types/undici-types": ["undici-types@8.14.1", "", {}, "sha512-yzyRonQ9qjBl2nyeY0t5/7K6j54Liqfi7zPRCn+GH1a+sIAUG+PMatjpIeKyZKgphmKmvtl5nX7xa3J6RJMqgQ=="],
   }
 }

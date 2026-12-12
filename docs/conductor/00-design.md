@@ -22,18 +22,18 @@ Every claim below about a runtime API comes from one of these pages, fetched on
 2026-12-05. Where a page does not state something, the gap is recorded as an
 assumption or as unverified.
 
-| Source | What it informed |
-| --- | --- |
-| [opencode.ai/docs](https://opencode.ai/docs/) | OpenCode V2 install surfaces (CLI, desktop, web), and the entry points for config, plugins and MCP. |
-| [opencode.ai/docs/api](https://opencode.ai/docs/api) | The HTTP surface: `GET /api/event`, `POST /api/session/{sessionID}/prompt`, `POST /api/session/{sessionID}/permission/{requestID}/reply`, session forms, session interrupt, worktrees, VCS, config. 205 operations over OpenAPI 3.1.0. |
-| [opencode.ai/docs/build/plugins](https://opencode.ai/docs/build/plugins) | Plugin packaging (`@opencode/plugin`), server/TUI/GUI/RPC parts, loading from `.opencode/plugins` or `opencode.json(c)`. Conductor can ship an optional OpenCode plugin later, but the core uses HTTP. |
-| [opencode.ai/docs/build/sdk](https://opencode.ai/docs/build/sdk) | `@opencode/sdk` embeds OpenCode in-process (`OpenCode.create()`), with `opencode.sessions.prompt()` and `opencode.events.subscribe()`; `@opencode/client` is the network client. Conductor uses the network client by default so it can sit beside a running server. |
-| [opencode.ai/docs/config](https://opencode.ai/docs/config) | `opencode.json(c)` precedence, `mcp.servers`, permissions, policies, agents, commands. |
-| [opencode.ai/docs/mcp-servers](https://opencode.ai/docs/mcp-servers) | MCP server configuration, Code Mode, timeouts, and the `_meta["ai.opencode/sessionID"]` correlation value passed to MCP tools. Conductor's MCP server can use that value to correlate calls to sessions, but never as authentication. |
-| [t3.codes/docs](https://t3.codes/docs) | T3 Code host/client model, projects, threads, worktrees, permission modes. A T3 thread is the session analogue. |
-| [t3.codes/docs/remote-access](https://t3.codes/docs/remote-access) | T3 Connect, pairing, scoped tokens, MCP URL, linked environments. Relevant to how Conductor authenticates to a T3 server. |
-| [t3.codes/docs/outside-agents](https://t3.codes/docs/outside-agents) | The T3 MCP endpoint (`https://<environment-address>/mcp`), documented tools `t3_thread_launch`, `t3_thread_wait`, `t3_thread_read`, `t3_thread_list`, MCP events (`io.modelcontextprotocol/events`), and host scripting via `t3 thread`. |
-| [t3.codes/docs/workflows](https://t3.codes/docs/workflows) | T3's own durable workflow engine: checkpoints, `--key` idempotency, approvals, triggers, concurrency pools. Conductor uses T3 as a runtime, not as its orchestrator, and deliberately does not depend on T3 Workflows. |
+| Source                                                                   | What it informed                                                                                                                                                                                                                                                     |
+| ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [opencode.ai/docs](https://opencode.ai/docs/)                            | OpenCode V2 install surfaces (CLI, desktop, web), and the entry points for config, plugins and MCP.                                                                                                                                                                  |
+| [opencode.ai/docs/api](https://opencode.ai/docs/api)                     | The HTTP surface: `GET /api/event`, `POST /api/session/{sessionID}/prompt`, `POST /api/session/{sessionID}/permission/{requestID}/reply`, session forms, session interrupt, worktrees, VCS, config. 205 operations over OpenAPI 3.1.0.                               |
+| [opencode.ai/docs/build/plugins](https://opencode.ai/docs/build/plugins) | Plugin packaging (`@opencode/plugin`), server/TUI/GUI/RPC parts, loading from `.opencode/plugins` or `opencode.json(c)`. Conductor can ship an optional OpenCode plugin later, but the core uses HTTP.                                                               |
+| [opencode.ai/docs/build/sdk](https://opencode.ai/docs/build/sdk)         | `@opencode/sdk` embeds OpenCode in-process (`OpenCode.create()`), with `opencode.sessions.prompt()` and `opencode.events.subscribe()`; `@opencode/client` is the network client. Conductor uses the network client by default so it can sit beside a running server. |
+| [opencode.ai/docs/config](https://opencode.ai/docs/config)               | `opencode.json(c)` precedence, `mcp.servers`, permissions, policies, agents, commands.                                                                                                                                                                               |
+| [opencode.ai/docs/mcp-servers](https://opencode.ai/docs/mcp-servers)     | MCP server configuration, Code Mode, timeouts, and the `_meta["ai.opencode/sessionID"]` correlation value passed to MCP tools. Conductor's MCP server can use that value to correlate calls to sessions, but never as authentication.                                |
+| [t3.codes/docs](https://t3.codes/docs)                                   | T3 Code host/client model, projects, threads, worktrees, permission modes. A T3 thread is the session analogue.                                                                                                                                                      |
+| [t3.codes/docs/remote-access](https://t3.codes/docs/remote-access)       | T3 Connect, pairing, scoped tokens, MCP URL, linked environments. Relevant to how Conductor authenticates to a T3 server.                                                                                                                                            |
+| [t3.codes/docs/outside-agents](https://t3.codes/docs/outside-agents)     | The T3 MCP endpoint (`https://<environment-address>/mcp`), documented tools `t3_thread_launch`, `t3_thread_wait`, `t3_thread_read`, `t3_thread_list`, MCP events (`io.modelcontextprotocol/events`), and host scripting via `t3 thread`.                             |
+| [t3.codes/docs/workflows](https://t3.codes/docs/workflows)               | T3's own durable workflow engine: checkpoints, `--key` idempotency, approvals, triggers, concurrency pools. Conductor uses T3 as a runtime, not as its orchestrator, and deliberately does not depend on T3 Workflows.                                               |
 
 ### 1.1 What the sources do not state
 
@@ -55,13 +55,13 @@ no lint or formatting configuration, no git remote.
 Therefore there is no existing language, package manager, test runner, lint or
 format rule to inherit. The toolchain available on this machine is:
 
-| Tool | Available | Version |
-| --- | --- | --- |
-| bun | yes | 1.3.14 |
-| node | yes | 26.14.0 |
-| npm | yes | present |
-| sqlite3 | yes | 3.51.0 |
-| git | yes | present |
+| Tool    | Available | Version |
+| ------- | --------- | ------- |
+| bun     | yes       | 1.3.14  |
+| node    | yes       | 26.14.0 |
+| npm     | yes       | present |
+| sqlite3 | yes       | 3.51.0  |
+| git     | yes       | present |
 
 Conductor defines its own conventions, recorded as assumptions A1 and A2:
 
@@ -119,15 +119,15 @@ These are enforced in code and tested as properties.
 
 ## 4. Mental model
 
-| Term | Meaning |
-| --- | --- |
+| Term    | Meaning                                                                |
+| ------- | ---------------------------------------------------------------------- |
 | SESSION | One conversation with an agent runtime. OpenCode session or T3 thread. |
-| PLAN | A versioned DAG of steps. |
-| STEP | One unit of work with acceptance criteria. |
-| RUN | One attempt to execute a step in a session. |
-| TASK | External work discovered from an integration. |
-| LEASE | Ownership of a session by one Conductor instance. |
-| EVENT | A normalized fact from a runtime or integration. |
+| PLAN    | A versioned DAG of steps.                                              |
+| STEP    | One unit of work with acceptance criteria.                             |
+| RUN     | One attempt to execute a step in a session.                            |
+| TASK    | External work discovered from an integration.                          |
+| LEASE   | Ownership of a session by one Conductor instance.                      |
+| EVENT   | A normalized fact from a runtime or integration.                       |
 
 Everything that crosses a process boundary is idempotent by a stable key.
 
@@ -322,25 +322,25 @@ The normalized vocabulary is fixed. The left column is the runtime signal, the
 right column is the normalized type. Exact OpenCode event strings are unverified
 until M2 and are marked as such.
 
-| Runtime | Runtime signal (verified route or documented category) | Normalized type |
-| --- | --- | --- |
-| OpenCode | Session appears or becomes active (`/api/session/active`) | `session_started` |
-| OpenCode | Session goes idle (event stream) | `session_idle` |
-| OpenCode | Assistant turn finishes (event stream) | `turn_completed` |
-| OpenCode | Pending permission (`/api/session/{id}/permission`) | `permission_requested` |
-| OpenCode | Form created (`/api/session/{id}/form`) | `question_asked` |
-| OpenCode | Session error or interrupt | `run_failed` |
-| OpenCode | Permission reply accepted | `approval_decided` |
-| T3 | Thread launched or created | `session_started` |
-| T3 | `t3_thread_wait` returns a completed turn | `turn_completed` |
-| T3 | `t3_thread_wait` returns exit code 2 | `question_asked` |
-| T3 | Approval event (`io.modelcontextprotocol/events`, approval category) | `permission_requested` |
-| T3 | Thread turn errors | `run_failed` |
-| Any | Lease expired or ownership lost | `lease_lost` |
-| Any | Kill switch file or CLI stop | `kill_switch` |
-| Integration | Normalized external item | `integration_task_created` |
-| Internal | Approval decided | `approval_decided` |
-| Internal | Budget limit reached | `budget_exhausted` |
+| Runtime     | Runtime signal (verified route or documented category)               | Normalized type            |
+| ----------- | -------------------------------------------------------------------- | -------------------------- |
+| OpenCode    | Session appears or becomes active (`/api/session/active`)            | `session_started`          |
+| OpenCode    | Session goes idle (event stream)                                     | `session_idle`             |
+| OpenCode    | Assistant turn finishes (event stream)                               | `turn_completed`           |
+| OpenCode    | Pending permission (`/api/session/{id}/permission`)                  | `permission_requested`     |
+| OpenCode    | Form created (`/api/session/{id}/form`)                              | `question_asked`           |
+| OpenCode    | Session error or interrupt                                           | `run_failed`               |
+| OpenCode    | Permission reply accepted                                            | `approval_decided`         |
+| T3          | Thread launched or created                                           | `session_started`          |
+| T3          | `t3_thread_wait` returns a completed turn                            | `turn_completed`           |
+| T3          | `t3_thread_wait` returns exit code 2                                 | `question_asked`           |
+| T3          | Approval event (`io.modelcontextprotocol/events`, approval category) | `permission_requested`     |
+| T3          | Thread turn errors                                                   | `run_failed`               |
+| Any         | Lease expired or ownership lost                                      | `lease_lost`               |
+| Any         | Kill switch file or CLI stop                                         | `kill_switch`              |
+| Integration | Normalized external item                                             | `integration_task_created` |
+| Internal    | Approval decided                                                     | `approval_decided`         |
+| Internal    | Budget limit reached                                                 | `budget_exhausted`         |
 
 Unknown runtime events are persisted with `type = "runtime.unknown"` plus the raw
 payload, counted in metrics, and otherwise ignored. They never change state.
@@ -388,32 +388,32 @@ attributable to a reason. There is no hidden base score.
 
 Positive rules:
 
-| ID | Signal | Weight |
-| --- | --- | --- |
-| P1 | Explicit `/conductor` command | +100, short-circuit |
-| P2 | Planning language: plan, roadmap, design doc, break it down, proposal | +20 |
-| P3 | Build verb: build, implement, create, add, develop, ship, refactor, migrate, integrate, rewrite, port | +20 |
-| P4 | Fix verb: fix, repair, debug, investigate, resolve | +15 |
-| P5 | Multiple deliverables (list items, distinct named artifacts, or two or more action objects) | +10 per deliverable beyond the first, cap +20 |
-| P6 | Acceptance language: acceptance, tests, test suite, must pass, verify, criteria, coverage | +10 |
-| P7 | Multi-file or repo-wide scope: across, all files, repo, codebase, module, layer, packages, or two or more file paths | +15 |
-| P8 | Named external system: Sentry, Linear, Slack, Notion, GitHub, Jira, webhook, Stripe, PagerDuty | +15 |
-| P9 | Waiting on external events: when, watch, monitor, poll, wait for, on new, trigger | +10 |
-| P10 | Structured steps: numbered list, or three or more imperative sentences | +10 |
-| P11 | Failure evidence: stack trace, failing test name, error code, log excerpt | +10 |
-| P12 | Long horizon: migrate, backfill, multi-day, overnight, background, daemon, service, pipeline | +10 |
+| ID  | Signal                                                                                                               | Weight                                        |
+| --- | -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| P1  | Explicit `/conductor` command                                                                                        | +100, short-circuit                           |
+| P2  | Planning language: plan, roadmap, design doc, break it down, proposal                                                | +20                                           |
+| P3  | Build verb: build, implement, create, add, develop, ship, refactor, migrate, integrate, rewrite, port                | +20                                           |
+| P4  | Fix verb: fix, repair, debug, investigate, resolve                                                                   | +15                                           |
+| P5  | Multiple deliverables (list items, distinct named artifacts, or two or more action objects)                          | +10 per deliverable beyond the first, cap +20 |
+| P6  | Acceptance language: acceptance, tests, test suite, must pass, verify, criteria, coverage                            | +10                                           |
+| P7  | Multi-file or repo-wide scope: across, all files, repo, codebase, module, layer, packages, or two or more file paths | +15                                           |
+| P8  | Named external system: Sentry, Linear, Slack, Notion, GitHub, Jira, webhook, Stripe, PagerDuty                       | +15                                           |
+| P9  | Waiting on external events: when, watch, monitor, poll, wait for, on new, trigger                                    | +10                                           |
+| P10 | Structured steps: numbered list, or three or more imperative sentences                                               | +10                                           |
+| P11 | Failure evidence: stack trace, failing test name, error code, log excerpt                                            | +10                                           |
+| P12 | Long horizon: migrate, backfill, multi-day, overnight, background, daemon, service, pipeline                         | +10                                           |
 
 Negative rules:
 
-| ID | Signal | Weight |
-| --- | --- | --- |
-| N1 | Pure question: ends with `?` and has no imperative verb | -35 |
-| N2 | Explain or lookup: what, why, how, explain, describe, summarize, lookup, difference between | -25 |
-| N3 | Small talk under 8 words: hi, hello, thanks, good morning | -60 |
-| N4 | Exactly one file path and no P5 or P7 | -15 |
-| N5 | Quick language: quick, just, one-liner, tiny, small | -10 |
-| N6 | Explicit one-turn request: answer, one question, in one turn, no code | -15 |
-| N7 | No action verb at all | -10 |
+| ID  | Signal                                                                                      | Weight |
+| --- | ------------------------------------------------------------------------------------------- | ------ |
+| N1  | Pure question: ends with `?` and has no imperative verb                                     | -35    |
+| N2  | Explain or lookup: what, why, how, explain, describe, summarize, lookup, difference between | -25    |
+| N3  | Small talk under 8 words: hi, hello, thanks, good morning                                   | -60    |
+| N4  | Exactly one file path and no P5 or P7                                                       | -15    |
+| N5  | Quick language: quick, just, one-liner, tiny, small                                         | -10    |
+| N6  | Explicit one-turn request: answer, one question, in one turn, no code                       | -15    |
+| N7  | No action verb at all                                                                       | -10    |
 
 The score is `clamp(0, 100, sum(deltas))`. P1 short-circuits to 100.
 
@@ -421,11 +421,11 @@ The score is `clamp(0, 100, sum(deltas))`. P1 short-circuits to 100.
 
 Configurable per workspace in `conductor.json` under `classifier`.
 
-| Score | Decision | Behavior |
-| --- | --- | --- |
-| 0 to 29 | `ephemeral` | Run normally. No plan, no lease. |
-| 30 to 70 | `ask` | Ask once. Show reasons and proposed step count. Accept starts Conductor, decline remembers the choice for the session. |
-| 71 to 100 | `propose` | Propose a plan and wait for approval before step one, unless workspace policy is auto-accept. |
+| Score     | Decision    | Behavior                                                                                                               |
+| --------- | ----------- | ---------------------------------------------------------------------------------------------------------------------- |
+| 0 to 29   | `ephemeral` | Run normally. No plan, no lease.                                                                                       |
+| 30 to 70  | `ask`       | Ask once. Show reasons and proposed step count. Accept starts Conductor, decline remembers the choice for the session. |
+| 71 to 100 | `propose`   | Propose a plan and wait for approval before step one, unless workspace policy is auto-accept.                          |
 
 Mode interactions:
 
@@ -446,16 +446,16 @@ It is a proposal for the approval prompt, not a plan.
 These are the required real-prompt checks. Expected bands come from the table
 above, not from taste.
 
-| Prompt | Score | Decision | Why |
-| --- | --- | --- | --- |
-| "What does the lease table do?" | 0 | ephemeral | N1, N2, N7 |
-| "Fix the null check in src/foo.ts" | 0 | ephemeral | P4 +15, N4 -15 |
-| "Fix the flaky lease test: it fails in CI, add a regression test, make the suite pass" | 75 | propose | P3, P4, P5, P6, P11 |
-| "Build a REST API with auth, tests, and docs" | 50 | ask | P3, P5, P6 |
-| "Migrate the Postgres schema to SQLite across the data layer, keep the API stable, run the test suite" | 75 | propose | P3, P5, P6, P7, P12 |
-| "Check Sentry for new errors and fix them" | 40 | ask | P4, P5, P8 |
-| "/conductor refactor the scheduler" | 100 | propose | P1 short-circuit |
-| "hi" | 0 | ephemeral | N3 |
+| Prompt                                                                                                 | Score | Decision  | Why                 |
+| ------------------------------------------------------------------------------------------------------ | ----- | --------- | ------------------- |
+| "What does the lease table do?"                                                                        | 0     | ephemeral | N1, N2, N7          |
+| "Fix the null check in src/foo.ts"                                                                     | 0     | ephemeral | P4 +15, N4 -15      |
+| "Fix the flaky lease test: it fails in CI, add a regression test, make the suite pass"                 | 75    | propose   | P3, P4, P5, P6, P11 |
+| "Build a REST API with auth, tests, and docs"                                                          | 50    | ask       | P3, P5, P6          |
+| "Migrate the Postgres schema to SQLite across the data layer, keep the API stable, run the test suite" | 75    | propose   | P3, P5, P6, P7, P12 |
+| "Check Sentry for new errors and fix them"                                                             | 40    | ask       | P4, P5, P8          |
+| "/conductor refactor the scheduler"                                                                    | 100   | propose   | P1 short-circuit    |
+| "hi"                                                                                                   | 0     | ephemeral | N3                  |
 
 The bands are asserted in tests as ranges, not exact numbers, so a weight tweak
 does not make the suite brittle. Explicit properties are asserted exactly:
@@ -803,62 +803,62 @@ blindly.
 States: `draft`, `awaiting_approval`, `active`, `paused`, `blocked`, `done`,
 `cancelled`.
 
-| From | Trigger | Guard | To | Side effects |
-| --- | --- | --- | --- | --- |
-| draft | submit | plan has at least one step and is a DAG | awaiting_approval | create `plan_approval`, enqueue notification |
-| draft | cancel | user or kill switch | cancelled | audit |
-| awaiting_approval | approve | approval approved, or policy `auto_accept_plans` | active | audit, enqueue scheduler wake |
-| awaiting_approval | deny | approval denied | cancelled | audit |
-| awaiting_approval | expiry | approval expired and `cancel_on_expiry` (default true) | cancelled | audit |
-| active | pause | user pause | paused | stop dispatch, interrupt optional |
-| paused | resume | user resume | active | enqueue scheduler wake |
-| active | block | a step is blocked and plan policy is `stop` (default) | blocked | notify |
-| blocked | unblock | blocking step left blocked | active | enqueue scheduler wake |
-| active | finish | no step in pending/ready/running/repairing and none blocked | done | set completed_at |
-| active, paused, blocked | cancel | user, kill switch, hard budget | cancelled | cancel steps and runs |
-| done, cancelled | any | none | terminal | none |
+| From                    | Trigger | Guard                                                       | To                | Side effects                                 |
+| ----------------------- | ------- | ----------------------------------------------------------- | ----------------- | -------------------------------------------- |
+| draft                   | submit  | plan has at least one step and is a DAG                     | awaiting_approval | create `plan_approval`, enqueue notification |
+| draft                   | cancel  | user or kill switch                                         | cancelled         | audit                                        |
+| awaiting_approval       | approve | approval approved, or policy `auto_accept_plans`            | active            | audit, enqueue scheduler wake                |
+| awaiting_approval       | deny    | approval denied                                             | cancelled         | audit                                        |
+| awaiting_approval       | expiry  | approval expired and `cancel_on_expiry` (default true)      | cancelled         | audit                                        |
+| active                  | pause   | user pause                                                  | paused            | stop dispatch, interrupt optional            |
+| paused                  | resume  | user resume                                                 | active            | enqueue scheduler wake                       |
+| active                  | block   | a step is blocked and plan policy is `stop` (default)       | blocked           | notify                                       |
+| blocked                 | unblock | blocking step left blocked                                  | active            | enqueue scheduler wake                       |
+| active                  | finish  | no step in pending/ready/running/repairing and none blocked | done              | set completed_at                             |
+| active, paused, blocked | cancel  | user, kill switch, hard budget                              | cancelled         | cancel steps and runs                        |
+| done, cancelled         | any     | none                                                        | terminal          | none                                         |
 
 ### 9.2 Step
 
 States: `pending`, `ready`, `running`, `verifying`, `done`, `repairing`,
 `blocked`, `cancelled`.
 
-| From | Trigger | Guard | To | Side effects |
-| --- | --- | --- | --- | --- |
-| pending | deps_met | every dependency is done | ready | enqueue scheduler wake |
-| pending | cancel | plan cancelled | cancelled | audit |
-| ready | dispatch | lease acquired, budget allows, concurrency allows | running | create run queued then running, increment attempt_count |
-| ready | cancel | plan cancelled | cancelled | audit |
-| running | run_succeeded | run status succeeded | verifying | enqueue verification |
-| running | run_failed | run failed, attempts remain, retryable | repairing | store failure |
-| running | run_failed | run failed, attempts exhausted or non-retryable | blocked | notify |
-| running | run_uncertain | lease lost or daemon restart | running | run stays uncertain until reconciliation |
-| running | reconcile_abandoned | run cancelled or unrecoverable, attempts remain | ready | create next run |
-| verifying | pass | every acceptance criterion passes | done | artifact, budget settle, wake dependents |
-| verifying | fail_retry | failure, attempts remain, retryable | repairing | store failure and diff |
-| verifying | fail_block | failure, attempts exhausted or non-retryable | blocked | notify |
-| repairing | repair_dispatch | attempts remain and budget allows | running | new run with repair prompt |
-| repairing | block | no attempts or budget | blocked | notify |
-| blocked | unblock | human unblock or external condition resolved | ready | audit |
-| blocked | cancel | plan cancelled or user | cancelled | audit |
-| done, cancelled | any | none | terminal | none |
+| From            | Trigger             | Guard                                             | To        | Side effects                                            |
+| --------------- | ------------------- | ------------------------------------------------- | --------- | ------------------------------------------------------- |
+| pending         | deps_met            | every dependency is done                          | ready     | enqueue scheduler wake                                  |
+| pending         | cancel              | plan cancelled                                    | cancelled | audit                                                   |
+| ready           | dispatch            | lease acquired, budget allows, concurrency allows | running   | create run queued then running, increment attempt_count |
+| ready           | cancel              | plan cancelled                                    | cancelled | audit                                                   |
+| running         | run_succeeded       | run status succeeded                              | verifying | enqueue verification                                    |
+| running         | run_failed          | run failed, attempts remain, retryable            | repairing | store failure                                           |
+| running         | run_failed          | run failed, attempts exhausted or non-retryable   | blocked   | notify                                                  |
+| running         | run_uncertain       | lease lost or daemon restart                      | running   | run stays uncertain until reconciliation                |
+| running         | reconcile_abandoned | run cancelled or unrecoverable, attempts remain   | ready     | create next run                                         |
+| verifying       | pass                | every acceptance criterion passes                 | done      | artifact, budget settle, wake dependents                |
+| verifying       | fail_retry          | failure, attempts remain, retryable               | repairing | store failure and diff                                  |
+| verifying       | fail_block          | failure, attempts exhausted or non-retryable      | blocked   | notify                                                  |
+| repairing       | repair_dispatch     | attempts remain and budget allows                 | running   | new run with repair prompt                              |
+| repairing       | block               | no attempts or budget                             | blocked   | notify                                                  |
+| blocked         | unblock             | human unblock or external condition resolved      | ready     | audit                                                   |
+| blocked         | cancel              | plan cancelled or user                            | cancelled | audit                                                   |
+| done, cancelled | any                 | none                                              | terminal  | none                                                    |
 
 ### 9.3 Run
 
 States: `queued`, `running`, `succeeded`, `failed`, `uncertain`, `cancelled`.
 
-| From | Trigger | Guard | To | Side effects |
-| --- | --- | --- | --- | --- |
-| queued | start | lease owned, prompt recorded in attempts | running | set started_at |
-| queued | cancel | lease lost or budget exhausted | cancelled | ended_at |
-| running | turn_completed | runtime reports success | succeeded | ended_at, token usage |
-| running | run_failed | runtime error or nonzero exit | failed | ended_at, failure |
-| running | uncertain | daemon restart or lease lost while running | uncertain | never succeeded |
-| running | interrupt | user or kill switch | cancelled | ended_at |
-| uncertain | reconcile_ok | runtime evidence shows the turn completed | succeeded | ended_at |
-| uncertain | reconcile_fail | runtime evidence shows failure | failed | ended_at |
-| uncertain | reconcile_lost | no evidence and plan active | cancelled | step decides retry |
-| succeeded, failed, cancelled | any | none | terminal | none |
+| From                         | Trigger        | Guard                                      | To        | Side effects          |
+| ---------------------------- | -------------- | ------------------------------------------ | --------- | --------------------- |
+| queued                       | start          | lease owned, prompt recorded in attempts   | running   | set started_at        |
+| queued                       | cancel         | lease lost or budget exhausted             | cancelled | ended_at              |
+| running                      | turn_completed | runtime reports success                    | succeeded | ended_at, token usage |
+| running                      | run_failed     | runtime error or nonzero exit              | failed    | ended_at, failure     |
+| running                      | uncertain      | daemon restart or lease lost while running | uncertain | never succeeded       |
+| running                      | interrupt      | user or kill switch                        | cancelled | ended_at              |
+| uncertain                    | reconcile_ok   | runtime evidence shows the turn completed  | succeeded | ended_at              |
+| uncertain                    | reconcile_fail | runtime evidence shows failure             | failed    | ended_at              |
+| uncertain                    | reconcile_lost | no evidence and plan active                | cancelled | step decides retry    |
+| succeeded, failed, cancelled | any            | none                                       | terminal  | none                  |
 
 Rule: recovery may only move `running` to `uncertain`. Only runtime evidence may
 move `uncertain` to `succeeded` or `failed`.
@@ -867,12 +867,12 @@ move `uncertain` to `succeeded` or `failed`.
 
 States: `pending`, `approved`, `denied`, `expired`, `cancelled`.
 
-| From | Trigger | Guard | To | Side effects |
-| --- | --- | --- | --- | --- |
-| pending | approve | now < expires_at, first answer wins | approved | decided_at, decided_by, reason, audit |
-| pending | deny | now < expires_at, first answer wins | denied | decided_at, decided_by, reason, audit |
-| pending | expire | now >= expires_at | expired | audit, notify |
-| pending | cancel | parent plan or step cancelled | cancelled | audit |
+| From    | Trigger | Guard                               | To        | Side effects                          |
+| ------- | ------- | ----------------------------------- | --------- | ------------------------------------- |
+| pending | approve | now < expires_at, first answer wins | approved  | decided_at, decided_by, reason, audit |
+| pending | deny    | now < expires_at, first answer wins | denied    | decided_at, decided_by, reason, audit |
+| pending | expire  | now >= expires_at                   | expired   | audit, notify                         |
+| pending | cancel  | parent plan or step cancelled       | cancelled | audit                                 |
 
 First answer wins is a single conditional update:
 `UPDATE approvals SET status = :answer ... WHERE id = :id AND status = 'pending'`.
@@ -882,27 +882,27 @@ The loser sees zero rows and reports "already decided".
 
 States: `new`, `planned`, `in_progress`, `done`, `dropped`.
 
-| From | Trigger | Guard | To | Side effects |
-| --- | --- | --- | --- | --- |
-| new | plan_created | plan references task | planned | audit |
-| new | drop | duplicate, irrelevant, or disabled | dropped | audit |
-| planned | start | first step run starts | in_progress | audit |
-| planned | drop | cancelled | dropped | audit |
-| in_progress | finish | plan done or external item closed | done | audit |
-| in_progress | drop | cancelled | dropped | audit |
+| From        | Trigger      | Guard                              | To          | Side effects |
+| ----------- | ------------ | ---------------------------------- | ----------- | ------------ |
+| new         | plan_created | plan references task               | planned     | audit        |
+| new         | drop         | duplicate, irrelevant, or disabled | dropped     | audit        |
+| planned     | start        | first step run starts              | in_progress | audit        |
+| planned     | drop         | cancelled                          | dropped     | audit        |
+| in_progress | finish       | plan done or external item closed  | done        | audit        |
+| in_progress | drop         | cancelled                          | dropped     | audit        |
 
 ### 9.6 Lease
 
 States: `active` (`released_at IS NULL`, `expires_at > now`), `expired`
 (`expires_at <= now`), `released` (`released_at` set).
 
-| From | Trigger | Guard | To | Side effects |
-| --- | --- | --- | --- | --- |
-| none | acquire | no unreleased lease for session | active | insert row |
-| active | heartbeat | owner matches, unreleased | active | extend expires_at |
-| active | release | owner matches | released | set released_at |
-| active | expiry | now >= expires_at | expired | none yet |
-| expired | recover | startup or sweep | released | set released_at, enqueue lease_lost |
+| From    | Trigger   | Guard                           | To       | Side effects                        |
+| ------- | --------- | ------------------------------- | -------- | ----------------------------------- |
+| none    | acquire   | no unreleased lease for session | active   | insert row                          |
+| active  | heartbeat | owner matches, unreleased       | active   | extend expires_at                   |
+| active  | release   | owner matches                   | released | set released_at                     |
+| active  | expiry    | now >= expires_at               | expired  | none yet                            |
+| expired | recover   | startup or sweep                | released | set released_at, enqueue lease_lost |
 
 Ownership check for every drive action:
 `owner_id = :me AND released_at IS NULL AND expires_at > :now`.
@@ -911,13 +911,13 @@ Ownership check for every drive action:
 
 States: `pending`, `processing`, `done`, `failed`.
 
-| From | Trigger | Guard | To | Side effects |
-| --- | --- | --- | --- | --- |
-| pending | claim | available_at <= now | processing | locked_until = now + lease |
-| processing | complete | side effect committed | done | none |
-| processing | retry | error, attempts < max | pending | attempts++, backoff, last_error |
-| processing | give_up | attempts >= max | failed | alert, dead letter |
-| processing | recover | locked_until <= now | pending | attempts++ |
+| From       | Trigger  | Guard                 | To         | Side effects                    |
+| ---------- | -------- | --------------------- | ---------- | ------------------------------- |
+| pending    | claim    | available_at <= now   | processing | locked_until = now + lease      |
+| processing | complete | side effect committed | done       | none                            |
+| processing | retry    | error, attempts < max | pending    | attempts++, backoff, last_error |
+| processing | give_up  | attempts >= max       | failed     | alert, dead letter              |
+| processing | recover  | locked_until <= now   | pending    | attempts++                      |
 
 ---
 
@@ -955,19 +955,19 @@ processing each event twice and comparing a database snapshot.
 
 ### 10.4 Event to handler map
 
-| Event | Handler |
-| --- | --- |
-| session_started | upsert session, run classifier if a first request exists |
-| session_idle | reconcile the active run for the session |
-| turn_completed | mark run succeeded, move step to verifying |
-| permission_requested | create `permission_reply` approval, route to broker |
-| question_asked | create approval or reply through the broker |
-| run_failed | mark run failed, move step to repairing or blocked |
-| integration_task_created | create task, optionally propose a plan |
-| approval_decided | wake the plan or run waiting on it |
-| budget_exhausted | pause plan or block step per policy |
-| lease_lost | mark owned runs uncertain, stop dispatch |
-| kill_switch | cancel dispatch, interrupt if policy says so |
+| Event                    | Handler                                                  |
+| ------------------------ | -------------------------------------------------------- |
+| session_started          | upsert session, run classifier if a first request exists |
+| session_idle             | reconcile the active run for the session                 |
+| turn_completed           | mark run succeeded, move step to verifying               |
+| permission_requested     | create `permission_reply` approval, route to broker      |
+| question_asked           | create approval or reply through the broker              |
+| run_failed               | mark run failed, move step to repairing or blocked       |
+| integration_task_created | create task, optionally propose a plan                   |
+| approval_decided         | wake the plan or run waiting on it                       |
+| budget_exhausted         | pause plan or block step per policy                      |
+| lease_lost               | mark owned runs uncertain, stop dispatch                 |
+| kill_switch              | cancel dispatch, interrupt if policy says so             |
 
 ---
 
@@ -1021,15 +1021,15 @@ is guarded by status and a unique run `(step_id, attempt)`.
 
 Sections, in order, with a default budget of 12,000 tokens:
 
-| Section | Budget share | Content |
-| --- | --- | --- |
-| Goal | 10% | Plan goal and step title |
-| Current step | 15% | Description and stable step key |
-| Acceptance criteria | 10% | Exact commands, files, or rubric |
-| Constraints | 10% | Workspace policy, branch rules, no-push rules |
-| Relevant context | 35% | Artifacts, file excerpts, plan neighbors, task body |
-| Previous attempt | 15% | Failure summary, exit code, last N lines, diff since last success |
-| What not to do | 5% | Explicit exclusions, known dead ends |
+| Section             | Budget share | Content                                                           |
+| ------------------- | ------------ | ----------------------------------------------------------------- |
+| Goal                | 10%          | Plan goal and step title                                          |
+| Current step        | 15%          | Description and stable step key                                   |
+| Acceptance criteria | 10%          | Exact commands, files, or rubric                                  |
+| Constraints         | 10%          | Workspace policy, branch rules, no-push rules                     |
+| Relevant context    | 35%          | Artifacts, file excerpts, plan neighbors, task body               |
+| Previous attempt    | 15%          | Failure summary, exit code, last N lines, diff since last success |
+| What not to do      | 5%           | Explicit exclusions, known dead ends                              |
 
 Rules:
 
@@ -1053,7 +1053,14 @@ Rules:
 
 ```json
 [
-  { "kind": "command", "command": "bun test test/leases.test.ts", "cwd": ".", "timeoutMs": 600000, "expectedExit": 0, "expectedStdout": "0 fail" },
+  {
+    "kind": "command",
+    "command": "bun test test/leases.test.ts",
+    "cwd": ".",
+    "timeoutMs": 600000,
+    "expectedExit": 0,
+    "expectedStdout": "0 fail"
+  },
   { "kind": "file", "path": "src/leases.ts", "exists": true, "contains": "withLease" },
   { "kind": "model", "rubric": "The diff removes the race and adds a test.", "maxTokens": 800 }
 ]
@@ -1098,13 +1105,13 @@ export interface Integration {
 }
 ```
 
-| Integration | Reads | Writes | Cursor | Dedupe key |
-| --- | --- | --- | --- | --- |
-| linear | Issues and comments | Plan link and PR link as comments when enabled | `updatedAt` | `linear:issue:<id>:<updatedAt>` |
-| sentry | New and regressed issues with stack trace | None by default | Last seen | `sentry:issue:<id>:<firstSeen>` |
-| slack | Messages and thread replies | Notifications and approvals by default; tasks only when enabled | `ts` | `slack:<channel>:<ts>` |
-| notion | Pages and database rows | Only when `write_enabled` | `last_edited_time` | `notion:<page_id>:<last_edited_time>` |
-| github | Issues and pull requests | Optional comments | `updated_at` | `github:<repo>:<type>:<number>:<updated_at>` |
+| Integration | Reads                                     | Writes                                                          | Cursor             | Dedupe key                                   |
+| ----------- | ----------------------------------------- | --------------------------------------------------------------- | ------------------ | -------------------------------------------- |
+| linear      | Issues and comments                       | Plan link and PR link as comments when enabled                  | `updatedAt`        | `linear:issue:<id>:<updatedAt>`              |
+| sentry      | New and regressed issues with stack trace | None by default                                                 | Last seen          | `sentry:issue:<id>:<firstSeen>`              |
+| slack       | Messages and thread replies               | Notifications and approvals by default; tasks only when enabled | `ts`               | `slack:<channel>:<ts>`                       |
+| notion      | Pages and database rows                   | Only when `write_enabled`                                       | `last_edited_time` | `notion:<page_id>:<last_edited_time>`        |
+| github      | Issues and pull requests                  | Optional comments                                               | `updated_at`       | `github:<repo>:<type>:<number>:<updated_at>` |
 
 Rules:
 
@@ -1161,27 +1168,27 @@ Safety rules:
 Each tool has a JSON schema, a clear description, structured errors
 (`{ code, message, retryable, details }`), and an audit entry.
 
-| Tool | Purpose | Destructive |
-| --- | --- | --- |
-| conductor_status | Daemon health, queue depth, blocked steps | no |
-| conductor_sessions_list | List sessions with mode and classification | no |
-| conductor_session_get | One session with reasons and plan link | no |
-| conductor_classify | Run the classifier on a request without attaching | no |
-| conductor_plan_create | Create a draft plan | no |
-| conductor_plan_get | Plan with steps and status | no |
-| conductor_plan_update | Change an active plan (versioned diff) | yes |
-| conductor_plan_approve | Approve a plan | no |
-| conductor_next_step | Return the next ready step | no |
-| conductor_step_start | Start a step manually | no |
-| conductor_step_done | Mark a step done with evidence | yes |
-| conductor_step_block | Block a step with a reason | yes |
-| conductor_task_create | Create a manual task | no |
-| conductor_task_list | List tasks | no |
-| conductor_approval_list | List pending approvals | no |
-| conductor_approve | Approve a pending approval | conditional |
-| conductor_deny | Deny a pending approval | no |
-| conductor_budget_get | Budget usage | no |
-| conductor_stop | Stop dispatch, optionally cancel | yes |
+| Tool                    | Purpose                                           | Destructive |
+| ----------------------- | ------------------------------------------------- | ----------- |
+| conductor_status        | Daemon health, queue depth, blocked steps         | no          |
+| conductor_sessions_list | List sessions with mode and classification        | no          |
+| conductor_session_get   | One session with reasons and plan link            | no          |
+| conductor_classify      | Run the classifier on a request without attaching | no          |
+| conductor_plan_create   | Create a draft plan                               | no          |
+| conductor_plan_get      | Plan with steps and status                        | no          |
+| conductor_plan_update   | Change an active plan (versioned diff)            | yes         |
+| conductor_plan_approve  | Approve a plan                                    | no          |
+| conductor_next_step     | Return the next ready step                        | no          |
+| conductor_step_start    | Start a step manually                             | no          |
+| conductor_step_done     | Mark a step done with evidence                    | yes         |
+| conductor_step_block    | Block a step with a reason                        | yes         |
+| conductor_task_create   | Create a manual task                              | no          |
+| conductor_task_list     | List tasks                                        | no          |
+| conductor_approval_list | List pending approvals                            | no          |
+| conductor_approve       | Approve a pending approval                        | conditional |
+| conductor_deny          | Deny a pending approval                           | no          |
+| conductor_budget_get    | Budget usage                                      | no          |
+| conductor_stop          | Stop dispatch, optionally cancel                  | yes         |
 
 Destructive tools require an `approval_token` argument that matches a pending
 approval's `token_hash`. `conductor_approve` requires the token only for
@@ -1217,30 +1224,30 @@ required, 5 conflict (already decided or lease held).
 
 Bind 127.0.0.1. Bearer token on every route. JSON errors with a stable `code`.
 
-| Method | Path | Purpose |
-| --- | --- | --- |
-| GET | /health | Liveness, version, database check |
-| GET | /status | Queue depth, leases, blocked steps, budgets |
-| GET | /sessions | List sessions |
-| GET | /sessions/:id | One session |
-| POST | /sessions/:id/classify | Classify a request |
-| POST | /sessions/:id/promote | Promote to plan-based |
-| POST | /sessions/:id/detach | Detach and release lease |
-| GET | /plans | List plans |
-| POST | /plans | Create a draft plan |
-| GET | /plans/:id | Plan with steps |
-| POST | /plans/:id/approve | Approve |
-| POST | /plans/:id/pause | Pause |
-| POST | /plans/:id/resume | Resume |
-| GET | /steps | List steps by status |
-| POST | /steps/:id/done | Mark done with evidence |
-| POST | /steps/:id/block | Block with reason |
-| GET | /approvals | List pending |
-| POST | /approvals/:id/approve | Approve |
-| POST | /approvals/:id/deny | Deny |
-| GET | /budgets | Budget usage |
-| GET | /events | Recent events |
-| POST | /stop | Kill switch |
+| Method | Path                   | Purpose                                     |
+| ------ | ---------------------- | ------------------------------------------- |
+| GET    | /health                | Liveness, version, database check           |
+| GET    | /status                | Queue depth, leases, blocked steps, budgets |
+| GET    | /sessions              | List sessions                               |
+| GET    | /sessions/:id          | One session                                 |
+| POST   | /sessions/:id/classify | Classify a request                          |
+| POST   | /sessions/:id/promote  | Promote to plan-based                       |
+| POST   | /sessions/:id/detach   | Detach and release lease                    |
+| GET    | /plans                 | List plans                                  |
+| POST   | /plans                 | Create a draft plan                         |
+| GET    | /plans/:id             | Plan with steps                             |
+| POST   | /plans/:id/approve     | Approve                                     |
+| POST   | /plans/:id/pause       | Pause                                       |
+| POST   | /plans/:id/resume      | Resume                                      |
+| GET    | /steps                 | List steps by status                        |
+| POST   | /steps/:id/done        | Mark done with evidence                     |
+| POST   | /steps/:id/block       | Block with reason                           |
+| GET    | /approvals             | List pending                                |
+| POST   | /approvals/:id/approve | Approve                                     |
+| POST   | /approvals/:id/deny    | Deny                                        |
+| GET    | /budgets               | Budget usage                                |
+| GET    | /events                | Recent events                               |
+| POST   | /stop                  | Kill switch                                 |
 
 ---
 
@@ -1355,18 +1362,18 @@ Tests:
 
 ## 25. Milestones
 
-| Milestone | Deliverable | Stop condition |
-| --- | --- | --- |
-| M0 | This design document | Stop |
-| M1 | SQLite schema, migrations, state machines, unit tests | Stop |
-| M2 | OpenCode adapter, event loop, leases, recovery, fake runtime | Stop |
-| M3 | Prompt composer, verification runner, repair loop | Stop |
-| M4 | Classifier and session policy with ephemeral vs plan-based tests | Stop |
-| M5 | MCP server and CLI | Stop |
-| M6 | Linear adapter | Stop |
-| M7 | Sentry, Slack, Notion adapters behind flags | Stop |
-| M8 | T3 Code adapter behind a flag | Stop |
-| M9 | End-to-end and chaos tests, docs, demo script | Stop |
+| Milestone | Deliverable                                                      | Stop condition |
+| --------- | ---------------------------------------------------------------- | -------------- |
+| M0        | This design document                                             | Stop           |
+| M1        | SQLite schema, migrations, state machines, unit tests            | Stop           |
+| M2        | OpenCode adapter, event loop, leases, recovery, fake runtime     | Stop           |
+| M3        | Prompt composer, verification runner, repair loop                | Stop           |
+| M4        | Classifier and session policy with ephemeral vs plan-based tests | Stop           |
+| M5        | MCP server and CLI                                               | Stop           |
+| M6        | Linear adapter                                                   | Stop           |
+| M7        | Sentry, Slack, Notion adapters behind flags                      | Stop           |
+| M8        | T3 Code adapter behind a flag                                    | Stop           |
+| M9        | End-to-end and chaos tests, docs, demo script                    | Stop           |
 
 M9's end-to-end test: a three-step plan where step two fails once and is
 repaired, a duplicate Linear event arrives, the daemon restarts mid-plan, and
@@ -1379,43 +1386,43 @@ the plan ends `done`.
 Every assumption made while producing this design. Each one is a decision to
 revisit when its milestone arrives.
 
-| ID | Assumption | Why |
-| --- | --- | --- |
-| A1 | The project is greenfield TypeScript on Bun. | The repository is empty; Bun 1.3.14 is available and gives SQLite, tests, and an HTTP server with no dependencies. |
-| A2 | `bun:sqlite`, `bun:test`, `Bun.serve`, and Biome are the stack. | Built-in where possible, one tool for lint and format. |
-| A3 | IDs are TEXT ULIDs and timestamps are epoch milliseconds UTC. | Sortable IDs, portable timestamps, no timezone ambiguity. |
-| A4 | The OpenCode server exposes the documented `/api` routes and a bearer-auth scheme. | The API page documents the routes; the exact auth setup is not in the fetched pages and is verified in M2. |
-| A5 | OpenCode event type strings are not documented on the fetched page and will be pinned in M2. | The API page lists `GET /api/event` but not the event payload vocabulary. |
-| A6 | A T3 thread is the session analogue, and the T3 MCP endpoint is reachable with OAuth. | Documented in the T3 outside-agents page. |
-| A7 | T3 event payload shapes are verified in M8 before the adapter is enabled. | The docs name event categories, not exact schemas. |
-| A8 | A workspace root is a git checkout, so branch safety rules are enforceable. | The mission specifies branch rules and PR links; non-git workspaces will be read-only for VCS actions. |
-| A9 | One SQLite database per daemon installation, with WAL and a single writer. | Simplest reliable local design; leases make a second daemon safe. |
-| A10 | The classifier is rule-based and deterministic; no model is used. | The mission allows a model only if a rule-based score cannot decide, and requires explainability. |
-| A11 | The classifier runs on the first meaningful request, and "meaningful" means a non-empty user message that is not a command acknowledgment. | The mission says first meaningful request but does not define it. |
-| A12 | Declining an approval is remembered for the session by request hash, not forever. | The mission says "for this session"; a changed request is reclassified. |
-| A13 | Metric token usage comes from runtime reports; when absent, tokens are estimated from text length and marked as an estimate. | Not all runtimes report usage per turn. |
-| A14 | A plan is blocked when any step is blocked, by default. | The mission says a blocked step stops the plan unless policy says otherwise. |
-| A15 | Approvals expire and an expired plan approval cancels the plan by default. | Keeps state deterministic; configurable. |
-| A16 | Integration write-back is disabled by default and enabled per integration. | Least privilege; the mission makes Notion read-only by default and Slack task creation explicit. |
-| A17 | `fast-check` is the only test dependency, plus `@modelcontextprotocol/sdk` and `zod` for M5. | Property tests are required; the MCP SDK is the boring way to implement the server. Each is justified in one line. |
-| A18 | The HTTP API and MCP server are separate surfaces over one service layer. | Avoids duplicating rules between the CLI, MCP, and HTTP. |
-| A19 | The daemon is single-process; horizontal scale is only safe via leases, not assumed. | The mission asks for one local service, not a cluster. |
-| A20 | The design doc is the only artifact of M0, and no product code is written. | The mission says stop after Phase 0. |
+| ID  | Assumption                                                                                                                                 | Why                                                                                                                |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| A1  | The project is greenfield TypeScript on Bun.                                                                                               | The repository is empty; Bun 1.3.14 is available and gives SQLite, tests, and an HTTP server with no dependencies. |
+| A2  | `bun:sqlite`, `bun:test`, `Bun.serve`, and Biome are the stack.                                                                            | Built-in where possible, one tool for lint and format.                                                             |
+| A3  | IDs are TEXT ULIDs and timestamps are epoch milliseconds UTC.                                                                              | Sortable IDs, portable timestamps, no timezone ambiguity.                                                          |
+| A4  | The OpenCode server exposes the documented `/api` routes and a bearer-auth scheme.                                                         | The API page documents the routes; the exact auth setup is not in the fetched pages and is verified in M2.         |
+| A5  | OpenCode event type strings are not documented on the fetched page and will be pinned in M2.                                               | The API page lists `GET /api/event` but not the event payload vocabulary.                                          |
+| A6  | A T3 thread is the session analogue, and the T3 MCP endpoint is reachable with OAuth.                                                      | Documented in the T3 outside-agents page.                                                                          |
+| A7  | T3 event payload shapes are verified in M8 before the adapter is enabled.                                                                  | The docs name event categories, not exact schemas.                                                                 |
+| A8  | A workspace root is a git checkout, so branch safety rules are enforceable.                                                                | The mission specifies branch rules and PR links; non-git workspaces will be read-only for VCS actions.             |
+| A9  | One SQLite database per daemon installation, with WAL and a single writer.                                                                 | Simplest reliable local design; leases make a second daemon safe.                                                  |
+| A10 | The classifier is rule-based and deterministic; no model is used.                                                                          | The mission allows a model only if a rule-based score cannot decide, and requires explainability.                  |
+| A11 | The classifier runs on the first meaningful request, and "meaningful" means a non-empty user message that is not a command acknowledgment. | The mission says first meaningful request but does not define it.                                                  |
+| A12 | Declining an approval is remembered for the session by request hash, not forever.                                                          | The mission says "for this session"; a changed request is reclassified.                                            |
+| A13 | Metric token usage comes from runtime reports; when absent, tokens are estimated from text length and marked as an estimate.               | Not all runtimes report usage per turn.                                                                            |
+| A14 | A plan is blocked when any step is blocked, by default.                                                                                    | The mission says a blocked step stops the plan unless policy says otherwise.                                       |
+| A15 | Approvals expire and an expired plan approval cancels the plan by default.                                                                 | Keeps state deterministic; configurable.                                                                           |
+| A16 | Integration write-back is disabled by default and enabled per integration.                                                                 | Least privilege; the mission makes Notion read-only by default and Slack task creation explicit.                   |
+| A17 | `fast-check` is the only test dependency, plus `@modelcontextprotocol/sdk` and `zod` for M5.                                               | Property tests are required; the MCP SDK is the boring way to implement the server. Each is justified in one line. |
+| A18 | The HTTP API and MCP server are separate surfaces over one service layer.                                                                  | Avoids duplicating rules between the CLI, MCP, and HTTP.                                                           |
+| A19 | The daemon is single-process; horizontal scale is only safe via leases, not assumed.                                                       | The mission asks for one local service, not a cluster.                                                             |
+| A20 | The design doc is the only artifact of M0, and no product code is written.                                                                 | The mission says stop after Phase 0.                                                                               |
 
 ---
 
 ## 27. Ambiguities resolved with the simplest option
 
-| Ambiguity | Choice | Reason |
-| --- | --- | --- |
-| TOML or JSON config | JSON (`conductor.json`) | Zero dependency, schema-validatable, Bun-native. |
-| `budgets.scope` without an identifier | Added `scope_id` | A scope needs an id to be unique. |
-| `leases` had no release marker | Added `acquired_at` and `released_at` | Needed for a partial unique index and for history. |
-| `events` had no processing state | Added `status`, `attempts`, `last_error` | Needed for retry and dead-letter visibility. |
-| `approvals` had no expiry or token | Added `expires_at` and `token_hash` | Expiry is required, and destructive tools need an approval token. |
-| `outbox` had no lock or error fields | Added `locked_until`, `last_error`, `dedupe_key` | Claim, retry, and idempotent enqueue. |
-| Classifier history | Latest classification on `sessions`, history in `audit_log` | Satisfies "store classification, score, reasons and decision" without a new table. |
-| `uncertain` as a run state | Non-terminal until reconciled | Preserves the rule that recovery never declares success. |
+| Ambiguity                             | Choice                                                      | Reason                                                                             |
+| ------------------------------------- | ----------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| TOML or JSON config                   | JSON (`conductor.json`)                                     | Zero dependency, schema-validatable, Bun-native.                                   |
+| `budgets.scope` without an identifier | Added `scope_id`                                            | A scope needs an id to be unique.                                                  |
+| `leases` had no release marker        | Added `acquired_at` and `released_at`                       | Needed for a partial unique index and for history.                                 |
+| `events` had no processing state      | Added `status`, `attempts`, `last_error`                    | Needed for retry and dead-letter visibility.                                       |
+| `approvals` had no expiry or token    | Added `expires_at` and `token_hash`                         | Expiry is required, and destructive tools need an approval token.                  |
+| `outbox` had no lock or error fields  | Added `locked_until`, `last_error`, `dedupe_key`            | Claim, retry, and idempotent enqueue.                                              |
+| Classifier history                    | Latest classification on `sessions`, history in `audit_log` | Satisfies "store classification, score, reasons and decision" without a new table. |
+| `uncertain` as a run state            | Non-terminal until reconciled                               | Preserves the rule that recovery never declares success.                           |
 
 ---
 

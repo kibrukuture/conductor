@@ -8,7 +8,7 @@ import { REPAIR_LEVEL_ORDER } from "#src/capabilities/plans/application/repair-l
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist } from "#src/shared/core.ts";
 import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
-import { makeCtx, standInCompliantCheck } from "#test/conductor-fixture.ts";
+import { makeCtx, standInProject } from "#test/conductor-fixture.ts";
 
 const CLEAN = JSON.stringify([{ kind: "command", command: "bun test --parallel=1 && bun run lint" }]);
 const BROWSER = JSON.stringify([{ kind: "command", command: "bun test ./test/proofs/browser-dogfood.ts" }]);
@@ -93,7 +93,7 @@ describe("the final gate classifier", () => {
         now: () => ctx.clock.now(),
         logger: ctx.conductor.logger,
         ownerId: "test",
-        checkTarget: standInCompliantCheck,
+        ...standInProject,
       });
     const state = () =>
       mustExist(
@@ -206,6 +206,7 @@ describe("the final gate classifier", () => {
         now: () => ctx.clock.now(),
         logger: ctx.conductor.logger,
         ownerId: "test",
+        ...standInProject,
         checkTarget: () => {
           calls += 1;
           throw new Error("checker crashed");
@@ -239,7 +240,7 @@ describe("the final gate classifier", () => {
       now: () => ctx.clock.now(),
       logger: ctx.conductor.logger,
       ownerId: "test",
-      checkTarget: standInCompliantCheck,
+      ...standInProject,
     });
     expect(ran).toBe(1);
     const row = mustExist(
@@ -300,7 +301,7 @@ describe("the final gate claim", () => {
       now: () => ctx.clock.now(),
       logger: ctx.conductor.logger,
       ownerId: "test",
-      checkTarget: standInCompliantCheck,
+      ...standInProject,
     });
     expect(ran).toBe(0);
     const waiting = mustExist(
@@ -333,7 +334,7 @@ describe("the final gate claim", () => {
       now: () => ctx.clock.now(),
       logger: ctx.conductor.logger,
       ownerId: "test",
-      checkTarget: standInCompliantCheck,
+      ...standInProject,
     });
     expect(ran).toBe(1);
     const lease = mustExist(

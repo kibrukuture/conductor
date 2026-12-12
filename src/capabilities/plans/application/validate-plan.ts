@@ -1,5 +1,5 @@
 import { decodeAcceptance } from "#src/agent/acceptance.ts";
-import { findForbiddenFile } from "#src/capabilities/enforcement/index.ts";
+import { findForbiddenFile, findScriptCommand } from "#src/capabilities/enforcement/index.ts";
 import type { StepInput } from "#src/capabilities/plans/domain/plan.ts";
 import { ConductorError } from "#src/shared/core.ts";
 
@@ -47,6 +47,13 @@ export function validatePlanSteps(steps: StepInput[], externalKeys: ReadonlySet<
     }
     for (const criterion of acceptance) {
       const text = criterion.kind === "command" ? criterion.command : criterion.kind === "file" ? criterion.path : "";
+      const scriptCommand = criterion.kind === "command" ? findScriptCommand(criterion.command) : null;
+      if (scriptCommand) {
+        throw new ConductorError(
+          "invalid_input",
+          `the acceptance of step ${step.key} runs \`${scriptCommand}\`, a script of package.json; the project writes those itself, so it proves nothing. Name the program: \`bun test test/name.test.ts\` or \`bun src/cli.ts\``,
+        );
+      }
       const forbiddenFile = findForbiddenFile(text);
       if (forbiddenFile === null) continue;
       throw new ConductorError(

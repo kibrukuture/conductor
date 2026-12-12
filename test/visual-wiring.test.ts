@@ -14,7 +14,7 @@ import { openDatabase } from "#src/shared/db.ts";
 import { jsonLogger } from "#src/shared/logging.ts";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 import { workspaceStateDir } from "#src/shared/state-dir.ts";
-import { standInCompliantCheck } from "#test/conductor-fixture.ts";
+import { standInProject } from "#test/conductor-fixture.ts";
 
 const NOW = 1_700_000_000_000;
 
@@ -55,7 +55,7 @@ function hostFor(
     runtimes: { [base.runtime.id]: base.runtime },
     logger: jsonLogger("error"),
     changedFiles: () => [],
-    checkTarget: standInCompliantCheck,
+    ...standInProject,
     ...(renderSurface ? { renderSurface } : {}),
   };
 }
@@ -199,7 +199,7 @@ describe("completion video from plan finish", () => {
       now: () => NOW,
       logger: jsonLogger("error"),
       ownerId: "test",
-      checkTarget: standInCompliantCheck,
+      ...standInProject,
     });
 
     const videoPath = join(workspaceStateDir(root), "videos", `${plan.id}.mp4`);
@@ -233,7 +233,7 @@ describe("completion video from plan finish", () => {
       now: () => NOW,
       logger: jsonLogger("error"),
       ownerId: "test",
-      checkTarget: standInCompliantCheck,
+      ...standInProject,
     });
 
     expect(existsSync(join(workspaceStateDir(root), "videos", `${plan.id}.mp4`))).toBe(false);

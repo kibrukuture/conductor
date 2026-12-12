@@ -1,4 +1,5 @@
 ---
+
 name: compaction
 description: Deciding when and how to compact an agent's context, or reviewing a compaction. Use when the context is nearly full, a thread keeps resetting, or a handoff is written.
 ---

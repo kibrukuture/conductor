@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
-import { runProcessTree } from "#scripts/suite-tree.ts";
 import { join } from "node:path";
+import { runProcessTree } from "#scripts/suite-tree.ts";
 
 /**
  * The default suite is unit and integration only. This check refuses a test

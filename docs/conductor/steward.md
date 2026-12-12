@@ -58,17 +58,17 @@ workspace is the writer boundary.
 
 ### The slot table
 
-| Observed slot | Decision | Next |
-|---|---|---|
-| active, exactly one | none | stop; the plan is working |
-| active, more than one | `multiple_active` | stop; keep the oldest and signal |
-| blocked | `waiting` | stop |
-| paused | `waiting` | stop |
-| awaiting_approval | `awaiting_approval` | stop; a human must decide |
-| done and landed | `landed` | clear `last_plan_id`, select the next draft |
-| done and not landed | `finish_gap` | stop with the missing facts |
-| cancelled | `abandoned` | clear `last_plan_id`, select the next draft |
-| none | none | select the next draft |
+| Observed slot         | Decision            | Next                                        |
+| --------------------- | ------------------- | ------------------------------------------- |
+| active, exactly one   | none                | stop; the plan is working                   |
+| active, more than one | `multiple_active`   | stop; keep the oldest and signal            |
+| blocked               | `waiting`           | stop                                        |
+| paused                | `waiting`           | stop                                        |
+| awaiting_approval     | `awaiting_approval` | stop; a human must decide                   |
+| done and landed       | `landed`            | clear `last_plan_id`, select the next draft |
+| done and not landed   | `finish_gap`        | stop with the missing facts                 |
+| cancelled             | `abandoned`         | clear `last_plan_id`, select the next draft |
+| none                  | none                | select the next draft                       |
 
 The order is active, blocked, paused, awaiting_approval, then the plan named by
 `last_plan_id` when it is done or cancelled. Done and cancelled are not active

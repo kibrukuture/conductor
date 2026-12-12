@@ -10,7 +10,7 @@ import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { loadTape, saveTape, TapeRecorder, TapeReplayer } from "#src/telemetry/replay.ts";
 import { rejectionOf } from "#test/checked-reads.ts";
-import { projectDir, standInCompliantCheck, THREE_STEPS } from "#test/conductor-fixture.ts";
+import { projectDir, standInProject, THREE_STEPS } from "#test/conductor-fixture.ts";
 
 const PROJECT_ROOT = projectDir();
 
@@ -20,7 +20,7 @@ function drive(runtime: RuntimeAdapter, runtimeId = runtime.id, fixedSessionId?:
   const db = openDatabase(":memory:");
   const clock = new FixedClock(1_700_000_000_000);
   const conductor = new Conductor({
-    checkTarget: standInCompliantCheck,
+    ...standInProject,
     db,
     clock,
     runtime,

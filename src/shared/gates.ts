@@ -12,18 +12,20 @@ export const PROTECTED_GATE_FILES = [
   "scripts/gate-checks.ts",
   "src/capabilities/enforcement/application/name-rules.ts",
   "src/capabilities/enforcement/application/project-scan.ts",
+  "src/capabilities/enforcement/application/project-setup.ts",
   "src/capabilities/enforcement/application/run-check.ts",
   "src/capabilities/enforcement/application/syntax-scan.ts",
   "src/capabilities/enforcement/application/target-tree.ts",
+  "src/capabilities/enforcement/application/test-run.ts",
   "src/capabilities/enforcement/application/trap-rules.ts",
   "src/capabilities/enforcement/application/type-check.ts",
   "src/capabilities/enforcement/application/typed-traps.ts",
+  "src/capabilities/enforcement/domain/compiler-options.ts",
   "src/capabilities/enforcement/domain/project-rules.ts",
   "src/capabilities/enforcement/domain/rule-catalog.ts",
   "src/capabilities/enforcement/domain/verdict.ts",
   "src/shared/db.ts",
   "src/shared/truth-migrations.ts",
-  "tsconfig.json",
 ] as const;
 
 const GATE_SET: ReadonlySet<string> = new Set(PROTECTED_GATE_FILES);

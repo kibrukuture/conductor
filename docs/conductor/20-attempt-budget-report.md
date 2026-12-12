@@ -250,13 +250,13 @@ where action like '%budget%' order by at desc;
 Not a proposal, a checklist. Any change that claims to close this must carry a
 test for each line it touches.
 
-| # | Statement | Test |
-|---|---|---|
-| 1 | The day cap is explicit in config and survives a new day and a restart | create a row from config with `budgets.day.maxAttempts: N`, assert N |
-| 2 | A dispatch that never reaches the runtime does not consume an attempt | dead endpoint, dispatch, assert `used_attempts` unchanged and the run is recorded |
-| 3 | A dispatch that reaches the runtime consumes exactly one | healthy fake runtime, dispatch, assert `+1` |
-| 4 | Exhaustion names the gate in `status` and in the plan document | assert the string and the audit row |
-| 5 | A plan's worst-case cost is visible before it starts | assert `sum(step.maxAttempts)` against the remaining day budget at activation |
+| #   | Statement                                                              | Test                                                                              |
+| --- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| 1   | The day cap is explicit in config and survives a new day and a restart | create a row from config with `budgets.day.maxAttempts: N`, assert N              |
+| 2   | A dispatch that never reaches the runtime does not consume an attempt  | dead endpoint, dispatch, assert `used_attempts` unchanged and the run is recorded |
+| 3   | A dispatch that reaches the runtime consumes exactly one               | healthy fake runtime, dispatch, assert `+1`                                       |
+| 4   | Exhaustion names the gate in `status` and in the plan document         | assert the string and the audit row                                               |
+| 5   | A plan's worst-case cost is visible before it starts                   | assert `sum(step.maxAttempts)` against the remaining day budget at activation     |
 
 If only item 1 is real, fix item 1. Do not bundle.
 

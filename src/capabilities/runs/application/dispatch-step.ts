@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { ComposedPrompt } from "#src/agent/prompt.ts";
 import { buildCanary, canaryFactsSchema } from "#src/capabilities/compaction/index.ts";
+import type { ProjectPreparation } from "#src/capabilities/enforcement/index.ts";
 import { acquireLease, getActiveLease, releaseLease } from "#src/capabilities/leases/index.ts";
 import { nextEffort } from "#src/capabilities/models/index.ts";
 import {
@@ -58,6 +59,8 @@ export interface RunStepHost {
   readonly tracer?: Tracer;
   readonly health: ConnectionHealth;
   readonly runs: RunPort;
+  /** Conductor's own setup of a project. Production always wires the real one. */
+  readonly prepareProject: ProjectPreparation;
   applyModelRouting(step: StepRow, session: SessionRow, now: number): Promise<string | null>;
   composeForStep(step: StepRow, plan: PlanRow, options?: { hasContextPressure?: boolean | undefined }): ComposedPrompt;
   ensureDayBudget(workspaceId: string, now: number): { id: string };
@@ -260,6 +263,7 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
         ...(plan.branch ? { baseRef: plan.branch } : {}),
       });
       worktreePath = worktree.path;
+      host.prepareProject(worktree.path);
       workspaceText = `\n\n## Workspace\nWork in ${worktree.path} on branch ${worktree.branch}. Do not commit: Conductor commits what you leave in this folder.${describeStepWork(worktree.work, step.id)}`;
     } catch (error) {
       const detail = `could not create a run worktree: ${String(error)}`;

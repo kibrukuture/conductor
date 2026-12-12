@@ -9,7 +9,7 @@
 /** The checks, in the order their output is printed. */
 export const GATE_CHECKS: readonly (readonly string[])[] = [
   ["bun", "run", "lint:conductor-check"],
-  ["bunx", "biome", "check", "."],
+  ["bun", "run", "lint"],
 ];
 
 interface CheckResult {

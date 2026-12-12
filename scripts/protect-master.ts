@@ -1,7 +1,7 @@
-import { asRecord, recordList, stringList } from "#src/shared/core.ts";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { asRecord, recordList, stringList } from "#src/shared/core.ts";
 
 const REPO = "kibrukuture/conductor";
 const BRANCH = "master";
@@ -152,13 +152,21 @@ function compareRuleset(ruleset: Record<string, unknown>): Finding[] {
   findings.push(check(ruleset["name"] === RULESET, `ruleset name ${RULESET}`));
   findings.push(check(ruleset["target"] === "branch", "ruleset targets a branch"));
   findings.push(check(ruleset["enforcement"] === "active", "ruleset is active"));
-  findings.push(check(ruleset["bypass_actors"] === undefined || Array.isArray(ruleset["bypass_actors"]) && ruleset["bypass_actors"].length === 0, "no bypass actors"));
+  findings.push(
+    check(
+      ruleset["bypass_actors"] === undefined ||
+        (Array.isArray(ruleset["bypass_actors"]) && ruleset["bypass_actors"].length === 0),
+      "no bypass actors",
+    ),
+  );
 
   const conditions = ruleset["conditions"];
   const conditionsRecord = asRecord(conditions);
   const refName = conditionsRecord && asRecord(conditionsRecord["ref_name"]);
   const includes = refName ? refName["include"] : null;
-  findings.push(check(stringList(includes)?.includes(`refs/heads/${BRANCH}`) === true, `ruleset includes refs/heads/${BRANCH}`));
+  findings.push(
+    check(stringList(includes)?.includes(`refs/heads/${BRANCH}`) === true, `ruleset includes refs/heads/${BRANCH}`),
+  );
 
   const rawRules = ruleset["rules"];
   const rules = recordList(rawRules);
@@ -166,16 +174,15 @@ function compareRuleset(ruleset: Record<string, unknown>): Finding[] {
   findings.push(check(ruleOf(rules, "non_fast_forward") !== null, "force pushes are blocked"));
 
   const status = parametersOf(ruleOf(rules, "required_status_checks"));
-  findings.push(check(contextNames(status).join(",") === [...CHECKS].sort().join(","), `required checks are ${CHECKS.join(", ")}`));
+  findings.push(
+    check(contextNames(status).join(",") === [...CHECKS].sort().join(","), `required checks are ${CHECKS.join(", ")}`),
+  );
   findings.push(check(status["strict_required_status_checks_policy"] === true, "branches must be up to date"));
 
   const pull = parametersOf(ruleOf(rules, "pull_request"));
   const methods = pull["allowed_merge_methods"];
   findings.push(
-    check(
-      stringList(methods)?.sort().join(",") === "merge,rebase",
-      "merge and rebase allowed, squash disabled",
-    ),
+    check(stringList(methods)?.sort().join(",") === "merge,rebase", "merge and rebase allowed, squash disabled"),
   );
 
   const queue = ruleOf(rules, "merge_queue");
@@ -183,7 +190,9 @@ function compareRuleset(ruleset: Record<string, unknown>): Finding[] {
     const parameters = parametersOf(queue);
     findings.push(check(parameters["merge_method"] === "MERGE", "merge queue uses merge commits"));
     findings.push(check(parameters["grouping_strategy"] === "ALLGREEN", "merge queue requires all entries green"));
-    findings.push(check(parameters["check_response_timeout_minutes"] === 30, "merge queue check timeout is 30 minutes"));
+    findings.push(
+      check(parameters["check_response_timeout_minutes"] === 30, "merge queue check timeout is 30 minutes"),
+    );
   } else {
     findings.push(
       check(
@@ -197,7 +206,12 @@ function compareRuleset(ruleset: Record<string, unknown>): Finding[] {
   return findings;
 }
 
-async function repoFacts(): Promise<{ admin: boolean; allowSquash: boolean; allowMerge: boolean; allowRebase: boolean }> {
+async function repoFacts(): Promise<{
+  admin: boolean;
+  allowSquash: boolean;
+  allowMerge: boolean;
+  allowRebase: boolean;
+}> {
   const repo = await ghJson(["api", `repos/${REPO}`]);
   const repoRecord = asRecord(repo);
   if (!repoRecord) throw new Error("repo response is not an object");
@@ -240,7 +254,9 @@ async function inspect(): Promise<boolean> {
 async function apply(): Promise<boolean> {
   const repo = await repoFacts();
   if (!repo.admin) {
-    console.error(`FAIL token lacks admin permission (permissions.admin=false); use a token with repo admin on ${REPO}`);
+    console.error(
+      `FAIL token lacks admin permission (permissions.admin=false); use a token with repo admin on ${REPO}`,
+    );
     return false;
   }
   await ghWrite("PATCH", `repos/${REPO}`, {

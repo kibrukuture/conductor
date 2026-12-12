@@ -85,22 +85,22 @@ bun run bin/conductor.ts daemon     # HTTP API + scheduler loop
 
 ## Layout
 
-| Path | Contents |
-| --- | --- |
-| `src/db.ts` | SQLite schema, migrations, transactions |
-| `src/domain.ts` | State machines and persistence for every entity |
-| `src/classifier.ts` | Explainable session policy classifier |
-| `src/runtime.ts` | Runtime adapter interface, fake, the sandboxed OpenCode program |
-| `src/service.ts` | Conductor service: attachment, plans, events, dispatch, recovery |
-| `src/scheduler` logic | `dispatchStep`, `tick`, leases and recovery in `src/service.ts` |
-| `src/prompt.ts` | Token-budgeted prompt composer with secret redaction |
-| `src/verify.ts` | Acceptance runner (command, file, model) and retryability |
-| `src/integrations.ts` | Linear, Sentry, Slack, Notion, GitHub adapters |
-| `src/mcp.ts` | MCP server and the 19 Conductor tools |
-| `src/http.ts` | Local HTTP API |
-| `src/cli.ts` | CLI commands and `doctor` |
-| `src/daemon.ts` | Tick loop |
-| `bin/conductor.ts` | Executable entry point |
+| Path                  | Contents                                                         |
+| --------------------- | ---------------------------------------------------------------- |
+| `src/db.ts`           | SQLite schema, migrations, transactions                          |
+| `src/domain.ts`       | State machines and persistence for every entity                  |
+| `src/classifier.ts`   | Explainable session policy classifier                            |
+| `src/runtime.ts`      | Runtime adapter interface, fake, the sandboxed OpenCode program  |
+| `src/service.ts`      | Conductor service: attachment, plans, events, dispatch, recovery |
+| `src/scheduler` logic | `dispatchStep`, `tick`, leases and recovery in `src/service.ts`  |
+| `src/prompt.ts`       | Token-budgeted prompt composer with secret redaction             |
+| `src/verify.ts`       | Acceptance runner (command, file, model) and retryability        |
+| `src/integrations.ts` | Linear, Sentry, Slack, Notion, GitHub adapters                   |
+| `src/mcp.ts`          | MCP server and the 19 Conductor tools                            |
+| `src/http.ts`         | Local HTTP API                                                   |
+| `src/cli.ts`          | CLI commands and `doctor`                                        |
+| `src/daemon.ts`       | Tick loop                                                        |
+| `bin/conductor.ts`    | Executable entry point                                           |
 
 ## Documentation
 
@@ -202,4 +202,3 @@ the tool arguments and the approval flow.
 The integration adapters are tested with mocked APIs. Tests drive a stand-in
 agent program; live runs use the real one. Everything else runs against real
 SQLite and a real HTTP server.
-

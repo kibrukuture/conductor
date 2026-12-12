@@ -51,14 +51,14 @@ is the structural fix; a seat rewrite would not isolate two runs of one plan.
 
 ## Measurements
 
-| proof | count | result |
-| --- | --- | --- |
-| generated isolation scenarios | 216 | 0 failures, 0 leftover worktrees, 0 leftover branches, 0 leftover pids |
-| terminal transitions reaped | 24 | 24 created, 24 reaped |
-| crashed worktrees swept at startup | 30 | 30 removed, branches removed |
-| plan-level concurrency | 2 plans | both dispatched, both bound, each saw only its own file |
-| fallback adapter | 1 | blocked with `worktree_unsupported` |
-| fast gate with isolation on | 1543 tests | 0 failures, 40.4 s |
+| proof                              | count      | result                                                                 |
+| ---------------------------------- | ---------- | ---------------------------------------------------------------------- |
+| generated isolation scenarios      | 216        | 0 failures, 0 leftover worktrees, 0 leftover branches, 0 leftover pids |
+| terminal transitions reaped        | 24         | 24 created, 24 reaped                                                  |
+| crashed worktrees swept at startup | 30         | 30 removed, branches removed                                           |
+| plan-level concurrency             | 2 plans    | both dispatched, both bound, each saw only its own file                |
+| fallback adapter                   | 1          | blocked with `worktree_unsupported`                                    |
+| fast gate with isolation on        | 1543 tests | 0 failures, 40.4 s                                                     |
 
 The 216 scenarios cross 2, 3 and 6 concurrent plans, 1 to 52 files per plan,
 eight dirty shapes (plain, staged, deleted, rename, collision, untracked,

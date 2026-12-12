@@ -11,7 +11,7 @@ import { FixedClock, mustExist, mustExist as mustExistRow } from "#src/shared/co
 import { openDatabase } from "#src/shared/db.ts";
 import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 import { decoded } from "#test/checked-reads.ts";
-import { projectDir, standInCompliantCheck } from "#test/conductor-fixture.ts";
+import { projectDir, standInProject } from "#test/conductor-fixture.ts";
 
 const PROJECT_ROOT = projectDir();
 
@@ -40,7 +40,7 @@ describe("state machines", () => {
         const runtime = new FakeRuntime({ now: () => clock.now() });
         runtime.addSession("rt", "ws");
         const conductor = new Conductor({
-          checkTarget: standInCompliantCheck,
+          ...standInProject,
           db,
           clock,
           runtime,

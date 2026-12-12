@@ -191,7 +191,7 @@ describe("an any nobody wrote", () => {
       ([name, source]) => [`src/${name.replaceAll(" ", "-")}.ts`, PRELUDE + source] as const,
     );
     const found = leaksIn({
-      "tsconfig.json": '{"compilerOptions":{"types":[],"lib":["ESNext","DOM"]}}',
+      "index.html": "<p>",
       ...Object.fromEntries(files),
     });
     for (const [file] of files) expect(found).toContain(`CTS-ANY-LEAK ${file}:3`);

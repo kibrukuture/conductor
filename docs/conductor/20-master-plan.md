@@ -44,30 +44,30 @@ Partial moves:
 
 ## Status by area
 
-| Area | State | Evidence |
-|---|---|---|
-| Engine core | DONE | plans, runs, approvals, leases, events, compaction, campaigns, selfcheck |
-| Auth and health | DONE | forced refresh, reauth timeout, health probe |
-| Model MCP | BUILT by the other session | commit `37cae76`; DB row stale |
-| Structure, capabilities | PARTIAL | 10 capabilities and `src/app`; `service.ts` 1,421 lines after the lifecycle split |
-| Structure, zero baseline | NOT DONE | 12 files over 300 lines; 1 folder over 15 |
-| Visual, artifact criterion | DONE | `src/verify.ts`, `test/artifact.test.ts` |
-| Visual, UI evidence policy | DONE BUT OFF | code exists; `requireVisualEvidence` absent from config |
-| Visual, design review | DONE BUT OFF | checklist fires on rubric text only |
-| Visual, capture | NOT BUILT | no Playwright, no Chromium, no screenshot code |
-| Visual, image assertions | NOT BUILT | sharp and pixelmatch installed, unused |
-| Visual, failure frames | NOT BUILT | none |
-| Visual, completion video | NOT BUILT | ffmpeg installed, nothing drives it |
-| Visual, project start snapshot | NOT BUILT | none |
-| Naming | DESIGN ONLY | `16-naming.md`; no glossary, no gate |
-| Type safety | DESIGN ONLY | `15-strict-types.md`; no strict tsconfig, no lint gate |
-| Truth sync | DESIGN ONLY | `18-truth-sync.md`; no commit columns, evidence, Change-Id |
-| Dispatch diagnostics | DESIGN ONLY | `19-dispatch.md`; failures are still silent |
-| Research-first | NOT BUILT | no skill, no prompt rule |
-| Takeover | DESIGN ONLY | `12-takeover-policy.md` |
-| Skills | 7 exist, 5 missing | design-review, dogfood, naming, observability, type-safety |
-| Transport | OPEN | no `mcpUrl`; CLI is the de facto path |
-| Release | DONE | branch `conductor/bootstrap-structure` pushed to GitHub |
+| Area                           | State                      | Evidence                                                                          |
+| ------------------------------ | -------------------------- | --------------------------------------------------------------------------------- |
+| Engine core                    | DONE                       | plans, runs, approvals, leases, events, compaction, campaigns, selfcheck          |
+| Auth and health                | DONE                       | forced refresh, reauth timeout, health probe                                      |
+| Model MCP                      | BUILT by the other session | commit `37cae76`; DB row stale                                                    |
+| Structure, capabilities        | PARTIAL                    | 10 capabilities and `src/app`; `service.ts` 1,421 lines after the lifecycle split |
+| Structure, zero baseline       | NOT DONE                   | 12 files over 300 lines; 1 folder over 15                                         |
+| Visual, artifact criterion     | DONE                       | `src/verify.ts`, `test/artifact.test.ts`                                          |
+| Visual, UI evidence policy     | DONE BUT OFF               | code exists; `requireVisualEvidence` absent from config                           |
+| Visual, design review          | DONE BUT OFF               | checklist fires on rubric text only                                               |
+| Visual, capture                | NOT BUILT                  | no Playwright, no Chromium, no screenshot code                                    |
+| Visual, image assertions       | NOT BUILT                  | sharp and pixelmatch installed, unused                                            |
+| Visual, failure frames         | NOT BUILT                  | none                                                                              |
+| Visual, completion video       | NOT BUILT                  | ffmpeg installed, nothing drives it                                               |
+| Visual, project start snapshot | NOT BUILT                  | none                                                                              |
+| Naming                         | DESIGN ONLY                | `16-naming.md`; no glossary, no gate                                              |
+| Type safety                    | DESIGN ONLY                | `15-strict-types.md`; no strict tsconfig, no lint gate                            |
+| Truth sync                     | DESIGN ONLY                | `18-truth-sync.md`; no commit columns, evidence, Change-Id                        |
+| Dispatch diagnostics           | DESIGN ONLY                | `19-dispatch.md`; failures are still silent                                       |
+| Research-first                 | NOT BUILT                  | no skill, no prompt rule                                                          |
+| Takeover                       | DESIGN ONLY                | `12-takeover-policy.md`                                                           |
+| Skills                         | 7 exist, 5 missing         | design-review, dogfood, naming, observability, type-safety                        |
+| Transport                      | OPEN                       | no `mcpUrl`; CLI is the de facto path                                             |
+| Release                        | DONE                       | branch `conductor/bootstrap-structure` pushed to GitHub                           |
 
 ## Why things were blocked or pending
 

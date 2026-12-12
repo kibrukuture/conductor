@@ -43,6 +43,8 @@ function setup(work: Record<string, Record<string, string>>, files: Record<strin
     config: { ...DEFAULT_CONFIG, policy: { ...DEFAULT_CONFIG.policy, isolateWorktrees: true } },
     ownerId: "daemon",
     workspaceRoot: root,
+    prepareProject: () => undefined,
+    testTarget: () => Promise.resolve(null),
   });
   const workspace = conductor.registerWorkspace({ name: "w", rootPath: root });
   if (!workspace) throw new Error("workspace was not registered");
@@ -125,12 +127,15 @@ describe("finished work stays finished", () => {
   });
 
   test("a check weakened on the plan branch afterwards still reopens the step it guarded", async () => {
-    const state = setup({ s1: { "src/one.ts": "export const one = 1;\n" } }, { "package.json": PACKAGE });
+    const state = setup(
+      { s1: { "src/one.ts": "export const one = 1;\n" } },
+      { ".github/workflows/ci.yml": "on: push\n" },
+    );
     await state.tickUntil(() => state.statusOf("s1") === "done");
     const branch = getPlan(state.db, state.plan.id)?.branch ?? "";
     git(state.root, ["switch", "-q", branch]);
-    writeFiles(state.root, { "package.json": JSON.stringify({ name: "x", scripts: { test: "true" } }) });
-    commitAll(state.root, "fake the tests");
+    writeFiles(state.root, { ".github/workflows/ci.yml": "on: never\n" });
+    commitAll(state.root, "switch the build off");
     git(state.root, ["switch", "-q", "master"]);
     await state.conductor.reconcileTruth();
     expect(state.statusOf("s1")).toBe("stale");

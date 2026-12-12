@@ -14,7 +14,7 @@ describe("Conductor's own gate", () => {
   test("is the check every project gets, and the formatter", () => {
     expect(GATE_CHECKS).toEqual([
       ["bun", "run", "lint:conductor-check"],
-      ["bunx", "biome", "check", "."],
+      ["bun", "run", "lint"],
     ]);
     const scripts: unknown = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
     expect(scripts).toMatchObject({

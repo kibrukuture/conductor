@@ -12,7 +12,7 @@ import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { MIGRATIONS, migrate, openDatabase } from "#src/shared/db.ts";
 import { checkedRow, checkedRows, countRowSchema } from "#src/shared/schema.ts";
-import { projectDir, standInCompliantCheck } from "#test/conductor-fixture.ts";
+import { projectDir, standInProject } from "#test/conductor-fixture.ts";
 
 const PROJECT_ROOT = projectDir();
 
@@ -32,7 +32,7 @@ function setup() {
   });
   runtime.addSession("rt-1", "ws");
   const conductor = new Conductor({
-    checkTarget: standInCompliantCheck,
+    ...standInProject,
     db,
     clock,
     runtime,
@@ -219,7 +219,7 @@ describe("the session loop", () => {
     const runtime = new FakeRuntime({ now: () => clock.now() });
     runtime.addSession("rt", "ws");
     const conductor = new Conductor({
-      checkTarget: standInCompliantCheck,
+      ...standInProject,
       db,
       clock,
       runtime,
@@ -379,7 +379,7 @@ describe("blocked plans", () => {
     const runtime = new SendFails({ now: () => clock.now() });
     runtime.addSession("rt-1", "ws");
     const conductor = new Conductor({
-      checkTarget: standInCompliantCheck,
+      ...standInProject,
       db,
       clock,
       runtime,

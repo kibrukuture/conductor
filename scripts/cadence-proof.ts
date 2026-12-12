@@ -1,14 +1,14 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { cleanupBranch } from "#src/capabilities/plans/index.ts";
-import { finishPlan, type FinishPullRequestPort, type FinishRepo } from "#src/capabilities/truth/index.ts";
+import { type FinishPullRequestPort, type FinishRepo, finishPlan } from "#src/capabilities/truth/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, parseRecord } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
-import { z } from "zod";
 import { checkedRow } from "#src/shared/schema.ts";
 
 const NOW = 1_700_000_000_000;
@@ -174,7 +174,9 @@ async function check(): Promise<number> {
     "the remote branch still exists",
   );
   assertProof(repo.isAncestor(head, "master"), "the head is not reachable from master");
-  const auditRow = checkedRow(z.object({ after_json: z.string() }), conductor.db
+  const auditRow = checkedRow(
+    z.object({ after_json: z.string() }),
+    conductor.db
       .query("SELECT after_json FROM audit_log WHERE action = 'branch.deleted' AND entity_id = ? LIMIT 1")
       .get(branch),
   );

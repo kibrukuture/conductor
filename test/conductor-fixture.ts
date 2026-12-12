@@ -1,7 +1,7 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { CheckVerdict, ConductorCheck } from "#src/capabilities/enforcement/index.ts";
+import type { CheckVerdict, ConductorCheck, ProjectTestRun } from "#src/capabilities/enforcement/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
@@ -32,6 +32,13 @@ export const standInCompliantCheck: ConductorCheck = (): CheckVerdict => ({
   durationMs: 0,
 });
 
+/** The same for the whole of Conductor's say over a project: nothing is written into it, and no test of it runs. */
+export const standInProject = {
+  checkTarget: standInCompliantCheck,
+  prepareProject: (): void => undefined,
+  testTarget: (): Promise<null> => Promise.resolve(null),
+};
+
 export function makeCtx(
   options: {
     db?: Database;
@@ -47,6 +54,8 @@ export function makeCtx(
     configPath?: string;
     /** The Conductor check; left out, the always-compliant stand-in. */
     checkTarget?: ConductorCheck;
+    /** The run of the project's tests; left out, they always pass. */
+    testTarget?: ProjectTestRun;
   } = {},
 ): TestCtx {
   const db = options.db ?? openDatabase(options.dbPath ?? ":memory:");
@@ -81,7 +90,9 @@ export function makeCtx(
     workspaceRoot: root,
     config,
     ...(options.configPath ? { configPath: options.configPath } : {}),
-    checkTarget: options.checkTarget ?? standInCompliantCheck,
+    ...standInProject,
+    ...(options.checkTarget ? { checkTarget: options.checkTarget } : {}),
+    ...(options.testTarget ? { testTarget: options.testTarget } : {}),
   });
   const workspace = mustExist(
     conductor.registerWorkspace({ name: "test", rootPath: root }),

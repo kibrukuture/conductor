@@ -34,9 +34,7 @@ const unverifiedCount = countOf("SELECT COUNT(*) AS n FROM steps WHERE status = 
 expectTrue(unverifiedCount === 0, `unverified is ${unverifiedCount}, expected 0`);
 const legacyCount = countOf("SELECT COUNT(*) AS n FROM steps WHERE stale_reason = 'legacy_unbound'");
 expectTrue(legacyCount === 76, `legacy_unbound is ${legacyCount}, expected 76`);
-const legacyDone = countOf(
-  "SELECT COUNT(*) AS n FROM steps WHERE stale_reason = 'legacy_unbound' AND status = 'done'",
-);
+const legacyDone = countOf("SELECT COUNT(*) AS n FROM steps WHERE stale_reason = 'legacy_unbound' AND status = 'done'");
 expectTrue(legacyDone === 0, `legacy_unbound has ${legacyDone} done steps, expected 0`);
 const legacyCancelled = countOf(
   "SELECT COUNT(*) AS n FROM steps WHERE stale_reason = 'legacy_unbound' AND status = 'cancelled'",
@@ -45,10 +43,7 @@ expectTrue(legacyCancelled === 76, `legacy_unbound has ${legacyCancelled} cancel
 
 const placeholders = REBIND_PLANS.map(() => "?").join(", ");
 const rebindSteps = db
-  .query<
-    { id: string; plan_id: string; key: string; result_commit: string },
-    string[]
-  >(
+  .query<{ id: string; plan_id: string; key: string; result_commit: string }, string[]>(
     `SELECT s.id, s.plan_id, s.key, r.result_commit FROM steps s
      JOIN runs r ON r.id = (SELECT id FROM runs WHERE step_id = s.id AND status = 'succeeded'
                             ORDER BY attempt DESC, created_at DESC LIMIT 1)
@@ -66,9 +61,7 @@ for (const step of rebindSteps) {
   expectTrue(gitRun.exitCode === 0, `rebind commit ${step.result_commit} for ${step.key} is not an ancestor of HEAD`);
 }
 
-const paused = db
-  .query<{ status: string }, string[]>("SELECT status FROM plans WHERE id = ?")
-  .get(PAUSED_PLAN);
+const paused = db.query<{ status: string }, string[]>("SELECT status FROM plans WHERE id = ?").get(PAUSED_PLAN);
 expectTrue(paused?.status === "paused", `paused plan is ${paused?.status ?? "missing"}, expected paused`);
 for (const planId of ARCHIVED_PLANS) {
   const plan = db.query<{ status: string }, string[]>("SELECT status FROM plans WHERE id = ?").get(planId);

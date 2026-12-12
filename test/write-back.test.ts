@@ -13,7 +13,7 @@ import { FixedClock, mustExist, mustExist as mustExistRow } from "#src/shared/co
 import { openDatabase } from "#src/shared/db.ts";
 import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 import { fetchDouble, jsonRecord, messageOf, recordIn, rejectionOf, textIn } from "#test/checked-reads.ts";
-import { standInCompliantCheck } from "#test/conductor-fixture.ts";
+import { standInProject } from "#test/conductor-fixture.ts";
 
 function mockFetch(handler: (url: string, init?: RequestInit) => Response): {
   fetch: typeof fetch;
@@ -75,7 +75,7 @@ function setup(options: { writeBack: boolean; failing?: boolean }) {
   );
   const integration = new LinearIntegration({ token: "lin", fetch: mock.fetch });
   const conductor = new Conductor({
-    checkTarget: standInCompliantCheck,
+    ...standInProject,
     db,
     clock,
     runtime,

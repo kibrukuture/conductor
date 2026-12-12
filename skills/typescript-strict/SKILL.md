@@ -1,4 +1,5 @@
 ---
+
 name: typescript-strict
 description: Writing or reviewing TypeScript in this repo. Use when adding types, touching tsconfig, handling external data, or when any/unknown appears.
 ---
