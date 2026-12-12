@@ -329,3 +329,28 @@ test("conductor run takes an idea from an empty folder to merged work", async ()
   // Nothing is left to continue, and it says so instead of waiting.
   expect(messageOf(await rejectionOf(runCli(["run"], context)))).toContain("nothing is unfinished here");
 }, 60_000);
+
+test("in a terminal, conductor run draws the live screen and leaves a summary", async () => {
+  const startedAt = Date.now();
+  const clock: Clock = { now: () => startedAt + (Date.now() - startedAt) * 1000 };
+  const { conductor, db, root } = engine(new PlanningRuntime(), clock);
+  const writes: string[] = [];
+  const terminal = { columns: 100, rows: 40, write: (text: string) => writes.push(text) };
+  const lines: string[] = [];
+  const context = { conductor, db, config: CONFIG, terminal, out: (text: string) => lines.push(text) };
+  writeFileSync(join(root, "README.md"), "# mine\n");
+
+  expect(await runCli(["run", "Add a greeting"], context)).toBe(0);
+
+  const summary = Bun.stripANSI(writes.join("").split("\u001b[?1049l").at(-1) ?? "");
+  expect(writes[0]).toContain("\u001b[?1049h");
+  expect(summary).toContain("Merged into m");
+  expect(summary).toContain("added.txt");
+  expect(lines.join("\n")).not.toContain("planning");
+
+  // Looking again later shows the same result, and starts nothing.
+  writes.length = 0;
+  expect(await runCli(["status"], context)).toBe(0);
+  expect(Bun.stripANSI(writes.join(""))).toContain("This was the last one.");
+  expect(writes.join("")).not.toContain("\u001b[?1049h");
+}, 60_000);

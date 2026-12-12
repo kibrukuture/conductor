@@ -51,6 +51,11 @@ export interface RuntimeCapabilities {
 
 export type PermissionDecision = "once" | "always" | "reject";
 
+export interface AgentAction {
+  readonly text: string;
+  readonly at: number;
+}
+
 export interface RuntimeAdapter {
   readonly id: string;
   listSessions(workspace: WorkspaceRef): Promise<RuntimeSession[]>;
@@ -79,6 +84,8 @@ export interface RuntimeAdapter {
   contextUsage?: ((sessionId: string) => Promise<{ tokens: number; limit?: number | undefined } | null>) | undefined;
   /** Optional: epoch ms of the session's last real activity, to detect hung turns. */
   activity?: ((sessionId: string) => Promise<number | null>) | undefined;
+  /** Optional: the last thing the agent did in a session, in words the owner reads. */
+  lastAction?: ((sessionId: string) => Promise<AgentAction | null>) | undefined;
   /** Optional: ask the runtime to compact its own conversation. */
   compact?: ((sessionId: string) => Promise<void>) | undefined;
   /** Optional: resolve a manifest to the workspace this adapter will use. */

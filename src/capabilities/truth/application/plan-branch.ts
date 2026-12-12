@@ -93,8 +93,8 @@ export function resolveBase(root: string, baseRef: string): string {
   const localRef = git(root, ["rev-parse", "--verify", "--quiet", `refs/heads/${baseRef}`]);
   const local = localRef.code === 0 ? localRef.stdout : "";
   if (remoteRef.code !== 0 || !remoteRef.stdout) return local;
-  const isLocalAhead = local && git(root, ["merge-base", "--is-ancestor", remoteRef.stdout, local]).code === 0;
-  return isLocalAhead ? local : remoteRef.stdout;
+  const isLocalLatest = local && git(root, ["merge-base", "--is-ancestor", remoteRef.stdout, local]).code === 0;
+  return isLocalLatest ? local : remoteRef.stdout;
 }
 
 export function planRow(db: Database, planId: string): PlanBranchRow {

@@ -1,8 +1,11 @@
 import type { CliContext, parseArgs } from "#src/app/cli/setup.ts";
 import { Daemon } from "#src/app/daemon.ts";
+import type { TerminalOutput } from "#src/app/live/live-terminal.ts";
+import { ProgressTerminal, REDRAW_MS } from "#src/app/live/progress-terminal.ts";
 import {
   getPlan,
   getPlanSteps,
+  latestIdeaId,
   listUnfinishedIdeas,
   readIdeaError,
   submitIdea,
@@ -10,7 +13,7 @@ import {
 import { ensureProjectRepository } from "#src/capabilities/truth/index.ts";
 import { getTask } from "#src/engine/domain.ts";
 import { ConductorError } from "#src/shared/core.ts";
-import { acquireDaemonLock } from "#src/telemetry/selfcheck.ts";
+import { acquireDaemonLock, isDaemonAlive } from "#src/telemetry/selfcheck.ts";
 
 /**
  * `conductor run "<idea>"`: from one sentence to merged work. It prepares the
@@ -22,6 +25,7 @@ export async function handleRunCommand(
   parsed: ReturnType<typeof parseArgs>,
   command: string,
 ): Promise<number | null> {
+  if (command === "status" && ctx.terminal) return watchIdeas(ctx, ctx.terminal);
   if (command !== "run") return null;
   const { conductor } = ctx;
   const ideaText = parsed.positionalArgs.slice(1).join(" ").trim();
@@ -43,16 +47,60 @@ export async function handleRunCommand(
     ? [submitIdea(conductor, ideaText).id]
     : listUnfinishedIdeas(conductor).map((task) => task.id);
 
+  return untilStopped((signal) => followIdeas(ctx, taskIdList, signal));
+}
+
+/** Runs `work` until it ends. Ctrl+C asks it to stop; a second one ends the program at once. */
+async function untilStopped(work: (signal: AbortSignal) => Promise<number>): Promise<number> {
   const stop = new AbortController();
-  const onSignal = () => stop.abort();
-  process.once("SIGINT", onSignal);
-  process.once("SIGTERM", onSignal);
+  const onSignal = () => {
+    if (stop.signal.aborted) process.exit(130);
+    stop.abort();
+  };
+  process.on("SIGINT", onSignal);
+  process.on("SIGTERM", onSignal);
   try {
-    return await followIdeas(ctx, taskIdList, stop.signal);
+    return await work(stop.signal);
   } finally {
     process.removeListener("SIGINT", onSignal);
     process.removeListener("SIGTERM", onSignal);
   }
+}
+
+/** `conductor status` in a terminal: the same screen, only looking. Closing it stops nothing. */
+async function watchIdeas(ctx: CliContext, terminal: TerminalOutput): Promise<number> {
+  const { conductor } = ctx;
+  const openIds = listUnfinishedIdeas(conductor).map((task) => task.id);
+  const lastId = openIds.length > 0 ? null : latestIdeaId(conductor);
+  const progressTerminal = new ProgressTerminal(conductor, terminal);
+  if (openIds.length === 0) {
+    await progressTerminal.finish(
+      lastId ? [lastId] : [],
+      lastId ? "Nothing is running now. This was the last one." : "",
+    );
+    return 0;
+  }
+  const isDaemonActive = isDaemonAlive(conductor.workspaceRoot);
+  const hint = isDaemonActive
+    ? "Ctrl+C closes this screen; the work goes on."
+    : 'Not running now. "conductor run" in this folder continues it.';
+  if (!isDaemonActive) {
+    await progressTerminal.finish(openIds, hint);
+    return 0;
+  }
+  return untilStopped(async (signal) => {
+    try {
+      while (!signal.aborted) {
+        const { ideas } = await progressTerminal.draw(openIds, hint);
+        if (ideas.every((idea) => idea.state === "merged" || idea.state === "cancelled")) break;
+        await Bun.sleep(REDRAW_MS);
+      }
+      await progressTerminal.finish(openIds, "");
+      return 0;
+    } finally {
+      progressTerminal.close();
+    }
+  });
 }
 
 /** Drives, or watches another daemon drive, until every idea has ended. */
@@ -60,19 +108,23 @@ async function followIdeas(ctx: CliContext, taskIdList: readonly string[], signa
   const { conductor } = ctx;
   const { tickMs } = ctx.config.daemon;
   const daemon = new Daemon(conductor, tickMs);
+  const progressTerminal = ctx.terminal ? new ProgressTerminal(conductor, ctx.terminal) : null;
   const shownLines = new Map<string, string>();
   const printLine = (key: string, line: string) => {
     if (shownLines.get(key) === line) return;
     shownLines.set(key, line);
-    ctx.out(line);
+    if (!progressTerminal) ctx.out(line);
   };
   let lock: ReturnType<typeof acquireDaemonLock> | null = null;
   try {
     for (;;) {
       if (signal.aborted) {
-        ctx.out("Stopped. Run `conductor run` here to continue.");
+        if (progressTerminal)
+          await progressTerminal.finish(taskIdList, 'Stopped. "conductor run" in this folder continues.');
+        else ctx.out("Stopped. Run `conductor run` here to continue.");
         return 130;
       }
+      await progressTerminal?.draw(taskIdList, 'Ctrl+C stops safely. "conductor run" continues.');
       if (!lock) {
         // Another daemon may be driving this project. If it dies, this one takes over.
         lock = takeLock(conductor.workspaceRoot);
@@ -80,10 +132,14 @@ async function followIdeas(ctx: CliContext, taskIdList: readonly string[], signa
         else printLine("driver", "Another Conductor is already working in this project; following it.");
       }
       const states = taskIdList.map((taskId) => showIdea(ctx, taskId, printLine));
-      if (states.every((state) => state !== "open")) return states.includes("cancelled") ? 1 : 0;
-      await Bun.sleep(tickMs);
+      if (states.every((state) => state !== "open")) {
+        await progressTerminal?.finish(taskIdList, "");
+        return states.includes("cancelled") ? 1 : 0;
+      }
+      await Bun.sleep(progressTerminal ? REDRAW_MS : tickMs);
     }
   } finally {
+    progressTerminal?.close();
     await daemon.stop();
     lock?.release();
   }

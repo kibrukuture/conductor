@@ -1,10 +1,11 @@
 import { existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { readOpenCodeOutput } from "#src/runtime/program/opencode-output.ts";
+import { readLastAction, readOpenCodeOutput } from "#src/runtime/program/opencode-output.ts";
 import {
   lastWriteAt,
   readErrors,
   readOutput,
+  readOutputTail,
   readProgram,
   startProgram,
   stopProgram,
@@ -16,6 +17,7 @@ import {
   sandboxProfile,
 } from "#src/runtime/program/sandbox-profile.ts";
 import type {
+  AgentAction,
   PromptOptions,
   RunHandle,
   RuntimeAdapter,
@@ -232,6 +234,14 @@ export class OpenCodeProgram implements RuntimeAdapter {
       const times = this.runDirs(sessionId).flatMap((dir) => lastWriteAt(dir) ?? []);
       return times.length > 0 ? Math.max(...times) : null;
     });
+  }
+
+  async lastAction(sessionId: string): Promise<AgentAction | null> {
+    const newest = this.runDirs(sessionId)
+      .map((dir) => ({ dir, at: lastWriteAt(dir) ?? 0 }))
+      .toSorted((a, b) => b.at - a.at)[0];
+    if (!newest) return null;
+    return readLastAction(await readOutputTail(newest.dir));
   }
 
   poll(trackedRuns: TrackedRun[] = []): Promise<RuntimeEvent[]> {

@@ -31,6 +31,12 @@ export function isPidAlive(pid: number): boolean {
   }
 }
 
+/** True when a Conductor is driving this workspace now. */
+export function isDaemonAlive(workspaceRoot: string): boolean {
+  const path = daemonLockPath(workspaceRoot);
+  return existsSync(path) && isPidAlive(Number(readFileSync(path, "utf8").trim()));
+}
+
 /**
  * One daemon per workspace. A second one would compete for the lease and could
  * drive with stale in-memory state, which is exactly what happened before.

@@ -52,7 +52,7 @@ export async function ensureProjectRepository(root: string): Promise<ProjectRepo
 
 /** Commits what the owner left uncommitted on the main branch, except secrets. */
 async function saveChanges(root: string): Promise<ProjectRepositoryResult> {
-  const unsaved = (unsavedReason: string | null, secretPaths: readonly string[] = []) => ({
+  const unsavedOutcome = (unsavedReason: string | null, secretPaths: readonly string[] = []) => ({
     isCreated: false,
     savedPaths: [],
     isApart: false,
@@ -63,21 +63,22 @@ async function saveChanges(root: string): Promise<ProjectRepositoryResult> {
   const untrackedPaths = listPaths(root, ["ls-files", "-z", "--others", "--exclude-standard"]);
   const trackedPaths = listPaths(root, ["diff", "--name-only", "--no-renames", "-z", "HEAD"]);
   const changedPaths = [...new Set([...trackedPaths, ...untrackedPaths])];
-  if (changedPaths.length === 0) return unsaved(null);
+  if (changedPaths.length === 0) return unsavedOutcome(null);
 
   const base = mainBranch(root);
   const checkedOut = git(root, ["symbolic-ref", "--quiet", "--short", "HEAD"]).stdout;
-  if (checkedOut !== base) return unsaved(`they are on ${checkedOut || "no branch"}, and work starts from ${base}`);
+  if (checkedOut !== base)
+    return unsavedOutcome(`they are on ${checkedOut || "no branch"}, and work starts from ${base}`);
   const unfinished = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"].find(
     (ref) => git(root, ["rev-parse", "--verify", "--quiet", ref]).code === 0,
   );
-  if (unfinished) return unsaved("a merge of yours is not finished");
+  if (unfinished) return unsavedOutcome("a merge of yours is not finished");
 
   const secretPaths = [...new Set(scanSecrets(root, changedPaths).map((finding) => finding.path))];
   const untrackedNames = new Set(untrackedPaths);
   await exclude(root, secretPaths.filter((path) => untrackedNames.has(path)).map(excludeLine));
   const savedPaths = changedPaths.filter((path) => !secretPaths.includes(path));
-  if (savedPaths.length === 0) return unsaved(null, secretPaths);
+  if (savedPaths.length === 0) return unsavedOutcome(null, secretPaths);
 
   must(root, ["add", "--all"]);
   for (const path of secretPaths) git(root, ["reset", "-q", "--", `:(literal)${path}`]);
@@ -116,8 +117,8 @@ async function exclude(root: string, lines: readonly string[]): Promise<void> {
   if (lines.length === 0) return;
   const path = resolve(root, must(root, ["rev-parse", "--git-path", "info/exclude"]));
   const file = Bun.file(path);
-  const present = new Set((await file.exists()) ? (await file.text()).split("\n") : []);
-  const missingLines = lines.filter((line) => !present.has(line));
+  const presentLines = new Set((await file.exists()) ? (await file.text()).split("\n") : []);
+  const missingLines = lines.filter((line) => !presentLines.has(line));
   if (missingLines.length === 0) return;
   await mkdir(dirname(path), { recursive: true });
   await appendFile(path, `\n${missingLines.join("\n")}\n`);

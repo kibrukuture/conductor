@@ -2,6 +2,7 @@ import { existsSync, readFileSync, statfsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { resolveConfig } from "#src/app/config-source.ts";
+import type { TerminalOutput } from "#src/app/live/live-terminal.ts";
 import { createModelCatalog } from "#src/capabilities/models/index.ts";
 import { getSession } from "#src/capabilities/sessions/index.ts";
 import { openRegistry, type Registry } from "#src/engine/registry.ts";
@@ -27,6 +28,8 @@ export interface CliContext {
   db: Database;
   registry?: Registry | undefined;
   metrics?: InMemoryMetrics | undefined;
+  /** Set when a person watches: the command draws there instead of printing lines. */
+  terminal?: TerminalOutput | undefined;
   out: (text: string) => void;
   err: (text: string) => void;
 }
@@ -108,6 +111,8 @@ export function buildConductor(
     dbPath?: string | undefined;
     ownerId?: string | undefined;
     database?: string | undefined;
+    /** Draw on this terminal; technical logs then go to a file. */
+    terminal?: TerminalOutput | undefined;
   } = {},
 ): CliContext {
   // Conductor's own config only: a conductor.json in the project is ignored.
@@ -115,6 +120,8 @@ export function buildConductor(
   const { config, configPath, workspaceRoot } = source;
   const runtime = createRuntime(config, workspaceRoot);
   const metrics = config.metrics.enabled ? new InMemoryMetrics() : undefined;
+  const logPath =
+    config.logging.file ?? (options.terminal ? join(workspaceStateDir(workspaceRoot), "conductor.log") : null);
   const registry = openRegistry(options.dbPath ? { ...config, databasePath: options.dbPath } : config, {
     runtime,
     workspaceRoot,
@@ -122,8 +129,8 @@ export function buildConductor(
     metrics,
     configPath,
     modelCatalog: createModelCatalog(config),
-    logger: config.logging.file
-      ? createRotatingLogger(config.logging.file, { maxBytes: config.logging.maxBytes, keep: config.logging.keep })
+    logger: logPath
+      ? createRotatingLogger(logPath, { maxBytes: config.logging.maxBytes, keep: config.logging.keep })
       : jsonLogger(config.logging.level),
     sound: createSoundPlayer(config.notifications.sound),
     integrations: createIntegrations(config),
@@ -154,6 +161,7 @@ export function buildConductor(
     db,
     registry,
     metrics,
+    terminal: options.terminal,
     out: (text) => process.stdout.write(`${text}\n`),
     err: (text) => process.stderr.write(`${text}\n`),
   };

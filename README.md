@@ -34,6 +34,15 @@ Conductor keeps them in its own state folder. A `conductor.json` in a project is
 never read. This repo's [conductor.json](conductor.json) is only an example of
 the settings shape.
 
+## Watch it work
+
+`conductor run "<idea>"` draws the work as a line: it leaves at your order, stops
+at every step and ends at the merge. Work that a check sent back leaves the line
+on a loop and joins it again. `conductor status` shows the same from another
+terminal. Uncommitted changes on your main branch are committed first, secrets
+left out. In a pipe or a file both print plain text; technical logs go to
+`conductor.log` in the state folder.
+
 Run the CLI:
 
 ```sh
