@@ -10,8 +10,8 @@ export interface CheckRule {
 
 /** A rule on how source code is written, with the code that proves it fires and the code that shows it stays quiet. */
 export interface SourceRule extends CheckRule {
-  readonly bad: readonly string[];
-  readonly good: readonly string[];
+  readonly badExamples: readonly string[];
+  readonly goodExamples: readonly string[];
 }
 
 function rule(id: string, message: string, fixRecipe: string): CheckRule {
@@ -22,10 +22,10 @@ function source(
   id: string,
   message: string,
   fixRecipe: string,
-  bad: readonly string[],
-  good: readonly string[],
+  badExamples: readonly string[],
+  goodExamples: readonly string[],
 ): SourceRule {
-  return { id, message, fixRecipe, bad, good };
+  return { id, message, fixRecipe, badExamples, goodExamples };
 }
 
 /**
@@ -38,13 +38,13 @@ export const SOURCE_RULES = {
     message: "this syntax is not part of Conductor TS",
     fixRecipe:
       "Only listed syntax is allowed. Write the same thing with functions, plain objects, types and named imports.",
-    bad: [
+    badExamples: [
       "enum Color { Red }",
       "namespace Tools { export const a = 1; }",
       "var a = 1;",
       "for (const key in record) use(key);",
     ],
-    good: ['type Color = "red" | "blue";', "const a = 1;", "for (const key of keys) use(key);"],
+    goodExamples: ['type Color = "red" | "blue";', "const a = 1;", "for (const key of keys) use(key);"],
   },
   as: source(
     "CTS-AS",

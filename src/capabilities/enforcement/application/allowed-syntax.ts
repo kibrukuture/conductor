@@ -217,7 +217,7 @@ export interface RejectedSyntax {
 }
 
 /** The rejected constructs worth naming. Anything else unlisted is rejected with the general advice. */
-export const REJECTED_SYNTAX: ReadonlyMap<ts.SyntaxKind | string, RejectedSyntax> = new Map<
+export const REJECTED_KINDS: ReadonlyMap<ts.SyntaxKind | string, RejectedSyntax> = new Map<
   ts.SyntaxKind | string,
   RejectedSyntax
 >([
@@ -284,9 +284,8 @@ export const REJECTED_SYNTAX: ReadonlyMap<ts.SyntaxKind | string, RejectedSyntax
 /** The name a construct is listed under when its syntax kind alone does not tell. */
 function specialName(node: Node): string | null {
   if (ts.isVariableDeclarationList(node)) {
-    const scope = node.flags & ts.NodeFlags.BlockScoped;
-    if (scope === 0) return "var";
-    return scope === ts.NodeFlags.Const || scope === ts.NodeFlags.Let ? null : "using";
+    if ((node.flags & ts.NodeFlags.BlockScoped) === 0) return "var";
+    return (node.flags & ts.NodeFlags.Using) === 0 ? null : "using";
   }
   if (ts.isExportAssignment(node) && node.isExportEquals) return "export-equals";
   if (ts.isMetaProperty(node) && node.keywordToken === K.NewKeyword) return "new-target";
@@ -308,7 +307,7 @@ function kindName(kind: ts.SyntaxKind): string {
 
 /** What the finding says about a rejected construct. */
 export function syntaxReplacement(node: Node): { message: string; fixRecipe?: string } {
-  const rejected = REJECTED_SYNTAX.get(specialName(node) ?? node.kind);
-  if (!rejected) return { message: `${kindName(node.kind)} is not part of Conductor TS` };
-  return { message: `${rejected.label} is not part of Conductor TS`, fixRecipe: rejected.fixRecipe };
+  const entry = REJECTED_KINDS.get(specialName(node) ?? node.kind);
+  if (!entry) return { message: `${kindName(node.kind)} is not part of Conductor TS` };
+  return { message: `${entry.label} is not part of Conductor TS`, fixRecipe: entry.fixRecipe };
 }

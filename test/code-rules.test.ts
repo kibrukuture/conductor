@@ -10,10 +10,10 @@ function ruleIds(source: string, file = "src/a.ts"): string[] {
 describe("every source rule proves itself", () => {
   for (const rule of Object.values(SOURCE_RULES)) {
     test(`${rule.id} rejects its bad examples and accepts its good ones`, () => {
-      expect(rule.bad.length).toBeGreaterThan(0);
-      expect(rule.good.length).toBeGreaterThan(0);
-      for (const source of rule.bad) expect(ruleIds(source)).toEqual([rule.id]);
-      for (const source of rule.good) expect(ruleIds(source)).toEqual([]);
+      expect(rule.badExamples.length).toBeGreaterThan(0);
+      expect(rule.goodExamples.length).toBeGreaterThan(0);
+      for (const source of rule.badExamples) expect(ruleIds(source)).toEqual([rule.id]);
+      for (const source of rule.goodExamples) expect(ruleIds(source)).toEqual([]);
     });
   }
 

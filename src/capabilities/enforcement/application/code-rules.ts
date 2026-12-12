@@ -1,4 +1,4 @@
-import { REJECTED_SYNTAX } from "#src/capabilities/enforcement/application/allowed-syntax.ts";
+import { REJECTED_KINDS } from "#src/capabilities/enforcement/application/allowed-syntax.ts";
 import { SOURCE_RULES } from "#src/capabilities/enforcement/domain/rule-catalog.ts";
 
 /**
@@ -11,6 +11,6 @@ export function renderCodeRules(): string {
     ...Object.values(SOURCE_RULES).map((rule) => `- ${rule.id}: ${rule.message}. ${rule.fixRecipe}`),
     "",
     "Syntax that is not part of Conductor TS, and what to write instead:",
-    ...[...REJECTED_SYNTAX.values()].map((entry) => `- ${entry.label}: ${entry.fixRecipe}`),
+    ...[...REJECTED_KINDS.values()].map((entry) => `- ${entry.label}: ${entry.fixRecipe}`),
   ].join("\n");
 }

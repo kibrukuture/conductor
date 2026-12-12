@@ -60,10 +60,10 @@ export function scanSyntax(source: string, file: string): CheckDiagnostic[] {
   const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, scriptKindOf(file));
   const findings: CheckDiagnostic[] = [];
   const visit = (node: Node, isInsideRejected: boolean): void => {
-    const named = ruleOf(node);
-    // One rejected construct is one finding; its parts are not listed again.
-    const isRejected = !named && !isInsideRejected && !isAllowedSyntax(node);
-    const broken = isRejected ? { ...CHECK_RULES.syntax, ...syntaxReplacement(node) } : named;
+    const namedRule = ruleOf(node);
+    // Missing from the list. One rejected construct is one finding; its parts are not listed again.
+    const isMissing = !namedRule && !isInsideRejected && !isAllowedSyntax(node);
+    const broken = isMissing ? { ...CHECK_RULES.syntax, ...syntaxReplacement(node) } : namedRule;
     if (broken) {
       const position = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
       findings.push({
@@ -75,7 +75,7 @@ export function scanSyntax(source: string, file: string): CheckDiagnostic[] {
         fixRecipe: broken.fixRecipe,
       });
     }
-    ts.forEachChild(node, (child) => visit(child, isInsideRejected || isRejected));
+    ts.forEachChild(node, (child) => visit(child, isInsideRejected || isMissing));
   };
   visit(sourceFile, false);
   findings.push(...directiveFindings(sourceFile, file));
