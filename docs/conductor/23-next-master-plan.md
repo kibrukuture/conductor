@@ -446,7 +446,7 @@ captured and asserted, a short video is encoded. Fall back to system Chrome if t
 Playwright download is missing; report the exact command and version on failure. No
 agentic browser in this path.
 
-Acceptance: `bun test test/browser-doctor.test.ts` plus a real capture in the test.
+Acceptance: `bun test ./test/proofs/browser-doctor.ts` plus a real capture in the test.
 
 Depends: A9.
 
@@ -568,7 +568,7 @@ runs a command, takes a screenshot, moves the mouse, types, and stops the sandbo
 exposes the TypeScript SDK, not a second planner. No host display, no host credentials,
 no shared clipboard, no host filesystem.
 
-Acceptance: `bun test test/computer-sandbox.test.ts` (starts a sandbox, verifies a known
+Acceptance: `bun test ./test/proofs/computer-sandbox.ts` (starts a sandbox, verifies a known
 window with a screenshot region assertion, stops it; skips with a named reason if the
 host cannot virtualize, never silently passes).
 
@@ -587,7 +587,7 @@ A bounded dogfood loop for plans that build a UI or desktop surface:
 
 The agent may decide what to fix. The engine decides whether the final check passed.
 
-Acceptance: `bun test test/computer-feedback-loop.test.ts` (a deliberately broken page is
+Acceptance: `bun test ./test/proofs/computer-feedback-loop.ts` (a deliberately broken page is
 detected, repaired once, then passes; an unfixable page blocks after the budget).
 
 Depends: F9, E2.
@@ -600,7 +600,7 @@ the sandbox, with an action log and a bounded task, and never as the only pass c
 Chrome DevTools MCP or the OpenCode browser can be offered to the coding agent, not to the
 daemon.
 
-Acceptance: `bun test test/browser-dogfood.test.ts` (a deterministic page passes without a
+Acceptance: `bun test ./test/proofs/browser-dogfood.ts` (a deterministic page passes without a
 model; an exploratory task is recorded and cannot satisfy acceptance alone).
 
 Depends: F9.

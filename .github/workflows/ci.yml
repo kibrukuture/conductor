@@ -59,9 +59,6 @@ jobs:
       - name: Run shard
         # One shard takes under a minute; a stall fails here, not at the job limit.
         timeout-minutes: 10
-        env:
-          CONDUCTOR_SKIP_SANDBOX_TESTS: "1"
-          CONDUCTOR_BROWSER_PROOF: "0"
         run: bun test --shard=${{ matrix.shard }}/${{ strategy.job-total }} --timeout=30000
 
   # The static checks need none of the tests, so they run beside the shards
@@ -88,8 +85,6 @@ jobs:
         run: bun run tools:install
 
       - name: Full gate checks
-        env:
-          CONDUCTOR_SKIP_SANDBOX_TESTS: "1"
         run: bun run gate:checks
 
   # The one required check. It passes only when every shard and the static

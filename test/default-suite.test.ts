@@ -3,9 +3,8 @@ import { mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
-import { defaultTestFiles, findUngatedProofTests, HEAVY_TEST_FILES, runCheck } from "#scripts/default-suite.ts";
+import { defaultTestFiles, findProofTests, HEAVY_TEST_FILES, runCheck } from "#scripts/default-suite.ts";
 import { type BrowserActionPage, type BrowserPort, runDeterministicDogfood } from "#src/capabilities/browser/index.ts";
-import { browserProofSkipReason } from "#test/browser-proof-gate.ts";
 
 function paintColorful(path: string): Promise<void> {
   const width = 8;
@@ -69,11 +68,6 @@ const fakeBrowser: BrowserPort = {
 };
 
 describe("default suite gate", () => {
-  test("the real browser proof is off unless the proof command opts in", () => {
-    expect(browserProofSkipReason({})).toContain("on demand");
-    expect(browserProofSkipReason({ CONDUCTOR_BROWSER_PROOF: "1" })).toBeNull();
-  });
-
   test("the heavy list partitions the test tree with no overlap or gap", () => {
     const all = readdirSync(join(process.cwd(), "test"))
       .filter((name) => name.endsWith(".test.ts"))
@@ -132,18 +126,13 @@ describe("default suite gate", () => {
     expect(calls).toEqual(["default", "heavy"]);
   });
 
-  test("an ungated browser test is refused and a gated one is allowed", () => {
-    const findings = findUngatedProofTests([
-      {
-        path: "fixture/ungated-browser.test.ts",
-        text: 'import { chromium } from "playwright";\nchromium.launch();\n',
-      },
-      {
-        path: "fixture/gated.test.ts",
-        text: 'import { browserProofSkipReason } from "#test/browser-proof-gate.ts";\nstartComputerSession();\n',
-      },
+  test("a test that drives a real browser or sandbox is refused; a proof belongs in test/proofs", () => {
+    const launch = ["chromium", "launch();\n"].join(".");
+    const findings = findProofTests([
+      { path: "fixture/browser.test.ts", text: launch },
+      { path: "fixture/plain.test.ts", text: "expect(1).toBe(1);\n" },
     ]);
-    expect(findings).toEqual(["fixture/ungated-browser.test.ts"]);
+    expect(findings).toEqual(["fixture/browser.test.ts"]);
   });
 
   test("the deterministic actions run against a fake browser", async () => {

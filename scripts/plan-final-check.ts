@@ -31,7 +31,7 @@ const BROWSER_TOKENS = [
   "chromium",
   "computer-sandbox",
   "computer-feedback",
-  "CONDUCTOR_BROWSER_PROOF",
+  "proof:surfaces",
 ];
 
 const AREA_TOKENS = ["browser", "cua", "computer", "sandbox", "playwright", "chromium", "runtime", "provider"];
@@ -120,7 +120,7 @@ function openDatabase(): Database {
 }
 
 const FIXTURE_BROWSER = JSON.stringify([
-  { kind: "command", command: "bun test test/browser-dogfood.test.ts" },
+  { kind: "command", command: "bun test ./test/proofs/browser-dogfood.ts" },
 ]);
 
 function main(argv: readonly string[]): number {

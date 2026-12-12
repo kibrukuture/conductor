@@ -42,14 +42,8 @@ export interface ComputerSession {
 
 const DEFAULT_IMAGE = "ghcr.io/trycua/linux:24.04";
 
-/**
- * The host runs local sandboxes through a container engine. A host without a
- * reachable engine skips with this reason; it is never a silent pass.
- */
-export function sandboxSkipReason(): string | null {
-  if (process.env["CONDUCTOR_SKIP_SANDBOX_TESTS"] === "1") {
-    return "the CUA sandbox surface is disabled by CONDUCTOR_SKIP_SANDBOX_TESTS";
-  }
+/** Why no sandbox can start here, or null. Local sandboxes need a container engine. */
+function missingEngineReason(): string | null {
   const dockerPath = Bun.which("docker");
   if (!dockerPath) return "no container engine: docker is not on PATH";
   const engineCheck = Bun.spawnSync([dockerPath, "info", "--format", "{{.ServerVersion}}"], {
@@ -63,7 +57,7 @@ export function sandboxSkipReason(): string | null {
 }
 
 export async function startComputerSession(options: ComputerSessionOptions): Promise<ComputerSession> {
-  const reason = sandboxSkipReason();
+  const reason = missingEngineReason();
   if (reason) throw new ConductorError("internal", `a computer sandbox cannot start here: ${reason}`);
   const outputDir = resolve(options.outputDir);
   mkdirSync(outputDir, { recursive: true });

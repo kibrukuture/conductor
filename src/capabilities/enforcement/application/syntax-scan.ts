@@ -1,6 +1,7 @@
 import type { Node } from "typescript-compiler";
 import * as ts from "typescript-compiler";
 import { isAllowedSyntax, syntaxReplacement } from "#src/capabilities/enforcement/application/allowed-syntax.ts";
+import { findSuppressions, findSwitchedOffTests } from "#src/capabilities/enforcement/application/off-switches.ts";
 import { CHECK_RULES, type CheckRule } from "#src/capabilities/enforcement/domain/rule-catalog.ts";
 import type { CheckDiagnostic } from "#src/capabilities/enforcement/domain/verdict.ts";
 
@@ -8,8 +9,6 @@ import type { CheckDiagnostic } from "#src/capabilities/enforcement/domain/verdi
  * The syntax rules, read from the same TypeScript parser that type-checks the
  * target, so the scan and the compiler never disagree about what the code is.
  */
-const DIRECTIVE_LINE = /^\s*(?:\/\/\/?|\/\*+|\*+)?\s*@ts-(ignore|expect-error|nocheck)\b/;
-
 function scriptKindOf(file: string): ts.ScriptKind {
   return file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
 }
@@ -80,29 +79,6 @@ function ruleOf(node: Node): CheckRule | null {
   return null;
 }
 
-function directiveFindings(sourceFile: ts.SourceFile, file: string): CheckDiagnostic[] {
-  const findings: CheckDiagnostic[] = [];
-  const commentCursor = ts.createScanner(ts.ScriptTarget.Latest, false, sourceFile.languageVariant, sourceFile.text);
-  for (let token = commentCursor.scan(); token !== ts.SyntaxKind.EndOfFileToken; token = commentCursor.scan()) {
-    if (token !== ts.SyntaxKind.SingleLineCommentTrivia && token !== ts.SyntaxKind.MultiLineCommentTrivia) continue;
-    const commentOffset = commentCursor.getTokenStart();
-    const lines = commentCursor.getTokenText().split("\n");
-    lines.forEach((text, offset) => {
-      if (!DIRECTIVE_LINE.test(text)) return;
-      const position = sourceFile.getLineAndCharacterOfPosition(commentOffset);
-      findings.push({
-        ruleId: CHECK_RULES.tsDirective.id,
-        file,
-        line: position.line + 1 + offset,
-        column: offset === 0 ? position.character + 1 : 1,
-        message: CHECK_RULES.tsDirective.message,
-        fixRecipe: CHECK_RULES.tsDirective.fixRecipe,
-      });
-    });
-  }
-  return findings;
-}
-
 /** Every syntax rule finding in one source file. */
 export function scanSyntax(source: string, file: string): CheckDiagnostic[] {
   const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, scriptKindOf(file));
@@ -126,6 +102,16 @@ export function scanSyntax(source: string, file: string): CheckDiagnostic[] {
     ts.forEachChild(node, (child) => visit(child, isInsideRejected || isMissing));
   };
   visit(sourceFile, false);
-  findings.push(...directiveFindings(sourceFile, file));
+  for (const { rule, offset } of [...findSuppressions(sourceFile), ...findSwitchedOffTests(sourceFile)]) {
+    const position = sourceFile.getLineAndCharacterOfPosition(offset);
+    findings.push({
+      ruleId: rule.id,
+      file,
+      line: position.line + 1,
+      column: position.character + 1,
+      message: rule.message,
+      fixRecipe: rule.fixRecipe,
+    });
+  }
   return findings;
 }
