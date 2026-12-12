@@ -286,7 +286,7 @@ export async function recordTerminal(options: TerminalCaptureOptions): Promise<T
 /** Reads a cast's header as JSON, for callers that need the metadata. */
 export function castHeader(path: string): Record<string, unknown> {
   const first = readFileSync(path, "utf8").split("\n")[0] ?? "";
-  const header: unknown = parseJson<unknown>(first, null);
+  const header: unknown = parseJson(first);
   const headerRecord = asRecord(header);
   if (!headerRecord) throw new ConductorError("internal", `cast header is not an object: ${path}`);
   return headerRecord;

@@ -1,39 +1,44 @@
-export type RunStatus = "queued" | "running" | "succeeded" | "failed" | "uncertain" | "cancelled";
+import { z } from "zod";
 
-export interface RunRow {
-  id: string;
-  step_id: string;
-  session_id: string;
-  attempt: number;
-  status: RunStatus;
-  started_at: number | null;
-  ended_at: number | null;
-  exit_code: number | null;
-  summary: string | null;
-  token_usage_json: string | null;
-  base_commit: string | null;
-  result_commit: string | null;
-  result_tree: string | null;
-  changed_paths_json: string | null;
-  evidence_hash: string | null;
-  evidence_path: string | null;
-  worktree_path: string | null;
-  no_code_change: number;
-  created_at: number;
-  updated_at: number;
-}
+const RUN_STATUS_LIST = ["queued", "running", "succeeded", "failed", "uncertain", "cancelled"] as const;
+export type RunStatus = (typeof RUN_STATUS_LIST)[number];
 
-export interface TruthEventRow {
-  id: string;
-  step_id: string | null;
-  run_id: string | null;
-  event: string;
-  commit_sha: string | null;
-  tree_sha: string | null;
-  evidence_hash: string | null;
-  payload_json: string | null;
-  prev_hash: string | null;
-  hash: string;
-  created_at: number;
-  updated_at: number;
-}
+export const runRowSchema = z.object({
+  id: z.string(),
+  step_id: z.string(),
+  session_id: z.string(),
+  attempt: z.number().int(),
+  status: z.enum(RUN_STATUS_LIST),
+  started_at: z.number().int().nullable(),
+  ended_at: z.number().int().nullable(),
+  exit_code: z.number().int().nullable(),
+  summary: z.string().nullable(),
+  token_usage_json: z.string().nullable(),
+  base_commit: z.string().nullable(),
+  result_commit: z.string().nullable(),
+  result_tree: z.string().nullable(),
+  changed_paths_json: z.string().nullable(),
+  evidence_hash: z.string().nullable(),
+  evidence_path: z.string().nullable(),
+  worktree_path: z.string().nullable(),
+  no_code_change: z.number().int(),
+  created_at: z.number().int(),
+  updated_at: z.number().int(),
+});
+export type RunRow = z.infer<typeof runRowSchema>;
+
+export const truthEventRowSchema = z.object({
+  id: z.string(),
+  step_id: z.string().nullable(),
+  run_id: z.string().nullable(),
+  event: z.string(),
+  commit_sha: z.string().nullable(),
+  tree_sha: z.string().nullable(),
+  evidence_hash: z.string().nullable(),
+  payload_json: z.string().nullable(),
+  prev_hash: z.string().nullable(),
+  hash: z.string(),
+  created_at: z.number(),
+  updated_at: z.number(),
+});
+export type TruthEventRow = z.infer<typeof truthEventRowSchema>;

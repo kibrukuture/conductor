@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, statfsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { z } from "zod";
 import { resolveConfig } from "#src/app/config-source.ts";
 import { McpHttpClient } from "#src/app/mcp-http.ts";
 import { createModelCatalog } from "#src/capabilities/models/index.ts";
@@ -11,12 +12,15 @@ import { createNotifiers } from "#src/runtime/notify.ts";
 import { GenericHttpAdapter, OpenCodeAdapter, type RuntimeAdapter, T3CodeAdapter } from "#src/runtime/runtime.ts";
 import { T3CliAdapter } from "#src/runtime/t3-cli.ts";
 import { type ConductorConfig, t3Transport } from "#src/shared/config.ts";
-import { ConductorError, mustExist, row as rowOf, textOf } from "#src/shared/core.ts";
+import { ConductorError, mustExist, textOf } from "#src/shared/core.ts";
 import type { Database } from "#src/shared/db.ts";
 import { createRotatingLogger } from "#src/shared/logging.ts";
+import { checkedRow, countRowSchema, idRowSchema } from "#src/shared/schema.ts";
 import { workspaceStateDir } from "#src/shared/state-dir.ts";
 import { InMemoryMetrics } from "#src/telemetry/metrics.ts";
 import { createSoundPlayer } from "#src/telemetry/sound.ts";
+
+const doctorRowSchema = z.object({ integrity_check: z.string() });
 
 export interface CliContext {
   conductor: Conductor;
@@ -168,9 +172,10 @@ export function buildConductor(
       configPath,
     });
   }
-  const isExisting = rowOf<{
-    id: string;
-  }>(db.query("SELECT id FROM workspaces WHERE root_path = ?").get(workspaceRoot));
+  const isExisting = checkedRow(
+    idRowSchema,
+    db.query("SELECT id FROM workspaces WHERE root_path = ?").get(workspaceRoot),
+  );
   if (!isExisting) {
     conductor.registerWorkspace({ name: workspaceRoot.split("/").pop() ?? "workspace", rootPath: workspaceRoot });
   }
@@ -188,16 +193,17 @@ export function buildConductor(
 export function findSessionId(conductor: Conductor, sessionRef: string): string {
   const byId = getSession(conductor.db, sessionRef);
   if (byId) return byId.id;
-  const byRuntime = rowOf<{
-    id: string;
-  }>(conductor.db.query("SELECT id FROM sessions WHERE runtime_session_id = ?").get(sessionRef));
+  const byRuntime = checkedRow(
+    idRowSchema,
+    conductor.db.query("SELECT id FROM sessions WHERE runtime_session_id = ?").get(sessionRef),
+  );
   if (byRuntime) return byRuntime.id;
   throw new ConductorError("not_found", `session ${sessionRef}`);
 }
 
 export async function doctor(ctx: CliContext): Promise<Record<string, unknown>> {
   const checks: Record<string, unknown>[] = [];
-  const integrity = mustExist(rowOf<{ integrity_check: string }>(ctx.db.query("PRAGMA integrity_check").get()), "row");
+  const integrity = mustExist(checkedRow(doctorRowSchema, ctx.db.query("PRAGMA integrity_check").get()), "row");
   checks.push({
     check: "database_integrity",
     ok: integrity.integrity_check === "ok",
@@ -206,7 +212,8 @@ export async function doctor(ctx: CliContext): Promise<Record<string, unknown>> 
   const migrations = ctx.db.query("SELECT version, name FROM schema_migrations ORDER BY version").all();
   checks.push({ check: "migrations", ok: true, detail: migrations });
   const leases = mustExist(
-    rowOf<{ n: number }>(
+    checkedRow(
+      countRowSchema,
       ctx.db
         .query("SELECT COUNT(*) AS n FROM leases WHERE released_at IS NULL AND expires_at <= ?")
         .get(ctx.conductor.clock.now()),

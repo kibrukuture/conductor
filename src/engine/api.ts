@@ -3,7 +3,8 @@ import type { PressureSignals } from "#src/capabilities/compaction/index.ts";
 import { checkContextPressure, compactSession, pressureSignals } from "#src/capabilities/compaction/index.ts";
 import * as eventLifecycle from "#src/capabilities/events/index.ts";
 import * as leaseLifecycle from "#src/capabilities/leases/index.ts";
-import type { PlanRow, StepRow } from "#src/capabilities/plans/index.ts";
+import { stepRowSchema } from "#src/capabilities/plans/domain/plan.ts";
+import type { PlanRow } from "#src/capabilities/plans/index.ts";
 import * as runLifecycle from "#src/capabilities/runs/index.ts";
 import type { SessionRow } from "#src/capabilities/sessions/index.ts";
 import {
@@ -20,9 +21,10 @@ import type { ConnectionHealth } from "#src/runtime/health.ts";
 import type { Integration, NormalizedEvent } from "#src/runtime/integrations.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import { type ConductorConfig, persistBudgetLimits } from "#src/shared/config.ts";
-import { ConductorError, row as rowOf } from "#src/shared/core.ts";
+import { ConductorError } from "#src/shared/core.ts";
 import { changedFiles as gitChangedFiles } from "#src/shared/fs.ts";
 import type { Logger } from "#src/shared/logging.ts";
+import { checkedRow, idRowSchema } from "#src/shared/schema.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";
 
 /** Engine state the detached API methods read through `this`. */
@@ -182,8 +184,11 @@ export abstract class EngineApi {
     explanation: runLifecycle.DispatchExplanation;
   }> {
     const step = planId
-      ? rowOf<StepRow>(this.db.query("SELECT * FROM steps WHERE key = ? AND plan_id = ?").get(key, planId))
-      : rowOf<StepRow>(this.db.query("SELECT * FROM steps WHERE key = ? ORDER BY created_at DESC LIMIT 1").get(key));
+      ? checkedRow(stepRowSchema, this.db.query("SELECT * FROM steps WHERE key = ? AND plan_id = ?").get(key, planId))
+      : checkedRow(
+          stepRowSchema,
+          this.db.query("SELECT * FROM steps WHERE key = ? ORDER BY created_at DESC LIMIT 1").get(key),
+        );
     if (!step) throw new ConductorError("not_found", `step ${key}`);
     const plan = getPlan(this.db, step.plan_id);
     const dispatchReport = await runLifecycle.dispatchTrace(this, step);
@@ -212,7 +217,8 @@ export abstract class EngineApi {
     if (!input.reason || input.reason.trim().length === 0) {
       throw new ConductorError("invalid_input", "a budget change needs a reason");
     }
-    const workspace = rowOf<{ id: string }>(
+    const workspace = checkedRow(
+      idRowSchema,
       this.db.query("SELECT id FROM workspaces WHERE root_path = ?").get(this.workspaceRoot),
     );
     const scope = input.scope ?? "day";

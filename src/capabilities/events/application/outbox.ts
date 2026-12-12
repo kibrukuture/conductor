@@ -1,17 +1,29 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import { withEffect } from "#src/capabilities/effects/index.ts";
 import { ingestEvent } from "#src/capabilities/events/application/ingest-event.ts";
 import { markEventProcessed } from "#src/capabilities/events/application/mark-event.ts";
 import { getEvent } from "#src/capabilities/events/application/read-events.ts";
 import type { EventRow } from "#src/capabilities/events/domain/event.ts";
 import { claimOutbox, completeOutbox, deadLetterOutbox, markOutboxCancelled, retryOutbox } from "#src/engine/domain.ts";
-import type { SessionRow } from "#src/engine/rows.ts";
+import { sessionRowSchema } from "#src/engine/rows.ts";
 import type { Integration, NormalizedEvent } from "#src/runtime/integrations.ts";
 import type { RuntimeEvent } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { asRecord, ConductorError, isNetworkError, parseJson, row as rowOf } from "#src/shared/core.ts";
+import { asRecord, ConductorError, isNetworkError, parseRecord } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import type { Logger } from "#src/shared/logging.ts";
+import { checkedRow, jsonOr } from "#src/shared/schema.ts";
+
+const outboxPayloadSchema = z.object({
+  eventId: z.string().nullish(),
+  approvalId: z.string().nullish(),
+  planId: z.string().nullish(),
+  taskId: z.string().nullish(),
+  runId: z.string().nullish(),
+});
+
+const processOutboxRowSchema = z.object({ status: z.string() });
 
 /** The engine state an outbox drain reads. */
 export interface OutboxHost {
@@ -62,7 +74,8 @@ function extractSessionId(payload: Record<string, unknown>): string | null {
 export function ingestRuntimeEvent(db: Database, event: RuntimeEvent, now: number): boolean {
   const runtimeSessionId = extractSessionId(event.payload);
   if (!runtimeSessionId) return false;
-  const session = rowOf<SessionRow>(
+  const session = checkedRow(
+    sessionRowSchema,
     db.query("SELECT * FROM sessions WHERE runtime = ? AND runtime_session_id = ?").get(event.source, runtimeSessionId),
   );
   if (!session) return false;
@@ -96,13 +109,7 @@ export async function processOutbox(host: OutboxHost, limit = host.config.tuning
     const now = host.now;
     const row = claimOutbox(host.db, { now, lockMs: 30_000 });
     if (!row) break;
-    const payload = parseJson<{
-      eventId?: string;
-      approvalId?: string;
-      planId?: string;
-      taskId?: string;
-      runId?: string;
-    }>(row.payload_json, {});
+    const payload = jsonOr(outboxPayloadSchema, row.payload_json, {});
     const effectRun = await withEffect(
       { db: host.db, owner: host.ownerId, now: () => host.now },
       {
@@ -126,7 +133,7 @@ export async function processOutbox(host: OutboxHost, limit = host.config.tuning
           return;
         }
         const event = payload.eventId ? getEvent(host.db, payload.eventId) : null;
-        const eventPayload = event ? parseJson<Record<string, unknown>>(event.payload_json, {}) : {};
+        const eventPayload = event ? parseRecord(event.payload_json) : {};
         const runId =
           typeof eventPayload["runId"] === "string"
             ? eventPayload["runId"]
@@ -134,7 +141,10 @@ export async function processOutbox(host: OutboxHost, limit = host.config.tuning
               ? payload["runId"]
               : null;
         if (runId) {
-          const runRow = rowOf<{ status: string }>(host.db.query("SELECT status FROM runs WHERE id = ?").get(runId));
+          const runRow = checkedRow(
+            processOutboxRowSchema,
+            host.db.query("SELECT status FROM runs WHERE id = ?").get(runId),
+          );
           if (runRow?.status === "cancelled") {
             markOutboxCancelled(host.db, row.id, now);
             return;

@@ -5,19 +5,20 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { parseJson } from "#src/shared/core.ts";
+import { checkedJson } from "#src/shared/schema.ts";
+import { z } from "zod";
 
 const ROOT = process.cwd();
 const DOC = join(ROOT, "docs/conductor/32-run-isolation.md");
 
-interface EvidenceBlock {
-  readonly worktreesCreated: number;
-  readonly worktreesReaped: number;
-  readonly orphansSwept: number;
-  readonly scenarios: number;
-  readonly gateTests: number;
-  readonly survivors: number;
-}
+const evidenceSchema = z.object({
+  worktreesCreated: z.number(),
+  worktreesReaped: z.number(),
+  orphansSwept: z.number(),
+  scenarios: z.number(),
+  gateTests: z.number(),
+  survivors: z.number(),
+});
 
 function main(): number {
   if (!existsSync(DOC)) {
@@ -30,7 +31,7 @@ function main(): number {
     console.error("the document has no json evidence block");
     return 1;
   }
-  const block = parseJson<EvidenceBlock>(match[1], {
+  const block = checkedJson(evidenceSchema, match[1], {
     worktreesCreated: 0,
     worktreesReaped: 0,
     orphansSwept: 0,

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import {
   appendTruthEvent,
   checkPlanBranch,
@@ -11,8 +12,9 @@ import {
   readPlanBranch,
 } from "#src/capabilities/truth/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { recordList, rows } from "#src/shared/core.ts";
+import { recordList } from "#src/shared/core.ts";
 import { type Database, openDatabase } from "#src/shared/db.ts";
+import { checkedRows, countRowSchema } from "#src/shared/schema.ts";
 import { makeCtx } from "#test/helpers.ts";
 
 const NOW = 1_700_000_000_000;
@@ -92,7 +94,8 @@ describe("plan branch lifecycle", () => {
     expect(stored).not.toBeNull();
     expect(stored?.baseCommit).toBe(masterTip);
 
-    const events = rows<{ event: string; commit_sha: string }>(
+    const events = checkedRows(
+      z.object({ event: z.string(), commit_sha: z.string() }),
       setup.db.query("SELECT event, commit_sha FROM truth_events WHERE event = 'plan.branch_created'").all(),
     );
     expect(events).toHaveLength(1);
@@ -183,7 +186,8 @@ describe("plan branch lifecycle", () => {
     expect(branchExists(setup.root)).toBe(false);
     expect(readPlanBranch(setup.db, PLAN_ID)).toBeNull();
 
-    const events = rows<{ event: string }>(
+    const events = checkedRows(
+      z.object({ event: z.string() }),
       setup.db.query("SELECT event FROM truth_events WHERE event = 'plan.branch_deleted'").all(),
     );
     expect(events).toHaveLength(1);
@@ -205,7 +209,8 @@ describe("plan branch wiring", () => {
     const repeated = ensurePlanBranch({ ...request(setup, { now: NOW + 1 }), adoptExisting: true });
     expect(repeated.baseCommit).toBe(masterTip);
     expect(
-      rows<{ n: number }>(
+      checkedRows(
+        countRowSchema,
         setup.db.query("SELECT COUNT(*) AS n FROM truth_events WHERE event = 'plan.branch_created'").all(),
       )[0]?.n,
     ).toBe(1);
@@ -245,7 +250,8 @@ describe("plan branch wiring", () => {
     expect(plan.base_commit).toBe(masterTip);
     expect(git(root, ["rev-parse", branch])).toBe(masterTip);
 
-    const events = rows<{ event: string; commit_sha: string }>(
+    const events = checkedRows(
+      z.object({ event: z.string(), commit_sha: z.string() }),
       context.db.query("SELECT event, commit_sha FROM truth_events WHERE event = 'plan.branch_created'").all(),
     );
     expect(events).toHaveLength(1);

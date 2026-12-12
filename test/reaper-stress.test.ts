@@ -2,10 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { createRunWorktree, reapOrphanWorktrees, reapWorktrees } from "#src/capabilities/runs/index.ts";
 import { proofState } from "#src/capabilities/truth/application/reconcile.ts";
-import { row } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow } from "#src/shared/schema.ts";
 
 const NOW = 1_700_000_000_000;
 const SEED = 1337;
@@ -333,7 +334,8 @@ async function runReaperCase(item: ReaperCase, root: string, sentinel: number): 
   const shouldReap = expectedReap(item.step, item.plan) === "reap" || item.special === "legacy-root";
   reapWorktrees(seed.db, { root, now: NOW });
   reapOrphanWorktrees(seed.db, { root, now: NOW });
-  const claim = row<{ worktree_path: string | null }>(
+  const claim = checkedRow(
+    z.object({ worktree_path: z.string().nullable() }),
     seed.db.query("SELECT worktree_path FROM runs WHERE id = ?").get(seed.runId),
   ) ?? { worktree_path: null };
   try {

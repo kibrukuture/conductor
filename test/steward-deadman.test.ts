@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { advanceStewardState } from "#src/capabilities/steward/application/advance.ts";
 import type { LandedPorts } from "#src/capabilities/steward/domain/landed.ts";
 import { STEWARD_STALL_MS } from "#src/capabilities/steward/domain/timing.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 function advanceCtx(): TestCtx {
@@ -54,15 +55,17 @@ describe("the Steward dead-man switch", () => {
     expect(await advanceStewardState(ctx.conductor, fakePorts())).toBe(0);
     expect(await advanceStewardState(ctx.conductor, fakePorts())).toBe(0);
 
-    const decisions = rowsOf<{ action: string; reason: string | null }>(
+    const decisions = checkedRows(
+      z.object({ action: z.string(), reason: z.string().nullable() }),
       ctx.db.query("SELECT action, reason FROM steward_decisions ORDER BY created_at, rowid").all(),
     );
     expect(decisions.filter((decision) => decision.action === "stalled")).toHaveLength(1);
     expect(decisions.find((decision) => decision.action === "stalled")?.reason ?? "").toContain(
       "no step or run change",
     );
-    expect(rowOf<{ status: string }>(ctx.db.query("SELECT status FROM plans WHERE id = ?").get(plan.id))?.status).toBe(
-      "active",
-    );
+    expect(
+      checkedRow(z.object({ status: z.string() }), ctx.db.query("SELECT status FROM plans WHERE id = ?").get(plan.id))
+        ?.status,
+    ).toBe("active");
   });
 });

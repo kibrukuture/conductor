@@ -1,7 +1,10 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import type { PlanRow, PlanStatus, StepRow } from "#src/capabilities/plans/domain/plan.ts";
 import { decodePlanRow, decodePlanRows, decodeStepRow, decodeStepRows } from "#src/engine/row-decoders.ts";
-import { rows as rowsOf } from "#src/shared/core.ts";
+import { checkedRows } from "#src/shared/schema.ts";
+
+const countStepsByStatusRowSchema = z.object({ status: z.string(), n: z.number() });
 
 export function getPlan(db: Database, id: string): PlanRow | null {
   const raw = db.query("SELECT * FROM plans WHERE id = ?").get(id);
@@ -38,7 +41,8 @@ export function getStepByKey(db: Database, planId: string, key: string): StepRow
 }
 
 export function countStepsByStatus(db: Database, planId: string): Record<string, number> {
-  const rows = rowsOf<{ status: string; n: number }>(
+  const rows = checkedRows(
+    countStepsByStatusRowSchema,
     db
       .query(
         "SELECT status, COUNT(*) AS n FROM steps WHERE plan_id = ? AND plan_version = (SELECT version FROM plans WHERE id = ?) GROUP BY status",

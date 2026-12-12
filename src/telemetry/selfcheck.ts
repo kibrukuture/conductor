@@ -1,12 +1,18 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { z } from "zod";
 import { expireApprovals } from "#src/capabilities/approvals/index.ts";
 import { expireLeases } from "#src/capabilities/leases/index.ts";
 import { recoverOutbox } from "#src/engine/domain.ts";
 import type { Conductor } from "#src/engine/service.ts";
 import { checkT3Cli, recordT3CliCheck } from "#src/runtime/t3-cli-contract.ts";
-import { ConductorError, mustExist, row as rowOf } from "#src/shared/core.ts";
+import { ConductorError, mustExist } from "#src/shared/core.ts";
+import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 import { legacyStateDir, workspaceStateDir } from "#src/shared/state-dir.ts";
+
+const selfCheckRowSchema = z.object({ integrity_check: z.string() });
+
+const selfCheckSessionRowSchema = z.object({ runtime_session_id: z.string() });
 
 export interface CheckResult {
   name: string;
@@ -75,7 +81,7 @@ export function selfCheck(conductor: Conductor, options: { fix?: boolean } = {})
   };
 
   const integrity = mustExist(
-    rowOf<{ integrity_check: string }>(db.query("PRAGMA integrity_check").get()),
+    checkedRow(selfCheckRowSchema, db.query("PRAGMA integrity_check").get()),
     "row",
   ).integrity_check;
   report("database integrity", integrity !== "ok", integrity);
@@ -105,7 +111,8 @@ export function selfCheck(conductor: Conductor, options: { fix?: boolean } = {})
   );
 
   const expiredLeases = mustExist(
-    rowOf<{ n: number }>(
+    checkedRow(
+      countRowSchema,
       db.query("SELECT COUNT(*) AS n FROM leases WHERE released_at IS NULL AND expires_at <= ?").get(now),
     ),
     "row",
@@ -116,7 +123,8 @@ export function selfCheck(conductor: Conductor, options: { fix?: boolean } = {})
   });
 
   const hungRuns = mustExist(
-    rowOf<{ n: number }>(
+    checkedRow(
+      countRowSchema,
       db
         .query(
           "SELECT COUNT(*) AS n FROM runs WHERE status IN ('running','queued') AND started_at IS NOT NULL AND started_at <= ?",
@@ -133,7 +141,8 @@ export function selfCheck(conductor: Conductor, options: { fix?: boolean } = {})
   });
 
   const orphaned = mustExist(
-    rowOf<{ n: number }>(
+    checkedRow(
+      countRowSchema,
       db
         .query(
           `SELECT COUNT(*) AS n FROM steps s WHERE s.status = 'running'
@@ -149,7 +158,8 @@ export function selfCheck(conductor: Conductor, options: { fix?: boolean } = {})
   });
 
   const blockedWithWork = mustExist(
-    rowOf<{ n: number }>(
+    checkedRow(
+      countRowSchema,
       db
         .query(
           `SELECT COUNT(DISTINCT p.id) AS n FROM plans p JOIN steps s ON s.plan_id = p.id
@@ -167,7 +177,8 @@ export function selfCheck(conductor: Conductor, options: { fix?: boolean } = {})
   });
 
   const staleRequests = mustExist(
-    rowOf<{ n: number }>(
+    checkedRow(
+      countRowSchema,
       db
         .query("SELECT COUNT(*) AS n FROM planning_requests WHERE status = 'pending' AND created_at < ?")
         .get(now - 3_600_000),
@@ -182,9 +193,10 @@ export function selfCheck(conductor: Conductor, options: { fix?: boolean } = {})
   });
 
   const expiredApprovals = mustExist(
-    rowOf<{
-      n: number;
-    }>(db.query("SELECT COUNT(*) AS n FROM approvals WHERE status = 'pending' AND expires_at <= ?").get(now)),
+    checkedRow(
+      countRowSchema,
+      db.query("SELECT COUNT(*) AS n FROM approvals WHERE status = 'pending' AND expires_at <= ?").get(now),
+    ),
     "row",
   ).n;
   report("approvals", expiredApprovals > 0, `${expiredApprovals} expired`, () => {
@@ -193,9 +205,10 @@ export function selfCheck(conductor: Conductor, options: { fix?: boolean } = {})
   });
 
   const lockedOutbox = mustExist(
-    rowOf<{
-      n: number;
-    }>(db.query("SELECT COUNT(*) AS n FROM outbox WHERE status = 'processing' AND locked_until <= ?").get(now)),
+    checkedRow(
+      countRowSchema,
+      db.query("SELECT COUNT(*) AS n FROM outbox WHERE status = 'processing' AND locked_until <= ?").get(now),
+    ),
     "row",
   ).n;
   report("outbox locks", lockedOutbox > 0, `${lockedOutbox} stale`, () => {
@@ -204,7 +217,8 @@ export function selfCheck(conductor: Conductor, options: { fix?: boolean } = {})
   });
 
   const cooledModels = mustExist(
-    rowOf<{ n: number }>(
+    checkedRow(
+      countRowSchema,
       db
         .query("SELECT COUNT(*) AS n FROM model_health WHERE cooldown_until IS NOT NULL AND cooldown_until <= ?")
         .get(now),
@@ -219,7 +233,8 @@ export function selfCheck(conductor: Conductor, options: { fix?: boolean } = {})
   });
 
   const exhausted = mustExist(
-    rowOf<{ n: number }>(
+    checkedRow(
+      countRowSchema,
       db
         .query(
           "SELECT COUNT(*) AS n FROM steps WHERE status IN ('ready','repairing') AND attempt_count >= max_attempts",
@@ -236,7 +251,8 @@ export function selfCheck(conductor: Conductor, options: { fix?: boolean } = {})
   });
 
   if (conductor.runtime.id === "t3code") {
-    const t3Thread = rowOf<{ runtime_session_id: string }>(
+    const t3Thread = checkedRow(
+      selfCheckSessionRowSchema,
       db
         .query(
           "SELECT runtime_session_id FROM sessions WHERE runtime = 't3code' AND attached_at IS NOT NULL AND detached_at IS NULL LIMIT 1",

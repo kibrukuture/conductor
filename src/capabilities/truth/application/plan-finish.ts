@@ -16,6 +16,7 @@ export type {
   OpenPullRequest,
 } from "#src/capabilities/truth/domain/finish.ts";
 
+import { z } from "zod";
 import { awaitGateState } from "#src/capabilities/truth/application/finish/finish-gate-wait.ts";
 import { landNoChange } from "#src/capabilities/truth/application/finish/finish-no-change.ts";
 import { completeRecordedFinish } from "#src/capabilities/truth/application/finish/finish-recorded.ts";
@@ -34,29 +35,28 @@ import {
   syncFinishBase,
   transition,
 } from "#src/engine/domain.ts";
-import { row as rowOf, rows as rowsOf, toJson } from "#src/shared/core.ts";
+import { toJson } from "#src/shared/core.ts";
+import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 
-interface PlanFacts {
-  readonly id: string;
-  readonly status: string;
-  readonly title: string;
-  readonly goal: string;
-  readonly branch: string | null;
-  readonly base_commit: string | null;
-  readonly final_check_status: string;
-}
+const planFactsSchema = z.object({
+  id: z.string(),
+  status: z.string(),
+  title: z.string(),
+  goal: z.string(),
+  branch: z.string().nullable(),
+  base_commit: z.string().nullable(),
+  final_check_status: z.string(),
+});
 
-interface StepFacts {
-  readonly key: string;
-  readonly status: string;
-}
+const stepFactsSchema = z.object({ key: z.string(), status: z.string() });
 
 function failure(kind: FinishFailure, reason: string): FinishOutcome {
   return { merged: false, kind, reason };
 }
 
 export async function finishPlan(request: FinishRequest): Promise<FinishOutcome> {
-  const plan = rowOf<PlanFacts>(
+  const plan = checkedRow(
+    planFactsSchema,
     request.db
       .query("SELECT id, status, title, goal, branch, base_commit, final_check_status FROM plans WHERE id = ?")
       .get(request.planId),
@@ -68,7 +68,8 @@ export async function finishPlan(request: FinishRequest): Promise<FinishOutcome>
   if (plan.final_check_status === "failed") {
     return failure("gate_not_passed", `plan ${request.planId} failed its final check`);
   }
-  const steps = rowsOf<StepFacts>(
+  const steps = checkedRows(
+    stepFactsSchema,
     request.db
       .query(
         "SELECT key, status FROM steps WHERE plan_id = ? AND plan_version = (SELECT version FROM plans WHERE id = ?)",

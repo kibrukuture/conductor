@@ -8,8 +8,9 @@ import { openRegistry } from "#src/engine/registry.ts";
 import { migrateLegacyState } from "#src/engine/state-migration.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { ConductorError, row } from "#src/shared/core.ts";
+import { ConductorError } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 import {
   assertOutsideWorkspace,
   defaultDatabasePath,
@@ -52,7 +53,9 @@ function legacyDatabase(root: string, plans: number): string {
 function auditRows(path: string, action: string): number {
   const db = openDatabase(path);
   try {
-    return row<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = ?").get(action))?.n ?? 0;
+    return (
+      checkedRow(countRowSchema, db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = ?").get(action))?.n ?? 0
+    );
   } finally {
     db.close();
   }

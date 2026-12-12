@@ -2,12 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { Conductor } from "#src/engine/service.ts";
 import { ConnectionHealth, FIRST_RETRY_MS } from "#src/runtime/health.ts";
 import { FakeRuntime, type WorkspaceRef } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock, mustExist, rows as rowsOf } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRows } from "#src/shared/schema.ts";
 
 describe("ConnectionHealth", () => {
   test("backs off exponentially and caps at the maximum", () => {
@@ -100,7 +102,8 @@ describe("runtime health probe", () => {
     // Probe 3 after the doubled backoff succeeds: reconnected, dispatch resumes.
     clock.advance(2000);
     expect(await conductor.probeRuntimeHealth(clock.now())).toBe(1);
-    const audits = rowsOf<{ action: string }>(
+    const audits = checkedRows(
+      z.object({ action: z.string() }),
       db
         .query(
           "SELECT action FROM audit_log WHERE action IN ('session.connection_lost','session.reconnected') ORDER BY at",

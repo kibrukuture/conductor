@@ -2,11 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { z } from "zod";
 import type { CommitRequest, PushRequest } from "#src/capabilities/truth/index.ts";
 import { commitStep, pushPlanBranch, shouldCommit, shouldPush, validateCommit } from "#src/capabilities/truth/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { rows } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRows } from "#src/shared/schema.ts";
 
 const NOW = 1_700_000_000_000;
 const HASH = "a".repeat(64);
@@ -144,7 +145,8 @@ describe("commit policy", () => {
     write(target.root, "src/a.ts", "a");
     const outcome = commitStep(request(target.root, ["src/a.ts"], { db: seed.db, stepId: seed.stepId }));
     expect(outcome.committed).toBe(true);
-    const events = rows<{ event: string; commit_sha: string }>(
+    const events = checkedRows(
+      z.object({ event: z.string(), commit_sha: z.string() }),
       seed.db.query("SELECT event, commit_sha FROM truth_events WHERE step_id = ?").all(seed.stepId),
     );
     expect(events.some((entry) => entry.event === "step.committed")).toBe(true);
@@ -195,7 +197,8 @@ describe("push policy", () => {
     const outcome = pushPlanBranch(pushRequest(target.root, "conductor/pl1", sha, { db }));
     expect(outcome).toEqual({ pushed: true, remote: "origin", branch: "conductor/pl1", commit: sha });
     expect(git(remote.bare, ["rev-parse", "refs/heads/conductor/pl1"])).toBe(sha);
-    const events = rows<{ event: string; commit_sha: string }>(
+    const events = checkedRows(
+      z.object({ event: z.string(), commit_sha: z.string() }),
       db.query("SELECT event, commit_sha FROM truth_events WHERE step_id IS NULL").all(),
     );
     expect(events.some((entry) => entry.event === "step.pushed" && entry.commit_sha === sha)).toBe(true);

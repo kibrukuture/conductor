@@ -6,8 +6,10 @@ import { finishPlan, type FinishPullRequestPort, type FinishRepo } from "#src/ca
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock, row as rowOf, parseJson } from "#src/shared/core.ts";
+import { FixedClock, parseRecord } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { z } from "zod";
+import { checkedRow } from "#src/shared/schema.ts";
 
 const NOW = 1_700_000_000_000;
 
@@ -172,13 +174,12 @@ async function check(): Promise<number> {
     "the remote branch still exists",
   );
   assertProof(repo.isAncestor(head, "master"), "the head is not reachable from master");
-  const auditRow = rowOf<{ after_json: string }>(
-    conductor.db
+  const auditRow = checkedRow(z.object({ after_json: z.string() }), conductor.db
       .query("SELECT after_json FROM audit_log WHERE action = 'branch.deleted' AND entity_id = ? LIMIT 1")
       .get(branch),
   );
   assertProof(auditRow !== null, "the branch deletion has no audit row");
-  const payload = parseJson<Record<string, unknown>>(auditRow?.after_json ?? "{}", {});
+  const payload = parseRecord(auditRow?.after_json ?? "{}");
   assertProof(payload["headCommit"] === head, "the audit row lost the head");
 
   conductor.submitPlan(next.id);

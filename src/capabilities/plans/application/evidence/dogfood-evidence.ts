@@ -5,7 +5,7 @@ import {
   artifactCriteria,
 } from "#src/capabilities/plans/application/evidence/artifact-criteria.ts";
 import type { StepInput } from "#src/capabilities/plans/domain/plan.ts";
-import { asRecord, parseJson } from "#src/shared/core.ts";
+import { asRecord, parseJson, unknownList } from "#src/shared/core.ts";
 
 /** The surfaces a user can reach. A change to one of these must be exercised. */
 export const DOGFOOD_MARKERS = ["cli", "http", "mcp", "ui", "error"] as const;
@@ -85,7 +85,7 @@ export function dogfoodGap(
   step: { key: string; title: string; description: string; acceptance_json: string },
   root: string,
 ): string | null {
-  const acceptance = parseJson<unknown[]>(step.acceptance_json, []);
+  const acceptance = unknownList(parseJson(step.acceptance_json));
   const artifact = artifactCriteria(acceptance).find(isDogfoodArtifact);
   if (!artifact) return null;
   const expected = dogfoodSurfaces({ title: step.title, description: step.description, acceptance });

@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { expectTypeOf } from "expect-type";
+import { z } from "zod";
 import type { AcceptanceCriterion, CriterionResult } from "#src/agent/verify.ts";
-import { assertNever, mustExist, parseJson, ulid } from "#src/shared/core.ts";
+import { assertNever, mustExist, ulid } from "#src/shared/core.ts";
 import { assertPlanId, type PlanId, type RunId, type SessionId, type StepId, type Ulid } from "#src/shared/ids.ts";
+import { checkedJson } from "#src/shared/schema.ts";
 
 function narrowCriterion(criterion: AcceptanceCriterion): string | null {
   if (criterion.kind === "command") {
@@ -67,9 +69,11 @@ describe("compile-time type tests", () => {
     expect(impossible).toBeFunction();
   });
 
-  test("parseJson returns the requested type", () => {
-    expectTypeOf(parseJson<number>("1", 0)).toEqualTypeOf<number>();
-    expectTypeOf(parseJson<{ a: string } | null>("{}", null)).toEqualTypeOf<{ a: string } | null>();
+  test("checkedJson returns the type of its schema", () => {
+    expectTypeOf(checkedJson(z.number(), "1", 0)).toEqualTypeOf<number>();
+    expectTypeOf(checkedJson(z.object({ a: z.string() }).nullable(), "null", null)).toEqualTypeOf<{
+      a: string;
+    } | null>();
   });
 
   test("the runtime assertions themselves execute", () => {

@@ -1,7 +1,9 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 
 /** The long effects the engine runs once per entity. */
-export type EffectKind = "final-gate" | "finish" | "launch" | "admission" | "outbox" | "merge-review";
+const EFFECT_KIND_LIST = ["final-gate", "finish", "launch", "admission", "outbox", "merge-review"] as const;
+export type EffectKind = (typeof EFFECT_KIND_LIST)[number];
 
 /** How a failure is treated. A retry of a deterministic failure is a loop. */
 export type EffectClass = "transient" | "deterministic" | "policy";
@@ -37,19 +39,20 @@ export type EffectResult<T> =
   | { readonly status: "policy"; readonly reason: string }
   | { readonly status: "cancelled" };
 
-export interface EffectLeaseRow {
-  readonly id: string;
-  readonly kind: EffectKind;
-  readonly entity_id: string;
-  readonly owner: string;
-  readonly token: number;
-  readonly acquired_at: number;
-  readonly heartbeat_at: number;
-  readonly expires_at: number;
-  readonly released_at: number | null;
-  readonly status: "active" | "done" | "failed" | "cancelled";
-  readonly idempotency_key: string | null;
-  readonly outcome_json: string | null;
-  readonly created_at: number;
-  readonly updated_at: number;
-}
+export const effectLeaseRowSchema = z.object({
+  id: z.string(),
+  kind: z.enum(EFFECT_KIND_LIST),
+  entity_id: z.string(),
+  owner: z.string(),
+  token: z.number(),
+  acquired_at: z.number(),
+  heartbeat_at: z.number(),
+  expires_at: z.number(),
+  released_at: z.number().nullable(),
+  status: z.enum(["active", "done", "failed", "cancelled"]),
+  idempotency_key: z.string().nullable(),
+  outcome_json: z.string().nullable(),
+  created_at: z.number(),
+  updated_at: z.number(),
+});
+export type EffectLeaseRow = z.infer<typeof effectLeaseRowSchema>;

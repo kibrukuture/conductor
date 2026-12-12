@@ -1,7 +1,9 @@
 import type { Database } from "bun:sqlite";
 import type { TaskRow, TaskStatus } from "#src/engine/domain/types.ts";
-import { mustExist, row as rowOf, rows as rowsOf, ulid } from "#src/shared/core.ts";
+import { taskRowSchema } from "#src/engine/domain/types.ts";
+import { mustExist, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
+import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 
 export function upsertTask(
   db: Database,
@@ -36,7 +38,7 @@ export function upsertTask(
         input.now,
       );
     const task = mustExist(
-      rowOf<TaskRow>(db.query("SELECT * FROM tasks WHERE dedupe_key = ?").get(input.dedupeKey)),
+      checkedRow(taskRowSchema, db.query("SELECT * FROM tasks WHERE dedupe_key = ?").get(input.dedupeKey)),
       "row",
     );
     return { task, inserted: change.changes === 1 };
@@ -44,15 +46,16 @@ export function upsertTask(
 }
 
 export function getTask(db: Database, id: string): TaskRow | null {
-  return rowOf<TaskRow>(db.query("SELECT * FROM tasks WHERE id = ?").get(id)) ?? null;
+  return checkedRow(taskRowSchema, db.query("SELECT * FROM tasks WHERE id = ?").get(id)) ?? null;
 }
 
 export function listTasks(db: Database, status?: TaskStatus): TaskRow[] {
   if (status)
-    return rowsOf<TaskRow>(
+    return checkedRows(
+      taskRowSchema,
       db.query("SELECT * FROM tasks WHERE status = ? ORDER BY priority DESC, created_at").all(status),
     );
-  return rowsOf<TaskRow>(db.query("SELECT * FROM tasks ORDER BY priority DESC, created_at").all());
+  return checkedRows(taskRowSchema, db.query("SELECT * FROM tasks ORDER BY priority DESC, created_at").all());
 }
 
 export function setTaskStatus(

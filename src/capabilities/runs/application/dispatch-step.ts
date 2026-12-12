@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { ComposedPrompt } from "#src/agent/prompt.ts";
-import { buildCanary } from "#src/capabilities/compaction/index.ts";
+import { buildCanary, canaryFactsSchema } from "#src/capabilities/compaction/index.ts";
 import { acquireLease, getActiveLease, releaseLease } from "#src/capabilities/leases/index.ts";
 import { nextEffort } from "#src/capabilities/models/index.ts";
 import {
@@ -23,8 +23,9 @@ import type { ConnectionHealth } from "#src/runtime/health.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import { runtimeFailureKindOf } from "#src/runtime/runtime-failure.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { hashString, mustExist, parseJson } from "#src/shared/core.ts";
+import { hashString, mustExist } from "#src/shared/core.ts";
 import type { Logger } from "#src/shared/logging.ts";
+import { jsonOrNull } from "#src/shared/schema.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";
 import type { Tracer } from "#src/telemetry/tracing.ts";
 
@@ -268,14 +269,7 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
   }
   // The marker is outside the composed budget and identifies this run, so a
   // retried send can be recognized in the thread instead of duplicated.
-  const canaryExpected = target.canary_pending_at
-    ? parseJson<{
-        goal: string;
-        stepKey: string;
-        acceptance: string;
-        nextAction: string;
-      } | null>(target.canary_expected_json, null)
-    : null;
+  const canaryExpected = target.canary_pending_at ? jsonOrNull(canaryFactsSchema, target.canary_expected_json) : null;
   const canary = canaryExpected ? `\n\n## Canary\n${buildCanary(canaryExpected)}` : "";
   const promptText = `${composed.text}${canary}${workspaceText}\n\n<!-- conductor:run:${run.id} -->`;
   appendAttempt(host.db, { runId: run.id, number: run.attempt, promptHash: hashString(promptText), now });

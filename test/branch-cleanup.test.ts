@@ -3,9 +3,11 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { cleanupBranch } from "#src/capabilities/plans/index.ts";
-import { parseJson, row as rowOf } from "#src/shared/core.ts";
+import { parseRecord } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow } from "#src/shared/schema.ts";
 
 const NOW = 1_700_000_000_000;
 
@@ -91,13 +93,14 @@ describe("branch cleanup", () => {
     ).toBe(0);
     expect(git(setup.root, ["rev-parse", "conductor/pl-clean@merge"])).toBe(outcome.mergeCommit);
 
-    const row = rowOf<{ after_json: string }>(
+    const row = checkedRow(
+      z.object({ after_json: z.string() }),
       setup.db
         .query("SELECT after_json FROM audit_log WHERE action = 'branch.deleted' AND entity_id = 'conductor/merged'")
         .get(),
     );
     expect(row).not.toBeNull();
-    const payload = parseJson<Record<string, unknown>>(row?.after_json ?? "{}", {});
+    const payload = parseRecord(row?.after_json ?? "{}");
     expect(payload["headCommit"]).toBe(setup.mergedHead);
     expect(payload["mergeCommit"]).toBe(outcome.mergeCommit);
   });

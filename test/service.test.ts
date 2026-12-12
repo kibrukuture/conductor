@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { listApprovals } from "#src/capabilities/approvals/index.ts";
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { listRuns } from "#src/capabilities/runs/index.ts";
@@ -10,8 +11,9 @@ import { listTasks } from "#src/engine/domain.ts";
 import { Conductor } from "#src/engine/service.ts";
 import type { NormalizedEvent } from "#src/runtime/integrations.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
-import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { type Database, openDatabase } from "#src/shared/db.ts";
+import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 import { jsonRecord, messageOf, pendingApproval, rejectionOf, standInCompliantCheck, textIn } from "#test/helpers.ts";
 
 interface Ctx {
@@ -65,7 +67,8 @@ describe("service flows", () => {
   async function settleStep(planId: string): Promise<{ status: string; attempt_count: number }> {
     const read = () =>
       mustExistRow(
-        rowOf<{ status: string; attempt_count: number }>(
+        checkedRow(
+          z.object({ status: z.string(), attempt_count: z.number() }),
           ctx.conductor.db.query("SELECT status, attempt_count FROM steps WHERE plan_id = ?").get(planId),
         ),
         "row",
@@ -145,12 +148,13 @@ describe("service flows", () => {
     ctx.conductor.submitPlan(plan.id);
     await settleStep(plan.id);
     const step = mustExist(
-      rowOf<{
-        id: string;
-        status: string;
-        attempt_count: number;
-        dispatch_blocked_json: string | null;
-      }>(
+      checkedRow(
+        z.object({
+          id: z.string(),
+          status: z.string(),
+          attempt_count: z.number(),
+          dispatch_blocked_json: z.string().nullable(),
+        }),
         ctx.db
           .query("SELECT id, status, attempt_count, dispatch_blocked_json FROM steps WHERE plan_id = ?")
           .get(plan.id),
@@ -161,7 +165,8 @@ describe("service flows", () => {
     // Base max_attempts is 3, escalation adds one, then the ladder stops.
     expect(step.attempt_count).toBe(4);
     expect(step.dispatch_blocked_json).toContain("unrelated_failure");
-    const blocked = rowsOf<{ action: string }>(
+    const blocked = checkedRows(
+      z.object({ action: z.string() }),
       ctx.db.query("SELECT action FROM audit_log WHERE action = 'step.blocked' AND entity_id = ?").all(step.id),
     );
     expect(blocked.length).toBe(1);

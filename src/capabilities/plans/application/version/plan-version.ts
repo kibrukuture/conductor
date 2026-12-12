@@ -2,7 +2,7 @@ import { asRecord, parseJson } from "#src/shared/core.ts";
 
 /** The done step keys a plan version's diff carries forward. */
 export function keptStepKeyList(diffJson: string | null): string[] {
-  const parsed: unknown = parseJson<unknown>(diffJson, null);
+  const parsed: unknown = parseJson(diffJson);
   const parsedRecord = asRecord(parsed);
   if (!parsedRecord) return [];
   const stepKeyList = parsedRecord["kept"];

@@ -2,11 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime, type RuntimeAdapter, type WorkspaceRef } from "#src/runtime/runtime.ts";
-import { FixedClock, mustExist, rows as rowsOf } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRows } from "#src/shared/schema.ts";
 
 function setup(runtime?: RuntimeAdapter) {
   const db = openDatabase(":memory:");
@@ -60,9 +62,10 @@ describe("per-step model routing", () => {
     const ctx = setup();
     await runStep(ctx, "openrouter/some-model");
     expect(ctx.fake.modelSwitches).toEqual([{ sessionId: "rt-1", model: "openrouter/some-model" }]);
-    const audit = rowsOf<{
-      action: string;
-    }>(ctx.db.query("SELECT action FROM audit_log WHERE action = 'session.model_switched'").all());
+    const audit = checkedRows(
+      z.object({ action: z.string() }),
+      ctx.db.query("SELECT action FROM audit_log WHERE action = 'session.model_switched'").all(),
+    );
     expect(audit.length).toBe(1);
   });
 
@@ -89,9 +92,10 @@ describe("per-step model routing", () => {
     const plan = await runStep(ctx, "openrouter/some-model");
     const steps = getPlanSteps(ctx.db, plan.id);
     expect(mustExist(steps[0], "steps[0]").status).not.toBe("pending");
-    const audit = rowsOf<{
-      action: string;
-    }>(ctx.db.query("SELECT action FROM audit_log WHERE action = 'session.model_unsupported'").all());
+    const audit = checkedRows(
+      z.object({ action: z.string() }),
+      ctx.db.query("SELECT action FROM audit_log WHERE action = 'session.model_unsupported'").all(),
+    );
     expect(audit.length).toBe(1);
   });
 });

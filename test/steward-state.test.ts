@@ -1,22 +1,26 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
-import { row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { z } from "zod";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow, checkedRows, countRowSchema } from "#src/shared/schema.ts";
 
 const NOW = 1_700_000_000_000;
 
 function tableNames(db: Database): string[] {
-  return rowsOf<{ name: string }>(
+  return checkedRows(
+    z.object({ name: z.string() }),
     db.query("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all(),
   ).map((row) => row.name);
 }
 
 function columnNames(db: Database, table: string): string[] {
-  return rowsOf<{ name: string }>(db.query(`PRAGMA table_info(${table})`).all()).map((row) => row.name);
+  return checkedRows(z.object({ name: z.string() }), db.query(`PRAGMA table_info(${table})`).all()).map(
+    (row) => row.name,
+  );
 }
 
 function rowCount(db: Database, table: string): number {
-  return rowOf<{ n: number }>(db.query(`SELECT COUNT(*) AS n FROM ${table}`).get())?.n ?? 0;
+  return checkedRow(countRowSchema, db.query(`SELECT COUNT(*) AS n FROM ${table}`).get())?.n ?? 0;
 }
 
 function expectContains(actual: readonly string[], expected: readonly string[]): void {
@@ -55,7 +59,10 @@ describe("the Steward state migration", () => {
   test("a fresh database applies the migration", () => {
     const db = openDatabase(":memory:");
     expectContains(tableNames(db), ["steward_state", "steward_decisions", "steward_deferrals"]);
-    const applied = rowOf<{ name: string }>(db.query("SELECT name FROM schema_migrations WHERE version = 31").get());
+    const applied = checkedRow(
+      z.object({ name: z.string() }),
+      db.query("SELECT name FROM schema_migrations WHERE version = 31").get(),
+    );
     expect(applied?.name).toBe("steward_state");
     expectContains(columnNames(db, "steward_state"), [
       "workspace_id",
@@ -96,7 +103,8 @@ describe("the Steward state migration", () => {
 
   test("the requested indexes exist", () => {
     const db = openDatabase(":memory:");
-    const indexes = rowsOf<{ name: string }>(
+    const indexes = checkedRows(
+      z.object({ name: z.string() }),
       db.query("SELECT name FROM sqlite_master WHERE type = 'index' ORDER BY name").all(),
     ).map((row) => row.name);
     expectContains(indexes, [

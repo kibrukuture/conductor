@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { handleMcpMessage } from "#src/app/mcp.ts";
 import { getPlan } from "#src/capabilities/plans/index.ts";
-import { mustExist, rows as rowsOf } from "#src/shared/core.ts";
+import { mustExist } from "#src/shared/core.ts";
+import { checkedRows } from "#src/shared/schema.ts";
 import { makeCtx, recordsOf, type TestCtx, toolResultOf } from "#test/helpers.ts";
 
 async function runPlanToDone(ctx: TestCtx): Promise<string> {
@@ -57,9 +59,10 @@ describe("cross-plan memory", () => {
     const planId = await runPlanToDone(ctx);
     await ctx.conductor.tick();
     await ctx.conductor.tick();
-    const rows = rowsOf<{
-      text: string;
-    }>(ctx.db.query("SELECT * FROM memories WHERE kind = 'plan_outcome' AND plan_id = ?").all(planId));
+    const rows = checkedRows(
+      z.object({ text: z.string() }),
+      ctx.db.query("SELECT * FROM memories WHERE kind = 'plan_outcome' AND plan_id = ?").all(planId),
+    );
     expect(rows.length).toBe(1);
     expect(mustExist(rows[0], "rows[0]").text).toContain("Migrate the billing schema");
     expect(mustExist(rows[0], "rows[0]").text).toContain("s1:done");

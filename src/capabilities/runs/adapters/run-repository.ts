@@ -1,11 +1,15 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import type { RunRow, RunStatus } from "#src/capabilities/runs/domain/run.ts";
 import { audit, evaluatePlan, transition } from "#src/engine/domain.ts";
 import { decodeRunRow, decodeRunRows } from "#src/engine/row-decoders.ts";
 import type { StepRow } from "#src/engine/rows.ts";
 import { getStep } from "#src/engine/store.ts";
-import { ConductorError, mustExist, row as rowOf, toJson, ulid } from "#src/shared/core.ts";
+import { ConductorError, mustExist, toJson, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
+import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
+
+const startStepAttemptRowSchema = z.object({ attempt: z.number().nullable() });
 
 export function getRun(db: Database, id: string): RunRow | null {
   const raw = db.query("SELECT * FROM runs WHERE id = ?").get(id);
@@ -53,7 +57,8 @@ export function startStepAttempt(
     // The charged attempt is attempt_count. The run label is a monotonic
     // sequence, because a user interrupt hands the charged attempt back and
     // the next run must not reuse an existing (step, attempt) row.
-    const lastRun = rowOf<{ attempt: number | null }>(
+    const lastRun = checkedRow(
+      startStepAttemptRowSchema,
       db.query("SELECT MAX(attempt) AS attempt FROM runs WHERE step_id = ?").get(step.id),
     );
     const chargedAttempts = step.attempt_count + 1;
@@ -192,7 +197,8 @@ export function finishRun(
 export function countRunningRuns(db: Database, planId?: string): number {
   if (planId) {
     const row = mustExist(
-      rowOf<{ n: number }>(
+      checkedRow(
+        countRowSchema,
         db
           .query(
             "SELECT COUNT(*) AS n FROM runs r JOIN steps s ON s.id = r.step_id WHERE r.status = 'running' AND s.plan_id = ?",
@@ -204,14 +210,15 @@ export function countRunningRuns(db: Database, planId?: string): number {
     return row.n;
   }
   return mustExist(
-    rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM runs WHERE status = 'running'").get()),
+    checkedRow(countRowSchema, db.query("SELECT COUNT(*) AS n FROM runs WHERE status = 'running'").get()),
     "row",
   ).n;
 }
 
 export function countRunningRunsForWorkspace(db: Database, workspaceId: string): number {
   const row = mustExist(
-    rowOf<{ n: number }>(
+    checkedRow(
+      countRowSchema,
       db
         .query(
           `SELECT COUNT(*) AS n FROM runs r

@@ -3,9 +3,10 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { landPlan } from "#src/capabilities/truth/index.ts";
-import { parseJson, rows } from "#src/shared/core.ts";
 import { MIGRATIONS, openDatabase } from "#src/shared/db.ts";
+import { checkedJson, checkedRows } from "#src/shared/schema.ts";
 
 const NOW = 1_700_000_000_000;
 
@@ -125,12 +126,17 @@ describe("land policy", () => {
     expect(git(f.bare, ["log", "-1", "--format=%s", "master"])).toBe("feature two");
     expect(git(f.root, ["rev-parse", "conductor/pl-land"])).toBe(branchHead);
 
-    const events = rows<{ event: string; payload_json: string; commit_sha: string }>(
+    const events = checkedRows(
+      z.object({ event: z.string(), payload_json: z.string(), commit_sha: z.string() }),
       f.db.query("SELECT event, payload_json, commit_sha FROM truth_events WHERE event = 'plan.landed'").all(),
     );
     expect(events).toHaveLength(1);
     expect(events[0]?.commit_sha).toBe(outcome.commit);
-    const payload = parseJson<{ planId?: string; target?: string }>(events[0]?.payload_json ?? "{}", {});
+    const payload = checkedJson(
+      z.object({ planId: z.string().optional(), target: z.string().optional() }),
+      events[0]?.payload_json ?? "{}",
+      {},
+    );
     expect(payload.planId).toBe(f.planId);
     expect(payload.target).toBe("master");
   });

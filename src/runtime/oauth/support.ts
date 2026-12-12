@@ -1,13 +1,16 @@
+import { z } from "zod";
 import type { OAuthResourceMetadata } from "#src/runtime/payloads.ts";
 import { ConductorError } from "#src/shared/core.ts";
 
-export interface OAuthTokenSet {
-  accessToken: string;
-  tokenType: string;
-  refreshToken?: string | undefined;
-  expiresAt?: number | undefined;
-  scope?: string | undefined;
-}
+const tokenSetSchema = z.object({
+  accessToken: z.string(),
+  tokenType: z.string(),
+  refreshToken: z.string().optional(),
+  expiresAt: z.number().optional(),
+  scope: z.string().optional(),
+});
+
+export type OAuthTokenSet = z.infer<typeof tokenSetSchema>;
 
 export type ProtectedResourceMetadata = OAuthResourceMetadata;
 
@@ -20,18 +23,22 @@ export interface AuthorizationServerMetadata {
   code_challenge_methods_supported?: string[] | undefined;
 }
 
-export interface OAuthClientRegistration {
-  clientId: string;
-  clientSecret?: string | undefined;
-  redirectUri: string;
-}
+const clientRegistrationSchema = z.object({
+  clientId: z.string(),
+  clientSecret: z.string().optional(),
+  redirectUri: z.string(),
+});
 
-export interface StoredOAuth {
-  resource: string;
-  authorizationServer: string;
-  registration?: OAuthClientRegistration;
-  token?: OAuthTokenSet;
-}
+export type OAuthClientRegistration = z.infer<typeof clientRegistrationSchema>;
+
+export const storedOAuthSchema = z.object({
+  resource: z.string(),
+  authorizationServer: z.string(),
+  registration: clientRegistrationSchema.exactOptional(),
+  token: tokenSetSchema.exactOptional(),
+});
+
+export type StoredOAuth = z.infer<typeof storedOAuthSchema>;
 
 /** The slice of an OAuth client the reauthorization seam needs, so a double is typed. */
 export interface OAuthSession {

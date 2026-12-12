@@ -1,8 +1,10 @@
 import type { Database } from "bun:sqlite";
 import type { ClassificationDecision, SessionRow } from "#src/capabilities/sessions/domain/session.ts";
+import { sessionRowSchema } from "#src/capabilities/sessions/domain/session.ts";
 import type { WorkspaceRow } from "#src/engine/domain/types.ts";
 import { decodeWorkspaceRow, decodeWorkspaceRows } from "#src/engine/row-decoders.ts";
-import { mustExist, row as rowOf, toJson, ulid } from "#src/shared/core.ts";
+import { mustExist, toJson, ulid } from "#src/shared/core.ts";
+import { checkedRow } from "#src/shared/schema.ts";
 
 export function createWorkspace(
   db: Database,
@@ -57,7 +59,10 @@ export function recordClassification(
     input.now,
     sessionId,
   );
-  return mustExist(rowOf<SessionRow>(db.query("SELECT * FROM sessions WHERE id = ?").get(sessionId)), "session");
+  return mustExist(
+    checkedRow(sessionRowSchema, db.query("SELECT * FROM sessions WHERE id = ?").get(sessionId)),
+    "session",
+  );
 }
 
 export function recordContinuation(db: Database, sessionId: string, now: number): void {

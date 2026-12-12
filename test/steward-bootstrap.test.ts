@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import {
   ensurePlanFinish,
   movePlanFinishStatus,
@@ -10,7 +11,7 @@ import { readStewardState } from "#src/capabilities/steward/application/state.ts
 import type { LandedPorts } from "#src/capabilities/steward/domain/landed.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { rows as rowsOf } from "#src/shared/core.ts";
+import { checkedRows } from "#src/shared/schema.ts";
 import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 const STEP = {
@@ -83,7 +84,8 @@ function landPlan(ctx: TestCtx, planId: string): void {
 }
 
 function decisions(ctx: TestCtx): string[] {
-  return rowsOf<{ action: string }>(
+  return checkedRows(
+    z.object({ action: z.string() }),
     ctx.db.query("SELECT action FROM steward_decisions ORDER BY created_at, rowid").all(),
   ).map((row) => row.action);
 }
@@ -137,7 +139,8 @@ describe("the Steward bootstrap", () => {
     expect(getPlan(ctx.db, draft.id)?.status).toBe("draft");
     expect(decisions(ctx)).toContain("finish_gap");
     expect(
-      rowsOf<{ reason: string | null }>(
+      checkedRows(
+        z.object({ reason: z.string().nullable() }),
         ctx.db.query("SELECT reason FROM steward_decisions WHERE action = 'finish_gap'").all(),
       )[0]?.reason,
     ).toContain("base_commit");

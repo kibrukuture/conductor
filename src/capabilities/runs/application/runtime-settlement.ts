@@ -1,10 +1,17 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import type { RunPort } from "#src/capabilities/runs/application/port.ts";
 import { audit, pausePlan, resumePlan } from "#src/engine/domain.ts";
 import { getPlan, getStep } from "#src/engine/store.ts";
 import { type ConnectionHealth, threadHealthId } from "#src/runtime/health.ts";
 import { isRuntimeWide, type RuntimeFailureKind } from "#src/runtime/runtime-failure.ts";
-import { row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { checkedRow, checkedRows } from "#src/shared/schema.ts";
+
+const runtimeFailureStreakRowSchema = z.object({ isRuntimeFailure: z.number() });
+
+const resumeRuntimePausesRowSchema = z.object({ id: z.string(), runtime: z.string() });
+
+const runtimePauseRowSchema = z.object({ at: z.number(), reason: z.string().nullable() });
 
 /**
  * Runtime failures in a row, for one step, before its plan is paused. A
@@ -74,7 +81,8 @@ export function settleRuntimeFailure(host: RuntimeSettlementHost, failedRun: Run
 
 /** How many of the step's latest runs in a row the runtime failed. */
 function runtimeFailureStreak(db: Database, stepId: string): number {
-  const recent = rowsOf<{ isRuntimeFailure: number }>(
+  const recent = checkedRows(
+    runtimeFailureStreakRowSchema,
     db
       .query(
         `SELECT EXISTS (
@@ -109,7 +117,8 @@ export function resumeRuntimePauses(host: {
   readonly health: ConnectionHealth;
   readonly now: number;
 }): number {
-  const paused = rowsOf<{ id: string; runtime: string }>(
+  const paused = checkedRows(
+    resumeRuntimePausesRowSchema,
     host.db
       .query(
         `SELECT p.id, s.runtime FROM plans p JOIN sessions s ON s.id = p.session_id
@@ -119,7 +128,8 @@ export function resumeRuntimePauses(host: {
   );
   let resumeCount = 0;
   for (const plan of paused) {
-    const pauseRecord = rowOf<{ at: number; reason: string | null }>(
+    const pauseRecord = checkedRow(
+      runtimePauseRowSchema,
       host.db
         .query(
           `SELECT at, json_extract(after_json, '$.reason') AS reason FROM audit_log

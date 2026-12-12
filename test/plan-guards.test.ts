@@ -3,7 +3,8 @@ import { getPlan, getPlanSteps, planSummary } from "#src/capabilities/plans/inde
 import { completeVerification, evaluatePlan } from "#src/engine/domain.ts";
 import { statusPlan } from "#src/engine/status-model.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config-defaults.ts";
-import { mustExist, parseJson, row as rowOf } from "#src/shared/core.ts";
+import { mustExist, parseRecord } from "#src/shared/core.ts";
+import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 const STEP = {
@@ -44,7 +45,7 @@ describe("the new plan guards", () => {
     expect(evaluatePlan(ctx.db, plan.id, ctx.clock.now())).toBe("blocked");
     const row = mustExist(getPlan(ctx.db, plan.id), "plan");
     expect(row.finish_status).toBe("failed");
-    const error = parseJson<Record<string, unknown>>(row.finish_error_json ?? "{}", {});
+    const error = parseRecord(row.finish_error_json ?? "{}");
     expect(error["check"]).toBe("no_base_commit");
   });
 
@@ -101,7 +102,8 @@ describe("the new plan guards", () => {
     const updated = mustExist(getPlanSteps(ctx.db, plan.id)[0], "step");
     expect(updated.status).toBe("unverified");
     expect(updated.stale_reason).toBe("unbound");
-    const event = rowOf<{ n: number }>(
+    const event = checkedRow(
+      countRowSchema,
       ctx.db
         .query("SELECT COUNT(*) AS n FROM truth_events WHERE event = 'step.unverified' AND step_id = ?")
         .get(step.id),

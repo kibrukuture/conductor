@@ -1,10 +1,18 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
+import { storedAcceptance } from "#src/agent/acceptance.ts";
 import { estimateTokens } from "#src/agent/prompt.ts";
-import { type AcceptanceCriterion, acceptanceToCommand } from "#src/agent/verify.ts";
+import { acceptanceToCommand } from "#src/agent/verify.ts";
 import type { CompactionPolicy } from "#src/capabilities/compaction/application/compaction.ts";
 import { getSession } from "#src/capabilities/sessions/index.ts";
 import { getPlan, getPlanSteps } from "#src/engine/store.ts";
-import { parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { checkedRow, checkedRows } from "#src/shared/schema.ts";
+
+const buildCheckpointRowSchema = z.object({ text: z.string() });
+
+const checkpointSummaryRowSchema = z.object({ summary: z.string().nullable() });
+
+const checkpointPathRowSchema = z.object({ path: z.string() });
 
 export interface PressureSignals {
   fillRatio: number;
@@ -112,7 +120,8 @@ export function buildCheckpoint(db: Database, planId: string): Checkpoint {
   const steps = getPlanSteps(db, planId);
   const session = getSession(db, plan.session_id);
   const decisions = session
-    ? rowsOf<{ text: string }>(
+    ? checkedRows(
+        buildCheckpointRowSchema,
         db
           .query(
             "SELECT text FROM memories WHERE workspace_id = ? AND kind = 'decision' ORDER BY created_at DESC LIMIT 5",
@@ -121,7 +130,8 @@ export function buildCheckpoint(db: Database, planId: string): Checkpoint {
       )
     : [];
   const open = steps.find((step) => ["ready", "running", "verifying", "repairing", "blocked"].includes(step.status));
-  const lastFailure = rowOf<{ summary: string | null }>(
+  const lastFailure = checkedRow(
+    checkpointSummaryRowSchema,
     db
       .query(
         `SELECT r.summary FROM runs r JOIN steps s ON s.id = r.step_id
@@ -129,7 +139,8 @@ export function buildCheckpoint(db: Database, planId: string): Checkpoint {
       )
       .get(planId),
   );
-  const artifacts = rowsOf<{ path: string }>(
+  const artifacts = checkedRows(
+    checkpointPathRowSchema,
     db
       .query(
         `SELECT a.path FROM artifacts a JOIN runs r ON r.id = a.run_id JOIN steps s ON s.id = r.step_id
@@ -139,7 +150,7 @@ export function buildCheckpoint(db: Database, planId: string): Checkpoint {
   );
   const files = new Set(artifacts.map((artifact) => artifact.path));
   for (const step of steps) {
-    for (const criterion of parseJson<AcceptanceCriterion[]>(step.acceptance_json, [])) {
+    for (const criterion of storedAcceptance(step.acceptance_json)) {
       if (criterion.kind === "file") files.add(criterion.path);
     }
   }
@@ -148,10 +159,7 @@ export function buildCheckpoint(db: Database, planId: string): Checkpoint {
     objective: plan.goal.trim() || "none",
     requirements:
       steps
-        .map(
-          (step) =>
-            `${step.key}: ${acceptanceToCommand(parseJson<AcceptanceCriterion[]>(step.acceptance_json, [])).command}`,
-        )
+        .map((step) => `${step.key}: ${acceptanceToCommand(storedAcceptance(step.acceptance_json)).command}`)
         .join("; ") || "none",
     decisions: decisions.map((decision) => `- ${decision.text}`).join("\n") || "none",
     workState:

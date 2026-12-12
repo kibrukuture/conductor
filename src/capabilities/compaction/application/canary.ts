@@ -1,9 +1,13 @@
 import type { Database } from "bun:sqlite";
-import { checkCanary } from "#src/capabilities/compaction/application/compaction-canary.ts";
+import { z } from "zod";
+import { canaryFactsSchema, checkCanary } from "#src/capabilities/compaction/application/compaction-canary.ts";
 import { audit } from "#src/engine/domain.ts";
 import type { RunRow } from "#src/engine/rows.ts";
 import { getSession } from "#src/engine/store.ts";
-import { mustExist, parseJson, row as rowOf } from "#src/shared/core.ts";
+import { mustExist } from "#src/shared/core.ts";
+import { checkedRow, jsonOrNull } from "#src/shared/schema.ts";
+
+const checkCanaryOutcomeRowSchema = z.object({ avg: z.number().nullable() });
 
 /** The state a canary outcome reads. */
 export interface CanaryHost {
@@ -18,19 +22,15 @@ export interface CanaryHost {
 export function checkCanaryOutcome(host: CanaryHost, run: RunRow, payload: Record<string, unknown>, now: number): void {
   const session = getSession(host.db, run.session_id);
   if (!session?.canary_pending_at) return;
-  const expected = parseJson<{
-    goal: string;
-    stepKey: string;
-    acceptance: string;
-    nextAction: string;
-  } | null>(session.canary_expected_json, null);
+  const expected = jsonOrNull(canaryFactsSchema, session.canary_expected_json);
   const summary = typeof payload["summary"] === "string" ? payload["summary"] : "";
   const canary: { isOk: boolean; wrongSections: string[] } = expected
     ? checkCanary(summary, expected)
     : { isOk: true, wrongSections: [] };
   const durationMs = run.started_at !== null ? now - run.started_at : null;
   const baseline = mustExist(
-    rowOf<{ avg: number | null }>(
+    checkedRow(
+      checkCanaryOutcomeRowSchema,
       host.db
         .query(
           `SELECT AVG(ended_at - started_at) AS avg FROM (SELECT started_at, ended_at FROM runs

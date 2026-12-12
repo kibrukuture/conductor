@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { getPlan } from "#src/capabilities/plans/index.ts";
 import { advanceStewardState } from "#src/capabilities/steward/application/advance.ts";
 import { handoffDecisionInput, preflightHandoff } from "#src/capabilities/steward/application/handoff-preflight.ts";
@@ -9,7 +10,7 @@ import {
 } from "#src/capabilities/steward/application/state.ts";
 import type { LandedPorts } from "#src/capabilities/steward/domain/landed.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { checkedRow, checkedRows, countRowSchema, idRowSchema } from "#src/shared/schema.ts";
 import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 const STEP = {
@@ -49,19 +50,20 @@ function createPlan(ctx: TestCtx, title: string) {
 }
 
 function decisions(ctx: TestCtx): string[] {
-  return rowsOf<{ action: string }>(
+  return checkedRows(
+    z.object({ action: z.string() }),
     ctx.db.query("SELECT action FROM steward_decisions ORDER BY created_at, rowid").all(),
   ).map((row) => row.action);
 }
 
 function activePlanIds(ctx: TestCtx): string[] {
-  return rowsOf<{ id: string }>(ctx.db.query("SELECT id FROM plans WHERE status = 'active'").all()).map(
+  return checkedRows(idRowSchema, ctx.db.query("SELECT id FROM plans WHERE status = 'active'").all()).map(
     (row) => row.id,
   );
 }
 
 function decisionCount(ctx: TestCtx): number {
-  return rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM steward_decisions").get())?.n ?? 0;
+  return checkedRow(countRowSchema, ctx.db.query("SELECT COUNT(*) AS n FROM steward_decisions").get())?.n ?? 0;
 }
 
 /** Simulates another owner taking the fence after the lease was read. */

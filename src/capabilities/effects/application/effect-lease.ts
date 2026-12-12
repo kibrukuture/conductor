@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type {
   EffectHost,
   EffectKind,
@@ -5,17 +6,22 @@ import type {
   EffectOptions,
   EffectResult,
 } from "#src/capabilities/effects/domain/effect.ts";
+import { effectLeaseRowSchema } from "#src/capabilities/effects/domain/effect.ts";
 import { audit } from "#src/engine/domain/audit.ts";
-import { parseJson, row as rowOf, toJson, ulid } from "#src/shared/core.ts";
+import { toJson, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
+import { checkedRow, jsonOr } from "#src/shared/schema.ts";
 
-export type Claim<T> =
+const effectFailureSchema = z.object({ reason: z.string() });
+
+export type Claim =
   | { readonly kind: "claimOutcome"; readonly lease: EffectLeaseRow }
   | { readonly kind: "busy" }
-  | { readonly kind: "replay"; readonly replayOutcome: EffectResult<T> };
+  | { readonly kind: "replay"; readonly replayOutcome: EffectResult<never> };
 
 export function activeLease(db: EffectHost["db"], kind: EffectKind, entityId: string): EffectLeaseRow | null {
-  return rowOf<EffectLeaseRow>(
+  return checkedRow(
+    effectLeaseRowSchema,
     db
       .query("SELECT * FROM effect_leases WHERE kind = ? AND entity_id = ? AND released_at IS NULL")
       .get(kind, entityId),
@@ -23,13 +29,16 @@ export function activeLease(db: EffectHost["db"], kind: EffectKind, entityId: st
 }
 
 function byKey(db: EffectHost["db"], idempotencyKey: string): EffectLeaseRow | null {
-  return rowOf<EffectLeaseRow>(db.query("SELECT * FROM effect_leases WHERE idempotency_key = ?").get(idempotencyKey));
+  return checkedRow(
+    effectLeaseRowSchema,
+    db.query("SELECT * FROM effect_leases WHERE idempotency_key = ?").get(idempotencyKey),
+  );
 }
 
-function replayOf<T>(lease: EffectLeaseRow): EffectResult<T> {
+function replayOf(lease: EffectLeaseRow): EffectResult<never> {
   if (lease.status === "done") return { status: "done", outcome: null, attempt: lease.token, replayed: true };
   if (lease.status === "cancelled") return { status: "cancelled" };
-  const failure = parseJson<{ reason: string }>(lease.outcome_json, { reason: "failed" });
+  const failure = jsonOr(effectFailureSchema, lease.outcome_json, { reason: "failed" });
   return { status: "failed", reason: failure.reason, attempt: lease.token };
 }
 
@@ -38,11 +47,11 @@ function replayOf<T>(lease: EffectLeaseRow): EffectResult<T> {
  * row is busy, an expired row is taken over with token + 1, a done row with the
  * same idempotency key replays its recorded outcome.
  */
-export function claim<T>(host: EffectHost, options: EffectOptions, now: number): Claim<T> {
+export function claim(host: EffectHost, options: EffectOptions, now: number): Claim {
   return tx(host.db, () => {
     const keyedLease = byKey(host.db, options.idempotencyKey);
     if (keyedLease) {
-      if (keyedLease.status !== "active") return { kind: "replay", replayOutcome: replayOf<T>(keyedLease) };
+      if (keyedLease.status !== "active") return { kind: "replay", replayOutcome: replayOf(keyedLease) };
       if (keyedLease.expires_at > now) return { kind: "busy" };
       const token = keyedLease.token + 1;
       host.db

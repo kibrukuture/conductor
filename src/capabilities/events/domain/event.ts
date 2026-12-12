@@ -1,18 +1,21 @@
-export interface EventRow {
-  id: string;
-  source: string;
-  source_event_id: string;
-  type: string;
-  payload_json: string;
-  received_at: number;
-  processed_at: number | null;
-  dedupe_key: string;
-  status: "pending" | "processing" | "processed" | "failed";
-  attempts: number;
-  last_error: string | null;
-  created_at: number;
-  updated_at: number;
-}
+import { z } from "zod";
+
+export const eventRowSchema = z.object({
+  id: z.string(),
+  source: z.string(),
+  source_event_id: z.string(),
+  type: z.string(),
+  payload_json: z.string(),
+  received_at: z.number().int(),
+  processed_at: z.number().int().nullable(),
+  dedupe_key: z.string(),
+  status: z.enum(["pending", "processing", "processed", "failed"]),
+  attempts: z.number().int(),
+  last_error: z.string().nullable(),
+  created_at: z.number().int(),
+  updated_at: z.number().int(),
+});
+export type EventRow = z.infer<typeof eventRowSchema>;
 
 /** One projection item read from the session event tape. */
 export interface TapeEntry {

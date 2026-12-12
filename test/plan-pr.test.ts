@@ -1,9 +1,11 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { ensurePlanFinish } from "#src/capabilities/plans/adapters/finish-record.ts";
 import { type FinishPullRequestPort, type FinishRepo, finishPlan } from "#src/capabilities/truth/index.ts";
-import { parseJson, rows } from "#src/shared/core.ts";
+import { parseRecord } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRows } from "#src/shared/schema.ts";
 
 const NOW = 1_700_000_000_000;
 const PLAN_ID = "pl-finish";
@@ -112,12 +114,13 @@ describe("finish plan", () => {
     expect(outcome.isBranchDeleted).toBe(true);
     expect(setup.calls).toEqual({ opened: 1, merged: 1, deletedRemote: 1, deletedLocal: 1 });
 
-    const events = rows<{ event: string; commit_sha: string; payload_json: string }>(
+    const events = checkedRows(
+      z.object({ event: z.string(), commit_sha: z.string(), payload_json: z.string() }),
       setup.db.query("SELECT event, commit_sha, payload_json FROM truth_events WHERE event = 'plan.merged'").all(),
     );
     expect(events).toHaveLength(1);
     expect(events[0]?.commit_sha).toBe("head-sha");
-    const payload = parseJson<Record<string, unknown>>(events[0]?.payload_json ?? "{}", {});
+    const payload = parseRecord(events[0]?.payload_json ?? "{}");
     expect(payload["mergeCommit"]).toBe("merge-sha");
     expect(payload["head"]).toBe("head-sha");
   });

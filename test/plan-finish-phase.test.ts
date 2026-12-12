@@ -1,11 +1,13 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { ensurePlanFinish } from "#src/capabilities/plans/adapters/finish-record.ts";
 import { getPlan } from "#src/capabilities/plans/index.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/index.ts";
 import { evaluatePlan, setPlanFinishStatus } from "#src/engine/domain.ts";
-import { mustExist, row, rows } from "#src/shared/core.ts";
+import { mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 
 const NOW = 1_700_000_000_000;
 const PLAN = "pl-finish-phase";
@@ -73,12 +75,16 @@ describe("plan finish phase", () => {
     expect(plan.finish_status).toBe("failed");
     expect(plan.status).toBe("blocked");
     const stored = mustExist(
-      row<{ finish_error_json: string | null }>(db.query("SELECT finish_error_json FROM plans WHERE id = ?").get(PLAN)),
+      checkedRow(
+        z.object({ finish_error_json: z.string().nullable() }),
+        db.query("SELECT finish_error_json FROM plans WHERE id = ?").get(PLAN),
+      ),
       "error",
     );
     expect(JSON.parse(stored.finish_error_json ?? "{}")).toMatchObject({ check: "gate: failure", owner: "ops" });
 
-    const audits = rows<{ after_json: string }>(
+    const audits = checkedRows(
+      z.object({ after_json: z.string() }),
       db.query("SELECT after_json FROM audit_log WHERE action = 'plan.finish_failed'").all(),
     );
     expect(audits).toHaveLength(1);
@@ -87,7 +93,10 @@ describe("plan finish phase", () => {
 
   test("the migration adds finish_status with a none default", () => {
     const db = openDatabase(":memory:");
-    const columns = rows<{ name: string; dflt_value: string | null }>(db.query("PRAGMA table_info(plans)").all());
+    const columns = checkedRows(
+      z.object({ name: z.string(), dflt_value: z.string().nullable() }),
+      db.query("PRAGMA table_info(plans)").all(),
+    );
     const finish = columns.find((column) => column.name === "finish_status");
     expect(finish?.dflt_value).toContain("none");
   });

@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { getPlan } from "#src/capabilities/plans/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { mustExist, parseJson } from "#src/shared/core.ts";
+import { mustExist, parseJson, unknownList } from "#src/shared/core.ts";
+import { checkedJson } from "#src/shared/schema.ts";
 import { makeCtx } from "#test/helpers.ts";
 
 const STEP = {
@@ -24,7 +26,7 @@ describe("the final check criteria", () => {
     const ctx = makeCtx({ attach: true });
     const plan = ctx.conductor.createPlan({ sessionId: ctx.sessionId, title: "gate", goal: "gate", steps: [STEP] });
     const stored = mustExist(getPlan(ctx.db, plan.id), "plan");
-    expect(parseJson<unknown[]>(stored.final_check_json, [])).toEqual([]);
+    expect(unknownList(parseJson(stored.final_check_json))).toEqual([]);
     expect(stored.final_check_status).toBe("pending");
   });
 
@@ -38,7 +40,11 @@ describe("the final check criteria", () => {
       finalCheck: [{ kind: "command", command: "echo custom" }],
     });
     const stored = mustExist(getPlan(ctx.db, plan.id), "plan");
-    const criteria = parseJson<{ kind: string; command?: string }[]>(stored.final_check_json, []);
+    const criteria = checkedJson(
+      z.array(z.object({ kind: z.string(), command: z.string().optional() })),
+      stored.final_check_json,
+      [],
+    );
     expect(criteria.map((entry) => entry.command)).toEqual(["echo custom"]);
   });
 });

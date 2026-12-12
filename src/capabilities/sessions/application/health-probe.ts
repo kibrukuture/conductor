@@ -4,7 +4,7 @@ import type { ConnectionHealth } from "#src/runtime/health.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import { runtimeFailureKindOf } from "#src/runtime/runtime-failure.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { row as rowOf } from "#src/shared/core.ts";
+import { checkedRow, idRowSchema } from "#src/shared/schema.ts";
 
 /** The runtime registry a health probe walks. */
 export interface HealthProbeHost {
@@ -55,7 +55,8 @@ export async function probeRuntimeHealth(host: HealthProbeHost, now = host.now):
         });
       }
       if (host.config.auth.autoReauth && runtimeFailureKindOf(error) === "login_expired") {
-        const session = rowOf<{ id: string }>(
+        const session = checkedRow(
+          idRowSchema,
           host.db
             .query(
               "SELECT id FROM sessions WHERE attached_at IS NOT NULL AND detached_at IS NULL AND runtime = ? LIMIT 1",

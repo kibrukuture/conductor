@@ -1,6 +1,8 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 
-export type RepairEntity = "step" | "plan" | "finish" | "daemon";
+const REPAIR_ENTITY_LIST = ["step", "plan", "finish", "daemon"] as const;
+export type RepairEntity = (typeof REPAIR_ENTITY_LIST)[number];
 
 export type RepairAction =
   | "rebind"
@@ -29,20 +31,21 @@ export interface RepairRequest {
   readonly evidence?: Record<string, unknown>;
 }
 
-export interface RepairRow {
-  readonly id: string;
-  readonly entity_type: RepairEntity;
-  readonly entity_id: string;
-  readonly action: string;
-  readonly from_status: string;
-  readonly to_status: string;
-  readonly actor: string;
-  readonly reason: string;
-  readonly attempt: number;
-  readonly evidence_json: string;
-  readonly created_at: number;
-  readonly updated_at: number;
-}
+export const repairRowSchema = z.object({
+  id: z.string(),
+  entity_type: z.enum(REPAIR_ENTITY_LIST),
+  entity_id: z.string(),
+  action: z.string(),
+  from_status: z.string(),
+  to_status: z.string(),
+  actor: z.string(),
+  reason: z.string(),
+  attempt: z.number(),
+  evidence_json: z.string(),
+  created_at: z.number(),
+  updated_at: z.number(),
+});
+export type RepairRow = z.infer<typeof repairRowSchema>;
 
 export interface RepairOutcome {
   readonly status: "repaired" | "replayed";

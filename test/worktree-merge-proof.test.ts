@@ -3,9 +3,10 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { createRunWorktree, deleteRunWorktree, mergeRunWorktree } from "#src/capabilities/runs/index.ts";
-import { row } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow } from "#src/shared/schema.ts";
 
 const NOW = 1_700_000_000_000;
 
@@ -140,7 +141,8 @@ describe("the worktree merge proof", () => {
     if (merged.merged) expect(merged.kind).toBe("fast_forward");
     expect(existsSync(join(worktree.path, ".acceptance-ran"))).toBe(false);
     const planHead = git(root, ["rev-parse", `refs/heads/conductor/${caseData.planId}`]);
-    const recorded = row<{ result_commit: string | null }>(
+    const recorded = checkedRow(
+      z.object({ result_commit: z.string().nullable() }),
       caseData.db.query("SELECT result_commit FROM runs WHERE id = ?").get(caseData.runId),
     )?.result_commit;
     expect(recorded).not.toBeNull();

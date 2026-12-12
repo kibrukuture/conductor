@@ -1,10 +1,15 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import { parseTrailers } from "#src/capabilities/truth/application/commit-graph.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
 import { advancePlanReadiness, releaseDependentSteps } from "#src/engine/domain/plan-readiness.ts";
 import { evaluatePlan } from "#src/engine/domain/plans.ts";
-import { row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
+import { checkedRow, checkedRows, idRowSchema } from "#src/shared/schema.ts";
+
+const rebindRowSchema = z.object({ status: z.string() });
+
+const settleTouchedPlansRowSchema = z.object({ plan_id: z.string() });
 
 /**
  * An unverified step in a base plan is not terminal. Inside the truth tick it
@@ -27,17 +32,19 @@ export interface RepairReport {
   readonly planIds: readonly string[];
 }
 
-interface UnverifiedRow {
-  readonly step_id: string;
-  readonly plan_id: string;
-  readonly plan_version: number;
-  readonly key: string;
-  readonly attempt_count: number;
-  readonly max_attempts: number;
-  readonly branch: string | null;
-  readonly base_commit: string;
-  readonly root_path: string;
-}
+const unverifiedRowSchema = z.object({
+  step_id: z.string(),
+  plan_id: z.string(),
+  plan_version: z.number(),
+  key: z.string(),
+  attempt_count: z.number(),
+  max_attempts: z.number(),
+  branch: z.string().nullable(),
+  base_commit: z.string(),
+  root_path: z.string(),
+});
+
+type UnverifiedRow = z.infer<typeof unverifiedRowSchema>;
 
 interface GitOutcome {
   readonly code: number;
@@ -85,7 +92,8 @@ function findTrailerCommit(root: string, stepId: string, ref: string): string | 
 }
 
 function readUnverified(db: Database): UnverifiedRow[] {
-  return rowsOf<UnverifiedRow>(
+  return checkedRows(
+    unverifiedRowSchema,
     db
       .query(
         `SELECT s.id AS step_id, s.plan_id, s.plan_version, s.key, s.attempt_count, s.max_attempts,
@@ -114,7 +122,7 @@ function rebind(db: Database, stepFacts: RepairStepFacts, commitRef: string, run
   const message = gitText(stepFacts.rootPath, ["log", "-1", "--format=%B", commitRef]) ?? "";
   const evidenceHash = parseTrailers(message)["Conductor-Evidence"]?.replace(/^sha256:/, "") ?? null;
   const previous =
-    rowOf<{ status: string }>(db.query("SELECT status FROM steps WHERE id = ?").get(stepFacts.stepId))?.status ??
+    checkedRow(rebindRowSchema, db.query("SELECT status FROM steps WHERE id = ?").get(stepFacts.stepId))?.status ??
     "unverified";
   return tx(db, () => {
     const changed = db
@@ -141,7 +149,8 @@ function rebind(db: Database, stepFacts: RepairStepFacts, commitRef: string, run
 
 function latestSucceededRun(db: Database, stepId: string): string | null {
   return (
-    rowOf<{ id: string }>(
+    checkedRow(
+      idRowSchema,
       db
         .query(
           "SELECT id FROM runs WHERE step_id = ? AND status = 'succeeded' ORDER BY attempt DESC, created_at DESC LIMIT 1",
@@ -266,7 +275,8 @@ export function repairUnverifiedSteps(db: Database, now: number): RepairReport {
 
 /** Release dependents and evaluate every plan the repair or drift touched. */
 export function settleTouchedPlans(db: Database, now: number, extraPlanIdList: readonly string[]): void {
-  const touchedPlans = rowsOf<{ plan_id: string }>(
+  const touchedPlans = checkedRows(
+    settleTouchedPlansRowSchema,
     db.query("SELECT DISTINCT plan_id FROM steps WHERE status IN ('unverified','stale','done')").all(),
   );
   const touchedPlanIds = new Set(touchedPlans.map((entry) => entry.plan_id));

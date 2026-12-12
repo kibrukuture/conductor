@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 import { projectDir, standInCompliantCheck } from "#test/helpers.ts";
 
 const PROJECT_ROOT = projectDir();
@@ -54,7 +56,7 @@ describe("soak (fast)", () => {
     let nextPlan = 0;
     for (; ticks < 800; ticks++) {
       const active = mustExistRow(
-        rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM plans WHERE status = 'active'").get()),
+        checkedRow(countRowSchema, db.query("SELECT COUNT(*) AS n FROM plans WHERE status = 'active'").get()),
         "row",
       ).n;
       const nextPlanRow = plans[nextPlan];
@@ -63,17 +65,20 @@ describe("soak (fast)", () => {
         nextPlan++;
       }
       await conductor.tick();
-      const pages = mustExistRow(rowOf<{ page_count: number }>(db.query("PRAGMA page_count").get()), "row").page_count;
+      const pages = mustExistRow(
+        checkedRow(z.object({ page_count: z.number() }), db.query("PRAGMA page_count").get()),
+        "row",
+      ).page_count;
       peakPages = Math.max(peakPages, pages);
       const activeAfter = mustExistRow(
-        rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM plans WHERE status = 'active'").get()),
+        checkedRow(countRowSchema, db.query("SELECT COUNT(*) AS n FROM plans WHERE status = 'active'").get()),
         "row",
       ).n;
       if (activeAfter === 0 && nextPlan >= plans.length) break;
     }
     expect(ticks).toBeLessThanOrEqual(800);
 
-    const count = (sql: string) => mustExistRow(rowOf<{ n: number }>(db.query(sql).get()), "row").n;
+    const count = (sql: string) => mustExistRow(checkedRow(countRowSchema, db.query(sql).get()), "row").n;
     expect(count("SELECT COUNT(*) AS n FROM plans WHERE status = 'done'")).toBe(20);
     expect(count("SELECT COUNT(*) AS n FROM outbox WHERE status IN ('pending','processing')")).toBe(0);
     expect(count("SELECT COUNT(*) AS n FROM runs WHERE status = 'running'")).toBe(0);
@@ -85,7 +90,7 @@ describe("soak (fast)", () => {
     expect(count("SELECT COUNT(*) AS n FROM leases WHERE released_at IS NULL")).toBe(0);
 
     const finalPages = mustExistRow(
-      rowOf<{ page_count: number }>(db.query("PRAGMA page_count").get()),
+      checkedRow(z.object({ page_count: z.number() }), db.query("PRAGMA page_count").get()),
       "row",
     ).page_count;
     expect(finalPages).toBeLessThanOrEqual(peakPages + 20);

@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { ComposedPrompt } from "#src/agent/prompt.ts";
 import type { Skill } from "#src/agent/skills.ts";
 import * as approvalFlow from "#src/capabilities/approvals/index.ts";
@@ -46,10 +47,12 @@ import {
 import { failFinish } from "#src/engine/domain.ts";
 import { ServicePlans } from "#src/engine/service-plans.ts";
 import type { ConnectionHealth } from "#src/runtime/health.ts";
-import { row as rowOf } from "#src/shared/core.ts";
+import { checkedRow } from "#src/shared/schema.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";
 import type { SoundPlayer } from "#src/telemetry/sound.ts";
 import type { Tracer } from "#src/telemetry/tracing.ts";
+
+const finishReadyPlansRowSchema = z.object({ attempts: z.number(), last_head: z.string().nullable() });
 
 export abstract class ServiceRuntime extends ServicePlans {
   abstract readonly runs: RunPort;
@@ -85,7 +88,8 @@ export abstract class ServiceRuntime extends ServicePlans {
       if (!plan?.branch) continue;
       const { repo, port } = ports ?? finishPortsFor(this.workspaceRoot);
       const head = repo.branchHead(plan.branch);
-      const finishRow = rowOf<{ attempts: number; last_head: string | null }>(
+      const finishRow = checkedRow(
+        finishReadyPlansRowSchema,
         this.db.query("SELECT attempts, last_head FROM plan_finish WHERE plan_id = ?").get(planId),
       );
       // A failed finish retries only when the head moved: the old gate failure

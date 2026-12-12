@@ -7,10 +7,12 @@ import {
   stewardStatus,
   undeferStewardPlan,
 } from "#src/capabilities/steward/index.ts";
-import { ConductorError, flag, row as rowOf } from "#src/shared/core.ts";
+import { ConductorError, flag } from "#src/shared/core.ts";
+import { checkedRow, idRowSchema } from "#src/shared/schema.ts";
 
 function workspaceIdOf(ctx: CliContext): string {
-  const workspace = rowOf<{ id: string }>(
+  const workspace = checkedRow(
+    idRowSchema,
     ctx.db.query("SELECT id FROM workspaces WHERE root_path = ?").get(ctx.conductor.workspaceRoot),
   );
   if (!workspace) throw new ConductorError("not_found", "workspace is not registered");

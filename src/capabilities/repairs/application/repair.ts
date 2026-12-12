@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import { latestRepair, recordRepair } from "#src/capabilities/repairs/application/repair-record.ts";
 import { completeStep, rebindStep } from "#src/capabilities/repairs/application/repair-step.ts";
 import type {
@@ -10,8 +11,11 @@ import type {
   RepairRule,
 } from "#src/capabilities/repairs/domain/repair.ts";
 import { transition } from "#src/engine/domain/audit.ts";
-import { ConductorError, oneOf, row as rowOf } from "#src/shared/core.ts";
+import { ConductorError, oneOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
+import { checkedRow } from "#src/shared/schema.ts";
+
+const rowStatusRowSchema = z.object({ status: z.string() });
 
 const REPAIR_ACTIONS: readonly RepairAction[] = [
   "rebind",
@@ -81,7 +85,7 @@ function readStatus(db: Database, entity: RepairEntity, entityId: string): strin
 }
 
 function rowStatus(row: unknown): string | null {
-  return rowOf<{ status: string }>(row)?.status ?? null;
+  return checkedRow(rowStatusRowSchema, row)?.status ?? null;
 }
 
 function guardedUpdate(

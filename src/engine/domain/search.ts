@@ -1,5 +1,8 @@
 import type { Database } from "bun:sqlite";
-import { rows as rowsOf } from "#src/shared/core.ts";
+import { z } from "zod";
+import { checkedRows } from "#src/shared/schema.ts";
+
+const searchIndexRowSchema = z.object({ kind: z.string(), entity_id: z.string(), snippet: z.string() });
 
 export function indexFor(
   db: Database,
@@ -42,7 +45,8 @@ export function searchIndex(
   if (!match) return [];
   const limit = options.limit ?? 20;
   const rows = options.kind
-    ? rowsOf<{ kind: string; entity_id: string; snippet: string }>(
+    ? checkedRows(
+        searchIndexRowSchema,
         db
           .query(
             `SELECT s.kind, s.entity_id, snippet(search_fts, 0, '[', ']', '...', 12) AS snippet
@@ -52,7 +56,8 @@ export function searchIndex(
           )
           .all(match, options.kind, limit),
       )
-    : rowsOf<{ kind: string; entity_id: string; snippet: string }>(
+    : checkedRows(
+        searchIndexRowSchema,
         db
           .query(
             `SELECT s.kind, s.entity_id, snippet(search_fts, 0, '[', ']', '...', 12) AS snippet

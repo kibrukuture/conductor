@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import {
   ensurePlanFinish,
   getPlanFinish,
@@ -11,8 +12,9 @@ import {
 import { appendTruthEvent } from "#src/capabilities/truth/index.ts";
 import { createPlan } from "#src/engine/domain/plans.ts";
 import { setPlanFinishStatus } from "#src/engine/domain.ts";
-import { mustExist, row as rowOf, toJson } from "#src/shared/core.ts";
+import { mustExist, toJson } from "#src/shared/core.ts";
 import { MIGRATIONS, type Migration, migrate, openDatabase } from "#src/shared/db.ts";
+import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 
 const NOW = 1_700_000_000_000;
 const BEFORE_RECORD: Migration[] = MIGRATIONS.filter((migration) => migration.version <= 27);
@@ -88,7 +90,7 @@ describe("the plan finish record", () => {
     const untouched = mustExist(getPlanFinish(db, "none-plan"), "none record");
     expect(untouched.finish_status).toBe("none");
     expect(untouched.finish_merged_at).toBeNull();
-    expect(rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM plan_finish").get())?.n).toBe(4);
+    expect(checkedRow(countRowSchema, db.query("SELECT COUNT(*) AS n FROM plan_finish").get())?.n).toBe(4);
   });
 
   test("a new plan owns a none record from the same transaction", () => {
@@ -121,7 +123,10 @@ describe("the plan finish record", () => {
     const record = requirePlanFinish(db, plan.id);
     expect(record.finish_status).toBe("merged");
     const columns = mustExist(
-      rowOf<{ finish_status: string }>(db.query("SELECT finish_status FROM plans WHERE id = ?").get(plan.id)),
+      checkedRow(
+        z.object({ finish_status: z.string() }),
+        db.query("SELECT finish_status FROM plans WHERE id = ?").get(plan.id),
+      ),
       "plan columns",
     );
     expect(columns.finish_status).toBe("merged");
@@ -136,7 +141,8 @@ describe("the plan finish record", () => {
 
     const record = requirePlanFinish(db, plan.id);
     const stored = mustExist(
-      rowOf<{ finish_error_json: string; status: string }>(
+      checkedRow(
+        z.object({ finish_error_json: z.string(), status: z.string() }),
         db.query("SELECT finish_error_json, status FROM plans WHERE id = ?").get(plan.id),
       ),
       "plan columns",
@@ -168,8 +174,10 @@ describe("the plan finish record", () => {
     expect(setPlanFinishStatus(db, plan.id, "none", NOW)).toBe(true);
     expect(requirePlanFinish(db, plan.id).finish_status).toBe("none");
     expect(
-      rowOf<{ finish_status: string }>(db.query("SELECT finish_status FROM plans WHERE id = ?").get(plan.id))
-        ?.finish_status,
+      checkedRow(
+        z.object({ finish_status: z.string() }),
+        db.query("SELECT finish_status FROM plans WHERE id = ?").get(plan.id),
+      )?.finish_status,
     ).toBe("none");
   });
 

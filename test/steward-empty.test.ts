@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { advanceStewardState } from "#src/capabilities/steward/application/advance.ts";
 import type { LandedPorts } from "#src/capabilities/steward/domain/landed.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { mustExist, row as rowOf } from "#src/shared/core.ts";
+import { mustExist } from "#src/shared/core.ts";
+import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 import { makeCtx } from "#test/helpers.ts";
 
 function fakePorts(): LandedPorts {
@@ -31,7 +33,8 @@ describe("the empty Steward pool", () => {
     expect(await advanceStewardState(ctx.conductor, fakePorts())).toBe(0);
 
     const decision = mustExist(
-      rowOf<{ action: string; reason: string | null }>(
+      checkedRow(
+        z.object({ action: z.string(), reason: z.string().nullable() }),
         ctx.db.query("SELECT action, reason FROM steward_decisions ORDER BY created_at DESC LIMIT 1").get(),
       ),
       "decision",
@@ -45,7 +48,7 @@ describe("the empty Steward pool", () => {
     await advanceStewardState(ctx.conductor, fakePorts());
     await advanceStewardState(ctx.conductor, fakePorts());
     expect(
-      mustExist(rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM steward_decisions").get()), "row").n,
+      mustExist(checkedRow(countRowSchema, ctx.db.query("SELECT COUNT(*) AS n FROM steward_decisions").get()), "row").n,
     ).toBe(1);
   });
 });

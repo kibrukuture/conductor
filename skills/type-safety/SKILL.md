@@ -17,16 +17,16 @@ description: Writing or reviewing TypeScript in Conductor, or fixing a failure f
 
 - Decode with `decode(schema, input)` from `#src/shared/schema.ts`; never assert JSON, tool arguments, HTTP, files or MCP replies.
 - Reuse the decoders: `#src/runtime/payloads.ts`, `#src/app/mcp/args.ts`, `#src/agent/acceptance.ts`.
-- SQLite rows cross `row` / `rows` (`#src/shared/core.ts`) and the row decoders in `engine/row-decoders.ts`; do not index raw `unknown`.
-- `JSON.parse` stays `unknown`: use `recordOf`, `parseJson` or a schema.
-- Config and environment go through `loadConfig`; no `process.env` casts.
+- SQLite rows go through `checkedRow(schema, …)` / `checkedRows(schema, …)` (`#src/shared/schema.ts`). Each table has one schema, in its capability's `domain/`; a query with its own columns gets its own schema.
+- Stored JSON that decides something: `checkedJson(schema, text, fallback)`, which stops on a malformed value. JSON that is only shown: `jsonOr`. `parseJson` returns `unknown`.
+- Config and environment go through `loadConfig`, which refuses a field of the wrong kind by name; no `process.env` casts.
 
 ## Narrowing without assertions
 
 - `typeof`, `instanceof`, `in`, `Array.isArray`.
 - Shared decoders, never `x is T`: `asRecord`, `recordList`, `oneOf`, `stringList`, `textList`, `unknownList`, `numberOf`.
 - `assertNever` ends an exhaustive switch; the lint rule requires every union member to be handled.
-- `assertType<T>` is the one documented trust point for data already validated by its producer. Prefer a decoder.
+- There is no trust point: no `asserts x is T`, and no `read<T>(text): T` where only the caller picks `T`. Take a schema as a parameter instead.
 
 ## Conventions the gates do not enforce
 

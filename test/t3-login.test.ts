@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock, rows as rowsOf } from "#src/shared/core.ts";
+import { FixedClock } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRows } from "#src/shared/schema.ts";
 import { messageOf, projectDir, rejectionOf } from "#test/helpers.ts";
 
 const PROJECT_ROOT = projectDir();
@@ -47,9 +49,10 @@ describe("startT3Login", () => {
     expect(result.code).toBe("TESTCODE");
     expect(result.alreadyRunning).toBe(false);
     await new Promise((resolve) => setTimeout(resolve, 40));
-    const audit = rowsOf<{
-      action: string;
-    }>(db.query("SELECT action FROM audit_log WHERE action = 'session.reauthorized'").all());
+    const audit = checkedRows(
+      z.object({ action: z.string() }),
+      db.query("SELECT action FROM audit_log WHERE action = 'session.reauthorized'").all(),
+    );
     expect(audit.length).toBe(1);
     expect(captured).toContain("authorize");
   });

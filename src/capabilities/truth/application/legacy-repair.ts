@@ -1,12 +1,15 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import {
   canRebindFromTrailer,
   type RepairStepFacts,
   rebindStepFromTrailer,
 } from "#src/capabilities/truth/application/repair.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
-import { rows as rowsOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
+import { checkedRows } from "#src/shared/schema.ts";
+
+const readUnboundDonePlansRowSchema = z.object({ plan_id: z.string(), root_path: z.string() });
 
 /**
  * The one-time legacy repair. A plan with no base, or one already cancelled or
@@ -37,17 +40,20 @@ export interface LegacyRepairReport {
   readonly results: readonly LegacyPlanResult[];
 }
 
-interface LegacyRow {
-  readonly step_id: string;
-  readonly plan_id: string;
-  readonly key: string;
-  readonly root_path: string;
-  readonly branch: string | null;
-  readonly plan_status: string;
-}
+const legacyRowSchema = z.object({
+  step_id: z.string(),
+  plan_id: z.string(),
+  key: z.string(),
+  root_path: z.string(),
+  branch: z.string().nullable(),
+  plan_status: z.string(),
+});
+
+type LegacyRow = z.infer<typeof legacyRowSchema>;
 
 function readLegacySteps(db: Database): LegacyRow[] {
-  return rowsOf<LegacyRow>(
+  return checkedRows(
+    legacyRowSchema,
     db
       .query(
         `SELECT s.id AS step_id, s.plan_id, s.key, p.status AS plan_status, p.branch, w.root_path
@@ -81,7 +87,8 @@ interface UnboundDoneRow {
  * predicate. The legacy path archives it instead of leaving it in the slot.
  */
 function readUnboundDonePlans(db: Database): UnboundDoneRow[] {
-  const planList = rowsOf<{ plan_id: string; root_path: string }>(
+  const planList = checkedRows(
+    readUnboundDonePlansRowSchema,
     db
       .query(
         `SELECT p.id AS plan_id, w.root_path FROM plans p

@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import {
   ensurePlanFinish,
   movePlanFinishStatus,
@@ -12,8 +13,9 @@ import type {
   LandedPorts,
 } from "#src/capabilities/steward/domain/landed.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/index.ts";
-import { mustExist, parseJson, row as rowOf } from "#src/shared/core.ts";
+import { mustExist, parseRecord } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow } from "#src/shared/schema.ts";
 
 const NOW = 1_700_000_000_000;
 const PLAN = "pl-landed";
@@ -96,7 +98,8 @@ function fixture(): { db: Database; planId: string } {
 
 function eventPayload(db: Database): { id: string; payload_json: string | null } {
   return mustExist(
-    rowOf<{ id: string; payload_json: string | null }>(
+    checkedRow(
+      z.object({ id: z.string(), payload_json: z.string().nullable() }),
       db.query("SELECT id, payload_json FROM truth_events WHERE event = 'plan.merged' LIMIT 1").get(),
     ),
     "merge event",
@@ -265,7 +268,7 @@ describe("the landed predicate", () => {
 
   test("an event without a merge commit is not landed", async () => {
     const { db } = fixture();
-    const payload = parseJson<Record<string, unknown>>(eventPayload(db).payload_json, {});
+    const payload = parseRecord(eventPayload(db).payload_json);
     replaceEventPayload(db, { ...payload, mergeCommit: undefined });
     const result = await isPlanLanded(db, fakePorts().ports, PLAN);
     expect(result.landed).toBe(false);
@@ -274,7 +277,7 @@ describe("the landed predicate", () => {
 
   test("an event whose merge commit disagrees with the record is not landed", async () => {
     const { db } = fixture();
-    const payload = parseJson<Record<string, unknown>>(eventPayload(db).payload_json, {});
+    const payload = parseRecord(eventPayload(db).payload_json);
     payload["mergeCommit"] = "other-sha";
     replaceEventPayload(db, payload);
     const result = await isPlanLanded(db, fakePorts().ports, PLAN);
@@ -344,7 +347,7 @@ describe("the landed predicate", () => {
   test("the legacy null merge commit is reported and not inferred from PR 9", async () => {
     const { db } = fixture();
     db.query("UPDATE plan_finish SET finish_merge_commit = NULL WHERE plan_id = ?").run(PLAN);
-    const payload = parseJson<Record<string, unknown>>(eventPayload(db).payload_json, {});
+    const payload = parseRecord(eventPayload(db).payload_json);
     replaceEventPayload(db, { ...payload, mergeCommit: undefined });
     setFinishPr(db, { number: 9, url: "https://example.test/pr/9", headSha: HEAD, state: "merged" });
     const fake = fakePorts({

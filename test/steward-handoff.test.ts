@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import {
   ensurePlanFinish,
   movePlanFinishStatus,
@@ -10,7 +11,8 @@ import { readStewardState } from "#src/capabilities/steward/application/state.ts
 import type { LandedPorts } from "#src/capabilities/steward/domain/landed.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { mustExist, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { mustExist } from "#src/shared/core.ts";
+import { checkedRow, checkedRows, countRowSchema, idRowSchema } from "#src/shared/schema.ts";
 import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 const STEP = {
@@ -89,7 +91,8 @@ function seedLastPlan(ctx: TestCtx, planId: string): void {
 }
 
 function decisions(ctx: TestCtx): string[] {
-  return rowsOf<{ action: string }>(
+  return checkedRows(
+    z.object({ action: z.string() }),
     ctx.db.query("SELECT action FROM steward_decisions ORDER BY created_at, rowid").all(),
   ).map((row) => row.action);
 }
@@ -106,7 +109,7 @@ describe("the Steward handoff", () => {
 
     expect(advanced).toBe(1);
     expect(getPlan(ctx.db, activePlan.id)?.status).toBe("done");
-    const activeRows = rowsOf<{ id: string }>(ctx.db.query("SELECT id FROM plans WHERE status = 'active'").all());
+    const activeRows = checkedRows(idRowSchema, ctx.db.query("SELECT id FROM plans WHERE status = 'active'").all());
     expect(activeRows.map((row) => row.id)).toEqual([mustExist(drafts[0], "first draft").id]);
     for (const draft of drafts.slice(1)) expect(getPlan(ctx.db, draft.id)?.status).toBe("draft");
 
@@ -116,7 +119,8 @@ describe("the Steward handoff", () => {
     expect(decisions(ctx)).toContain("handoff");
     expect(
       mustExist(
-        rowOf<{ n: number }>(
+        checkedRow(
+          countRowSchema,
           ctx.db.query("SELECT COUNT(*) AS n FROM truth_events WHERE event = 'steward.handoff'").get(),
         ),
         "row",

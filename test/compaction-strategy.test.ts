@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { z } from "zod";
 import { Conductor } from "#src/engine/service.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { mustExist as mustExistRow } from "#src/shared/core.ts";
+import { checkedRow, checkedRows, countRowSchema, idRowSchema } from "#src/shared/schema.ts";
 import { decoded, jsonRecord, makeCtx, type TestCtx, textIn } from "#test/helpers.ts";
 
 function setup(strategy: "runtime" | "local", nativeCompaction = false) {
@@ -49,13 +50,17 @@ async function run(strategy: "runtime" | "local", native = false) {
   await underPressure(ctx, conductor);
   await conductor.tick();
   const audit = mustExistRow(
-    rowOf<{
-      after_json: string;
-    }>(ctx.db.query("SELECT after_json FROM audit_log WHERE action = 'session.compacted'").get()),
+    checkedRow(
+      z.object({ after_json: z.string() }),
+      ctx.db.query("SELECT after_json FROM audit_log WHERE action = 'session.compacted'").get(),
+    ),
     "row",
   );
   const artifact = mustExistRow(
-    rowOf<{ path: string }>(ctx.db.query("SELECT path FROM artifacts WHERE kind = 'compaction'").get()),
+    checkedRow(
+      z.object({ path: z.string() }),
+      ctx.db.query("SELECT path FROM artifacts WHERE kind = 'compaction'").get(),
+    ),
     "row",
   );
   const projected = decoded(
@@ -83,9 +88,10 @@ describe("compaction strategy", () => {
     expect(ctx.runtime.compacts).toContain("rt-1");
     expect(textIn(audit, "path")).toBe("native");
     const native = mustExistRow(
-      rowOf<{
-        n: number;
-      }>(ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'session.native_compaction'").get()),
+      checkedRow(
+        countRowSchema,
+        ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'session.native_compaction'").get(),
+      ),
       "row",
     );
     expect(native.n).toBe(1);
@@ -94,9 +100,10 @@ describe("compaction strategy", () => {
   test("the retained recent window is unchanged in every path", async () => {
     const runs = [await run("local"), await run("runtime"), await run("runtime", true)];
     const tails = runs.map(({ ctx, projected }) => {
-      const tape = rowsOf<{
-        id: string;
-      }>(ctx.db.query("SELECT id FROM events ORDER BY received_at DESC, rowid DESC LIMIT 2").all());
+      const tape = checkedRows(
+        idRowSchema,
+        ctx.db.query("SELECT id FROM events ORDER BY received_at DESC, rowid DESC LIMIT 2").all(),
+      );
       const tapeIds = new Set(tape.map((row) => row.id));
       const projectedIds = projected.entries.map((item) => item.id);
       return [...tapeIds].every((id) => projectedIds.includes(id));

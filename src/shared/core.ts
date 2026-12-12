@@ -121,9 +121,6 @@ export function stringList(input: unknown): string[] | null {
   return entries;
 }
 
-/** A documented trust point: the value was validated by its producer. */
-export function assertType<T>(_input: unknown): asserts _input is T {}
-
 /**
  * Removes secrets from a value before it is stored or logged. A sensitive key
  * is masked whole; a secret-looking string is masked in place.
@@ -158,15 +155,19 @@ export function isNetworkError(error: unknown): boolean {
   return cause !== undefined && cause !== error && isNetworkError(cause);
 }
 
-export function parseJson<T>(text: string | null | undefined, fallback: T): T {
-  if (text === null || text === undefined) return fallback;
+/** The parsed text, or null when there is none or it is not JSON. */
+export function parseJson(text: string | null | undefined): unknown {
+  if (text === null || text === undefined) return null;
   try {
-    const parsed: unknown = JSON.parse(text);
-    assertType<T>(parsed);
-    return parsed;
+    return JSON.parse(text);
   } catch {
-    return fallback;
+    return null;
   }
+}
+
+/** The stored JSON object, or an empty one when there is none. */
+export function parseRecord(text: string | null | undefined): Record<string, unknown> {
+  return asRecord(parseJson(text)) ?? {};
 }
 
 export function toJson(document: unknown): string {
@@ -199,22 +200,6 @@ export function assertNever(impossible: never): never {
 }
 
 /** SQLite hands back untyped rows; repositories narrow at this single seam. */
-export function rows<T>(input: unknown): T[] {
-  if (!Array.isArray(input)) return [];
-  const entries: T[] = [];
-  for (const entry of input) {
-    assertType<T>(entry);
-    entries.push(entry);
-  }
-  return entries;
-}
-
-export function row<T>(input: unknown): T | null {
-  if (input === null || input === undefined) return null;
-  assertType<T>(input);
-  return input;
-}
-
 /** The allowed option the candidate equals, or undefined. */
 export function oneOf<const T extends string>(candidate: unknown, allowedOptions: readonly T[]): T | undefined {
   return allowedOptions.find((entry) => entry === candidate);

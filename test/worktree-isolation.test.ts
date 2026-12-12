@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { z } from "zod";
 import {
   claimWorktree,
   createRunWorktree,
@@ -10,8 +11,9 @@ import {
   listWorktrees,
   mergeRunWorktree,
 } from "#src/capabilities/runs/index.ts";
-import { mustExist, row } from "#src/shared/core.ts";
+import { mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow } from "#src/shared/schema.ts";
 
 const NOW = 1_700_000_000_000;
 
@@ -117,7 +119,10 @@ function isAncestor(cwd: string, ancestor: string, descendant: string): boolean 
 
 function statusOf(seedData: Seed): string {
   return mustExist(
-    row<{ status: string }>(seedData.db.query("SELECT status FROM steps WHERE id = ?").get(seedData.stepId)),
+    checkedRow(
+      z.object({ status: z.string() }),
+      seedData.db.query("SELECT status FROM steps WHERE id = ?").get(seedData.stepId),
+    ),
     "row",
   ).status;
 }
@@ -128,7 +133,12 @@ function runRow(seedData: Seed): {
   result_commit: string | null;
 } {
   return mustExist(
-    row<{ worktree_path: string | null; base_commit: string | null; result_commit: string | null }>(
+    checkedRow(
+      z.object({
+        worktree_path: z.string().nullable(),
+        base_commit: z.string().nullable(),
+        result_commit: z.string().nullable(),
+      }),
       seedData.db.query("SELECT worktree_path, base_commit, result_commit FROM runs WHERE id = ?").get(seedData.runId),
     ),
     "row",

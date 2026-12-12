@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { ensurePlanFinish } from "#src/capabilities/plans/adapters/finish-record.ts";
 import { getPlan } from "#src/capabilities/plans/index.ts";
 import {
@@ -9,8 +10,9 @@ import {
   finishPlan,
 } from "#src/capabilities/truth/index.ts";
 import { setPlanFinishStatus } from "#src/engine/domain.ts";
-import { mustExist, parseJson, row as rowOf, rows } from "#src/shared/core.ts";
+import { mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedJson, checkedRow, checkedRows, idRowSchema } from "#src/shared/schema.ts";
 
 const NOW = 1_700_000_000_000;
 const PLAN = "pl-finish-runner";
@@ -118,7 +120,7 @@ function planOf(db: Database) {
 }
 
 function mergeEvents(db: Database): { id: string }[] {
-  return rows<{ id: string }>(db.query("SELECT id FROM truth_events WHERE event = 'plan.merged'").all());
+  return checkedRows(idRowSchema, db.query("SELECT id FROM truth_events WHERE event = 'plan.merged'").all());
 }
 
 describe("finish runner", () => {
@@ -218,16 +220,21 @@ describe("finish runner", () => {
     expect(plan.finish_status).toBe("merged");
     expect(plan.status).toBe("done");
     const event = mustExist(
-      rowOf<{ payload_json: string }>(
+      checkedRow(
+        z.object({ payload_json: z.string() }),
         setup.db.query("SELECT payload_json FROM truth_events WHERE event = 'plan.merged'").get(),
       ),
       "event",
     );
-    const payload = parseJson<{ mergeCommit: string; pr: number; isNoChange: boolean }>(event.payload_json, {
-      mergeCommit: "",
-      pr: -1,
-      isNoChange: false,
-    });
+    const payload = checkedJson(
+      z.object({ mergeCommit: z.string(), pr: z.number(), isNoChange: z.boolean() }),
+      event.payload_json,
+      {
+        mergeCommit: "",
+        pr: -1,
+        isNoChange: false,
+      },
+    );
     expect(payload).toMatchObject({ mergeCommit: "base-sha", pr: 0, isNoChange: true });
   });
 
@@ -262,12 +269,13 @@ describe("finish runner", () => {
     expect(setup.calls.opened).toBe(0);
     expect(planOf(setup.db).finish_status).toBe("merged");
     const finish = mustExist(
-      rowOf<{ finish_pr_json: string | null }>(
+      checkedRow(
+        z.object({ finish_pr_json: z.string().nullable() }),
         setup.db.query("SELECT finish_pr_json FROM plan_finish WHERE plan_id = ?").get(PLAN),
       ),
       "finish",
     );
-    const pr = parseJson<{ state: string }>(finish.finish_pr_json ?? "", { state: "" });
+    const pr = checkedJson(z.object({ state: z.string() }), finish.finish_pr_json ?? "", { state: "" });
     expect(pr.state).toBe("none");
   });
 

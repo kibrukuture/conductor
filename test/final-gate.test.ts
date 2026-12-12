@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { getPlan } from "#src/capabilities/plans/index.ts";
-import { mustExist, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
+import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 import { makeCtx, type TestCtx, THREE_STEPS } from "#test/helpers.ts";
 
 async function runPlan(ctx: TestCtx, planId: string, ticks = 20): Promise<void> {
@@ -40,7 +42,8 @@ describe("plan-level final gate", () => {
     const plan = start([{ kind: "command", command: "true" }]);
     // Run until all steps are done.
     for (let i = 0; i < 20; i++) {
-      const steps = rowsOf<{ status: string }>(
+      const steps = checkedRows(
+        z.object({ status: z.string() }),
         ctx.conductor.db.query("SELECT status FROM steps WHERE plan_id = ? AND plan_version = 1").all(plan.id),
       );
       if (steps.every((s) => s.status === "done")) break;
@@ -64,7 +67,8 @@ describe("plan-level final gate", () => {
     expect(done.status).toBe("done");
     expect(done.final_check_status).toBe("passed");
     const repair = mustExistRow(
-      rowOf<{ key: string; status: string; description: string }>(
+      checkedRow(
+        z.object({ key: z.string(), status: z.string(), description: z.string() }),
         ctx.db
           .query("SELECT key, status, description FROM steps WHERE plan_id = ? AND key LIKE 'final-repair-%'")
           .get(plan.id),
@@ -85,9 +89,10 @@ describe("plan-level final gate", () => {
     await ctx.conductor.tick();
     expect(getPlan(ctx.db, plan.id)?.status).not.toBe("done");
     const audit = mustExistRow(
-      rowOf<{
-        after_json: string;
-      }>(ctx.db.query("SELECT after_json FROM audit_log WHERE action = 'plan.final_check_repair_requested'").get()),
+      checkedRow(
+        z.object({ after_json: z.string() }),
+        ctx.db.query("SELECT after_json FROM audit_log WHERE action = 'plan.final_check_repair_requested'").get(),
+      ),
       "row",
     );
     expect(audit.after_json).toContain("gate broke");
@@ -96,7 +101,8 @@ describe("plan-level final gate", () => {
   test("steps still gate each other before the final check runs", async () => {
     const plan = start([{ kind: "command", command: "true" }]);
     await ctx.conductor.tick();
-    const steps = rowsOf<{ key: string; status: string }>(
+    const steps = checkedRows(
+      z.object({ key: z.string(), status: z.string() }),
       ctx.db.query("SELECT key, status FROM steps WHERE plan_id = ? AND plan_version = 1 ORDER BY key").all(plan.id),
     );
     expect(steps.filter((s) => s.status !== "pending").length).toBeLessThanOrEqual(1);

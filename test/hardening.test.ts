@@ -2,13 +2,15 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { Conductor } from "#src/engine/service.ts";
 import { recordOf } from "#src/runtime/payloads.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { createRotatingLogger, RotatingFileWriter } from "#src/shared/logging.ts";
+import { checkedRow, checkedRows, countRowSchema } from "#src/shared/schema.ts";
 import { textIn } from "#test/helpers.ts";
 
 function tempDir(): string {
@@ -98,16 +100,20 @@ describe("disk guard", () => {
   test("an impossible free-space threshold blocks dispatch and audits once", async () => {
     const ctx = setup(Number.MAX_SAFE_INTEGER);
     expect(await ctx.conductor.dispatchReadySteps()).toBe(0);
-    expect(mustExistRow(rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM runs").get()), "row").n).toBe(0);
-    const audits = rowsOf<{
-      after_json: string;
-    }>(ctx.db.query("SELECT after_json FROM audit_log WHERE action = 'daemon.disk_low'").all());
+    expect(
+      mustExistRow(checkedRow(countRowSchema, ctx.db.query("SELECT COUNT(*) AS n FROM runs").get()), "row").n,
+    ).toBe(0);
+    const audits = checkedRows(
+      z.object({ after_json: z.string() }),
+      ctx.db.query("SELECT after_json FROM audit_log WHERE action = 'daemon.disk_low'").all(),
+    );
     expect(audits.length).toBe(1);
     // Within the same minute it is not audited again.
     await ctx.conductor.dispatchReadySteps();
     expect(
       mustExistRow(
-        rowOf<{ n: number }>(
+        checkedRow(
+          countRowSchema,
           ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'daemon.disk_low'").get(),
         ),
         "row",

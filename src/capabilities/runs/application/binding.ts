@@ -1,8 +1,9 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { refusedGateChange } from "#src/capabilities/runs/application/gate-guard.ts";
-import type { RunRow } from "#src/capabilities/runs/domain/run.ts";
-import { ConductorError, row as rowOf, toJson } from "#src/shared/core.ts";
+import { runRowSchema } from "#src/capabilities/runs/domain/run.ts";
+import { ConductorError, toJson } from "#src/shared/core.ts";
+import { checkedRow } from "#src/shared/schema.ts";
 
 export interface BindingRequest {
   readonly runId: string;
@@ -73,7 +74,7 @@ function updateRun(db: Database, runId: string, fields: BindingFields, now: numb
  * must say so explicitly; it cannot silently leave the columns empty.
  */
 export function recordRunBinding(db: Database, request: BindingRequest): BindingResult {
-  const run = rowOf<RunRow>(db.query("SELECT * FROM runs WHERE id = ?").get(request.runId));
+  const run = checkedRow(runRowSchema, db.query("SELECT * FROM runs WHERE id = ?").get(request.runId));
   if (!run) throw new ConductorError("not_found", `run ${request.runId}`);
   const evidence = { hash: request.evidence?.hash ?? null, path: request.evidence?.path ?? null };
   // Scope every git read to the tree this run owns. The shared root may carry
@@ -229,7 +230,10 @@ export function recordRunBinding(db: Database, request: BindingRequest): Binding
 
 /** A step is done only with a bound succeeded run or an explicit no-code-change. */
 export function assertStepBound(db: Database, stepId: string): BindingResult {
-  const run = rowOf<RunRow>(db.query("SELECT * FROM runs WHERE step_id = ? ORDER BY attempt DESC LIMIT 1").get(stepId));
+  const run = checkedRow(
+    runRowSchema,
+    db.query("SELECT * FROM runs WHERE step_id = ? ORDER BY attempt DESC LIMIT 1").get(stepId),
+  );
   if (!run) return { bound: false, noCodeChange: false, reason: "the step has no run" };
   if (run.no_code_change === 1) return { bound: true, noCodeChange: true, reason: null };
   if (run.result_commit && run.result_tree && run.changed_paths_json !== null) {

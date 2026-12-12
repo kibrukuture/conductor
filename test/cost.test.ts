@@ -2,13 +2,15 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { estimatedCost, modelCost, readUsage } from "#src/capabilities/models/index.ts";
 import { getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow, checkedRows, countRowSchema } from "#src/shared/schema.ts";
 
 const PRICES = { "pricey/model": { inputPerMTok: 3, outputPerMTok: 15 } };
 
@@ -78,15 +80,15 @@ describe("cost accounting", () => {
     await ctx.conductor.tick();
     await ctx.conductor.tick();
 
-    const ledger = rowsOf<{
-      tokens: number;
-      cost: number;
-    }>(ctx.db.query("SELECT * FROM budget_ledger").all());
+    const ledger = checkedRows(
+      z.object({ tokens: z.number(), cost: z.number() }),
+      ctx.db.query("SELECT * FROM budget_ledger").all(),
+    );
     expect(ledger.length).toBe(1);
     expect(mustExist(ledger[0], "ledger[0]").tokens).toBe(2_000_000);
     expect(mustExist(ledger[0], "ledger[0]").cost).toBe(18);
     const budget = mustExistRow(
-      rowOf<{ used_tokens: number }>(ctx.db.query("SELECT used_tokens FROM budgets LIMIT 1").get()),
+      checkedRow(z.object({ used_tokens: z.number() }), ctx.db.query("SELECT used_tokens FROM budgets LIMIT 1").get()),
       "row",
     );
     expect(budget.used_tokens).toBeGreaterThanOrEqual(2_000_000);
@@ -104,7 +106,7 @@ describe("cost accounting", () => {
     await ctx.conductor.tick();
     await ctx.conductor.tick();
     expect(
-      mustExistRow(rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM budget_ledger").get()), "row").n,
+      mustExistRow(checkedRow(countRowSchema, ctx.db.query("SELECT COUNT(*) AS n FROM budget_ledger").get()), "row").n,
     ).toBe(0);
   });
 });

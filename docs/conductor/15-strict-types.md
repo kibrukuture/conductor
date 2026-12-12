@@ -109,7 +109,7 @@ Keep, because it is erased or checked with no runtime surprise:
 - type aliases, interfaces, unions, intersections, literal types
 - generics, constrained generics, inference
 - `satisfies`, `as const`
-- predicates TypeScript infers by itself; a hand-written `x is T` is rejected (`CTS-PREDICATE`), and assertion functions follow in PR-5b
+- predicates TypeScript infers by itself; a hand-written `x is T` or `asserts x is T` is rejected (`CTS-PREDICATE`), and so is a type parameter no parameter uses (`CTS-RETURN-GENERIC`)
 - `readonly`, `Readonly<T>`, readonly arrays
 - template literal types, mapped and conditional types used sparingly
 - `unknown` at boundaries, narrowed immediately

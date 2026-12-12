@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { Conductor } from "#src/engine/service.ts";
 import { T3CliAdapter } from "#src/runtime/t3-cli.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
+import { mustExist as mustExistRow } from "#src/shared/core.ts";
+import { checkedRow, countRowSchema, idRowSchema } from "#src/shared/schema.ts";
 import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 const STALL_MS = 60_000;
@@ -50,7 +52,7 @@ function setup(options: { stale?: boolean; unreadable?: boolean } = {}): { ctx: 
   });
   conductor.submitPlan(plan.id);
   const step = mustExistRow(
-    rowOf<{ id: string }>(ctx.db.query("SELECT id FROM steps WHERE plan_id = ?").get(plan.id)),
+    checkedRow(idRowSchema, ctx.db.query("SELECT id FROM steps WHERE plan_id = ?").get(plan.id)),
     "row",
   );
   const started = now - 2 * STALL_MS;
@@ -65,14 +67,14 @@ function setup(options: { stale?: boolean; unreadable?: boolean } = {}): { ctx: 
 
 function runStatus(ctx: TestCtx): string {
   return mustExistRow(
-    rowOf<{ status: string }>(ctx.db.query("SELECT status FROM runs WHERE id = 'run-stall'").get()),
+    checkedRow(z.object({ status: z.string() }), ctx.db.query("SELECT status FROM runs WHERE id = 'run-stall'").get()),
     "row",
   ).status;
 }
 
 function stalledAudits(ctx: TestCtx): number {
   return mustExistRow(
-    rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'run.stalled'").get()),
+    checkedRow(countRowSchema, ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'run.stalled'").get()),
     "row",
   ).n;
 }

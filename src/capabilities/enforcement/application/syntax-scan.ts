@@ -42,6 +42,18 @@ function isDeclared(node: Node): boolean {
   );
 }
 
+function mentions(node: Node, name: string): boolean {
+  if (ts.isIdentifier(node) && node.text === name) return true;
+  return ts.forEachChild(node, (child) => mentions(child, name)) === true;
+}
+
+/** A function's type parameter that none of its parameters uses: only the caller decides what it is. */
+function isCallerChosen(declaration: ts.TypeParameterDeclaration): boolean {
+  const owner = declaration.parent;
+  if (!ts.isFunctionLike(owner)) return false;
+  return !owner.parameters.some((parameter) => parameter.type && mentions(parameter.type, declaration.name.text));
+}
+
 function isVagueType(node: Node): boolean {
   if (node.kind === ts.SyntaxKind.ObjectKeyword) return true;
   if (ts.isTypeLiteralNode(node)) return node.members.length === 0;
@@ -57,7 +69,8 @@ function ruleOf(node: Node): CheckRule | null {
   if (node.kind === ts.SyntaxKind.AnyKeyword) return CHECK_RULES.any;
   // `declare module` and `declare global` are rejected whole, as syntax.
   if (node.kind === ts.SyntaxKind.DeclareKeyword && !ts.isModuleDeclaration(node.parent)) return CHECK_RULES.declare;
-  if (ts.isTypePredicateNode(node) && !node.assertsModifier) return CHECK_RULES.predicate;
+  if (ts.isTypePredicateNode(node)) return CHECK_RULES.predicate;
+  if (ts.isTypeParameterDeclaration(node) && isCallerChosen(node)) return CHECK_RULES.returnGeneric;
   if (isOverload(node)) return CHECK_RULES.overload;
   if (isVagueType(node)) return CHECK_RULES.vagueType;
   // `let x!: T` and `field!: T` skip the definite-assignment check the same way.

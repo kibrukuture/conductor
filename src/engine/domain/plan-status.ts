@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import {
   type FinishCheck,
   movePlanFinishStatus,
@@ -7,14 +8,22 @@ import {
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/adapters/plan-repository.ts";
 import type { FinishStatus, PlanStatus } from "#src/capabilities/plans/domain/plan.ts";
 import { audit, transition } from "#src/engine/domain/audit.ts";
-import { ConductorError, mustExist, parseJson, row as rowOf } from "#src/shared/core.ts";
+import { ConductorError, mustExist, parseRecord } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
+import { checkedRow, idRowSchema } from "#src/shared/schema.ts";
+
+const isRepositoryPlanRowSchema = z.object({ root_path: z.string() });
+
+const otherActivePlanIdRowSchema = z.object({ workspace_id: z.string() });
+
+const readMergeEventRowSchema = z.object({ payload_json: z.string() });
 
 export type { FinishCheck } from "#src/capabilities/plans/adapters/finish-record.ts";
 
 /** True when the plan's workspace is inside a git work tree. */
 function isRepositoryPlan(db: Database, planId: string): boolean {
-  const workspace = rowOf<{ root_path: string }>(
+  const workspace = checkedRow(
+    isRepositoryPlanRowSchema,
     db
       .query(
         `SELECT w.root_path FROM plans p JOIN sessions s ON s.id = p.session_id
@@ -32,13 +41,15 @@ function isRepositoryPlan(db: Database, planId: string): boolean {
 
 /** The id of another active plan in the workspace, or null. */
 export function otherActivePlanId(db: Database, planId: string): string | null {
-  const planRow = rowOf<{ workspace_id: string }>(
+  const planRow = checkedRow(
+    otherActivePlanIdRowSchema,
     db
       .query("SELECT s.workspace_id AS workspace_id FROM plans p JOIN sessions s ON s.id = p.session_id WHERE p.id = ?")
       .get(planId),
   );
   if (!planRow) return null;
-  const owner = rowOf<{ id: string }>(
+  const owner = checkedRow(
+    idRowSchema,
     db
       .query(
         `SELECT p.id FROM plans p JOIN sessions s ON s.id = p.session_id
@@ -152,7 +163,8 @@ export interface MergeFacts {
 
 /** A merge recorded by an earlier finish attempt, so a retry never duplicates it. */
 export function readMergeEvent(db: Database, planId: string): MergeFacts | null {
-  const event = rowOf<{ payload_json: string }>(
+  const event = checkedRow(
+    readMergeEventRowSchema,
     db
       .query(
         "SELECT payload_json FROM truth_events WHERE event = 'plan.merged' AND json_extract(payload_json, '$.planId') = ? ORDER BY created_at DESC LIMIT 1",
@@ -160,7 +172,7 @@ export function readMergeEvent(db: Database, planId: string): MergeFacts | null 
       .get(planId),
   );
   if (!event) return null;
-  const payload = parseJson<Record<string, unknown>>(event.payload_json, {});
+  const payload = parseRecord(event.payload_json);
   return {
     head: typeof payload["head"] === "string" ? payload["head"] : "",
     mergeCommit: typeof payload["mergeCommit"] === "string" ? payload["mergeCommit"] : "",

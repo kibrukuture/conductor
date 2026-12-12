@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { lintStepAcceptance } from "#src/agent/acceptance.ts";
 import type { AcceptanceCriterion } from "#src/agent/verify.ts";
 import { ensureDogfoodEvidence } from "#src/capabilities/plans/application/evidence/dogfood-evidence.ts";
@@ -14,8 +15,11 @@ import { ensurePlanBranch } from "#src/capabilities/truth/index.ts";
 import { audit, createPlan as createPlanRow, indexFor, refreshReadySteps, transition } from "#src/engine/domain.ts";
 import type { PlanRow, StepInput } from "#src/engine/rows.ts";
 import { getPlan, getPlanSteps, getSession, validatePlanSteps } from "#src/engine/store.ts";
-import { ConductorError, mustExist, row as rowOf, toJson, ulid } from "#src/shared/core.ts";
+import { ConductorError, mustExist, toJson, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
+import { checkedRow } from "#src/shared/schema.ts";
+
+const updatePlanRowSchema = z.object({ diff_json: z.string().nullable() });
 
 export function updatePlan(
   host: PlanLifecycleHost,
@@ -63,7 +67,8 @@ export function updatePlan(
     );
     // A done step is proved history: the new version may depend on its key but
     // never re-opens it, so the run binding and the truth chain stay intact.
-    const versionRow = rowOf<{ diff_json: string | null }>(
+    const versionRow = checkedRow(
+      updatePlanRowSchema,
       host.db.query("SELECT diff_json FROM plan_versions WHERE plan_id = ? AND version = ?").get(planId, plan.version),
     );
     const doneKeys = new Set([

@@ -2,7 +2,8 @@ import { type CliContext, findSessionId, type parseArgs, print } from "#src/app/
 
 import { getSession, listSessions, upsertSession } from "#src/capabilities/sessions/index.ts";
 
-import { ConductorError, row as rowOf } from "#src/shared/core.ts";
+import { ConductorError } from "#src/shared/core.ts";
+import { checkedRow, idRowSchema } from "#src/shared/schema.ts";
 
 export function handleSessionCommand(
   ctx: CliContext,
@@ -32,9 +33,10 @@ export function handleSessionCommand(
         const runtimeId = String(parsed.flags["runtime"] ?? conductor.runtime.id);
         const runtimeSessionId = String(parsed.flags["runtime-session"] ?? parsed.positionalArgs[2] ?? "");
         if (!runtimeSessionId) throw new ConductorError("invalid_input", "pass --runtime-session <id>");
-        const workspace = rowOf<{
-          id: string;
-        }>(ctx.db.query("SELECT id FROM workspaces WHERE root_path = ?").get(conductor.workspaceRoot));
+        const workspace = checkedRow(
+          idRowSchema,
+          ctx.db.query("SELECT id FROM workspaces WHERE root_path = ?").get(conductor.workspaceRoot),
+        );
         if (!workspace) throw new ConductorError("not_found", "workspace is not registered");
         const session = upsertSession(ctx.db, {
           workspaceId: workspace.id,

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { getActiveLease } from "#src/capabilities/leases/index.ts";
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { listRuns } from "#src/capabilities/runs/index.ts";
@@ -9,8 +10,9 @@ import { claimOutbox, listTasks, recoverOutbox } from "#src/engine/domain.ts";
 import { Conductor } from "#src/engine/service.ts";
 import type { NormalizedEvent } from "#src/runtime/integrations.ts";
 import { FakeRuntime, type RuntimeCapabilities, type RuntimeEvent } from "#src/runtime/runtime.ts";
-import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow } from "#src/shared/schema.ts";
 import { projectDir, standInCompliantCheck } from "#test/helpers.ts";
 
 const PROJECT_ROOT = projectDir();
@@ -276,10 +278,10 @@ describe("chaos", () => {
     push.stopEventStream();
 
     const stored = mustExistRow(
-      rowOf<{
-        type: string;
-        status: string;
-      }>(db.query("SELECT type, status FROM events WHERE source_event_id = 'ev-stream-1'").get()),
+      checkedRow(
+        z.object({ type: z.string(), status: z.string() }),
+        db.query("SELECT type, status FROM events WHERE source_event_id = 'ev-stream-1'").get(),
+      ),
       "row",
     );
     expect(stored?.type).toBe("session_idle");

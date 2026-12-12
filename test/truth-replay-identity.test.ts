@@ -3,11 +3,13 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { z } from "zod";
 import { ensurePlanFinish } from "#src/capabilities/plans/adapters/finish-record.ts";
 import { requeueStaleSteps } from "#src/capabilities/truth/application/reconcile-stale.ts";
 import { reconcileTruth } from "#src/capabilities/truth/index.ts";
-import { mustExist, row } from "#src/shared/core.ts";
+import { mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow } from "#src/shared/schema.ts";
 
 const NOW = 1_700_000_000_000;
 
@@ -78,7 +80,10 @@ function bind(target: Seed, sha: string, tree: string): void {
 
 function status(target: Seed): string {
   return mustExist(
-    row<{ status: string }>(target.db.query("SELECT status FROM steps WHERE id = ?").get(target.stepId)),
+    checkedRow(
+      z.object({ status: z.string() }),
+      target.db.query("SELECT status FROM steps WHERE id = ?").get(target.stepId),
+    ),
     "step",
   ).status;
 }
@@ -114,7 +119,8 @@ describe("a done step's identity across a replay", () => {
     expect(requeueStaleSteps(target.db, NOW + 1)).toBe(1);
     expect(status(target)).toBe("repairing");
     const reason = mustExist(
-      row<{ stale_reason: string | null }>(
+      checkedRow(
+        z.object({ stale_reason: z.string().nullable() }),
         target.db.query("SELECT stale_reason FROM steps WHERE id = ?").get(target.stepId),
       ),
       "step",

@@ -1,5 +1,9 @@
 import type { Database } from "bun:sqlite";
-import { row as rowOf, toJson, ulid } from "#src/shared/core.ts";
+import { z } from "zod";
+import { toJson, ulid } from "#src/shared/core.ts";
+import { checkedRow, idRowSchema } from "#src/shared/schema.ts";
+
+const finishStageRowSchema = z.object({ started_at: z.number() });
 
 export type StageName = "final_check" | "pr" | "gate" | "merge" | "branch_delete" | "done";
 export type StageStatus = "running" | "passed" | "failed" | "waiting" | "skipped";
@@ -32,7 +36,8 @@ export interface FinishStageInput {
  */
 export function startStage(input: StartStageInput): string {
   if (input.dedupeKey) {
-    const existing = rowOf<{ id: string }>(
+    const existing = checkedRow(
+      idRowSchema,
       input.db.query("SELECT id FROM plan_stage_events WHERE dedupe_key = ?").get(input.dedupeKey),
     );
     if (existing) return existing.id;
@@ -64,7 +69,8 @@ export function startStage(input: StartStageInput): string {
 
 /** Closes one stage and stores its duration. A retry opens a new row. */
 export function finishStage(input: FinishStageInput): void {
-  const existing = rowOf<{ started_at: number }>(
+  const existing = checkedRow(
+    finishStageRowSchema,
     input.db.query("SELECT started_at FROM plan_stage_events WHERE id = ?").get(input.id),
   );
   if (!existing) return;

@@ -15,7 +15,7 @@ import {
 } from "#src/engine/domain.ts";
 import type { ApprovalRow, PlanRow, StepRow } from "#src/engine/rows.ts";
 import { getPlan, getSession } from "#src/engine/store.ts";
-import { asRecord, ConductorError, hashString, mustExist, parseJson } from "#src/shared/core.ts";
+import { asRecord, ConductorError, hashString, mustExist, parseRecord } from "#src/shared/core.ts";
 
 export { createPlan, updatePlan } from "#src/capabilities/plans/application/plan-authoring.ts";
 export type { PlanLifecycleHost } from "#src/capabilities/plans/application/plan-host.ts";
@@ -47,7 +47,7 @@ export async function decide(
 ): Promise<ApprovalRow & { token?: string }> {
   const now = host.now;
   const approval = decideApproval(host.db, { id: approvalId, decision, decidedBy, reason, now });
-  const payload = parseJson<Record<string, unknown>>(approval.payload_json, {});
+  const payload = parseRecord(approval.payload_json);
   if (payload["scope"] === "attachment" && approval.session_id) {
     const classification = storedClassification(payload["classification"]);
     if (decision === "approved") {

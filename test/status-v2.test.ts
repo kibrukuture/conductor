@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { runBoardAction } from "#src/app/board-actions.ts";
 import { runCli } from "#src/app/cli.ts";
 import { callTool } from "#src/app/mcp/call-tool.ts";
@@ -10,7 +11,8 @@ import { captureRunFileChanges } from "#src/capabilities/runs/index.ts";
 import { statusDrafts } from "#src/engine/status-model.ts";
 import { recordOf } from "#src/runtime/payloads.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { mustExist, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { mustExist } from "#src/shared/core.ts";
+import { checkedRow, checkedRows, idRowSchema } from "#src/shared/schema.ts";
 import { makeCtx } from "#test/helpers.ts";
 
 const roots: string[] = [];
@@ -59,7 +61,7 @@ describe("file change capture", () => {
       steps: [{ key: "s", title: "s", description: "s", acceptance: [] }],
     });
     const step = mustExist(
-      rowOf<{ id: string }>(ctx.db.query("SELECT id FROM steps WHERE plan_id = ?").get(plan.id)),
+      checkedRow(idRowSchema, ctx.db.query("SELECT id FROM steps WHERE plan_id = ?").get(plan.id)),
       "step",
     );
     ctx.db
@@ -79,13 +81,14 @@ describe("file change capture", () => {
       now: ctx.clock.now(),
     });
     expect(written).toBe(5);
-    const changes = rowsOf<{
-      path: string;
-      old_path: string | null;
-      change_kind: string;
-      additions: number | null;
-      deletions: number | null;
-    }>(
+    const changes = checkedRows(
+      z.object({
+        path: z.string(),
+        old_path: z.string().nullable(),
+        change_kind: z.string(),
+        additions: z.number().nullable(),
+        deletions: z.number().nullable(),
+      }),
       ctx.db
         .query("SELECT path, old_path, change_kind, additions, deletions FROM run_file_changes ORDER BY path")
         .all(),
@@ -113,7 +116,8 @@ describe("stage events", () => {
     const id = startStage({ db: ctx.db, planId: plan.id, stage: "final_check", now: 1_000, attempt: 1 });
     finishStage({ db: ctx.db, id, status: "passed", now: 3_500 });
     const row = mustExist(
-      rowOf<{ status: string; duration_ms: number; attempt: number }>(
+      checkedRow(
+        z.object({ status: z.string(), duration_ms: z.number(), attempt: z.number() }),
         ctx.db.query("SELECT status, duration_ms, attempt FROM plan_stage_events WHERE id = ?").get(id),
       ),
       "stage",
@@ -200,7 +204,7 @@ describe("retire", () => {
       body: { confirmTitle: "retire me" },
     });
     const row = mustExist(
-      rowOf<{ status: string }>(ctx.db.query("SELECT status FROM plans WHERE id = ?").get(plan.id)),
+      checkedRow(z.object({ status: z.string() }), ctx.db.query("SELECT status FROM plans WHERE id = ?").get(plan.id)),
       "plan",
     );
     expect(row.status).toBe("cancelled");
@@ -226,7 +230,8 @@ describe("priority command and MCP surface", () => {
     });
     expect(code).toBe(0);
     const row = mustExist(
-      rowOf<{ priority: number; priority_reason: string }>(
+      checkedRow(
+        z.object({ priority: z.number(), priority_reason: z.string() }),
         ctx.db.query("SELECT priority, priority_reason FROM plans WHERE id = ?").get(plan.id),
       ),
       "plan",
@@ -247,7 +252,8 @@ describe("priority command and MCP surface", () => {
     );
     expect(result["priority"]).toBe(4);
     const row = mustExist(
-      rowOf<{ priority: number; priority_reason: string }>(
+      checkedRow(
+        z.object({ priority: z.number(), priority_reason: z.string() }),
         ctx.db.query("SELECT priority, priority_reason FROM plans WHERE id = ?").get(plan.id),
       ),
       "plan",
@@ -307,7 +313,7 @@ describe("plan hard delete", () => {
       steps: [{ key: "s", title: "s", description: "s", acceptance: [] }],
     });
     const step = mustExist(
-      rowOf<{ id: string }>(ctx.db.query("SELECT id FROM steps WHERE plan_id = ?").get(plan.id)),
+      checkedRow(idRowSchema, ctx.db.query("SELECT id FROM steps WHERE plan_id = ?").get(plan.id)),
       "step",
     );
     ctx.db

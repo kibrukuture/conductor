@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import { keptStepKeyList } from "#src/capabilities/plans/index.ts";
-import { row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 
 export interface StewardWorkspace {
   readonly id: string;
@@ -110,102 +111,102 @@ export interface StewardView {
   readonly now: number;
 }
 
-interface WorkspaceRow {
-  readonly id: string;
-  readonly name: string;
-  readonly root_path: string;
-}
+const workspaceRowSchema = z.object({ id: z.string(), name: z.string(), root_path: z.string() });
 
-interface PlanRow {
-  readonly id: string;
-  readonly title: string;
-  readonly status: string;
-  readonly created_at: number;
-  readonly branch: string | null;
-  readonly base_commit: string | null;
-  readonly final_check_status: string;
-  readonly version: number;
-  readonly version_json: string | null;
-  readonly finish_plan_id: string | null;
-  readonly finish_status: string | null;
-  readonly finish_error_json: string | null;
-  readonly finish_started_at: number | null;
-  readonly finish_waiting_reason: string | null;
-  readonly finish_next_retry_at: number | null;
-  readonly finish_pr_json: string | null;
-  readonly finish_gate_json: string | null;
-  readonly finish_merge_commit: string | null;
-  readonly finish_merged_at: number | null;
-  readonly finish_branch_deleted_at: number | null;
-  readonly has_merge_event: number;
-}
+const planRowSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  status: z.string(),
+  created_at: z.number(),
+  branch: z.string().nullable(),
+  base_commit: z.string().nullable(),
+  final_check_status: z.string(),
+  version: z.number(),
+  version_json: z.string().nullable(),
+  finish_plan_id: z.string().nullable(),
+  finish_status: z.string().nullable(),
+  finish_error_json: z.string().nullable(),
+  finish_started_at: z.number().nullable(),
+  finish_waiting_reason: z.string().nullable(),
+  finish_next_retry_at: z.number().nullable(),
+  finish_pr_json: z.string().nullable(),
+  finish_gate_json: z.string().nullable(),
+  finish_merge_commit: z.string().nullable(),
+  finish_merged_at: z.number().nullable(),
+  finish_branch_deleted_at: z.number().nullable(),
+  has_merge_event: z.number(),
+});
 
-interface StepRow {
-  readonly plan_id: string;
-  readonly plan_version: number;
-  readonly id: string;
-  readonly key: string;
-  readonly status: string;
-  readonly attempt_count: number;
-  readonly max_attempts: number;
-  readonly updated_at: number;
-}
+type PlanRow = z.infer<typeof planRowSchema>;
 
-interface LeaseRow {
-  readonly id: string;
-  readonly session_id: string;
-  readonly owner_id: string;
-  readonly acquired_at: number;
-  readonly heartbeat_at: number;
-  readonly expires_at: number;
-}
+const stepRowSchema = z.object({
+  plan_id: z.string(),
+  plan_version: z.number(),
+  id: z.string(),
+  key: z.string(),
+  status: z.string(),
+  attempt_count: z.number(),
+  max_attempts: z.number(),
+  updated_at: z.number(),
+});
 
-interface RunRow {
-  readonly id: string;
-  readonly step_id: string;
-  readonly session_id: string;
-  readonly status: string;
-  readonly attempt: number;
-  readonly started_at: number | null;
-  readonly ended_at: number | null;
-  readonly updated_at: number;
-}
+type StepRow = z.infer<typeof stepRowSchema>;
 
-interface StateRow {
-  readonly workspace_id: string;
-  readonly lease_owner: string | null;
-  readonly lease_expires_at: number | null;
-  readonly fencing_token: number;
-  readonly paused: number;
-  readonly consecutive_failures: number;
-  readonly last_decision_at: number | null;
-  readonly last_plan_id: string | null;
-  readonly last_progress_at: number | null;
-  readonly last_progress_plan_id: string | null;
-  readonly updated_at: number;
-}
+const leaseRowSchema = z.object({
+  id: z.string(),
+  session_id: z.string(),
+  owner_id: z.string(),
+  acquired_at: z.number(),
+  heartbeat_at: z.number(),
+  expires_at: z.number(),
+});
 
-interface DecisionRow {
-  readonly id: string;
-  readonly workspace_id: string;
-  readonly observed_plan_id: string | null;
-  readonly observed_status: string | null;
-  readonly observed_finish: string | null;
-  readonly chosen_plan_id: string | null;
-  readonly action: string;
-  readonly reason: string | null;
-  readonly fencing_token: number;
-  readonly idempotency_key: string;
-  readonly created_at: number;
-}
+const runRowSchema = z.object({
+  id: z.string(),
+  step_id: z.string(),
+  session_id: z.string(),
+  status: z.string(),
+  attempt: z.number(),
+  started_at: z.number().nullable(),
+  ended_at: z.number().nullable(),
+  updated_at: z.number(),
+});
 
-interface DeferralRow {
-  readonly plan_id: string;
-  readonly workspace_id: string;
-  readonly deferred_by: string;
-  readonly reason: string;
-  readonly deferred_at: number;
-}
+const stateRowSchema = z.object({
+  workspace_id: z.string(),
+  lease_owner: z.string().nullable(),
+  lease_expires_at: z.number().nullable(),
+  fencing_token: z.number(),
+  paused: z.number(),
+  consecutive_failures: z.number(),
+  last_decision_at: z.number().nullable(),
+  last_plan_id: z.string().nullable(),
+  last_progress_at: z.number().nullable(),
+  last_progress_plan_id: z.string().nullable(),
+  updated_at: z.number(),
+});
+
+const decisionRowSchema = z.object({
+  id: z.string(),
+  workspace_id: z.string(),
+  observed_plan_id: z.string().nullable(),
+  observed_status: z.string().nullable(),
+  observed_finish: z.string().nullable(),
+  chosen_plan_id: z.string().nullable(),
+  action: z.string(),
+  reason: z.string().nullable(),
+  fencing_token: z.number(),
+  idempotency_key: z.string(),
+  created_at: z.number(),
+});
+
+const deferralRowSchema = z.object({
+  plan_id: z.string(),
+  workspace_id: z.string(),
+  deferred_by: z.string(),
+  reason: z.string(),
+  deferred_at: z.number(),
+});
 
 function hasTable(db: Database, name: string): boolean {
   return db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name) !== null;
@@ -245,12 +246,14 @@ function finishOf(planRow: PlanRow): StewardFinish | null {
  * snapshot reports no state rather than failing a tick.
  */
 export function stewardView(db: Database, workspaceId: string, now: number): StewardView | null {
-  const workspace = rowOf<WorkspaceRow>(
+  const workspace = checkedRow(
+    workspaceRowSchema,
     db.query("SELECT id, name, root_path FROM workspaces WHERE id = ?").get(workspaceId),
   );
   if (!workspace) return null;
 
-  const planRows = rowsOf<PlanRow>(
+  const planRows = checkedRows(
+    planRowSchema,
     db
       .query(
         `SELECT p.id, p.title, p.status, p.created_at, p.branch, p.base_commit,
@@ -272,7 +275,8 @@ export function stewardView(db: Database, workspaceId: string, now: number): Ste
       .all(workspaceId),
   );
 
-  const stepRows = rowsOf<StepRow>(
+  const stepRows = checkedRows(
+    stepRowSchema,
     db
       .query(
         `SELECT s.plan_id, s.plan_version, s.id, s.key, s.status, s.attempt_count, s.max_attempts, s.updated_at
@@ -322,7 +326,8 @@ export function stewardView(db: Database, workspaceId: string, now: number): Ste
     steps: stepsByPlan.get(row.id) ?? [],
   }));
 
-  const leases = rowsOf<LeaseRow>(
+  const leases = checkedRows(
+    leaseRowSchema,
     db
       .query(
         `SELECT l.id, l.session_id, l.owner_id, l.acquired_at, l.heartbeat_at, l.expires_at
@@ -341,7 +346,8 @@ export function stewardView(db: Database, workspaceId: string, now: number): Ste
     expiresAt: row.expires_at,
   }));
 
-  const runs = rowsOf<RunRow>(
+  const runs = checkedRows(
+    runRowSchema,
     db
       .query(
         `SELECT r.id, r.step_id, r.session_id, r.status, r.attempt, r.started_at, r.ended_at, r.updated_at
@@ -367,7 +373,8 @@ export function stewardView(db: Database, workspaceId: string, now: number): Ste
   let deferralRecords: StewardDeferral[] = [];
 
   if (hasTable(db, "steward_state")) {
-    const state = rowOf<StateRow>(
+    const state = checkedRow(
+      stateRowSchema,
       db
         .query(
           `SELECT workspace_id, lease_owner, lease_expires_at, fencing_token, paused,
@@ -395,7 +402,8 @@ export function stewardView(db: Database, workspaceId: string, now: number): Ste
   }
 
   if (hasTable(db, "steward_decisions")) {
-    const decision = rowOf<DecisionRow>(
+    const decision = checkedRow(
+      decisionRowSchema,
       db
         .query(
           `SELECT id, workspace_id, observed_plan_id, observed_status,
@@ -425,7 +433,8 @@ export function stewardView(db: Database, workspaceId: string, now: number): Ste
   }
 
   if (hasTable(db, "steward_deferrals")) {
-    deferralRecords = rowsOf<DeferralRow>(
+    deferralRecords = checkedRows(
+      deferralRowSchema,
       db
         .query(
           `SELECT plan_id, workspace_id, deferred_by, reason, deferred_at

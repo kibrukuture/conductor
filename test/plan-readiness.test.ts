@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { repair } from "#src/capabilities/repairs/index.ts";
 import { advancePlanReadiness, completeVerification, releaseDependentSteps } from "#src/engine/domain.ts";
 import type { StepRow } from "#src/engine/rows.ts";
-import { rows as rowsOf } from "#src/shared/core.ts";
+import { checkedRows } from "#src/shared/schema.ts";
 import { makeCtx } from "#test/helpers.ts";
 
 interface Chain {
@@ -50,7 +51,8 @@ function setStep(
 }
 
 function statusOf(ctx: ReturnType<typeof makeCtx>, stepId: string): { status: string; stale_reason: string | null } {
-  const found = rowsOf<{ status: string; stale_reason: string | null }>(
+  const found = checkedRows(
+    z.object({ status: z.string(), stale_reason: z.string().nullable() }),
     ctx.db.query("SELECT status, stale_reason FROM steps WHERE id = ?").all(stepId),
   )[0];
   if (!found) throw new Error(`step ${stepId} missing`);
@@ -74,7 +76,8 @@ describe("readiness follows state", () => {
     completeVerification(ctx.db, { stepId: chain.first.id, hasPassed: true, now: ctx.clock.now() });
 
     expect(statusOf(ctx, chain.second.id)).toEqual({ status: "ready", stale_reason: null });
-    const audits = rowsOf<{ action: string }>(
+    const audits = checkedRows(
+      z.object({ action: z.string() }),
       ctx.db.query("SELECT action FROM audit_log WHERE action = 'step.dependent_released'").all(),
     );
     expect(audits).toHaveLength(1);

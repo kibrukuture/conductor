@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import {
   buildCritiquePrompt,
   buildReviewPrompt,
@@ -10,8 +11,8 @@ import {
   reviewMergeChunks,
   splitMergeDiff,
 } from "#src/capabilities/truth/index.ts";
-import { parseJson, rows } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedJson, checkedRows } from "#src/shared/schema.ts";
 
 const NOW = 1_700_000_000_000;
 const HASH = "a".repeat(64);
@@ -258,11 +259,13 @@ describe("merge referee adversarial review", () => {
     expect(verdict.critiqueHash).toHaveLength(64);
     expect(verdict.diffHash).toHaveLength(64);
 
-    const events = rows<{ event: string; payload_json: string }>(
+    const events = checkedRows(
+      z.object({ event: z.string(), payload_json: z.string() }),
       db.query("SELECT event, payload_json FROM truth_events WHERE event = 'merge.reviewed'").all(),
     );
     expect(events).toHaveLength(1);
-    const payload = parseJson<{ decision?: string; model?: string; diffHash?: string }>(
+    const payload = checkedJson(
+      z.object({ decision: z.string().optional(), model: z.string().optional(), diffHash: z.string().optional() }),
       events[0]?.payload_json ?? "{}",
       {},
     );

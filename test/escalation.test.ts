@@ -2,13 +2,15 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { blockStep } from "#src/engine/domain.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock, mustExist, rows as rowsOf } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRows } from "#src/shared/schema.ts";
 
 function setup(options: { enabled: boolean; fixWhen?: string }) {
   const db = openDatabase(":memory:");
@@ -77,7 +79,8 @@ async function runUntilBlocked(ctx: ReturnType<typeof setup>): Promise<void> {
 }
 
 function levelsOf(ctx: ReturnType<typeof setup>): string[] {
-  return rowsOf<{ level: string }>(
+  return checkedRows(
+    z.object({ level: z.string() }),
     ctx.db
       .query(
         "SELECT json_extract(after_json, '$.level') AS level FROM audit_log WHERE action = 'step.escalated' ORDER BY id",

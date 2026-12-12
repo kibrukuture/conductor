@@ -12,12 +12,14 @@
 import { copyFileSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { type CompactionPolicy, projectSession } from "#src/capabilities/compaction/index.ts";
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
-import { FixedClock, mustExist, rows as rowsOf } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { type Database, openDatabase } from "#src/shared/db.ts";
+import { checkedRows } from "#src/shared/schema.ts";
 
 export interface Scenario {
   name: string;
@@ -59,7 +61,7 @@ export interface Outcome {
 }
 
 function tapeText(db: Database): string {
-  return rowsOf<{ payload_json: string }>(db.query("SELECT payload_json FROM events").all())
+  return checkedRows(z.object({ payload_json: z.string() }), db.query("SELECT payload_json FROM events").all())
     .map((row) => row.payload_json)
     .join("\n");
 }

@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import { listPlans as listPlanRows } from "#src/capabilities/plans/index.ts";
 import { readDispatchBlocked } from "#src/capabilities/runs/index.ts";
 import { stewardStatus } from "#src/capabilities/steward/index.ts";
@@ -16,8 +17,39 @@ import type { PlanRow, TaskRow } from "#src/engine/rows.ts";
 import { statusLine } from "#src/engine/status-line.ts";
 import { statusPlans } from "#src/engine/status-model.ts";
 import type { ConnectionHealth } from "#src/runtime/health.ts";
-import { mustExist, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { mustExist } from "#src/shared/core.ts";
+import { checkedRow, checkedRows, idRowSchema } from "#src/shared/schema.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";
+
+const statusRowSchema = z.object({ plan_id: z.string(), branch: z.string(), base_commit: z.string().nullable() });
+
+const statusThreadRowSchema = z.object({ thread_busy_since: z.number().nullable() });
+
+const statusLeaseRowSchema = z.object({ owner_id: z.string() });
+
+const countsRowSchema = z.record(z.string(), z.number());
+
+const recentRunRowSchema = z.object({
+  id: z.string(),
+  status: z.string(),
+  attempt: z.number(),
+  startedAt: z.number().nullable(),
+  endedAt: z.number().nullable(),
+  stepKey: z.string(),
+  stepTitle: z.string(),
+  planId: z.string(),
+  planTitle: z.string(),
+});
+
+const recentEventRowSchema = z.object({
+  id: z.string(),
+  source: z.string(),
+  type: z.string(),
+  status: z.string(),
+  receivedAt: z.number(),
+  processedAt: z.number().nullable(),
+  lastError: z.string().nullable(),
+});
 
 /** Read-only views for the agent and the status command. */
 export interface ReadModelHost {
@@ -33,7 +65,8 @@ export interface ReadModelHost {
 
 export function status(host: ReadModelHost): Record<string, unknown> {
   const counts = mustExist(
-    rowOf<Record<string, number>>(
+    checkedRow(
+      countsRowSchema,
       host.db
         .query(
           `SELECT
@@ -49,10 +82,12 @@ export function status(host: ReadModelHost): Record<string, unknown> {
     ),
     "row",
   );
-  const workspace = rowOf<{ id: string }>(
+  const workspace = checkedRow(
+    idRowSchema,
     host.db.query("SELECT id FROM workspaces WHERE root_path = ?").get(host.workspaceRoot),
   );
-  const activeBranchList = rowsOf<{ plan_id: string; branch: string; base_commit: string | null }>(
+  const activeBranchList = checkedRows(
+    statusRowSchema,
     host.db
       .query(
         "SELECT id AS plan_id, branch, base_commit FROM plans WHERE status = 'active' AND branch IS NOT NULL ORDER BY created_at",
@@ -61,10 +96,12 @@ export function status(host: ReadModelHost): Record<string, unknown> {
   );
   const period = new Date(host.now).toISOString().slice(0, 10);
   const budget = workspace ? getBudgetByScope(host.db, "day", workspace.id, period) : null;
-  const thread = rowOf<{ thread_busy_since: number | null }>(
+  const thread = checkedRow(
+    statusThreadRowSchema,
     host.db.query("SELECT thread_busy_since FROM sessions ORDER BY updated_at DESC, created_at DESC LIMIT 1").get(),
   );
-  const lease = rowOf<{ owner_id: string }>(
+  const lease = checkedRow(
+    statusLeaseRowSchema,
     host.db
       .query(
         "SELECT owner_id FROM leases WHERE released_at IS NULL AND expires_at > ? ORDER BY created_at DESC LIMIT 1",
@@ -152,7 +189,8 @@ export function recall(
 
 export function recentRuns(host: ReadModelHost, limit = 20): Record<string, unknown>[] {
   const capped = Math.min(Math.max(1, Math.floor(limit)), 100);
-  return rowsOf<Record<string, unknown>>(
+  return checkedRows(
+    recentRunRowSchema,
     host.db
       .query(
         `SELECT r.id, r.status, r.attempt, r.started_at AS startedAt, r.ended_at AS endedAt,
@@ -166,7 +204,8 @@ export function recentRuns(host: ReadModelHost, limit = 20): Record<string, unkn
 
 export function recentEvents(host: ReadModelHost, limit = 20): Record<string, unknown>[] {
   const capped = Math.min(Math.max(1, Math.floor(limit)), 100);
-  return rowsOf<Record<string, unknown>>(
+  return checkedRows(
+    recentEventRowSchema,
     host.db
       .query(
         `SELECT id, source, type, status, received_at AS receivedAt, processed_at AS processedAt, last_error AS lastError

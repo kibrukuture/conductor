@@ -14,7 +14,8 @@ import {
 } from "#src/engine/store.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { ConductorError, row as rowOf, toJson, ulid } from "#src/shared/core.ts";
+import { ConductorError, toJson, ulid } from "#src/shared/core.ts";
+import { checkedRow, idRowSchema } from "#src/shared/schema.ts";
 
 type ApprovalInput = Parameters<typeof createApproval>[1];
 
@@ -38,9 +39,10 @@ export function registerWorkspace(
   host: SessionAttachmentHost,
   input: { name: string; rootPath: string; policy?: unknown },
 ): ReturnType<typeof getWorkspace> {
-  const isExisting = rowOf<{
-    id: string;
-  }>(host.db.query("SELECT * FROM workspaces WHERE root_path = ?").get(input.rootPath));
+  const isExisting = checkedRow(
+    idRowSchema,
+    host.db.query("SELECT * FROM workspaces WHERE root_path = ?").get(input.rootPath),
+  );
   if (isExisting) return getWorkspace(host.db, isExisting.id);
   const now = host.now;
   const id = ulid();

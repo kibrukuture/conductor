@@ -1,16 +1,19 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import { resolveModel, SqliteModelHealth } from "#src/capabilities/models/index.ts";
 import {
   REPAIR_LEVEL_ORDER,
   type RepairLevel,
   repairLevelAt,
 } from "#src/capabilities/plans/application/repair-levels.ts";
+import { stepRowSchema } from "#src/capabilities/plans/domain/plan.ts";
 import { audit, enqueueOutbox } from "#src/engine/domain.ts";
-import type { StepRow } from "#src/engine/rows.ts";
 import { getPlan } from "#src/engine/store.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
+import { checkedRow, checkedRows, countRowSchema } from "#src/shared/schema.ts";
+
+const currentStepLevelRowSchema = z.object({ level: z.string().nullable() });
 
 /** The state blocked-step escalation reads. */
 export interface EscalationHost {
@@ -36,7 +39,8 @@ export function escalateBlockedSteps(host: EscalationHost): Promise<number> {
   const escalation = host.config.policy.escalation;
   if (!escalation.enabled) return Promise.resolve(0);
   const now = host.now;
-  const steps = rowsOf<StepRow>(
+  const steps = checkedRows(
+    stepRowSchema,
     host.db
       .query(
         `SELECT s.* FROM steps s JOIN plans p ON p.id = s.plan_id
@@ -95,7 +99,8 @@ export function escalateBlockedSteps(host: EscalationHost): Promise<number> {
 /** How many times this step has climbed a level already. */
 function stepLevelCount(db: Database, stepId: string): number {
   return (
-    rowOf<{ n: number }>(
+    checkedRow(
+      countRowSchema,
       db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'step.escalated' AND entity_id = ?").get(stepId),
     )?.n ?? 0
   );
@@ -103,7 +108,8 @@ function stepLevelCount(db: Database, stepId: string): number {
 
 /** The level a step is working at now; "repair" until it first gets stuck. */
 export function currentStepLevel(db: Database, stepId: string): RepairLevel {
-  const latest = rowOf<{ level: string | null }>(
+  const latest = checkedRow(
+    currentStepLevelRowSchema,
     db
       .query(
         `SELECT json_extract(after_json, '$.level') AS level FROM audit_log

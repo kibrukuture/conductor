@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { backoffMs, claim, finish } from "#src/capabilities/effects/application/effect-lease.ts";
 import type {
   EffectContext,
@@ -6,7 +7,9 @@ import type {
   EffectResult,
 } from "#src/capabilities/effects/domain/effect.ts";
 import { audit } from "#src/engine/domain/audit.ts";
-import { row as rowOf } from "#src/shared/core.ts";
+import { checkedRow } from "#src/shared/schema.ts";
+
+const isCurrentRowSchema = z.object({ token: z.number(), status: z.string(), released_at: z.number().nullable() });
 
 /**
  * Runs one long effect once per entity. The claim, fence, heartbeat, classifier,
@@ -18,7 +21,7 @@ export async function withEffect<T>(
   run: (context: EffectContext) => Promise<T>,
 ): Promise<EffectResult<T>> {
   const now = host.now();
-  const claimOutcome = claim<T>(host, options, now);
+  const claimOutcome = claim(host, options, now);
   if (claimOutcome.kind === "busy") return { status: "busy" };
   if (claimOutcome.kind === "replay") return claimOutcome.replayOutcome;
   const lease = claimOutcome.lease;
@@ -44,7 +47,8 @@ export async function withEffect<T>(
 
   const isCurrent = (): boolean => {
     if (!isLive) return false;
-    const fresh = rowOf<{ token: number; status: string; released_at: number | null }>(
+    const fresh = checkedRow(
+      isCurrentRowSchema,
       host.db.query("SELECT token, status, released_at FROM effect_leases WHERE id = ?").get(lease.id),
     );
     return fresh !== null && fresh.token === lease.token && fresh.status === "active" && fresh.released_at === null;

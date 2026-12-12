@@ -1,3 +1,4 @@
+import { z } from "zod";
 import {
   cancelPlan,
   cleanupBranch,
@@ -9,8 +10,9 @@ import {
 import { deleteRunWorktree } from "#src/capabilities/runs/index.ts";
 import { audit } from "#src/engine/domain.ts";
 import type { Conductor } from "#src/engine/service.ts";
-import { ConductorError, mustExist, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { ConductorError, mustExist } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
+import { checkedRow, checkedRows, countRowSchema, idRowSchema } from "#src/shared/schema.ts";
 
 export type BoardAction = "pause" | "resume" | "retire" | "priority";
 
@@ -21,16 +23,17 @@ export interface BoardActionInput {
   readonly body: Record<string, unknown>;
 }
 
-interface LiveRun {
-  readonly id: string;
-}
+const liveRunSchema = z.object({ id: z.string() });
+
+type LiveRun = z.infer<typeof liveRunSchema>;
 
 function text(input: unknown): string {
   return typeof input === "string" ? input : "";
 }
 
 function liveRuns(conductor: Conductor, planId: string): LiveRun[] {
-  return rowsOf<LiveRun>(
+  return checkedRows(
+    liveRunSchema,
     conductor.db
       .query(
         `SELECT r.id FROM runs r JOIN steps s ON s.id = r.step_id
@@ -54,7 +57,8 @@ function retirePlan(conductor: Conductor, planId: string, confirmTitle: string):
   }
   cancelPlan(conductor, planId, "retired from the board");
   let worktrees = 0;
-  const runs = rowsOf<{ id: string }>(
+  const runs = checkedRows(
+    idRowSchema,
     conductor.db.query("SELECT id FROM runs WHERE step_id IN (SELECT id FROM steps WHERE plan_id = ?)").all(planId),
   );
   for (const run of runs) {
@@ -91,7 +95,8 @@ function moveDraft(conductor: Conductor, planId: string, direction: string): unk
   const plan = mustExist(getPlan(conductor.db, planId), "plan");
   if (plan.status !== "draft") throw new ConductorError("conflict", "only a draft can move in the queue");
   return tx(conductor.db, () => {
-    const rows = rowsOf<{ id: string }>(
+    const rows = checkedRows(
+      idRowSchema,
       conductor.db
         .query(
           `SELECT p.id FROM plans p JOIN sessions s ON s.id = p.session_id
@@ -134,7 +139,8 @@ export function deletePlanHard(conductor: Conductor, planId: string, confirmTitl
     throw new ConductorError("conflict", "a run is still live; pause and wait for it to stop before deleting");
   }
   let worktrees = 0;
-  const runs = rowsOf<{ id: string }>(
+  const runs = checkedRows(
+    idRowSchema,
     conductor.db.query("SELECT id FROM runs WHERE step_id IN (SELECT id FROM steps WHERE plan_id = ?)").all(planId),
   );
   for (const run of runs) {
@@ -199,7 +205,8 @@ export function runBoardAction(input: BoardActionInput): unknown {
 /** The number of drafts, used by the board header. */
 export function draftCount(conductor: Conductor, workspaceId: string): number {
   return (
-    rowOf<{ n: number }>(
+    checkedRow(
+      countRowSchema,
       conductor.db
         .query(
           `SELECT COUNT(*) AS n FROM plans p JOIN sessions s ON s.id = p.session_id

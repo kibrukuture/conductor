@@ -1,35 +1,41 @@
-export type ClassificationDecision =
-  | "ephemeral"
-  | "ask"
-  | "propose"
-  | "attached"
-  | "declined"
-  | "promoted"
-  | "detached"
-  | "disabled";
+import { z } from "zod";
 
-export type SessionMode = "off" | "auto" | "on";
+const CLASSIFICATION_DECISION_LIST = [
+  "ephemeral",
+  "ask",
+  "propose",
+  "attached",
+  "declined",
+  "promoted",
+  "detached",
+  "disabled",
+] as const;
+export type ClassificationDecision = (typeof CLASSIFICATION_DECISION_LIST)[number];
 
-export interface SessionRow {
-  id: string;
-  workspace_id: string;
-  runtime: string;
-  runtime_session_id: string;
-  mode: SessionMode;
-  classification_score: number | null;
-  classification_reasons_json: string | null;
-  classification_decision: ClassificationDecision | null;
-  classification_request_hash: string | null;
-  classifier_version: string | null;
-  classified_at: number | null;
-  attached_at: number | null;
-  detached_at: number | null;
-  continuation_count: number;
-  last_continuation_at: number | null;
-  force_handoff_at: number | null;
-  canary_pending_at: number | null;
-  canary_expected_json: string | null;
-  thread_busy_since: number | null;
-  created_at: number;
-  updated_at: number;
-}
+const SESSION_MODE_LIST = ["off", "auto", "on"] as const;
+export type SessionMode = (typeof SESSION_MODE_LIST)[number];
+
+export const sessionRowSchema = z.object({
+  id: z.string(),
+  workspace_id: z.string(),
+  runtime: z.string(),
+  runtime_session_id: z.string(),
+  mode: z.enum(SESSION_MODE_LIST),
+  classification_score: z.number().int().nullable(),
+  classification_reasons_json: z.string().nullable(),
+  classification_decision: z.enum(CLASSIFICATION_DECISION_LIST).nullable(),
+  classification_request_hash: z.string().nullable(),
+  classifier_version: z.string().nullable(),
+  classified_at: z.number().int().nullable(),
+  attached_at: z.number().int().nullable(),
+  detached_at: z.number().int().nullable(),
+  continuation_count: z.number().int(),
+  last_continuation_at: z.number().int().nullable(),
+  force_handoff_at: z.number().int().nullable(),
+  canary_pending_at: z.number().int().nullable(),
+  canary_expected_json: z.string().nullable(),
+  thread_busy_since: z.number().int().nullable(),
+  created_at: z.number().int(),
+  updated_at: z.number().int(),
+});
+export type SessionRow = z.infer<typeof sessionRowSchema>;

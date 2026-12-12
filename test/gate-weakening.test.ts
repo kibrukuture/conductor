@@ -7,7 +7,7 @@ import { getLatestRunForStep } from "#src/capabilities/runs/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock, row } from "#src/shared/core.ts";
+import { FixedClock } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { commitAll, fixtureRepo, git, writeFiles } from "#test/enforcement-fixtures.ts";
 
@@ -118,7 +118,7 @@ describe("protected files in a run", () => {
     expect(await state.attempt((worktree) => writeFiles(worktree, { "package.json": faked }))).toBe(false);
     expect(state.stepOf().status).toBe("repairing");
     expect(state.onBranch("package.json")).toBe(PACKAGE);
-    expect(row(state.db.query("SELECT 1 FROM audit_log WHERE action = 'gate.change_refused'").get())).not.toBeNull();
+    expect(state.db.query("SELECT 1 FROM audit_log WHERE action = 'gate.change_refused'").get()).not.toBeNull();
 
     await state.attempt((worktree) => writeFiles(worktree, { "package.json": PACKAGE, "src/a.txt": "a\n" }));
     expect(state.prompts.at(-1)).toContain('script "test" was changed');

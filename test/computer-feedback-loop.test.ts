@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import {
   blockOnExhaustion,
   type ComputerSession,
@@ -11,7 +12,7 @@ import {
 } from "#src/capabilities/computer/index.ts";
 import { getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { assertRegions, auditRecordingBundle } from "#src/capabilities/visual/index.ts";
-import { rows } from "#src/shared/core.ts";
+import { checkedRows } from "#src/shared/schema.ts";
 import { browserProofSkipReason } from "#test/browser-proof-gate.ts";
 import { makeCtx } from "#test/helpers.ts";
 
@@ -138,7 +139,8 @@ describe("computer feedback loop", () => {
 
       const blocked = blockOnExhaustion({ db: ctx.db, now: ctx.clock.now() }, step.id, outcome);
       expect(blocked.status).toBe("blocked");
-      const audits = rows<{ after_json: string }>(
+      const audits = checkedRows(
+        z.object({ after_json: z.string() }),
         ctx.db.query("SELECT after_json FROM audit_log WHERE action = 'step.feedback_exhausted'").all(),
       );
       expect(audits).toHaveLength(1);

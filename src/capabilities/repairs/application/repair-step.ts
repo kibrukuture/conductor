@@ -1,13 +1,17 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { z } from "zod";
 import { readStepFacts, recordRepair } from "#src/capabilities/repairs/application/repair-record.ts";
 import type { RepairHost, RepairOutcome, RepairRequest, RepairRule } from "#src/capabilities/repairs/domain/repair.ts";
 import { rebindStepFromTrailer } from "#src/capabilities/truth/index.ts";
 import { transition } from "#src/engine/domain/audit.ts";
 import { advancePlanReadiness } from "#src/engine/domain/plan-readiness.ts";
 import { evaluatePlan } from "#src/engine/domain/plan-status.ts";
-import { ConductorError, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { ConductorError } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
+import { checkedRow, checkedRows, idRowSchema } from "#src/shared/schema.ts";
+
+const completeStepRowSchema = z.object({ plan_id: z.string() });
 
 /** A manual completion: a reason, a commit or no_commit, and any live run cancelled. */
 export function completeStep(
@@ -29,7 +33,8 @@ export function completeStep(
         "a manual completion in a repository needs evidence.commit or evidence.no_commit",
       );
     }
-    const liveRuns = rowsOf<{ id: string }>(
+    const liveRuns = checkedRows(
+      idRowSchema,
       host.db
         .query("SELECT id FROM runs WHERE step_id = ? AND status IN ('queued','running','uncertain')")
         .all(request.entityId),
@@ -45,7 +50,8 @@ export function completeStep(
     if (!hasChanged) {
       throw new ConductorError("conflict", `step ${request.entityId} changed while repairing`);
     }
-    const stepPlan = rowOf<{ plan_id: string }>(
+    const stepPlan = checkedRow(
+      completeStepRowSchema,
       host.db.query("SELECT plan_id FROM steps WHERE id = ?").get(request.entityId),
     );
     if (stepPlan) {

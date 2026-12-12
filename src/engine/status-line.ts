@@ -1,5 +1,12 @@
 import type { Database } from "bun:sqlite";
-import { parseJson, row as rowOf } from "#src/shared/core.ts";
+import { z } from "zod";
+import { checkedRow, countRowSchema, jsonOr } from "#src/shared/schema.ts";
+
+const finishErrorSchema = z.object({ check: z.string().nullish(), owner: z.string().nullish() });
+
+const blockedGateSchema = z.object({ gate: z.string().nullish(), detail: z.string().nullish() });
+
+const statusLineRowSchema = z.object({ total: z.number(), done: z.number().nullable() });
 
 /** The facts the status line reads. Every field is optional so a prompt host works. */
 export interface StatusLineHost {
@@ -9,20 +16,22 @@ export interface StatusLineHost {
   isKilled?(): boolean;
 }
 
-interface PlanLine {
-  readonly id: string;
-  readonly version: number;
-  readonly finish_status: string;
-  readonly finish_error_json: string | null;
-  readonly finish_waiting_reason: string | null;
-}
+const planLineSchema = z.object({
+  id: z.string(),
+  version: z.number(),
+  finish_status: z.string(),
+  finish_error_json: z.string().nullable(),
+  finish_waiting_reason: z.string().nullable(),
+});
 
-interface StepLine {
-  readonly key: string;
-  readonly status: string;
-  readonly dispatch_blocked_json: string | null;
-  readonly stale_reason: string | null;
-}
+type PlanLine = z.infer<typeof planLineSchema>;
+
+const stepLineSchema = z.object({
+  key: z.string(),
+  status: z.string(),
+  dispatch_blocked_json: z.string().nullable(),
+  stale_reason: z.string().nullable(),
+});
 
 const TRANSIENT_GATES = new Set(["thread_busy", "lease_held", "budget_exhausted", "concurrency_limit"]);
 
@@ -35,7 +44,7 @@ function gateClearReason(gate: string): string {
 
 function finishFailure(line: PlanLine, owner: string): string | null {
   if (line.finish_status !== "failed") return null;
-  const error = parseJson<{ check?: string; owner?: string }>(line.finish_error_json ?? "{}", {});
+  const error = jsonOr(finishErrorSchema, line.finish_error_json, {});
   return `blocked. plan ${line.id} finish failed at ${error.check ?? "the finish"}. ${error.owner ?? owner} must fix.`;
 }
 
@@ -57,11 +66,12 @@ export function statusLine(host: StatusLineHost): string {
     return `Conductor status: blocked. the kill switch is set. ${owner} must resume.`;
   }
 
-  const activePlan = rowOf<PlanLine>(
+  const activePlan = checkedRow(
+    planLineSchema,
     db.query(`SELECT ${PLAN_FIELDS} FROM plans WHERE status = 'active' ORDER BY updated_at DESC LIMIT 1`).get(),
   );
   const approvals =
-    rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM approvals WHERE status = 'pending'").get())?.n ?? 0;
+    checkedRow(countRowSchema, db.query("SELECT COUNT(*) AS n FROM approvals WHERE status = 'pending'").get())?.n ?? 0;
 
   if (activePlan) {
     const failed = finishFailure(activePlan, owner);
@@ -73,7 +83,8 @@ export function statusLine(host: StatusLineHost): string {
     if (approvals > 0) {
       return `Conductor status: waiting. ${approvals} approval(s) pending. clears when ${owner} approves.`;
     }
-    const step = rowOf<StepLine>(
+    const step = checkedRow(
+      stepLineSchema,
       db
         .query(
           `SELECT key, status, dispatch_blocked_json, stale_reason FROM steps
@@ -84,7 +95,7 @@ export function statusLine(host: StatusLineHost): string {
         .get(activePlan.id, activePlan.version),
     );
     if (step?.dispatch_blocked_json) {
-      const blocked = parseJson<{ gate?: string; detail?: string }>(step.dispatch_blocked_json, {});
+      const blocked = jsonOr(blockedGateSchema, step.dispatch_blocked_json, {});
       const gate = blocked.gate ?? "a dispatch gate";
       if (TRANSIENT_GATES.has(gate)) {
         return `Conductor status: waiting. plan ${activePlan.id} step ${step.key} is waiting on ${gate}: ${blocked.detail ?? ""}. clears when ${gateClearReason(gate)}.`;
@@ -97,7 +108,8 @@ export function statusLine(host: StatusLineHost): string {
     return `Conductor status: driving. daemon ${owner}. plan ${activePlan.id}. no runnable step.`;
   }
 
-  const blockedPlan = rowOf<PlanLine>(
+  const blockedPlan = checkedRow(
+    planLineSchema,
     db
       .query(
         `SELECT ${PLAN_FIELDS} FROM plans WHERE status = 'blocked' AND updated_at > ? ORDER BY updated_at DESC LIMIT 1`,
@@ -107,7 +119,8 @@ export function statusLine(host: StatusLineHost): string {
   if (blockedPlan) {
     const failed = finishFailure(blockedPlan, owner);
     if (failed) return `Conductor status: ${failed}`;
-    const blockedStep = rowOf<StepLine>(
+    const blockedStep = checkedRow(
+      stepLineSchema,
       db
         .query(
           `SELECT key, status, dispatch_blocked_json, stale_reason FROM steps
@@ -124,7 +137,8 @@ export function statusLine(host: StatusLineHost): string {
   if (approvals > 0) {
     return `Conductor status: waiting. ${approvals} approval(s) pending. clears when ${owner} approves.`;
   }
-  const total = rowOf<{ total: number; done: number }>(
+  const total = checkedRow(
+    statusLineRowSchema,
     db.query("SELECT COUNT(*) AS total, SUM(CASE WHEN status = 'done' THEN 1 ELSE 0 END) AS done FROM plans").get(),
   ) ?? { total: 0, done: 0 };
   if (total.total > 0 && total.done === total.total) {

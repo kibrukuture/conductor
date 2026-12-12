@@ -3,8 +3,10 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { listRuns, recordRunBinding } from "#src/capabilities/runs/index.ts";
-import { mustExist, row } from "#src/shared/core.ts";
+import { mustExist } from "#src/shared/core.ts";
+import { checkedRow } from "#src/shared/schema.ts";
 import { makeCtx } from "#test/helpers.ts";
 
 function git(root: string, args: readonly string[]): string {
@@ -50,16 +52,18 @@ function gateMergeRepo(): { root: string; mergeHead: string; firstParent: string
   return { root, mergeHead: git(root, ["rev-parse", "HEAD"]), firstParent };
 }
 
-interface RunBinding {
-  readonly base_commit: string | null;
-  readonly result_commit: string | null;
-  readonly changed_paths_json: string | null;
-  readonly base_kind: string | null;
-}
+const runBindingSchema = z.object({
+  base_commit: z.string().nullable(),
+  result_commit: z.string().nullable(),
+  changed_paths_json: z.string().nullable(),
+});
+
+type RunBinding = z.infer<typeof runBindingSchema>;
 
 function readBinding(db: Database, runId: string): RunBinding {
   return mustExist(
-    row<RunBinding>(
+    checkedRow(
+      runBindingSchema,
       db.query("SELECT base_commit, result_commit, changed_paths_json FROM runs WHERE id = ?").get(runId),
     ),
     "run",
@@ -95,7 +99,10 @@ async function dispatchOne(
   expect(runs).toHaveLength(1);
   const run = mustExist(runs[0], "run");
   const kind = mustExist(
-    row<{ base_kind: string | null }>(ctx.db.query("SELECT base_kind FROM runs WHERE id = ?").get(run.id)),
+    checkedRow(
+      z.object({ base_kind: z.string().nullable() }),
+      ctx.db.query("SELECT base_kind FROM runs WHERE id = ?").get(run.id),
+    ),
     "run",
   ).base_kind;
   return { base: run.base_commit, worktree: run.worktree_path, kind };
@@ -178,7 +185,8 @@ describe("dispatch records the attempt base", () => {
     expect(await ctx.conductor.dispatchReadySteps()).toBe(0);
     expect(listRuns(ctx.db)).toHaveLength(0);
     const blocked = mustExist(
-      row<{ dispatch_blocked_json: string | null }>(
+      checkedRow(
+        z.object({ dispatch_blocked_json: z.string().nullable() }),
         ctx.db.query("SELECT dispatch_blocked_json FROM steps WHERE plan_id = ?").get(plan.id),
       ),
       "step",

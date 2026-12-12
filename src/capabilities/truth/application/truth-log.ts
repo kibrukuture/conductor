@@ -1,21 +1,26 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
+import { parseRecord, ulid } from "#src/shared/core.ts";
+import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 
-interface TruthEventRow {
-  readonly id: string;
-  readonly step_id: string | null;
-  readonly run_id: string | null;
-  readonly event: string;
-  readonly commit_sha: string | null;
-  readonly tree_sha: string | null;
-  readonly evidence_hash: string | null;
-  readonly payload_json: string | null;
-  readonly prev_hash: string | null;
-  readonly hash: string;
-  readonly created_at: number;
-  readonly updated_at: number;
-}
+const truthHeadRowSchema = z.object({ hash: z.string() });
 
-import { parseJson, row as rowOf, rows as rowsOf, ulid } from "#src/shared/core.ts";
+const truthEventRowSchema = z.object({
+  id: z.string(),
+  step_id: z.string().nullable(),
+  run_id: z.string().nullable(),
+  event: z.string(),
+  commit_sha: z.string().nullable(),
+  tree_sha: z.string().nullable(),
+  evidence_hash: z.string().nullable(),
+  payload_json: z.string().nullable(),
+  prev_hash: z.string().nullable(),
+  hash: z.string(),
+  created_at: z.number(),
+  updated_at: z.number(),
+});
+
+type TruthEventRow = z.infer<typeof truthEventRowSchema>;
 
 export interface TruthEventInput {
   readonly stepId: string | null;
@@ -46,14 +51,16 @@ export function canonicalJson(source: unknown): string {
 /** The previous hash for this step, so every append extends one chain. */
 export function truthHead(db: Database, stepId: string | null): string | null {
   if (stepId === null) {
-    const headRow = rowOf<{ hash: string }>(
+    const headRow = checkedRow(
+      truthHeadRowSchema,
       db
         .query("SELECT hash FROM truth_events WHERE step_id IS NULL ORDER BY created_at DESC, rowid DESC LIMIT 1")
         .get(),
     );
     return headRow?.hash ?? null;
   }
-  const headRow = rowOf<{ hash: string }>(
+  const headRow = checkedRow(
+    truthHeadRowSchema,
     db
       .query("SELECT hash FROM truth_events WHERE step_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1")
       .get(stepId),
@@ -87,7 +94,7 @@ export function appendTruthEvent(db: Database, input: TruthEventInput): TruthEve
     input.now,
     input.now,
   );
-  const inserted = rowOf<TruthEventRow>(db.query("SELECT * FROM truth_events WHERE id = ?").get(id));
+  const inserted = checkedRow(truthEventRowSchema, db.query("SELECT * FROM truth_events WHERE id = ?").get(id));
   if (!inserted) throw new Error(`truth event ${id} disappeared after insert`);
   return inserted;
 }
@@ -101,10 +108,12 @@ export interface TruthChainIssue {
 export function verifyTruthChain(db: Database, stepId: string | null): TruthChainIssue[] {
   const events =
     stepId === null
-      ? rowsOf<TruthEventRow>(
+      ? checkedRows(
+          truthEventRowSchema,
           db.query("SELECT * FROM truth_events WHERE step_id IS NULL ORDER BY created_at, rowid").all(),
         )
-      : rowsOf<TruthEventRow>(
+      : checkedRows(
+          truthEventRowSchema,
           db.query("SELECT * FROM truth_events WHERE step_id = ? ORDER BY created_at, rowid").all(stepId),
         );
   const issues: TruthChainIssue[] = [];
@@ -116,7 +125,7 @@ export function verifyTruthChain(db: Database, stepId: string | null): TruthChai
         detail: `prev_hash is ${event.prev_hash ?? "null"}, expected ${previousHash ?? "null"}`,
       });
     }
-    const payload = parseJson<Record<string, unknown>>(event.payload_json, {});
+    const payload = parseRecord(event.payload_json);
     const payloadHash = sha256(canonicalJson({ event: event.event, ...payload }));
     const expected = sha256(`${previousHash ?? ""}${payloadHash}`);
     if (event.hash !== expected) {

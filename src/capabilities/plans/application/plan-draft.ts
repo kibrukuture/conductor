@@ -1,7 +1,9 @@
+import { z } from "zod";
 import { createDraftPlan, parsePlanProposal, validateProposal, WORK_ONLY_RULE } from "#src/agent/planner.ts";
 import { composePrompt } from "#src/agent/prompt.ts";
 import type { PlanLifecycleHost } from "#src/capabilities/plans/application/plan-lifecycle.ts";
 import { createPlan } from "#src/capabilities/plans/application/plan-lifecycle.ts";
+import { taskRowSchema } from "#src/engine/domain/types.ts";
 import {
   audit,
   createPlanningRequest,
@@ -10,10 +12,14 @@ import {
   setTaskStatus,
   updatePlanningRequest,
 } from "#src/engine/domain.ts";
-import type { PlanningRequestRow, SessionRow, TaskRow } from "#src/engine/rows.ts";
+import type { PlanningRequestRow } from "#src/engine/rows.ts";
+import { sessionRowSchema } from "#src/engine/rows.ts";
 import { getSession } from "#src/engine/store.ts";
-import { ConductorError, hashString, mustExist, row as rowOf, rows as rowsOf, ulid } from "#src/shared/core.ts";
+import { ConductorError, hashString, mustExist, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
+import { checkedRow, checkedRows } from "#src/shared/schema.ts";
+
+const previousRejectionRowSchema = z.object({ error: z.string().nullable() });
 
 export type PlanDraftHost = PlanLifecycleHost;
 
@@ -65,7 +71,8 @@ function composePlanningPrompt(host: PlanDraftHost, goal: string, rejection: str
 
 /** Why the request this one retries failed, when the agent had been asked. */
 export function previousRejection(host: Pick<PlanDraftHost, "db">, requestId: string): string | null {
-  const previous = rowOf<{ error: string | null }>(
+  const previous = checkedRow(
+    previousRejectionRowSchema,
     host.db
       .query("SELECT error FROM planning_requests WHERE retry_request_id = ? AND run_id IS NOT NULL")
       .get(requestId),
@@ -204,13 +211,15 @@ export function replacePlanningRequest(
  */
 export async function planNewTasks(host: PlanDraftHost, limit = 10): Promise<number> {
   if (!host.config.policy.autoPlanFromTasks) return 0;
-  const session = rowOf<SessionRow>(
+  const session = checkedRow(
+    sessionRowSchema,
     host.db
       .query("SELECT * FROM sessions WHERE attached_at IS NOT NULL AND detached_at IS NULL ORDER BY created_at LIMIT 1")
       .get(),
   );
   if (!session) return 0;
-  const tasks = rowsOf<TaskRow>(
+  const tasks = checkedRows(
+    taskRowSchema,
     host.db
       .query(
         `SELECT t.* FROM tasks t

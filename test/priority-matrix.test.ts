@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { runCli } from "#src/app/cli.ts";
 import { callTool } from "#src/app/mcp/call-tool.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { row as rowOf } from "#src/shared/core.ts";
+import { checkedRow } from "#src/shared/schema.ts";
 import { makeCtx } from "#test/helpers.ts";
 
 const TRANSPORTS = ["cli", "mcp"] as const;
@@ -70,7 +71,8 @@ describe("priority CLI and MCP matrix", () => {
             }
 
             expect(succeeded).toBe(shouldSucceed);
-            const row = rowOf<{ priority: number; priority_reason: string | null }>(
+            const row = checkedRow(
+              z.object({ priority: z.number(), priority_reason: z.string().nullable() }),
               ctx.db.query("SELECT priority, priority_reason FROM plans WHERE id = ?").get(plan.id),
             );
             if (!row) throw new Error("plan disappeared");

@@ -1,11 +1,17 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import type { RepairRequest, RepairRow } from "#src/capabilities/repairs/domain/repair.ts";
+import { repairRowSchema } from "#src/capabilities/repairs/domain/repair.ts";
 import type { RepairStepFacts } from "#src/capabilities/truth/index.ts";
 import { audit } from "#src/engine/domain/audit.ts";
-import { mustExist, row as rowOf, toJson, ulid } from "#src/shared/core.ts";
+import { mustExist, toJson, ulid } from "#src/shared/core.ts";
+import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
+
+const readStepFactsRowSchema = z.object({ key: z.string(), branch: z.string().nullable(), root_path: z.string() });
 
 export function readStepFacts(db: Database, stepId: string): RepairStepFacts | null {
-  const row = rowOf<{ key: string; branch: string | null; root_path: string }>(
+  const row = checkedRow(
+    readStepFactsRowSchema,
     db
       .query(
         `SELECT s.key AS key, p.branch AS branch, w.root_path AS root_path
@@ -22,7 +28,8 @@ export function readStepFacts(db: Database, stepId: string): RepairStepFacts | n
 }
 
 export function latestRepair(db: Database, request: RepairRequest, toStatus: string): RepairRow | null {
-  return rowOf<RepairRow>(
+  return checkedRow(
+    repairRowSchema,
     db
       .query(
         `SELECT * FROM repairs
@@ -34,7 +41,8 @@ export function latestRepair(db: Database, request: RepairRequest, toStatus: str
 }
 
 function nextAttempt(db: Database, request: RepairRequest, fromStatus: string, toStatus: string): number {
-  const row = rowOf<{ n: number }>(
+  const row = checkedRow(
+    countRowSchema,
     db
       .query(
         `SELECT COALESCE(MAX(attempt), 0) + 1 AS n FROM repairs
@@ -88,5 +96,5 @@ export function recordRepair(
       attempt,
     },
   );
-  return mustExist(rowOf<RepairRow>(db.query("SELECT * FROM repairs WHERE id = ?").get(id)), "row");
+  return mustExist(checkedRow(repairRowSchema, db.query("SELECT * FROM repairs WHERE id = ?").get(id)), "row");
 }

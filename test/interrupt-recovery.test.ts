@@ -2,12 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { getRun } from "#src/capabilities/runs/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
-import { FixedClock, mustExist, parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedJson, checkedRow, countRowSchema } from "#src/shared/schema.ts";
 
 const NOW = 1_700_000_000_000;
 
@@ -53,10 +55,12 @@ function beginRun(ctx: Ctx, planId: string, runId: string, key = "s1"): { stepId
     "step",
   );
   ctx.db.query("UPDATE steps SET status = 'running', attempt_count = attempt_count + 1 WHERE id = ?").run(step.id);
-  const chargedAttempt = rowOf<{ attempt_count: number }>(
+  const chargedAttempt = checkedRow(
+    z.object({ attempt_count: z.number() }),
     ctx.db.query("SELECT attempt_count FROM steps WHERE id = ?").get(step.id),
   );
-  const last = rowOf<{ attempt: number | null }>(
+  const last = checkedRow(
+    z.object({ attempt: z.number().nullable() }),
     ctx.db.query("SELECT MAX(attempt) AS attempt FROM runs WHERE step_id = ?").get(step.id),
   );
   const attempt = Math.max(chargedAttempt?.attempt_count ?? 1, (last?.attempt ?? 0) + 1);
@@ -125,12 +129,15 @@ function blockWithInterrupts(ctx: Ctx, planId: string, key: string, count: numbe
 }
 
 function recoveredAudit(ctx: Ctx, planId: string): { runs: number; steps: number } | null {
-  const row = rowOf<{ after_json: string | null }>(
+  const row = checkedRow(
+    z.object({ after_json: z.string().nullable() }),
     ctx.db
       .query("SELECT after_json FROM audit_log WHERE action = 'plan.interrupts_recovered' AND entity_id = ?")
       .get(planId),
   );
-  return row?.after_json ? parseJson<{ runs: number; steps: number }>(row.after_json, { runs: -1, steps: -1 }) : null;
+  return row?.after_json
+    ? checkedJson(z.object({ runs: z.number(), steps: z.number() }), row.after_json, { runs: -1, steps: -1 })
+    : null;
 }
 
 describe("interrupted attempts are repaired, not charged", () => {
@@ -208,14 +215,16 @@ describe("interrupted attempts are repaired, not charged", () => {
     expect(getRun(ctx.db, `${first}-s1-1`)?.status).toBe("cancelled");
     expect(getRun(ctx.db, `${second}-s2-1`)?.status).toBe("cancelled");
 
-    const auditsBefore = rowsOf<{ n: number }>(
+    const auditsBefore = checkedRow(
+      countRowSchema,
       ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'plan.interrupts_recovered'").get(),
-    )[0]?.n;
+    )?.n;
     expect(ctx.conductor.recoverInterruptedAttempts()).toEqual({ runs: 0, steps: 0, plans: 0 });
     expect(
-      rowsOf<{ n: number }>(
+      checkedRow(
+        countRowSchema,
         ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'plan.interrupts_recovered'").get(),
-      )[0]?.n,
+      )?.n,
     ).toBe(auditsBefore);
   });
 });

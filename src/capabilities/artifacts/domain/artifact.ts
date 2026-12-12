@@ -1,14 +1,17 @@
+import { z } from "zod";
+
 /** One stored artifact: a file on disk plus its content digest. */
-export interface ArtifactRow {
-  id: string;
-  run_id: string | null;
-  kind: string;
-  path: string;
-  bytes: number;
-  sha256: string;
-  created_at: number;
-  updated_at: number;
-}
+export const artifactRowSchema = z.object({
+  id: z.string(),
+  run_id: z.string().nullable(),
+  kind: z.string(),
+  path: z.string(),
+  bytes: z.number().int(),
+  sha256: z.string(),
+  created_at: z.number().int(),
+  updated_at: z.number().int(),
+});
+export type ArtifactRow = z.infer<typeof artifactRowSchema>;
 
 export interface ArtifactInput {
   runId?: string | null;

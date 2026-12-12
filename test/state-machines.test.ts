@@ -7,8 +7,9 @@ import { getSession, upsertSession } from "#src/capabilities/sessions/index.ts";
 import { createPlan } from "#src/engine/domain.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
-import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 import { decoded, projectDir, standInCompliantCheck } from "#test/helpers.ts";
 
 const PROJECT_ROOT = projectDir();
@@ -116,7 +117,8 @@ describe("state machines", () => {
               acquireLease(db, { sessionId: session.id, ownerId: owner, ttlMs: 60_000, now: clock.now() });
             }
             const active = mustExistRow(
-              rowOf<{ n: number }>(
+              checkedRow(
+                countRowSchema,
                 db
                   .query("SELECT COUNT(*) AS n FROM leases WHERE session_id = ? AND released_at IS NULL")
                   .get(session.id),

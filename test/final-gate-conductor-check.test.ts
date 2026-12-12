@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { runConductorCheck } from "#src/capabilities/enforcement/index.ts";
 import { runFinalGates } from "#src/capabilities/plans/index.ts";
-import { asRecord, mustExist, parseJson, row as rowOf } from "#src/shared/core.ts";
+import { asRecord, mustExist, parseJson } from "#src/shared/core.ts";
+import { checkedRow } from "#src/shared/schema.ts";
 import { CLEAN_SOURCE, commitAll, fixtureRepo, git, writeFiles } from "#test/enforcement-fixtures.ts";
 import { makeCtx } from "#test/helpers.ts";
 
@@ -30,7 +32,8 @@ async function settledPlanOn(root: string, finalCheck: { kind: "command"; comman
   ctx.db.query("UPDATE steps SET status = 'done' WHERE plan_id = ?").run(plan.id);
   await runFinalGates(ctx.conductor);
   const state = mustExist(
-    rowOf<{ status: string; final_check_status: string; final_check_kind: string | null }>(
+    checkedRow(
+      z.object({ status: z.string(), final_check_status: z.string(), final_check_kind: z.string().nullable() }),
       ctx.db.query("SELECT status, final_check_status, final_check_kind FROM plans WHERE id = ?").get(plan.id),
     ),
     "plan",
@@ -38,7 +41,8 @@ async function settledPlanOn(root: string, finalCheck: { kind: "command"; comman
   const audits = ctx.db
     .query("SELECT action, after_json FROM audit_log WHERE entity_id = ? AND action LIKE 'plan.final_check_%'")
     .all(plan.id);
-  const repair = rowOf<{ key: string; status: string; description: string }>(
+  const repair = checkedRow(
+    z.object({ key: z.string(), status: z.string(), description: z.string() }),
     ctx.db
       .query("SELECT key, status, description FROM steps WHERE plan_id = ? AND key LIKE 'final-repair-%'")
       .get(plan.id),
@@ -49,7 +53,7 @@ async function settledPlanOn(root: string, finalCheck: { kind: "command"; comman
 function checkOf(audit: unknown): Record<string, unknown> {
   const auditRecord = asRecord(audit);
   if (!auditRecord || typeof auditRecord["after_json"] !== "string") return {};
-  const after = parseJson<unknown>(auditRecord["after_json"], {});
+  const after = parseJson(auditRecord["after_json"]);
   const check = asRecord(after)?.["check"];
   return asRecord(check) ?? {};
 }
@@ -96,7 +100,8 @@ describe("the final gate runs the Conductor check", () => {
     ctx.db.query("UPDATE plans SET status = 'active', branch = 'no-such-branch' WHERE id = ?").run(plan.id);
     ctx.db.query("UPDATE steps SET status = 'done' WHERE plan_id = ?").run(plan.id);
     const status = () =>
-      rowOf<{ status: string; final_check_status: string }>(
+      checkedRow(
+        z.object({ status: z.string(), final_check_status: z.string() }),
         ctx.db.query("SELECT status, final_check_status FROM plans WHERE id = ?").get(plan.id),
       );
     await runFinalGates(ctx.conductor);

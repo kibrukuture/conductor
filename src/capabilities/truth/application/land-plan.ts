@@ -1,10 +1,16 @@
 import type { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, rmSync, symlinkSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { z } from "zod";
 import { planBranch } from "#src/capabilities/truth/application/commit-graph.ts";
 import { mainBranch } from "#src/capabilities/truth/application/plan-branch.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
-import { row as rowOf, rows as rowsOf, ulid } from "#src/shared/core.ts";
+import { ulid } from "#src/shared/core.ts";
+import { checkedRow, checkedRows } from "#src/shared/schema.ts";
+
+const landPlanRowSchema = z.object({ version: z.number().nullable() });
+
+const landBaseRowSchema = z.object({ base_commit: z.string() });
 
 export interface LandRequest {
   readonly root: string;
@@ -62,17 +68,14 @@ interface GitRun {
   readonly stderr: string;
 }
 
-interface PlanFacts {
-  readonly id: string;
-  readonly status: string;
-  readonly branch: string | null;
-  readonly base_commit: string | null;
-}
+const planFactsSchema = z.object({
+  id: z.string(),
+  status: z.string(),
+  branch: z.string().nullable(),
+  base_commit: z.string().nullable(),
+});
 
-interface StepFacts {
-  readonly key: string;
-  readonly status: string;
-}
+const stepFactsSchema = z.object({ key: z.string(), status: z.string() });
 
 interface WorktreeEntry {
   readonly path: string;
@@ -176,10 +179,11 @@ export async function landPlan(request: LandRequest): Promise<LandOutcome> {
     return failure("not_repo", `${request.root} is not a git work tree`);
   }
 
-  const migration = rowOf<{ version: number }>(
+  const migration = checkedRow(
+    landPlanRowSchema,
     request.db.query("SELECT MAX(version) AS version FROM schema_migrations").get(),
   );
-  if (!migration || migration.version < 23) {
+  if (!migration?.version || migration.version < 23) {
     return failure(
       "schema",
       `database schema is at ${migration?.version ?? "unknown"}, landing needs 23`,
@@ -189,14 +193,16 @@ export async function landPlan(request: LandRequest): Promise<LandOutcome> {
 
   const planFieldList =
     migration.version >= 24 ? "id, status, branch, base_commit" : "id, status, NULL AS branch, NULL AS base_commit";
-  const plan = rowOf<PlanFacts>(
+  const plan = checkedRow(
+    planFactsSchema,
     request.db.query(`SELECT ${planFieldList} FROM plans WHERE id = ?`).get(request.planId),
   );
   if (!plan) return failure("not_found", `plan ${request.planId}`);
   if (plan.status !== "done") {
     return failure("plan_not_done", `plan is ${plan.status}`, "only a done plan may land");
   }
-  const steps = rowsOf<StepFacts>(
+  const steps = checkedRows(
+    stepFactsSchema,
     request.db
       .query(
         "SELECT key, status FROM steps WHERE plan_id = ? AND plan_version = (SELECT version FROM plans WHERE id = ?)",
@@ -262,7 +268,8 @@ export async function landPlan(request: LandRequest): Promise<LandOutcome> {
   const base =
     request.baseCommit ??
     plan.base_commit ??
-    rowOf<{ base_commit: string }>(
+    checkedRow(
+      landBaseRowSchema,
       request.db
         .query(
           `SELECT r.base_commit FROM runs r JOIN steps s ON s.id = r.step_id

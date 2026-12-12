@@ -1,12 +1,16 @@
 import type { Database } from "bun:sqlite";
-import type { RuntimeAdapter, RuntimeEvent, TrackedRun } from "#src/runtime/runtime.ts";
-import { rows as rowsOf } from "#src/shared/core.ts";
+import { z } from "zod";
+import type { RuntimeAdapter, RuntimeEvent } from "#src/runtime/runtime.ts";
+import { checkedRows } from "#src/shared/schema.ts";
+
+const trackedRunRowSchema = z.object({ runId: z.string(), sessionId: z.string(), runtimeRunId: z.string().nullable() });
 
 export async function pollRuntime(db: Database, runtime: RuntimeAdapter): Promise<RuntimeEvent[]> {
   if (!runtime.poll) return [];
   // Active runs come from the database, so a restarted process still watches
   // turns that the previous process dispatched.
-  const trackedRuns = rowsOf<TrackedRun>(
+  const trackedRuns = checkedRows(
+    trackedRunRowSchema,
     db
       .query(
         `SELECT r.id AS runId, s.runtime_session_id AS sessionId,
@@ -21,5 +25,7 @@ export async function pollRuntime(db: Database, runtime: RuntimeAdapter): Promis
       )
       .all(),
   );
-  return runtime.poll(trackedRuns);
+  return runtime.poll(
+    trackedRuns.map(({ runtimeRunId, ...run }) => (runtimeRunId === null ? run : { ...run, runtimeRunId })),
+  );
 }
