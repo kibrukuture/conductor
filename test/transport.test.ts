@@ -67,27 +67,27 @@ describe("the recorded transport decision", () => {
     expect(t3Transport(configWith({ enabled: true }))).toBe("cli");
     expect(t3Transport(CLI)).toBe("cli");
     expect(t3Transport(CLI_WITH_URL)).toBe("cli");
-    expect(createRuntime(CLI)).toBeInstanceOf(T3CliAdapter);
-    expect(createRuntime(CLI_WITH_URL)).toBeInstanceOf(T3CliAdapter);
+    expect(createRuntime(CLI, process.cwd())).toBeInstanceOf(T3CliAdapter);
+    expect(createRuntime(CLI_WITH_URL, process.cwd())).toBeInstanceOf(T3CliAdapter);
   });
 
   test("an mcpUrl selects the MCP transport", () => {
     const config = configWith({ enabled: true, mcpUrl: "http://127.0.0.1:1/mcp" });
     expect(t3Transport(config)).toBe("mcp");
-    expect(createRuntime(config)).toBeInstanceOf(T3CodeAdapter);
+    expect(createRuntime(config, process.cwd())).toBeInstanceOf(T3CodeAdapter);
   });
 
   test("mcp without a URL is a configuration error", () => {
     const config = configWith({ enabled: true, transport: "mcp" });
     expect(t3Transport(config)).toBe("mcp");
-    expect(() => createRuntime(config)).toThrow(/needs runtime\.t3code\.mcpUrl/);
+    expect(() => createRuntime(config, process.cwd())).toThrow(/needs runtime\.t3code\.mcpUrl/);
   });
 });
 
 describe("the MCP transport is live", () => {
   test("a real HTTP round trip lists a thread through tools/call", async () => {
     const config = configWith({ enabled: true, transport: "mcp", mcpUrl: server.url.toString() });
-    const runtime = createRuntime(config);
+    const runtime = createRuntime(config, process.cwd());
     expect(runtime).toBeInstanceOf(T3CodeAdapter);
 
     const sessions = await runtime.listSessions({ id: "ws-live", rootPath: process.cwd() });

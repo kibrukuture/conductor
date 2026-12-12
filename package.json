@@ -29,6 +29,7 @@
     "lint:schemas": "bun run scripts/schemas.ts --check",
     "tools:install": "bun install --cwd tools/typecheck",
     "proof:browser": "bun run scripts/proof-browser.ts",
+    "proof:sandbox": "bun test --timeout 120000 ./test/proofs/agent-sandbox.ts",
     "proof:surfaces": "bun test --timeout 900000 ./test/proofs/browser-doctor.ts ./test/proofs/browser-dogfood.ts ./test/proofs/computer-feedback-loop.ts ./test/proofs/computer-sandbox.ts",
     "gate": "bun run gate:checks && bun run scripts/default-suite.ts --check",
     "gate:checks": "bun run scripts/gate-checks.ts"

@@ -10,6 +10,25 @@ export const budgetLimitsSchema = z.object({
 
 export type BudgetLimits = z.infer<typeof budgetLimitsSchema>;
 
+export const openCodeSettingsSchema = z
+  .object({
+    /** The OpenCode program: a name on the PATH or a full path. */
+    bin: z.string(),
+    /** `provider/model`, for example `subq/subq-savant-1.4`. */
+    model: z.string(),
+    /** The one model service the agent may use. A key never goes through here: a local proxy holds it. */
+    provider: z.object({
+      id: z.string(),
+      package: z.string().exactOptional(),
+      baseUrl: z.url(),
+      contextLimit: z.number(),
+      outputLimit: z.number(),
+    }),
+  })
+  .refine(({ model, provider }) => model.startsWith(`${provider.id}/`), "the model must belong to the provider");
+
+export type OpenCodeSettings = z.infer<typeof openCodeSettingsSchema>;
+
 export const conductorConfigSchema = z.object({
   workspaceRoot: z.string().exactOptional(),
   databasePath: z.string().exactOptional(),
@@ -19,6 +38,8 @@ export const conductorConfigSchema = z.object({
     id: z.enum(["opencode", "t3code", "generic-http"]),
     baseUrl: z.string().exactOptional(),
     token: z.string().exactOptional(),
+    /** Conductor starts OpenCode itself, in a sandbox. Without it, `opencode` is a server at `baseUrl`. */
+    opencode: openCodeSettingsSchema.exactOptional(),
     t3code: z
       .object({
         enabled: z.boolean(),

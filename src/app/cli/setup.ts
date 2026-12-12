@@ -9,6 +9,7 @@ import { openRegistry, type Registry } from "#src/engine/registry.ts";
 import { type Conductor, jsonLogger } from "#src/engine/service.ts";
 import { createIntegration, type Integration } from "#src/runtime/integrations.ts";
 import { createNotifiers } from "#src/runtime/notify.ts";
+import { OpenCodeProgram } from "#src/runtime/program/opencode-program.ts";
 import { GenericHttpAdapter, OpenCodeAdapter, type RuntimeAdapter, T3CodeAdapter } from "#src/runtime/runtime.ts";
 import { T3CliAdapter } from "#src/runtime/t3-cli.ts";
 import { type ConductorConfig, t3Transport } from "#src/shared/config.ts";
@@ -63,9 +64,21 @@ export function parseArgs(argv: string[]): Parsed {
   return { positionalArgs, flags, repeated };
 }
 
-export function createRuntime(config: ConductorConfig): RuntimeAdapter {
+/** The longest a run may take when the owner set no limit. */
+const MAX_AGENT_MS = 6 * 60 * 60_000;
+
+export function createRuntime(config: ConductorConfig, workspaceRoot: string): RuntimeAdapter {
   switch (config.runtime.id) {
     case "opencode":
+      if (config.runtime.opencode) {
+        return new OpenCodeProgram({
+          settings: config.runtime.opencode,
+          projectPath: workspaceRoot,
+          stateDir: join(workspaceStateDir(workspaceRoot), "agent"),
+          limitMs: config.daemon.maxRunMs || MAX_AGENT_MS,
+          ownPorts: [config.http.port],
+        });
+      }
       return new OpenCodeAdapter({
         baseUrl: config.runtime.baseUrl ?? "http://127.0.0.1:49374",
         token: config.runtime.token ?? "",
@@ -135,7 +148,7 @@ export function buildConductor(
   // Conductor's own config only: a conductor.json in the project is ignored.
   const source = resolveConfig({ explicitPath: options.configPath, cwd: process.cwd(), env: process.env });
   const { config, configPath, workspaceRoot } = source;
-  const runtime = createRuntime(config);
+  const runtime = createRuntime(config, workspaceRoot);
   const metrics = config.metrics.enabled ? new InMemoryMetrics() : undefined;
   const registry = openRegistry(options.dbPath ? { ...config, databasePath: options.dbPath } : config, {
     runtime,
