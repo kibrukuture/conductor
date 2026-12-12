@@ -12,7 +12,8 @@ import {
 import { resolveTarget } from "#src/capabilities/runs/application/dispatch-target.ts";
 import type { RunPort } from "#src/capabilities/runs/application/port.ts";
 import { settleRuntimeFailure } from "#src/capabilities/runs/application/runtime-settlement.ts";
-import { createRunWorktree } from "#src/capabilities/runs/application/worktree.ts";
+import { describeStepWork } from "#src/capabilities/runs/application/work/step-work.ts";
+import { createStepWorktree } from "#src/capabilities/runs/application/worktree.ts";
 import type { RunRow } from "#src/capabilities/runs/domain/run.ts";
 import { mainBranch } from "#src/capabilities/truth/index.ts";
 import { appendAttempt, audit, chargeBudget, checkBudget, enqueueOutbox, getWorkspace } from "#src/engine/domain.ts";
@@ -246,14 +247,15 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
   let workspaceText = "";
   if (hasWorktree) {
     try {
-      const worktree = createRunWorktree(host.db, {
+      const worktree = createStepWorktree(host.db, {
         root: host.workspaceRoot,
         planId: plan.id,
         runId: run.id,
+        stepId: step.id,
         now,
         ...(plan.branch ? { baseRef: plan.branch } : {}),
       });
-      workspaceText = `\n\n## Workspace\nWork in ${worktree.path} on branch ${worktree.branch}.`;
+      workspaceText = `\n\n## Workspace\nWork in ${worktree.path} on branch ${worktree.branch}.${describeStepWork(worktree.work, step.id)}`;
     } catch (error) {
       const detail = `could not create a run worktree: ${String(error)}`;
       // The run never started: close it and hand its attempt back, so the

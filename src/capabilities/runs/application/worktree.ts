@@ -3,6 +3,14 @@ import type { Database } from "bun:sqlite";
 import { existsSync, readdirSync, readlinkSync, realpathSync, rmdirSync, rmSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { type AcceptanceCriterion, runAcceptance } from "#src/agent/verify.ts";
+import {
+  applyStepWork,
+  deleteStepWork,
+  type StepWorkState,
+  saveStepWork,
+  stepWorkRef,
+  stepWorkRefs,
+} from "#src/capabilities/runs/application/work/step-work.ts";
 import type { RunRow } from "#src/capabilities/runs/domain/run.ts";
 import type {
   MergeFailure,
@@ -168,6 +176,34 @@ export function createRunWorktree(db: Database, request: WorktreeRequest): Workt
   return { path, branch: branchRef, baseCommit };
 }
 
+/**
+ * A worktree for the next attempt of a step: the folders of its earlier
+ * attempts are closed, and the work they held continues in the new one.
+ */
+export function createStepWorktree(
+  db: Database,
+  request: WorktreeRequest & { readonly stepId: string },
+): WorktreeRecord & { readonly work: StepWorkState } {
+  const stateList = LIVE_RUN_STATES.map(() => "?").join(",");
+  const earlierRuns = rowsOf<{ id: string }>(
+    db
+      .query(
+        `SELECT id FROM runs WHERE step_id = ? AND id <> ? AND worktree_path IS NOT NULL
+           AND status NOT IN (${stateList}) ORDER BY attempt, created_at`,
+      )
+      .all(request.stepId, request.runId, ...LIVE_RUN_STATES),
+  );
+  for (const run of earlierRuns) {
+    try {
+      deleteRunWorktree(db, { root: request.root, runId: run.id, now: request.now });
+    } catch {
+      // Its folder stays for the reaper; the new attempt must not wait for it.
+    }
+  }
+  const worktree = createRunWorktree(db, request);
+  return { ...worktree, work: applyStepWork(worktree.path, request.stepId) };
+}
+
 interface MergeStep {
   readonly status: string;
   readonly acceptance_json: string;
@@ -314,11 +350,59 @@ export interface RemoveRequest {
   readonly runId: string;
   readonly now: number;
   readonly force?: boolean;
+  /** The plan itself is being deleted, so nothing will ever continue its work. */
+  readonly isDiscarded?: boolean;
 }
 
 export interface ReapRequest {
   readonly root: string;
   readonly now: number;
+}
+
+interface RunOwner {
+  readonly step_id: string;
+  readonly step_status: string;
+  readonly plan_id: string;
+  readonly plan_status: string;
+  readonly base_commit: string | null;
+}
+
+/**
+ * Keeps what a run's folder holds before the folder goes. A finished step has
+ * its work on the plan branch and a cancelled one wants none, so both forget
+ * whatever earlier attempts left behind.
+ */
+function settleStepWork(db: Database, root: string, runId: string, worktree: string | null): void {
+  const owner = rowOf<RunOwner>(
+    db
+      .query(
+        `SELECT r.step_id, r.base_commit, s.status AS step_status, s.plan_id, p.status AS plan_status
+         FROM runs r JOIN steps s ON s.id = r.step_id JOIN plans p ON p.id = s.plan_id WHERE r.id = ?`,
+      )
+      .get(runId),
+  );
+  if (!owner) return;
+  if ([owner.step_status, owner.plan_status].some((status) => status === "done" || status === "cancelled")) {
+    deleteStepWork(root, owner.step_id);
+    return;
+  }
+  if (!worktree || !existsSync(join(worktree, ".git"))) return;
+  // A folder that outlived a later attempt holds older work than what is saved.
+  const laterRun = db
+    .query(
+      `SELECT later.id FROM runs later JOIN runs own ON own.id = ?
+       WHERE later.step_id = own.step_id AND later.attempt > own.attempt
+         AND (later.worktree_path IS NOT NULL OR later.status NOT IN ('queued', 'running', 'uncertain', 'cancelled'))`,
+    )
+    .get(runId);
+  if (laterRun) return;
+  const hasSnapshot = saveStepWork({
+    worktree,
+    stepId: owner.step_id,
+    planBranch: planBranchName(owner.plan_id),
+    baseCommit: owner.base_commit,
+  });
+  if (!hasSnapshot) throw new ConductorError("internal", `could not save the work in ${worktree}; the folder stays`);
 }
 
 function planOfRun(db: Database, runId: string): string | null {
@@ -422,6 +506,7 @@ function deleteWorktreeDirectory(db: Database, root: string, runId: string, work
     return;
   }
   killWorktreeProcesses(worktree);
+  settleStepWork(db, root, runId, worktree);
   const isRegistered = worktreeEntries(root).some((entry) => realPath(entry.path) === realPath(worktree));
   if (isRegistered) {
     Bun.spawnSync(["git", "-C", root, "worktree", "remove", "--force", worktree], {
@@ -458,6 +543,8 @@ export function deleteRunWorktree(db: Database, request: RemoveRequest): boolean
   }
   const worktree = run.worktree_path;
   if (worktree) deleteWorktreeDirectory(db, request.root, run.id, worktree, request.now);
+  else settleStepWork(db, request.root, run.id, null);
+  if (request.isDiscarded) deleteStepWork(request.root, run.step_id);
   const planId = planOfRun(db, run.id);
   deleteRunBranch(request.root, planId, run.id);
   return worktree !== null;
@@ -492,11 +579,30 @@ export function reapWorktrees(db: Database, request: ReapRequest): number {
   let reaped = 0;
   for (const candidate of candidates) {
     if (!isTerminalCandidate(candidate)) continue;
-    if (deleteRunWorktree(db, { root: request.root, runId: candidate.run_id, now: request.now, force: true })) {
-      reaped += 1;
+    try {
+      if (deleteRunWorktree(db, { root: request.root, runId: candidate.run_id, now: request.now, force: true })) {
+        reaped += 1;
+      }
+    } catch {
+      // Work that could not be saved keeps its folder; the next sweep tries again.
     }
   }
   return reaped;
+}
+
+/** Forgets the saved work of steps that ended without a worktree of their own. */
+function deleteFinishedWork(db: Database, root: string): void {
+  const refs = new Set(stepWorkRefs(root));
+  if (refs.size === 0) return;
+  const finishedSteps = rowsOf<{ id: string }>(
+    db
+      .query(
+        `SELECT s.id FROM steps s JOIN plans p ON p.id = s.plan_id
+         WHERE s.status IN ('done', 'cancelled') OR p.status IN ('done', 'cancelled')`,
+      )
+      .all(),
+  );
+  for (const step of finishedSteps) if (refs.has(stepWorkRef(step.id))) deleteStepWork(root, step.id);
 }
 
 /**
@@ -519,11 +625,18 @@ export function reapOrphanWorktrees(db: Database, request: ReapRequest): number 
     for (const path of bothPaths(row.worktree_path)) livePaths.add(path);
   }
   let reaped = 0;
+  const claimRows = claimedWorktrees(db);
   for (const entry of worktreeEntries(request.root)) {
     const path = realPath(entry.path);
     const paths = bothPaths(entry.path);
     if (!paths.some((path) => path.startsWith(base + sep))) continue;
     if (paths.some((path) => livePaths.has(path))) continue;
+    const claimRow = claimRows.find((row) => bothPaths(row.worktree_path).some((path) => paths.includes(path)));
+    try {
+      if (claimRow) settleStepWork(db, request.root, claimRow.run_id, path);
+    } catch {
+      continue;
+    }
     const outcome = Bun.spawnSync(["git", "-C", request.root, "worktree", "remove", "--force", path], {
       stdout: "pipe",
       stderr: "pipe",
@@ -547,6 +660,7 @@ export function reapOrphanWorktrees(db: Database, request: ReapRequest): number 
   } catch {
     // another run still owns a directory under it
   }
+  deleteFinishedWork(db, request.root);
   const worktreeRows = rowsOf<{ id: string; worktree_path: string }>(
     db.query("SELECT id, worktree_path FROM runs WHERE worktree_path IS NOT NULL").all(),
   );

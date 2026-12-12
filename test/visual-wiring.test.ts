@@ -53,6 +53,7 @@ function hostFor(
     runtimes: { [base.runtime.id]: base.runtime },
     logger: jsonLogger("error"),
     changedFiles: () => [],
+    checkTarget: standInCompliantCheck,
     ...(renderSurface ? { renderSurface } : {}),
   };
 }

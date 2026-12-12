@@ -1,6 +1,8 @@
 import type { Database } from "bun:sqlite";
 import { join } from "node:path";
 import { type AcceptanceCriterion, attributeFailure, type JudgeContext, runAcceptance } from "#src/agent/verify.ts";
+import type { ConductorCheck } from "#src/capabilities/enforcement/index.ts";
+import { checkStepCommit } from "#src/capabilities/plans/application/evidence/step-check.ts";
 import {
   captureStepEvidence,
   splitRecorded,
@@ -53,6 +55,8 @@ export interface VerificationHost {
   readonly tracer?: Tracer;
   readonly judge?: (rubric: string, context: JudgeContext) => Promise<{ hasPassed: boolean; reason: string }>;
   changedFiles(rootPath: string): string[];
+  /** Conductor's own check. Production always wires the real checker. */
+  readonly checkTarget: ConductorCheck;
   /** Renders the surface under test; when absent, artifact proof is the fallback. */
   readonly renderSurface?: (step: StepRow) => Promise<FrameSource> | FrameSource;
 }
@@ -132,6 +136,12 @@ function commitVerifiedWork(host: VerificationHost, work: VerifiedWork): string 
   if (outcome.kind === "nothing") return null;
   return `${outcome.kind}: ${outcome.reason}`;
 }
+
+function readHead(worktree: string): string {
+  const run = Bun.spawnSync(["git", "-C", worktree, "rev-parse", "HEAD"], { stdout: "pipe", stderr: "pipe" });
+  return run.exitCode === 0 ? run.stdout.toString().trim() : "HEAD";
+}
+
 export async function verifyStep(host: VerificationHost, step: StepRow): Promise<boolean> {
   if (step.status !== "verifying") return false;
   const plan = getPlan(host.db, step.plan_id);
@@ -230,6 +240,9 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
   // The plan branch moved or is checked out elsewhere: nothing is wrong with
   // the work, so the merge is retried with backoff instead of charged.
   let isMergeDeferred = false;
+  // Conductor's checker could not run: the step waits, its work untouched.
+  let isCheckPostponed = false;
+  let failureOutput = acceptance.outputTail;
   // The run's evidence is Conductor's own: the manifest of the commands it
   // recorded, or the hash of the verdict it just reached. Never a file the
   // agent could have written.
@@ -306,6 +319,28 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
       isRetryable = false;
       failureSummary = `gate change refused: ${refusalReason}`;
     }
+  }
+  // The same check the whole plan must pass, on this step's commit alone.
+  if (hasPassed && run?.worktree_path && run.base_commit && isMergedFromWorktree) {
+    const stepHead = readHead(run.worktree_path);
+    const check = checkStepCommit(host.checkTarget, {
+      root: workspace.root_path,
+      base: run.base_commit,
+      head: stepHead,
+    });
+    if (check.kind !== "passed") {
+      hasPassed = false;
+      isCheckPostponed = check.kind === "postponed";
+      isRetryable = isCheckPostponed;
+      failureSummary = check.summary;
+      failureOutput = check.output.slice(0, host.config.tuning.verifyOutputBytes);
+      if (check.kind === "failed") repairFiles = check.files;
+    }
+    audit(host.db, host.now, "system", `step.check_${check.kind}`, "step", step.id, undefined, {
+      runId: run.id,
+      commit: stepHead,
+      ...(check.kind === "passed" ? {} : { summary: check.summary }),
+    });
   }
   if (hasPassed && run && host.config.policy.isolateWorktrees && run.worktree_path) {
     const mergeOutcome = await mergeRunWorktree(host.db, {
@@ -397,19 +432,22 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
     run &&
     shouldRepair(repairKind, step.attempt_count, step.max_attempts)
   ) {
-    recordFailure(host.db, run.id, { summary: failureSummary, output: acceptance.outputTail, isRetryable }, now);
+    recordFailure(host.db, run.id, { summary: failureSummary, output: failureOutput, isRetryable }, now);
     requestRepair(host.db, step, repairKind, now, { files: repairFiles });
     host.logger.info("step repair requested", { stepId: step.id, kind: repairKind });
     return false;
   }
   const failureKind = hasPassed
     ? null
-    : isMergeDeferred
+    : isMergeDeferred || isCheckPostponed
       ? "transient"
-      : classifyFinalGateFailure(failureSummary, acceptance.outputTail);
+      : repairKind === "check_failed"
+        ? "deterministic"
+        : classifyFinalGateFailure(failureSummary, failureOutput);
+  let isPostponed = false;
   tx(host.db, () => {
     if (!hasPassed && run) {
-      recordFailure(host.db, run.id, { summary: failureSummary, output: acceptance.outputTail, isRetryable }, now);
+      recordFailure(host.db, run.id, { summary: failureSummary, output: failureOutput, isRetryable }, now);
     }
     if (!hasPassed && failureKind === "transient") {
       const startedAt = step.transient_started_at ?? now;
@@ -430,6 +468,7 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
           elapsedMs,
           budgetMs,
         });
+        isPostponed = true;
         return;
       }
       audit(host.db, now, "system", "step.verify_budget_exhausted", "step", step.id, undefined, {
@@ -467,6 +506,8 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
       });
     }
   });
+  // The same work is verified again later, so it has to be there then.
+  if (isPostponed) return false;
   if (run) {
     try {
       deleteRunWorktree(host.db, { root: workspace.root_path, runId: run.id, now, force: true });

@@ -145,6 +145,7 @@ export function deletePlanHard(conductor: Conductor, planId: string, confirmTitl
           runId: run.id,
           now: conductor.now,
           force: true,
+          isDiscarded: true,
         })
       ) {
         worktrees++;

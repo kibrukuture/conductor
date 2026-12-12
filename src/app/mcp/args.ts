@@ -55,7 +55,6 @@ const stepSchema: z.ZodType<StepInput> = z.lazy(() =>
     model: z.string().optional(),
     runtime: z.string().optional(),
     delegate: delegateSchema.optional(),
-    verifyWith: z.object({ rubric: z.string(), maxAttempts: z.number().optional() }).optional(),
   }),
 );
 
@@ -106,7 +105,6 @@ const proposedStepSchema: z.ZodType<ProposedStep> = z.lazy(() =>
     model: z.string().optional(),
     runtime: z.string().optional(),
     delegate: delegateSchema.optional(),
-    verifyWith: z.object({ rubric: z.string(), maxAttempts: z.number().optional() }).optional(),
   }),
 );
 

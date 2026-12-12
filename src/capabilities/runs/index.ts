@@ -66,6 +66,7 @@ export {
   claimedWorktrees,
   claimWorktree,
   createRunWorktree,
+  createStepWorktree,
   deleteRunWorktree,
   listWorktrees,
   mergeRunWorktree,
