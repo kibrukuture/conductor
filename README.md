@@ -37,13 +37,15 @@ the settings shape.
 ## The chat
 
 `conductor` without arguments, in the folder of your project, opens the chat. Say
-what to build. A question gets an answer; everything else becomes an order, and
+what to build. The model reads every message first: a question gets an answer, and
+only a clear request to change something becomes an order. Orders are built, and
 the next one can be given while the first is built. Closing the chat stops nothing.
 
 - Paste a picture with Ctrl+V, drop files on the window, or name a file with `@`.
   They are handed to the model with the order.
 - `/model` tries a model before using it. `/diff` shows every change next to what
-  Conductor's own rules say about it. `/stop`, `/resume` and `/undo` do what they say.
+  Conductor's own rules say about it. `/stop`, `/resume`, `/cancel` and
+  `/undo` do what they say.
 - `conductor update` brings Conductor itself to the latest version.
 
 ## Watch it work

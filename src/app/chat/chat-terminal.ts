@@ -20,13 +20,13 @@ import { applyKey, type ComposerState, EMPTY_COMPOSER_STATE, replaceRange } from
 import { KeyDecoder, type KeyEvent } from "#src/app/chat/key-event.ts";
 import { COMMANDS, commandEntries, fileEntries, fileQuery, type MenuEntry } from "#src/app/chat/menu-entry.ts";
 import { chooseModel, listModelOptions } from "#src/app/chat/model-option.ts";
-import { answerOwner, isMaybeQuestion } from "#src/app/chat/owner-question.ts";
+import { answerOwner } from "#src/app/chat/owner-question.ts";
 import { undoOrder } from "#src/app/chat/undo-order.ts";
 import { LiveTerminal, type TerminalOutput } from "#src/app/live/live-terminal.ts";
 import { isEnded } from "#src/app/live/run-frame.ts";
 import { type IdeaSnapshot, readRunSnapshot } from "#src/app/live/run-snapshot.ts";
 import { savedWorkLines } from "#src/app/live/saved-work.ts";
-import { getPlan, latestIdeaId, listUnfinishedIdeas, submitIdea } from "#src/capabilities/plans/index.ts";
+import { cancelIdea, getPlan, latestIdeaId, listUnfinishedIdeas, submitIdea } from "#src/capabilities/plans/index.ts";
 import { ensureProjectRepository, git, mainBranch } from "#src/capabilities/truth/index.ts";
 import type { OwnerFile } from "#src/engine/domain/task-files.ts";
 import { getTask } from "#src/engine/domain.ts";
@@ -387,25 +387,21 @@ export class ChatTerminal {
     void this.receive(body, files);
   }
 
-  /** A question is answered; everything else is an order. */
+  /** The agent reads every message first: a question is answered, an order is built. */
   private async receive(body: string, files: readonly OwnerFile[]): Promise<void> {
     const { conductor } = this.host;
     const { db } = conductor;
-    let messageId: string | null = null;
     try {
-      if (isMaybeQuestion(body)) {
-        messageId = addChatMessage(db, { author: "owner", body, now: conductor.clock.now() });
-        this.busyText = "Reading the project to answer";
-        this.messages = listChatMessages(db);
-        this.redraw();
-        const snapshot = await readRunSnapshot(conductor, [...this.orders.keys()]);
-        const answer = await answerOwner(conductor, { text: body, files: files.map((file) => file.path), snapshot });
-        if (answer !== null) {
-          this.say(answer);
-          return;
-        }
-      }
-      await this.order(body, files, messageId);
+      const messages = listChatMessages(db);
+      const messageId = addChatMessage(db, { author: "owner", body, now: conductor.clock.now() });
+      this.busyText = "Reading your message";
+      this.messages = listChatMessages(db);
+      this.redraw();
+      const snapshot = await readRunSnapshot(conductor, [...this.orders.keys()]);
+      const paths = files.map((file) => file.path);
+      const reply = await answerOwner(conductor, { text: body, files: paths, snapshot, messages });
+      if (reply.kind === "answer") this.say(reply.text);
+      else await this.order(reply.meaning ? `${body}\n\nWhat this means: ${reply.meaning}` : body, files, messageId);
     } catch (error) {
       this.say(`That did not work: ${messageOf(error)}`);
     } finally {
@@ -414,7 +410,7 @@ export class ChatTerminal {
     }
   }
 
-  private async order(body: string, files: readonly OwnerFile[], messageId: string | null): Promise<void> {
+  private async order(body: string, files: readonly OwnerFile[], messageId: string): Promise<void> {
     const { conductor } = this.host;
     const { workspaceRoot: root } = conductor;
     // While work runs, git belongs to it; changes made now are saved before the next start.
@@ -424,8 +420,7 @@ export class ChatTerminal {
     }
     if (conductor.isKilled()) conductor.resume("owner");
     const task = submitIdea(conductor, body, files);
-    if (messageId) linkChatMessage(conductor.db, messageId, task.id);
-    else addChatMessage(conductor.db, { author: "owner", body, taskId: task.id, now: conductor.clock.now() });
+    linkChatMessage(conductor.db, messageId, task.id);
   }
 
   private say(body: string): void {
@@ -454,6 +449,9 @@ export class ChatTerminal {
         this.host.conductor.resume("owner");
         this.noticeText = this.hasOpenOrder() ? "Continuing." : "Nothing is unfinished here.";
         void this.refresh();
+        return;
+      case "/cancel":
+        void this.cancel();
         return;
       case "/undo":
         this.undo();
@@ -490,6 +488,22 @@ export class ChatTerminal {
     } catch (error) {
       this.noticeText = messageOf(error);
     }
+  }
+
+  /** The newest open order first: that is the one just given by mistake. */
+  private async cancel(): Promise<void> {
+    const task = listUnfinishedIdeas(this.host.conductor).at(-1);
+    if (!task) {
+      this.noticeText = "No order is open.";
+      return;
+    }
+    try {
+      const title = await cancelIdea(this.host.conductor, task.id);
+      this.say(`Cancelled "${title}". Nothing of it is merged.`);
+    } catch (error) {
+      this.noticeText = messageOf(error);
+    }
+    await this.refresh();
   }
 
   private undo(): void {

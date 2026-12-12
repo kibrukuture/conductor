@@ -173,6 +173,10 @@ function showIdea(
 ): "open" | "done" | "cancelled" {
   const task = getTask(db, taskId);
   if (!task) return "cancelled";
+  if (task.status === "dropped") {
+    printLine(taskId, `${task.title}: cancelled`);
+    return "cancelled";
+  }
   const plan = task.plan_id ? getPlan(conductor.db, task.plan_id) : null;
   if (!plan) {
     const error = readIdeaError(conductor, taskId);

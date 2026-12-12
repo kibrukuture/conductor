@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { ensureBackgroundRun } from "#src/app/chat/background-run.ts";
+import { backgroundRunStarter } from "#src/app/chat/background-run.ts";
 import { openChat } from "#src/app/chat/open-chat.ts";
 import { runCheckCommand } from "#src/app/cli/commands-check.ts";
 import { handlePlanCommand } from "#src/app/cli/commands-plan.ts";
@@ -28,7 +28,7 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
   if (!command && !context && terminal && process.stdin.isTTY) {
     const { conductor, config } = buildConductor({ configPath: flag(parsed.flags, "config"), terminal });
     const configPath = conductor.configPath ?? ownerSettingsPath();
-    return openChat({ conductor, config, configPath, startWork: () => ensureBackgroundRun(conductor) }, terminal);
+    return openChat({ conductor, config, configPath, startWork: backgroundRunStarter(conductor) }, terminal);
   }
   if (!command || command === "help") {
     (context?.out ?? ((t) => process.stdout.write(`${t}\n`)))(

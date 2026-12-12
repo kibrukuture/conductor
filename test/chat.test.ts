@@ -9,7 +9,7 @@ import { type ChatSnapshot, drawChat } from "#src/app/chat/chat-frame.ts";
 import { applyKey, type ComposerState, composerRows, EMPTY_COMPOSER_STATE } from "#src/app/chat/composer.ts";
 import { KeyDecoder, type KeyName } from "#src/app/chat/key-event.ts";
 import { commandEntries, fileEntries, fileQuery } from "#src/app/chat/menu-entry.ts";
-import { isMaybeQuestion } from "#src/app/chat/owner-question.ts";
+import { readReply } from "#src/app/chat/owner-question.ts";
 import type { IdeaSnapshot } from "#src/app/live/run-snapshot.ts";
 
 const decode = (...chunks: string[]) => {
@@ -110,10 +110,11 @@ describe("menus", () => {
     expect(labels).toEqual(["src/cli.ts", "cli/a.ts"]);
   });
 
-  test("a question goes to the agent first, an order does not", () => {
-    expect(isMaybeQuestion("how many tests do we have now?")).toBe(true);
-    expect(isMaybeQuestion("thank you")).toBe(true);
-    expect(isMaybeQuestion("Add a login page like this sketch")).toBe(false);
+  test("only a reply that is the build word is an order", () => {
+    expect(readReply(" BUILD\n")).toEqual({ kind: "order", meaning: null });
+    expect(readReply("BUILD: Add a login page.")).toEqual({ kind: "order", meaning: "Add a login page." });
+    expect(readReply("BUILD is the word I use for orders.").kind).toBe("answer");
+    expect(readReply("I can build that. Shall I?").kind).toBe("answer");
   });
 });
 

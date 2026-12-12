@@ -11,9 +11,21 @@ const sessionIdRowSchema = z.object({ runtime_session_id: z.string() });
  * Starts `conductor run` on its own when orders are open and nobody builds
  * them. The chat is only a window: closing it, or the terminal, stops nothing.
  */
-export function ensureBackgroundRun(conductor: Conductor): boolean {
+export function backgroundRunStarter(conductor: Conductor): () => void {
   const root = conductor.workspaceRoot;
-  if (conductor.isKilled() || listUnfinishedIdeas(conductor).length === 0 || isDaemonAlive(root)) return false;
+  // A run needs a moment before others can see it, so this chat remembers the one it started.
+  let isRunStarted = false;
+  return () => {
+    if (isRunStarted) return;
+    if (conductor.isKilled() || listUnfinishedIdeas(conductor).length === 0 || isDaemonAlive(root)) return;
+    isRunStarted = true;
+    startRun(root, () => {
+      isRunStarted = false;
+    });
+  };
+}
+
+function startRun(root: string, onExit: () => void): void {
   const run = Bun.spawn([...CONDUCTOR_ARGV, "run", "--quiet"], {
     cwd: root,
     env: process.env,
@@ -21,9 +33,9 @@ export function ensureBackgroundRun(conductor: Conductor): boolean {
     stdout: "ignore",
     stderr: "ignore",
     detached: true,
+    onExit,
   });
   run.unref();
-  return true;
 }
 
 /** Stops the agent now. The work so far is kept, and resuming tries the step again. */

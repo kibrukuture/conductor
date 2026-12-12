@@ -26,6 +26,7 @@ export {
   type FinalGateHost,
   runFinalGates,
 } from "#src/capabilities/plans/application/final-gates.ts";
+export { cancelIdea } from "#src/capabilities/plans/application/idea/cancel-idea.ts";
 export {
   latestIdeaId,
   listUnfinishedIdeas,
