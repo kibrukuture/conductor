@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { AgentAction } from "#src/runtime/runtime/types.ts";
 import { parseJson } from "#src/shared/core.ts";
 
 /** The lines of `opencode run --format json` that Conductor reads. Others are passed over. */
@@ -18,6 +19,54 @@ const errorLineSchema = z.object({
 });
 
 const lineSchema = z.discriminatedUnion("type", [textLineSchema, errorLineSchema]);
+
+const toolLineSchema = z.object({
+  type: z.literal("tool_use"),
+  timestamp: z.number(),
+  part: z.object({
+    tool: z.string(),
+    state: z.object({
+      input: z.object({ path: z.string().optional(), filePath: z.string().optional(), command: z.string().optional() }),
+    }),
+  }),
+});
+
+const TOOL_WORDS: Readonly<Record<string, string>> = {
+  read: "Read",
+  edit: "Edited",
+  write: "Wrote",
+  patch: "Edited",
+  multiedit: "Edited",
+  shell: "Ran",
+  bash: "Ran",
+  grep: "Searched the code",
+  glob: "Looked for files",
+  list: "Looked through the files",
+  webfetch: "Read a web page",
+  websearch: "Searched the web",
+};
+
+/** The last thing the agent finished, or null when `output` holds none. */
+export function readLastAction(output: string): AgentAction | null {
+  for (const text of output.split("\n").toReversed()) {
+    if (!text.startsWith('{"type":"tool_use"')) continue;
+    const line = toolLineSchema.safeParse(parseJson(text));
+    if (!line.success) continue;
+    const { tool, state } = line.data.part;
+    const { command } = state.input;
+    const path = state.input.path ?? state.input.filePath;
+    const word = TOOL_WORDS[tool] ?? `Used ${tool}`;
+    const isOnPath = word === "Read" || word === "Edited" || word === "Wrote";
+    const target = command ?? (isOnPath && path ? path : "");
+    return { text: `${word} ${inProject(target)}`.trim(), at: line.data.timestamp };
+  }
+  return null;
+}
+
+/** Paths as the owner knows them, without the plan's own working copy in front. */
+function inProject(text: string): string {
+  return text.replace(/\S*\/\.conductor\/worktrees\/[^/\s]+\/[^/\s]+\/?/g, "");
+}
 
 export interface OpenCodeOutput {
   /** The agent's last message in full: the planner parses this exact text. */

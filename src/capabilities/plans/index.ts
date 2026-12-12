@@ -1,3 +1,4 @@
+export { getPlanFinish } from "#src/capabilities/plans/adapters/finish-record.ts";
 export {
   countStepsByStatus,
   getPlan,
@@ -26,6 +27,7 @@ export {
   runFinalGates,
 } from "#src/capabilities/plans/application/final-gates.ts";
 export {
+  latestIdeaId,
   listUnfinishedIdeas,
   planIdeaTasks,
   readIdeaError,

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { runCli } from "#src/app/cli.ts";
 import { renderCodeRules } from "#src/capabilities/enforcement/index.ts";
 import { getPlan, listPlans, readIdeaError, readTaskRequest, submitIdea } from "#src/capabilities/plans/index.ts";
-import { ensureProjectRepository } from "#src/capabilities/truth/index.ts";
+import { ensureProjectRepository, resolveBase } from "#src/capabilities/truth/index.ts";
 import { getTask } from "#src/engine/domain.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
@@ -201,15 +201,100 @@ describe("preparing the project", () => {
     writeFileSync(join(root, "node_modules", "x.js"), "1\n");
 
     const result = await ensureProjectRepository(root);
-    expect(result).toEqual({ isCreated: true, secretPaths: ["key [1].pem"] });
+    expect(result).toEqual({
+      isCreated: true,
+      savedPaths: [],
+      isApart: false,
+      unsavedReason: null,
+      secretPaths: ["key [1].pem"],
+    });
     expect(git(root, "ls-files")).toBe("main.ts");
     expect(git(root, "status", "--porcelain")).toBe("");
     expect(existsSync(join(root, "key [1].pem"))).toBe(true);
     expect(existsSync(join(root, ".gitignore"))).toBe(false);
 
     const head = git(root, "rev-parse", "HEAD");
-    expect(await ensureProjectRepository(root)).toEqual({ isCreated: false, secretPaths: [] });
+    expect(await ensureProjectRepository(root)).toEqual({
+      isCreated: false,
+      savedPaths: [],
+      isApart: false,
+      unsavedReason: null,
+      secretPaths: [],
+    });
     expect(git(root, "rev-parse", "HEAD")).toBe(head);
+  });
+
+  /** A project with one commit, and a clone of it that counts as the owner's folder. */
+  function clonedProject() {
+    const origin = projectDir();
+    git(origin, "init", "-q", "-b", "main");
+    writeFileSync(join(origin, "main.ts"), "export {};\n");
+    git(origin, "add", "main.ts");
+    git(origin, "-c", "user.name=o", "-c", "user.email=o@example.test", "commit", "-q", "-m", "base");
+    const root = projectDir();
+    git(root, "clone", "-q", origin, ".");
+    return { origin, root };
+  }
+
+  function commitIn(root: string, path: string, body: string): void {
+    writeFileSync(join(root, path), body);
+    git(root, "add", path);
+    git(root, "-c", "user.name=o", "-c", "user.email=o@example.test", "commit", "-q", "-m", path);
+  }
+
+  test("uncommitted changes are committed first, and secrets stay out", async () => {
+    const { root } = clonedProject();
+    writeFileSync(join(root, "main.ts"), "export const a = 1;\n");
+    writeFileSync(join(root, "draft.ts"), "export const b = 2;\n");
+    writeFileSync(join(root, ".env"), "TOKEN=1\n");
+    writeFileSync(join(root, "key.pem"), "-----BEGIN RSA PRIVATE KEY-----\nabc\n");
+
+    const result = await ensureProjectRepository(root);
+
+    expect(result.savedPaths.toSorted()).toEqual(["draft.ts", "main.ts"]);
+    expect(result.secretPaths).toEqual(["key.pem"]);
+    expect(git(root, "ls-files")).toBe("draft.ts\nmain.ts");
+    expect(git(root, "status", "--porcelain")).toBe("");
+    // A plan starts from the owner's version, not from the older one on the remote.
+    expect(resolveBase(root, "main")).toBe(git(root, "rev-parse", "HEAD"));
+  });
+
+  test("a secret added to a committed file is never committed", async () => {
+    const { root } = clonedProject();
+    writeFileSync(join(root, "main.ts"), "-----BEGIN RSA PRIVATE KEY-----\nabc\n");
+    writeFileSync(join(root, "draft.ts"), "export const b = 2;\n");
+    expect(await ensureProjectRepository(root)).toMatchObject({ savedPaths: ["draft.ts"], secretPaths: ["main.ts"] });
+    expect(git(root, "show", "HEAD:main.ts")).toBe("export {};");
+    expect(git(root, "diff", "--name-only")).toBe("main.ts");
+  });
+
+  test("saved changes are joined with newer work on the remote", async () => {
+    const { origin, root } = clonedProject();
+    commitIn(origin, "remote.ts", "export const r = 1;\n");
+    writeFileSync(join(root, "draft.ts"), "export const b = 2;\n");
+    expect(await ensureProjectRepository(root)).toMatchObject({ savedPaths: ["draft.ts"], isApart: false });
+    expect(git(root, "ls-files")).toBe("draft.ts\nmain.ts\nremote.ts");
+    expect(resolveBase(root, "main")).toBe(git(root, "rev-parse", "HEAD"));
+  });
+
+  test("a conflict with the remote is undone, and work starts from the remote", async () => {
+    const { origin, root } = clonedProject();
+    commitIn(origin, "main.ts", "export const r = 1;\n");
+    writeFileSync(join(root, "main.ts"), "export const mine = 2;\n");
+    expect((await ensureProjectRepository(root)).isApart).toBe(true);
+    expect(git(root, "show", "HEAD:main.ts")).toBe("export const mine = 2;");
+    expect(git(root, "status", "--porcelain")).toBe("");
+    expect(resolveBase(root, "main")).toBe(git(origin, "rev-parse", "HEAD"));
+  });
+
+  test("changes on the owner's own branch are left alone", async () => {
+    const { root } = clonedProject();
+    git(root, "checkout", "-q", "-b", "mine");
+    writeFileSync(join(root, "main.ts"), "export const a = 1;\n");
+    const result = await ensureProjectRepository(root);
+    expect(result.savedPaths).toEqual([]);
+    expect(result.unsavedReason).toContain("they are on mine");
+    expect(git(root, "diff", "--name-only")).toBe("main.ts");
   });
 
   test("a folder inside another repository is refused", async () => {
@@ -243,4 +328,29 @@ test("conductor run takes an idea from an empty folder to merged work", async ()
 
   // Nothing is left to continue, and it says so instead of waiting.
   expect(messageOf(await rejectionOf(runCli(["run"], context)))).toContain("nothing is unfinished here");
+}, 60_000);
+
+test("in a terminal, conductor run draws the live screen and leaves a summary", async () => {
+  const startedAt = Date.now();
+  const clock: Clock = { now: () => startedAt + (Date.now() - startedAt) * 1000 };
+  const { conductor, db, root } = engine(new PlanningRuntime(), clock);
+  const writes: string[] = [];
+  const terminal = { columns: 100, rows: 40, write: (text: string) => writes.push(text) };
+  const lines: string[] = [];
+  const context = { conductor, db, config: CONFIG, terminal, out: (text: string) => lines.push(text) };
+  writeFileSync(join(root, "README.md"), "# mine\n");
+
+  expect(await runCli(["run", "Add a greeting"], context)).toBe(0);
+
+  const summary = Bun.stripANSI(writes.join("").split("\u001b[?1049l").at(-1) ?? "");
+  expect(writes[0]).toContain("\u001b[?1049h");
+  expect(summary).toContain("Merged into m");
+  expect(summary).toContain("added.txt");
+  expect(lines.join("\n")).not.toContain("planning");
+
+  // Looking again later shows the same result, and starts nothing.
+  writes.length = 0;
+  expect(await runCli(["status"], context)).toBe(0);
+  expect(Bun.stripANSI(writes.join(""))).toContain("This was the last one.");
+  expect(writes.join("")).not.toContain("\u001b[?1049h");
 }, 60_000);

@@ -139,6 +139,7 @@ export {
   mainBranch,
   readPlanBranch,
   refreshPlanBranch,
+  resolveBase,
 } from "#src/capabilities/truth/application/plan-branch.ts";
 export type {
   FinishFailure,

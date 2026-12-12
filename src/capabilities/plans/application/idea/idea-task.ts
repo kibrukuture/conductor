@@ -12,7 +12,7 @@ import { audit, createPlanningRequest, upsertTask } from "#src/engine/domain.ts"
 import type { PlanningRequestRow, TaskRow } from "#src/engine/rows.ts";
 import { getSession } from "#src/engine/store.ts";
 import { ConductorError, hashString, mustExist, ulid } from "#src/shared/core.ts";
-import { checkedRow, checkedRows, countRowSchema } from "#src/shared/schema.ts";
+import { checkedRow, checkedRows, countRowSchema, idRowSchema } from "#src/shared/schema.ts";
 
 const readIdeaErrorRowSchema = z.object({ error: z.string().nullable() });
 
@@ -59,6 +59,17 @@ export function listUnfinishedIdeas(host: Pick<PlanDraftHost, "db">): TaskRow[] 
       )
       .all(),
   );
+}
+
+/** The newest idea, finished or not. */
+export function latestIdeaId(host: Pick<PlanDraftHost, "db">): string | null {
+  const row = checkedRow(
+    idRowSchema,
+    host.db
+      .query("SELECT id FROM tasks WHERE dedupe_key LIKE 'idea:%' ORDER BY created_at DESC, id DESC LIMIT 1")
+      .get(),
+  );
+  return row?.id ?? null;
 }
 
 /** Why an idea has no plan yet, or null when its first planning turn is under way. */

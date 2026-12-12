@@ -33,7 +33,7 @@ export class Daemon {
       try {
         await this.conductor.tick();
       } catch (error) {
-        console.error(JSON.stringify({ level: "error", msg: "tick failed", error: String(error) }));
+        this.conductor.logger.error("tick failed", { error: String(error) });
       } finally {
         this.ticking = false;
       }

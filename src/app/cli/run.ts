@@ -7,9 +7,14 @@ import { handleSessionCommand } from "#src/app/cli/commands-session.ts";
 import { handleStewardCommand } from "#src/app/cli/commands-steward.ts";
 import { handleSystemCommand } from "#src/app/cli/commands-system.ts";
 import { buildConductor, type CliContext, parseArgs } from "#src/app/cli/setup.ts";
+import { ownerTerminal } from "#src/app/live/live-terminal.ts";
 import { loadConfig } from "#src/shared/config.ts";
 import { ConductorError, flag } from "#src/shared/core.ts";
 import { parseEvalCases, runClassifierEval, runProposalEval, scoreOutcomes } from "#src/telemetry/eval.ts";
+
+function isLiveCommand(parsed: ReturnType<typeof parseArgs>, command: string): boolean {
+  return (command === "run" || command === "status") && !parsed.flags["json"];
+}
 
 export async function runCli(argv: string[], context?: Partial<CliContext>): Promise<number> {
   const parsed = parseArgs(argv);
@@ -19,7 +24,8 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
     (context?.out ?? ((t) => process.stdout.write(`${t}\n`)))(
       [
         'conductor run "<idea>"   plan it, build it, check it and merge it; run again to continue',
-        "conductor daemon | status | sessions | attach <session> | detach <session>",
+        "conductor status [--json]   the live screen; Ctrl+C closes only the screen",
+        "conductor daemon | sessions | attach <session> | detach <session>",
         "conductor check [path] [--ref <commit>] [--json]",
         "conductor classify <request>",
         "conductor plan create|propose|show|priority|delete|approve|cancel|pause|resume",
@@ -31,7 +37,6 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
         "conductor models [set <role> <model...>] | compaction-stats [--days N] | stop | resume | tick | selfcheck [--dry-run] | doctor | mcp",
         "conductor repair <step|plan|finish|daemon> <id> --action <action> --reason <text> | repair --legacy [--dry-run] [--yes]",
         "conductor steward status|run|pause|resume|history|defer <plan> --reason <text>|undefer <plan>",
-        "conductor t3 login|tools|status --url <mcp url>",
       ].join("\n"),
     );
     return 0;
@@ -62,6 +67,7 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
         db: context.db ?? context.conductor.db,
         registry: context.registry,
         metrics: context.metrics,
+        terminal: context.terminal,
         out: context.out ?? ((text) => process.stdout.write(`${text}\n`)),
         err: context.err ?? ((text) => process.stderr.write(`${text}\n`)),
       }
@@ -69,6 +75,7 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
         configPath: flag(parsed.flags, "config"),
         dbPath: flag(parsed.flags, "db"),
         database: flag(parsed.flags, "database"),
+        terminal: isLiveCommand(parsed, command) ? (ownerTerminal() ?? undefined) : undefined,
       });
   const runCode = await handleRunCommand(ctx, parsed, command);
   if (runCode !== null) return runCode;

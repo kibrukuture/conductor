@@ -98,6 +98,15 @@ export function readOutput(dir: string): string {
   return existsSync(path) ? readFileSync(path, "utf8") : "";
 }
 
+const TAIL_BYTES = 512 * 1024;
+
+/** The end of the output, cheap enough to read twice a second. */
+export async function readOutputTail(dir: string): Promise<string> {
+  const file = Bun.file(join(dir, "output"));
+  if (!(await file.exists())) return "";
+  return file.slice(Math.max(0, file.size - TAIL_BYTES)).text();
+}
+
 export function readErrors(dir: string): string {
   const path = join(dir, "errors");
   return existsSync(path) ? readFileSync(path, "utf8").trim().slice(-2000) : "";
