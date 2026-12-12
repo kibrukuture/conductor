@@ -140,5 +140,7 @@ export const planningRequestRowSchema = z.object({
   created_at: z.number(),
   updated_at: z.number(),
   retry_request_id: z.string().nullable(),
+  /** Set when the request judges a stuck step instead of asking for a plan. */
+  step_id: z.string().nullable(),
 });
 export type PlanningRequestRow = z.infer<typeof planningRequestRowSchema>;

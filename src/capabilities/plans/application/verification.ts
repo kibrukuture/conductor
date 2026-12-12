@@ -86,19 +86,43 @@ function verdictHash(step: StepRow, runId: string, output: string): string {
   return new Bun.CryptoHasher("sha256").update([step.id, runId, step.acceptance_json, output].join("\0")).digest("hex");
 }
 
+const agentMessageRowSchema = z.object({ summary: z.string().nullable(), agentMessage: z.string().nullable() });
+
 /** Stores why a run was sent back, where the next attempt's prompt reads it. */
 function recordFailure(
   db: Database,
   runId: string,
-  failure: { readonly summary: string; readonly output: string; readonly isRetryable: boolean },
+  failure: {
+    readonly summary: string;
+    readonly output: string;
+    readonly isRetryable: boolean;
+    /** Which of the step's criteria failed, by their place in its list. */
+    readonly failedCriteria: readonly number[];
+  },
   now: number,
 ): void {
+  // The failure takes the place of the agent's last message, which may say why
+  // the step cannot be passed. A step verified twice already kept it.
+  const earlierRow = checkedRow(
+    agentMessageRowSchema,
+    db
+      .query(
+        `SELECT r.summary, json_extract(a.failure_json, '$.agentMessage') AS agentMessage
+         FROM runs r LEFT JOIN attempts a ON a.run_id = r.id WHERE r.id = ? ORDER BY a.number DESC LIMIT 1`,
+      )
+      .get(runId),
+  );
+  const agentMessage = (earlierRow?.agentMessage ?? earlierRow?.summary ?? "").slice(0, 4000);
   db.query("UPDATE runs SET summary = ?, updated_at = ? WHERE id = ?").run(
     `${failure.summary}\n${failure.output}`.slice(0, 4000),
     now,
     runId,
   );
-  db.query("UPDATE attempts SET failure_json = ?, updated_at = ? WHERE run_id = ?").run(toJson(failure), now, runId);
+  db.query("UPDATE attempts SET failure_json = ?, updated_at = ? WHERE run_id = ?").run(
+    toJson({ ...failure, agentMessage }),
+    now,
+    runId,
+  );
 }
 
 interface VerifiedWork {
@@ -246,6 +270,9 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
   let hasPassed = acceptance.hasPassed;
   let isRetryable = acceptance.isRetryable;
   let failureSummary = acceptance.failureSummary;
+  const failedCriteria = rest.flatMap((criterion, index) =>
+    acceptance.results[index]?.hasPassed === false ? [criteria.indexOf(criterion)] : [],
+  );
   // Paths the repair digest names, when the failure knows them.
   let repairFiles: readonly string[] = [];
   // The plan branch moved or is checked out elsewhere: nothing is wrong with
@@ -444,7 +471,12 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
     run &&
     shouldRepair(repairKind, step.attempt_count, step.max_attempts)
   ) {
-    recordFailure(host.db, run.id, { summary: failureSummary, output: failureOutput, isRetryable }, now);
+    recordFailure(
+      host.db,
+      run.id,
+      { summary: failureSummary, output: failureOutput, isRetryable, failedCriteria },
+      now,
+    );
     requestRepair(host.db, step, repairKind, now, { files: repairFiles });
     host.logger.info("step repair requested", { stepId: step.id, kind: repairKind });
     return false;
@@ -459,7 +491,12 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
   let isPostponed = false;
   tx(host.db, () => {
     if (!hasPassed && run) {
-      recordFailure(host.db, run.id, { summary: failureSummary, output: failureOutput, isRetryable }, now);
+      recordFailure(
+        host.db,
+        run.id,
+        { summary: failureSummary, output: failureOutput, isRetryable, failedCriteria },
+        now,
+      );
     }
     if (!hasPassed && failureKind === "transient") {
       const startedAt = step.transient_started_at ?? now;

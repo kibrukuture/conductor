@@ -83,13 +83,16 @@ export function previousRejection(host: Pick<PlanDraftHost, "db">, requestId: st
   return previous?.error ?? null;
 }
 
-export async function sendPlanningPrompt(host: PlanDraftHost, request: PlanningRequestRow): Promise<void> {
+export async function sendPlanningPrompt(
+  host: PlanDraftHost,
+  request: PlanningRequestRow,
+  prompt = composePlanningPrompt(host, request.goal, previousRejection(host, request.id)),
+): Promise<void> {
   const session = getSession(host.db, request.session_id);
   if (!session) throw new ConductorError("not_found", `session ${request.session_id}`);
   if (!session.attached_at || session.detached_at) {
     throw new ConductorError("policy_denied", "session is not attached; accept the plan approval first");
   }
-  const prompt = composePlanningPrompt(host, request.goal, previousRejection(host, request.id));
   try {
     const runHandle = await host.runtime.sendPrompt(session.runtime_session_id, prompt, {
       idempotencyKey: request.id,
@@ -155,6 +158,8 @@ export async function retryPlanningRequest(
   if (!input.reason.trim()) throw new ConductorError("invalid_input", "a retry needs a reason");
   const failed = mustExist(getPlanningRequest(host.db, input.requestId), "row");
   if (failed.retry_request_id) return { requestId: failed.retry_request_id, replayed: true };
+  if (failed.step_id)
+    throw new ConductorError("conflict", `request ${failed.id} judges a step; it is asked again by itself`);
   if (failed.status !== "failed") {
     throw new ConductorError("conflict", `planning request ${failed.id} is ${failed.status}; retry needs failed`);
   }

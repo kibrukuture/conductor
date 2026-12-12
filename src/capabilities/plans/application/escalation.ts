@@ -1,12 +1,13 @@
 import type { Database } from "bun:sqlite";
 import { z } from "zod";
 import { resolveModel, SqliteModelHealth } from "#src/capabilities/models/index.ts";
+import type { StepReviewState } from "#src/capabilities/plans/application/failure/step-review.ts";
 import {
   REPAIR_LEVEL_ORDER,
   type RepairLevel,
   repairLevelAt,
 } from "#src/capabilities/plans/application/repair-levels.ts";
-import { stepRowSchema } from "#src/capabilities/plans/domain/plan.ts";
+import { type StepRow, stepRowSchema } from "#src/capabilities/plans/domain/plan.ts";
 import { audit, enqueueOutbox } from "#src/engine/domain.ts";
 import { getPlan } from "#src/engine/store.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
@@ -32,12 +33,18 @@ const LEVEL_ATTEMPTS = 2;
  * approach, then the order repeats), with fresh attempts and the level's
  * orders in its repair prompt. Nobody is asked.
  *
+ * Before a new approach the step itself is judged, because a step can ask for
+ * something impossible. A corrected step starts again with plain repairs.
+ *
  * Only steps that ran out of attempts climb. A step the owner blocked by hand,
  * or one blocked for a truth reason (stale_reason), is left alone.
  */
-export function escalateBlockedSteps(host: EscalationHost): Promise<number> {
+export async function escalateBlockedSteps(
+  host: EscalationHost,
+  judgeStep: (step: StepRow) => Promise<StepReviewState> = () => Promise.resolve("finished"),
+): Promise<number> {
   const escalation = host.config.policy.escalation;
-  if (!escalation.enabled) return Promise.resolve(0);
+  if (!escalation.enabled) return 0;
   const now = host.now;
   const steps = checkedRows(
     stepRowSchema,
@@ -56,7 +63,10 @@ export function escalateBlockedSteps(host: EscalationHost): Promise<number> {
     const plan = getPlan(host.db, step.plan_id);
     if (!plan) continue;
     const levelNumber = stepLevelCount(host.db, step.id) + 1;
-    const level = repairLevelAt(levelNumber);
+    const nextLevel = repairLevelAt(levelNumber);
+    const review = nextLevel === "new_approach" ? await judgeStep(step) : "finished";
+    if (review === "waiting") continue;
+    const level = review === "corrected" ? "repair" : nextLevel;
     const model =
       level === "stronger_model"
         ? resolveModel({ roles: host.config.models.roles }, escalation.role, health, now).model
@@ -93,7 +103,7 @@ export function escalateBlockedSteps(host: EscalationHost): Promise<number> {
     });
     escalated += changed;
   }
-  return Promise.resolve(escalated);
+  return escalated;
 }
 
 /** How many times this step has climbed a level already. */

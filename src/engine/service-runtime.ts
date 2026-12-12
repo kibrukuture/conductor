@@ -162,7 +162,7 @@ export abstract class ServiceRuntime extends ServicePlans {
   }
 
   async escalateBlockedSteps(): Promise<number> {
-    return promptComposition.escalateBlockedSteps(this);
+    return promptComposition.escalateBlockedSteps(this, (step) => planLifecycle.reviewStep(this, step));
   }
 
   takeLostThread(): boolean {
