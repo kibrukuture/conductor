@@ -7,8 +7,9 @@ import { listChatMessages } from "#src/app/chat/chat-message.ts";
 import { ChatTerminal } from "#src/app/chat/chat-terminal.ts";
 import { undoOrder } from "#src/app/chat/undo-order.ts";
 import { runCli } from "#src/app/cli.ts";
-import { listUnfinishedIdeas, submitIdea } from "#src/capabilities/plans/index.ts";
+import { listUnfinishedIdeas, readTaskRequest, submitIdea } from "#src/capabilities/plans/index.ts";
 import { listTaskFiles } from "#src/engine/domain/task-files.ts";
+import { getTask } from "#src/engine/domain.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
@@ -37,7 +38,10 @@ class ChatRuntime extends FakeRuntime {
       this.planFiles.push(options.files ?? []);
       this.scriptSession(sessionId, [{ outcome: "ok", payload: { summary: PLAN_REPLY } }]);
     } else if (prompt.startsWith("You answer the owner")) {
-      const summary = prompt.includes("make it blue") ? "BUILD" : "Three tests.";
+      const said = prompt.split("The owner says now:\n").at(-1) ?? "";
+      const isAgreed = said.startsWith("yes") && prompt.includes("Owner: should the page be blue");
+      const meaning = isAgreed ? ": Make it blue." : "";
+      const summary = /^(?:yes|Add|make)/.test(said) ? `BUILD${meaning}` : "Three tests.";
       this.scriptSession(sessionId, [{ outcome: "ok", payload: { summary } }]);
     } else if (workDir) {
       this.stepFiles.push(options.files ?? []);
@@ -97,7 +101,7 @@ test("an order with a picture is built with that picture, shown, and taken back"
   const [kept] = listTaskFiles(db, task.id);
   const keptPath = mustExist(kept, "kept file").path;
   expect(task.body).toContain("my sketch.png");
-  expect(listChatMessages(db).at(-1)).toMatchObject({ author: "owner", task_id: task.id });
+  expect(listChatMessages(db)[0]).toMatchObject({ author: "owner", task_id: task.id });
 
   const context = { conductor, db, config: CONFIG, out: () => undefined };
   expect(await runCli(["run", "--quiet"], context)).toBe(0);
@@ -133,6 +137,48 @@ test("a question is answered, and a short order still becomes work", async () =>
     ["owner", "make it blue", true],
   ]);
 }, 30_000);
+
+test("a question without a question mark builds nothing, and a yes is understood from the conversation", async () => {
+  const { conductor, db, root } = engine();
+  const isAnswered = () => listChatMessages(db).at(-1)?.body === "Three tests.";
+  await chatWith(conductor, [
+    "what is this project about can you check all of it and tell me please",
+    "\r",
+    isAnswered,
+  ]);
+  expect(listUnfinishedIdeas(conductor)).toHaveLength(0);
+  // Only an order makes Conductor save the folder in git; a question leaves it as it is.
+  expect(existsSync(join(root, ".git"))).toBe(false);
+
+  await chatWith(conductor, ["should the page be blue", "\r", isAnswered]);
+  await chatWith(conductor, ["yes please", "\r", () => listUnfinishedIdeas(conductor).length === 1]);
+  expect(listUnfinishedIdeas(conductor)[0]?.body).toContain("What this means: Make it blue.");
+}, 30_000);
+
+test("/cancel drops an order before it is planned, and one that has a plan", async () => {
+  const { conductor, db } = engine();
+  const isCancelled = () => listChatMessages(db).at(-1)?.body.startsWith("Cancelled") === true;
+  for (const tickCount of [0, 1, 3]) {
+    const task = submitIdea(conductor, `Add a greeting ${tickCount}`);
+    for (let count = 0; count < tickCount; count += 1) await conductor.tick();
+    const drawn = Bun.stripANSI(await chatWith(conductor, ["/cancel", "\r", isCancelled]));
+    expect(drawn).toContain("Cancelled");
+    for (let count = 0; count < 3; count += 1) await conductor.tick();
+    expect(getTask(db, task.id)?.status).toBe("dropped");
+    expect(listUnfinishedIdeas(conductor)).toHaveLength(0);
+    await chatWith(conductor, ["/clear", "\r", () => listChatMessages(db).length === 0]);
+  }
+}, 60_000);
+
+test("a run ends by itself when its order is cancelled before it has a plan", async () => {
+  const { conductor, db, runtime } = engine();
+  const task = submitIdea(conductor, "Add a greeting");
+  runtime.sendPrompt = () => Promise.reject(new Error("no answer yet"));
+  const runCode = runCli(["run", "--quiet"], { conductor, db, config: CONFIG, out: () => undefined });
+  const isStarted = () => readTaskRequest(conductor, task.id) !== null;
+  await chatWith(conductor, [isStarted, "/cancel", "\r", () => listUnfinishedIdeas(conductor).length === 0]);
+  expect(await runCode).toBe(1);
+}, 10_000);
 
 test("/stop stops a run nobody watches, and /resume lets the next one work", async () => {
   const { conductor, db } = engine();

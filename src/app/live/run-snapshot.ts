@@ -98,10 +98,10 @@ async function readIdea(conductor: Conductor, taskId: string, now: number): Prom
   if (!plan) {
     return {
       title: task.title,
-      state: "planning",
+      state: task.status === "dropped" ? "cancelled" : "planning",
       elapsedMs: now - task.created_at,
       steps: [],
-      now: await planningText(conductor, taskId, now),
+      now: task.status === "dropped" ? null : await planningText(conductor, taskId, now),
       events,
       summary: null,
     };
