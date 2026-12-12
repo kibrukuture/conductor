@@ -6,7 +6,7 @@ import { z } from "zod";
 import { recordVerdict } from "#src/capabilities/plans/application/verdict-cache.ts";
 import { mustExist } from "#src/shared/core.ts";
 import { checkedRow, countRowSchema, idRowSchema } from "#src/shared/schema.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 function repoRoot(): string {
   const root = mkdtempSync(join(tmpdir(), "conductor-verdict-"));

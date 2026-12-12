@@ -8,7 +8,7 @@ import { evaluatePlan } from "#src/engine/domain/plan-status.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { parseJson } from "#src/shared/core.ts";
 import { checkedRows, idRowSchema } from "#src/shared/schema.ts";
-import { makeCtx, type TestCtx } from "#test/helpers.ts";
+import { makeCtx, type TestCtx } from "#test/conductor-fixture.ts";
 
 const STEP = {
   key: "s1",

@@ -4,7 +4,7 @@ import { callTool } from "#src/app/mcp/call-tool.ts";
 import { MCP_TOOLS } from "#src/app/mcp/tools.ts";
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { checkedRow } from "#src/shared/schema.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 function plan(ctx: ReturnType<typeof makeCtx>, title: string) {
   return ctx.conductor.createPlan({

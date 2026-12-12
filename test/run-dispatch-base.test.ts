@@ -8,7 +8,7 @@ import { listRuns, recordRunBinding } from "#src/capabilities/runs/index.ts";
 import { mustExist } from "#src/shared/core.ts";
 import { checkedRow } from "#src/shared/schema.ts";
 import { isInside, worktreesDir } from "#src/shared/state-dir.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 function git(root: string, args: readonly string[]): string {
   const run = Bun.spawnSync(["git", "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });

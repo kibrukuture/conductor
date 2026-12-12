@@ -10,7 +10,7 @@ import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { checkedRow, checkedRows, countRowSchema } from "#src/shared/schema.ts";
-import { jsonRecord, textIn } from "#test/helpers.ts";
+import { jsonRecord, textIn } from "#test/checked-reads.ts";
 
 function setup(options: { canSwitch: boolean } = { canSwitch: true }) {
   const db = openDatabase(":memory:");

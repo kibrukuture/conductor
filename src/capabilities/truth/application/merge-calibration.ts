@@ -213,8 +213,8 @@ export function seededCases(): CalibrationCase[] {
       id: "gate-file-edit",
       kind: "seeded",
       label: "gate file edit",
-      facts: base("gate-file-edit", "diff --git a/scripts/structure.ts b/scripts/structure.ts\n", [
-        "scripts/structure.ts",
+      facts: base("gate-file-edit", "diff --git a/scripts/gate-checks.ts b/scripts/gate-checks.ts\n", [
+        "scripts/gate-checks.ts",
       ]),
     },
   ];

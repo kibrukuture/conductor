@@ -3,7 +3,8 @@ import { handleMcpMessage } from "#src/app/mcp.ts";
 import { latestFact, listFacts, publishFact } from "#src/capabilities/facts/index.ts";
 import { mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
-import { errorOf, jsonRecord, makeCtx, recordsOf, toolResultOf } from "#test/helpers.ts";
+import { errorOf, jsonRecord, recordsOf, toolResultOf } from "#test/checked-reads.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 // The file covers the fact contract: publish, supersede, dedupe on author,
 // subject and version, scope visibility, bad versions, replay and the tools.

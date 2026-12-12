@@ -14,7 +14,7 @@ import { openDatabase } from "#src/shared/db.ts";
 import { jsonLogger } from "#src/shared/logging.ts";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 import { workspaceStateDir } from "#src/shared/state-dir.ts";
-import { standInCompliantCheck } from "#test/helpers.ts";
+import { standInCompliantCheck } from "#test/conductor-fixture.ts";
 
 const NOW = 1_700_000_000_000;
 

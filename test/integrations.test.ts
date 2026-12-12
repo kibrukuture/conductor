@@ -9,7 +9,7 @@ import {
   withRetry,
 } from "#src/runtime/integrations.ts";
 import { mustExist } from "#src/shared/core.ts";
-import { fetchDouble } from "#test/helpers.ts";
+import { fetchDouble } from "#test/checked-reads.ts";
 
 type Route = (url: string, init?: RequestInit) => Response | Promise<Response>;
 

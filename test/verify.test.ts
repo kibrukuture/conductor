@@ -6,7 +6,7 @@ import { attributeFailure, classifyRetryable, runAcceptance } from "#src/agent/v
 import { appendTruthEvent } from "#src/capabilities/truth/index.ts";
 import { ConductorError, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
-import { rejectionOf } from "#test/helpers.ts";
+import { rejectionOf } from "#test/checked-reads.ts";
 
 function root(): string {
   return mkdtempSync(join(tmpdir(), "conductor-verify-"));

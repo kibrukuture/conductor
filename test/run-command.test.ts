@@ -12,7 +12,8 @@ import { RuntimeUnavailableError } from "#src/runtime/runtime-failure.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { type Clock, FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
-import { messageOf, projectDir, rejectionOf, standInCompliantCheck } from "#test/helpers.ts";
+import { messageOf, rejectionOf } from "#test/checked-reads.ts";
+import { projectDir, standInCompliantCheck } from "#test/conductor-fixture.ts";
 
 const NOW = 1_700_000_000_000;
 const MINUTE = 60_000;

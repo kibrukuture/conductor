@@ -12,15 +12,8 @@ import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
-import {
-  fetchDouble,
-  jsonRecord,
-  messageOf,
-  recordIn,
-  rejectionOf,
-  standInCompliantCheck,
-  textIn,
-} from "#test/helpers.ts";
+import { fetchDouble, jsonRecord, messageOf, recordIn, rejectionOf, textIn } from "#test/checked-reads.ts";
+import { standInCompliantCheck } from "#test/conductor-fixture.ts";
 
 function mockFetch(handler: (url: string, init?: RequestInit) => Response): {
   fetch: typeof fetch;

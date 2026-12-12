@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import { mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 import { daemonLockPath, selfCheck } from "#src/telemetry/selfcheck.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 describe("self check", () => {
   test("finds and repairs every seeded problem, then reports clean", () => {

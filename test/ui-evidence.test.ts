@@ -6,7 +6,8 @@ import { getPlanSteps, listPlans } from "#src/capabilities/plans/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { ConductorError, mustExist } from "#src/shared/core.ts";
-import { decoded, makeCtx, type TestCtx, toolResultOf } from "#test/helpers.ts";
+import { decoded, toolResultOf } from "#test/checked-reads.ts";
+import { makeCtx, type TestCtx } from "#test/conductor-fixture.ts";
 
 function setup(requireVisualEvidence: boolean): { ctx: TestCtx; conductor: Conductor } {
   const ctx = makeCtx({ attach: true });

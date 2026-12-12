@@ -8,16 +8,8 @@ import { handleMcpMessage } from "#src/app/mcp.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist } from "#src/shared/core.ts";
 import { checkedRows } from "#src/shared/schema.ts";
-import {
-  jsonRecord,
-  listIn,
-  makeCtx,
-  messageOf,
-  numberIn,
-  recordIn,
-  rejectionOf,
-  toolResultOf,
-} from "#test/helpers.ts";
+import { jsonRecord, listIn, messageOf, numberIn, recordIn, rejectionOf, toolResultOf } from "#test/checked-reads.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 function cliFor(configPath: string): { cli: CliContext; output: string[] } {
   const ctx = makeCtx(configPath ? { configPath } : {});

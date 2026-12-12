@@ -16,7 +16,8 @@ import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { type Clock, ConductorError, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
-import { messageOf, projectDir, standInCompliantCheck } from "#test/helpers.ts";
+import { messageOf } from "#test/checked-reads.ts";
+import { projectDir, standInCompliantCheck } from "#test/conductor-fixture.ts";
 
 const CONFIG = { ...DEFAULT_CONFIG, daemon: { ...DEFAULT_CONFIG.daemon, tickMs: 5 } };
 const step = {

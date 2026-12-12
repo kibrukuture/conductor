@@ -5,7 +5,7 @@ import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist as mustExistRow } from "#src/shared/core.ts";
 import { checkedRow, countRowSchema, idRowSchema } from "#src/shared/schema.ts";
-import { makeCtx, type TestCtx } from "#test/helpers.ts";
+import { makeCtx, type TestCtx } from "#test/conductor-fixture.ts";
 
 const STALL_MS = 60_000;
 const MAX_RUN_MS = 60 * 60_000;

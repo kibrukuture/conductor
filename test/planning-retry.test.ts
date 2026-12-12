@@ -4,7 +4,7 @@ import { retryPlanningRequest, settlePlanningRequest } from "#src/capabilities/p
 import { createPlanningRequest, getPlanningRequest, updatePlanningRequest } from "#src/engine/domain.ts";
 import { mustExist } from "#src/shared/core.ts";
 import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 function failedRequest(ctx: ReturnType<typeof makeCtx>, goal: string): string {
   const request = createPlanningRequest(ctx.db, {

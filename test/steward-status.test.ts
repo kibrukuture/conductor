@@ -4,7 +4,7 @@ import { statusSnapshot } from "#src/app/status-card.ts";
 import { stewardStatus } from "#src/capabilities/steward/application/status.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { asRecord } from "#src/shared/core.ts";
-import { makeCtx, type TestCtx } from "#test/helpers.ts";
+import { makeCtx, type TestCtx } from "#test/conductor-fixture.ts";
 
 const STEP = {
   key: "s1",

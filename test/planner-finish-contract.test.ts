@@ -9,7 +9,7 @@ import {
 import { getPlanFinish } from "#src/capabilities/plans/adapters/finish-record.ts";
 import { getPlan, getPlanSteps, planSummary } from "#src/capabilities/plans/index.ts";
 import { mustExist } from "#src/shared/core.ts";
-import { makeCtx, type TestCtx } from "#test/helpers.ts";
+import { makeCtx, type TestCtx } from "#test/conductor-fixture.ts";
 
 const STEP = {
   key: "one",

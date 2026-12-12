@@ -1,5 +1,5 @@
 import { decodeAcceptance } from "#src/agent/acceptance.ts";
-import { CHECK_RULES, findForbiddenFile } from "#src/capabilities/enforcement/index.ts";
+import { findForbiddenFile } from "#src/capabilities/enforcement/index.ts";
 import type { StepInput } from "#src/capabilities/plans/domain/plan.ts";
 import { ConductorError } from "#src/shared/core.ts";
 
@@ -51,7 +51,7 @@ export function validatePlanSteps(steps: StepInput[], externalKeys: ReadonlySet<
       if (forbiddenFile === null) continue;
       throw new ConductorError(
         "invalid_input",
-        `the acceptance of step ${step.key} names ${forbiddenFile}, which Conductor never accepts: ${CHECK_RULES.declare.message}. ${CHECK_RULES.declare.fixRecipe} Conductor checks this rule itself, so leave the file out of the acceptance`,
+        `the acceptance of step ${step.key} names ${forbiddenFile.path}, which Conductor never accepts: ${forbiddenFile.rule.message}. ${forbiddenFile.rule.fixRecipe} Conductor checks this rule itself, so the acceptance must not name such a file`,
       );
     }
   }

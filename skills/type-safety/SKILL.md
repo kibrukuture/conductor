@@ -7,10 +7,7 @@ description: Writing or reviewing TypeScript in Conductor, or fixing a failure f
 
 ## Enforced by the gates
 
-- `bun run lint:assertions`: no `as` except `as const`, no angle-bracket assertion, no `any`, no non-null `!`. No baseline; one site fails the build.
-- `bun run typecheck:strict` (`tsconfig.strict.json`): strict, `noUncheckedIndexedAccess` (index access is `T | undefined`, handle it), `noImplicitOverride`, `noFallthroughCasesInSwitch`, `noImplicitReturns`, no unused locals or parameters.
-- `bun run lint:strict`: assertions never, no non-null, no explicit `any`, no unsafe assignment/member/call/return/argument, exhaustive switches, relative imports banned in favour of `#src/...ts`.
-- `bun run lint:schemas`: no `z.any()` or `z.unknown()`, and every exported schema has a `z.infer` type.
+- `bun run lint:conductor-check` is the same check every project gets. It runs the compiler at its strictest (`noUncheckedIndexedAccess`: index access is `T | undefined`, handle it) and refuses `as` except `as const`, `any`, the non-null `!`, `z.any()`, an unchecked `any` from outside, a `switch` with a missing case, a promise nobody waits for, and relative imports.
 - A suppression or a baseline key is not a fix.
 
 ## Boundaries
@@ -25,7 +22,7 @@ description: Writing or reviewing TypeScript in Conductor, or fixing a failure f
 
 - `typeof`, `instanceof`, `in`, `Array.isArray`.
 - Shared decoders, never `x is T`: `asRecord`, `recordList`, `oneOf`, `stringList`, `textList`, `unknownList`, `numberOf`.
-- `assertNever` ends an exhaustive switch; the lint rule requires every union member to be handled.
+- `assertNever` ends an exhaustive switch; the check requires every union member to be handled.
 - There is no trust point: no `asserts x is T`, and no `read<T>(text): T` where only the caller picks `T`. Take a schema as a parameter instead.
 
 ## Conventions the gates do not enforce
@@ -35,6 +32,6 @@ description: Writing or reviewing TypeScript in Conductor, or fixing a failure f
 
 ## When a gate fails
 
-- `assertion gate` names the file, line and rule: replace the site, add no waiver.
-- `no-unsafe-*` means an `any` leaked in; fix the source, not the rule.
-- `switch-exhaustiveness` means the union grew; add the case.
+- The finding names the file, the line and what to do: change the code, add no waiver.
+- `CTS-ANY-LEAK` means an `any` came in; decode it where it enters.
+- `CTS-OPEN-SWITCH` means the union grew; add the case.

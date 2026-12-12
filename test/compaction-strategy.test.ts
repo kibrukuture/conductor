@@ -5,7 +5,8 @@ import { Conductor } from "#src/engine/service.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist as mustExistRow } from "#src/shared/core.ts";
 import { checkedRow, checkedRows, countRowSchema, idRowSchema } from "#src/shared/schema.ts";
-import { decoded, jsonRecord, makeCtx, type TestCtx, textIn } from "#test/helpers.ts";
+import { decoded, jsonRecord, textIn } from "#test/checked-reads.ts";
+import { makeCtx, type TestCtx } from "#test/conductor-fixture.ts";
 
 function setup(strategy: "runtime" | "local", nativeCompaction = false) {
   const ctx = makeCtx({ attach: true });

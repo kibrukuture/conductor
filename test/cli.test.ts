@@ -4,7 +4,8 @@ import { type CliContext, runCli } from "#src/app/cli.ts";
 import { getPlan } from "#src/capabilities/plans/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist } from "#src/shared/core.ts";
-import { decoded, makeCtx, messageOf, rejectionOf, type TestCtx, THREE_STEPS } from "#test/helpers.ts";
+import { decoded, messageOf, rejectionOf } from "#test/checked-reads.ts";
+import { makeCtx, type TestCtx, THREE_STEPS } from "#test/conductor-fixture.ts";
 
 describe("cli", () => {
   let ctx: TestCtx;

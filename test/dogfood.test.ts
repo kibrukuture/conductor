@@ -19,7 +19,7 @@ import { asRecord, FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { jsonLogger } from "#src/shared/logging.ts";
 import { checkedRow, checkedRows, idRowSchema } from "#src/shared/schema.ts";
-import { standInCompliantCheck } from "#test/helpers.ts";
+import { standInCompliantCheck } from "#test/conductor-fixture.ts";
 
 const NOW = 1_700_000_000_000;
 

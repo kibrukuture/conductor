@@ -28,8 +28,8 @@ const outcomes: Outcome[] = [];
 let serial = "";
 let shot: { width: number; height: number; colors: number } | null = null;
 
-function record(name: string, ok: boolean, detail = ""): void {
-  outcomes.push({ name, ok, detail });
+function record(name: string, isOk: boolean, detail = ""): void {
+  outcomes.push({ name, ok: isOk, detail });
 }
 
 function exists(relative: string): boolean {
@@ -144,16 +144,19 @@ record("09 sway starts", /vela-session: starting desktop/.test(serial) && !/sway
 record("10 no cage fallback needed", !/cage exited, falling back/.test(serial));
 record("11 vela-desktop starts", /vela-desktop/.test(serial));
 record("12 session script runs", /vela-session: starting desktop/.test(serial));
-const shotValue = (): { width: number; height: number; colors: number } | null => shot;
+const currentShot = (): { width: number; height: number; colors: number } | null => shot;
 record(
   "13 screendump captured",
-  shotValue() !== null,
-  shotValue()
-    ? `${mustExist(shotValue(), "shotValue()").width}x${mustExist(shotValue(), "shotValue()").height}`
+  currentShot() !== null,
+  currentShot()
+    ? `${mustExist(currentShot(), "shotValue()").width}x${mustExist(currentShot(), "shotValue()").height}`
     : "none",
 );
-record("14 screendump is non-blank", (shotValue()?.colors ?? 0) > 20, `${shotValue()?.colors ?? 0} sampled colors`);
-record("15 screendump is at least 1024x768", (shotValue()?.width ?? 0) >= 1024 && (shotValue()?.height ?? 0) >= 768);
+record("14 screendump is non-blank", (currentShot()?.colors ?? 0) > 20, `${currentShot()?.colors ?? 0} sampled colors`);
+record(
+  "15 screendump is at least 1024x768",
+  (currentShot()?.width ?? 0) >= 1024 && (currentShot()?.height ?? 0) >= 768,
+);
 record("16 terminal app exists", find("vela-os", /terminal\.vela$/));
 record("17 file manager app exists", find("vela-os", /file_manager\.vela$|files\.vela$/));
 record("18 package center exists", find("vela-os", /package_center\.vela$/));
@@ -163,15 +166,15 @@ record("21 dhcpcd is configured", grep("vela-os/iso/mkiso.sh", /dhcpcd/));
 record("22 audio stack is installed", grep("vela-os/iso/mkiso.sh", /alsa/));
 record("23 installer exists", find("vela-os", /install.*\.(sh|vela|ts)$/i));
 record("24 at least 20 desktop renders", readdirSync(join(WT, "vela-os/desktop/out")).length >= 20);
-const repoClean =
+const isRepoClean =
   Bun.spawnSync(["git", "-C", join(WT, "vela-os"), "status", "--porcelain"])
     .stdout.toString()
     .trim() === "";
-const pushed =
+const isPushed =
   Bun.spawnSync(["git", "-C", join(WT, "vela-os"), "rev-list", "--count", "origin/main..HEAD"])
     .stdout.toString()
     .trim() === "0";
-record("25 Vela OS repo is clean and pushed", repoClean && pushed);
+record("25 Vela OS repo is clean and pushed", isRepoClean && isPushed);
 record("26 README documents the VM boot", grep("vela-os/iso/README.md", /qemu-system/));
 
 const hasPassed = outcomes.filter((o) => o.ok).length;

@@ -14,7 +14,7 @@ import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
-import { makeCtx, type TestCtx, THREE_STEPS } from "#test/helpers.ts";
+import { makeCtx, type TestCtx, THREE_STEPS } from "#test/conductor-fixture.ts";
 
 function approvedPlan(
   ctx: TestCtx,

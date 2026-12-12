@@ -5,17 +5,8 @@ import { startHttpServer } from "#src/app/http.ts";
 import { getApproval } from "#src/capabilities/approvals/index.ts";
 import { SlackApprovalNotifier } from "#src/runtime/notify.ts";
 import { mustExist, textOf } from "#src/shared/core.ts";
-import {
-  pendingApproval as createApproval,
-  decoded,
-  fetchDouble,
-  headersOf,
-  jsonRecord,
-  makeCtx,
-  messageOf,
-  rejectionOf,
-  type TestCtx,
-} from "#test/helpers.ts";
+import { decoded, fetchDouble, headersOf, jsonRecord, messageOf, rejectionOf } from "#test/checked-reads.ts";
+import { pendingApproval as createApproval, makeCtx, type TestCtx } from "#test/conductor-fixture.ts";
 
 describe("slack approval notifier", () => {
   test("posts Block Kit buttons carrying the approval id", async () => {

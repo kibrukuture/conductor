@@ -1,9 +1,7 @@
 # Glossary
 
 One concept per entry. A name is the set of distinguishing facts, so each entry records what
-the concept is, what witnesses it in code, and which neighbour it is **not**. The naming gate
-will normalize synonyms through the table at the end; a word that appears in code but not here
-is either a new concept or filler.
+the concept is, what witnesses it in code, and which neighbour it is **not**.
 
 The schema is the authority for persistence. A type is the authority for shape. Where the two
 disagree, the type and the migration are both wrong until one changes.

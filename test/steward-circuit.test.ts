@@ -5,7 +5,7 @@ import type { LandedPorts } from "#src/capabilities/steward/domain/landed.ts";
 import { readStewardState } from "#src/capabilities/steward/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";
-import { makeCtx, type TestCtx } from "#test/helpers.ts";
+import { makeCtx, type TestCtx } from "#test/conductor-fixture.ts";
 
 const STEP = {
   key: "s1",

@@ -227,12 +227,18 @@ export const text: unknown = typeof tool === "function" ? tool("a") : null;
     expect(new Set(found)).toEqual(new Set(["CTS-ANY-LEAK src/bad.ts:2"]));
   });
 
-  test("a forgotten promise, a number that may be missing, and a changed input are findings", () => {
+  test("what only the types can show is a finding", () => {
     const prelude = "export async function run(): Promise<number> { return 1; }\n";
     const bad: Readonly<Record<string, string>> = {
       "CTS-FORGOTTEN-PROMISE a": "export function start(): void { run(); }",
       "CTS-FORGOTTEN-PROMISE b": "export function start(): void { run().then((count) => count + 1); }",
       "CTS-FORGOTTEN-PROMISE c": "export function start(): void { run().finally(() => run()); }",
+      "CTS-FORGOTTEN-PROMISE d":
+        "export function start(list: string[]): void { list.forEach(async () => { await run(); }); }",
+      "CTS-OPEN-SWITCH a":
+        "export function price(a: 's' | 'm' | 'l'): number { let sum = 0; switch (a) { case 's': sum = 1; break; case 'm': sum = 2; } return sum; }",
+      "CTS-OBJECT-TEXT a": "export function show(a: { id: number }): string { return `order ${a}`; }",
+      "CTS-OBJECT-TEXT b": "export function show(a: { id: number }): string { return String(a); }",
       "CTS-NUMBER-CONDITION a": "export function size(a?: number): string { return a ? 'set' : 'missing'; }",
       "CTS-NUMBER-CONDITION b": "export function size(a: number | null): number { if (!a) return 5; return a; }",
       "CTS-NUMBER-CONDITION c": "export function size(a: number): number { return a || 5; }",
@@ -241,12 +247,16 @@ export const text: unknown = typeof tool === "function" ? tool("a") : null;
       "CTS-CHANGED-INPUT c": "export function set(a: string[]): void { a[0] = 'x'; }",
     };
     const files = Object.entries(bad).map(
-      ([name, source]) => [`src/${name.replace(" ", "-")}.ts`, prelude + source] as const,
+      ([name, source]) => [`src/${name.replace(" ", "-").toLowerCase()}.ts`, prelude + source] as const,
     );
     const good = `${prelude}
 export async function start(): Promise<void> { await run(); run().catch(() => 0); void run(); }
 export function chain(): Promise<number> { return run().then((count) => count + 1, () => 0); }
 export function size(list: readonly string[], a?: number): number { return list.length ? (a ?? 5) : a !== undefined ? a : 0; }
+export function price(a: "s" | "m"): number { switch (a) { case "s": return 1; case "m": return 2; } }
+export function cost(a: "s" | "m" | "l"): number { switch (a) { case "s": return 1; default: return 2; } }
+export function grade(a: string): number { let sum = 0; switch (a) { case "s": sum = 1; } return sum; }
+export function show(a: { id: number }, day: Date, error: Error, part: RegExp): string { return \`\${a.id} \${day} \${error} \${part} \${[1]}\`; }
 export function isBusy(a: number, list?: readonly string[]): boolean { return Boolean(list?.length) || a > 0; }
 export function order(list: readonly number[][]): number[][] { return list.toSorted((a, b) => a.length - b.length || 1); }
 export function add(...list: string[]): string[] { list.push("x"); const own = [...list]; own.sort(); return own; }
@@ -254,7 +264,7 @@ export function add(...list: string[]): string[] { list.push("x"); const own = [
     const found = leaksIn({ ...Object.fromEntries(files), "src/good.ts": good });
     expect(found.toSorted()).toEqual(
       Object.keys(bad)
-        .map((name) => `${name.slice(0, -2)} src/${name.replace(" ", "-")}.ts:2`)
+        .map((name) => `${name.slice(0, -2)} src/${name.replace(" ", "-").toLowerCase()}.ts:2`)
         .toSorted(),
     );
   });

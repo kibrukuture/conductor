@@ -177,7 +177,7 @@ describe("conflict resolver", () => {
   });
 
   test("a gate-file conflict blocks before the model", async () => {
-    const setup = repo({ "scripts/structure.ts": "// branch\n" }, { "scripts/structure.ts": "// master\n" });
+    const setup = repo({ "scripts/gate-checks.ts": "// branch\n" }, { "scripts/gate-checks.ts": "// master\n" });
     const fake = model(["unused"]);
     const outcome = await resolveConflicts(request(setup.root, { model: fake }));
     expect(outcome.resolved).toBe(false);

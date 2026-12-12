@@ -52,9 +52,9 @@ export function allSpecs(): CaseSpec[] {
     for (const mix of MIXES)
       for (const needles of NEEDLES)
         for (const keepRecent of KEEP)
-          for (const toolResultMaxChars of CLEAR)
+          for (const toolOutputMaxChars of CLEAR)
             for (const passes of PASSES)
-              specs.push({ id: id++, size, mix, needles, keepRecent, toolResultMaxChars, passes });
+              specs.push({ id: id++, size, mix, needles, keepRecent, toolResultMaxChars: toolOutputMaxChars, passes });
   return specs;
 }
 
@@ -127,7 +127,7 @@ const NEEDLE_SHAPES = [
 
 export function makeTape(spec: CaseSpec): { items: TapeEntry[]; needles: string[]; expected: CanaryExpected } {
   const rand = rng(spec.id);
-  const items: TapeEntry[] = Array.from({ length: spec.size }, (_, index) => {
+  const entries: TapeEntry[] = Array.from({ length: spec.size }, (_, index) => {
     const kind = kindAt(spec.mix, index);
     return {
       id: `i${index}`,
@@ -144,24 +144,24 @@ export function makeTape(spec: CaseSpec): { items: TapeEntry[]; needles: string[
     const where =
       k % 3 === 0 ? 1 + (k % 3) : k % 3 === 1 ? Math.floor(spec.size / 2) + (k % 5) : spec.size - 2 - (k % 5);
     const target = mustExist(
-      items[Math.min(spec.size - 1, Math.max(0, where))],
+      entries[Math.min(spec.size - 1, Math.max(0, where))],
       "items[Math.min(spec.size - 1, Math.max(0, where))]",
     );
     target.text = `${target.text} ${needle}`;
   }
   // The four canary facts, planted where a real plan would put them.
-  items[0] = {
-    ...mustExist(items[0], "items[0]"),
+  entries[0] = {
+    ...mustExist(entries[0], "items[0]"),
     kind: "user",
-    text: `Goal: survive compaction. ${mustExist(items[0], "items[0]").text}`,
+    text: `Goal: survive compaction. ${mustExist(entries[0], "items[0]").text}`,
   };
-  const last = mustExist(items[items.length - 1], "items[items.length - 1]");
-  items[items.length - 1] = {
+  const last = mustExist(entries[entries.length - 1], "items[items.length - 1]");
+  entries[entries.length - 1] = {
     ...last,
     text: `${last.text} Current step: s1. Acceptance: bun test. Next: dispatch s1.`,
   };
   return {
-    items,
+    items: entries,
     needles,
     expected: { goal: "survive compaction", stepKey: "s1", acceptance: "bun test", nextAction: "dispatch s1" },
   };
@@ -187,10 +187,10 @@ function canaryFromProjection(text: string, expected: CanaryExpected): boolean {
   ].join("\n");
   // Both the expected document and the projected text must contain the facts.
   const normalized = text.toLowerCase();
-  const allPresent = [expected.goal, expected.stepKey, expected.acceptance, expected.nextAction].every((fact) =>
+  const hasAll = [expected.goal, expected.stepKey, expected.acceptance, expected.nextAction].every((fact) =>
     normalized.includes(fact.toLowerCase()),
   );
-  return allPresent && checkCanary(reply, expected).isOk;
+  return hasAll && checkCanary(reply, expected).isOk;
 }
 
 export function runCase(spec: CaseSpec): CaseResult {
@@ -233,8 +233,8 @@ export function runCase(spec: CaseSpec): CaseResult {
   const protectedToolBytes = items
     .filter((item) => item.kind === "tool_result" && protectedIds.has(item.id))
     .reduce((sum, item) => sum + item.text.length, 0);
-  const enoughClearable = toolBefore - protectedToolBytes >= toolBefore * 0.5;
-  if (spec.mix === "tool-heavy" && enoughClearable && toolReduction < 0.5) {
+  const hasEnoughClearable = toolBefore - protectedToolBytes >= toolBefore * 0.5;
+  if (spec.mix === "tool-heavy" && hasEnoughClearable && toolReduction < 0.5) {
     failures.push(`tool reduction ${(toolReduction * 100).toFixed(0)}% < 50%`);
   }
   if (recoverability < 1) failures.push(`recoverability ${(recoverability * 100).toFixed(0)}% < 100%`);
@@ -253,30 +253,30 @@ export function runCase(spec: CaseSpec): CaseResult {
 }
 
 export function runAll(specs: CaseSpec[] = sampledSpecs()): { results: CaseResult[]; failed: CaseResult[] } {
-  const results = specs.map(runCase);
-  return { results, failed: results.filter((result) => !result.ok) };
+  const outcomes = specs.map(runCase);
+  return { results: outcomes, failed: outcomes.filter((result) => !result.ok) };
 }
 
 if (import.meta.main) {
   const specs = [...allSpecs(), ...randomSpecs(500)];
-  const showTable = process.argv.includes("--table");
+  const shouldShowTable = process.argv.includes("--table");
   console.log(`${specs.length} cases (${allSpecs().length} matrix + 500 random)`);
-  if (showTable) {
+  if (shouldShowTable) {
     console.log("id  size mix        needles keep clear passes  retain  tool   token  recover canary");
   }
   const { results, failed } = runAll(specs);
-  if (showTable) {
-    for (const result of results.slice(0, 120)) {
-      const s = result.spec;
+  if (shouldShowTable) {
+    for (const outcome of results.slice(0, 120)) {
+      const s = outcome.spec;
       console.log(
-        `${String(s.id).padStart(3)} ${String(s.size).padStart(5)} ${s.mix.padEnd(10)} ${String(s.needles).padStart(7)} ${String(s.keepRecent).padStart(4)} ${String(s.toolResultMaxChars).padStart(5)} ${String(s.passes).padStart(6)} ${(result.retention * 100).toFixed(0).padStart(6)}% ${(result.toolReduction * 100).toFixed(0).padStart(5)}% ${(result.tokenReduction * 100).toFixed(0).padStart(5)}% ${(result.recoverability * 100).toFixed(0).padStart(7)}% ${result.canary ? "yes" : "NO"}`,
+        `${String(s.id).padStart(3)} ${String(s.size).padStart(5)} ${s.mix.padEnd(10)} ${String(s.needles).padStart(7)} ${String(s.keepRecent).padStart(4)} ${String(s.toolResultMaxChars).padStart(5)} ${String(s.passes).padStart(6)} ${(outcome.retention * 100).toFixed(0).padStart(6)}% ${(outcome.toolReduction * 100).toFixed(0).padStart(5)}% ${(outcome.tokenReduction * 100).toFixed(0).padStart(5)}% ${(outcome.recoverability * 100).toFixed(0).padStart(7)}% ${outcome.canary ? "yes" : "NO"}`,
       );
     }
   }
   console.log(`\n${results.length - failed.length}/${results.length} cases passed`);
   if (failed.length > 0) {
-    for (const result of failed.slice(0, 10))
-      console.error(`FAIL case ${result.spec.id} ${JSON.stringify(result.spec)}: ${result.failures.join("; ")}`);
+    for (const outcome of failed.slice(0, 10))
+      console.error(`FAIL case ${outcome.spec.id} ${JSON.stringify(outcome.spec)}: ${outcome.failures.join("; ")}`);
     process.exit(1);
   }
 }

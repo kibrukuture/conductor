@@ -5,7 +5,7 @@ import type { LandedPorts } from "#src/capabilities/steward/domain/landed.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist } from "#src/shared/core.ts";
 import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 function fakePorts(): LandedPorts {
   return {

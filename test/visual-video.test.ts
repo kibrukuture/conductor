@@ -5,7 +5,7 @@ import { join } from "node:path";
 import sharp from "sharp";
 import { captureProjectStart, recordCompletionVideo, VisualAssertionError } from "#src/capabilities/visual/index.ts";
 import { mustExist } from "#src/shared/core.ts";
-import { messageOf, rejectionOf } from "#test/helpers.ts";
+import { messageOf, rejectionOf } from "#test/checked-reads.ts";
 
 const WIDTH = 640;
 const HEIGHT = 360;

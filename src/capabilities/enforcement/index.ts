@@ -6,6 +6,11 @@ export {
   runConductorCheck,
 } from "#src/capabilities/enforcement/application/run-check.ts";
 export { scanSyntax } from "#src/capabilities/enforcement/application/syntax-scan.ts";
+export {
+  PROJECT_RULES,
+  type ProjectExample,
+  type ProjectRule,
+} from "#src/capabilities/enforcement/domain/project-rules.ts";
 export { formatDiagnostic, formatVerdict, summarizeVerdict } from "#src/capabilities/enforcement/domain/report.ts";
 export type { CheckRule, SourceRule } from "#src/capabilities/enforcement/domain/rule-catalog.ts";
 export { CHECK_RULES, SOURCE_RULES } from "#src/capabilities/enforcement/domain/rule-catalog.ts";

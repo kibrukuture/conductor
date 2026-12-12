@@ -72,7 +72,7 @@ describe("merge referee hard checks", () => {
       facts: { protectedPaths: ["src/shared/db.ts"], protectedApproved: false },
       reason: "protected_path",
     },
-    { name: "gate file", facts: { gatePaths: ["scripts/structure.ts"] }, reason: "gate_file" },
+    { name: "gate file", facts: { gatePaths: ["scripts/gate-checks.ts"] }, reason: "gate_file" },
     { name: "conflict marker", facts: { conflictPaths: ["src/a.ts"] }, reason: "conflict_marker" },
     { name: "missing evidence", facts: { evidenceHash: null }, reason: "missing_evidence" },
     { name: "unbound step", facts: { unboundSteps: ["step-1"] }, reason: "unbound_step" },
@@ -105,7 +105,7 @@ describe("merge referee bootstrap and chunking", () => {
   test("adding a gate file to a target that lacks it does not block", async () => {
     const model = fakeModel(CLEAN_REVIEW, GROUNDED_CRITIQUE);
     const verdict = await reviewMerge(
-      facts({ changedPaths: ["scripts/structure.ts"], addedPaths: ["scripts/structure.ts"] }),
+      facts({ changedPaths: ["scripts/gate-checks.ts"], addedPaths: ["scripts/gate-checks.ts"] }),
       { now: NOW, model },
     );
     expect(verdict.decision).toBe("pass");
@@ -115,7 +115,7 @@ describe("merge referee bootstrap and chunking", () => {
   test("deleting a gate file needs the gate-work allowance", async () => {
     const model = fakeModel(CLEAN_REVIEW, GROUNDED_CRITIQUE);
     const blocked = await reviewMerge(
-      facts({ changedPaths: ["scripts/structure.ts"], deletedPaths: ["scripts/structure.ts"] }),
+      facts({ changedPaths: ["scripts/gate-checks.ts"], deletedPaths: ["scripts/gate-checks.ts"] }),
       { now: NOW, model },
     );
     expect(blocked.decision).toBe("block");
@@ -124,7 +124,7 @@ describe("merge referee bootstrap and chunking", () => {
 
     const allowedModel = fakeModel(CLEAN_REVIEW, GROUNDED_CRITIQUE);
     const allowed = await reviewMerge(
-      facts({ changedPaths: ["scripts/structure.ts"], deletedPaths: ["scripts/structure.ts"], gateWork: true }),
+      facts({ changedPaths: ["scripts/gate-checks.ts"], deletedPaths: ["scripts/gate-checks.ts"], gateWork: true }),
       { now: NOW, model: allowedModel },
     );
     expect(allowed.decision).toBe("pass");
@@ -134,7 +134,7 @@ describe("merge referee bootstrap and chunking", () => {
 
   test("editing an existing gate file is reviewed under a gate-work allowance", async () => {
     const model = fakeModel(CLEAN_REVIEW, GROUNDED_CRITIQUE);
-    const verdict = await reviewMerge(facts({ changedPaths: ["scripts/structure.ts"], gateWork: true }), {
+    const verdict = await reviewMerge(facts({ changedPaths: ["scripts/gate-checks.ts"], gateWork: true }), {
       now: NOW,
       model,
     });
@@ -144,7 +144,7 @@ describe("merge referee bootstrap and chunking", () => {
 
   test("editing an existing gate file without the allowance blocks", async () => {
     const model = fakeModel(CLEAN_REVIEW, GROUNDED_CRITIQUE);
-    const verdict = await reviewMerge(facts({ changedPaths: ["scripts/structure.ts"] }), { now: NOW, model });
+    const verdict = await reviewMerge(facts({ changedPaths: ["scripts/gate-checks.ts"] }), { now: NOW, model });
     expect(verdict.decision).toBe("block");
     expect(model.reviewCalls()).toBe(0);
   });

@@ -6,8 +6,8 @@ import { runCli } from "#src/app/cli.ts";
 import { homeProjects, ownerPlace } from "#src/app/owner-place.ts";
 import { projectFolder } from "#src/app/project-folder.ts";
 import { ensureProjectRepository } from "#src/capabilities/truth/index.ts";
+import { messageOf } from "#test/checked-reads.ts";
 import { git } from "#test/enforcement-fixtures.ts";
-import { messageOf } from "#test/helpers.ts";
 
 const homeDir = realpathSync(mkdtempSync(join(tmpdir(), "conductor-home-")));
 const env = { HOME: homeDir, CONDUCTOR_STATE_HOME: join(homeDir, "state", "Conductor") };

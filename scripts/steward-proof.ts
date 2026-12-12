@@ -150,7 +150,7 @@ async function planFacts(
   );
   const landed =
     row.title === titleOf(1)
-      ? await isPlanLanded(db, realPorts(root), row.id, "master").then((result) => result.landed).catch(() => false)
+      ? await isPlanLanded(db, realPorts(root), row.id, "master").then((landing) => landing.landed).catch(() => false)
       : false;
   return {
     id: row.id,
@@ -207,18 +207,18 @@ export async function readStewardProofSnapshot(db: Database, root: string): Prom
 }
 
 function proofPlanInput(index: number) {
-  const first = index === 1;
+  const isFirst = index === 1;
   return {
     title: titleOf(index),
     goal: `Steward live proof plan ${index}`,
     steps: [
       {
         key: "proof",
-        title: first ? "Write the first proof marker" : "No-op proof draft",
-        description: first
+        title: isFirst ? "Write the first proof marker" : "No-op proof draft",
+        description: isFirst
           ? "Write .conductor/proof/01.txt containing the word proof."
           : "This draft is a placeholder; it is not meant to run.",
-        acceptance: first
+        acceptance: isFirst
           ? [
               {
                 kind: "command" as const,
@@ -229,7 +229,7 @@ function proofPlanInput(index: number) {
           : [{ kind: "command" as const, command: "true" }],
       },
     ],
-    finalCheck: first ? [{ kind: "command" as const, command: "bun run gate" }] : [{ kind: "command" as const, command: "true" }],
+    finalCheck: isFirst ? [{ kind: "command" as const, command: "bun run gate" }] : [{ kind: "command" as const, command: "true" }],
   };
 }
 
@@ -313,12 +313,12 @@ function runProof(conductor: ReturnType<typeof buildConductor>["conductor"]): nu
 
 async function checkProof(
   conductor: ReturnType<typeof buildConductor>["conductor"],
-  cleanup = false,
+  shouldCleanUp = false,
 ): Promise<number> {
   const snapshot = await readStewardProofSnapshot(conductor.db, conductor.workspaceRoot);
   const hasPool =
     snapshot.first !== null || snapshot.activePlans.length > 0 || snapshot.draftPlans.length > 0;
-  if (cleanup && !hasPool) {
+  if (shouldCleanUp && !hasPool) {
     console.log(
       JSON.stringify(
         {
@@ -339,15 +339,15 @@ async function checkProof(
 }
 
 async function main(): Promise<void> {
-  const run = process.argv.includes("--run");
-  const check = process.argv.includes("--check");
-  const cleanup = process.argv.includes("--cleanup");
-  if (!run && !check) {
+  const shouldRun = process.argv.includes("--run");
+  const shouldCheck = process.argv.includes("--check");
+  const shouldCleanUp = process.argv.includes("--cleanup");
+  if (!shouldRun && !shouldCheck) {
     console.error("usage: bun run scripts/steward-proof.ts --run | --check");
     process.exit(2);
   }
   const { conductor } = buildConductor({});
-  const code = run ? runProof(conductor) : await checkProof(conductor, cleanup);
+  const code = shouldRun ? runProof(conductor) : await checkProof(conductor, shouldCleanUp);
   process.exit(code);
 }
 

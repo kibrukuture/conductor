@@ -36,9 +36,6 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Install type tools
-        run: bun run tools:install
-
       - name: Install Chromium and system dependencies
         run: bunx playwright install --with-deps chromium
 
@@ -80,9 +77,6 @@ jobs:
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
-
-      - name: Install type tools
-        run: bun run tools:install
 
       - name: Full gate checks
         run: bun run gate:checks

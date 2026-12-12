@@ -32,13 +32,7 @@ const DB_PATH = defaultDatabasePath(ROOT);
 const REMOTE = "origin";
 const BASE = "master";
 const GATE_COMMANDS = [
-  "bun run lint:structure",
-  "bun run lint:imports",
-  "bun run lint:assertions",
-  "bun run lint:schemas",
-  "bun run lint:naming",
-  "bun run lint:strict",
-  "bun run typecheck:strict",
+  "bun run lint:conductor-check",
   "bun test --parallel=1",
   "bunx tsc --noEmit",
   "bunx biome check .",
@@ -286,7 +280,7 @@ function readProof(): Proof {
 
 async function check(): Promise<boolean> {
   const checks: { name: string; ok: boolean; detail: string }[] = [];
-  let gateOk = true;
+  let isGateOk = true;
   let gateDetail = "every command exited 0";
   for (const command of GATE_COMMANDS) {
     const run = Bun.spawnSync(["sh", "-c", command], {
@@ -296,12 +290,12 @@ async function check(): Promise<boolean> {
       timeout: 30 * 60_000,
     });
     if (run.exitCode !== 0) {
-      gateOk = false;
+      isGateOk = false;
       gateDetail = `${command} exited ${run.exitCode}`;
       break;
     }
   }
-  checks.push({ name: "full gate", ok: gateOk, detail: gateDetail });
+  checks.push({ name: "full gate", ok: isGateOk, detail: gateDetail });
 
   const proof = readProof();
   const db = new Database(DB_PATH, { readonly: true });
@@ -348,7 +342,7 @@ async function check(): Promise<boolean> {
   checks.push({ name: "terminal cast", ok: castOk, detail: `${cast.path} (${cast.outputEvents} output events, exit ${cast.exitCode})` });
 
   const db2 = new Database(DB_PATH, { readonly: true });
-  let bundleOk = false;
+  let isBundleOk = false;
   let bundleDetail = "no bound evidence bundle";
   try {
     const runs = checkedRows(z.object({ evidence_path: z.string(), evidence_hash: z.string(), key: z.string() }), db2
@@ -363,22 +357,22 @@ async function check(): Promise<boolean> {
       const full = join(ROOT, run.evidence_path);
       if (!existsSync(full)) continue;
       if (sha256(readFileSync(full)) !== run.evidence_hash) continue;
-      bundleOk = true;
+      isBundleOk = true;
       bundleDetail = `${run.key}: ${run.evidence_path}`;
       break;
     }
   } finally {
     db2.close();
   }
-  checks.push({ name: "evidence bundle", ok: bundleOk, detail: bundleDetail });
+  checks.push({ name: "evidence bundle", ok: isBundleOk, detail: bundleDetail });
 
-  const fetched = git(["fetch", "--quiet", REMOTE, BASE]) !== null;
+  const isFetched = git(["fetch", "--quiet", REMOTE, BASE]) !== null;
   const local = git(["rev-parse", BASE]);
   const remoteLine = git(["ls-remote", REMOTE, `refs/heads/${BASE}`]);
   const remote = remoteLine?.split("\t")[0] ?? null;
   checks.push({
     name: "master equals remote",
-    ok: fetched && local !== null && remote !== null && local === remote,
+    ok: isFetched && local !== null && remote !== null && local === remote,
     detail: `master=${local ?? "missing"} ${REMOTE}/${BASE}=${remote ?? "missing"}`,
   });
 
@@ -398,14 +392,14 @@ async function check(): Promise<boolean> {
 }
 
 async function main(): Promise<number> {
-  const wantsCheck = Bun.argv.includes("--check");
-  const wantsCapture = Bun.argv.includes("--capture");
-  if (wantsCheck === wantsCapture) {
+  const shouldCheck = Bun.argv.includes("--check");
+  const shouldCapture = Bun.argv.includes("--capture");
+  if (shouldCheck === shouldCapture) {
     console.error("usage: bun run scripts/final-proof.ts --capture | --check");
     return 2;
   }
   try {
-    if (wantsCapture) {
+    if (shouldCapture) {
       await capture();
       return 0;
     }

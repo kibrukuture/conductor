@@ -5,7 +5,7 @@ import { join } from "node:path";
 import sharp from "sharp";
 import { captureScreenshot } from "#src/capabilities/visual/index.ts";
 import { ConductorError } from "#src/shared/core.ts";
-import { rejectionOf } from "#test/helpers.ts";
+import { rejectionOf } from "#test/checked-reads.ts";
 
 const FIXTURE = `<!doctype html>
 <html>

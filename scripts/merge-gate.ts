@@ -176,7 +176,7 @@ function writeVerdict(verdict: MergeVerdict): void {
   writeFileSync(join(dir, "merge-review.json"), `${JSON.stringify(verdict, null, 2)}\n`);
 }
 
-async function runReferee(dryRun: boolean): Promise<number> {
+async function runReferee(isDryRun: boolean): Promise<number> {
   const repo = process.env["GITHUB_REPOSITORY"] ?? "";
   const base = process.env["BASE_SHA"] ?? "";
   const head = process.env["HEAD_SHA"] ?? "";
@@ -212,10 +212,10 @@ async function runReferee(dryRun: boolean): Promise<number> {
     unboundSteps: [],
   };
 
-  if (dryRun) {
+  if (isDryRun) {
     const findings = hardFindings(facts);
     console.log(`merge referee dry run: ${findings.length} hard finding(s)`);
-    for (const item of findings) console.error(`- ${item.source}/${item.reason}: ${item.detail}`);
+    for (const finding of findings) console.error(`- ${finding.source}/${finding.reason}: ${finding.detail}`);
     return findings.length === 0 ? 0 : 1;
   }
 
@@ -232,8 +232,8 @@ async function runReferee(dryRun: boolean): Promise<number> {
   });
   writeVerdict(verdict);
   console.log(`merge referee: ${verdict.decision} with ${verdict.findings.length} finding(s)`);
-  for (const item of verdict.findings) {
-    console.error(`- ${item.source}/${item.reason}: ${item.detail}`);
+  for (const finding of verdict.findings) {
+    console.error(`- ${finding.source}/${finding.reason}: ${finding.detail}`);
   }
   return verdict.decision === "pass" ? 0 : 1;
 }

@@ -9,7 +9,8 @@ import { FakeRuntime, type RuntimeAdapter } from "#src/runtime/runtime.ts";
 import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { loadTape, saveTape, TapeRecorder, TapeReplayer } from "#src/telemetry/replay.ts";
-import { projectDir, rejectionOf, standInCompliantCheck, THREE_STEPS } from "#test/helpers.ts";
+import { rejectionOf } from "#test/checked-reads.ts";
+import { projectDir, standInCompliantCheck, THREE_STEPS } from "#test/conductor-fixture.ts";
 
 const PROJECT_ROOT = projectDir();
 

@@ -9,7 +9,7 @@ import { listPlans } from "#src/engine/store.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { ConductorError, mustExist } from "#src/shared/core.ts";
-import { errorOf } from "#test/helpers.ts";
+import { errorOf } from "#test/checked-reads.ts";
 
 function config(dir: string): ConductorConfig {
   return {

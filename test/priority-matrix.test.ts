@@ -4,7 +4,7 @@ import { runCli } from "#src/app/cli.ts";
 import { callTool } from "#src/app/mcp/call-tool.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { checkedRow } from "#src/shared/schema.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 const TRANSPORTS = ["cli", "mcp"] as const;
 const PRIORITIES = [-1000, -1, 0, 1, 10, 999, 1000, 1.5, "12", "abc"] as const;

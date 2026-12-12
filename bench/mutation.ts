@@ -148,13 +148,13 @@ function main(): number {
         continue;
       }
       writeFileSync(path, original.replace(mutation.find, mutation.replace));
-      const result = Bun.spawnSync(["bun", "test"], { cwd: dir, stdout: "pipe", stderr: "pipe" });
+      const testRun = Bun.spawnSync(["bun", "test"], { cwd: dir, stdout: "pipe", stderr: "pipe" });
       writeFileSync(path, original);
-      const killed = result.exitCode !== 0;
-      if (!killed && mutation.critical) survivedCritical++;
+      const isKilled = testRun.exitCode !== 0;
+      if (!isKilled && mutation.critical) survivedCritical++;
       rows.push({
         id: mutation.id,
-        result: killed ? "killed" : "SURVIVED",
+        result: isKilled ? "killed" : "SURVIVED",
         note: mutation.why,
       });
     }

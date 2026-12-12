@@ -3,7 +3,7 @@ import { z } from "zod";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { asRecord, ConductorError } from "#src/shared/core.ts";
 import { checkedRow, checkedRows, countRowSchema } from "#src/shared/schema.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 function budgetConfig(maxAttempts: number) {
   return {

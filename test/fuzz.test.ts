@@ -4,7 +4,7 @@ import { parsePlanProposal } from "#src/agent/planner.ts";
 import { handleMcpMessage, type JsonRpcResponse } from "#src/app/mcp.ts";
 import { normalizeWebhook } from "#src/runtime/webhooks.ts";
 import { ConductorError } from "#src/shared/core.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 const INTEGRATIONS = ["linear", "sentry", "slack", "github", "notion", "unknown"];
 

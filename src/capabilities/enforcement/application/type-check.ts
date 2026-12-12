@@ -3,6 +3,7 @@ import { join, relative, sep } from "node:path";
 import type { Diagnostic } from "typescript-compiler";
 import * as ts from "typescript-compiler";
 import { anyLeaks, UNTYPED_IMPORT_CODE } from "#src/capabilities/enforcement/application/any-leaks.ts";
+import { scanProject } from "#src/capabilities/enforcement/application/project-scan.ts";
 import { typedTraps } from "#src/capabilities/enforcement/application/typed-traps.ts";
 import { CHECK_RULES } from "#src/capabilities/enforcement/domain/rule-catalog.ts";
 import type { CheckDiagnostic } from "#src/capabilities/enforcement/domain/verdict.ts";
@@ -107,5 +108,11 @@ export function typeCheck(root: string, sourceFiles: readonly string[]): CheckDi
     .filter((diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error)
     .filter((diagnostic) => diagnostic.code !== UNTYPED_IMPORT_CODE)
     .map((diagnostic) => toDiagnostic(root, diagnostic));
-  return [...errors, ...findings, ...anyLeaks(program, root, sourceFiles), ...typedTraps(program, root, sourceFiles)];
+  return [
+    ...errors,
+    ...findings,
+    ...anyLeaks(program, root, sourceFiles),
+    ...typedTraps(program, root, sourceFiles),
+    ...scanProject(program, root, sourceFiles),
+  ];
 }

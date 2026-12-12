@@ -12,8 +12,8 @@ interface Finding {
   readonly detail: string;
 }
 
-function check(ok: boolean, detail: string): Finding {
-  return { ok, detail };
+function check(isOk: boolean, detail: string): Finding {
+  return { ok: isOk, detail };
 }
 
 function triggerNames(workflow: Record<string, unknown>): string[] {

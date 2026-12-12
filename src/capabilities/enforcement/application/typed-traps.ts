@@ -17,6 +17,14 @@ const CHANGING_METHODS: ReadonlySet<string> = new Set([
   "fill",
   "copyWithin",
 ]);
+/** Types with a fixed number of values. */
+const CLOSED_FLAGS =
+  ts.TypeFlags.StringLiteral |
+  ts.TypeFlags.NumberLiteral |
+  ts.TypeFlags.BooleanLiteral |
+  ts.TypeFlags.EnumLiteral |
+  ts.TypeFlags.Null |
+  ts.TypeFlags.Undefined;
 const MISSING_FLAGS = ts.TypeFlags.Null | ts.TypeFlags.Undefined | ts.TypeFlags.Void;
 
 function unionParts(type: Type): readonly Type[] {
@@ -106,12 +114,62 @@ function isInputChange(typeCheck: TypeChecker, node: Node): boolean {
   return hasSetOperator && isInputList(typeCheck, node.left.expression);
 }
 
+/** `list.forEach(async ...)`: nobody waits for the work, and nobody sees it fail. */
+function isLostInLoop(typeCheck: TypeChecker, node: Node): boolean {
+  if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return false;
+  const [callback] = node.arguments;
+  if (node.expression.name.text !== "forEach" || !callback) return false;
+  const signatures = typeCheck.getTypeAtLocation(callback).getCallSignatures();
+  return signatures.some((signature) => isPromise(typeCheck, typeCheck.getReturnTypeOfSignature(signature)));
+}
+
+/** The words of a union no `case` names, when there is no `default`. */
+function hasOpenCase(typeCheck: TypeChecker, node: Node): boolean {
+  if (!ts.isSwitchStatement(node)) return false;
+  const { clauses } = node.caseBlock;
+  const parts = unionParts(typeCheck.getTypeAtLocation(node.expression));
+  const isClosedSet = parts.length > 1 && parts.every((part) => (part.flags & CLOSED_FLAGS) !== 0);
+  if (!isClosedSet || clauses.some((clause) => ts.isDefaultClause(clause))) return false;
+  const named = new Set(
+    clauses
+      .flatMap((clause) => {
+        return ts.isCaseClause(clause) ? unionParts(typeCheck.getTypeAtLocation(clause.expression)) : [];
+      })
+      .map((part) => typeCheck.typeToString(part)),
+  );
+  return parts.some((part) => !named.has(typeCheck.typeToString(part)));
+}
+
+/** An object whose only text is the one every object has. */
+function isWithoutText(typeCheck: TypeChecker, type: Type): boolean {
+  return unionParts(type).some((part) => {
+    if ((part.flags & ts.TypeFlags.Object) === 0 || typeCheck.isArrayLikeType(part)) return false;
+    // Errors and patterns do print well; the compiler's own types leave that out.
+    if (typeCheck.getPropertyOfType(part, "stack") || part.symbol?.name === "RegExp") return false;
+    const textMethod = typeCheck.getPropertyOfType(part, "toString");
+    const owner = textMethod?.declarations?.[0]?.parent;
+    return !owner || (ts.isInterfaceDeclaration(owner) && owner.name.text === "Object");
+  });
+}
+
+function isObjectText(typeCheck: TypeChecker, node: Node): boolean {
+  if (!ts.isExpression(node)) return false;
+  const parent = node.parent;
+  const isInTemplate = ts.isTemplateSpan(parent) && !ts.isTaggedTemplateExpression(parent.parent.parent);
+  const isConverted =
+    ts.isCallExpression(parent) && parent.expression.getText() === "String" && node !== parent.expression;
+  return (isInTemplate || isConverted) && isWithoutText(typeCheck, typeCheck.getTypeAtLocation(node));
+}
+
 function typedRule(typeCheck: TypeChecker, node: Node): CheckRule | null {
   if (ts.isExpressionStatement(node)) {
     const { expression } = node;
     if (ts.isVoidExpression(expression) || hasFailureHandler(expression)) return null;
     return isPromise(typeCheck, typeCheck.getTypeAtLocation(expression)) ? CHECK_RULES.forgottenPromise : null;
   }
+  if (isLostInLoop(typeCheck, node)) return CHECK_RULES.forgottenPromise;
+  if (hasOpenCase(typeCheck, node)) return CHECK_RULES.openSwitch;
+  if (isObjectText(typeCheck, node)) return CHECK_RULES.objectText;
   if (isInputChange(typeCheck, node)) return CHECK_RULES.changedInput;
   if (!ts.isExpression(node) || !isCondition(node)) return null;
   const type = typeCheck.getTypeAtLocation(node);

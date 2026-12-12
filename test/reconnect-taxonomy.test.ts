@@ -4,7 +4,7 @@ import { Conductor } from "#src/engine/service.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { ConductorError, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 describe("reconnect taxonomy", () => {
   test("rematerializeLostSessions swaps runtime_session_id in place", async () => {

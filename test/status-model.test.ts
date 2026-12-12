@@ -3,7 +3,7 @@ import { statusSnapshot } from "#src/app/status-card.ts";
 import { getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { statusPlans } from "#src/engine/status-model.ts";
 import { mustExist, unknownList } from "#src/shared/core.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 function run(
   ctx: ReturnType<typeof makeCtx>,

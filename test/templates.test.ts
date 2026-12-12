@@ -7,7 +7,8 @@ import { handleMcpMessage } from "#src/app/mcp.ts";
 import { validatePlanSteps } from "#src/capabilities/plans/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist, unknownList } from "#src/shared/core.ts";
-import { jsonRecord, makeCtx, textIn, toolResultOf } from "#test/helpers.ts";
+import { jsonRecord, textIn, toolResultOf } from "#test/checked-reads.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 const VARS: Record<string, Record<string, string>> = {
   "web-app": { appName: "acme" },

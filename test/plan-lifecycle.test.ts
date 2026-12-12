@@ -3,7 +3,8 @@ import { z } from "zod";
 import { getPlan } from "#src/capabilities/plans/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { checkedRow } from "#src/shared/schema.ts";
-import { errorOf, makeCtx } from "#test/helpers.ts";
+import { errorOf } from "#test/checked-reads.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 const STEP = {
   key: "s1",

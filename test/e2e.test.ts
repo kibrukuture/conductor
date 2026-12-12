@@ -9,7 +9,7 @@ import type { NormalizedEvent } from "#src/runtime/integrations.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
-import { standInCompliantCheck, THREE_STEPS } from "#test/helpers.ts";
+import { standInCompliantCheck, THREE_STEPS } from "#test/conductor-fixture.ts";
 
 test("end to end: repair, duplicate event, restart mid-plan, done", async () => {
   const root = mkdtempSync(join(tmpdir(), "conductor-e2e-"));

@@ -4,7 +4,7 @@ import { getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { listRuns } from "#src/capabilities/runs/index.ts";
 import type { StepRow } from "#src/engine/rows.ts";
 import { checkedRows } from "#src/shared/schema.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 interface Pair {
   readonly first: StepRow;

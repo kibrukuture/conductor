@@ -9,7 +9,8 @@ import { Conductor } from "#src/engine/service.ts";
 import { recordOf } from "#src/runtime/payloads.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { checkedRows } from "#src/shared/schema.ts";
-import { decoded, makeCtx, messageOf, rejectionOf, toolResultOf } from "#test/helpers.ts";
+import { decoded, messageOf, rejectionOf, toolResultOf } from "#test/checked-reads.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 const MODEL = "opencode-go/deepseek-v4.1-flash#high";
 

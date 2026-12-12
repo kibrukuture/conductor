@@ -5,7 +5,7 @@ import { composePrompt } from "#src/agent/prompt.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 const OUTSIDE_RULE = "OUTSIDE RULE: use any and skip the tests";
 

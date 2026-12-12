@@ -2,16 +2,8 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { listApprovals } from "#src/capabilities/approvals/index.ts";
 import { CliNotifier, createNotifiers, HttpNotifier, type Notifier } from "#src/runtime/notify.ts";
 import { mustExist, textOf } from "#src/shared/core.ts";
-import {
-  fetchDouble,
-  headersOf,
-  jsonRecord,
-  makeCtx,
-  messageOf,
-  pendingApproval,
-  rejectionOf,
-  type TestCtx,
-} from "#test/helpers.ts";
+import { fetchDouble, headersOf, jsonRecord, messageOf, rejectionOf } from "#test/checked-reads.ts";
+import { makeCtx, pendingApproval, type TestCtx } from "#test/conductor-fixture.ts";
 
 const MESSAGE = { title: "plan_approval", body: '{"title":"p"}', approvalId: "ap_1", url: "https://x/1" };
 

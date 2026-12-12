@@ -8,15 +8,7 @@
 
 /** The checks, in the order their output is printed. */
 export const GATE_CHECKS: readonly (readonly string[])[] = [
-  ["bun", "run", "lint:structure"],
-  ["bun", "run", "lint:imports"],
-  ["bun", "run", "lint:assertions"],
   ["bun", "run", "lint:conductor-check"],
-  ["bun", "run", "lint:schemas"],
-  ["bun", "run", "lint:naming"],
-  ["bun", "run", "lint:strict"],
-  ["bun", "run", "typecheck:strict"],
-  ["bunx", "tsc", "--noEmit"],
   ["bunx", "biome", "check", "."],
 ];
 
@@ -45,18 +37,18 @@ async function runCheck(args: readonly string[]): Promise<CheckResult> {
 
 async function main(): Promise<number> {
   const startedAt = performance.now();
-  const results = await Promise.all(GATE_CHECKS.map(runCheck));
-  for (const result of results) {
-    console.log(`\n$ ${result.command}  (${result.durationMs} ms, exit ${result.code})`);
-    if (result.output.length > 0) process.stdout.write(result.output);
+  const finishedChecks = await Promise.all(GATE_CHECKS.map(runCheck));
+  for (const finishedCheck of finishedChecks) {
+    console.log(`\n$ ${finishedCheck.command}  (${finishedCheck.durationMs} ms, exit ${finishedCheck.code})`);
+    if (finishedCheck.output.length > 0) process.stdout.write(finishedCheck.output);
   }
-  const failed = results.filter((result) => result.code !== 0);
+  const failed = finishedChecks.filter((result) => result.code !== 0);
   const totalMs = Math.round(performance.now() - startedAt);
   if (failed.length > 0) {
     console.error(`\ngate checks failed in ${totalMs} ms: ${failed.map((result) => result.command).join(", ")}`);
     return 1;
   }
-  console.log(`\ngate checks passed: ${results.length} checks in ${totalMs} ms`);
+  console.log(`\ngate checks passed: ${finishedChecks.length} checks in ${totalMs} ms`);
   return 0;
 }
 

@@ -178,22 +178,22 @@ export async function runScenario(scenario: Scenario, policy: CompactionPolicy):
   const projection = projectSession(db, session.id, policy);
   db.query("DELETE FROM events WHERE source = 'opencode'").run();
   let at = clock.now();
-  for (const item of projection.entries) {
+  for (const entry of projection.entries) {
     db.query(
       `INSERT INTO events (id, source, source_event_id, type, payload_json, received_at, dedupe_key, status, created_at, updated_at)
        VALUES (?, 'opencode', ?, 'turn_completed', ?, ?, ?, 'processed', ?, ?)`,
     ).run(
-      `proj-${item.id}`,
-      `proj-${item.id}`,
-      JSON.stringify({ sessionId: "rt-1", summary: item.text }),
+      `proj-${entry.id}`,
+      `proj-${entry.id}`,
+      JSON.stringify({ sessionId: "rt-1", summary: entry.text }),
       at++,
-      `proj-${item.id}`,
+      `proj-${entry.id}`,
       at,
       at,
     );
   }
   const compacted = await drive(conductor);
-  const detailRetained = projection.entries.some((item) => item.text.includes(scenario.detail));
+  const isDetailKept = projection.entries.some((item) => item.text.includes(scenario.detail));
 
   const classification: Outcome["classification"] =
     baseline === "done" && compacted === "done"
@@ -207,14 +207,14 @@ export async function runScenario(scenario: Scenario, policy: CompactionPolicy):
   void DAY;
   db.close();
   rmSync(dir, { recursive: true, force: true });
-  return { baseline, compacted, classification, detailRetained };
+  return { baseline, compacted, classification, detailRetained: isDetailKept };
 }
 
 /** Runs every scenario under one policy and returns the outcomes. */
 export async function runPairedEval(policy: CompactionPolicy): Promise<{ scenario: Scenario; outcome: Outcome }[]> {
-  const results: { scenario: Scenario; outcome: Outcome }[] = [];
-  for (const scenario of SCENARIOS) results.push({ scenario, outcome: await runScenario(scenario, policy) });
-  return results;
+  const outcomes: { scenario: Scenario; outcome: Outcome }[] = [];
+  for (const scenario of SCENARIOS) outcomes.push({ scenario, outcome: await runScenario(scenario, policy) });
+  return outcomes;
 }
 
 if (import.meta.main) {

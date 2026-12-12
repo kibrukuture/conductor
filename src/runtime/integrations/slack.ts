@@ -16,7 +16,7 @@ export class SlackIntegration implements Integration {
   private baseUrl: string;
   private token: string;
   private channel: string;
-  private taskCreation: boolean;
+  private canCreateTasks: boolean;
   private cursor: string | null = null;
 
   constructor(options: SlackOptions) {
@@ -25,11 +25,11 @@ export class SlackIntegration implements Integration {
     this.baseUrl = options.baseUrl ?? "https://slack.com";
     this.token = options.token;
     this.channel = options.channel;
-    this.taskCreation = options.taskCreation ?? false;
+    this.canCreateTasks = options.taskCreation ?? false;
   }
 
   async fetchEvents(cursor: string | null): Promise<NormalizedEvent[]> {
-    if (!this.taskCreation) return [];
+    if (!this.canCreateTasks) return [];
     const oldest = cursor ?? this.cursor;
     const url = `${this.baseUrl}/api/conversations.history?channel=${encodeURIComponent(this.channel)}${
       oldest ? `&oldest=${encodeURIComponent(oldest)}` : ""

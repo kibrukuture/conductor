@@ -13,7 +13,7 @@ import { FakeRuntime, type RuntimeCapabilities, type RuntimeEvent } from "#src/r
 import { FixedClock, mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { checkedRow } from "#src/shared/schema.ts";
-import { projectDir, standInCompliantCheck } from "#test/helpers.ts";
+import { projectDir, standInCompliantCheck } from "#test/conductor-fixture.ts";
 
 const PROJECT_ROOT = projectDir();
 

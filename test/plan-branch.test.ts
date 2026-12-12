@@ -15,7 +15,7 @@ import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { recordList } from "#src/shared/core.ts";
 import { type Database, openDatabase } from "#src/shared/db.ts";
 import { checkedRows, countRowSchema } from "#src/shared/schema.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 const NOW = 1_700_000_000_000;
 const PLAN_ID = "01MPLAN";

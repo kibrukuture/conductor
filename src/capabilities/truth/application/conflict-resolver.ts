@@ -189,12 +189,9 @@ async function solveWithModel(
 
 /** Gives a worktree the packages of the main folder. One that is missing shows up as a failed gate. */
 export function linkModules(root: string, worktree: string): void {
-  for (const modulesDir of ["node_modules", "tools/typecheck/node_modules"]) {
-    const source = join(root, modulesDir);
-    const linkPath = join(worktree, modulesDir);
-    if (existsSync(source) && existsSync(dirname(linkPath)) && !existsSync(linkPath))
-      symlinkSync(source, linkPath, "dir");
-  }
+  const source = join(root, "node_modules");
+  const linkPath = join(worktree, "node_modules");
+  if (existsSync(source) && !existsSync(linkPath)) symlinkSync(source, linkPath, "dir");
 }
 
 async function runGate(
@@ -338,8 +335,7 @@ export async function resolveConflicts(request: ConflictRequest): Promise<Confli
     }
 
     const gate = await runGate(
-      request.gateCommand ??
-        "bun run lint:structure && bun run lint:imports && bun run lint:naming && bun run lint:strict && bun run typecheck:strict && bun test && bunx tsc --noEmit && bunx biome check .",
+      request.gateCommand ?? "bun run gate:checks && bun test",
       worktree,
       request.gateTimeoutMs ?? 30 * 60_000,
     );

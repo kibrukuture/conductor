@@ -8,7 +8,8 @@ import { openRegistry, type Registry } from "#src/engine/registry.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist } from "#src/shared/core.ts";
-import { decoded, jsonObject, pendingApproval } from "#test/helpers.ts";
+import { decoded, jsonObject } from "#test/checked-reads.ts";
+import { pendingApproval } from "#test/conductor-fixture.ts";
 
 const TOKEN = "registry-token";
 

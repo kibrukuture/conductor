@@ -4,7 +4,7 @@ import { getPlan } from "#src/capabilities/plans/index.ts";
 import { finishPlan } from "#src/capabilities/truth/index.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { mustExist } from "#src/shared/core.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 const WORK_STEP = {
   key: "one",

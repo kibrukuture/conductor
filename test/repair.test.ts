@@ -6,7 +6,7 @@ import { z } from "zod";
 import { repair } from "#src/capabilities/repairs/index.ts";
 import { mustExist } from "#src/shared/core.ts";
 import { checkedRow, countRowSchema, idRowSchema } from "#src/shared/schema.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 const STEP = {
   key: "s1",
