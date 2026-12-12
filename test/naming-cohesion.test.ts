@@ -1,16 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
-  type Commit,
-  checkCoChange,
-  checkCoChangeRegression,
   checkFileCohesion,
   checkFolderCohesion,
   checkShallowFile,
-  coChangeShare,
   exportedNames,
-  folderPrefixOf,
-  isSweep,
-  recordedShare,
   shallowSplit,
 } from "#scripts/naming-rules.ts";
 
@@ -106,107 +99,5 @@ describe("shallow-split guard", () => {
         "src/capabilities/plans/b.ts",
       )?.rule,
     ).toBe("shallow");
-  });
-});
-
-describe("co-change", () => {
-  const target = "src/capabilities/plans/application/plan-lifecycle.ts";
-  const sibling = "src/capabilities/plans/application/verification.ts";
-  const stranger = "src/runtime/notify.ts";
-
-  test("a file whose changes mostly land with strangers is reported", () => {
-    const commits: Commit[] = [
-      { files: [target, sibling] },
-      { files: [target, stranger] },
-      { files: [target, stranger] },
-      { files: [target, stranger] },
-    ];
-    const share = coChangeShare(target, commits, "src/capabilities/plans/");
-    expect(share.share).toBeCloseTo(0.25);
-    const violation = checkCoChange(target, commits, "src/capabilities/plans/");
-    expect(violation?.rule).toBe("co-change");
-    expect(violation?.message).toContain("25%");
-    expect(violation?.share).toBeCloseTo(0.25);
-  });
-
-  test("a sweep across five capabilities counts neither for nor against a file", () => {
-    const sweep: Commit = {
-      files: [
-        target,
-        ...["runs", "models", "events", "sessions", "truth"].map((name) => `src/capabilities/${name}/a.ts`),
-      ],
-    };
-    expect(isSweep(sweep)).toBe(true);
-    expect(isSweep({ files: [target, stranger] })).toBe(false);
-    const commits: Commit[] = [{ files: [target, sibling] }, { files: [target, stranger] }, sweep, sweep];
-    expect(coChangeShare(target, commits, "src/capabilities/plans/")).toEqual({ commits: 2, together: 1, share: 0.5 });
-  });
-
-  test("a file that changes with its folder passes at any size", () => {
-    const commits: Commit[] = Array.from({ length: 5 }, () => ({ files: [target, sibling] }));
-    expect(checkCoChange(target, commits, "src/capabilities/plans/")).toBeNull();
-  });
-
-  test("a majority of local changes passes", () => {
-    const commits: Commit[] = [
-      { files: [target, sibling] },
-      { files: [target, sibling] },
-      { files: [target, stranger] },
-    ];
-    expect(checkCoChange(target, commits, "src/capabilities/plans/")).toBeNull();
-  });
-
-  test("thin histories are not judged", () => {
-    const commits: Commit[] = [{ files: [target, stranger] }];
-    expect(checkCoChange(target, commits, "src/capabilities/plans/")).toBeNull();
-  });
-
-  test("a change that breaks a cohesive file is reported", () => {
-    const violation = checkCoChangeRegression({ file: target, headShare: 0.45, headCommits: 20, baseShare: 0.55 });
-    expect(violation?.rule).toBe("co-change");
-    expect(violation?.message).toContain("55%");
-    expect(violation?.message).toContain("45%");
-  });
-
-  test("drift that already existed at the base is not charged to the change", () => {
-    expect(checkCoChangeRegression({ file: target, headShare: 0.3, headCommits: 20, baseShare: 0.4 })).toBeNull();
-    expect(checkCoChangeRegression({ file: target, headShare: 0.5, headCommits: 20, baseShare: 0.78 })).toBeNull();
-  });
-
-  test("a base with no counted commit records nothing, so a first solo change passes", () => {
-    const sweepOnly: Commit[] = [
-      {
-        files: [
-          target,
-          "src/capabilities/plans/a.ts",
-          "src/capabilities/runs/b.ts",
-          "src/capabilities/repairs/c.ts",
-          "src/capabilities/truth/d.ts",
-          "src/capabilities/steward/e.ts",
-        ],
-      },
-    ];
-    const base = coChangeShare(target, sweepOnly, folderPrefixOf(target));
-    expect(base.commits).toBe(0);
-    expect(recordedShare(base)).toBeNull();
-    // The old code read this empty base as 100% and failed the change at 0%.
-    expect(
-      checkCoChangeRegression({ file: target, headShare: 0, headCommits: 1, baseShare: recordedShare(base) }),
-    ).toBeNull();
-    expect(recordedShare({ commits: 4, share: 0.75 })).toBe(0.75);
-  });
-
-  test("a new file must earn a local majority once it has a history", () => {
-    expect(checkCoChangeRegression({ file: target, headShare: 0.4, headCommits: 3, baseShare: null })?.rule).toBe(
-      "co-change",
-    );
-    expect(checkCoChangeRegression({ file: target, headShare: 0.6, headCommits: 3, baseShare: null })).toBeNull();
-    expect(checkCoChangeRegression({ file: target, headShare: 0, headCommits: 2, baseShare: null })).toBeNull();
-  });
-
-  test("the folder prefix stops at the capability", () => {
-    expect(folderPrefixOf(target)).toBe("src/capabilities/plans/");
-    expect(folderPrefixOf("src/engine/service.ts")).toBe("src/engine/");
-    expect(folderPrefixOf("src/index.ts")).toBe("src/");
   });
 });

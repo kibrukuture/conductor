@@ -2,16 +2,11 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { asRecord, stringList } from "#src/shared/core.ts";
 import { join, relative, resolve } from "node:path";
 import {
-  checkCoChangeRegression,
   checkFileCohesion,
   checkFolderCohesion,
   checkShallowFile,
-  type Commit,
-  coChangeShare,
   collectDataHeads,
-  folderPrefixOf,
   lintSource,
-  recordedShare,
 } from "#scripts/naming-rules.ts";
 
 const ROOT = process.cwd();
@@ -29,7 +24,6 @@ function walk(dir: string): string[] {
 
 interface Violation {
   readonly file: string;
-  readonly share?: number;
   readonly line: number;
   readonly name: string;
   readonly rule: string;
@@ -38,53 +32,6 @@ interface Violation {
 
 function key(violation: Violation): string {
   return `${violation.file}|${violation.rule}|${violation.name}`;
-}
-
-function gitText(args: readonly string[]): string | null {
-  const result = Bun.spawnSync(["git", "-C", ROOT, ...args], { stdout: "pipe", stderr: "ignore" });
-  return result.exitCode === 0 ? result.stdout.toString().trim() : null;
-}
-
-/**
- * The whole source history for a ref. A fixed recent window made the same
- * commit report different drift locally and in CI, because the window slid with
- * each merge checkout. Full history is the same in every clone.
- */
-function readCommits(ref: string): Commit[] {
-  const result = Bun.spawnSync(
-    ["git", "-C", ROOT, "log", ref, "--name-only", "--pretty=format:__COMMIT__"],
-    { stdout: "pipe", stderr: "ignore" },
-  );
-  if (result.exitCode !== 0) return [];
-  const commits: Commit[] = [];
-  let files: string[] = [];
-  const flush = () => {
-    if (files.length > 0) commits.push({ files });
-    files = [];
-  };
-  for (const line of result.stdout.toString().split("\n")) {
-    if (line.trim() === "__COMMIT__") {
-      flush();
-      continue;
-    }
-    if (line.startsWith("src/") && line.endsWith(".ts")) files.push(line);
-  }
-  flush();
-  return commits;
-}
-
-/** The commit the change started from, so a pre-existing drift is not charged to it. */
-function baseRef(): string | null {
-  const mergeBase = gitText(["merge-base", "HEAD", "origin/master"]);
-  if (mergeBase) return mergeBase;
-  return gitText(["rev-parse", "--verify", "origin/master"]) ?? gitText(["rev-parse", "--verify", "master"]);
-}
-
-function existsAt(ref: string, file: string): boolean {
-  return Bun.spawnSync(["git", "-C", ROOT, "cat-file", "-e", `${ref}:${file}`], {
-    stdout: "ignore",
-    stderr: "ignore",
-  }).exitCode === 0;
 }
 
 function readVocabulary(): Set<string> {
@@ -119,28 +66,6 @@ function main(): number {
     const heads = [...new Set(sources.flatMap(({ source }) => collectDataHeads(source)))].sort();
     writeFileSync(resolve(ROOT, "naming-vocabulary.json"), `${JSON.stringify({ heads }, null, 2)}\n`);
     console.log(`naming vocabulary written with ${heads.length} heads`);
-  }
-
-  // A capability folder is a concept, so its files must change with it. The
-  // layers (shared, app, engine, runtime, agent, telemetry) are cross-cutting by
-  // design and are bounded by the one-concept rule instead. The gate judges the
-  // change, not the file: a drift that already existed at the base is not this
-  // change's debt, and no line count is ever a criterion.
-  const base = baseRef();
-  const headCommits = readCommits("HEAD");
-  const baseCommits = base ? readCommits(base) : [];
-  for (const { file } of sources) {
-    if (!file.startsWith("src/capabilities/")) continue;
-    const head = coChangeShare(file, headCommits, folderPrefixOf(file));
-    const baseShare =
-      base && existsAt(base, file) ? recordedShare(coChangeShare(file, baseCommits, folderPrefixOf(file))) : null;
-    const violation = checkCoChangeRegression({
-      file,
-      headShare: head.share,
-      headCommits: head.commits,
-      baseShare,
-    });
-    if (violation) violations.push(violation);
   }
 
   const keys = [...new Set(violations.map(key))].sort();

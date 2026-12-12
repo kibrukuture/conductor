@@ -91,8 +91,8 @@ export function packageLinkPaths(workspaceRoot: string): string[] {
 }
 
 function workHome(env: Readonly<Record<string, string | undefined>>): string {
-  const isOwnerChoice = Boolean(env["CONDUCTOR_STATE_HOME"]?.trim());
-  if (isOwnerChoice || process.platform !== "darwin") return stateHome(env);
+  const hasExplicitPath = Boolean(env["CONDUCTOR_STATE_HOME"]?.trim());
+  if (hasExplicitPath || process.platform !== "darwin") return stateHome(env);
   return join(env["HOME"]?.trim() || homedir(), ".local", "state", "conductor");
 }
 
