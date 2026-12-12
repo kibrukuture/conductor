@@ -12,6 +12,7 @@ export type FailureKind =
   | "identity_stale"
   | "worktree_unsupported"
   | "gate_change_refused"
+  | "check_failed"
   | "attempts_exhausted";
 
 export interface FailureRule {
@@ -50,6 +51,11 @@ export const FAILURE_RULES: readonly FailureRule[] = [
     remedy:
       "put what was changed or removed in the named protected files back as it was; add a new script or a stricter option instead, then re-verify",
   },
+  {
+    kind: "check_failed",
+    isTerminal: false,
+    remedy: "fix every finding listed, at the file and line it names, the way its fix line says, then re-verify",
+  },
   { kind: "attempts_exhausted", isTerminal: true, remedy: "none: every rung of the ladder was used" },
 ];
 
@@ -69,6 +75,7 @@ export function ruleFor(kind: FailureKind): FailureRule {
 }
 
 export function classifyFailure(summary: string): FailureKind {
+  if (summary.startsWith("conductor check ")) return "check_failed";
   if (summary.includes("gate change refused")) return "gate_change_refused";
   if (summary.includes("run binding missing")) return "binding_missing";
   // Uncommitted work is not a conflict: it needs a commit, not a resolution.

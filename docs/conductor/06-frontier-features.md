@@ -1,30 +1,9 @@
 # Frontier features: strict plan
 
-Four additions borrowed from current frontier agent systems. Each keeps the
+Three additions borrowed from current frontier agent systems. Each keeps the
 suite green and has a regression test.
 
-## 1. Verifier child with an independent context
-
-Problem: a model grading its own work in the same context is unreliable
-(Anthropic's long-horizon finding). We verify with commands, but a review pass
-runs in the same chat.
-
-Design:
-- `StepInput.verifyWith?: { rubric: string; maxAttempts?: number }`.
-- After the step's own acceptance passes, create a child plan whose single step
-  asks for an independent review against the rubric and requires a verdict file
-  `.conductor/verdicts/<parentStepId>.json` shaped `{ "pass": boolean, "reasons": string[] }`.
-- The verifier step's acceptance is a command reading that file. Prefer a fresh
-  runtime session (createSession) when the adapter supports it, else the same
-  session.
-- The parent completes only when the verdict passes; a failing verdict repairs
-  the parent with the reasons; a blocked verifier blocks the parent.
-
-Acceptance: a passing verdict completes the parent, a failing verdict repairs it
-with the reasons in the prompt, and the verifier ran in a different session when
-the adapter can create one.
-
-## 2. Memory consolidation
+## 1. Memory consolidation
 
 Problem: memories accumulate, duplicate and go stale, and recall degrades.
 
@@ -40,7 +19,7 @@ Design:
 Acceptance: duplicates collapse to one, an old unlinked memory is dropped when
 the window is set, the cap holds, a linked plan memory survives, and 0 disables.
 
-## 3. Delegation kinds and tiers
+## 2. Delegation kinds and tiers
 
 Problem: every delegate is the same shape, with no notion of an explorer, a
 reviewer or a heavy implementer.
@@ -58,7 +37,7 @@ Design:
 Acceptance: each kind maps to the expected role, tiers pick the right catalog
 entry, and a child without a kind behaves as before.
 
-## 4. Agent-visible observability
+## 3. Agent-visible observability
 
 Problem: the agent cannot see the engine's own state while it works.
 

@@ -21,6 +21,7 @@ import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, isRecord, mustExist, rows } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { jsonLogger } from "#src/shared/logging.ts";
+import { standInCompliantCheck } from "#test/helpers.ts";
 
 const NOW = 1_700_000_000_000;
 
@@ -49,6 +50,7 @@ function hostFor(base: {
     runtimes: { [base.runtime.id]: base.runtime },
     logger: jsonLogger("error"),
     changedFiles: () => [],
+    checkTarget: standInCompliantCheck,
   };
 }
 
