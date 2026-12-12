@@ -17,11 +17,18 @@ the final gate.
    its own temporary folder. No checkout runs, so no hook, smudge filter,
    `export-ignore` attribute or `core.fsmonitor` of the target can run code or
    hide a file. Without `--ref`, the working tree must also match HEAD.
-2. **Syntax rules**, read with the same TypeScript parser as the type check:
+2. **Allowed syntax (`CTS-SYNTAX`).** Conductor TS is a list of what may be
+   written (`application/allowed-syntax.ts`), not a list of what may not. A
+   construct nobody listed is rejected, so a new TypeScript feature or an unknown
+   trick fails by default. Rejected today, each with what to write instead:
+   `enum`, `namespace`, `var`, `==`, `delete`, `for...in`, decorators, setters,
+   `static`, labels and more. Getters, `export *`, `export default`, `declare` and
+   type predicates are still listed; PR-5 and PR-7 decide them.
+3. **Named syntax rules**, read with the same TypeScript parser as the type check:
    no `as` (except `as const`), no `<T>value`, no non-null `!` (including
    `let x!: T` and `field!: T`), no `any`, and no `@ts-ignore`,
    `@ts-expect-error` or `@ts-nocheck`.
-3. **Type check** with Conductor's pinned TypeScript 5.9 compiler API and its
+4. **Type check** with Conductor's pinned TypeScript 5.9 compiler API and its
    strict flag set (`strict`, `exactOptionalPropertyTypes`,
    `noUncheckedIndexedAccess`, `noPropertyAccessFromIndexSignature`,
    `noImplicitReturns`, `noUnusedLocals`, `noUnusedParameters`,
@@ -46,6 +53,13 @@ the checker version, and the final gate writes the whole verdict into the
 
 Each finding is `{ ruleId, file, line, column, message, fixRecipe }`; the fix
 recipe says what to write instead.
+
+## The rules are told before they are checked
+
+Every step prompt carries a "Code rules" section generated from the same list the
+check applies (`renderCodeRules`), so the text and the check cannot drift. It is
+never cut to fit the token budget. Each source rule holds its own bad and good
+examples, and a test runs the checker on all of them.
 
 ## What does not exist yet
 

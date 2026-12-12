@@ -70,14 +70,8 @@ const fakeBrowser: BrowserPort = {
 
 describe("default suite gate", () => {
   test("the real browser proof is off unless the proof command opts in", () => {
-    const saved = process.env["CONDUCTOR_BROWSER_PROOF"];
-    delete process.env["CONDUCTOR_BROWSER_PROOF"];
-    expect(browserProofSkipReason()).toContain("on demand");
-
-    process.env["CONDUCTOR_BROWSER_PROOF"] = "1";
-    expect(browserProofSkipReason()).toBeNull();
-    if (saved === undefined) delete process.env["CONDUCTOR_BROWSER_PROOF"];
-    else process.env["CONDUCTOR_BROWSER_PROOF"] = saved;
+    expect(browserProofSkipReason({})).toContain("on demand");
+    expect(browserProofSkipReason({ CONDUCTOR_BROWSER_PROOF: "1" })).toBeNull();
   });
 
   test("the heavy list partitions the test tree with no overlap or gap", () => {

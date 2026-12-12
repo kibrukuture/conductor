@@ -62,7 +62,7 @@ describe("evidence bundles", () => {
       expect(bundle.manifestHash).toBe(sha256(serialized));
       expect(readEvidenceManifest(bundle.manifestPath).commands).toHaveLength(2);
     } finally {
-      delete process.env["MY_SECRET"];
+      process.env["MY_SECRET"] = "";
     }
   }, 30_000);
 

@@ -183,13 +183,12 @@ describe("the Conductor check on fixture repositories", () => {
     // A private temp folder: other test workers run the checker at the same
     // time, and their trees in the shared folder are not this run's leftovers.
     const privateTemp = mkdtempSync(join(tmpdir(), "check-leftovers-"));
-    const sharedTemp = process.env["TMPDIR"];
+    const sharedTemp = process.env["TMPDIR"] ?? tmpdir();
     process.env["TMPDIR"] = privateTemp;
     try {
       runConductorCheck(root);
     } finally {
-      if (sharedTemp === undefined) delete process.env["TMPDIR"];
-      else process.env["TMPDIR"] = sharedTemp;
+      process.env["TMPDIR"] = sharedTemp;
     }
     expect(readdirSync(privateTemp)).toEqual([]);
   });
