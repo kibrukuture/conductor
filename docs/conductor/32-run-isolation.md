@@ -34,9 +34,11 @@ is the structural fix; a seat rewrite would not isolate two runs of one plan.
   success, merge failure, step block, plan pause, plan cancel and run failure.
   It is idempotent by run id: a missing directory, a missing branch and a second
   call all succeed.
-- A startup sweep removes every directory under `.conductor/worktrees` that no
+- A startup sweep removes every directory under the project's worktree folder
+  (`worktreesDir`, outside the project) that no
   live run claims, and deletes the orphan branches.
-- Only a path strictly under `.conductor/worktrees` is ever touched or killed.
+- Only a path strictly under that folder, or under the
+  `.conductor/worktrees` older versions used, is ever touched or killed.
   Legacy rows that point at the root are released without a filesystem effect.
 - Processes whose working directory is inside a removed worktree are killed
   before the directory goes.

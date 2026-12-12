@@ -13,6 +13,7 @@ import {
 } from "#src/capabilities/runs/index.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { checkedRow } from "#src/shared/schema.ts";
+import { isInside, worktreesDir } from "#src/shared/state-dir.ts";
 
 export const NOW = 1_700_000_000_000;
 
@@ -86,7 +87,7 @@ export function statusOf(caseData: Case, table: "runs" | "steps" | "plans", id: 
 export function leftovers(root: string): { worktrees: string[]; branches: string[] } {
   const worktrees = listWorktrees(root)
     .map((entry) => entry.path)
-    .filter((path) => path.includes(join(".conductor", "worktrees")));
+    .filter((path) => isInside(worktreesDir(root), path));
   const branches = git(root, ["branch", "--list", "conductor/*-run-*"])
     .split("\n")
     .map((line) => line.replace("*", "").trim())
@@ -180,7 +181,6 @@ export async function reapAcrossTransitions(first: number, count: number): Promi
   const { worktrees, branches } = leftovers(root);
   expect(worktrees).toEqual([]);
   expect(branches).toEqual([]);
-  expect(
-    existsSync(join(root, ".conductor", "worktrees")) ? readdirSync(join(root, ".conductor", "worktrees")) : [],
-  ).toEqual([]);
+  const treesDir = worktreesDir(root);
+  expect(existsSync(treesDir) ? readdirSync(treesDir).filter((name) => name !== "node_modules") : []).toEqual([]);
 }

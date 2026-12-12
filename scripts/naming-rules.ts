@@ -870,7 +870,6 @@ export interface CohesionViolation {
   readonly rule: CohesionRule;
   readonly message: string;
   /** The measured drift for a co-change violation, so a baseline can compare it. */
-  readonly share?: number;
 }
 
 /** A file may export this many distinct head nouns before it is a grab bag. */
@@ -1011,128 +1010,6 @@ export function checkShallowFile(sourceText: string, file: string): CohesionViol
     message: `${file}: one export that only re-exports; the interface hides nothing`,
   };
 }
-
-export interface Commit {
-  readonly files: readonly string[];
-}
-
-/**
- * Share of a file's commits that also touched its own folder. Low share means
- * the file changes for reasons outside its neighbourhood.
- */
-/** A commit touching this many capability folders is a repository-wide sweep. */
-export const SWEEP_CAPABILITY_COUNT = 5;
-
-/**
- * A sweep (a syntax migration, a rename across the tree) changes files for a
- * reason that belongs to none of their folders, so it says nothing about any
- * one file's concept and counts neither for nor against its cohesion.
- */
-export function isSweep(commit: Commit): boolean {
-  const capabilities = new Set<string>();
-  for (const path of commit.files) {
-    const match = /^src\/capabilities\/([^/]+)\//.exec(path);
-    if (match?.[1]) capabilities.add(match[1]);
-  }
-  return capabilities.size >= SWEEP_CAPABILITY_COUNT;
-}
-
-export function coChangeShare(
-  file: string,
-  commits: readonly Commit[],
-  folderPrefix: string,
-): { commits: number; together: number; share: number } {
-  const touching = commits.filter((commit) => commit.files.includes(file) && !isSweep(commit));
-  const together = touching.filter((commit) =>
-    commit.files.some((candidate) => candidate !== file && candidate.startsWith(folderPrefix)),
-  );
-  return {
-    commits: touching.length,
-    together: together.length,
-    share: touching.length === 0 ? 1 : together.length / touching.length,
-  };
-}
-
-/**
- * A file's changes must mostly belong to its own folder. Size is not a factor:
- * a long file that keeps changing with its concept passes, and a short file
- * that changes for strangers more often than for its own folder does not.
- */
-export function checkCoChange(
-  file: string,
-  commits: readonly Commit[],
-  folderPrefix: string,
-  minShare = 0.5,
-  minCommits = 3,
-): CohesionViolation | null {
-  const { commits: touching, share } = coChangeShare(file, commits, folderPrefix);
-  if (touching < minCommits || share >= minShare) return null;
-  return {
-    file,
-    line: 1,
-    name: file,
-    rule: "co-change",
-    share,
-    message: `${file}: ${(share * 100).toFixed(0)}% of its ${touching} commits landed with its folder (< ${
-      minShare * 100
-    }%); most of its changes belong to another concept`,
-  };
-}
-
-/**
- * A change may not turn a cohesive file into a drifting one. The base commit is
- * the record: drift that already existed there is not charged to this change, so
- * no baseline file or waiver is needed. A new file must earn a local majority
- * once it has a history. Size is never part of the judgment.
- */
-/**
- * The share a base commit records for a file, or null when it records nothing.
- * A file only ever touched by sweeps has no counted commit, so its share is not
- * evidence: inventing 100% for it would charge the first ordinary change.
- */
-export function recordedShare(result: { readonly commits: number; readonly share: number }): number | null {
-  return result.commits === 0 ? null : result.share;
-}
-
-export function checkCoChangeRegression(input: {
-  readonly file: string;
-  readonly headShare: number;
-  readonly headCommits: number;
-  readonly baseShare: number | null;
-}): CohesionViolation | null {
-  if (input.baseShare === null) {
-    if (input.headCommits < 3 || input.headShare >= 0.5) return null;
-    return {
-      file: input.file,
-      line: 1,
-      name: input.file,
-      rule: "co-change",
-      share: input.headShare,
-      message: `${input.file}: a new file lands with its folder ${(input.headShare * 100).toFixed(0)}% of the time (< 50%); it changes for foreign reasons`,
-    };
-  }
-  if (input.baseShare < 0.5 || input.headShare >= 0.5) return null;
-  return {
-    file: input.file,
-    line: 1,
-    name: input.file,
-    rule: "co-change",
-    share: input.headShare,
-    message: `${input.file}: landed with its folder ${(input.baseShare * 100).toFixed(0)}% at the base and ${
-      (input.headShare * 100).toFixed(0)
-    }% now (< 50%); this change broke its cohesion`,
-  };
-}
-
-export function folderPrefixOf(file: string): string {
-  const parts = file.split("/");
-  if (parts[0] === "src" && parts[1] === "capabilities" && parts[2]) {
-    return `${parts.slice(0, 3).join("/")}/`;
-  }
-  if (parts[0] === "src" && parts.length > 2 && parts[1]) return `${parts.slice(0, 2).join("/")}/`;
-  return "src/";
-}
-
 
 /** Every head noun a data declaration uses, for seeding the project vocabulary. */
 export function collectDataHeads(sourceText: string): string[] {

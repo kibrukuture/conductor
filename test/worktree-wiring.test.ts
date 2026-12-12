@@ -11,6 +11,7 @@ import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { checkedRow, idRowSchema } from "#src/shared/schema.ts";
+import { isInside, worktreesDir } from "#src/shared/state-dir.ts";
 
 const NOW = 1_700_000_000_000;
 
@@ -77,7 +78,8 @@ describe("worktree wiring", () => {
     const stepId = await dispatchOne(conductor, plan.id);
 
     const run = getLatestRunForStep(db, stepId);
-    expect(run?.worktree_path).toContain(join(".conductor", "worktrees"));
+    expect(isInside(worktreesDir(root), run?.worktree_path ?? "")).toBe(true);
+    expect(existsSync(join(root, ".conductor"))).toBe(false);
     expect(run?.worktree_path ? existsSync(run.worktree_path) : false).toBe(true);
     expect(run?.base_commit).toBe(git(root, ["rev-parse", "master"]));
   });

@@ -215,7 +215,7 @@ export function composeForStep(
       previousAttempt: failure
         ? { summary: failure.summary ?? "previous attempt failed", exitCode: null, outputTail: failure.output ?? "" }
         : undefined,
-      notDo: ["Do not modify unrelated files.", "Do not commit the .conductor directory."],
+      notDo: ["Do not modify unrelated files."],
       codeRules: renderCodeRules(),
       verification,
     },

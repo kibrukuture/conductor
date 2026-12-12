@@ -184,9 +184,13 @@ path. Each workspace folder is mode 0700.
 Conductor refuses a database (default or `databasePath`) or state home inside
 the workspace, and refuses to register a workspace that contains its database.
 
-The project's `.conductor/` folder still holds files written for the agent
-(worktrees, the approach file). Conductor never trusts what it
-finds there. A `record: true` command is run by Conductor under its own
+Nothing is put in the project either. The agent works in a copy of it, a git
+worktree at `~/.local/state/conductor/worktrees/<name>-<hash>/<plan>/<run>`
+(`$CONDUCTOR_STATE_HOME/worktrees/…` when that is set), and only finished,
+checked work reaches the project, as commits. A link next to the copies lets
+them use the project's installed packages, read only. The files the agent
+writes for Conductor (the approach, research, screenshots) are in `.conductor/`
+inside that copy, are never committed, and Conductor never trusts them. A `record: true` command is run by Conductor under its own
 recorder; a cast or manifest the agent leaves in the project is ignored.
 Dogfood records, screenshots and recording bundles are the agent's own work
 products: Conductor audits them, but they are never Conductor's evidence.
@@ -196,7 +200,9 @@ products: Conductor audits them, but they are never Conductor's evidence.
 The database is copied with `VACUUM INTO`, checked (`integrity_check` and row
 counts), and only then removed from the project; a `state.migrated` audit row
 records the move. If a daemon is still running from the old location, startup
-stops with an error: stop that daemon first.
+stops with an error: stop that daemon first. Worktrees that older versions kept
+in `<workspace>/.conductor/worktrees` are finished there, and the folder is
+removed once nothing is left in it.
 
 ## HTTP API
 

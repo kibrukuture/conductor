@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { mkdirSync, rmSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { z } from "zod";
 import { planBranch } from "#src/capabilities/truth/application/commit-graph.ts";
 import { linkModules } from "#src/capabilities/truth/application/conflict-resolver.ts";
@@ -9,6 +9,7 @@ import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.
 import { openShellCommand } from "#src/runtime/program/project-command.ts";
 import { ulid } from "#src/shared/core.ts";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";
+import { worktreesDir } from "#src/shared/state-dir.ts";
 
 const landPlanRowSchema = z.object({ version: z.number().nullable() });
 
@@ -279,7 +280,7 @@ export async function landPlan(request: LandRequest): Promise<LandOutcome> {
     }
   }
 
-  const worktree = resolve(request.root, ".conductor", "worktrees", `land-${ulid(request.now)}`);
+  const worktree = join(worktreesDir(request.root), `land-${ulid(request.now)}`);
   const landingRef = `conductor-land-${ulid(request.now + 1)}`;
   mkdirSync(dirname(worktree), { recursive: true });
   const addRun = git(request.root, ["worktree", "add", "-b", landingRef, worktree, branchName]);

@@ -549,7 +549,8 @@ The probe state of a runtime: reachable, lost, backoff, and recovery. It gates d
 
 ## Worktree
 
-A second checkout of the repository at `.conductor/worktrees/<plan>/<run>`, on
+A second checkout of the repository in Conductor's own folder, outside the
+project (`worktreesDir`), at `<project>-<hash>/<plan>/<run>`, on
 the run's own branch, so two runs never write the same files. The database
 records which live run owns it.
 

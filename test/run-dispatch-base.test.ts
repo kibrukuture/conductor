@@ -7,6 +7,7 @@ import { z } from "zod";
 import { listRuns, recordRunBinding } from "#src/capabilities/runs/index.ts";
 import { mustExist } from "#src/shared/core.ts";
 import { checkedRow } from "#src/shared/schema.ts";
+import { isInside, worktreesDir } from "#src/shared/state-dir.ts";
 import { makeCtx } from "#test/helpers.ts";
 
 function git(root: string, args: readonly string[]): string {
@@ -114,7 +115,7 @@ describe("dispatch records the attempt base", () => {
     const head = git(root, ["rev-parse", "HEAD"]);
     const recorded = await dispatchOne(root);
     expect(recorded.base).toBe(head);
-    expect(recorded.worktree).toContain(join(".conductor", "worktrees"));
+    expect(isInside(worktreesDir(root), recorded.worktree ?? "")).toBe(true);
     expect(recorded.kind).toBe("branch_merge_base");
   });
 
@@ -126,7 +127,7 @@ describe("dispatch records the attempt base", () => {
     const recorded = await dispatchOne(root);
     expect(recorded.base).toBe(head);
     expect(recorded.base).not.toBe(firstParent);
-    expect(recorded.worktree).toContain(join(".conductor", "worktrees"));
+    expect(isInside(worktreesDir(root), recorded.worktree ?? "")).toBe(true);
     expect(recorded.kind).toBe("branch_merge_base");
   });
 

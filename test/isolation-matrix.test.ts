@@ -11,6 +11,7 @@ import {
   reapWorktrees,
 } from "#src/capabilities/runs/index.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { isInside, worktreesDir } from "#src/shared/state-dir.ts";
 
 const NOW = 1_700_000_000_000;
 const SCENARIO_COUNT = 216;
@@ -250,7 +251,7 @@ function scenario(index: number): {
 }
 
 function leftovers(root: string, planIds: readonly string[]): { worktrees: number; branches: number } {
-  const worktrees = listWorktrees(root).filter((entry) => entry.path.includes(join(".conductor", "worktrees"))).length;
+  const worktrees = listWorktrees(root).filter((entry) => isInside(worktreesDir(root), entry.path)).length;
   const branches = planIds
     .flatMap((planId) => gitOrNull(root, ["branch", "--list", `conductor/${planId}-run-*`])?.split("\n") ?? [])
     .filter(Boolean).length;
@@ -382,9 +383,7 @@ describe("the isolation matrix", () => {
       expect(after.worktrees).toBe(0);
       expect(after.branches).toBe(0);
       expect(pidsGone).toBe(true);
-      expect(
-        existsSync(join(root, ".conductor", "worktrees")) ? readdirSync(join(root, ".conductor", "worktrees")) : [],
-      ).toEqual([]);
+      expect(existsSync(worktreesDir(root)) ? readdirSync(worktreesDir(root)) : []).toEqual([]);
     }
     console.log(`scenario,plans,files,shape,transition,expected,observed,worktrees,branches,pids\n${table.join("\n")}`);
     expect(table.length).toBe(SCENARIO_COUNT);
@@ -395,13 +394,13 @@ describe("the isolation matrix", () => {
     const db = openDatabase(":memory:");
     const base = git(root, ["rev-parse", "HEAD"]);
     for (let index = 0; index < 30; index++) {
-      const path = join(root, ".conductor", "worktrees", "crash", `w${index}`);
+      const path = join(worktreesDir(root), "crash", `w${index}`);
       git(root, ["worktree", "add", "-q", "-b", `conductor/crash-run-${index}`, path, base]);
     }
-    expect(listWorktrees(root).filter((entry) => entry.path.includes(join(".conductor", "worktrees"))).length).toBe(30);
+    expect(listWorktrees(root).filter((entry) => isInside(worktreesDir(root), entry.path)).length).toBe(30);
     reapOrphanWorktrees(db, { root, now: NOW });
-    expect(listWorktrees(root).filter((entry) => entry.path.includes(join(".conductor", "worktrees"))).length).toBe(0);
-    expect(existsSync(join(root, ".conductor", "worktrees"))).toBe(false);
+    expect(listWorktrees(root).filter((entry) => isInside(worktreesDir(root), entry.path)).length).toBe(0);
+    expect(existsSync(worktreesDir(root))).toBe(false);
     const branches = gitOrNull(root, ["branch", "--list", "conductor/crash-run-*"]) ?? "";
     expect(branches.trim()).toBe("");
   }, 120_000);

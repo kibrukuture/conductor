@@ -14,6 +14,7 @@ import {
 import { mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { checkedRow } from "#src/shared/schema.ts";
+import { worktreesDir } from "#src/shared/state-dir.ts";
 
 const NOW = 1_700_000_000_000;
 
@@ -174,7 +175,7 @@ describe("worktree isolation", () => {
       now: NOW,
     });
 
-    expect(worktree.path).toBe(join(target.dir, ".conductor", "worktrees", "pl1", "rn-r1"));
+    expect(worktree.path).toBe(join(worktreesDir(target.dir), "pl1", "rn-r1"));
     expect(existsSync(worktree.path)).toBe(true);
     expect(worktree.branch).toBe("conductor/pl1-run-rn-r1");
     expect(git(worktree.path, ["rev-parse", "--abbrev-ref", "HEAD"])).toBe("conductor/pl1-run-rn-r1");

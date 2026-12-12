@@ -1,10 +1,11 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { scanSecrets } from "#src/capabilities/truth/application/git-policy.ts";
 import { GATE_PATHS } from "#src/capabilities/truth/application/merge-referee.ts";
 import { mainBranch } from "#src/capabilities/truth/application/plan-branch.ts";
 import { openShellCommand } from "#src/runtime/program/project-command.ts";
 import { asRecord, ulid } from "#src/shared/core.ts";
+import { worktreesDir } from "#src/shared/state-dir.ts";
 
 export interface ConflictRequest {
   readonly root: string;
@@ -250,7 +251,7 @@ export async function resolveConflicts(request: ConflictRequest): Promise<Confli
     return failure("target_missing", `target ${target} does not exist`);
   }
 
-  const worktree = resolve(request.root, ".conductor", "worktrees", `conflict-${ulid(request.now)}`);
+  const worktree = join(worktreesDir(request.root), `conflict-${ulid(request.now)}`);
   const resolvedRef = `conductor-resolved-${ulid(request.now + 1)}`;
   mkdirSync(dirname(worktree), { recursive: true });
   const addRun = git(request.root, ["worktree", "add", "-b", resolvedRef, worktree, branchName]);

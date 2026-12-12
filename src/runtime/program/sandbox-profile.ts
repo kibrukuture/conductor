@@ -15,6 +15,8 @@ export const PROGRAM_PATHS: readonly string[] = [
 /** Where a sandboxed program may read and write. Everything else of the owner's is closed to it. */
 export interface SandboxSpec {
   readonly readPaths: readonly string[];
+  /** Folders whose names may be listed, without what the folders in them hold. */
+  readonly listPaths?: readonly string[];
   readonly writePaths: readonly string[];
   /** Inside `writePaths`, but not to be changed: what Conductor itself reads or runs later. */
   readonly keptPaths: readonly string[];
@@ -122,6 +124,7 @@ export function sandboxProfile(spec: SandboxSpec): string {
     "(allow file-read-metadata)",
     "(deny file-write*)",
     `(allow file-read* ${subpaths([...spec.readPaths, ...spec.writePaths])})`,
+    ...(spec.listPaths ?? []).map((path) => `(allow file-read-data (literal ${quoted(path)}))`),
     `(allow file-write* ${subpaths(spec.writePaths)})`,
     '(allow file-write* (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (literal "/dev/ptmx") (literal "/dev/dtracehelper") (regex #"^/dev/ttys[0-9]+$"))',
     ...(spec.keptPaths.length > 0 ? [`(deny file-write* ${subpaths(spec.keptPaths)})`] : []),

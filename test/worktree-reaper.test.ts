@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   createRunWorktree,
@@ -9,6 +9,7 @@ import {
   reapWorktrees,
 } from "#src/capabilities/runs/index.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { isInside, worktreesDir } from "#src/shared/state-dir.ts";
 import {
   git,
   leftovers,
@@ -49,7 +50,7 @@ describe("the worktree reaper", () => {
     expect(deleteRunWorktree(first.db, { root, runId: first.runId, now: NOW, force: true })).toBe(true);
     expect(statusOf(first, "runs", first.runId)).toBe("failed");
     expect(leftovers(root).worktrees).toEqual([]);
-    expect(listWorktrees(root).every((entry) => !entry.path.includes(join(".conductor", "worktrees")))).toBe(true);
+    expect(listWorktrees(root).every((entry) => !isInside(worktreesDir(root), entry.path))).toBe(true);
 
     const second = seedCase(root);
     const branchGone = createRunWorktree(second.db, { root, planId: second.planId, runId: second.runId, now: NOW });
@@ -74,7 +75,7 @@ describe("the worktree reaper", () => {
     const db = openDatabase(":memory:");
     const base = git(root, ["rev-parse", "HEAD"]);
     for (let index = 0; index < 30; index++) {
-      const path = join(root, ".conductor", "worktrees", "crashed", `run-${index}`);
+      const path = join(worktreesDir(root), "crashed", `run-${index}`);
       git(root, ["worktree", "add", "-q", "-b", `conductor/crashed-run-${index}`, path, base]);
       writeFileSync(join(path, "left.txt"), "left");
     }
@@ -84,7 +85,6 @@ describe("the worktree reaper", () => {
     const after = leftovers(root);
     expect(after.worktrees).toEqual([]);
     expect(after.branches).toEqual([]);
-    const treesDir = join(root, ".conductor", "worktrees");
-    expect(existsSync(treesDir) ? readdirSync(treesDir) : []).toEqual([]);
+    expect(existsSync(worktreesDir(root))).toBe(false);
   }, 120_000);
 });

@@ -21,6 +21,7 @@ import {
 } from "#src/capabilities/compaction/application/compaction-decision.ts";
 import { sessionRowSchema } from "#src/engine/rows.ts";
 import { checkedRow, checkedRows, idRowSchema } from "#src/shared/schema.ts";
+import { workspaceStateDir } from "#src/shared/state-dir.ts";
 
 const pressureSignalsRowSchema = z.object({ attempt_count: z.number() });
 
@@ -191,7 +192,7 @@ export async function compactSession(
   });
   // Nothing gained is a no-op, not a fake compaction.
   if (projection.toolEntriesCleared === 0 && projection.tokensAfter >= projection.tokensBefore) return false;
-  const dir = join(host.workspaceRoot, ".conductor", "artifacts");
+  const dir = join(workspaceStateDir(host.workspaceRoot), "artifacts");
   mkdirSync(dir, { recursive: true });
   const path = join(dir, `${session.id}-${now}.json`);
   const content = JSON.stringify({ sessionId: session.id, ...projection }, null, 2);

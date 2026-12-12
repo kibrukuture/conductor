@@ -35,6 +35,7 @@ import type {
 import { RuntimeUnavailableError } from "#src/runtime/runtime-failure.ts";
 import type { OpenCodeSettings } from "#src/shared/config-types.ts";
 import { ConductorError, ulid } from "#src/shared/core.ts";
+import { packageLinkPaths } from "#src/shared/state-dir.ts";
 
 export interface OpenCodeProgramOptions {
   /** Asked for every prompt, so a model the owner picks is used from the next step. */
@@ -163,6 +164,7 @@ export class OpenCodeProgram implements RuntimeAdapter {
         realpathSync(process.execPath),
         ...access.readPaths,
       ],
+      listPaths: packageLinkPaths(projectPath),
       writePaths: [realpathSync(this.homeDir), ...access.writePaths],
       // Conductor runs git here later: what git reads must not come from the agent.
       keptPaths: [join(projectPath, ".git"), ...access.keptPaths],
