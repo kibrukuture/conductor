@@ -1,17 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import {
-  decodeMcpReply,
-  decodeRegistration,
-  decodeServerMetadata,
-  decodeT3Thread,
-  decodeT3ThreadList,
-  decodeToken,
-  decodeToolCall,
-  decodeToolList,
-  decodeWebhook,
-} from "#src/runtime/payloads.ts";
+import { decodeMcpReply, decodeToolCall, decodeToolList, decodeWebhook } from "#src/runtime/payloads.ts";
 import { normalizeWebhook } from "#src/runtime/webhooks.ts";
 
 const NOW = 1_700_000_000_000;
@@ -29,32 +19,6 @@ describe("payload decoders", () => {
     expect(tools?.[0]?.name).toBe("a");
     expect(decodeToolList({ tools: [{ description: "no name" }] })).toBeNull();
     expect(decodeToolCall({ isError: false, content: [{ type: "text", text: "ok" }] })?.isError).toBe(false);
-  });
-
-  test("OAuth metadata is decoded before use", () => {
-    const server = decodeServerMetadata({
-      authorization_endpoint: "https://a/auth",
-      token_endpoint: "https://a/token",
-    });
-    expect(server.token_endpoint).toBe("https://a/token");
-    expect(() => decodeServerMetadata({ token_endpoint: "https://a/token" })).toThrow(
-      "oauth.server.authorization_endpoint",
-    );
-  });
-
-  test("OAuth registration and token payloads are decoded", () => {
-    expect(decodeRegistration({ client_id: "c" }).client_id).toBe("c");
-    expect(() => decodeRegistration({ client_secret: "s" })).toThrow("oauth.registration.client_id");
-    expect(decodeToken({ access_token: "t", refresh_token: "r" }).access_token).toBe("t");
-    expect(() => decodeToken({ token_type: "Bearer" })).toThrow("oauth.token.access_token");
-  });
-
-  test("T3 thread payloads are decoded in both list shapes", () => {
-    expect(decodeT3Thread({ threadId: "t1", status: "running" })?.threadId).toBe("t1");
-    expect(decodeT3Thread({ id: 42 })).toBeNull();
-    expect(decodeT3ThreadList([{ id: "a" }, { threadId: "b" }])).toHaveLength(2);
-    expect(decodeT3ThreadList({ threads: [{ id: "a" }] })).toHaveLength(1);
-    expect(decodeT3ThreadList({ nope: true })).toBeNull();
   });
 
   test("webhooks decode per provider and malformed bodies yield nothing", () => {
@@ -109,7 +73,7 @@ describe("payload decoders", () => {
   });
 
   test("the boundary files contain no any type", () => {
-    const files = ["src/app/mcp-http.ts", "src/runtime/oauth.ts", "src/runtime/t3-cli.ts", "src/runtime/webhooks.ts"];
+    const files = ["src/runtime/program/opencode-output.ts", "src/runtime/payloads.ts", "src/runtime/webhooks.ts"];
     for (const file of files) {
       const text = readFileSync(join(process.cwd(), file), "utf8");
       expect(text).not.toMatch(/:\s*any\b/);

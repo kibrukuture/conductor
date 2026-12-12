@@ -112,7 +112,7 @@ describe("shallow-split guard", () => {
 describe("co-change", () => {
   const target = "src/capabilities/plans/application/plan-lifecycle.ts";
   const sibling = "src/capabilities/plans/application/verification.ts";
-  const stranger = "src/runtime/oauth.ts";
+  const stranger = "src/runtime/notify.ts";
 
   test("a file whose changes mostly land with strangers is reported", () => {
     const commits: Commit[] = [

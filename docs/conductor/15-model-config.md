@@ -99,7 +99,7 @@ running process and need no token.
 ## What the write does
 
 - Reads the current `conductor.json`.
-- Changes only `models.roles.<role>` and/or `runtime.t3code.model`.
+- Changes only `models.roles.<role>` and/or `runtime.opencode.model`.
 - Writes a temp file in the same directory, fsyncs it, then renames it. A reader
   never sees a half-written config.
 - Leaves every unrelated key untouched, including formatting of the rest of the
@@ -108,14 +108,9 @@ running process and need no token.
 
 ## Where the catalog comes from
 
-`createModelCatalog(config)` returns a live source for a `t3code` runtime:
-
-1. If `runtime.t3code.mcpUrl` is set, a `FallbackCatalogSource` tries the T3 MCP
-   endpoint first (`orchestrator_capabilities` with a five-minute read token
-   minted by `t3 auth session issue`).
-2. It then falls back to `OpencodeCatalogSource`: `opencode models` for the live
-   id list, enriched with labels, context and reasoning variants from
-   models.dev.
+`createModelCatalog(config)` asks the configured OpenCode program: `opencode models`
+for the live id list, enriched with labels, context and reasoning variants from
+models.dev.
 
 On this machine the OpenCode source returns 376 models, including
 `opencode-go/deepseek-v4.1-flash` with label `DeepSeek V4.1 Flash 1017`, context

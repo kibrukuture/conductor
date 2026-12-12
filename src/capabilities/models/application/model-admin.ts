@@ -92,7 +92,7 @@ export async function modelCatalogWithLive(host: ModelAdminHost): Promise<{
   live: { available: boolean; source: string; models: ModelCatalogEntry[]; error?: string };
 }> {
   const base = modelCatalog(host);
-  const runtimeModel = host.config.runtime.t3code?.model ?? null;
+  const runtimeModel = host.config.runtime.opencode?.model ?? null;
   if (!host.modelCatalogSource) {
     return {
       ...base,
@@ -240,26 +240,26 @@ export async function setModels(
     const next = structuredClone(before);
     const nextModels = asRecord(next["models"]) ?? {};
     const nextRuntime = asRecord(next["runtime"]) ?? {};
-    const nextT3 = asRecord(nextRuntime["t3code"]) ?? {};
+    const nextProgram = asRecord(nextRuntime["opencode"]) ?? {};
     if (role && models) {
       const roles = asRecord(nextModels["roles"]) ?? {};
       next["models"] = { ...nextModels, roles: { ...roles, [role]: models } };
     }
     if (input.runtimeModel) {
-      next["runtime"] = { ...nextRuntime, t3code: { ...nextT3, model: input.runtimeModel } };
+      next["runtime"] = { ...nextRuntime, opencode: { ...nextProgram, model: input.runtimeModel } };
     }
     writeJsonAtomic(host.configPath, next);
     if (role && models) host.config.models.roles[role] = models;
-    if (input.runtimeModel && host.config.runtime.t3code) {
-      host.config.runtime.t3code.model = input.runtimeModel;
+    if (input.runtimeModel && host.config.runtime.opencode) {
+      host.config.runtime.opencode.model = input.runtimeModel;
     }
     audit(host.db, host.now, input.actor ?? "mcp", "models.changed", "config", host.configPath, before, next);
     return modelCatalogWithLive(host);
   }
 
   if (role && models) setRoleModels(host, role, models);
-  if (input.runtimeModel && host.config.runtime.t3code) {
-    host.config.runtime.t3code.model = input.runtimeModel;
+  if (input.runtimeModel && host.config.runtime.opencode) {
+    host.config.runtime.opencode.model = input.runtimeModel;
   }
   return modelCatalogWithLive(host);
 }

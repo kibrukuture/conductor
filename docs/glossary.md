@@ -535,27 +535,17 @@ The workspace-level stop flag that halts dispatch without cancelling plans.
 
 ## Runtime
 
-The adapter that owns the conversation: T3, OpenCode, the generic HTTP contract, the T3 CLI, or
-the deterministic fake.
+The adapter that owns the conversation: the sandboxed OpenCode program, or the deterministic fake.
 
 - Witness: `RuntimeAdapter`, `runtime` column, `config.runtime`.
 - Not: a model or a session.
 
 ## Connection health
 
-The probe state of a runtime: reachable, lost, backoff, and recovery. It gates dispatch and can
-trigger reauthorization.
+The probe state of a runtime: reachable, lost, backoff, and recovery. It gates dispatch.
 
 - Witness: `ConnectionHealth`, `probeRuntimeHealth`.
 - Not: model health.
-
-## Reauthorization
-
-The automatic OAuth and T3 consent recovery that releases steps blocked only by an expired
-credential.
-
-- Witness: `autoReauthorize`, `clearReauthBlocks`, `reauth` approval payload.
-- Not: a retry. The work never failed; the credential did.
 
 ## Worktree
 

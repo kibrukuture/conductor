@@ -2,7 +2,7 @@ import type { ConductorConfig } from "#src/shared/config-types.ts";
 
 export const DEFAULT_CONFIG: ConductorConfig = {
   databases: {},
-  runtime: { id: "opencode", baseUrl: "http://127.0.0.1:49374" },
+  runtime: { id: "opencode" },
   integrations: {
     linear: { enabled: false },
     sentry: { enabled: false },
@@ -48,7 +48,7 @@ export const DEFAULT_CONFIG: ConductorConfig = {
   },
   continuation: { contextPressureRatio: 0.8 },
   skills: { limit: 3, maxTokens: 800 },
-  auth: { autoReauth: true, reauthTimeoutMs: 600_000, healthIntervalMs: 60_000, maxBackoffMs: 300_000 },
+  auth: { healthIntervalMs: 60_000, maxBackoffMs: 300_000 },
   retention: { eventsDays: 0, auditDays: 0, outboxDays: 0 },
   durability: { synchronous: "NORMAL" },
   git: {

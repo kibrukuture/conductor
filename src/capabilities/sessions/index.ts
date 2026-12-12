@@ -19,13 +19,6 @@ export {
   setMode,
 } from "#src/capabilities/sessions/application/attachment.ts";
 export {
-  mintPairingCode,
-  SessionAuth,
-  type SessionAuthHost,
-  type T3LoginInput,
-  type T3LoginResult,
-} from "#src/capabilities/sessions/application/auth.ts";
-export {
   type HealthProbeHost,
   noteRuntimeWorks,
   probeRuntimeHealth,

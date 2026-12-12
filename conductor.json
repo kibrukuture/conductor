@@ -1,15 +1,6 @@
 {
   "runtime": {
-    "id": "t3code",
-    "t3code": {
-      "enabled": true,
-      "projectId": "48cf90b3-76b9-48b8-9f4c-fe1f6e7b1742",
-      "projectPath": "/Users/kibrukuture/.t3/scratch/2026-12-05-the-core-of-the-generalized-77f4f51d",
-      "runtimeMode": "full-access",
-      "provider": "opencode",
-      "model": "opencode-go/deepseek-v4.1-flash",
-      "transport": "cli"
-    }
+    "id": "opencode"
   },
   "classifier": {
     "askThreshold": 30,
@@ -74,9 +65,6 @@
   },
   "dispatch": {
     "busyMode": "wait"
-  },
-  "auth": {
-    "autoReauth": true
   },
   "http": {
     "port": 7717

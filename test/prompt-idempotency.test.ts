@@ -4,53 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { Conductor } from "#src/engine/service.ts";
-import { FakeRuntime, type McpToolClient, T3CodeAdapter } from "#src/runtime/runtime.ts";
+import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { FixedClock, mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { checkedRow, checkedRows, idRowSchema } from "#src/shared/schema.ts";
 
 const MARKER = (runId: string) => `<!-- conductor:run:${runId} -->`;
 
-function mockClient(threadItems: { type: string; text?: string; runId?: string }[]) {
-  const calls: { name: string; args: Record<string, unknown> }[] = [];
-  const client: McpToolClient = {
-    async callTool(name, args) {
-      await Promise.resolve();
-      calls.push({ name, args });
-      if (name === "t3_thread_read") {
-        const view = typeof args["view"] === "string" ? args["view"] : undefined;
-        if (view === "messages") return { items: threadItems };
-        return { thread: { threadId: "th_1", status: "idle", latestRunId: "run_old" }, recentRuns: [] };
-      }
-      if (name === "t3_thread_send") return { threadId: "th_1", runId: "run_new" };
-      return {};
-    },
-  };
-  return { client, calls };
-}
-
 describe("runtime send idempotency", () => {
-  test("a prompt whose marker is already in the thread is not sent again", async () => {
-    const { client, calls } = mockClient([
-      { type: "user_message", text: `do the work\n\n${MARKER("run-1")}`, runId: "run_t3_existing" },
-    ]);
-    const adapter = new T3CodeAdapter(client);
-    const handle = await adapter.sendPrompt("th_1", `do the work\n\n${MARKER("run-1")}`, { idempotencyKey: "run-1" });
-    expect(handle.deduplicated).toBe(true);
-    expect(handle.runtimeRunId).toBe("run_t3_existing");
-    expect(calls.some((c) => c.name === "t3_thread_send")).toBe(false);
-  });
-
-  test("a different run id is not deduplicated", async () => {
-    const { client, calls } = mockClient([
-      { type: "user_message", text: `do the work\n\n${MARKER("run-1")}`, runId: "run_t3_existing" },
-    ]);
-    const adapter = new T3CodeAdapter(client);
-    const handle = await adapter.sendPrompt("th_1", `do the work\n\n${MARKER("run-2")}`, { idempotencyKey: "run-2" });
-    expect(handle.deduplicated).toBeUndefined();
-    expect(calls.some((c) => c.name === "t3_thread_send")).toBe(true);
-  });
-
   test("the fake runtime path is unaffected", async () => {
     const runtime = new FakeRuntime();
     runtime.addSession("rt-1", "ws");

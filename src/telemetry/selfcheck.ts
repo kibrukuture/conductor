@@ -5,14 +5,11 @@ import { expireApprovals } from "#src/capabilities/approvals/index.ts";
 import { expireLeases } from "#src/capabilities/leases/index.ts";
 import { recoverOutbox } from "#src/engine/domain.ts";
 import type { Conductor } from "#src/engine/service.ts";
-import { checkT3Cli, recordT3CliCheck } from "#src/runtime/t3-cli-contract.ts";
 import { ConductorError, mustExist } from "#src/shared/core.ts";
 import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 import { legacyStateDir, workspaceStateDir } from "#src/shared/state-dir.ts";
 
 const selfCheckRowSchema = z.object({ integrity_check: z.string() });
-
-const selfCheckSessionRowSchema = z.object({ runtime_session_id: z.string() });
 
 export interface CheckResult {
   name: string;
@@ -250,26 +247,6 @@ export function selfCheck(conductor: Conductor, options: { fix?: boolean } = {})
     return "one attempt restored";
   });
 
-  if (conductor.runtime.id === "t3code") {
-    const t3Thread = checkedRow(
-      selfCheckSessionRowSchema,
-      db
-        .query(
-          "SELECT runtime_session_id FROM sessions WHERE runtime = 't3code' AND attached_at IS NOT NULL AND detached_at IS NULL LIMIT 1",
-        )
-        .get(),
-    );
-    const t3Check = checkT3Cli({ now, threadId: t3Thread?.runtime_session_id ?? null });
-    recordT3CliCheck(db, t3Check, now);
-    const isBroken = t3Check.version === null || !t3Check.isJsonOk || t3Check.threadId === null;
-    report(
-      "t3 cli contract",
-      isBroken,
-      t3Check.threadId === null
-        ? "no attached t3 thread to probe the JSON contract"
-        : (t3Check.error ?? `version ${t3Check.version ?? "unknown"}, json ${t3Check.isJsonOk}`),
-    );
-  }
   checks.push({
     name: "kill switch",
     status: conductor.isKilled() ? "blocked" : "ok",

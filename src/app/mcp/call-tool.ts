@@ -152,11 +152,6 @@ export async function callTool(conductor: Conductor, name: string, args: Record<
       return conductor.recentEvents(args["limit"] ? Number(args["limit"]) : undefined);
     case "conductor_metrics_get":
       return conductor.metricsSnapshot();
-    case "conductor_t3_login": {
-      const mcpUrl = textOf(args["mcpUrl"] ?? conductor.config.runtime.t3code?.mcpUrl ?? "");
-      if (!mcpUrl) throw new ConductorError("invalid_input", "no T3 MCP URL is configured");
-      return conductor.startT3Login({ mcpUrl, timeoutMs: 15_000 });
-    }
     case "conductor_manifest_materialize": {
       const workspaceId = resolveWorkspaceId(conductor, args);
       const workspace = getWorkspace(conductor.db, workspaceId);

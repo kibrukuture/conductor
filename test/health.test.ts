@@ -76,7 +76,7 @@ describe("runtime health probe", () => {
       workspaceRoot: root,
       config: {
         ...DEFAULT_CONFIG,
-        auth: { autoReauth: false, reauthTimeoutMs: 1000, healthIntervalMs: 1000, maxBackoffMs: 4000 },
+        auth: { healthIntervalMs: 1000, maxBackoffMs: 4000 },
       },
     });
     const workspace = mustExist(

@@ -1,7 +1,6 @@
 import { closeSync, existsSync, fsyncSync, openSync, renameSync, writeSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
-import { McpHttpClient } from "#src/app/mcp-http.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 import { asRecord, ConductorError, recordList, textList, unknownList } from "#src/shared/core.ts";
 
@@ -95,54 +94,6 @@ export function closestModels(query: string, entries: ModelCatalogEntry[], limit
     .map((candidate) => candidate.id);
 }
 
-/**
- * Reads the live T3 catalog through the T3 MCP server. The MCP endpoint needs a
- * short-lived read token, minted by the local `t3` CLI so no secret is stored.
- */
-export class T3CatalogSource implements ModelCatalogSource {
-  readonly name = "t3";
-
-  private readonly options: { bin: string; mcpUrl: string };
-
-  constructor(options: { bin: string; mcpUrl: string }) {
-    this.options = options;
-  }
-
-  async list(): Promise<ModelCatalogEntry[]> {
-    const token = this.mintToken();
-    if (!token) throw new ConductorError("internal", "could not mint a T3 read token");
-    const client = new McpHttpClient({
-      url: this.options.mcpUrl,
-      bearerToken: token,
-      clientName: "conductor-model-catalog",
-    });
-    const payload = await client.callTool("orchestrator_capabilities", {});
-    return catalogFromCapabilities(payload);
-  }
-
-  private mintToken(): string | null {
-    const spawn = Bun.spawnSync(
-      [
-        this.options.bin,
-        "auth",
-        "session",
-        "issue",
-        "--ttl",
-        "5m",
-        "--token-only",
-        "--scope",
-        "orchestration:read",
-        "--log-level",
-        "none",
-      ],
-      { stdout: "pipe", stderr: "ignore", stdin: "ignore" },
-    );
-    if (spawn.exitCode !== 0) return null;
-    const token = spawn.stdout.toString().trim();
-    return token.length > 0 ? token : null;
-  }
-}
-
 type ModelsDevModel = {
   name?: string | undefined;
   limit?: { context?: number | undefined } | undefined;
@@ -174,8 +125,7 @@ function decodeModelsDev(input: unknown): ModelsDev | null {
 }
 
 /**
- * Reads `opencode models` and enriches it from models.dev. On a machine where
- * T3 is the panel and OpenCode is the engine, this is the live catalog.
+ * Reads `opencode models` and enriches it from models.dev.
  */
 export class OpencodeCatalogSource implements ModelCatalogSource {
   readonly name = "opencode";
@@ -241,41 +191,10 @@ function variantsOf(model: ModelsDevModel | undefined): string[] {
   return toggle ? ["low", "high"] : [];
 }
 
-/** Tries each source in order and returns the first non-empty catalog. */
-export class FallbackCatalogSource implements ModelCatalogSource {
-  readonly name = "fallback";
-
-  private readonly sources: ModelCatalogSource[];
-
-  constructor(sources: ModelCatalogSource[]) {
-    this.sources = sources;
-  }
-
-  async list(): Promise<ModelCatalogEntry[]> {
-    const errors: string[] = [];
-    for (const source of this.sources) {
-      try {
-        const models = await source.list();
-        if (models.length > 0) return models;
-        errors.push(`${source.name}: empty`);
-      } catch (error) {
-        errors.push(`${source.name}: ${error instanceof Error ? error.message : String(error)}`);
-      }
-    }
-    throw new ConductorError("internal", `no model catalog available (${errors.join("; ")})`);
-  }
-}
-
-/**
- * Picks the best live catalog. A configured T3 MCP URL is tried first, then the
- * OpenCode CLI, which is the engine T3 drives here.
- */
+/** The models the configured OpenCode program offers. */
 export function createModelCatalog(config: ConductorConfig): ModelCatalogSource | undefined {
-  const t3 = config.runtime.t3code;
-  if (config.runtime.id !== "t3code" || !t3) return undefined;
-  const opencode = new OpencodeCatalogSource();
-  if (!t3.mcpUrl) return opencode;
-  return new FallbackCatalogSource([new T3CatalogSource({ bin: t3.bin ?? "t3", mcpUrl: t3.mcpUrl }), opencode]);
+  const opencode = config.runtime.opencode;
+  return opencode ? new OpencodeCatalogSource({ bin: opencode.bin }) : undefined;
 }
 
 /** Writes JSON to `path` atomically: temp file in the same directory, fsync, rename. */

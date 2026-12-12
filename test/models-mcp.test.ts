@@ -38,8 +38,12 @@ function setup(): { conductor: Conductor; path: string; sessionId: string } {
   const config = {
     ...DEFAULT_CONFIG,
     runtime: {
-      id: "t3code" as const,
-      t3code: { enabled: true, model: MODEL },
+      id: "opencode" as const,
+      opencode: {
+        bin: "opencode",
+        model: MODEL,
+        provider: { id: "opencode-go", baseUrl: "http://127.0.0.1:9/v1", contextLimit: 1000, outputLimit: 100 },
+      },
     },
     models: {
       ...DEFAULT_CONFIG.models,
@@ -114,14 +118,14 @@ describe("model config MCP", () => {
           roles: z.object({ plan: z.array(z.string()), execute: z.array(z.string()) }),
           cooldownMs: z.number(),
         }),
-        runtime: z.object({ t3code: z.object({ model: z.string() }) }),
+        runtime: z.object({ opencode: z.object({ model: z.string() }) }),
         http: z.object({ port: z.number() }),
       }),
     );
     expect(written.models.roles.plan).toEqual([MODEL]);
     expect(written.models.roles.execute).toEqual([MODEL]);
     expect(written.models.cooldownMs).toBe(DEFAULT_CONFIG.models.cooldownMs);
-    expect(written.runtime.t3code.model).toBe(MODEL);
+    expect(written.runtime.opencode.model).toBe(MODEL);
     expect(written.http.port).toBe(DEFAULT_CONFIG.http.port);
     const audit = checkedRows(
       z.object({ action: z.string() }),

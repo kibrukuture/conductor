@@ -35,26 +35,9 @@ export const conductorConfigSchema = z.object({
   /** Named databases served by one process: name to SQLite path. */
   databases: z.record(z.string(), z.string()),
   runtime: z.object({
-    id: z.enum(["opencode", "t3code", "generic-http"]),
-    baseUrl: z.string().exactOptional(),
-    token: z.string().exactOptional(),
-    /** Conductor starts OpenCode itself, in a sandbox. Without it, `opencode` is a server at `baseUrl`. */
+    /** Conductor starts this program itself, in a sandbox. There is no other way to run an agent. */
+    id: z.literal("opencode"),
     opencode: openCodeSettingsSchema.exactOptional(),
-    t3code: z
-      .object({
-        enabled: z.boolean(),
-        /** How Conductor reaches T3: the CLI (chosen default) or MCP over HTTP. */
-        transport: z.enum(["cli", "mcp"]).exactOptional(),
-        mcpUrl: z.string().exactOptional(),
-        projectId: z.string().exactOptional(),
-        projectPath: z.string().exactOptional(),
-        bin: z.string().exactOptional(),
-        baseDir: z.string().exactOptional(),
-        provider: z.string().exactOptional(),
-        model: z.string().exactOptional(),
-        runtimeMode: z.enum(["approval-required", "auto-accept-edits", "auto", "full-access"]).exactOptional(),
-      })
-      .exactOptional(),
   }),
   integrations: z.record(
     z.string(),
@@ -82,8 +65,6 @@ export const conductorConfigSchema = z.object({
     /** HTTP channel target (a Slack workflow, a relay, any JSON endpoint). */
     httpUrl: z.string().exactOptional(),
     httpToken: z.string().exactOptional(),
-    /** T3 thread that receives approval messages for the t3 channel. */
-    t3ThreadId: z.string().exactOptional(),
     /** Accept signed Slack interactive callbacks at /webhooks/slack/interactive. */
     slackInteractive: z.boolean().exactOptional(),
     slackToken: z.string().exactOptional(),
@@ -219,10 +200,7 @@ export const conductorConfigSchema = z.object({
     limit: z.number(),
     maxTokens: z.number(),
   }),
-  /** Re-authorize with T3 by itself when a credential is rejected. */
   auth: z.object({
-    autoReauth: z.boolean(),
-    reauthTimeoutMs: z.number(),
     healthIntervalMs: z.number(),
     maxBackoffMs: z.number(),
   }),

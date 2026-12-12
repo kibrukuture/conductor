@@ -213,57 +213,8 @@ Routes: `GET /health`, `GET /status`, `GET /sessions`, `GET /sessions/:id`,
 
 ## Runtimes
 
-- `opencode`: HTTP against the OpenCode V2 server. Uses `GET /api/session`,
-  `POST /api/session/:id/prompt`, `POST /api/session/:id/interrupt`,
-  `POST /api/session/:id/permission/:requestId/reply` and `GET /api/event`.
-- `t3code`: T3 Code over its MCP endpoint. Only documented tools are used
-  (`t3_thread_list`, `t3_thread_launch`, `t3_thread_wait`, `t3_thread_read`).
-  Construct `T3CodeAdapter` with an MCP client in a host that provides one.
-- `generic-http`: a stub contract for future runtimes.
-
-## T3 Code remote (MCP over OAuth)
-
-The T3 MCP endpoint authenticates with OAuth, not a plain bearer token.
-Conductor implements the full flow: protected resource metadata discovery,
-authorization server metadata, dynamic client registration, PKCE with a
-loopback callback, token storage at `~/.conductor/oauth/<hash>.json` (mode 600)
-and refresh.
-
-```sh
-conductor t3 login --url http://127.0.0.1:3773/mcp
-conductor t3 status --url http://127.0.0.1:3773/mcp
-conductor t3 tools --url http://127.0.0.1:3773/mcp
-```
-
-Then point the runtime at the same URL and select the MCP transport:
-
-```json
-{ "runtime": { "id": "t3code", "t3code": { "enabled": true, "transport": "mcp", "mcpUrl": "http://127.0.0.1:3773/mcp" } } }
-```
-
-### Transport decision
-
-T3 is reached over the CLI by default. Conductor's config records this as
-`"transport": "cli"`; the MCP-over-HTTP client (`mcpUrl`) is an opt-in
-alternative, and the browser reauthorization flow only runs on that transport.
-An explicit `"transport": "mcp"` without `mcpUrl` is a configuration error, not
-a silent fallback. Without an explicit `transport`, `mcpUrl` selects MCP and its
-absence selects the CLI.
-
-Both paths are live: the CLI adapter runs `t3` locally, and the MCP adapter is
-exercised by `test/transport.test.ts` against a real HTTP round trip
-(initialize, tools/list, tools/call).
-
-`login` opens (or prints) the authorization URL. Nothing is granted until you
-approve it in the browser. The T3 consent page asks for a sign-in code (mint one
-with `t3 auth pairing create`) and an access level; Conductor needs at least
-Auto to start and message threads, and Read only is not enough. If the server
-has no registration endpoint, a pre-registered client id is required.
-
-The adapter uses the documented T3 tools `t3_thread_list`, `t3_thread_read`,
-`t3_thread_launch`, `t3_thread_send`, `t3_thread_wait`, `t3_thread_interrupt` and
-`t3_pending_request`. Permission approvals cannot be answered through MCP; a
-denial has to happen in the T3 Code app.
+Conductor starts OpenCode itself, one program per prompt, in a sandbox. See the
+[README](../../README.md#runtime) for the settings.
 
 ## Integrations
 
@@ -280,10 +231,10 @@ external event creates at most one task.
 
 ## Multiple runtimes
 
-A step may name a runtime with `"runtime": "<adapter id>"`, for example `"opencode"` or `"t3code"`. Conductor resolves the adapter from its runtime registry and dispatches into that runtime's session in the same workspace. Without the field, the plan session's runtime is used. An unknown runtime, or a runtime with no attached session in the workspace, blocks the step with a reason instead of failing silently.
+A step may name a runtime with `"runtime": "<adapter id>"`, for example `"opencode"`. Conductor resolves the adapter from its runtime registry and dispatches into that runtime's session in the same workspace. Without the field, the plan session's runtime is used. An unknown runtime, or a runtime with no attached session in the workspace, blocks the step with a reason instead of failing silently.
 
 ```json
-{ "key": "review", "title": "Review the diff", "description": "...", "runtime": "t3code" }
+{ "key": "review", "title": "Review the diff", "description": "...", "runtime": "opencode" }
 ```
 
 ## Continuation

@@ -7,7 +7,6 @@ import { normalizeRuntimeType } from "#src/capabilities/events/index.ts";
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { getRun } from "#src/capabilities/runs/index.ts";
 import { Conductor } from "#src/engine/service.ts";
-import { pollT3 } from "#src/runtime/runtime/t3-poll.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
@@ -75,24 +74,6 @@ describe("an interrupted turn is not a failed attempt", () => {
     expect(normalizeRuntimeType("run_interrupted")).toBe("run_interrupted");
     expect(normalizeRuntimeType("turn_cancelled")).toBe("run_interrupted");
     expect(normalizeRuntimeType("run_failed")).toBe("run_failed");
-  });
-
-  test("the T3 poll emits run_interrupted for an interrupted thread", async () => {
-    const events = await pollT3(
-      {
-        id: "t3",
-        client: {
-          callTool: () => Promise.resolve({ thread: { status: "interrupted", latestRunId: "run-1", updatedAt: "2" } }),
-        },
-        pending: new Map(),
-        now: () => NOW,
-        nextCounter: () => 1,
-      },
-      [{ sessionId: "thread-1", runId: "run-1" }],
-    );
-    expect(events.length).toBe(1);
-    expect(events[0]?.type).toBe("run_interrupted");
-    expect(events[0]?.payload["reason"]).toBe("thread interrupted");
   });
 
   test("the handler cancels the run, hands the attempt back and leaves the plan active", async () => {
