@@ -1,20 +1,33 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import { parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { checkedRow, checkedRows, countRowSchema } from "#src/shared/schema.ts";
+
+const statusBlockersRowSchema = z.object({
+  plan_id: z.string(),
+  title: z.string(),
+  key: z.string(),
+  dispatch_blocked_json: z.string(),
+});
+
+const statusErrorsRowSchema = z.object({ at: z.number(), action: z.string(), after_json: z.string().nullable() });
 
 /**
  * The card's engine facts: counts, blockers, errors and the last event. They
  * live here so the card page is a renderer and never queries plan state itself.
  */
 
-export interface StatusCounts {
-  readonly activePlans: number;
-  readonly readySteps: number;
-  readonly runningSteps: number;
-  readonly blockedSteps: number;
-  readonly pendingApprovals: number;
-  readonly uncertainRuns: number;
-  readonly draftPlans: number;
-}
+const statusCountsSchema = z.object({
+  activePlans: z.number(),
+  readySteps: z.number(),
+  runningSteps: z.number(),
+  blockedSteps: z.number(),
+  pendingApprovals: z.number(),
+  uncertainRuns: z.number(),
+  draftPlans: z.number(),
+});
+
+export type StatusCounts = z.infer<typeof statusCountsSchema>;
 
 export interface StatusBlocker {
   readonly plan: string;
@@ -28,14 +41,14 @@ export interface StatusError {
   readonly detail: string;
 }
 
-export interface StatusEvent {
-  readonly action: string;
-  readonly at: number;
-}
+const statusEventSchema = z.object({ action: z.string(), at: z.number() });
+
+export type StatusEvent = z.infer<typeof statusEventSchema>;
 
 export function statusCounts(db: Database): StatusCounts {
   return (
-    rowOf<StatusCounts>(
+    checkedRow(
+      statusCountsSchema,
       db
         .query(
           `SELECT
@@ -64,7 +77,8 @@ export function statusCounts(db: Database): StatusCounts {
 }
 
 export function statusBlockers(db: Database): StatusBlocker[] {
-  return rowsOf<{ plan_id: string; title: string; key: string; dispatch_blocked_json: string }>(
+  return checkedRows(
+    statusBlockersRowSchema,
     db
       .query(
         `SELECT s.plan_id, p.title, s.key, s.dispatch_blocked_json
@@ -85,7 +99,8 @@ export function statusBlockers(db: Database): StatusBlocker[] {
 }
 
 export function statusErrors(db: Database): StatusError[] {
-  return rowsOf<{ at: number; action: string; after_json: string | null }>(
+  return checkedRows(
+    statusErrorsRowSchema,
     db
       .query(
         `SELECT at, action, after_json FROM audit_log
@@ -104,23 +119,26 @@ export function statusErrors(db: Database): StatusError[] {
 }
 
 export function statusLastEvent(db: Database): StatusEvent | null {
-  return rowOf<StatusEvent>(db.query("SELECT action, at FROM audit_log ORDER BY at DESC LIMIT 1").get());
+  return checkedRow(statusEventSchema, db.query("SELECT action, at FROM audit_log ORDER BY at DESC LIMIT 1").get());
 }
 
 export function statusMergedCount(db: Database): number {
   return (
-    rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM truth_events WHERE event = 'plan.merged'").get())?.n ?? 0
+    checkedRow(countRowSchema, db.query("SELECT COUNT(*) AS n FROM truth_events WHERE event = 'plan.merged'").get())
+      ?.n ?? 0
   );
 }
 
 export function statusBlockedPlanCount(db: Database): number {
-  return rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM plans WHERE status = 'blocked'").get())?.n ?? 0;
+  return checkedRow(countRowSchema, db.query("SELECT COUNT(*) AS n FROM plans WHERE status = 'blocked'").get())?.n ?? 0;
 }
 
 /** Plans that are neither done nor cancelled. */
 export function statusOpenPlanCount(db: Database): number {
   return (
-    rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM plans WHERE status NOT IN ('done','cancelled')").get())
-      ?.n ?? 0
+    checkedRow(
+      countRowSchema,
+      db.query("SELECT COUNT(*) AS n FROM plans WHERE status NOT IN ('done','cancelled')").get(),
+    )?.n ?? 0
   );
 }

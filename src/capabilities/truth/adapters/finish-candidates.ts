@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { rows as rowsOf } from "#src/shared/core.ts";
+import { checkedRows, idRowSchema } from "#src/shared/schema.ts";
 
 /**
  * The plans a tick may finish: work settled, final check passed, a branch and
@@ -7,7 +8,8 @@ import { rows as rowsOf } from "#src/shared/core.ts";
  * real step failure is not a candidate; a plan blocked by its own finish is.
  */
 export function finishCandidates(db: Database, now: number): string[] {
-  return rowsOf<{ id: string }>(
+  return checkedRows(
+    idRowSchema,
     db
       .query(
         `SELECT p.id FROM plans p JOIN plan_finish f ON f.plan_id = p.id

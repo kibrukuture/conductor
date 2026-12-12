@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync } from "node:fs";
+import { z } from "zod";
 import type {
   PermissionDecision,
   PromptOptions,
@@ -9,15 +10,17 @@ import type {
   RuntimeSession,
   WorkspaceRef,
 } from "#src/runtime/runtime.ts";
-import { ConductorError, hashString, rows } from "#src/shared/core.ts";
+import { ConductorError, hashString } from "#src/shared/core.ts";
 
-export interface TapeEntry {
-  seq: number;
-  promptHash: string;
-  prompt: string;
-  eventType: string;
-  payload: Record<string, unknown>;
-}
+const tapeEntrySchema = z.object({
+  seq: z.number(),
+  promptHash: z.string(),
+  prompt: z.string(),
+  eventType: z.string(),
+  payload: z.record(z.string(), z.unknown()),
+});
+
+export type TapeEntry = z.infer<typeof tapeEntrySchema>;
 
 /**
  * Strip generated identifiers so the same plan hashes the same across runs and
@@ -190,5 +193,7 @@ export function saveTape(entries: TapeEntry[], path: string): void {
 export function loadTape(path: string): TapeEntry[] {
   const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
   if (!Array.isArray(parsed)) throw new ConductorError("invalid_input", "tape must be an array");
-  return rows<TapeEntry>(parsed);
+  const tape = z.array(tapeEntrySchema).safeParse(parsed);
+  if (!tape.success) throw new ConductorError("invalid_input", `tape has a malformed entry: ${tape.error.message}`);
+  return tape.data;
 }

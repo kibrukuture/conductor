@@ -1,6 +1,10 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import { row as rowOf, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
+import { checkedRow } from "#src/shared/schema.ts";
+
+const readVerdictRowSchema = z.object({ passed: z.number() });
 
 export interface VerdictKey {
   readonly stepId: string;
@@ -15,7 +19,8 @@ export interface VerdictKey {
  * acceptance; a changed commit or hash is a different key and runs again.
  */
 export function readVerdict(db: Database, key: VerdictKey): boolean | null {
-  const row = rowOf<{ passed: number }>(
+  const row = checkedRow(
+    readVerdictRowSchema,
     db
       .query(
         "SELECT passed FROM step_verdicts WHERE step_id = ? AND run_id = ? AND result_commit = ? AND evidence_hash = ?",

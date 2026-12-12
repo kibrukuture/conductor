@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { mustExist, row as rowOf } from "#src/shared/core.ts";
+import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 import type { SoundPlayer } from "#src/telemetry/sound.ts";
 
 /** What the completion chimes read. */
@@ -10,7 +11,8 @@ export interface SoundHost {
 
 export function playSounds(host: SoundHost, since: number): void {
   const ended = mustExist(
-    rowOf<{ n: number }>(
+    checkedRow(
+      countRowSchema,
       host.db
         .query("SELECT COUNT(*) AS n FROM runs WHERE ended_at >= ? AND status IN ('succeeded','failed','cancelled')")
         .get(since),
@@ -19,7 +21,8 @@ export function playSounds(host: SoundHost, since: number): void {
   );
   if (ended.n > 0) host.sound.play("turn");
   const finished = mustExist(
-    rowOf<{ n: number }>(
+    checkedRow(
+      countRowSchema,
       host.db
         .query("SELECT COUNT(*) AS n FROM plans WHERE updated_at >= ? AND status IN ('done','blocked','cancelled')")
         .get(since),

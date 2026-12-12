@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { body, errorResponse, type HttpOptions, json } from "#src/app/http-support.ts";
 import { stepInputsArg, stringArg } from "#src/app/mcp/args.ts";
 import { listApprovals } from "#src/capabilities/approvals/index.ts";
@@ -9,6 +10,9 @@ import { blockStep, listBudgets, listTasks } from "#src/engine/domain.ts";
 import type { Conductor } from "#src/engine/service.ts";
 import { constantTimeEquals } from "#src/runtime/webhooks.ts";
 import { ConductorError, mustExist, oneOf, parseJson, row as rowOf, textOf } from "#src/shared/core.ts";
+import { checkedRow } from "#src/shared/schema.ts";
+
+const handleApiRequestRowSchema = z.object({ integrity_check: z.string() });
 
 const PLAN_STATUSES = ["draft", "awaiting_approval", "active", "paused", "blocked", "done", "cancelled"] as const;
 const APPROVAL_STATUSES = ["pending", "approved", "denied", "expired", "cancelled"] as const;
@@ -30,7 +34,7 @@ export async function handleApiRequest(
   try {
     if (parts.length === 0 || (parts[0] === "health" && parts.length === 1 && method === "GET")) {
       const integrity = mustExist(
-        rowOf<{ integrity_check: string }>(conductor.db.query("PRAGMA integrity_check").get()),
+        checkedRow(handleApiRequestRowSchema, conductor.db.query("PRAGMA integrity_check").get()),
         "row",
       );
       return json({ ok: integrity.integrity_check === "ok", version: "0.1.0", daemon: conductor.ownerId });

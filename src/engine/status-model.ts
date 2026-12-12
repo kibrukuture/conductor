@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { AcceptanceCriterion } from "#src/agent/verify.ts";
 import { getPlanSteps } from "#src/capabilities/plans/adapters/plan-repository.ts";
-import type { FinishStatus, StepRow } from "#src/capabilities/plans/domain/plan.ts";
+import { FINISH_STATUS_LIST, type FinishStatus, type StepRow } from "#src/capabilities/plans/domain/plan.ts";
 import { assertStepBound, getLatestRunForStep } from "#src/capabilities/runs/index.ts";
 import {
   finishSummary,
@@ -18,7 +18,33 @@ export type {
   StatusFinishSummary,
 } from "#src/engine/status-finish.ts";
 
+import { z } from "zod";
 import { parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { checkedRow, checkedRows } from "#src/shared/schema.ts";
+
+const stepViewRowSchema = z.object({ reason: z.string() });
+
+const statusDraftsRowSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  goal: z.string(),
+  priority: z.number(),
+  priority_reason: z.string().nullable(),
+  created_at: z.number(),
+  branch: z.string().nullable(),
+  base_commit: z.string().nullable(),
+  queue_rank: z.number(),
+  step_count: z.number(),
+  version: z.number(),
+});
+
+const draftStepRowSchema = z.object({
+  key: z.string(),
+  title: z.string(),
+  description: z.string(),
+  acceptance_json: z.string(),
+  depends_on_json: z.string(),
+});
 
 /**
  * The one plan and step view every status surface reads. The card, the status
@@ -29,8 +55,10 @@ import { parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 
 export type StepTruth = "proven" | "unproven" | "none";
 export type StepCheck = "checked" | "mixed" | "unchecked" | "warning";
-export type StageName = "final_check" | "pr" | "gate" | "merge" | "branch_delete" | "done";
-export type StageStatus = "pending" | "running" | "passed" | "failed" | "waiting" | "skipped";
+const STAGE_NAME_LIST = ["final_check", "pr", "gate", "merge", "branch_delete", "done"] as const;
+export type StageName = (typeof STAGE_NAME_LIST)[number];
+const STAGE_STATUS_LIST = ["pending", "running", "passed", "failed", "waiting", "skipped"] as const;
+export type StageStatus = (typeof STAGE_STATUS_LIST)[number];
 
 export interface StatusFileChange {
   readonly path: string;
@@ -134,36 +162,35 @@ export interface StatusPlan {
   readonly fileCount: number;
 }
 
-interface CurrentStep {
-  readonly id: string;
-  readonly key: string;
-  readonly status: string;
-}
+const currentStepSchema = z.object({ id: z.string(), key: z.string(), status: z.string() });
 
-interface PlanViewRow {
-  readonly id: string;
-  readonly title: string;
-  readonly goal: string;
-  readonly status: string;
-  readonly version: number;
-  readonly priority: number;
-  readonly priority_reason: string | null;
-  readonly created_at: number;
-  readonly final_check_status: string;
-  readonly branch: string | null;
-  readonly base_commit: string | null;
-  readonly finish_status: FinishStatus;
-  readonly finish_error_json: string | null;
-  readonly finish_started_at: number | null;
-  readonly finish_waiting_reason: string | null;
-  readonly finish_next_retry_at: number | null;
-  readonly finish_pr_json: string | null;
-  readonly finish_gate_json: string | null;
-  readonly finish_merge_commit: string | null;
-  readonly finish_merged_at: number | null;
-  readonly finish_branch_deleted_at: number | null;
-  readonly completed_at: number | null;
-}
+type CurrentStep = z.infer<typeof currentStepSchema>;
+
+const planViewRowSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  goal: z.string(),
+  status: z.string(),
+  version: z.number(),
+  priority: z.number(),
+  priority_reason: z.string().nullable(),
+  created_at: z.number(),
+  final_check_status: z.string(),
+  branch: z.string().nullable(),
+  base_commit: z.string().nullable(),
+  finish_status: z.enum(FINISH_STATUS_LIST),
+  finish_error_json: z.string().nullable(),
+  finish_started_at: z.number().nullable(),
+  finish_waiting_reason: z.string().nullable(),
+  finish_next_retry_at: z.number().nullable(),
+  finish_pr_json: z.string().nullable(),
+  finish_gate_json: z.string().nullable(),
+  finish_merge_commit: z.string().nullable(),
+  finish_merged_at: z.number().nullable(),
+  finish_branch_deleted_at: z.number().nullable(),
+  completed_at: z.number().nullable(),
+});
+type PlanViewRow = z.infer<typeof planViewRowSchema>;
 
 const PLAN_VIEW_FIELDS = `p.id, p.title, p.goal, p.status, p.version, p.priority, p.priority_reason, p.created_at,
   p.final_check_status, p.branch, p.base_commit, p.completed_at,
@@ -174,7 +201,8 @@ const PLAN_VIEW_FIELDS = `p.id, p.title, p.goal, p.status, p.version, p.priority
 const PLAN_VIEW_FROM = "FROM plans p JOIN plan_finish f ON f.plan_id = p.id";
 
 function currentStep(db: Database, planId: string, version: number): CurrentStep | null {
-  return rowOf<CurrentStep>(
+  return checkedRow(
+    currentStepSchema,
     db
       .query(
         `SELECT id, key, status FROM steps WHERE plan_id = ? AND plan_version = ?
@@ -187,15 +215,18 @@ function currentStep(db: Database, planId: string, version: number): CurrentStep
   );
 }
 
+const fileChangeRowSchema = z.object({
+  path: z.string(),
+  old_path: z.string().nullable(),
+  change_kind: z.enum(["added", "modified", "deleted", "renamed"]),
+  additions: z.number().nullable(),
+  deletions: z.number().nullable(),
+  is_binary: z.number(),
+});
+
 function fileChangesForRun(db: Database, runId: string, changedPathsJson: string | null): StatusFileChange[] {
-  const rows = rowsOf<{
-    path: string;
-    old_path: string | null;
-    change_kind: StatusFileChange["kind"];
-    additions: number | null;
-    deletions: number | null;
-    is_binary: number;
-  }>(
+  const rows = checkedRows(
+    fileChangeRowSchema,
     db
       .query(
         `SELECT path, old_path, change_kind, additions, deletions, is_binary
@@ -262,7 +293,8 @@ function stepView(db: Database, step: StepRow): StatusStep {
     (gateReason.length > 0 ? gateReason.join(": ") : null) ??
     step.stale_reason ??
     (truth === "unproven" ? (binding?.reason ?? "not proven") : null);
-  const manualRepair = rowOf<{ reason: string }>(
+  const manualRepair = checkedRow(
+    stepViewRowSchema,
     db
       .query(
         "SELECT reason FROM repairs WHERE entity_type = 'step' AND entity_id = ? AND action = 'complete' AND to_status = 'done' ORDER BY created_at DESC LIMIT 1",
@@ -360,19 +392,21 @@ function stage(
  * Six finish stages in one order. A recorded stage wins. A missing stage is
  * derived only from the finish record's own timestamps, never guessed.
  */
-interface RecordedStageRow {
-  readonly stage: StageName;
-  readonly status: StageStatus;
-  readonly started_at: number;
-  readonly ended_at: number | null;
-  readonly duration_ms: number | null;
-  readonly attempt: number;
-  readonly reason: string | null;
-}
+const recordedStageRowSchema = z.object({
+  stage: z.enum(STAGE_NAME_LIST),
+  status: z.enum(STAGE_STATUS_LIST),
+  started_at: z.number(),
+  ended_at: z.number().nullable(),
+  duration_ms: z.number().nullable(),
+  attempt: z.number(),
+  reason: z.string().nullable(),
+});
+type RecordedStageRow = z.infer<typeof recordedStageRowSchema>;
 
 function finishStages(db: Database, plan: PlanViewRow, now: number): StatusStage[] {
   const recorded = new Map<StageName, StatusStage>();
-  const recordedRows = rowsOf<RecordedStageRow>(
+  const recordedRows = checkedRows(
+    recordedStageRowSchema,
     db
       .query(
         `SELECT stage, status, started_at, ended_at, duration_ms, attempt, reason
@@ -542,7 +576,10 @@ function buildPlan(db: Database, plan: PlanViewRow, now: number): StatusPlan {
 
 /** One plan by id, in the same shape as the plan set. */
 export function statusPlan(db: Database, planId: string, now = Date.now()): StatusPlan | null {
-  const plan = rowOf<PlanViewRow>(db.query(`SELECT ${PLAN_VIEW_FIELDS} ${PLAN_VIEW_FROM} WHERE p.id = ?`).get(planId));
+  const plan = checkedRow(
+    planViewRowSchema,
+    db.query(`SELECT ${PLAN_VIEW_FIELDS} ${PLAN_VIEW_FROM} WHERE p.id = ?`).get(planId),
+  );
   return plan ? buildPlan(db, plan, now) : null;
 }
 
@@ -551,7 +588,8 @@ export function statusPlan(db: Database, planId: string, now = Date.now()): Stat
  * plans touched in the last day. Each plan carries its ordered steps and finish.
  */
 export function statusPlans(db: Database, now: number, limit = 6): StatusPlan[] {
-  return rowsOf<PlanViewRow>(
+  return checkedRows(
+    planViewRowSchema,
     db
       .query(
         `SELECT ${PLAN_VIEW_FIELDS} ${PLAN_VIEW_FROM}
@@ -566,7 +604,8 @@ export function statusPlans(db: Database, now: number, limit = 6): StatusPlan[] 
 
 /** Recently finished or cancelled plans, for the board's history strip. */
 export function statusRecentPlans(db: Database, now: number, limit = 5): StatusPlan[] {
-  return rowsOf<PlanViewRow>(
+  return checkedRows(
+    planViewRowSchema,
     db
       .query(
         `SELECT ${PLAN_VIEW_FIELDS} ${PLAN_VIEW_FROM}
@@ -579,19 +618,8 @@ export function statusRecentPlans(db: Database, now: number, limit = 5): StatusP
 
 /** The numbered draft queue for one workspace. Lower priority number runs first. */
 export function statusDrafts(db: Database, workspaceId: string, limit = 50): StatusDraft[] {
-  const rows = rowsOf<{
-    id: string;
-    title: string;
-    goal: string;
-    priority: number;
-    priority_reason: string | null;
-    created_at: number;
-    branch: string | null;
-    base_commit: string | null;
-    queue_rank: number;
-    step_count: number;
-    version: number;
-  }>(
+  const rows = checkedRows(
+    statusDraftsRowSchema,
     db
       .query(
         `SELECT p.id, p.title, p.goal, p.priority, p.priority_reason, p.created_at, p.branch, p.base_commit,
@@ -605,13 +633,8 @@ export function statusDrafts(db: Database, workspaceId: string, limit = 50): Sta
       .all(workspaceId, limit),
   );
   return rows.map((row) => {
-    const steps = rowsOf<{
-      key: string;
-      title: string;
-      description: string;
-      acceptance_json: string;
-      depends_on_json: string;
-    }>(
+    const steps = checkedRows(
+      draftStepRowSchema,
       db
         .query(
           `SELECT key, title, description, acceptance_json, depends_on_json

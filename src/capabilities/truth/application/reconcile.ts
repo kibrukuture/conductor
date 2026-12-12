@@ -3,16 +3,18 @@ import { type AcceptanceCriterion, runAcceptance } from "#src/agent/verify.ts";
 import { readGateDiff } from "#src/capabilities/approvals/index.ts";
 import { repairUnverifiedSteps, settleTouchedPlans } from "#src/capabilities/truth/application/repair.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
-import type {
-  FindingReason,
-  TruthCandidate,
-  TruthFinding,
-  TruthOptions,
-  TruthReport,
+import {
+  type FindingReason,
+  type TruthCandidate,
+  type TruthFinding,
+  type TruthOptions,
+  type TruthReport,
+  truthCandidateSchema,
 } from "#src/capabilities/truth/domain/reconcile.ts";
 import { parseJson, rows as rowsOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { PROTECTED_GATE_FILES } from "#src/shared/gates.ts";
+import { checkedRows } from "#src/shared/schema.ts";
 
 interface GitOutcome {
   readonly code: number;
@@ -47,7 +49,8 @@ function pathList(text: string): string[] {
  * merged plan is history: the project moves on, and that never undoes it.
  */
 function readCandidates(db: Database): TruthCandidate[] {
-  return rowsOf<TruthCandidate>(
+  return checkedRows(
+    truthCandidateSchema,
     db
       .query(
         `SELECT s.id AS step_id, s.plan_id, s.plan_version, s.key, s.status AS step_status,

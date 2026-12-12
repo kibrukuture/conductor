@@ -1,8 +1,10 @@
 import type { Database } from "bun:sqlite";
 import type { StepRow } from "#src/capabilities/plans/domain/plan.ts";
+import { stepRowSchema } from "#src/capabilities/plans/domain/plan.ts";
 import { recoverInterruptedAttempts } from "#src/capabilities/runs/index.ts";
 import { evaluatePlan } from "#src/engine/domain.ts";
 import { rows as rowsOf } from "#src/shared/core.ts";
+import { checkedRows } from "#src/shared/schema.ts";
 
 /** The state a runless-step repair reads. */
 export interface OrphanedStepHost {
@@ -16,7 +18,8 @@ export function reconcileOrphanedSteps(host: OrphanedStepHost): number {
   // A historical interrupted turn may have been written as a failed run. It is
   // not a failed attempt; repair it before deciding anything about the step.
   const cancelledAttempts = recoverInterruptedAttempts(host.db, now);
-  const steps = rowsOf<StepRow>(
+  const steps = checkedRows(
+    stepRowSchema,
     host.db
       .query(
         `SELECT s.* FROM steps s WHERE s.status = 'running' AND NOT EXISTS (

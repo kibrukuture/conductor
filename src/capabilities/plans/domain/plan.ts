@@ -2,7 +2,7 @@ import { z } from "zod";
 
 const PLAN_STATUS_LIST = ["draft", "awaiting_approval", "active", "paused", "blocked", "done", "cancelled"] as const;
 export type PlanStatus = (typeof PLAN_STATUS_LIST)[number];
-const FINISH_STATUS_LIST = ["none", "pending", "waiting", "merged", "failed"] as const;
+export const FINISH_STATUS_LIST = ["none", "pending", "waiting", "merged", "failed"] as const;
 export type FinishStatus = (typeof FINISH_STATUS_LIST)[number];
 const STEP_STATUS_LIST = [
   "pending",

@@ -1,10 +1,32 @@
 import type { Database } from "bun:sqlite";
-
+import { z } from "zod";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
 import type { TruthCandidate } from "#src/capabilities/truth/domain/reconcile.ts";
-
 import { parseJson, rows as rowsOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
+import { checkedRows } from "#src/shared/schema.ts";
+
+const restoreMergedPlansRowSchema = z.object({
+  id: z.string(),
+  plan_id: z.string(),
+  key: z.string(),
+  stale_reason: z.string(),
+});
+
+const blockDependentStepsRowSchema = z.object({
+  id: z.string(),
+  key: z.string(),
+  status: z.string(),
+  depends_on_json: z.string(),
+});
+
+const requeueStaleStepsRowSchema = z.object({ plan_id: z.string() });
+
+const staleStepRowSchema = z.object({
+  id: z.string(),
+  plan_id: z.string(),
+  stale_reason: z.string().nullable(),
+});
 
 interface CommitCheck {
   readonly reason: string;
@@ -13,18 +35,18 @@ interface CommitCheck {
 
 const BLOCKABLE_STATES = new Set(["pending", "ready", "running", "verifying", "repairing"]);
 
-interface StaleRow {
-  readonly id: string;
-  readonly plan_id: string;
-  readonly plan_version: number;
-  readonly key: string;
-}
+const staleRowSchema = z.object({ id: z.string(), plan_id: z.string(), plan_version: z.number(), key: z.string() });
+
+type StaleRow = z.infer<typeof staleRowSchema>;
 
 /** Plans whose work is merged, as a subquery. */
 export const MERGED_PLAN_IDS = "SELECT plan_id FROM plan_finish WHERE finish_status = 'merged'";
 
 export function readStaleSteps(db: Database): StaleRow[] {
-  return rowsOf<StaleRow>(db.query("SELECT id, plan_id, plan_version, key FROM steps WHERE status = 'stale'").all());
+  return checkedRows(
+    staleRowSchema,
+    db.query("SELECT id, plan_id, plan_version, key FROM steps WHERE status = 'stale'").all(),
+  );
 }
 
 /**
@@ -34,7 +56,8 @@ export function readStaleSteps(db: Database): StaleRow[] {
  */
 export function restoreMergedPlans(db: Database, now: number): number {
   return tx(db, () => {
-    const steps = rowsOf<{ id: string; plan_id: string; key: string; stale_reason: string }>(
+    const steps = checkedRows(
+      restoreMergedPlansRowSchema,
       db
         .query(
           `SELECT id, plan_id, key, stale_reason FROM steps
@@ -108,7 +131,8 @@ export function blockDependentSteps(
   now: number,
 ): number {
   if (staleKeys.size === 0) return 0;
-  const planSteps = rowsOf<{ id: string; key: string; status: string; depends_on_json: string }>(
+  const planSteps = checkedRows(
+    blockDependentStepsRowSchema,
     db
       .query("SELECT id, key, status, depends_on_json FROM steps WHERE plan_id = ? AND plan_version = ?")
       .all(planId, planVersion),
@@ -169,7 +193,8 @@ export function requeueStaleSteps(db: Database, now: number): number {
   return tx(db, () => {
     // A repair cannot dispatch while its plan is blocked, and blocking is only
     // allowed when no remedy exists. Reopen any plan that owns a repair.
-    const repairPlans = rowsOf<{ plan_id: string }>(
+    const repairPlans = checkedRows(
+      requeueStaleStepsRowSchema,
       db
         .query(
           "SELECT DISTINCT s.plan_id AS plan_id FROM steps s JOIN plans p ON p.id = s.plan_id WHERE s.status IN ('repairing', 'stale') AND p.status = 'blocked'",
@@ -182,7 +207,8 @@ export function requeueStaleSteps(db: Database, now: number): number {
         repairPlan.plan_id,
       );
     }
-    const steps = rowsOf<{ id: string; plan_id: string; stale_reason: string | null }>(
+    const steps = checkedRows(
+      staleStepRowSchema,
       db.query("SELECT id, plan_id, stale_reason FROM steps WHERE status = 'stale'").all(),
     );
     for (const step of steps) {

@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { PlanDraftHost } from "#src/capabilities/plans/application/plan-draft.ts";
 import {
   failPlanningRequest,
@@ -6,10 +7,16 @@ import {
   sendPlanningPrompt,
 } from "#src/capabilities/plans/application/plan-draft.ts";
 import { finishRetryDelayMs } from "#src/capabilities/truth/index.ts";
+import { planningRequestRowSchema, taskRowSchema } from "#src/engine/domain/types.ts";
 import { audit, createPlanningRequest, upsertTask } from "#src/engine/domain.ts";
 import type { PlanningRequestRow, TaskRow } from "#src/engine/rows.ts";
 import { getSession } from "#src/engine/store.ts";
 import { ConductorError, hashString, mustExist, row as rowOf, rows as rowsOf, ulid } from "#src/shared/core.ts";
+import { checkedRow, checkedRows, countRowSchema } from "#src/shared/schema.ts";
+
+const readIdeaErrorRowSchema = z.object({ error: z.string().nullable() });
+
+const openIdeaSessionRowSchema = z.object({ id: z.string(), root_path: z.string() });
 
 /** After this many rejected plans in one session, the next one starts fresh. */
 const REPLIES_PER_SESSION = 3;
@@ -41,7 +48,8 @@ export function submitIdea(host: Pick<PlanDraftHost, "db" | "now">, idea: string
 
 /** Every idea that has no plan yet, or whose plan has not ended. */
 export function listUnfinishedIdeas(host: Pick<PlanDraftHost, "db">): TaskRow[] {
-  return rowsOf<TaskRow>(
+  return checkedRows(
+    taskRowSchema,
     host.db
       .query(
         `SELECT t.* FROM tasks t LEFT JOIN plans p ON p.id = t.plan_id
@@ -57,7 +65,8 @@ export function listUnfinishedIdeas(host: Pick<PlanDraftHost, "db">): TaskRow[] 
 export function readIdeaError(host: Pick<PlanDraftHost, "db">, taskId: string): string | null {
   const request = readTaskRequest(host, taskId);
   if (request) return request.error ?? previousRejection(host, request.id);
-  const errorRecord = rowOf<{ error: string | null }>(
+  const errorRecord = checkedRow(
+    readIdeaErrorRowSchema,
     host.db
       .query(
         `SELECT json_extract(after_json, '$.error') AS error FROM audit_log
@@ -70,7 +79,10 @@ export function readIdeaError(host: Pick<PlanDraftHost, "db">, taskId: string): 
 
 /** The current planning request of a task, if it was ever asked for a plan. */
 export function readTaskRequest(host: Pick<PlanDraftHost, "db">, taskId: string): PlanningRequestRow | null {
-  return rowOf<PlanningRequestRow>(host.db.query("SELECT * FROM planning_requests WHERE task_id = ?").get(taskId));
+  return checkedRow(
+    planningRequestRowSchema,
+    host.db.query("SELECT * FROM planning_requests WHERE task_id = ?").get(taskId),
+  );
 }
 
 /**
@@ -142,7 +154,8 @@ async function openIdeaSession(host: IdeaTaskHost, task: TaskRow): Promise<strin
     throw new ConductorError("invalid_input", `runtime ${host.runtime.id} cannot start a session`);
   }
   const workspace = mustExist(
-    rowOf<{ id: string; root_path: string }>(
+    checkedRow(
+      openIdeaSessionRowSchema,
       host.db.query("SELECT id, root_path FROM workspaces WHERE root_path = ?").get(host.workspaceRoot ?? ""),
     ),
     "workspace",
@@ -167,7 +180,8 @@ async function isSessionUsable(host: IdeaTaskHost, request: PlanningRequestRow):
   const session = getSession(host.db, request.session_id);
   if (!session?.attached_at || session.detached_at) return false;
   const requestCount = mustExist(
-    rowOf<{ n: number }>(
+    checkedRow(
+      countRowSchema,
       host.db
         .query(
           `WITH RECURSIVE earlier(id) AS (

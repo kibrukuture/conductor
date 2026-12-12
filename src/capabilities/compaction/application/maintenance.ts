@@ -1,10 +1,15 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
+import { planRowSchema } from "#src/capabilities/plans/domain/plan.ts";
 import { audit, remember } from "#src/engine/domain.ts";
 import { decodeMemoryRows } from "#src/engine/row-decoders.ts";
 import type { PlanRow } from "#src/engine/rows.ts";
 import { getPlan, getPlanSteps, getSession } from "#src/engine/store.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 import { parseJson, rows as rowsOf } from "#src/shared/core.ts";
+import { checkedRows } from "#src/shared/schema.ts";
+
+const compactionStatsRowSchema = z.object({ action: z.string(), after_json: z.string().nullable() });
 
 /** The state periodic maintenance reads. */
 export interface MaintenanceHost {
@@ -37,7 +42,8 @@ export class EngineMaintenance {
    * Idempotent: a plan that already has an outcome memory is skipped.
    */
   recordPlanOutcomes(now = this.host.now): number {
-    const plans = rowsOf<PlanRow>(
+    const plans = checkedRows(
+      planRowSchema,
       this.host.db
         .query(
           `SELECT p.* FROM plans p
@@ -181,7 +187,8 @@ export class EngineMaintenance {
     reason: string;
   } {
     const since = now - days * 86_400_000;
-    const rows = rowsOf<{ action: string; after_json: string | null }>(
+    const rows = checkedRows(
+      compactionStatsRowSchema,
       this.host.db
         .query(
           "SELECT action, after_json FROM audit_log WHERE at >= ? AND action IN ('session.compacted','session.canary_passed','session.canary_failed','session.compaction_outcome')",

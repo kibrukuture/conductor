@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import { getStep } from "#src/capabilities/plans/adapters/plan-repository.ts";
 import type { StepRow, StepStatus } from "#src/capabilities/plans/domain/plan.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
@@ -6,8 +7,16 @@ import { audit, transition } from "#src/engine/domain/audit.ts";
 import { advancePlanReadiness } from "#src/engine/domain/plan-readiness.ts";
 import { evaluatePlan } from "#src/engine/domain/plans.ts";
 import type { AttemptRow } from "#src/engine/domain/types.ts";
+import { attemptRowSchema } from "#src/engine/domain/types.ts";
 import { ConductorError, mustExist, row as rowOf, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
+import { checkedRow } from "#src/shared/schema.ts";
+
+const completeVerificationRowSchema = z.object({
+  id: z.string(),
+  result_commit: z.string().nullable(),
+  no_code_change: z.number(),
+});
 
 export function appendAttempt(
   db: Database,
@@ -17,7 +26,7 @@ export function appendAttempt(
   db.query(
     `INSERT INTO attempts (id, run_id, number, prompt_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
   ).run(id, input.runId, input.number, input.promptHash, input.now, input.now);
-  return mustExist(rowOf<AttemptRow>(db.query("SELECT * FROM attempts WHERE id = ?").get(id)), "row");
+  return mustExist(checkedRow(attemptRowSchema, db.query("SELECT * FROM attempts WHERE id = ?").get(id)), "row");
 }
 
 export function completeVerification(
@@ -31,7 +40,8 @@ export function completeVerification(
     let nextStatus: StepStatus;
     let unboundRunId: string | null = null;
     if (input.hasPassed) {
-      const runRow = rowOf<{ id: string; result_commit: string | null; no_code_change: number }>(
+      const runRow = checkedRow(
+        completeVerificationRowSchema,
         db
           .query(
             "SELECT id, result_commit, no_code_change FROM runs WHERE step_id = ? AND status = 'succeeded' ORDER BY attempt DESC, created_at DESC LIMIT 1",

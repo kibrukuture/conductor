@@ -10,6 +10,7 @@ import {
 import { audit } from "#src/engine/domain/audit.ts";
 import { setPlanFinishStatus } from "#src/engine/domain/plan-status.ts";
 import { parseJson, row as rowOf } from "#src/shared/core.ts";
+import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 
 export interface FinishRefusal {
   readonly merged: false;
@@ -19,7 +20,8 @@ export interface FinishRefusal {
 
 function finishAttempts(db: Database, planId: string): number {
   return (
-    (rowOf<{ n: number }>(db.query("SELECT attempts AS n FROM plan_finish WHERE plan_id = ?").get(planId))?.n ?? 0) + 1
+    (checkedRow(countRowSchema, db.query("SELECT attempts AS n FROM plan_finish WHERE plan_id = ?").get(planId))?.n ??
+      0) + 1
   );
 }
 

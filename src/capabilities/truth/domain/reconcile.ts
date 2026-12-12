@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 export type FindingReason =
   | "commit_missing"
   | "commit_unreachable"
@@ -45,23 +47,24 @@ export interface TruthOptions {
 }
 
 /** A step row joined with the run that is supposed to prove it. */
-export interface TruthCandidate {
-  readonly step_id: string;
-  readonly plan_id: string;
-  readonly plan_version: number;
-  readonly key: string;
-  readonly step_status: "done" | "stale";
-  readonly stale_reason: string | null;
-  readonly acceptance_json: string;
-  readonly depends_on_json: string;
-  readonly root_path: string;
-  readonly branch: string | null;
-  readonly plan_base_commit: string | null;
-  readonly run_id: string | null;
-  readonly base_commit: string | null;
-  readonly result_commit: string | null;
-  readonly result_tree: string | null;
-  readonly changed_paths_json: string | null;
-  readonly evidence_hash: string | null;
-  readonly no_code_change: number;
-}
+export const truthCandidateSchema = z.object({
+  step_id: z.string(),
+  plan_id: z.string(),
+  plan_version: z.number(),
+  key: z.string(),
+  step_status: z.enum(["done", "stale"]),
+  stale_reason: z.string().nullable(),
+  acceptance_json: z.string(),
+  depends_on_json: z.string(),
+  root_path: z.string(),
+  branch: z.string().nullable(),
+  plan_base_commit: z.string().nullable(),
+  run_id: z.string().nullable(),
+  base_commit: z.string().nullable(),
+  result_commit: z.string().nullable(),
+  result_tree: z.string().nullable(),
+  changed_paths_json: z.string().nullable(),
+  evidence_hash: z.string().nullable(),
+  no_code_change: z.number(),
+});
+export type TruthCandidate = z.infer<typeof truthCandidateSchema>;

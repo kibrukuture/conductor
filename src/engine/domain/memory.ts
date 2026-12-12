@@ -1,8 +1,18 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import { sanitizeFtsQuery } from "#src/engine/domain/search.ts";
 import type { MemoryRow } from "#src/engine/domain/types.ts";
 import { decodeMemoryRow } from "#src/engine/row-decoders.ts";
 import { rows as rowsOf, toJson, ulid } from "#src/shared/core.ts";
+import { checkedRows } from "#src/shared/schema.ts";
+
+const recallRowSchema = z.object({
+  id: z.string(),
+  kind: z.string(),
+  text: z.string(),
+  plan_id: z.string().nullable(),
+  snippet: z.string(),
+});
 
 export type { MemoryRow } from "#src/engine/domain/types.ts";
 
@@ -107,13 +117,8 @@ export function recall(
 ): MemoryHit[] {
   const match = recallQuery(query);
   if (!match) return [];
-  const rows = rowsOf<{
-    id: string;
-    kind: string;
-    text: string;
-    plan_id: string | null;
-    snippet: string;
-  }>(
+  const rows = checkedRows(
+    recallRowSchema,
     db
       .query(
         `SELECT m.id, m.kind, m.text, m.plan_id, snippet(memories_fts, 0, '[', ']', '...', 10) AS snippet

@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { z } from "zod";
 import { type AcceptanceCriterion, runAcceptance } from "#src/agent/verify.ts";
 import { withEffect } from "#src/capabilities/effects/index.ts";
 import {
@@ -21,6 +22,7 @@ import {
 import { LEVEL_ORDERS, type RepairLevel, repairLevelAt } from "#src/capabilities/plans/application/repair-levels.ts";
 import { finishStage, startStage } from "#src/capabilities/plans/application/stage-events.ts";
 import type { PlanRow } from "#src/capabilities/plans/domain/plan.ts";
+import { planRowSchema } from "#src/capabilities/plans/domain/plan.ts";
 import { captureEvidence } from "#src/capabilities/truth/index.ts";
 import { recordCompletionVideo } from "#src/capabilities/visual/index.ts";
 import { addPlanStep, audit, evaluatePlan, getWorkspace } from "#src/engine/domain.ts";
@@ -30,7 +32,16 @@ import { hashString, parseJson, row as rowOf, rows as rowsOf } from "#src/shared
 import { tx } from "#src/shared/db.ts";
 import { resolveInside } from "#src/shared/fs.ts";
 import type { Logger } from "#src/shared/logging.ts";
+import { checkedRow, checkedRows, countRowSchema, idRowSchema } from "#src/shared/schema.ts";
 import { workspaceStateDir } from "#src/shared/state-dir.ts";
+
+const runFinalGatesRowSchema = z.object({ at: z.number().nullable() });
+
+const finalCheckRowSchema = z.object({ final_check_status: z.string(), final_check_kind: z.string().nullable() });
+
+const recordFinalFailureRowSchema = z.object({ final_check_json: z.string().nullable(), status: z.string() });
+
+const unchangedRepairCountRowSchema = z.object({ hash: z.string().nullable() });
 
 /** The state a plan-level final check reads. */
 export interface FinalGateHost {
@@ -121,7 +132,8 @@ function backoffMs(attempts: number): number {
 
 export async function runFinalGates(host: FinalGateHost): Promise<number> {
   const now = host.now;
-  const plans = rowsOf<PlanRow>(
+  const plans = checkedRows(
+    planRowSchema,
     host.db
       .query(
         `SELECT * FROM plans
@@ -143,7 +155,8 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
     // The plan's own criteria only add to the Conductor check; none replaces it.
     const criteria = parseJson<AcceptanceCriterion[]>(plan.final_check_json, []);
     const { recordedCriteria, rest } = splitRecorded(criteria);
-    const attemptsRow = rowOf<{ n: number }>(
+    const attemptsRow = checkedRow(
+      countRowSchema,
       host.db.query("SELECT final_check_attempts AS n FROM plans WHERE id = ?").get(plan.id),
     );
     const attempts = (attemptsRow?.n ?? 0) + 1;
@@ -261,7 +274,8 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
       host.logger.error("final gate crashed", { planId: plan.id, error: effectRun.reason, nextRetryAt });
     }
     if (effectRun.status === "busy") {
-      const lastWaitingAudit = rowOf<{ at: number | null }>(
+      const lastWaitingAudit = checkedRow(
+        runFinalGatesRowSchema,
         host.db
           .query("SELECT MAX(at) AS at FROM audit_log WHERE action = ? AND entity_id = ?")
           .get("plan.final_check_waiting", plan.id),
@@ -273,7 +287,8 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
         });
       }
     }
-    const finalRow = rowOf<{ final_check_status: string; final_check_kind: string | null }>(
+    const finalRow = checkedRow(
+      finalCheckRowSchema,
       host.db.query("SELECT final_check_status, final_check_kind FROM plans WHERE id = ?").get(plan.id),
     );
     if (effectRun.status === "busy") {
@@ -370,7 +385,8 @@ function recordFinalFailure(
   }
   tx(host.db, () => {
     if (!context.isCurrent()) return;
-    const plan = rowOf<{ final_check_json: string | null; status: string }>(
+    const plan = checkedRow(
+      recordFinalFailureRowSchema,
       host.db.query("SELECT final_check_json, status FROM plans WHERE id = ?").get(failure.planId),
     );
     if (plan?.status !== "active") return;
@@ -421,7 +437,8 @@ function recordFinalFailure(
 /** How many times in a row the final check was only waited out, since it last went to the agent. */
 function transientStreak(db: Database, planId: string): number {
   return (
-    rowOf<{ n: number }>(
+    checkedRow(
+      countRowSchema,
       db
         .query(
           `SELECT COUNT(*) AS n FROM audit_log WHERE action = 'plan.final_check_retried' AND entity_type = 'plan' AND entity_id = ?1
@@ -436,7 +453,8 @@ function transientStreak(db: Database, planId: string): number {
 /** Repair steps Conductor already added for this plan's final check. */
 function finalRepairCount(db: Database, planId: string): number {
   return (
-    rowOf<{ n: number }>(
+    checkedRow(
+      countRowSchema,
       db
         .query("SELECT COUNT(*) AS n FROM steps WHERE plan_id = ? AND key LIKE ?")
         .get(planId, `${FINAL_REPAIR_PREFIX}%`),
@@ -446,7 +464,8 @@ function finalRepairCount(db: Database, planId: string): number {
 
 /** How many repairs in a row ended on this exact failure: no progress. */
 function unchangedRepairCount(db: Database, planId: string, outputHash: string): number {
-  const hashes = rowsOf<{ hash: string | null }>(
+  const hashes = checkedRows(
+    unchangedRepairCountRowSchema,
     db
       .query(
         `SELECT json_extract(after_json, '$.outputHash') AS hash FROM audit_log
@@ -499,7 +518,8 @@ async function recordPlanVideo(
   attempt: number,
   effectToken: number,
 ): Promise<void> {
-  const existingVideo = rowOf<{ id: string }>(
+  const existingVideo = checkedRow(
+    idRowSchema,
     host.db
       .query(
         "SELECT id FROM audit_log WHERE action IN ('plan.video_skipped','plan.video_recorded') AND entity_id = ? AND json_extract(after_json, '$.attempt') = ? LIMIT 1",

@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import { type ComposedPrompt, composePrompt, estimateTokens } from "#src/agent/prompt.ts";
 import { detectResearchTriggers, researchInstruction, researchText } from "#src/agent/research.ts";
 import { renderSkills, type Skill, selectSkills } from "#src/agent/skills.ts";
@@ -21,6 +22,13 @@ import { statusPlan } from "#src/engine/status-model.ts";
 import { getPlanSteps, getSession } from "#src/engine/store.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 import { parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { checkedRow, checkedRows } from "#src/shared/schema.ts";
+
+const planSummaryRowSchema = z.object({ key: z.string() });
+
+const composeForStepRowSchema = z.object({ failure_json: z.string().nullable() });
+
+const stepPathRowSchema = z.object({ path: z.string() });
 
 /** The state prompt composition reads. */
 export interface PromptCompositionHost {
@@ -41,7 +49,8 @@ export interface PromptCompositionHost {
  */
 export function planSummary(host: PromptCompositionHost, plan: PlanRow, currentStep: StepRow): string {
   const steps = getPlanSteps(host.db, plan.id);
-  const carriedKeys = rowsOf<{ key: string }>(
+  const carriedKeys = checkedRows(
+    planSummaryRowSchema,
     host.db
       .query("SELECT key FROM steps WHERE plan_id = ? AND plan_version < ? AND status = 'done' ORDER BY created_at")
       .all(plan.id, plan.version),
@@ -143,9 +152,10 @@ export function composeForStep(
   const verification = acceptanceToCommand(acceptance);
   const previousRun = getLatestRunForStep(host.db, step.id);
   const previousAttempt = previousRun
-    ? rowOf<{
-        failure_json: string | null;
-      }>(host.db.query("SELECT * FROM attempts WHERE run_id = ? ORDER BY number DESC LIMIT 1").get(previousRun.id))
+    ? checkedRow(
+        composeForStepRowSchema,
+        host.db.query("SELECT * FROM attempts WHERE run_id = ? ORDER BY number DESC LIMIT 1").get(previousRun.id),
+      )
     : null;
   // A verification failure writes failure_json. A failed or stalled turn only
   // writes the run summary, so fall back to it: the repair prompt must carry
@@ -156,9 +166,10 @@ export function composeForStep(
       ? { summary: previousRun.summary, output: "" }
       : undefined;
   const artifactPaths = previousRun
-    ? rowsOf<{ path: string }>(host.db.query("SELECT path FROM artifacts WHERE run_id = ?").all(previousRun.id)).map(
-        (a) => a.path,
-      )
+    ? checkedRows(
+        stepPathRowSchema,
+        host.db.query("SELECT path FROM artifacts WHERE run_id = ?").all(previousRun.id),
+      ).map((a) => a.path)
     : [];
   const hasApproach = getPlanSteps(host.db, plan.id).some((s) => s.key === APPROACH_STEP_KEY);
   const researchTriggers = detectResearchTriggers(

@@ -1,8 +1,10 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import { expireApprovals } from "#src/capabilities/approvals/index.ts";
 import { expireLeases } from "#src/capabilities/leases/index.ts";
 import type { RunPort } from "#src/capabilities/runs/application/port.ts";
 import type { RunRow } from "#src/capabilities/runs/domain/run.ts";
+import { runRowSchema } from "#src/capabilities/runs/domain/run.ts";
 import { audit, evaluatePlan, recoverOutbox, refreshReadySteps, transition } from "#src/engine/domain.ts";
 import type { SessionRow } from "#src/engine/rows.ts";
 import { getPlan, getPlanSteps, getSession, listPlans } from "#src/engine/store.ts";
@@ -12,6 +14,7 @@ import type { ConductorConfig } from "#src/shared/config.ts";
 import { rows as rowsOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import type { Logger } from "#src/shared/logging.ts";
+import { checkedRows } from "#src/shared/schema.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";
 
 export interface RecoveryReport {
@@ -83,14 +86,16 @@ export interface InterruptRecoveryReport {
   readonly plans: number;
 }
 
-interface InterruptedRun {
-  readonly id: string;
-  readonly step_id: string;
-  readonly plan_id: string;
-  readonly step_status: string;
-  readonly step_attempts: number;
-  readonly plan_status: string;
-}
+const interruptedRunSchema = z.object({
+  id: z.string(),
+  step_id: z.string(),
+  plan_id: z.string(),
+  step_status: z.string(),
+  step_attempts: z.number(),
+  plan_status: z.string(),
+});
+
+type InterruptedRun = z.infer<typeof interruptedRunSchema>;
 
 /**
  * An interrupted turn used to be written as a failed run, which charged an
@@ -101,7 +106,8 @@ interface InterruptedRun {
  */
 export function recoverInterruptedAttempts(db: Database, now: number): InterruptRecoveryReport {
   return tx(db, () => {
-    const runRows = rowsOf<InterruptedRun>(
+    const runRows = checkedRows(
+      interruptedRunSchema,
       db
         .query(
           `SELECT r.id AS id, r.step_id AS step_id, s.plan_id AS plan_id,
@@ -177,7 +183,8 @@ export async function reconcileUncertain(
   maxAgeMs = host.config.tuning.uncertainReconcileMs,
 ): Promise<number> {
   const now = host.now;
-  const rows = rowsOf<RunRow>(
+  const rows = checkedRows(
+    runRowSchema,
     host.db.query("SELECT * FROM runs WHERE status = 'uncertain' AND updated_at <= ?").all(now - maxAgeMs),
   );
   let reconciled = 0;
@@ -207,7 +214,8 @@ export async function reconcileStaleRuns(
   maxIdleMs = host.config.daemon.staleRunMs,
 ): Promise<number> {
   const now = host.now;
-  const rows = rowsOf<RunRow>(
+  const rows = checkedRows(
+    runRowSchema,
     host.db
       .query(`SELECT r.* FROM runs r WHERE r.status = 'running' AND r.started_at IS NOT NULL AND r.started_at <= ?`)
       .all(now - maxIdleMs),
@@ -252,7 +260,8 @@ function abandonThread(host: RunRecoveryHost, session: SessionRow, runId: string
 export async function reapTimedOutRuns(host: RunRecoveryHost, maxRunMs = host.config.daemon.maxRunMs): Promise<number> {
   if (!maxRunMs) return 0;
   const now = host.now;
-  const rows = rowsOf<RunRow>(
+  const rows = checkedRows(
+    runRowSchema,
     host.db
       .query("SELECT * FROM runs WHERE status = 'running' AND started_at IS NOT NULL AND started_at <= ?")
       .all(now - maxRunMs),
@@ -284,7 +293,8 @@ export async function reapTimedOutRuns(host: RunRecoveryHost, maxRunMs = host.co
 export async function reapStalledRuns(host: RunRecoveryHost, stallMs = host.config.daemon.stallMs): Promise<number> {
   if (!stallMs) return 0;
   const now = host.now;
-  const rows = rowsOf<RunRow>(
+  const rows = checkedRows(
+    runRowSchema,
     host.db
       .query("SELECT * FROM runs WHERE status = 'running' AND started_at IS NOT NULL AND started_at <= ?")
       .all(now - stallMs),

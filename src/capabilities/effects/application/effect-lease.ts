@@ -5,9 +5,11 @@ import type {
   EffectOptions,
   EffectResult,
 } from "#src/capabilities/effects/domain/effect.ts";
+import { effectLeaseRowSchema } from "#src/capabilities/effects/domain/effect.ts";
 import { audit } from "#src/engine/domain/audit.ts";
 import { parseJson, row as rowOf, toJson, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
+import { checkedRow } from "#src/shared/schema.ts";
 
 export type Claim<T> =
   | { readonly kind: "claimOutcome"; readonly lease: EffectLeaseRow }
@@ -15,7 +17,8 @@ export type Claim<T> =
   | { readonly kind: "replay"; readonly replayOutcome: EffectResult<T> };
 
 export function activeLease(db: EffectHost["db"], kind: EffectKind, entityId: string): EffectLeaseRow | null {
-  return rowOf<EffectLeaseRow>(
+  return checkedRow(
+    effectLeaseRowSchema,
     db
       .query("SELECT * FROM effect_leases WHERE kind = ? AND entity_id = ? AND released_at IS NULL")
       .get(kind, entityId),
@@ -23,7 +26,10 @@ export function activeLease(db: EffectHost["db"], kind: EffectKind, entityId: st
 }
 
 function byKey(db: EffectHost["db"], idempotencyKey: string): EffectLeaseRow | null {
-  return rowOf<EffectLeaseRow>(db.query("SELECT * FROM effect_leases WHERE idempotency_key = ?").get(idempotencyKey));
+  return checkedRow(
+    effectLeaseRowSchema,
+    db.query("SELECT * FROM effect_leases WHERE idempotency_key = ?").get(idempotencyKey),
+  );
 }
 
 function replayOf<T>(lease: EffectLeaseRow): EffectResult<T> {

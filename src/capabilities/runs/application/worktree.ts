@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 
 import { existsSync, readdirSync, readlinkSync, realpathSync, rmdirSync, rmSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
+import { z } from "zod";
 import { type AcceptanceCriterion, runAcceptance } from "#src/agent/verify.ts";
 import {
   applyStepWork,
@@ -12,6 +13,7 @@ import {
   stepWorkRefs,
 } from "#src/capabilities/runs/application/work/step-work.ts";
 import type { RunRow } from "#src/capabilities/runs/domain/run.ts";
+import { runRowSchema } from "#src/capabilities/runs/domain/run.ts";
 import type {
   MergeFailure,
   MergeOutcome,
@@ -20,6 +22,15 @@ import type {
   WorktreeRequest,
 } from "#src/capabilities/runs/domain/worktree.ts";
 import { ConductorError, parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { checkedRow, checkedRows, idRowSchema } from "#src/shared/schema.ts";
+
+const planOfRunRowSchema = z.object({ plan_id: z.string() });
+
+const reapOrphanWorktreesRowSchema = z.object({ worktree_path: z.string() });
+
+const runWorktreeRowSchema = z.object({ id: z.string(), worktree_path: z.string() });
+
+const claimedWorktreesRowSchema = z.object({ run_id: z.string(), worktree_path: z.string() });
 
 const LIVE_RUN_STATES = ["queued", "running", "uncertain"] as const;
 
@@ -150,7 +161,7 @@ function releaseWorktree(db: Database, runId: string, path: string, now: number)
  * untracked directory.
  */
 export function createRunWorktree(db: Database, request: WorktreeRequest): WorktreeRecord {
-  const run = rowOf<RunRow>(db.query("SELECT * FROM runs WHERE id = ?").get(request.runId));
+  const run = checkedRow(runRowSchema, db.query("SELECT * FROM runs WHERE id = ?").get(request.runId));
   if (!run) throw new ConductorError("not_found", `run ${request.runId}`);
   if (run.worktree_path) {
     throw new ConductorError("conflict", `run ${request.runId} already has ${run.worktree_path}`);
@@ -185,7 +196,8 @@ export function createStepWorktree(
   request: WorktreeRequest & { readonly stepId: string },
 ): WorktreeRecord & { readonly work: StepWorkState } {
   const stateList = LIVE_RUN_STATES.map(() => "?").join(",");
-  const earlierRuns = rowsOf<{ id: string }>(
+  const earlierRuns = checkedRows(
+    idRowSchema,
     db
       .query(
         `SELECT id FROM runs WHERE step_id = ? AND id <> ? AND worktree_path IS NOT NULL
@@ -204,13 +216,15 @@ export function createStepWorktree(
   return { ...worktree, work: applyStepWork(worktree.path, request.stepId) };
 }
 
-interface MergeStep {
-  readonly status: string;
-  readonly acceptance_json: string;
-}
+const mergeStepSchema = z.object({ status: z.string(), acceptance_json: z.string() });
+
+type MergeStep = z.infer<typeof mergeStepSchema>;
 
 function markStepOnMergeFailure(db: Database, run: RunRow, now: number): void {
-  const step = rowOf<MergeStep>(db.query("SELECT status, acceptance_json FROM steps WHERE id = ?").get(run.step_id));
+  const step = checkedRow(
+    mergeStepSchema,
+    db.query("SELECT status, acceptance_json FROM steps WHERE id = ?").get(run.step_id),
+  );
   if (!step) return;
   const next = step.status === "done" ? "stale" : "blocked";
   db.query("UPDATE steps SET status = ?, updated_at = ? WHERE id = ? AND status = ?").run(
@@ -249,7 +263,7 @@ function ensurePlanBranch(root: string, planId: string, baseCommit: string | nul
  * `update-ref`, so a failed merge can never leave half a result behind.
  */
 export async function mergeRunWorktree(db: Database, request: MergeRequest): Promise<MergeOutcome> {
-  const run = rowOf<RunRow>(db.query("SELECT * FROM runs WHERE id = ?").get(request.runId));
+  const run = checkedRow(runRowSchema, db.query("SELECT * FROM runs WHERE id = ?").get(request.runId));
   if (!run) throw new ConductorError("not_found", `run ${request.runId}`);
   const worktree = run.worktree_path;
   if (!worktree || !existsSync(worktree)) return mergeFailure("missing", "the run has no worktree to merge");
@@ -311,7 +325,10 @@ export async function mergeRunWorktree(db: Database, request: MergeRequest): Pro
   // so a verdict from before the rebase is stale and must run again.
   const shouldCheckAcceptance = request.verifyAcceptance !== false || kind === "rebase";
   if (shouldCheckAcceptance) {
-    const step = rowOf<MergeStep>(db.query("SELECT status, acceptance_json FROM steps WHERE id = ?").get(run.step_id));
+    const step = checkedRow(
+      mergeStepSchema,
+      db.query("SELECT status, acceptance_json FROM steps WHERE id = ?").get(run.step_id),
+    );
     const criteria = parseJson<AcceptanceCriterion[]>(step?.acceptance_json ?? "[]", []);
     if (criteria.length > 0) {
       const acceptanceRun = await runAcceptance(criteria, {
@@ -359,13 +376,15 @@ export interface ReapRequest {
   readonly now: number;
 }
 
-interface RunOwner {
-  readonly step_id: string;
-  readonly step_status: string;
-  readonly plan_id: string;
-  readonly plan_status: string;
-  readonly base_commit: string | null;
-}
+const runOwnerSchema = z.object({
+  step_id: z.string(),
+  step_status: z.string(),
+  plan_id: z.string(),
+  plan_status: z.string(),
+  base_commit: z.string().nullable(),
+});
+
+type RunOwner = z.infer<typeof runOwnerSchema>;
 
 /**
  * Keeps what a run's folder holds before the folder goes. A finished step has
@@ -373,7 +392,8 @@ interface RunOwner {
  * whatever earlier attempts left behind.
  */
 function settleStepWork(db: Database, root: string, runId: string, worktree: string | null): void {
-  const owner = rowOf<RunOwner>(
+  const owner = checkedRow(
+    runOwnerSchema,
     db
       .query(
         `SELECT r.step_id, r.base_commit, s.status AS step_status, s.plan_id, p.status AS plan_status
@@ -406,7 +426,8 @@ function settleStepWork(db: Database, root: string, runId: string, worktree: str
 }
 
 function planOfRun(db: Database, runId: string): string | null {
-  const row = rowOf<{ plan_id: string }>(
+  const row = checkedRow(
+    planOfRunRowSchema,
     db.query("SELECT s.plan_id AS plan_id FROM runs r JOIN steps s ON s.id = r.step_id WHERE r.id = ?").get(runId),
   );
   return row?.plan_id ?? null;
@@ -535,7 +556,7 @@ function deleteWorktreeDirectory(db: Database, root: string, runId: string, work
 
 /** Removes a finished run's worktree and branch, idempotently by run id. */
 export function deleteRunWorktree(db: Database, request: RemoveRequest): boolean {
-  const run = rowOf<RunRow>(db.query("SELECT * FROM runs WHERE id = ?").get(request.runId));
+  const run = checkedRow(runRowSchema, db.query("SELECT * FROM runs WHERE id = ?").get(request.runId));
   if (!run) throw new ConductorError("not_found", `run ${request.runId}`);
   const hasLiveRun = LIVE_RUN_STATES.some((status) => status === run.status);
   if (hasLiveRun && request.force !== true) {
@@ -550,11 +571,9 @@ export function deleteRunWorktree(db: Database, request: RemoveRequest): boolean
   return worktree !== null;
 }
 
-interface ReapCandidate {
-  readonly run_id: string;
-  readonly step_status: string;
-  readonly plan_status: string;
-}
+const reapCandidateSchema = z.object({ run_id: z.string(), step_status: z.string(), plan_status: z.string() });
+
+type ReapCandidate = z.infer<typeof reapCandidateSchema>;
 
 function isTerminalCandidate(candidate: ReapCandidate): boolean {
   // The run finishing is not the step finishing: verification still merges
@@ -567,7 +586,8 @@ function isTerminalCandidate(candidate: ReapCandidate): boolean {
 
 /** Reaps every worktree whose run, step or plan has reached a terminal state. */
 export function reapWorktrees(db: Database, request: ReapRequest): number {
-  const candidates = rowsOf<ReapCandidate>(
+  const candidates = checkedRows(
+    reapCandidateSchema,
     db
       .query(
         `SELECT r.id AS run_id, s.status AS step_status, p.status AS plan_status
@@ -594,7 +614,8 @@ export function reapWorktrees(db: Database, request: ReapRequest): number {
 function deleteFinishedWork(db: Database, root: string): void {
   const refs = new Set(stepWorkRefs(root));
   if (refs.size === 0) return;
-  const finishedSteps = rowsOf<{ id: string }>(
+  const finishedSteps = checkedRows(
+    idRowSchema,
     db
       .query(
         `SELECT s.id FROM steps s JOIN plans p ON p.id = s.plan_id
@@ -613,7 +634,8 @@ function deleteFinishedWork(db: Database, root: string): void {
 export function reapOrphanWorktrees(db: Database, request: ReapRequest): number {
   const base = realPath(resolve(request.root, ".conductor", "worktrees"));
   const livePaths = new Set<string>();
-  for (const row of rowsOf<{ worktree_path: string }>(
+  for (const row of checkedRows(
+    reapOrphanWorktreesRowSchema,
     db
       .query(
         `SELECT r.worktree_path AS worktree_path FROM runs r JOIN steps s ON s.id = r.step_id
@@ -661,7 +683,8 @@ export function reapOrphanWorktrees(db: Database, request: ReapRequest): number 
     // another run still owns a directory under it
   }
   deleteFinishedWork(db, request.root);
-  const worktreeRows = rowsOf<{ id: string; worktree_path: string }>(
+  const worktreeRows = checkedRows(
+    runWorktreeRowSchema,
     db.query("SELECT id, worktree_path FROM runs WHERE worktree_path IS NOT NULL").all(),
   );
   for (const run of worktreeRows) {
@@ -685,7 +708,8 @@ export function listWorktrees(root: string): WorktreeEntry[] {
 
 /** The worktrees this database has claimed, live or not. */
 export function claimedWorktrees(db: Database): { run_id: string; worktree_path: string }[] {
-  return rowsOf<{ run_id: string; worktree_path: string }>(
+  return checkedRows(
+    claimedWorktreesRowSchema,
     db.query("SELECT id AS run_id, worktree_path FROM runs WHERE worktree_path IS NOT NULL ORDER BY id").all(),
   );
 }

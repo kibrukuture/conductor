@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { appendTruthEvent, mainBranch } from "#src/capabilities/truth/index.ts";
 import { audit } from "#src/engine/domain.ts";
 import { row as rowOf } from "#src/shared/core.ts";
+import { checkedRow, idRowSchema } from "#src/shared/schema.ts";
 
 /**
  * A merged branch is deleted only after its head is proved to be an ancestor of
@@ -51,7 +52,8 @@ function failure(kind: BranchCleanupFailure, reason: string): BranchCleanupOutco
 
 function activeRun(db: Database, planId: string | null | undefined): boolean {
   if (!planId) return false;
-  const runRow = rowOf<{ id: string }>(
+  const runRow = checkedRow(
+    idRowSchema,
     db
       .query(
         `SELECT r.id FROM runs r JOIN steps s ON s.id = r.step_id

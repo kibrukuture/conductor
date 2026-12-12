@@ -1,14 +1,18 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import { planBranch } from "#src/capabilities/truth/application/commit-graph.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
 import { ConductorError, row as rowOf } from "#src/shared/core.ts";
+import { checkedRow, idRowSchema } from "#src/shared/schema.ts";
 
-interface PlanBranchRow {
-  readonly id: string;
-  readonly status: string;
-  readonly branch: string | null;
-  readonly base_commit: string | null;
-}
+const planBranchRowSchema = z.object({
+  id: z.string(),
+  status: z.string(),
+  branch: z.string().nullable(),
+  base_commit: z.string().nullable(),
+});
+
+type PlanBranchRow = z.infer<typeof planBranchRowSchema>;
 
 export interface PlanBranchRecord {
   readonly planId: string;
@@ -89,7 +93,8 @@ export function resolveBase(root: string, baseRef: string): string {
 }
 
 export function planRow(db: Database, planId: string): PlanBranchRow {
-  const planState = rowOf<PlanBranchRow>(
+  const planState = checkedRow(
+    planBranchRowSchema,
     db.query("SELECT id, status, branch, base_commit FROM plans WHERE id = ?").get(planId),
   );
   if (!planState) throw new ConductorError("not_found", `plan ${planId}`);
@@ -232,7 +237,8 @@ export function refreshPlanBranch(request: PlanBranchRefreshRequest): PlanBranch
 }
 
 function hasLandedEvent(db: Database, planId: string): boolean {
-  const landedEvent = rowOf<{ id: string }>(
+  const landedEvent = checkedRow(
+    idRowSchema,
     db
       .query(
         `SELECT id FROM truth_events

@@ -11,20 +11,30 @@ import { mustExist, parseJson, row as rowOf, rows as rowsOf } from "#src/shared/
 import type { Logger } from "#src/shared/logging.ts";
 
 /** One recent run summarized for the pressure signals. */
-interface RunSample {
-  status: string;
-  started_at: number | null;
-  ended_at: number | null;
-  token_usage_json: string | null;
-  summary: string | null;
-}
 
+import { z } from "zod";
 import { projectSession } from "#src/capabilities/compaction/application/compaction.ts";
 import { expectedCanary } from "#src/capabilities/compaction/application/compaction-canary.ts";
 import {
   decideCompaction,
   type PressureSignals,
 } from "#src/capabilities/compaction/application/compaction-decision.ts";
+import { sessionRowSchema } from "#src/capabilities/sessions/domain/session.ts";
+import { checkedRow, checkedRows, idRowSchema } from "#src/shared/schema.ts";
+
+const pressureSignalsRowSchema = z.object({ attempt_count: z.number() });
+
+const lastSignalRowSchema = z.object({ at: z.number().nullable() });
+
+const runSampleSchema = z.object({
+  status: z.string(),
+  started_at: z.number().nullable(),
+  ended_at: z.number().nullable(),
+  token_usage_json: z.string().nullable(),
+  summary: z.string().nullable(),
+});
+
+type RunSample = z.infer<typeof runSampleSchema>;
 
 /** The state a context-pressure pass reads. */
 export interface PressureHost {
@@ -39,7 +49,8 @@ export interface PressureHost {
 }
 
 export async function checkContextPressure(host: PressureHost): Promise<number> {
-  const sessions = rowsOf<SessionRow>(
+  const sessions = checkedRows(
+    sessionRowSchema,
     host.db
       .query(
         `SELECT s.* FROM sessions s
@@ -94,7 +105,8 @@ export function pressureSignals(
 ): PressureSignals {
   const limit = usage.limit ?? 0;
   const fillRatio = limit > 0 ? usage.tokens / limit : 0;
-  const runs = rowsOf<RunSample>(
+  const runs = checkedRows(
+    runSampleSchema,
     host.db
       .query(
         "SELECT status, started_at, ended_at, token_usage_json, summary FROM runs WHERE session_id = ? ORDER BY created_at DESC LIMIT 12",
@@ -124,7 +136,8 @@ export function pressureSignals(
       return tokens.input + tokens.output;
     });
   const averageGrowth = growth.length > 0 ? growth.reduce((sum, value) => sum + value, 0) / growth.length : 0;
-  const openStep = rowOf<{ attempt_count: number }>(
+  const openStep = checkedRow(
+    pressureSignalsRowSchema,
     host.db
       .query(
         `SELECT s.attempt_count FROM steps s JOIN plans p ON p.id = s.plan_id
@@ -134,7 +147,8 @@ export function pressureSignals(
       .get(session.id),
   );
   const lastCompacted = mustExist(
-    rowOf<{ at: number | null }>(
+    checkedRow(
+      lastSignalRowSchema,
       host.db
         .query("SELECT MAX(at) AS at FROM audit_log WHERE action = 'session.compacted' AND entity_id = ?")
         .get(session.id),
@@ -142,7 +156,8 @@ export function pressureSignals(
     "row",
   );
   const lastCanaryFailure = mustExist(
-    rowOf<{ at: number | null }>(
+    checkedRow(
+      lastSignalRowSchema,
       host.db
         .query("SELECT MAX(at) AS at FROM audit_log WHERE action = 'session.canary_failed' AND entity_id = ?")
         .get(session.id),
@@ -212,7 +227,8 @@ export async function compactSession(
     reasons,
     path: compactPath,
   });
-  const planRow = rowOf<{ id: string }>(
+  const planRow = checkedRow(
+    idRowSchema,
     host.db
       .query("SELECT id FROM plans WHERE session_id = ? AND status = 'active' ORDER BY created_at DESC LIMIT 1")
       .get(session.id),

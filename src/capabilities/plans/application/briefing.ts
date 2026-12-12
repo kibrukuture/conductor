@@ -1,8 +1,19 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import { CHECKER_VERSION } from "#src/capabilities/enforcement/index.ts";
 import { getPlan, getPlanSteps, getSession } from "#src/engine/store.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 import { parseJson, row as rowOf } from "#src/shared/core.ts";
+import { checkedRow } from "#src/shared/schema.ts";
+
+const dayBudgetOfRowSchema = z.object({
+  max_tokens: z.number().nullable(),
+  max_minutes: z.number().nullable(),
+  max_attempts: z.number().nullable(),
+  max_concurrent: z.number().nullable(),
+});
+
+const briefingInputRowSchema = z.object({ root_path: z.string() });
 
 export interface BriefingHost {
   readonly db: Database;
@@ -47,12 +58,8 @@ export interface BriefingInput {
 
 function dayBudgetOf(db: Database, workspaceId: string, now: number) {
   const period = new Date(now).toISOString().slice(0, 10);
-  return rowOf<{
-    max_tokens: number | null;
-    max_minutes: number | null;
-    max_attempts: number | null;
-    max_concurrent: number | null;
-  }>(
+  return checkedRow(
+    dayBudgetOfRowSchema,
     db
       .query(
         `SELECT max_tokens, max_minutes, max_attempts, max_concurrent FROM budgets
@@ -68,7 +75,8 @@ export function briefingInput(host: BriefingHost, planId: string): BriefingInput
   if (!plan) return null;
   const session = getSession(host.db, plan.session_id);
   if (!session) return null;
-  const workspace = rowOf<{ root_path: string }>(
+  const workspace = checkedRow(
+    briefingInputRowSchema,
     host.db.query("SELECT root_path FROM workspaces WHERE id = ?").get(session.workspace_id),
   );
   const budget = dayBudgetOf(host.db, session.workspace_id, host.now);

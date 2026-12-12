@@ -1,7 +1,19 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import type { OutboxRow } from "#src/engine/domain/types.ts";
+import { outboxRowSchema } from "#src/engine/domain/types.ts";
 import { mustExist, row as rowOf, rows as rowsOf, toJson, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
+import { checkedRow, checkedRows, idRowSchema } from "#src/shared/schema.ts";
+
+const getIntegrationCursorRowSchema = z.object({ cursor: z.string().nullable() });
+
+const listPoliciesRowSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  rules_json: z.string(),
+  enabled: z.number(),
+});
 
 export function enqueueOutbox(
   db: Database,
@@ -25,12 +37,13 @@ export function enqueueOutbox(
 }
 
 export function getOutbox(db: Database, id: string): OutboxRow | null {
-  return rowOf<OutboxRow>(db.query("SELECT * FROM outbox WHERE id = ?").get(id)) ?? null;
+  return checkedRow(outboxRowSchema, db.query("SELECT * FROM outbox WHERE id = ?").get(id)) ?? null;
 }
 
 export function claimOutbox(db: Database, input: { now: number; lockMs: number }): OutboxRow | null {
   return tx(db, () => {
-    const row = rowOf<OutboxRow>(
+    const row = checkedRow(
+      outboxRowSchema,
       db
         .query("SELECT * FROM outbox WHERE status = 'pending' AND available_at <= ? ORDER BY created_at LIMIT 1")
         .get(input.now),
@@ -92,23 +105,28 @@ export function recoverOutbox(db: Database, now: number): number {
 
 export function listOutbox(db: Database, status?: OutboxRow["status"]): OutboxRow[] {
   if (status)
-    return rowsOf<OutboxRow>(db.query("SELECT * FROM outbox WHERE status = ? ORDER BY created_at").all(status));
-  return rowsOf<OutboxRow>(db.query("SELECT * FROM outbox ORDER BY created_at").all());
+    return checkedRows(
+      outboxRowSchema,
+      db.query("SELECT * FROM outbox WHERE status = ? ORDER BY created_at").all(status),
+    );
+  return checkedRows(outboxRowSchema, db.query("SELECT * FROM outbox ORDER BY created_at").all());
 }
 
 // ------------------------------------------------------- integration cursors
 
 export function getIntegrationCursor(db: Database, integration: string): string | null {
-  const row = rowOf<{
-    cursor: string | null;
-  }>(db.query("SELECT cursor FROM integration_cursors WHERE integration = ?").get(integration));
+  const row = checkedRow(
+    getIntegrationCursorRowSchema,
+    db.query("SELECT cursor FROM integration_cursors WHERE integration = ?").get(integration),
+  );
   return row?.cursor ?? null;
 }
 
 export function setIntegrationCursor(db: Database, integration: string, cursor: string, now: number): void {
-  const isExisting = rowOf<{
-    id: string;
-  }>(db.query("SELECT id FROM integration_cursors WHERE integration = ?").get(integration));
+  const isExisting = checkedRow(
+    idRowSchema,
+    db.query("SELECT id FROM integration_cursors WHERE integration = ?").get(integration),
+  );
   if (isExisting) {
     db.query("UPDATE integration_cursors SET cursor = ?, updated_at = ? WHERE id = ?").run(cursor, now, isExisting.id);
   } else {
@@ -124,7 +142,8 @@ export function upsertPolicy(
   db: Database,
   input: { workspaceId: string; name: string; rules: unknown; enabled?: boolean; now: number },
 ): void {
-  const isExisting = rowOf<{ id: string }>(
+  const isExisting = checkedRow(
+    idRowSchema,
     db.query("SELECT id FROM policies WHERE workspace_id = ? AND name = ?").get(input.workspaceId, input.name),
   );
   if (isExisting) {
@@ -153,7 +172,8 @@ export function listPolicies(
   db: Database,
   workspaceId: string,
 ): { id: string; name: string; rules_json: string; enabled: number }[] {
-  return rowsOf<{ id: string; name: string; rules_json: string; enabled: number }>(
+  return checkedRows(
+    listPoliciesRowSchema,
     db
       .query("SELECT id, name, rules_json, enabled FROM policies WHERE workspace_id = ? ORDER BY name")
       .all(workspaceId),

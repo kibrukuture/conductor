@@ -8,6 +8,7 @@ import { refreshReadySteps } from "#src/engine/domain/plan-readiness.ts";
 import { indexFor } from "#src/engine/domain/search.ts";
 import { ConductorError, mustExist, row as rowOf, toJson, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
+import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 
 export {
   recordFinishAttempt,
@@ -244,7 +245,8 @@ export function unblockStep(db: Database, stepId: string, now: number): StepRow 
   // A plan blocked only by this step must come back to life, or the ready step
   // can never dispatch.
   const stillBlocked = mustExist(
-    rowOf<{ n: number }>(
+    checkedRow(
+      countRowSchema,
       db
         .query("SELECT COUNT(*) AS n FROM steps WHERE plan_id = ? AND plan_version = ? AND status = 'blocked'")
         .get(step.plan_id, step.plan_version),

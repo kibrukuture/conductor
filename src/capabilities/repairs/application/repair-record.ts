@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { z } from "zod";
 import type { RepairRequest, RepairRow } from "#src/capabilities/repairs/domain/repair.ts";
+import { repairRowSchema } from "#src/capabilities/repairs/domain/repair.ts";
 import type { RepairStepFacts } from "#src/capabilities/truth/index.ts";
 import { audit } from "#src/engine/domain/audit.ts";
 import { mustExist, row as rowOf, toJson, ulid } from "#src/shared/core.ts";
@@ -27,7 +28,8 @@ export function readStepFacts(db: Database, stepId: string): RepairStepFacts | n
 }
 
 export function latestRepair(db: Database, request: RepairRequest, toStatus: string): RepairRow | null {
-  return rowOf<RepairRow>(
+  return checkedRow(
+    repairRowSchema,
     db
       .query(
         `SELECT * FROM repairs
@@ -94,5 +96,5 @@ export function recordRepair(
       attempt,
     },
   );
-  return mustExist(rowOf<RepairRow>(db.query("SELECT * FROM repairs WHERE id = ?").get(id)), "row");
+  return mustExist(checkedRow(repairRowSchema, db.query("SELECT * FROM repairs WHERE id = ?").get(id)), "row");
 }

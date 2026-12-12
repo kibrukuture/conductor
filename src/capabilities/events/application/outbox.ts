@@ -5,6 +5,7 @@ import { ingestEvent } from "#src/capabilities/events/application/ingest-event.t
 import { markEventProcessed } from "#src/capabilities/events/application/mark-event.ts";
 import { getEvent } from "#src/capabilities/events/application/read-events.ts";
 import type { EventRow } from "#src/capabilities/events/domain/event.ts";
+import { sessionRowSchema } from "#src/capabilities/sessions/domain/session.ts";
 import { claimOutbox, completeOutbox, deadLetterOutbox, markOutboxCancelled, retryOutbox } from "#src/engine/domain.ts";
 import type { SessionRow } from "#src/engine/rows.ts";
 import type { Integration, NormalizedEvent } from "#src/runtime/integrations.ts";
@@ -66,7 +67,8 @@ function extractSessionId(payload: Record<string, unknown>): string | null {
 export function ingestRuntimeEvent(db: Database, event: RuntimeEvent, now: number): boolean {
   const runtimeSessionId = extractSessionId(event.payload);
   if (!runtimeSessionId) return false;
-  const session = rowOf<SessionRow>(
+  const session = checkedRow(
+    sessionRowSchema,
     db.query("SELECT * FROM sessions WHERE runtime = ? AND runtime_session_id = ?").get(event.source, runtimeSessionId),
   );
   if (!session) return false;

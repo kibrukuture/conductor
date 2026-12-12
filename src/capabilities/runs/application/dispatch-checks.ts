@@ -1,4 +1,5 @@
 import { statfsSync } from "node:fs";
+import { z } from "zod";
 import { getActiveLease } from "#src/capabilities/leases/index.ts";
 import {
   budgetGate,
@@ -18,6 +19,11 @@ import type { StepRow } from "#src/engine/rows.ts";
 import { getPlan, getSession } from "#src/engine/store.ts";
 import { type ConnectionHealth, type HealthState, threadHealthId } from "#src/runtime/health.ts";
 import { mustExist, row as rowOf } from "#src/shared/core.ts";
+import { checkedRow, countRowSchema, idRowSchema } from "#src/shared/schema.ts";
+
+const dispatchTraceRowSchema = z.object({ id: z.string(), started_at: z.number().nullable(), status: z.string() });
+
+const busyThreadRowSchema = z.object({ thread_busy_since: z.number().nullable() });
 
 function localChecks(input: LocalInput, step: StepRow): DispatchCheck[] {
   const checks: DispatchCheck[] = [];
@@ -81,14 +87,16 @@ function localChecks(input: LocalInput, step: StepRow): DispatchCheck[] {
     checks.push(hasPassed("lease_held", lease ? `owned by ${lease.owner_id}` : "free"));
   }
 
-  const workspace = rowOf<{ id: string }>(
+  const workspace = checkedRow(
+    idRowSchema,
     input.db.query("SELECT id FROM workspaces WHERE id = ?").get(session.workspace_id),
   );
   if (!workspace) {
     checks.push(failed("budget_exhausted", `workspace ${session.workspace_id} is missing`));
     return checks;
   }
-  const budget = rowOf<{ id: string }>(
+  const budget = checkedRow(
+    idRowSchema,
     input.db
       .query("SELECT id FROM budgets WHERE scope = 'day' AND scope_id = ? AND period = ?")
       .get(workspace.id, dayPeriod(input.now)),
@@ -98,7 +106,8 @@ function localChecks(input: LocalInput, step: StepRow): DispatchCheck[] {
     checks.push(hasPassed("concurrency_limit", "no cap recorded yet"));
     return checks;
   }
-  const runningRuns = rowOf<{ n: number }>(
+  const runningRuns = checkedRow(
+    countRowSchema,
     input.db
       .query(
         `SELECT COUNT(*) AS n FROM runs WHERE status IN ('running','uncertain')
@@ -171,7 +180,8 @@ export async function dispatchTrace(facts: DispatchFacts, step: StepRow): Promis
   if ("error" in resolved) return { decision: localDecision, checks };
   const { adapter, target } = resolved;
 
-  const activeRun = rowOf<{ id: string; started_at: number | null; status: string }>(
+  const activeRun = checkedRow(
+    dispatchTraceRowSchema,
     facts.db
       .query(
         "SELECT id, started_at, status FROM runs WHERE session_id = ? AND status IN ('queued','running','uncertain') ORDER BY id DESC LIMIT 1",
@@ -204,7 +214,8 @@ export async function dispatchTrace(facts: DispatchFacts, step: StepRow): Promis
   try {
     const status = await adapter.getSession(target.runtime_session_id);
     if (status.status === "busy") {
-      const fresh = rowOf<{ thread_busy_since: number | null }>(
+      const fresh = checkedRow(
+        busyThreadRowSchema,
         facts.db.query("SELECT thread_busy_since FROM sessions WHERE id = ?").get(target.id),
       );
       checks.push(

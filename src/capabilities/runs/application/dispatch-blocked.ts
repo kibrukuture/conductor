@@ -1,7 +1,23 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import type { DispatchDecision, DispatchGate } from "#src/capabilities/runs/application/dispatch-diagnostics-types.ts";
 import { audit } from "#src/engine/domain.ts";
 import { parseJson, row as rowOf, rows as rowsOf, toJson } from "#src/shared/core.ts";
+import { checkedRow, checkedRows } from "#src/shared/schema.ts";
+
+const recordDispatchBlockedRowSchema = z.object({ at: z.number(), gate: z.string().nullable() });
+
+const readDispatchBlockedRowSchema = z.object({
+  key: z.string(),
+  plan_id: z.string(),
+  dispatch_blocked_json: z.string().nullable(),
+});
+
+const reapStaleThreadsRowSchema = z.object({ id: z.string(), thread_busy_since: z.number() });
+
+const staleThreadRowSchema = z.object({ id: z.string(), updated_at: z.number() });
+
+const threadActivityRowSchema = z.object({ at: z.number().nullable() });
 
 export interface BlockedRecord {
   readonly gate: DispatchGate;
@@ -38,7 +54,8 @@ export function recordDispatchBlocked(
   ).run(payloadJson, now, planId);
   // The tick repeats every second and a refusal does not need a row every
   // second: one a minute, and one at once when the cause changes.
-  const last = rowOf<{ at: number; gate: string | null }>(
+  const last = checkedRow(
+    recordDispatchBlockedRowSchema,
     db
       .query(
         `SELECT at, json_extract(after_json, '$.gate') AS gate FROM audit_log
@@ -64,7 +81,8 @@ export function clearDispatchBlocked(db: Database, planId: string, now: number):
 export function readDispatchBlocked(
   db: Database,
 ): { stepKey: string; planId: string; gate: DispatchGate; detail: string; at: number } | null {
-  const entry = rowOf<{ key: string; plan_id: string; dispatch_blocked_json: string | null }>(
+  const entry = checkedRow(
+    readDispatchBlockedRowSchema,
     db
       .query(
         `SELECT s.key, s.plan_id, s.dispatch_blocked_json FROM steps s
@@ -94,7 +112,8 @@ export function readDispatchBlocked(
  * since, is stale. Record it once and let the run reaper reconcile it.
  */
 export function reapStaleThreads(db: Database, now: number, stallMs: number): number {
-  const staleSessions = rowsOf<{ id: string; thread_busy_since: number }>(
+  const staleSessions = checkedRows(
+    reapStaleThreadsRowSchema,
     db
       .query(
         "SELECT id, thread_busy_since FROM sessions WHERE thread_busy_since IS NOT NULL AND thread_busy_since <= ?",
@@ -103,7 +122,8 @@ export function reapStaleThreads(db: Database, now: number, stallMs: number): nu
   );
   let reaped = 0;
   for (const session of staleSessions) {
-    const run = rowOf<{ id: string; updated_at: number }>(
+    const run = checkedRow(
+      staleThreadRowSchema,
       db
         .query(
           "SELECT id, updated_at FROM runs WHERE session_id = ? AND status IN ('running','queued') ORDER BY id DESC LIMIT 1",
@@ -111,7 +131,8 @@ export function reapStaleThreads(db: Database, now: number, stallMs: number): nu
         .get(session.id),
     );
     if (run && run.updated_at > session.thread_busy_since) continue;
-    const seen = rowOf<{ at: number }>(
+    const seen = checkedRow(
+      threadActivityRowSchema,
       db
         .query("SELECT MAX(at) AS at FROM audit_log WHERE action = 'thread.stale_running' AND entity_id = ? AND at > ?")
         .get(session.id, now - 60_000),

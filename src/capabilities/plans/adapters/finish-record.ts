@@ -1,7 +1,10 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import type { FinishStatus } from "#src/capabilities/plans/domain/plan.ts";
+import { FINISH_STATUS_LIST } from "#src/capabilities/plans/domain/plan.ts";
 import { ConductorError, parseJson, row as rowOf, toJson } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
+import { checkedRow } from "#src/shared/schema.ts";
 
 /**
  * The one finish record. Every plan has exactly one row, created in the same
@@ -9,21 +12,22 @@ import { tx } from "#src/shared/db.ts";
  * are written only here, in the same transaction, for old readers.
  */
 
-export interface PlanFinishRow {
-  readonly plan_id: string;
-  readonly finish_status: FinishStatus;
-  readonly finish_error_json: string | null;
-  readonly finish_started_at: number | null;
-  readonly finish_waiting_reason: string | null;
-  readonly finish_next_retry_at: number | null;
-  readonly finish_pr_json: string | null;
-  readonly finish_gate_json: string | null;
-  readonly finish_merge_commit: string | null;
-  readonly finish_merged_at: number | null;
-  readonly finish_branch_deleted_at: number | null;
-  readonly created_at: number;
-  readonly updated_at: number;
-}
+export const planFinishRowSchema = z.object({
+  plan_id: z.string(),
+  finish_status: z.enum(FINISH_STATUS_LIST),
+  finish_error_json: z.string().nullable(),
+  finish_started_at: z.number().nullable(),
+  finish_waiting_reason: z.string().nullable(),
+  finish_next_retry_at: z.number().nullable(),
+  finish_pr_json: z.string().nullable(),
+  finish_gate_json: z.string().nullable(),
+  finish_merge_commit: z.string().nullable(),
+  finish_merged_at: z.number().nullable(),
+  finish_branch_deleted_at: z.number().nullable(),
+  created_at: z.number(),
+  updated_at: z.number(),
+});
+export type PlanFinishRow = z.infer<typeof planFinishRowSchema>;
 
 export interface FinishCheck {
   readonly check: string;
@@ -59,7 +63,10 @@ const FROM_STATUS: Record<FinishStatus, readonly FinishStatus[]> = {
 };
 
 export function getPlanFinish(db: Database, planId: string): PlanFinishRow | null {
-  return rowOf<PlanFinishRow>(db.query(`SELECT ${FINISH_FIELDS} FROM plan_finish WHERE plan_id = ?`).get(planId));
+  return checkedRow(
+    planFinishRowSchema,
+    db.query(`SELECT ${FINISH_FIELDS} FROM plan_finish WHERE plan_id = ?`).get(planId),
+  );
 }
 
 /** A real plan without a record is a broken plan, never a special case. */

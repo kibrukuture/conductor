@@ -1,7 +1,9 @@
 import type { Database } from "bun:sqlite";
+import { sessionRowSchema } from "#src/capabilities/sessions/domain/session.ts";
 import type { SessionRow, StepRow } from "#src/engine/rows.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import { row as rowOf } from "#src/shared/core.ts";
+import { checkedRow } from "#src/shared/schema.ts";
 
 /** The runtime registry the target resolution reads. */
 export interface RunTargetHost {
@@ -24,7 +26,8 @@ export function resolveTarget(
   const adapter = host.runtimes[runtimeName] ?? (host.runtime.id === runtimeName ? host.runtime : null);
   if (!adapter) return { error: `unknown runtime: ${runtimeName}` };
   if (runtimeName === session.runtime) return { adapter, target: session };
-  const target = rowOf<SessionRow>(
+  const target = checkedRow(
+    sessionRowSchema,
     host.db
       .query(
         "SELECT * FROM sessions WHERE workspace_id = ? AND runtime = ? AND detached_at IS NULL ORDER BY created_at LIMIT 1",

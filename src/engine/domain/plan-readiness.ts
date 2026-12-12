@@ -1,9 +1,13 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import { getPlanSteps } from "#src/capabilities/plans/adapters/plan-repository.ts";
 import type { StepRow } from "#src/capabilities/plans/domain/plan.ts";
 import { audit, transition } from "#src/engine/domain/audit.ts";
 import { parseJson, rows as rowsOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
+import { checkedRows } from "#src/shared/schema.ts";
+
+const refreshReadyStepsRowSchema = z.object({ key: z.string() });
 
 export function refreshReadySteps(db: Database, planId: string, now: number): string[] {
   return tx(db, () => {
@@ -12,7 +16,8 @@ export function refreshReadySteps(db: Database, planId: string, now: number): st
     // A revised version keeps its done work in an earlier version. A new step
     // may depend on that key, so readiness resolves it across versions.
     const carriedDone = new Set(
-      rowsOf<{ key: string }>(
+      checkedRows(
+        refreshReadyStepsRowSchema,
         db
           .query(
             `SELECT key FROM steps WHERE plan_id = ? AND plan_version < (SELECT version FROM plans WHERE id = ?) AND status = 'done'`,
@@ -71,7 +76,8 @@ export function releaseDependentSteps(db: Database, planId: string, now: number)
   const doneKeys = new Set(
     steps.filter((step) => step.status === "done" || step.status === "cancelled").map((step) => step.key),
   );
-  for (const key of rowsOf<{ key: string }>(
+  for (const key of checkedRows(
+    refreshReadyStepsRowSchema,
     db
       .query(`SELECT key FROM steps WHERE plan_id = ? AND plan_version < ? AND status = 'done'`)
       .all(planId, steps[0]?.plan_version ?? 0),

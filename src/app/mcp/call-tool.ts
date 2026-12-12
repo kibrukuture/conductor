@@ -32,6 +32,7 @@ import { blockStep, getWorkspace, listBudgets, listTasks, upsertTask } from "#sr
 import type { Conductor } from "#src/engine/service.ts";
 import { materializeManifest } from "#src/runtime/runtime.ts";
 import { ConductorError, parseJson, row as rowOf, textOf } from "#src/shared/core.ts";
+import { checkedRow, idRowSchema } from "#src/shared/schema.ts";
 
 const TASK_STATUSES = ["new", "planned", "in_progress", "done", "dropped"] as const;
 const PLAN_STATUSES = ["draft", "awaiting_approval", "active", "paused", "blocked", "done", "cancelled"] as const;
@@ -44,9 +45,10 @@ export function resolveWorkspaceId(conductor: Conductor, args: Record<string, un
     const session = getSession(conductor.db, textOf(args["sessionId"]));
     if (session) return session.workspace_id;
   }
-  const first = rowOf<{
-    id: string;
-  }>(conductor.db.query("SELECT id FROM workspaces ORDER BY created_at LIMIT 1").get());
+  const first = checkedRow(
+    idRowSchema,
+    conductor.db.query("SELECT id FROM workspaces ORDER BY created_at LIMIT 1").get(),
+  );
   if (!first) throw new ConductorError("invalid_input", "no workspace exists");
   return first.id;
 }

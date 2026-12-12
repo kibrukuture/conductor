@@ -1,9 +1,13 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import { checkCanary } from "#src/capabilities/compaction/application/compaction-canary.ts";
 import { audit } from "#src/engine/domain.ts";
 import type { RunRow } from "#src/engine/rows.ts";
 import { getSession } from "#src/engine/store.ts";
 import { mustExist, parseJson, row as rowOf } from "#src/shared/core.ts";
+import { checkedRow } from "#src/shared/schema.ts";
+
+const checkCanaryOutcomeRowSchema = z.object({ avg: z.number().nullable() });
 
 /** The state a canary outcome reads. */
 export interface CanaryHost {
@@ -30,7 +34,8 @@ export function checkCanaryOutcome(host: CanaryHost, run: RunRow, payload: Recor
     : { isOk: true, wrongSections: [] };
   const durationMs = run.started_at !== null ? now - run.started_at : null;
   const baseline = mustExist(
-    rowOf<{ avg: number | null }>(
+    checkedRow(
+      checkCanaryOutcomeRowSchema,
       host.db
         .query(
           `SELECT AVG(ended_at - started_at) AS avg FROM (SELECT started_at, ended_at FROM runs

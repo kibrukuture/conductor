@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { join } from "node:path";
+import { z } from "zod";
 import { type AcceptanceCriterion, attributeFailure, type JudgeContext, runAcceptance } from "#src/agent/verify.ts";
 import type { ConductorCheck } from "#src/capabilities/enforcement/index.ts";
 import { checkStepCommit } from "#src/capabilities/plans/application/evidence/step-check.ts";
@@ -19,6 +20,7 @@ import { classifyFinalGateFailure } from "#src/capabilities/plans/application/fi
 import { readVerdict, recordVerdict } from "#src/capabilities/plans/application/verdict-cache.ts";
 import { acceptancePaths } from "#src/capabilities/plans/application/verification-paths.ts";
 import { verifyWithFrames } from "#src/capabilities/plans/application/visual-frames.ts";
+import { stepRowSchema } from "#src/capabilities/plans/domain/plan.ts";
 import {
   assertStepBound,
   captureRunFileChanges,
@@ -39,9 +41,18 @@ import type { ConductorConfig } from "#src/shared/config.ts";
 import { parseJson, row as rowOf, rows as rowsOf, toJson } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import type { Logger } from "#src/shared/logging.ts";
+import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 import { workspaceStateDir } from "#src/shared/state-dir.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";
 import type { Tracer } from "#src/telemetry/tracing.ts";
+
+const verifyStepRowSchema = z.object({
+  base_commit: z.string().nullable(),
+  result_commit: z.string().nullable(),
+  untracked_paths_json: z.string(),
+});
+
+const verifiedRunRowSchema = z.object({ result_commit: z.string().nullable(), evidence_hash: z.string().nullable() });
 
 /** The engine state a verification pass reads. */
 export interface VerificationHost {
@@ -180,11 +191,10 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
   // read that tree, never the shared checkout that happens to be current.
   const acceptanceRoot = run?.worktree_path ?? workspace.root_path;
   if (run) {
-    const files = rowOf<{
-      base_commit: string | null;
-      result_commit: string | null;
-      untracked_paths_json: string;
-    }>(host.db.query("SELECT base_commit, result_commit, untracked_paths_json FROM runs WHERE id = ?").get(run.id));
+    const files = checkedRow(
+      verifyStepRowSchema,
+      host.db.query("SELECT base_commit, result_commit, untracked_paths_json FROM runs WHERE id = ?").get(run.id),
+    );
     if (files) {
       captureRunFileChanges({
         db: host.db,
@@ -383,7 +393,8 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
     }
   }
   if (hasPassed && run) {
-    const runFacts = rowOf<{ result_commit: string | null; evidence_hash: string | null }>(
+    const runFacts = checkedRow(
+      verifiedRunRowSchema,
       host.db.query("SELECT result_commit, evidence_hash FROM runs WHERE id = ?").get(run.id),
     );
     if (runFacts?.result_commit && runFacts.evidence_hash) {
@@ -525,7 +536,8 @@ export async function verifyPendingSteps(
   host: VerificationHost,
   limit = host.config.tuning.verifyBatch,
 ): Promise<number> {
-  const steps = rowsOf<StepRow>(
+  const steps = checkedRows(
+    stepRowSchema,
     host.db
       .query(
         "SELECT * FROM steps WHERE status = 'verifying' AND (verify_next_at IS NULL OR verify_next_at <= ?) ORDER BY updated_at LIMIT ?",

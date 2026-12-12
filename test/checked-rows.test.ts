@@ -1,0 +1,63 @@
+import { describe, expect, test } from "bun:test";
+import { pollRuntime, reapStaleThreads } from "#src/capabilities/runs/index.ts";
+import { statusLine } from "#src/engine/status-line.ts";
+import { FakeRuntime } from "#src/runtime/runtime/fake.ts";
+import type { TrackedRun } from "#src/runtime/runtime.ts";
+import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow, checkedRows, countRowSchema, idRowSchema } from "#src/shared/schema.ts";
+
+const NOW = 1_700_000_000_000;
+
+function seededDatabase() {
+  const db = openDatabase(":memory:");
+  db.query(
+    "INSERT INTO workspaces (id, name, root_path, policy_json, created_at, updated_at) VALUES (?,?,?,?,?,?)",
+  ).run("ws", "ws", "/nowhere", "{}", NOW, NOW);
+  db.query(
+    `INSERT INTO sessions (id, workspace_id, runtime, runtime_session_id, mode, thread_busy_since, created_at, updated_at)
+     VALUES (?,?,?,?,?,?,?,?)`,
+  ).run("se", "ws", "fake", "thread-1", "on", NOW - 600_000, NOW, NOW);
+  return db;
+}
+
+describe("a database row is checked when it is read", () => {
+  test("a row of another shape stops the read and names the column", () => {
+    const db = openDatabase(":memory:");
+    expect(() => checkedRow(idRowSchema, db.query("SELECT 7 AS id").get())).toThrow("id:");
+    expect(() => checkedRows(countRowSchema, db.query("SELECT NULL AS n").all())).toThrow("n:");
+  });
+
+  test("no row is null, and good rows pass", () => {
+    const db = openDatabase(":memory:");
+    expect(checkedRow(idRowSchema, db.query("SELECT 'a' AS id WHERE 0").get())).toBeNull();
+    expect(checkedRows(countRowSchema, db.query("SELECT 1 AS n UNION ALL SELECT 2").all())).toEqual([
+      { n: 1 },
+      { n: 2 },
+    ]);
+  });
+});
+
+describe("queries over no rows return null, not a number", () => {
+  test("a stuck session with no earlier record is still freed", () => {
+    expect(reapStaleThreads(seededDatabase(), NOW, 60_000)).toBe(1);
+  });
+
+  test("the status line works on a project without plans", () => {
+    expect(statusLine({ db: openDatabase(":memory:"), now: NOW })).toContain("no active plan");
+  });
+
+  test("a planning turn is polled with the run id it has", async () => {
+    const db = seededDatabase();
+    db.query(
+      "INSERT INTO planning_requests (id, session_id, goal, status, run_id, created_at, updated_at) VALUES (?,?,?,?,?,?,?)",
+    ).run("pr", "se", "goal", "pending", "run-1", NOW, NOW);
+    const runtime = new FakeRuntime();
+    const polled: TrackedRun[] = [];
+    runtime.poll = (trackedRuns = []) => {
+      polled.push(...trackedRuns);
+      return Promise.resolve([]);
+    };
+    await pollRuntime(db, runtime);
+    expect(polled).toEqual([{ runId: "pr", sessionId: "thread-1", runtimeRunId: "run-1" }]);
+  });
+});

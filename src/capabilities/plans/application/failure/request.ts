@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import {
   digestFor,
   type FailureKind,
@@ -10,6 +11,9 @@ import { audit } from "#src/engine/domain.ts";
 import type { StepRow } from "#src/engine/rows.ts";
 import { rows as rowsOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
+import { checkedRows } from "#src/shared/schema.ts";
+
+const requeueBlockedRepairsRowSchema = z.object({ id: z.string(), dispatch_blocked_json: z.string() });
 
 /** A typed repair: the digest is machine-readable and lives with the step. */
 export function requestRepair(
@@ -47,7 +51,8 @@ export function requestRepair(
  */
 export function requeueBlockedRepairs(db: Database, now: number, generation: string): number {
   return tx(db, () => {
-    const blocked = rowsOf<{ id: string; dispatch_blocked_json: string }>(
+    const blocked = checkedRows(
+      requeueBlockedRepairsRowSchema,
       db
         .query(
           "SELECT id, dispatch_blocked_json FROM steps WHERE status = 'blocked' AND dispatch_blocked_json IS NOT NULL AND attempt_count < 4",
