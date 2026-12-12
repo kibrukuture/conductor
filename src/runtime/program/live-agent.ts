@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { actionTextOf } from "#src/runtime/program/opencode-output.ts";
-import type { AgentUpdate, LiveAgent, LiveQuestion } from "#src/runtime/runtime/types.ts";
+import { actionTextOf, toolInputSchema } from "#src/runtime/program/opencode-output.ts";
+import type { AgentUpdate, LiveAgent, LiveQuestion, TodoItem } from "#src/runtime/runtime/types.ts";
 import { ConductorError, killGroup, parseJson } from "#src/shared/core.ts";
 
 /** The lines of the Agent Client Protocol that Conductor reads. Others are passed over. */
@@ -10,37 +10,49 @@ const replyLineSchema = z.object({
   result: z.json().optional(),
   error: z.object({ message: z.string(), data: z.json().optional() }).optional(),
 });
+const contentSchema = z.object({ type: z.literal("text"), text: z.string() });
 const textUpdateSchema = z.object({
-  sessionUpdate: z.literal("agent_message_chunk"),
+  sessionUpdate: z.enum(["agent_message_chunk", "agent_thought_chunk"]),
   messageId: z.string().optional(),
-  content: z.object({ type: z.literal("text"), text: z.string() }),
+  content: contentSchema,
 });
 const toolCallSchema = z.object({ sessionUpdate: z.literal("tool_call"), toolCallId: z.string(), name: z.string() });
+const todoStateSchema = z.enum(["pending", "in_progress", "completed", "cancelled"]);
 const toolUpdateSchema = z.object({
   sessionUpdate: z.literal("tool_call_update"),
   toolCallId: z.string(),
-  status: z.string().optional(),
-  rawInput: z
-    .object({ path: z.string().optional(), filePath: z.string().optional(), command: z.string().optional() })
+  status: z.enum(["pending", "in_progress", "completed", "failed"]).optional(),
+  rawInput: toolInputSchema
+    .extend({ todos: z.array(z.object({ content: z.string(), status: todoStateSchema })).optional() })
     .optional(),
 });
 const updateLineSchema = z.object({
   method: z.literal("session/update"),
   params: z.object({
-    sessionId: z.string(),
-    update: z.discriminatedUnion("sessionUpdate", [textUpdateSchema, toolCallSchema, toolUpdateSchema]),
+    update: z.union([textUpdateSchema, toolCallSchema, toolUpdateSchema]),
+  }),
+});
+/** Helper agents speak on the same line; this names the one that does. */
+const helperLineSchema = z.object({
+  params: z.object({
+    update: z.object({ _meta: z.object({ "opencode/child-session": z.object({ title: z.string() }) }) }),
   }),
 });
 const sessionSchema = z.object({ sessionId: z.string() });
 const turnSchema = z.object({ stopReason: z.string() });
 
-interface Turn {
-  readonly onUpdate: (update: AgentUpdate) => void;
-  /** The first line about a call names its tool, a later one says what it does. */
-  readonly toolNames: Map<string, string>;
-  messageId: string;
-  text: string;
-}
+type SessionEvent = z.infer<typeof updateLineSchema>["params"]["update"];
+
+const TODO_STATES: Readonly<Record<z.infer<typeof todoStateSchema>, TodoItem["state"]>> = {
+  pending: "open",
+  in_progress: "active",
+  completed: "done",
+  cancelled: "dropped",
+};
+/** Some services seal the thinking: one long run of letters that only they can read. */
+const SEALED_PATTERN = /^[\w.+/=-]*$/;
+/** A message that comes by itself has no end mark; after this long without a word it is complete. */
+const LATER_QUIET_MS = 2_500;
 
 type PromptPart =
   | { readonly type: "text"; readonly text: string }
@@ -58,7 +70,7 @@ interface LiveAgentSpec {
  * first message pays for its start, and the answer arrives as it is written.
  * It hangs on this process's pipe: when the chat goes away, so does it.
  */
-export function openLiveAgent(spec: LiveAgentSpec): LiveAgent {
+export function openLiveAgent(spec: LiveAgentSpec, onLater: (update: AgentUpdate) => void): LiveAgent {
   const child = Bun.spawn([...spec.command], {
     cwd: spec.cwd,
     env: { ...spec.env },
@@ -71,6 +83,8 @@ export function openLiveAgent(spec: LiveAgentSpec): LiveAgent {
   const answers = new Map<number, PromiseWithResolvers<unknown>>();
   let lastId = 0;
   let turn: Turn | null = null;
+  const laterEvents = new LaterEvents(onLater);
+  const laterTurn = new Turn((event) => laterEvents.handleEvent(event));
   let isGone = false;
 
   const sendMessage = async (message: Readonly<Record<string, unknown>>): Promise<void> => {
@@ -91,16 +105,22 @@ export function openLiveAgent(spec: LiveAgentSpec): LiveAgent {
     if (reply.success) {
       const answer = answers.get(reply.data.id);
       answers.delete(reply.data.id);
+      // The question is over with this line, also when more lines came with it.
+      turn = null;
       const { error } = reply.data;
       if (error) answer?.reject(new ConductorError("internal", error.message));
       else answer?.resolve(reply.data.result);
       return;
     }
     const line = updateLineSchema.safeParse(document);
-    if (line.success && turn) applyEvent(turn, line.data.params.update);
+    if (!line.success) return;
+    const helperLine = helperLineSchema.safeParse(document);
+    const helperTitle = helperLine.success ? helperLine.data.params.update._meta["opencode/child-session"].title : null;
+    (turn ?? laterTurn).read(line.data.params.update, helperTitle);
   };
   const reading = readLines(child.stdout, readLine).finally(() => {
     isGone = true;
+    laterEvents.close();
     for (const answer of answers.values()) answer.reject(goneError());
     answers.clear();
   });
@@ -119,7 +139,8 @@ export function openLiveAgent(spec: LiveAgentSpec): LiveAgent {
     isOpen: () => !isGone,
     async ask(question: LiveQuestion, onUpdate): Promise<string> {
       const sessionId = await sessionRequest;
-      const activeTurn: Turn = { onUpdate, toolNames: new Map(), messageId: "", text: "" };
+      const activeTurn = new Turn(onUpdate);
+      laterEvents.finish();
       turn = activeTurn;
       try {
         const prompt = await promptParts(question);
@@ -147,22 +168,101 @@ function goneError(): ConductorError {
   return new ConductorError("internal", "the agent program ended");
 }
 
-/** Only the last message is the answer; what the agent says between its steps is shown and replaced. */
-function applyEvent(turn: Turn, event: z.infer<typeof updateLineSchema>["params"]["update"]): void {
-  if (event.sessionUpdate === "agent_message_chunk") {
-    const messageId = event.messageId ?? "";
-    turn.text = messageId === turn.messageId ? turn.text + event.content.text : event.content.text;
-    turn.messageId = messageId;
-    turn.onUpdate({ kind: "text", text: turn.text });
-    return;
+/**
+ * Reads what the agent sends for one answer. Only the last message is the
+ * answer; what it says between its steps is shown and replaced.
+ */
+class Turn {
+  text = "";
+  private readonly tellEvent: (update: AgentUpdate) => void;
+  /** The first line about a call names its tool, a later one says what it does. */
+  private readonly toolNames = new Map<string, string>();
+  private messageId = "";
+  private thoughtId = "";
+  private thoughtText = "";
+
+  constructor(tellEvent: (update: AgentUpdate) => void) {
+    this.tellEvent = tellEvent;
   }
-  if (event.sessionUpdate === "tool_call") {
-    turn.toolNames.set(event.toolCallId, event.name);
-    return;
+
+  read(event: SessionEvent, helperTitle: string | null): void {
+    if (event.sessionUpdate === "tool_call") this.toolNames.set(event.toolCallId, event.name);
+    else if (event.sessionUpdate === "tool_call_update") this.readTool(event, helperTitle);
+    // A helper's own words go to the agent that asked it.
+    else if (helperTitle === null) this.readText(event);
   }
-  const name = turn.toolNames.get(event.toolCallId);
-  if (event.status === "in_progress" && name) {
-    turn.onUpdate({ kind: "action", text: actionTextOf(name, event.rawInput ?? {}) });
+
+  private readText(event: z.infer<typeof textUpdateSchema>): void {
+    const id = event.messageId ?? "";
+    const { text } = event.content;
+    if (event.sessionUpdate === "agent_thought_chunk") {
+      this.thoughtText = id === this.thoughtId ? this.thoughtText + text : text;
+      this.thoughtId = id;
+      if (!SEALED_PATTERN.test(this.thoughtText)) this.tellEvent({ kind: "thought", text: this.thoughtText });
+      return;
+    }
+    this.text = id === this.messageId ? this.text + text : text;
+    this.messageId = id;
+    this.tellEvent({ kind: "text", text: this.text });
+  }
+
+  private readTool(event: z.infer<typeof toolUpdateSchema>, helperTitle: string | null): void {
+    const name = this.toolNames.get(event.toolCallId);
+    if (!name || event.status === undefined || event.status === "pending") return;
+    if (name === "todowrite") {
+      const todoList = event.rawInput?.todos?.map(({ content, status }) => ({
+        text: content,
+        state: TODO_STATES[status],
+      }));
+      if (todoList && helperTitle === null) this.tellEvent({ kind: "todo", items: todoList });
+      return;
+    }
+    // Only the line that starts a call says what it is about.
+    const actionText = event.rawInput ? actionTextOf(name, event.rawInput) : "";
+    const text = actionText && helperTitle !== null ? `${helperTitle}: ${actionText}` : actionText;
+    const doneState = event.status === "failed" ? "failed" : "done";
+    this.tellEvent({
+      kind: "action",
+      id: event.toolCallId,
+      text,
+      state: event.status === "in_progress" ? "active" : doneState,
+    });
+  }
+}
+
+/** What comes after an answer. A message is passed on when it is complete. */
+class LaterEvents {
+  private readonly tellEvent: (update: AgentUpdate) => void;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private pendingText = "";
+
+  constructor(tellEvent: (update: AgentUpdate) => void) {
+    this.tellEvent = tellEvent;
+  }
+
+  handleEvent(event: AgentUpdate): void {
+    if (event.kind === "thought") return;
+    if (event.kind !== "text") {
+      this.tellEvent(event);
+      return;
+    }
+    // Texts grow; one that starts anew is the next message.
+    if (!event.text.startsWith(this.pendingText)) this.finish();
+    this.pendingText = event.text;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.finish(), LATER_QUIET_MS);
+  }
+
+  finish(): void {
+    this.close();
+    const text = this.pendingText;
+    this.pendingText = "";
+    if (text.trim()) this.tellEvent({ kind: "text", text });
+  }
+
+  close(): void {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
   }
 }
 

@@ -19,6 +19,7 @@ import {
 } from "#src/runtime/program/sandbox-profile.ts";
 import type {
   AgentAction,
+  AgentUpdate,
   LiveAgent,
   LiveAgentAccess,
   PromptOptions,
@@ -120,6 +121,9 @@ export class OpenCodeProgram implements RuntimeAdapter {
       autoupdate: false,
       share: "disabled",
       permission: TOOL_RULES,
+      // The one search service that answers without a key of the owner's.
+      websearch: { provider: "parallel" },
+      experimental: { todo: true },
       providers: {
         [provider.id]: {
           name: provider.id,
@@ -240,14 +244,15 @@ export class OpenCodeProgram implements RuntimeAdapter {
     return { programPath, configPath: this.writeConfig() };
   }
 
-  openLiveAgent(access: LiveAgentAccess): LiveAgent {
+  openLiveAgent(access: LiveAgentAccess, onLater: (update: AgentUpdate) => void): LiveAgent {
     const { programPath, configPath } = this.prepare();
     const profilePath = this.writeProfile(`chat_${ulid()}`, programPath, access);
-    return openLiveAgent({
+    const spec = {
       command: (this.options.wrapCommand ?? sandboxedCommand)(profilePath, [programPath, "acp"]),
       cwd: realpathSync(this.options.projectPath),
       env: this.env(configPath),
-    });
+    };
+    return openLiveAgent(spec, onLater);
   }
 
   interrupt(sessionId: string): Promise<void> {

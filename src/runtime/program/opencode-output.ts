@@ -20,13 +20,24 @@ const errorLineSchema = z.object({
 
 const lineSchema = z.discriminatedUnion("type", [textLineSchema, errorLineSchema]);
 
+/** What the owner is shown of a tool call. */
+export const toolInputSchema = z.object({
+  path: z.string().optional(),
+  filePath: z.string().optional(),
+  command: z.string().optional(),
+  query: z.string().optional(),
+  url: z.string().optional(),
+  pattern: z.string().optional(),
+  description: z.string().optional(),
+});
+
 const toolLineSchema = z.object({
   type: z.literal("tool_use"),
   timestamp: z.number(),
   part: z.object({
     tool: z.string(),
     state: z.object({
-      input: z.object({ path: z.string().optional(), filePath: z.string().optional(), command: z.string().optional() }),
+      input: toolInputSchema,
     }),
   }),
 });
@@ -44,6 +55,8 @@ const TOOL_WORDS: Readonly<Record<string, string>> = {
   list: "Looked through the files",
   webfetch: "Read a web page",
   websearch: "Searched the web",
+  subagent: "Asked a helper",
+  todowrite: "Updated the plan",
 };
 
 /** The last thing the agent finished, or null when `output` holds none. */
@@ -58,16 +71,13 @@ export function readLastAction(output: string): AgentAction | null {
   return null;
 }
 
-interface ToolInput {
-  readonly path?: string | undefined;
-  readonly filePath?: string | undefined;
-  readonly command?: string | undefined;
-}
-
 /** One step of the agent in words the owner reads. */
-export function actionTextOf(tool: string, input: ToolInput): string {
+export function actionTextOf(tool: string, input: z.infer<typeof toolInputSchema>): string {
   const path = input.path ?? input.filePath;
   const word = TOOL_WORDS[tool] ?? `Used ${tool}`;
+  if (tool === "webfetch" && input.url) return `Read ${input.url}`;
+  const detail = tool === "subagent" ? input.description : (input.query ?? input.pattern);
+  if (detail && !input.command) return `${word}: ${detail}`;
   const isOnPath = word === "Read" || word === "Edited" || word === "Wrote";
   const target = input.command ?? (isOnPath && path ? path : "");
   // Agents go to their folder in every command; what they do there is what counts.

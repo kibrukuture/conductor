@@ -168,7 +168,7 @@ describe("the agent's last action", () => {
   test("names the command, and never guesses about an unknown tool", () => {
     const command = `bun test ${inWorktree("tests/a.test.ts")}`;
     expect(readLastAction(lineOf("shell", { command }, 3))?.text).toBe("Ran bun test tests/a.test.ts");
-    expect(readLastAction(lineOf("grep", { path: "/p", pattern: "x" }, 3))?.text).toBe("Searched the code");
+    expect(readLastAction(lineOf("grep", { path: "/p", pattern: "x" }, 3))?.text).toBe("Searched the code: x");
     expect(readLastAction(lineOf("diagram", {}, 3))?.text).toBe("Used diagram");
     expect(readLastAction("")).toBeNull();
   });

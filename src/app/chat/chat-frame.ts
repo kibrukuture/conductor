@@ -1,3 +1,6 @@
+import { drawAnswerState } from "#src/app/answer/answer-frame.ts";
+import type { AnswerState } from "#src/app/answer/answer-state.ts";
+import { drawRichText } from "#src/app/answer/rich-text.ts";
 import { isImageFile } from "#src/app/chat/attached-file.ts";
 import type { ChatMessage } from "#src/app/chat/chat-message.ts";
 import { type ComposerState, composerRows } from "#src/app/chat/composer.ts";
@@ -37,8 +40,12 @@ export interface ChatSnapshot {
   readonly noticeText: string | null;
   /** What Conductor is busy with that is not an order, such as a question. */
   readonly busyText: string | null;
+  /** What the agent does and thinks for the answer it is working on. */
+  readonly answerState: AnswerState;
   /** The answer as far as it is written. */
   readonly answerText: string | null;
+  /** What was done for an answer, by message. */
+  readonly workTexts: ReadonlyMap<string, string>;
   readonly isStopped: boolean;
   /** How many rows the owner scrolled back. */
   readonly scrollOffset: number;
@@ -124,7 +131,7 @@ function drawTranscript(snapshot: ChatSnapshot, options: ChatFrameOptions): stri
   const openId = [...snapshot.orders].find(([, order]) => !isEnded(order))?.[0] ?? taskIds.at(-1);
   const blocks = snapshot.messages.map((message) => {
     const order = message.task_id ? snapshot.orders.get(message.task_id) : undefined;
-    if (!message.task_id || !order) return drawMessage(message, options);
+    if (!message.task_id || !order) return drawMessage(message, snapshot.workTexts.get(message.id), options);
     return drawOrder(
       snapshot,
       order,
@@ -132,9 +139,12 @@ function drawTranscript(snapshot: ChatSnapshot, options: ChatFrameOptions): stri
       options,
     );
   });
+  const beatSymbol = BEAT_SYMBOLS[options.beat % BEAT_SYMBOLS.length] ?? "◐";
+  const stateLines = drawAnswerState(snapshot.answerState, { ...options, beatSymbol });
+  if (stateLines.length > 0) blocks.push(stateLines);
   if (snapshot.answerText) blocks.push(drawAnswer(snapshot.answerText, options));
   if (snapshot.busyText) {
-    const symbol = colored("cyan", BEAT_SYMBOLS[options.beat % BEAT_SYMBOLS.length] ?? "◐", options.isColor);
+    const symbol = colored("cyan", beatSymbol, options.isColor);
     blocks.push([
       ` ${symbol}  ${colored("dim", clipText(cleanText(snapshot.busyText), options.width - 5), options.isColor)}`,
     ]);
@@ -156,12 +166,15 @@ function wrappedBody(body: string, width: number): string[] {
   return body.split("\n").flatMap((line) => wrapText(cleanText(line), width - 5, MESSAGE_LIMIT));
 }
 
-function drawAnswer(body: string, { width }: ChatFrameOptions): string[] {
-  return wrappedBody(body, width).map((line) => `    ${line}`.trimEnd());
+function drawAnswer(body: string, { width, isColor }: ChatFrameOptions): string[] {
+  return drawRichText(body, width - 5, isColor).map((line) => `    ${line}`.trimEnd());
 }
 
-function drawMessage(message: ChatMessage, options: ChatFrameOptions): string[] {
-  if (message.author === "conductor") return drawAnswer(message.body, options);
+function drawMessage(message: ChatMessage, workText: string | undefined, options: ChatFrameOptions): string[] {
+  if (message.author === "conductor") {
+    const workLines = workText ? ["", `    ${colored("dim", workText, options.isColor)}`] : [];
+    return [...drawAnswer(message.body, options), ...workLines];
+  }
   const { width, isColor } = options;
   const lines = wrappedBody(message.body, width);
   return lines.map((line, index) => {

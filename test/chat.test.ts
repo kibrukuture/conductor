@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { EMPTY_ANSWER_STATE } from "#src/app/answer/answer-state.ts";
 import { droppedPaths, isImageFile, keepOwnerFile, keepPastedText } from "#src/app/chat/attached-file.ts";
 import { codeRows, drawChanges } from "#src/app/chat/change-frame.ts";
 import { parseDiff } from "#src/app/chat/change-set.ts";
@@ -285,6 +286,8 @@ describe("the chat screen", () => {
     noticeText: null,
     busyText: null,
     answerText: null,
+    answerState: EMPTY_ANSWER_STATE,
+    workTexts: new Map(),
     isStopped: false,
     scrollOffset: 0,
   };
