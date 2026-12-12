@@ -69,9 +69,11 @@ describe("compile-time type tests", () => {
     expect(impossible).toBeFunction();
   });
 
-  test("parseJson returns the requested type", () => {
+  test("checkedJson returns the type of its schema", () => {
     expectTypeOf(checkedJson(z.number(), "1", 0)).toEqualTypeOf<number>();
-    expectTypeOf(checkedJson(z.object({ a: z.string() }).nullable(), "{}", null)).toEqualTypeOf<{ a: string } | null>();
+    expectTypeOf(checkedJson(z.object({ a: z.string() }).nullable(), "null", null)).toEqualTypeOf<{
+      a: string;
+    } | null>();
   });
 
   test("the runtime assertions themselves execute", () => {

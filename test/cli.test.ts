@@ -4,7 +4,7 @@ import { type CliContext, runCli } from "#src/app/cli.ts";
 import { getPlan } from "#src/capabilities/plans/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist } from "#src/shared/core.ts";
-import { decoded, makeCtx, type TestCtx, THREE_STEPS } from "#test/helpers.ts";
+import { decoded, makeCtx, messageOf, rejectionOf, type TestCtx, THREE_STEPS } from "#test/helpers.ts";
 
 describe("cli", () => {
   let ctx: TestCtx;
@@ -53,9 +53,8 @@ describe("cli", () => {
 
   test("steps that are not valid are refused instead of read as none", async () => {
     for (const steps of ["[{", "{}", '[{"key":"a"}]']) {
-      const { code, json } = await run("plan", "create", "--session", ctx.sessionId, "--steps", steps);
-      expect(code).not.toBe(0);
-      expect(JSON.stringify(json)).toContain("steps must be an array of steps");
+      const refusal = await rejectionOf(run("plan", "create", "--session", ctx.sessionId, "--steps", steps));
+      expect(messageOf(refusal)).toContain("steps must be an array of steps");
     }
   });
 

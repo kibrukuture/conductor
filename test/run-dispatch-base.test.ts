@@ -56,7 +56,6 @@ const runBindingSchema = z.object({
   base_commit: z.string().nullable(),
   result_commit: z.string().nullable(),
   changed_paths_json: z.string().nullable(),
-  base_kind: z.string().nullable(),
 });
 
 type RunBinding = z.infer<typeof runBindingSchema>;

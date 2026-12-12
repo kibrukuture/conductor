@@ -74,17 +74,14 @@ describe("the Steward command", () => {
     const result = await cli(ctx, ["steward", "status"]);
     expect(result.code).toBe(0);
     const row = checkedJson(
-      z.object({ state: z.string(), activeTitle: z.string(), nextPlanId: z.string() }),
+      z.object({ state: z.string(), activeTitle: z.string(), nextPlanId: z.string().nullable() }),
       result.text,
-      {
-        state: "",
-        activeTitle: "",
-        nextPlanId: "",
-      },
+      { state: "", activeTitle: "", nextPlanId: "" },
     );
     expect(row.state).toBe("driving");
     expect(row.activeTitle).toBe("active");
-    expect(row.nextPlanId).toBeDefined();
+    // No next plan is chosen while one is active.
+    expect(row.nextPlanId).toBeNull();
   });
 
   test("run calls the loop once and prints the decision", async () => {
