@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { createDraftPlan, parsePlanProposal, validateProposal, WORK_ONLY_RULE } from "#src/agent/planner.ts";
 import { composePrompt } from "#src/agent/prompt.ts";
+import { renderCodeRules } from "#src/capabilities/enforcement/index.ts";
 import type { PlanLifecycleHost } from "#src/capabilities/plans/application/plan-lifecycle.ts";
 import { createPlan } from "#src/capabilities/plans/application/plan-lifecycle.ts";
 import { taskRowSchema } from "#src/engine/domain/types.ts";
@@ -42,10 +43,12 @@ function composePlanningPrompt(host: PlanDraftHost, goal: string, rejection: str
       constraints: [
         "Reply with exactly one fenced json block and nothing else that matters.",
         WORK_ONLY_RULE,
+        "Every step must be possible under the code rules below. Acceptance proves what the program does by running it, never that a certain text or type declaration is in a file.",
         'Shape: {"title": string, "goal": string, "steps": [{"key": string, "title": string, "description": string, "acceptance": [{"kind": "command", "command": string}], "dependsOn": string[]}]}',
       ],
       context: {},
       notDo: ["Do not edit files in this turn."],
+      codeRules: renderCodeRules(),
       ...(rejection
         ? {
             previousAttempt: {

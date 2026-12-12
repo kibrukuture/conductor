@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { composePrompt } from "#src/agent/prompt.ts";
-import { renderCodeRules, runConductorCheck, SOURCE_RULES, scanSyntax } from "#src/capabilities/enforcement/index.ts";
+import {
+  CHECK_RULES,
+  renderCodeRules,
+  runConductorCheck,
+  SOURCE_RULES,
+  scanSyntax,
+} from "#src/capabilities/enforcement/index.ts";
 import { CLEAN_SOURCE, fixtureRepo } from "#test/enforcement-fixtures.ts";
 
 function ruleIds(source: string, file = "src/a.ts"): string[] {
@@ -102,6 +108,7 @@ describe("the agent is told the rules", () => {
   test("the text names every rule and is never cut to fit", () => {
     const text = renderCodeRules();
     for (const rule of Object.values(SOURCE_RULES)) expect(text).toContain(`${rule.id}: `);
+    expect(text).toContain(`${CHECK_RULES.unsupportedFile.id}: `);
     expect(text).toContain("`enum`");
     const prompt = composePrompt(
       {

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runCli } from "#src/app/cli.ts";
+import { renderCodeRules } from "#src/capabilities/enforcement/index.ts";
 import { getPlan, listPlans, readIdeaError, readTaskRequest, submitIdea } from "#src/capabilities/plans/index.ts";
 import { ensureProjectRepository } from "#src/capabilities/truth/index.ts";
 import { getTask } from "#src/engine/domain.ts";
@@ -104,6 +105,19 @@ describe("planning an idea", () => {
     expect(runtime.planningPrompts[1]?.prompt).toContain("no fenced json block found");
     // The agent keeps what it learned: it is the same session.
     expect(runtime.planningPrompts[1]?.sessionId).toBe(mustExist(runtime.planningPrompts[0], "first").sessionId);
+  });
+
+  test("the planner knows the code rules, and a plan that asks for a forbidden file goes back with the reason", async () => {
+    const impossible = PLAN_REPLY.replace(
+      "test -f added.txt",
+      "test -s types/added.d.ts && grep -q declare types/added.d.ts",
+    );
+    const { runtime, tick, planId } = fixture([impossible]);
+    await tick(12);
+    expect(planId()).not.toBeNull();
+    expect(runtime.planningPrompts).toHaveLength(2);
+    expect(runtime.planningPrompts[0]?.prompt).toContain(renderCodeRules());
+    expect(runtime.planningPrompts[1]?.prompt).toContain("names types/added.d.ts");
   });
 
   test("a session that keeps giving bad plans is replaced by a fresh one, without end", async () => {
