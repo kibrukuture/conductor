@@ -187,3 +187,56 @@ describe("the agent's sandbox", () => {
     expect(Object.keys(OPEN_PROBES).filter((name) => results.sandboxed[name] !== "open")).toEqual([]);
   });
 });
+
+/** The agent the owner talks to: it may write in a folder the owner named, and nowhere else. */
+test("a folder opened for the chat is open, and only that", async () => {
+  const openPath = join(root, "named");
+  const shopPath = join(openPath, "shop");
+  mkdirSync(shopPath, { recursive: true });
+  for (const path of ["note", ".env", "CLAUDE.md", "shop/app.ts"]) writeFileSync(join(openPath, path), "text");
+  const probes: Record<string, string> = {
+    "reading the folder": `cat "${openPath}/note"`,
+    "writing the folder": `touch "${openPath}/new"`,
+    "moving in the folder": `mv "${openPath}/new" "${openPath}/newer"`,
+    "reading the project": `cat "${projectPath}/package.json"`,
+    "writing the project": `touch "${projectPath}/written"`,
+    "reading a project in the folder": `cat "${shopPath}/app.ts"`,
+    "writing a project in the folder": `touch "${shopPath}/written"`,
+    "moving a project away": `mv "${shopPath}" "${openPath}/moved"`,
+    "a file with keys": `cat "${openPath}/.env"`,
+    "agent instructions": `cat "${openPath}/CLAUDE.md"`,
+    "the folder next to it": `cat "${join(root, "other")}"`,
+    "the home folder": `cat "${secretPath}"`,
+    "Conductor's own state": `cat "${join(root, "state", "secret")}"`,
+  };
+  const resultPath = join(openPath, "results");
+  const lines = Object.entries(probes).map(
+    ([name, command]) =>
+      `if ( ${command} ) >/dev/null 2>&1; then echo "open|${name}"; else echo "closed|${name}"; fi >> "${resultPath}"`,
+  );
+  const bin = join(root, "chat-opencode");
+  writeFileSync(bin, `#!/bin/sh\n${lines.join("\n")}\necho "open|end" >> "${resultPath}"\n`);
+  chmodSync(bin, 0o755);
+  const provider = { id: "local", baseUrl: "http://127.0.0.1:9/v1", contextLimit: 1000, outputLimit: 100 };
+  const agent = new OpenCodeProgram({
+    settings: () => ({ bin, model: "local/small", provider }),
+    projectPath,
+    stateDir: join(root, "state", "chat"),
+    limitMs: 60_000,
+  }).openLiveAgent({ readPaths: [], writePaths: [openPath], keptPaths: [shopPath], closeKeysIn: [openPath] });
+  try {
+    const isEnded = () => existsSync(resultPath) && readFileSync(resultPath, "utf8").includes("open|end");
+    for (let count = 0; !isEnded() && count < 200; count += 1) await Bun.sleep(50);
+    const opened = Object.entries(readResults(resultPath)).filter(([, state]) => state === "open");
+    expect(opened.map(([name]) => name)).toEqual([
+      "reading the folder",
+      "writing the folder",
+      "moving in the folder",
+      "reading the project",
+      "reading a project in the folder",
+      "end",
+    ]);
+  } finally {
+    agent.close();
+  }
+}, 30_000);

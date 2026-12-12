@@ -1,6 +1,7 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { backgroundRunStarter } from "#src/app/chat/background-run.ts";
+import type { ChatHost } from "#src/app/chat/chat-terminal.ts";
 import { copyText } from "#src/app/chat/clipboard-text.ts";
 import { openChat } from "#src/app/chat/open-chat.ts";
 import { runCheckCommand } from "#src/app/cli/commands-check.ts";
@@ -14,7 +15,7 @@ import { helpText } from "#src/app/cli/help-text.ts";
 import { buildConductor, type CliContext, parseArgs } from "#src/app/cli/setup.ts";
 import { updateConductor } from "#src/app/cli/update.ts";
 import { ownerSettingsPath } from "#src/app/config-source.ts";
-import { ownerTerminal } from "#src/app/live/live-terminal.ts";
+import { ownerTerminal, type TerminalOutput } from "#src/app/live/live-terminal.ts";
 import { loadConfig } from "#src/shared/config.ts";
 import { ConductorError, flag } from "#src/shared/core.ts";
 import { parseEvalCases, runClassifierEval, runProposalEval, scoreOutcomes } from "#src/telemetry/eval.ts";
@@ -29,6 +30,22 @@ function openingText(cwd: string, workspaceRoot: string): string | undefined {
   return `Working in ${workspaceRoot.replace(homedir(), "~")}`;
 }
 
+/** The chat in one project. It can open the next one itself, when the owner names another place. */
+function chatHost(
+  terminal: TerminalOutput,
+  place: { readonly configPath?: string | undefined; readonly projectPath?: string },
+): ChatHost {
+  const { conductor, config } = buildConductor({ ...place, terminal });
+  return {
+    conductor,
+    config,
+    configPath: conductor.configPath ?? ownerSettingsPath(),
+    startWork: backgroundRunStarter(conductor),
+    copyText: (text) => copyText(text, terminal),
+    openProject: (projectPath) => chatHost(terminal, { projectPath }),
+  };
+}
+
 export async function runCli(argv: string[], context?: Partial<CliContext>): Promise<number> {
   const parsed = parseArgs(argv);
   const command = parsed.positionalArgs[0];
@@ -40,17 +57,8 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
     return 0;
   }
   if (!command && chatTerminal) {
-    const { conductor, config } = buildConductor({ configPath: flag(parsed.flags, "config"), terminal: chatTerminal });
-    const configPath = conductor.configPath ?? ownerSettingsPath();
-    const host = {
-      conductor,
-      config,
-      configPath,
-      startWork: backgroundRunStarter(conductor),
-      copyText: (text: string) => copyText(text, chatTerminal),
-      openingText: openingText(process.cwd(), conductor.workspaceRoot),
-    };
-    return openChat(host, chatTerminal);
+    const host = chatHost(chatTerminal, { configPath: flag(parsed.flags, "config") });
+    return openChat({ ...host, openingText: openingText(process.cwd(), host.conductor.workspaceRoot) }, chatTerminal);
   }
   // Without a command there was nothing to open the chat on, and the help was shown.
   if (!command) return 0;

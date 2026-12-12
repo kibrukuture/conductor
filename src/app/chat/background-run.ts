@@ -28,7 +28,7 @@ export function backgroundRunStarter(conductor: Conductor): () => void {
 function startRun(root: string, onExit: () => void): void {
   const run = Bun.spawn([...CONDUCTOR_ARGV, "run", "--quiet"], {
     cwd: root,
-    env: process.env,
+    env: { ...process.env, CONDUCTOR_WORKSPACE: root },
     stdin: "ignore",
     stdout: "ignore",
     stderr: "ignore",

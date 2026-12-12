@@ -17,7 +17,8 @@ export function touchesUiSurface(step: {
 }): boolean {
   const text = `${step.title} ${step.description} ${JSON.stringify(step.acceptance ?? [])}`;
   // `.vela` is a test workload, never a UI signal for Conductor.
-  return /(^|[\s/])(ui|desktop|web)\//i.test(text) || /\.(tsx|jsx|html|css|scss)\b/i.test(text);
+  // A real file is meant: ".ts/.tsx" names a language, and ~/Desktop/ is a place on the owner's computer.
+  return /(^|[\s/])(ui|desktop|web)\//.test(text) || /[\w\])]\.(tsx|jsx|html|css|scss)\b/i.test(text);
 }
 
 function evidencePath(key: string): string {

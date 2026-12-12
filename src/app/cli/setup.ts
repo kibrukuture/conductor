@@ -115,10 +115,14 @@ export function buildConductor(
     terminal?: TerminalOutput | undefined;
     /** Nobody reads the output: technical logs go to the file too. */
     isQuiet?: boolean | undefined;
+    /** Work in this folder instead of the current one. */
+    projectPath?: string | undefined;
   } = {},
 ): CliContext {
   // Conductor's own config only: a conductor.json in the project is ignored.
-  const source = resolveConfig({ explicitPath: options.configPath, cwd: process.cwd(), env: process.env });
+  const { projectPath } = options;
+  const env = projectPath ? { ...process.env, CONDUCTOR_WORKSPACE: projectPath } : process.env;
+  const source = resolveConfig({ explicitPath: options.configPath, cwd: process.cwd(), env });
   const { config, configPath, workspaceRoot } = source;
   const runtime = createRuntime(config, workspaceRoot, configPath);
   const metrics = config.metrics.enabled ? new InMemoryMetrics() : undefined;

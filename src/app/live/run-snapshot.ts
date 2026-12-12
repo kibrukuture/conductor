@@ -196,7 +196,9 @@ async function planningText(conductor: Conductor, taskId: string, now: number): 
 function actionText(conductor: Conductor, action: AgentAction, now: number): string {
   const text = redactSecrets(action.text).text.replaceAll(`${conductor.workspaceRoot}/`, "");
   const ageSeconds = Math.max(0, Math.round((now - action.at) / 1000));
-  return ageSeconds < 20 ? text : `Thinking. Last action ${ageSeconds}s ago: ${text}`;
+  if (ageSeconds < 20) return text;
+  const ageText = ageSeconds < 120 ? `${ageSeconds}s` : `${Math.floor(ageSeconds / 60)} minutes`;
+  return `The model is thinking, ${ageText} so far. Before that: ${text}`;
 }
 
 async function currentText(

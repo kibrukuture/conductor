@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
 import { handleMcpMessage } from "#src/app/mcp.ts";
+import { touchesUiSurface } from "#src/capabilities/plans/application/evidence/visual-evidence.ts";
 import { getPlanSteps, listPlans } from "#src/capabilities/plans/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
@@ -54,6 +55,12 @@ describe("UI evidence policy", () => {
   test("the shipped defaults demand visual evidence and a design review", () => {
     expect(DEFAULT_CONFIG.policy.requireVisualEvidence).toBe(true);
     expect(DEFAULT_CONFIG.policy.requireDesignReview).toBe(true);
+  });
+
+  test("a place on the owner's computer and the name of a language are no UI files", () => {
+    const step = { title: "Add the parser", description: "In ~/Desktop/todo-app; all .ts/.tsx, no .js" };
+    expect(touchesUiSurface(step)).toBe(false);
+    expect(touchesUiSurface({ ...step, description: "edit src/App.tsx" })).toBe(true);
   });
 
   test("policy on: a UI step gets a screenshot criterion appended", () => {

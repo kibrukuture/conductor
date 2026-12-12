@@ -37,6 +37,8 @@ export interface ChatSnapshot {
   readonly noticeText: string | null;
   /** What Conductor is busy with that is not an order, such as a question. */
   readonly busyText: string | null;
+  /** The answer as far as it is written. */
+  readonly answerText: string | null;
   readonly isStopped: boolean;
   /** How many rows the owner scrolled back. */
   readonly scrollOffset: number;
@@ -99,12 +101,12 @@ function drawHead(snapshot: ChatSnapshot, width: number, isColor: boolean): stri
 
 function drawWelcome(lastTitle: string | null, width: number, isColor: boolean): string[] {
   const lines = [
-    "Say it in your own words. Conductor plans it, builds it, checks it and merges it.",
-    "Paste or drop in pictures and files. You can give the next order while it works.",
+    "Say it in your own words. Software is planned, built, checked and merged.",
+    "Ask anything too: I look things up, read your files and do small jobs, in any folder you name.",
   ];
   return [
     "",
-    ` ${colored("cyan", "●", isColor)}  ${colored("bold", "What should I build?", isColor)}`,
+    ` ${colored("cyan", "●", isColor)}  ${colored("bold", "What should I do?", isColor)}`,
     ...lines.flatMap((line) => wrapText(line, width - 5, 3)).map((line) => ` ${colored("dim", "┊", isColor)}  ${line}`),
     ...(lastTitle
       ? [
@@ -130,9 +132,12 @@ function drawTranscript(snapshot: ChatSnapshot, options: ChatFrameOptions): stri
       options,
     );
   });
+  if (snapshot.answerText) blocks.push(drawAnswer(snapshot.answerText, options));
   if (snapshot.busyText) {
     const symbol = colored("cyan", BEAT_SYMBOLS[options.beat % BEAT_SYMBOLS.length] ?? "◐", options.isColor);
-    blocks.push([` ${symbol}  ${colored("dim", snapshot.busyText, options.isColor)}`]);
+    blocks.push([
+      ` ${symbol}  ${colored("dim", clipText(cleanText(snapshot.busyText), options.width - 5), options.isColor)}`,
+    ]);
   }
   return blocks.flatMap((lines) => [...lines, ""]);
 }
@@ -147,9 +152,18 @@ function drawOrder(
   return place.isFull ? drawIdea(orderSnapshot, FULL_HEIGHT, lineOptions) : [shortIdeaLine(orderSnapshot, lineOptions)];
 }
 
-function drawMessage(message: ChatMessage, { width, isColor }: ChatFrameOptions): string[] {
-  const lines = message.body.split("\n").flatMap((line) => wrapText(cleanText(line), width - 5, MESSAGE_LIMIT));
-  if (message.author === "conductor") return lines.map((line) => `    ${line}`.trimEnd());
+function wrappedBody(body: string, width: number): string[] {
+  return body.split("\n").flatMap((line) => wrapText(cleanText(line), width - 5, MESSAGE_LIMIT));
+}
+
+function drawAnswer(body: string, { width }: ChatFrameOptions): string[] {
+  return wrappedBody(body, width).map((line) => `    ${line}`.trimEnd());
+}
+
+function drawMessage(message: ChatMessage, options: ChatFrameOptions): string[] {
+  if (message.author === "conductor") return drawAnswer(message.body, options);
+  const { width, isColor } = options;
+  const lines = wrappedBody(message.body, width);
   return lines.map((line, index) => {
     const pointerText = index === 0 ? colored("cyan", "❯", isColor) : " ";
     return ` ${pointerText}  ${colored("bold", line, isColor)}`;
@@ -227,7 +241,8 @@ function cleanHint(text: string | null): string | null {
 
 function placeholderText(snapshot: ChatSnapshot): string {
   if (snapshot.isStopped) return "Stopped. /resume continues";
-  return isEmpty(snapshot) ? "Build me…" : "Next order, or a question";
+  if (snapshot.busyText) return "Write the next one, or press esc to stop this";
+  return "Ask or order anything";
 }
 
 function filesText(composerState: ComposerState, width: number, isColor: boolean): string {

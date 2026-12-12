@@ -58,6 +58,37 @@ export interface AgentAction {
   readonly at: number;
 }
 
+/** What an agent does while it answers: the answer so far, or the step it is on. */
+export interface AgentUpdate {
+  readonly kind: "text" | "action";
+  readonly text: string;
+}
+
+export interface LiveQuestion {
+  readonly text: string;
+  readonly files: readonly string[];
+}
+
+/** An agent that stays open for a conversation. */
+export interface LiveAgent {
+  isOpen(): boolean;
+  /** One question at a time. The result is the whole last message. */
+  ask(question: LiveQuestion, onUpdate: (update: AgentUpdate) => void): Promise<string>;
+  /** Ends the running answer; the conversation stays. */
+  stop(): void;
+  close(): void;
+}
+
+/** What a live agent may reach besides the project, which it may always read. */
+export interface LiveAgentAccess {
+  readonly writePaths: readonly string[];
+  readonly readPaths: readonly string[];
+  /** Below a write path, but not to be changed: projects, which only orders change. */
+  readonly keptPaths: readonly string[];
+  /** The owner's folders, where files that hold keys stay closed. */
+  readonly closeKeysIn?: readonly string[];
+}
+
 export interface RuntimeAdapter {
   readonly id: string;
   listSessions(workspace: WorkspaceRef): Promise<RuntimeSession[]>;
@@ -88,6 +119,8 @@ export interface RuntimeAdapter {
   activity?: ((sessionId: string) => Promise<number | null>) | undefined;
   /** Optional: the last thing the agent did in a session, in words the owner reads. */
   lastAction?: ((sessionId: string) => Promise<AgentAction | null>) | undefined;
+  /** Optional: an agent that stays open and answers as it writes. */
+  openLiveAgent?: ((access: LiveAgentAccess) => LiveAgent) | undefined;
   /** Optional: ask the runtime to compact its own conversation. */
   compact?: ((sessionId: string) => Promise<void>) | undefined;
   /** Optional: resolve a manifest to the workspace this adapter will use. */

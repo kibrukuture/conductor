@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { openLiveAgent } from "#src/runtime/program/live-agent.ts";
 import { readLastAction, readOpenCodeOutput } from "#src/runtime/program/opencode-output.ts";
 import {
   lastWriteAt,
@@ -18,6 +19,8 @@ import {
 } from "#src/runtime/program/sandbox-profile.ts";
 import type {
   AgentAction,
+  LiveAgent,
+  LiveAgentAccess,
   PromptOptions,
   RunHandle,
   RuntimeAdapter,
@@ -138,19 +141,26 @@ export class OpenCodeProgram implements RuntimeAdapter {
     return path;
   }
 
-  /** The step's worktree may be written; without one the project is only read, as for planning. */
-  private writeProfile(runId: string, programPath: string, worktree: string | null, files: readonly string[]): string {
+  /** The project is only read, unless the access names a folder in it. */
+  private writeProfile(runId: string, programPath: string, access: LiveAgentAccess): string {
     const providerUrl = new URL(this.options.settings().provider.baseUrl);
     const providerPort = Number(providerUrl.port || (providerUrl.protocol === "https:" ? 443 : 80));
     const closedPorts = new Set([...listeningPorts(), ...(this.options.ownPorts ?? [])]);
     closedPorts.delete(providerPort);
     const projectPath = realpathSync(this.options.projectPath);
     const profile = sandboxProfile({
-      closeInstructionsIn: projectPath,
-      readPaths: [projectPath, realpathSync(this.configDir), programPath, realpathSync(process.execPath), ...files],
-      writePaths: [realpathSync(this.homeDir), ...(worktree ? [worktree] : [])],
+      closeInstructionsIn: [projectPath, ...access.readPaths, ...access.writePaths],
+      readPaths: [
+        projectPath,
+        realpathSync(this.configDir),
+        programPath,
+        realpathSync(process.execPath),
+        ...access.readPaths,
+      ],
+      writePaths: [realpathSync(this.homeDir), ...access.writePaths],
       // Conductor runs git here later: what git reads must not come from the agent.
-      keptPaths: [join(projectPath, ".git"), ...(worktree ? [join(worktree, ".git")] : [])],
+      keptPaths: [join(projectPath, ".git"), ...access.keptPaths],
+      closeKeysIn: access.closeKeysIn ?? [],
       closedPorts: [...closedPorts],
     });
     const path = join(this.configDir, `${safeId(runId)}.sb`);
@@ -203,15 +213,17 @@ export class OpenCodeProgram implements RuntimeAdapter {
     if ((await this.getSession(sessionId)).status === "busy") {
       throw new ConductorError("conflict", `agent session ${sessionId} is still working`, undefined, true);
     }
-    const programPath = this.programPath();
-    mkdirSync(join(this.homeDir, "tmp"), { recursive: true, mode: 0o700 });
-    const configPath = this.writeConfig();
+    const { programPath, configPath } = this.prepare();
     const worktree = options.worktree ? realpathSync(options.worktree) : null;
     const { model } = this.options.settings();
     const args = ["run", "--standalone", "--format", "json", "--auto", "--model", model, "--session", sessionId];
     const files = (options.files ?? []).filter((path) => existsSync(path)).map((path) => realpathSync(path));
     args.push(...files.flatMap((path) => ["--file", path]));
-    const profilePath = this.writeProfile(runId, programPath, worktree, files);
+    const profilePath = this.writeProfile(runId, programPath, {
+      readPaths: files,
+      writePaths: worktree ? [worktree] : [],
+      keptPaths: worktree ? [join(worktree, ".git")] : [],
+    });
     startProgram(runDir, {
       command: (this.options.wrapCommand ?? sandboxedCommand)(profilePath, [programPath, ...args]),
       cwd: worktree ?? realpathSync(this.options.projectPath),
@@ -220,6 +232,22 @@ export class OpenCodeProgram implements RuntimeAdapter {
       limitMs: this.options.limitMs,
     });
     return runHandle;
+  }
+
+  private prepare(): { readonly programPath: string; readonly configPath: string } {
+    const programPath = this.programPath();
+    mkdirSync(join(this.homeDir, "tmp"), { recursive: true, mode: 0o700 });
+    return { programPath, configPath: this.writeConfig() };
+  }
+
+  openLiveAgent(access: LiveAgentAccess): LiveAgent {
+    const { programPath, configPath } = this.prepare();
+    const profilePath = this.writeProfile(`chat_${ulid()}`, programPath, access);
+    return openLiveAgent({
+      command: (this.options.wrapCommand ?? sandboxedCommand)(profilePath, [programPath, "acp"]),
+      cwd: realpathSync(this.options.projectPath),
+      env: this.env(configPath),
+    });
   }
 
   interrupt(sessionId: string): Promise<void> {
