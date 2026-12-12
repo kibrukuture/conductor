@@ -2,6 +2,7 @@ import { isImageFile } from "#src/app/chat/attached-file.ts";
 import type { ChatMessage } from "#src/app/chat/chat-message.ts";
 import { type ComposerState, composerRows } from "#src/app/chat/composer.ts";
 import type { MenuEntry } from "#src/app/chat/menu-entry.ts";
+import { CREATOR_TEXT } from "#src/app/creator-text.ts";
 import type { TextCursor } from "#src/app/live/live-terminal.ts";
 import {
   cleanText,
@@ -92,7 +93,7 @@ function isEmpty(snapshot: ChatSnapshot): boolean {
 function drawHead(snapshot: ChatSnapshot, width: number, isColor: boolean): string[] {
   const name = `${colored("cyan", "━━━●", isColor)}  ${colored("bold", "Conductor", isColor)}`;
   const modelText = snapshot.model ? cleanText(snapshot.model) : "no model";
-  const placeText = `${cleanText(snapshot.project)}  ${cleanText(snapshot.base)}  ${modelText}`;
+  const placeText = [cleanText(snapshot.project), cleanText(snapshot.base), modelText].filter(Boolean).join("  ");
   return ["", spreadText(` ${name}`, colored("dim", clipText(placeText, width - 20), isColor), width), ""];
 }
 
@@ -111,6 +112,8 @@ function drawWelcome(lastTitle: string | null, width: number, isColor: boolean):
           ` ${colored("green", "◉", isColor)}  ${colored("dim", clipText(`Last built: ${cleanText(lastTitle)}`, width - 5), isColor)}`,
         ]
       : [` ${colored("dim", "◎", isColor)}`]),
+    "",
+    `    ${colored("dim", `Created by ${CREATOR_TEXT}`, isColor)}`,
   ];
 }
 

@@ -1,5 +1,7 @@
 # Conductor
 
+Created by [Kibru Kuture](https://github.com/kibrukuture).
+
 Conductor is a generalized orchestration service that sits beside a coding agent
 runtime. It owns long-running plans, drives them step by step, reacts to external
 events, and stops when the plan is done. It works across many sessions and
@@ -36,13 +38,17 @@ the settings shape.
 
 ## The chat
 
-`conductor` without arguments, in the folder of your project, opens the chat. Say
+`conduct` (or `conductor`) without arguments opens the chat, in any folder. Inside a
+git project it works on that project; in your home folder it works in
+`~/conductor-projects`. `conduct help` lists every command. Say
 what to build. The model reads every message first: a question gets an answer, and
 only a clear request to change something becomes an order. Orders are built, and
 the next one can be given while the first is built. Closing the chat stops nothing.
 
 - Paste a picture with Ctrl+V, drop files on the window, or name a file with `@`.
   They are handed to the model with the order.
+- Drag over text to copy it; a double click takes a word, a triple click the line.
+  `/copy` copies the last answer.
 - `/model` tries a model before using it. `/diff` shows every change next to what
   Conductor's own rules say about it. `/stop`, `/resume`, `/cancel` and
   `/undo` do what they say.

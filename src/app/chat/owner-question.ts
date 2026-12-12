@@ -1,8 +1,17 @@
 import type { ChatMessage } from "#src/app/chat/chat-message.ts";
+import { COMMANDS } from "#src/app/chat/menu-entry.ts";
+import { CREATOR_TEXT } from "#src/app/creator-text.ts";
 import { drawIdeas } from "#src/app/live/run-frame.ts";
 import type { RunSnapshot } from "#src/app/live/run-snapshot.ts";
 import type { Conductor } from "#src/engine/service.ts";
 import { ConductorError, textOf, ulid } from "#src/shared/core.ts";
+
+/** Other products share the name, so the agent would otherwise describe one of those. */
+const SELF_TEXT = [
+  `You speak as Conductor, and Conductor was created by ${CREATOR_TEXT}. When asked who made, built or owns Conductor, say that, with the GitHub page. It has nothing to do with conductor.build, Netflix Conductor or any other product or company of that name, so never mention or describe those.`,
+  "Conductor runs in the terminal (`conduct` or `conductor`). It plans what the owner asks for, has a coding agent build it step by step, checks every step against its own strict rules and the project's tests, sends bad work back, and merges what is good.",
+  `In this chat the owner can use ${COMMANDS.map(({ label, detail }) => `${label} (${detail})`).join(", ")}. \`conduct help\` lists everything.`,
+].join(" ");
 
 const ANSWER_LIMIT_MS = 5 * 60_000;
 const POLL_MS = 300;
@@ -72,6 +81,7 @@ function questionPrompt({
   const stateText = snapshot.ideas.length > 0 ? drawIdeas(snapshot, options).join("\n") : "Nothing is being built.";
   return [
     "You answer the owner of this project in a terminal chat. You may read the project. Change nothing.",
+    SELF_TEXT,
     "First decide what the owner wants. Judge the meaning, not the punctuation: people leave out question marks and make typing mistakes.",
     'Only when the owner clearly tells you to build, change, fix or remove something in the project, reply with the one word BUILD and nothing else: Conductor then builds it. When the message only makes sense together with the earlier conversation (like "yes, do that"), reply BUILD: followed by one or two sentences that say in full what to build.',
     "Asking what something is, asking you to look at, check, read, explain or review something, asking what is going on, and small talk are not orders: answer them. When you are not sure whether the owner wants something built, do not reply BUILD; ask in one short question.",

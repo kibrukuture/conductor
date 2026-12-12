@@ -7,9 +7,9 @@ export interface TerminalOutput {
 
 const ENTER_CODE = "\u001b[?1049h\u001b[?25l\u001b[2J";
 const LEAVE_CODE = "\u001b[?25h\u001b[?1049l";
-/** Pastes arrive marked as pastes, and the wheel arrives as keys. */
-const INPUT_ON_CODE = "\u001b[?2004h\u001b[?1000h\u001b[?1006h";
-const INPUT_OFF_CODE = "\u001b[?1006l\u001b[?1000l\u001b[?2004l";
+/** Pastes arrive marked as pastes, the wheel as keys, and the mouse with where it is while a button is down. */
+const INPUT_ON_CODE = "\u001b[?2004h\u001b[?1002h\u001b[?1006h";
+const INPUT_OFF_CODE = "\u001b[?1006l\u001b[?1002l\u001b[?2004l";
 
 export interface TextCursor {
   /** Counted from zero, like the x. */

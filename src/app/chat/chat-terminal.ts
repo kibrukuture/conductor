@@ -21,8 +21,9 @@ import { KeyDecoder, type KeyEvent } from "#src/app/chat/key-event.ts";
 import { COMMANDS, commandEntries, fileEntries, fileQuery, type MenuEntry } from "#src/app/chat/menu-entry.ts";
 import { chooseModel, listModelOptions } from "#src/app/chat/model-option.ts";
 import { answerOwner } from "#src/app/chat/owner-question.ts";
+import { TextMarker, unwrappedText } from "#src/app/chat/text-marker.ts";
 import { undoOrder } from "#src/app/chat/undo-order.ts";
-import { LiveTerminal, type TerminalOutput } from "#src/app/live/live-terminal.ts";
+import { LiveTerminal, type TerminalOutput, type TextCursor } from "#src/app/live/live-terminal.ts";
 import { isEnded } from "#src/app/live/run-frame.ts";
 import { type IdeaSnapshot, readRunSnapshot } from "#src/app/live/run-snapshot.ts";
 import { savedWorkLines } from "#src/app/live/saved-work.ts";
@@ -41,6 +42,9 @@ export interface ChatHost {
   readonly configPath: string;
   /** Asked again and again: starts the work when orders are open and nobody builds them. */
   readonly startWork: () => void;
+  readonly copyText: (text: string) => void;
+  /** Said when the chat opens, such as why it works in another folder. */
+  readonly openingText?: string | undefined;
 }
 
 const REFRESH_MS = 500;
@@ -48,6 +52,7 @@ const SCROLL_ROWS = 3;
 /** A notice is read in a few seconds; then the key hints are more useful. */
 const NOTICE_BEATS = 16;
 const LONG_PASTE_LINES = 12;
+const COPIED_TEXT = "Text copied";
 const QUIT_WINDOW_MS = 2_000;
 
 const HELP_TEXT = [
@@ -57,9 +62,14 @@ const HELP_TEXT = [
   "Enter sends. Shift+Enter, Option+Enter or Ctrl+J starts a new line.",
   "@ picks a file of the project. Ctrl+V pastes a picture. Dropping files on the window attaches them.",
   "Backspace in an empty message takes the last file off. ↑ brings back what you wrote before.",
-  "The wheel and Page Up scroll. Hold Option (Shift on Linux) to select text.",
+  "The wheel and Page Up scroll. Drag over text to copy it; a double click takes a word, a triple click the line.",
   "Ctrl+C twice closes the chat; the work goes on. /stop stops the work.",
 ].join("\n");
+
+/** Empty while the folder is not a git project yet; the first order makes it one. */
+function readBase(root: string): string {
+  return git(root, ["rev-parse", "--git-dir"]).code === 0 ? mainBranch(root) : "";
+}
 
 /** `conductor` without arguments in a terminal: the owner says what to build and watches it happen. */
 export class ChatTerminal {
@@ -68,8 +78,9 @@ export class ChatTerminal {
   private readonly liveTerminal: LiveTerminal;
   private readonly changeViewport: ChangeViewport;
   private readonly decoder = new KeyDecoder();
+  private readonly textMarker = new TextMarker();
   private readonly isColor = !process.env["NO_COLOR"];
-  private readonly base: string;
+  private base: string;
   private readonly lastTitle: string | null;
   /** Orders that ended never change again, so they are read once. */
   private readonly endedOrders = new Map<string, IdeaSnapshot>();
@@ -96,7 +107,8 @@ export class ChatTerminal {
     this.terminal = terminal;
     this.liveTerminal = new LiveTerminal(terminal, { hasInput: true });
     this.changeViewport = new ChangeViewport(host.conductor);
-    this.base = mainBranch(host.conductor.workspaceRoot);
+    this.base = readBase(host.conductor.workspaceRoot);
+    this.noticeText = host.openingText ?? null;
     const lastId = latestIdeaId(host.conductor);
     const lastTask = lastId ? getTask(host.conductor.db, lastId) : null;
     const lastPlan = lastTask?.plan_id ? getPlan(host.conductor.db, lastTask.plan_id) : null;
@@ -134,7 +146,9 @@ export class ChatTerminal {
     const { columns: width, rows: height } = this.terminal;
     const options = { width, height, isColor: this.isColor, beat: this.beat };
     if (this.changeViewport.isOpen()) {
-      this.liveTerminal.draw(this.changeViewport.draw(options));
+      const lines = this.changeViewport.draw(options);
+      const noticeLine = this.noticeText === COPIED_TEXT ? [` ${COPIED_TEXT}`] : lines.slice(-1);
+      this.show([...lines.slice(0, -1), ...noticeLine], null);
       return;
     }
     const frame = drawChat(
@@ -155,7 +169,12 @@ export class ChatTerminal {
       options,
     );
     this.scrollLimit = frame.scrollLimit;
-    this.liveTerminal.draw(frame.lines, frame.cursor);
+    this.show(frame.lines, frame.cursor);
+  }
+
+  private show(lines: readonly string[], cursor: TextCursor | null): void {
+    const shownLines = this.textMarker.draw(lines);
+    this.liveTerminal.draw(shownLines, this.textMarker.isHeld() ? null : cursor);
   }
 
   private async readKeys(input: AsyncIterable<Uint8Array>): Promise<void> {
@@ -191,7 +210,30 @@ export class ChatTerminal {
     }
   }
 
+  private handleMouse(event: Extract<KeyEvent, { kind: "mouse" }>): void {
+    const text = this.textMarker.handleMouse(event);
+    if (!text) return;
+    const bodies = this.messages.map((message) => message.body).toReversed();
+    this.copy(unwrappedText(text, bodies));
+  }
+
+  private copy(text: string): void {
+    this.host.copyText(text);
+    this.noticeText = COPIED_TEXT;
+  }
+
+  private copyAnswer(): void {
+    const answer = this.messages.findLast((message) => message.author === "conductor");
+    if (answer) this.copy(answer.body);
+    else this.noticeText = "There is no answer to copy yet.";
+  }
+
   private handleKey(event: KeyEvent): void {
+    if (event.kind === "mouse") {
+      this.handleMouse(event);
+      return;
+    }
+    this.textMarker.clear();
     if (event.kind === "key" && event.name === "ctrl-c") {
       this.handleInterrupt();
       return;
@@ -417,6 +459,7 @@ export class ChatTerminal {
     // While work runs, git belongs to it; changes made now are saved before the next start.
     if (!isDaemonAlive(root)) {
       const savedLines = savedWorkLines(await ensureProjectRepository(root));
+      this.base = readBase(root);
       if (savedLines.length > 0) this.say(savedLines.join("\n"));
     }
     if (conductor.isKilled()) conductor.resume("owner");
@@ -453,6 +496,9 @@ export class ChatTerminal {
         return;
       case "/cancel":
         void this.cancel();
+        return;
+      case "/copy":
+        this.copyAnswer();
         return;
       case "/undo":
         this.undo();

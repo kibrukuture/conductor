@@ -49,8 +49,22 @@ describe("keys", () => {
     expect(decode("\u001b")).toEqual([key("escape")]);
   });
 
-  test("the wheel scrolls, and clicks and unknown codes do nothing", () => {
-    expect(decode("\u001b[<64;10;5M\u001b[<65;10;5M\u001b[<0;10;5M\u001b[<0;10;5m\u001b[99~")).toEqual([
+  test("the left button says where it is", () => {
+    const mouse = (phase: "press" | "drag" | "release", y: number, x: number) => ({
+      kind: "mouse" as const,
+      phase,
+      y,
+      x,
+    });
+    expect(decode("\u001b[<0;10;5M\u001b[<32;12;6M\u001b[<0;12;6m")).toEqual([
+      mouse("press", 4, 9),
+      mouse("drag", 5, 11),
+      mouse("release", 5, 11),
+    ]);
+  });
+
+  test("the wheel scrolls, and other buttons and unknown codes do nothing", () => {
+    expect(decode("\u001b[<64;10;5M\u001b[<65;10;5M\u001b[<2;10;5M\u001b[<2;10;5m\u001b[99~")).toEqual([
       key("wheel-up"),
       key("wheel-down"),
     ]);

@@ -14,6 +14,7 @@ export const COMMANDS = [
   { label: "/stop", detail: "Stop the work now; nothing is lost" },
   { label: "/resume", detail: "Continue work that was stopped" },
   { label: "/cancel", detail: "Drop the newest order that is not finished" },
+  { label: "/copy", detail: "Copy the last answer" },
   { label: "/undo", detail: "Take back the last finished order" },
   { label: "/clear", detail: "Start with an empty chat" },
   { label: "/help", detail: "Keys, files and pictures" },

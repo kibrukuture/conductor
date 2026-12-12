@@ -30,7 +30,7 @@ export function replaceRange(state: ComposerState, from: number, to: number, tex
   };
 }
 
-export function applyKey(state: ComposerState, event: KeyEvent): ComposerState {
+export function applyKey(state: ComposerState, event: Exclude<KeyEvent, { kind: "mouse" }>): ComposerState {
   if (event.kind !== "key") return insertText(state, plainText(event.text));
   const action = KEY_ACTIONS[event.name];
   return action ? action(state) : state;
