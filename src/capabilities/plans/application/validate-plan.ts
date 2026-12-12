@@ -1,4 +1,5 @@
 import { decodeAcceptance } from "#src/agent/acceptance.ts";
+import { CHECK_RULES, findForbiddenFile } from "#src/capabilities/enforcement/index.ts";
 import type { StepInput } from "#src/capabilities/plans/domain/plan.ts";
 import { ConductorError } from "#src/shared/core.ts";
 
@@ -40,8 +41,18 @@ export function validatePlanSteps(steps: StepInput[], externalKeys: ReadonlySet<
     keys.add(step.key);
   }
   for (const step of steps) {
-    if (decodeAcceptance(step.acceptance) === null) {
+    const acceptance = decodeAcceptance(step.acceptance);
+    if (acceptance === null) {
       throw new ConductorError("invalid_input", `step ${step.key} has an acceptance criterion of an unknown shape`);
+    }
+    for (const criterion of acceptance) {
+      const text = criterion.kind === "command" ? criterion.command : criterion.kind === "file" ? criterion.path : "";
+      const forbiddenFile = findForbiddenFile(text);
+      if (forbiddenFile === null) continue;
+      throw new ConductorError(
+        "invalid_input",
+        `the acceptance of step ${step.key} names ${forbiddenFile}, which Conductor never accepts: ${CHECK_RULES.declare.message}. ${CHECK_RULES.declare.fixRecipe} Conductor checks this rule itself, so leave the file out of the acceptance`,
+      );
     }
   }
   for (const step of steps) {

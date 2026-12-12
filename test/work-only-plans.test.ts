@@ -53,6 +53,24 @@ describe("work-only plans", () => {
     expect(done.status).toBe("done");
   });
 
+  test("an acceptance that needs a forbidden file is rejected; a similar name is not", () => {
+    const stepWith = (criterion: { kind: string; command?: string; path?: string }) => [
+      { ...WORK_STEP, acceptance: [criterion] },
+    ];
+    const refused = [
+      { kind: "command", command: "test -s types/dateformat.d.ts && grep -q x types/dateformat.d.ts" },
+      { kind: "command", command: "grep -q 'x' 'types/a.d.mts'" },
+      { kind: "file", path: "src/styles.d.css.ts" },
+    ];
+    for (const criterion of refused) expect(() => validatePlanSteps(stepWith(criterion))).toThrow("never accepts");
+    const allowed = [
+      { kind: "command", command: "bun test test/word.ts" },
+      { kind: "file", path: "src/d.ts" },
+      { kind: "file", path: "src/dated.ts" },
+    ];
+    for (const criterion of allowed) expect(() => validatePlanSteps(stepWith(criterion))).not.toThrow();
+  });
+
   test("a handover step is rejected before it can run", () => {
     expect(() =>
       validatePlanSteps([

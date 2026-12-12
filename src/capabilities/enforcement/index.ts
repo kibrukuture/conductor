@@ -1,4 +1,4 @@
-export { renderCodeRules } from "#src/capabilities/enforcement/application/code-rules.ts";
+export { findForbiddenFile, renderCodeRules } from "#src/capabilities/enforcement/application/code-rules.ts";
 export {
   CHECKER_VERSION,
   type ConductorCheck,

@@ -23,7 +23,7 @@ export interface TargetTree {
 
 const TYPESCRIPT_SOURCE = /\.(ts|tsx|mts|cts)$/;
 /** `types.d.ts`, `types.d.mts` and `styles.d.css.ts` all declare code nobody checked. */
-const DECLARATION_SOURCE = /\.d\.(?:[^./]+\.)?[mc]?ts$/;
+export const DECLARATION_SOURCE = /\.d\.(?:[^./]+\.)?[mc]?ts$/;
 const JAVASCRIPT_SOURCE = /\.(js|jsx|mjs|cjs)$/;
 const SYMLINK_MODE = "120000";
 
