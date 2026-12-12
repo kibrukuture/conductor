@@ -258,7 +258,7 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
         ...(plan.branch ? { baseRef: plan.branch } : {}),
       });
       worktreePath = worktree.path;
-      workspaceText = `\n\n## Workspace\nWork in ${worktree.path} on branch ${worktree.branch}.${describeStepWork(worktree.work, step.id)}`;
+      workspaceText = `\n\n## Workspace\nWork in ${worktree.path} on branch ${worktree.branch}. Do not commit: Conductor commits what you leave in this folder.${describeStepWork(worktree.work, step.id)}`;
     } catch (error) {
       const detail = `could not create a run worktree: ${String(error)}`;
       // The run never started: close it and hand its attempt back, so the
