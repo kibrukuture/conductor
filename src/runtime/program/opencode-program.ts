@@ -32,7 +32,8 @@ import type { OpenCodeSettings } from "#src/shared/config-types.ts";
 import { ConductorError, ulid } from "#src/shared/core.ts";
 
 export interface OpenCodeProgramOptions {
-  readonly settings: OpenCodeSettings;
+  /** Asked for every prompt, so a model the owner picks is used from the next step. */
+  readonly settings: () => OpenCodeSettings;
   /** The project the agent works on. */
   readonly projectPath: string;
   /** Conductor's own folder for agents, outside every project. */
@@ -90,7 +91,7 @@ export class OpenCodeProgram implements RuntimeAdapter {
   }
 
   private programPath(): string {
-    const { bin } = this.options.settings;
+    const { bin } = this.options.settings();
     const path = bin.includes("/") ? bin : Bun.which(bin);
     if (!path || !existsSync(path)) throw new RuntimeUnavailableError(`OpenCode is not installed at ${bin}`, false);
     return realpathSync(path);
@@ -109,7 +110,7 @@ export class OpenCodeProgram implements RuntimeAdapter {
 
   /** The agent's whole configuration. It lies outside every folder the agent can write. */
   private writeConfig(): string {
-    const { model, provider } = this.options.settings;
+    const { model, provider } = this.options.settings();
     const modelName = model.slice(provider.id.length + 1);
     const config = {
       model,
@@ -122,7 +123,11 @@ export class OpenCodeProgram implements RuntimeAdapter {
           package: provider.package ?? DEFAULT_PROVIDER,
           settings: { baseURL: provider.baseUrl, apiKey: "held-by-the-local-proxy" },
           models: {
-            [modelName]: { name: modelName, limit: { context: provider.contextLimit, output: provider.outputLimit } },
+            [modelName]: {
+              name: modelName,
+              limit: { context: provider.contextLimit, output: provider.outputLimit },
+              ...(provider.images ? { capabilities: { input: ["text", "image"], output: ["text"] } } : {}),
+            },
           },
         },
       },
@@ -134,15 +139,15 @@ export class OpenCodeProgram implements RuntimeAdapter {
   }
 
   /** The step's worktree may be written; without one the project is only read, as for planning. */
-  private writeProfile(runId: string, programPath: string, worktree: string | null): string {
-    const providerUrl = new URL(this.options.settings.provider.baseUrl);
+  private writeProfile(runId: string, programPath: string, worktree: string | null, files: readonly string[]): string {
+    const providerUrl = new URL(this.options.settings().provider.baseUrl);
     const providerPort = Number(providerUrl.port || (providerUrl.protocol === "https:" ? 443 : 80));
     const closedPorts = new Set([...listeningPorts(), ...(this.options.ownPorts ?? [])]);
     closedPorts.delete(providerPort);
     const projectPath = realpathSync(this.options.projectPath);
     const profile = sandboxProfile({
       closeInstructionsIn: projectPath,
-      readPaths: [projectPath, realpathSync(this.configDir), programPath, realpathSync(process.execPath)],
+      readPaths: [projectPath, realpathSync(this.configDir), programPath, realpathSync(process.execPath), ...files],
       writePaths: [realpathSync(this.homeDir), ...(worktree ? [worktree] : [])],
       // Conductor runs git here later: what git reads must not come from the agent.
       keptPaths: [join(projectPath, ".git"), ...(worktree ? [join(worktree, ".git")] : [])],
@@ -202,9 +207,11 @@ export class OpenCodeProgram implements RuntimeAdapter {
     mkdirSync(join(this.homeDir, "tmp"), { recursive: true, mode: 0o700 });
     const configPath = this.writeConfig();
     const worktree = options.worktree ? realpathSync(options.worktree) : null;
-    const profilePath = this.writeProfile(runId, programPath, worktree);
-    const { model } = this.options.settings;
+    const { model } = this.options.settings();
     const args = ["run", "--standalone", "--format", "json", "--auto", "--model", model, "--session", sessionId];
+    const files = (options.files ?? []).filter((path) => existsSync(path)).map((path) => realpathSync(path));
+    args.push(...files.flatMap((path) => ["--file", path]));
+    const profilePath = this.writeProfile(runId, programPath, worktree, files);
     startProgram(runDir, {
       command: (this.options.wrapCommand ?? sandboxedCommand)(profilePath, [programPath, ...args]),
       cwd: worktree ?? realpathSync(this.options.projectPath),

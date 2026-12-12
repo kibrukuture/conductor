@@ -1,5 +1,6 @@
 import { realpathSync } from "node:fs";
 import { appendFile, mkdir } from "node:fs/promises";
+import { homedir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { scanSecrets } from "#src/capabilities/truth/application/git-policy.ts";
 import { commitIdentityArgs, git, mainBranch } from "#src/capabilities/truth/application/plan-branch.ts";
@@ -29,6 +30,9 @@ export interface ProjectRepositoryResult {
  * committed goes into git's private exclude file.
  */
 export async function ensureProjectRepository(root: string): Promise<ProjectRepositoryResult> {
+  if (root === homedir() || dirname(root) === root) {
+    throw new ConductorError("invalid_input", "this is not a project folder; go into one first: cd my-project");
+  }
   const topLevel = git(root, ["rev-parse", "--show-toplevel"]);
   const isRepository = topLevel.code === 0 && topLevel.stdout.length > 0;
   if (isRepository && realpathSync(topLevel.stdout) !== realpathSync(root)) {

@@ -1,0 +1,559 @@
+import {
+  droppedPaths,
+  isImageFile,
+  keepClipboardImage,
+  keepOwnerFile,
+  keepPastedText,
+} from "#src/app/chat/attached-file.ts";
+import { stopWork } from "#src/app/chat/background-run.ts";
+import { ChangeViewport } from "#src/app/chat/change-viewport.ts";
+import { drawChat } from "#src/app/chat/chat-frame.ts";
+import {
+  addChatMessage,
+  addMissingOrders,
+  type ChatMessage,
+  clearChatMessages,
+  linkChatMessage,
+  listChatMessages,
+} from "#src/app/chat/chat-message.ts";
+import { applyKey, type ComposerState, EMPTY_COMPOSER_STATE, replaceRange } from "#src/app/chat/composer.ts";
+import { KeyDecoder, type KeyEvent } from "#src/app/chat/key-event.ts";
+import { COMMANDS, commandEntries, fileEntries, fileQuery, type MenuEntry } from "#src/app/chat/menu-entry.ts";
+import { chooseModel, listModelOptions } from "#src/app/chat/model-option.ts";
+import { answerOwner, isMaybeQuestion } from "#src/app/chat/owner-question.ts";
+import { undoOrder } from "#src/app/chat/undo-order.ts";
+import { LiveTerminal, type TerminalOutput } from "#src/app/live/live-terminal.ts";
+import { isEnded } from "#src/app/live/run-frame.ts";
+import { type IdeaSnapshot, readRunSnapshot } from "#src/app/live/run-snapshot.ts";
+import { savedWorkLines } from "#src/app/live/saved-work.ts";
+import { getPlan, latestIdeaId, listUnfinishedIdeas, submitIdea } from "#src/capabilities/plans/index.ts";
+import { ensureProjectRepository, git, mainBranch } from "#src/capabilities/truth/index.ts";
+import type { OwnerFile } from "#src/engine/domain/task-files.ts";
+import { getTask } from "#src/engine/domain.ts";
+import type { Conductor } from "#src/engine/service.ts";
+import type { ConductorConfig } from "#src/shared/config.ts";
+import { isDaemonAlive } from "#src/telemetry/selfcheck.ts";
+
+export interface ChatHost {
+  readonly conductor: Conductor;
+  readonly config: ConductorConfig;
+  readonly configPath: string;
+  /** Asked again and again: starts the work when orders are open and nobody builds them. */
+  readonly startWork: () => void;
+}
+
+const REFRESH_MS = 500;
+const SCROLL_ROWS = 3;
+/** A notice is read in a few seconds; then the key hints are more useful. */
+const NOTICE_BEATS = 16;
+const LONG_PASTE_LINES = 12;
+const QUIT_WINDOW_MS = 2_000;
+
+const HELP_TEXT = [
+  "Type what you want and press Enter. Conductor plans it, builds it, checks it and merges it.",
+  "A question gets an answer instead, also while it works.",
+  "",
+  "Enter sends. Shift+Enter, Option+Enter or Ctrl+J starts a new line.",
+  "@ picks a file of the project. Ctrl+V pastes a picture. Dropping files on the window attaches them.",
+  "Backspace in an empty message takes the last file off. ↑ brings back what you wrote before.",
+  "The wheel and Page Up scroll. Hold Option (Shift on Linux) to select text.",
+  "Ctrl+C twice closes the chat; the work goes on. /stop stops the work.",
+].join("\n");
+
+/** `conductor` without arguments in a terminal: the owner says what to build and watches it happen. */
+export class ChatTerminal {
+  private readonly host: ChatHost;
+  private readonly terminal: TerminalOutput;
+  private readonly liveTerminal: LiveTerminal;
+  private readonly changeViewport: ChangeViewport;
+  private readonly decoder = new KeyDecoder();
+  private readonly isColor = !process.env["NO_COLOR"];
+  private readonly base: string;
+  private readonly lastTitle: string | null;
+  /** Orders that ended never change again, so they are read once. */
+  private readonly endedOrders = new Map<string, IdeaSnapshot>();
+  private readonly closeSignal = Promise.withResolvers<void>();
+  private orders: ReadonlyMap<string, IdeaSnapshot> = new Map();
+  private messages: readonly ChatMessage[] = [];
+  private composerState: ComposerState = EMPTY_COMPOSER_STATE;
+  private modelEntries: readonly MenuEntry[] | null = null;
+  private projectPaths: readonly string[] | null = null;
+  private menuOffset = 0;
+  private isMenuSkipped = false;
+  private noticeText: string | null = null;
+  private busyText: string | null = null;
+  private scrollOffset = 0;
+  private scrollLimit = 0;
+  private beat = 0;
+  private lastQuitAt = 0;
+  private shownText: string | null = null;
+  private noticeBeat = 0;
+  private isBusy = false;
+
+  constructor(host: ChatHost, terminal: TerminalOutput) {
+    this.host = host;
+    this.terminal = terminal;
+    this.liveTerminal = new LiveTerminal(terminal, { hasInput: true });
+    this.changeViewport = new ChangeViewport(host.conductor);
+    this.base = mainBranch(host.conductor.workspaceRoot);
+    const lastId = latestIdeaId(host.conductor);
+    const lastTask = lastId ? getTask(host.conductor.db, lastId) : null;
+    const lastPlan = lastTask?.plan_id ? getPlan(host.conductor.db, lastTask.plan_id) : null;
+    this.lastTitle = lastPlan?.status === "done" ? lastPlan.title : null;
+    const history = listChatMessages(host.conductor.db).filter((message) => message.author === "owner");
+    this.composerState = { ...EMPTY_COMPOSER_STATE, history: history.map((message) => message.body) };
+    if (!host.config.runtime.opencode) this.noticeText = "No agent is set up yet, so nothing can be built.";
+  }
+
+  /** Runs until the owner closes it. */
+  async run(input: AsyncIterable<Uint8Array>): Promise<void> {
+    await this.refresh();
+    const timer = setInterval(() => {
+      this.beat += 1;
+      if (this.noticeText !== this.shownText) this.noticeBeat = this.beat;
+      this.shownText = this.noticeText;
+      if (this.beat - this.noticeBeat > NOTICE_BEATS) this.noticeText = null;
+      void this.refresh();
+    }, REFRESH_MS);
+    const reading = this.readKeys(input);
+    try {
+      await Promise.race([this.closeSignal.promise, reading]);
+    } finally {
+      clearInterval(timer);
+      this.liveTerminal.close();
+    }
+  }
+
+  /** A signal, or a terminal that went away. */
+  close(): void {
+    this.closeSignal.resolve();
+  }
+
+  redraw(): void {
+    const { columns: width, rows: height } = this.terminal;
+    const options = { width, height, isColor: this.isColor, beat: this.beat };
+    if (this.changeViewport.isOpen) {
+      this.liveTerminal.draw(this.changeViewport.draw(options));
+      return;
+    }
+    const frame = drawChat(
+      {
+        project: this.projectName(),
+        base: this.base,
+        model: this.modelName(),
+        messages: this.messages,
+        orders: this.orders,
+        lastTitle: this.lastTitle,
+        composerState: this.composerState,
+        menuList: this.menuList(),
+        noticeText: this.noticeText,
+        busyText: this.busyText,
+        isStopped: this.host.conductor.isKilled(),
+        scrollOffset: this.scrollOffset,
+      },
+      options,
+    );
+    this.scrollLimit = frame.scrollLimit;
+    this.liveTerminal.draw(frame.lines, frame.cursor);
+  }
+
+  private async readKeys(input: AsyncIterable<Uint8Array>): Promise<void> {
+    for await (const chunk of input) {
+      for (const event of this.decoder.push(chunk)) this.handleKey(event);
+      this.redraw();
+    }
+  }
+
+  private async refresh(): Promise<void> {
+    if (this.isBusy) return;
+    this.isBusy = true;
+    try {
+      const { conductor } = this.host;
+      addMissingOrders(conductor.db, listUnfinishedIdeas(conductor));
+      this.messages = listChatMessages(conductor.db);
+      const messageIds = this.messages.flatMap((message) => message.task_id ?? []);
+      const orders = new Map<string, IdeaSnapshot>();
+      for (const taskId of new Set(messageIds)) {
+        const order = this.endedOrders.get(taskId) ?? (await readRunSnapshot(conductor, [taskId])).ideas[0];
+        if (!order) continue;
+        orders.set(taskId, order);
+        if (isEnded(order)) this.endedOrders.set(taskId, order);
+      }
+      this.orders = orders;
+      this.changeViewport.refresh(() => this.redraw());
+      this.host.startWork();
+    } catch (error) {
+      this.noticeText = messageOf(error);
+    } finally {
+      this.isBusy = false;
+      this.redraw();
+    }
+  }
+
+  private handleKey(event: KeyEvent): void {
+    if (event.kind === "key" && event.name === "ctrl-c") {
+      this.handleInterrupt();
+      return;
+    }
+    if (this.changeViewport.isOpen) {
+      this.changeViewport.handleKey(event, () => this.redraw());
+      return;
+    }
+    this.noticeText = null;
+    if (event.kind === "paste") {
+      this.handlePaste(event.text);
+      return;
+    }
+    if (event.kind === "key" && (this.handleMenuKey(event.name) || this.handleChatKey(event.name))) return;
+    this.setComposer(applyKey(this.composerState, event));
+  }
+
+  private handleChatKey(name: Extract<KeyEvent, { kind: "key" }>["name"]): boolean {
+    switch (name) {
+      case "enter":
+        this.handleEnter();
+        return true;
+      case "ctrl-d":
+        if (!this.composerState.text) this.close();
+        return true;
+      case "ctrl-v":
+        this.attachClipboard();
+        return true;
+      case "page-up":
+      case "wheel-up":
+        this.scroll(name === "wheel-up" ? SCROLL_ROWS : Math.floor(this.terminal.rows / 2));
+        return true;
+      case "page-down":
+      case "wheel-down":
+        this.scroll(name === "wheel-down" ? -SCROLL_ROWS : -Math.floor(this.terminal.rows / 2));
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  private scroll(rows: number): void {
+    this.scrollOffset = Math.max(0, Math.min(this.scrollLimit, this.scrollOffset + rows));
+  }
+
+  /** The first Ctrl+C clears what is open; the next one, soon after, closes the chat. */
+  private handleInterrupt(): void {
+    const now = Date.now();
+    if (now - this.lastQuitAt < QUIT_WINDOW_MS) {
+      this.close();
+      return;
+    }
+    this.lastQuitAt = now;
+    this.changeViewport.close();
+    this.modelEntries = null;
+    if (this.composerState.text || this.composerState.files.length > 0) {
+      this.setComposer({ ...EMPTY_COMPOSER_STATE, history: this.composerState.history });
+    }
+    const isActive = [...this.orders.values()].some((order) => !isEnded(order)) && !this.host.conductor.isKilled();
+    this.noticeText = isActive
+      ? "ctrl+c again closes the chat and the work goes on    /stop stops the work"
+      : "ctrl+c again closes the chat";
+  }
+
+  private setComposer(composerState: ComposerState): void {
+    if (composerState.text !== this.composerState.text) {
+      this.menuOffset = 0;
+      this.isMenuSkipped = false;
+    }
+    this.composerState = composerState;
+  }
+
+  private menuList(): {
+    readonly entries: readonly MenuEntry[];
+    readonly offset: number;
+    readonly title: string;
+  } | null {
+    const offset = this.menuOffset;
+    if (this.modelEntries)
+      return { entries: this.modelEntries, offset, title: "Used from the next step on. Enter picks, Esc keeps" };
+    if (this.isMenuSkipped) return null;
+    const commands = commandEntries(this.composerState.text);
+    if (commands.length > 0) return { entries: commands, offset, title: "Commands" };
+    const wanted = fileQuery(this.composerState);
+    if (!wanted) return null;
+    this.projectPaths ??= listProjectPaths(this.host.conductor.workspaceRoot);
+    const entries = fileEntries(this.projectPaths, wanted.query);
+    return entries.length > 0 ? { entries, offset, title: "Files of this project" } : null;
+  }
+
+  private handleMenuKey(name: Extract<KeyEvent, { kind: "key" }>["name"]): boolean {
+    const menuList = this.menuList();
+    if (!menuList) return false;
+    const count = menuList.entries.length;
+    switch (name) {
+      case "up":
+      case "wheel-up":
+        this.menuOffset = (menuList.offset - 1 + count) % count;
+        return true;
+      case "down":
+      case "wheel-down":
+        this.menuOffset = (menuList.offset + 1) % count;
+        return true;
+      case "escape":
+        this.modelEntries = null;
+        this.isMenuSkipped = true;
+        return true;
+      case "tab":
+      case "enter": {
+        const entry = menuList.entries[menuList.offset];
+        if (entry) this.chooseEntry(entry);
+        return true;
+      }
+      default:
+        // Choosing a model has no text to edit.
+        return this.modelEntries !== null;
+    }
+  }
+
+  private chooseEntry(entry: MenuEntry): void {
+    if (this.modelEntries) {
+      this.modelEntries = null;
+      void this.switchModel(entry.label);
+      return;
+    }
+    const wanted = fileQuery(this.composerState);
+    if (wanted) {
+      this.setComposer(replaceRange(this.composerState, wanted.from, this.composerState.cursor, `@${entry.label} `));
+      return;
+    }
+    this.runCommand(entry.label);
+  }
+
+  private handlePaste(text: string): void {
+    const { workspaceRoot } = this.host.conductor;
+    // Some terminals send an empty paste when the clipboard holds only a picture.
+    if (!text.trim()) {
+      this.attachClipboard();
+      return;
+    }
+    const paths = droppedPaths(text, workspaceRoot);
+    if (paths) {
+      this.attach(() => paths.map((path) => keepOwnerFile(workspaceRoot, path)));
+      return;
+    }
+    if (text.split("\n").length > LONG_PASTE_LINES) {
+      this.attach(() => [keepPastedText(workspaceRoot, text, this.composerState.files.length + 1)]);
+      return;
+    }
+    this.setComposer(applyKey(this.composerState, { kind: "paste", text }));
+  }
+
+  private attachClipboard(): void {
+    const file = keepClipboardImage(this.host.conductor.workspaceRoot);
+    if (file) this.attach(() => [file]);
+    else this.noticeText = "There is no picture in the clipboard.";
+  }
+
+  private attach(keepFiles: () => readonly OwnerFile[]): void {
+    try {
+      const files = keepFiles();
+      this.composerState = { ...this.composerState, files: [...this.composerState.files, ...files] };
+      const hasImage = files.some((file) => isImageFile(file));
+      if (hasImage && !this.host.config.runtime.opencode?.provider.images) {
+        this.noticeText = "The picked model is not known to read pictures. /model tries one out";
+      }
+    } catch (error) {
+      this.noticeText = messageOf(error);
+    }
+  }
+
+  private handleEnter(): void {
+    const { text, cursor, files, history } = this.composerState;
+    if (text.slice(0, cursor).endsWith("\\")) {
+      this.setComposer(replaceRange(this.composerState, cursor - 1, cursor, "\n"));
+      return;
+    }
+    const body = text.trim();
+    if (body.startsWith("/") && !body.includes("\n") && files.length === 0 && /^\/[a-z]*$/i.test(body)) {
+      this.runCommand(body.toLowerCase());
+      return;
+    }
+    if (!body && files.length === 0) return;
+    if (!body) {
+      this.noticeText = "Say what to do with it, then press Enter.";
+      return;
+    }
+    if (this.busyText) {
+      this.noticeText = "One moment, I am still answering.";
+      return;
+    }
+    this.setComposer({ ...EMPTY_COMPOSER_STATE, history: [...history, body] });
+    this.scrollOffset = 0;
+    void this.receive(body, files);
+  }
+
+  /** A question is answered; everything else is an order. */
+  private async receive(body: string, files: readonly OwnerFile[]): Promise<void> {
+    const { conductor } = this.host;
+    const { db } = conductor;
+    let messageId: string | null = null;
+    try {
+      if (isMaybeQuestion(body)) {
+        messageId = addChatMessage(db, { author: "owner", body, now: conductor.clock.now() });
+        this.busyText = "Reading the project to answer";
+        this.messages = listChatMessages(db);
+        this.redraw();
+        const snapshot = await readRunSnapshot(conductor, [...this.orders.keys()]);
+        const answer = await answerOwner(conductor, { text: body, files: files.map((file) => file.path), snapshot });
+        if (answer !== null) {
+          this.say(answer);
+          return;
+        }
+      }
+      await this.order(body, files, messageId);
+    } catch (error) {
+      this.say(`That did not work: ${messageOf(error)}`);
+    } finally {
+      this.busyText = null;
+      await this.refresh();
+    }
+  }
+
+  private async order(body: string, files: readonly OwnerFile[], messageId: string | null): Promise<void> {
+    const { conductor } = this.host;
+    const { workspaceRoot: root } = conductor;
+    // While work runs, git belongs to it; changes made now are saved before the next start.
+    if (!isDaemonAlive(root)) {
+      const savedLines = savedWorkLines(await ensureProjectRepository(root));
+      if (savedLines.length > 0) this.say(savedLines.join("\n"));
+    }
+    if (conductor.isKilled()) conductor.resume("owner");
+    const task = submitIdea(conductor, body, files);
+    if (messageId) linkChatMessage(conductor.db, messageId, task.id);
+    else addChatMessage(conductor.db, { author: "owner", body, taskId: task.id, now: conductor.clock.now() });
+  }
+
+  private say(body: string): void {
+    const { conductor } = this.host;
+    addChatMessage(conductor.db, { author: "conductor", body, now: conductor.clock.now() });
+    this.messages = listChatMessages(conductor.db);
+  }
+
+  private runCommand(name: string): void {
+    const command = COMMANDS.find((entry) => entry.label === name)?.label;
+    this.setComposer({ ...EMPTY_COMPOSER_STATE, history: this.composerState.history });
+    switch (command) {
+      case "/model":
+        void this.openModels();
+        return;
+      case "/diff":
+        this.openChanges();
+        return;
+      case "/stop":
+        void stopWork(this.host.conductor).then(() => {
+          this.noticeText = "Stopped. Nothing is lost; /resume continues.";
+          return this.refresh();
+        });
+        return;
+      case "/resume":
+        this.host.conductor.resume("owner");
+        this.noticeText = this.hasOpenOrder() ? "Continuing." : "Nothing is unfinished here.";
+        void this.refresh();
+        return;
+      case "/undo":
+        this.undo();
+        return;
+      case "/clear":
+        clearChatMessages(this.host.conductor.db, listUnfinishedIdeas(this.host.conductor));
+        void this.refresh();
+        return;
+      case "/help":
+        this.say(HELP_TEXT);
+        return;
+      case "/quit":
+        this.close();
+        return;
+      case undefined:
+        this.noticeText = `There is no ${name}. Type / to see the commands`;
+    }
+  }
+
+  private hasOpenOrder(): boolean {
+    return [...this.orders.values()].some((order) => !isEnded(order));
+  }
+
+  private openChanges(): void {
+    const entries = [...this.orders];
+    const openEntry = entries.find(([, order]) => !isEnded(order)) ?? entries.at(-1);
+    const taskId = openEntry?.[0] ?? latestIdeaId(this.host.conductor);
+    if (!taskId) {
+      this.noticeText = "No order has changed anything yet.";
+      return;
+    }
+    try {
+      this.changeViewport.open(taskId, () => this.redraw());
+    } catch (error) {
+      this.noticeText = messageOf(error);
+    }
+  }
+
+  private undo(): void {
+    const mergedId = [...this.orders].findLast(([, order]) => order.state === "merged")?.[0];
+    const taskId = mergedId ?? latestIdeaId(this.host.conductor);
+    if (!taskId) {
+      this.noticeText = "There is no finished order to take back.";
+      return;
+    }
+    try {
+      this.say(`Took back "${undoOrder(this.host.conductor, taskId)}". Git still has it, so it can come back.`);
+    } catch (error) {
+      this.noticeText = messageOf(error);
+    }
+  }
+
+  private async openModels(): Promise<void> {
+    const settings = this.host.config.runtime.opencode;
+    if (!settings) return;
+    try {
+      const options = await listModelOptions(settings);
+      this.modelEntries = options.map(({ model, isCurrent }) => ({ label: shortModel(model), detail: "", isCurrent }));
+      this.menuOffset = Math.max(
+        0,
+        options.findIndex((option) => option.isCurrent),
+      );
+    } catch (error) {
+      this.noticeText = messageOf(error);
+    }
+    this.redraw();
+  }
+
+  private async switchModel(name: string): Promise<void> {
+    const { config, configPath } = this.host;
+    this.noticeText = `Trying ${name}`;
+    this.redraw();
+    try {
+      const model = `${config.runtime.opencode?.provider.id}/${name}`;
+      const { isImageModel } = await chooseModel(config, configPath, model);
+      this.noticeText = `${name} is used from the next step. It ${isImageModel ? "reads" : "does not read"} pictures.`;
+    } catch (error) {
+      this.noticeText = `Kept ${this.modelName()}: ${messageOf(error)}`;
+    }
+    this.redraw();
+  }
+
+  private modelName(): string | null {
+    const model = this.host.config.runtime.opencode?.model;
+    return model ? shortModel(model) : null;
+  }
+
+  private projectName(): string {
+    return this.host.conductor.workspaceRoot.split("/").pop() ?? "";
+  }
+}
+
+function shortModel(model: string): string {
+  return model.slice(model.indexOf("/") + 1);
+}
+
+function listProjectPaths(root: string): string[] {
+  return git(root, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]).stdout.split("\0").filter(Boolean);
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

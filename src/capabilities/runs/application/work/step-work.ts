@@ -51,6 +51,15 @@ function snapshotTree(worktree: string): string | null {
   }
 }
 
+/** The worktree's files as a commit nothing points to, so they can be read and checked while the agent writes. */
+export function snapshotCommit(worktree: string): string | null {
+  const tree = snapshotTree(worktree);
+  // A fixed date gives the same files the same commit.
+  const timestamp = "2000-01-01T00:00:00Z";
+  const env = { GIT_AUTHOR_DATE: timestamp, GIT_COMMITTER_DATE: timestamp };
+  return tree && gitText(worktree, ["commit-tree", tree, "-p", "HEAD", "-m", "snapshot"], env);
+}
+
 /**
  * Saves the worktree as it stands. The saved commit's parent is where the work
  * left the plan branch, so applying it later replays only this step's change.

@@ -23,6 +23,8 @@ export const openCodeSettingsSchema = z
       baseUrl: z.url(),
       contextLimit: z.number(),
       outputLimit: z.number(),
+      /** Set when the model was seen to read a picture. */
+      images: z.boolean().exactOptional(),
     }),
   })
   .refine(({ model, provider }) => model.startsWith(`${provider.id}/`), "the model must belong to the provider");

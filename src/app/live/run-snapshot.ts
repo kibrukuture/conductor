@@ -8,11 +8,14 @@ import {
   getPlanSteps,
   type PlanRow,
   readIdeaError,
+  readTaskRequest,
   type StepRow,
 } from "#src/capabilities/plans/index.ts";
 import { mainBranch } from "#src/capabilities/truth/index.ts";
 import { getTask } from "#src/engine/domain.ts";
 import type { Conductor } from "#src/engine/service.ts";
+import { getSession } from "#src/engine/store.ts";
+import type { AgentAction } from "#src/runtime/runtime/types.ts";
 import { checkedRow, checkedRows, jsonOrNull } from "#src/shared/schema.ts";
 
 /** Everything the live screen shows about one idea, read fresh from the database. */
@@ -93,13 +96,12 @@ async function readIdea(conductor: Conductor, taskId: string, now: number): Prom
   const plan = task.plan_id ? getPlan(db, task.plan_id) : null;
   const events = readEventLines(db, { planId: plan?.id ?? null, since: task.created_at });
   if (!plan) {
-    const error = readIdeaError(conductor, taskId);
     return {
       title: task.title,
       state: "planning",
       elapsedMs: now - task.created_at,
       steps: [],
-      now: error ? `Planning again after: ${error}` : "The agent is reading the project and planning the work",
+      now: await planningText(conductor, taskId, now),
       events,
       summary: null,
     };
@@ -180,6 +182,23 @@ function ideaState(plan: PlanRow, steps: readonly StepLine[]): IdeaState {
   return isWorkDone ? "finishing" : "working";
 }
 
+/** What the agent does for the plan, or why it is asked for it again. */
+async function planningText(conductor: Conductor, taskId: string, now: number): Promise<string> {
+  if (conductor.isKilled()) return "Stopped";
+  const error = readIdeaError(conductor, taskId);
+  const request = readTaskRequest(conductor, taskId);
+  const session = request?.run_id && request.status === "pending" ? getSession(conductor.db, request.session_id) : null;
+  const action = session ? await conductor.runtime.lastAction?.(session.runtime_session_id).catch(() => null) : null;
+  if (action && action.at >= (request?.created_at ?? 0)) return actionText(conductor, action, now);
+  return error ? `Planning again after: ${error}` : "The agent is reading the project and planning the work";
+}
+
+function actionText(conductor: Conductor, action: AgentAction, now: number): string {
+  const text = redactSecrets(action.text).text.replaceAll(`${conductor.workspaceRoot}/`, "");
+  const ageSeconds = Math.max(0, Math.round((now - action.at) / 1000));
+  return ageSeconds < 20 ? text : `Thinking. Last action ${ageSeconds}s ago: ${text}`;
+}
+
 async function currentText(
   conductor: Conductor,
   plan: PlanRow,
@@ -188,6 +207,7 @@ async function currentText(
   now: number,
 ): Promise<string | null> {
   if (state === "merged" || state === "cancelled") return null;
+  if (conductor.isKilled()) return "Stopped";
   if (state === "paused") return "Paused";
   if (state === "finishing") {
     if (plan.finish_status === "waiting") return "Waiting for the project's own checks on GitHub";
@@ -205,10 +225,8 @@ async function currentText(
   );
   if (activeRun) {
     const action = await conductor.runtime.lastAction?.(activeRun.runtime_session_id).catch(() => null);
-    if (!action || action.at < (activeRun.started_at ?? 0)) return "The agent is reading and thinking";
-    const { text } = redactSecrets(action.text);
-    const ageSeconds = Math.max(0, Math.round((now - action.at) / 1000));
-    return ageSeconds < 20 ? text : `Thinking. Last action ${ageSeconds}s ago: ${text}`;
+    const isFresh = action && action.at >= (activeRun.started_at ?? 0);
+    return isFresh ? actionText(conductor, action, now) : "The agent is reading and thinking";
   }
   if (steps.some((step) => step.state === "checking")) return "Running the project's tests and Conductor's rules";
   if (state === "stuck") return "Stuck; Conductor is looking for another way";

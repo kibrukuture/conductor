@@ -25,6 +25,11 @@ const COLOR_CODES = {
   cyan: 36,
   magenta: 35,
   blue: 34,
+  // Bands behind changed code. Each sets its own letter colour, so it reads on a light terminal too.
+  addedBand: "38;5;255;48;5;22",
+  addedWordBand: "1;38;5;255;48;5;28",
+  removedBand: "38;5;255;48;5;52",
+  removedWordBand: "1;38;5;255;48;5;88",
 } as const;
 export type Color = keyof typeof COLOR_CODES;
 
@@ -40,7 +45,7 @@ const LABEL_WIDTH = 7;
 /** How many steps a crowded line still names after the active one. */
 const NEXT_LIMIT = 2;
 
-interface LineOptions {
+export interface LineOptions {
   readonly width: number;
   readonly isColor: boolean;
   readonly beat: number;
@@ -73,20 +78,31 @@ export function drawIdeas(snapshot: RunSnapshot, options: Omit<FrameOptions, "hi
   const shownOffset = activeOffset < 0 ? snapshot.ideas.length - 1 : activeOffset;
   const height = options.height - (snapshot.ideas.length - 1);
   return snapshot.ideas.flatMap((idea, offset) => {
-    const lineColor = LINE_COLORS[offset % LINE_COLORS.length] ?? "cyan";
-    const lineOptions = { width, isColor, beat: options.beat, base: snapshot.base, lineColor };
-    if (offset === shownOffset) return drawIdea(idea, height, lineOptions);
-    const stateText = isEnded(idea) ? endText(idea) : "waiting for its turn";
-    return [ideaLine(idea, stateText, lineOptions)];
+    const lineOptions = { width, isColor, beat: options.beat, base: snapshot.base, lineColor: lineColorAt(offset) };
+    return offset === shownOffset ? drawIdea(idea, height, lineOptions) : [shortIdeaLine(idea, lineOptions)];
   });
 }
 
-function isEnded(snapshot: IdeaSnapshot): boolean {
+export function lineColorAt(offset: number): Color {
+  return LINE_COLORS[offset % LINE_COLORS.length] ?? "cyan";
+}
+
+export function shortIdeaLine(snapshot: IdeaSnapshot, options: LineOptions): string {
+  return ideaLine(snapshot, placeText(snapshot), options);
+}
+
+export function isEnded(snapshot: IdeaSnapshot): boolean {
   return snapshot.state === "merged" || snapshot.state === "cancelled";
 }
 
-function endText(snapshot: IdeaSnapshot): string {
-  return snapshot.state === "merged" ? "merged" : "cancelled";
+/** Where an order is, in a word or two. */
+export function placeText(snapshot: IdeaSnapshot): string {
+  const { state, steps } = snapshot;
+  if (state === "merged" || state === "cancelled" || state === "planning") return state;
+  if (state === "finishing") return "merging";
+  const doneCount = steps.filter((step) => step.state === "done").length;
+  const isStarted = doneCount > 0 || steps.some(isActive);
+  return isStarted ? `step ${Math.min(doneCount + 1, steps.length)} of ${steps.length}` : "waiting for its turn";
 }
 
 function ideaLine(snapshot: IdeaSnapshot, rightText: string, options: LineOptions): string {
@@ -97,7 +113,7 @@ function ideaLine(snapshot: IdeaSnapshot, rightText: string, options: LineOption
 }
 
 /** The most open drawing that fits the height. */
-function drawIdea(snapshot: IdeaSnapshot, height: number, options: LineOptions): string[] {
+export function drawIdea(snapshot: IdeaSnapshot, height: number, options: LineOptions): string[] {
   const summaryLines = drawSummary(snapshot, options);
   const firstLine = ideaLine(snapshot, durationText(snapshot.elapsedMs), options);
   const limit = height - summaryLines.length - 1;

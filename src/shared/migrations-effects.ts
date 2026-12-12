@@ -420,4 +420,28 @@ ALTER TABLE planning_requests ADD COLUMN step_id TEXT REFERENCES steps(id) ON DE
 CREATE INDEX ix_planning_requests_step ON planning_requests(step_id, created_at);
 `,
   },
+  {
+    version: 56,
+    name: "chat",
+    sql: `
+CREATE TABLE chat_messages (
+  id         TEXT PRIMARY KEY,
+  author     TEXT NOT NULL CHECK (author IN ('owner','conductor')),
+  body       TEXT NOT NULL,
+  task_id    TEXT REFERENCES tasks(id) ON DELETE SET NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX ix_chat_messages_created ON chat_messages(created_at);
+
+CREATE TABLE task_files (
+  task_id    TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  position   INTEGER NOT NULL,
+  name       TEXT NOT NULL,
+  path       TEXT NOT NULL,
+  bytes      INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (task_id, position)
+);
+`,
+  },
 ];

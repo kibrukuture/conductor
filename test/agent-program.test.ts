@@ -38,7 +38,7 @@ function programOf(script: string, options: { limitMs?: number } = {}) {
   chmodSync(bin, 0o755);
   const build = () =>
     new OpenCodeProgram({
-      settings: { bin, model: "local/small", provider: PROVIDER },
+      settings: () => ({ bin, model: "local/small", provider: PROVIDER }),
       projectPath,
       stateDir: join(root, "state"),
       limitMs: options.limitMs ?? 20_000,

@@ -11,7 +11,7 @@ import { createIntegration, type Integration } from "#src/runtime/integrations.t
 import { createNotifiers } from "#src/runtime/notify.ts";
 import { OpenCodeProgram } from "#src/runtime/program/opencode-program.ts";
 import { missingRuntime, type RuntimeAdapter } from "#src/runtime/runtime.ts";
-import type { ConductorConfig } from "#src/shared/config.ts";
+import { type ConductorConfig, loadConfig } from "#src/shared/config.ts";
 import { ConductorError, mustExist } from "#src/shared/core.ts";
 import type { Database } from "#src/shared/db.ts";
 import { createRotatingLogger } from "#src/shared/logging.ts";
@@ -68,12 +68,12 @@ export function parseArgs(argv: string[]): Parsed {
 /** The longest a run may take when the owner set no limit. */
 const MAX_AGENT_MS = 6 * 60 * 60_000;
 
-export function createRuntime(config: ConductorConfig, workspaceRoot: string): RuntimeAdapter {
+export function createRuntime(config: ConductorConfig, workspaceRoot: string, configPath?: string): RuntimeAdapter {
   const settings = config.runtime.opencode;
   // Without an agent every command that needs none still works.
   if (!settings) return missingRuntime();
   return new OpenCodeProgram({
-    settings,
+    settings: () => (configPath ? loadConfig(configPath).runtime.opencode : null) ?? settings,
     projectPath: workspaceRoot,
     stateDir: join(workspaceStateDir(workspaceRoot), "agent"),
     limitMs: config.daemon.maxRunMs || MAX_AGENT_MS,
@@ -113,15 +113,18 @@ export function buildConductor(
     database?: string | undefined;
     /** Draw on this terminal; technical logs then go to a file. */
     terminal?: TerminalOutput | undefined;
+    /** Nobody reads the output: technical logs go to the file too. */
+    isQuiet?: boolean | undefined;
   } = {},
 ): CliContext {
   // Conductor's own config only: a conductor.json in the project is ignored.
   const source = resolveConfig({ explicitPath: options.configPath, cwd: process.cwd(), env: process.env });
   const { config, configPath, workspaceRoot } = source;
-  const runtime = createRuntime(config, workspaceRoot);
+  const runtime = createRuntime(config, workspaceRoot, configPath);
   const metrics = config.metrics.enabled ? new InMemoryMetrics() : undefined;
   const logPath =
-    config.logging.file ?? (options.terminal ? join(workspaceStateDir(workspaceRoot), "conductor.log") : null);
+    config.logging.file ??
+    (options.terminal || options.isQuiet ? join(workspaceStateDir(workspaceRoot), "conductor.log") : null);
   const registry = openRegistry(options.dbPath ? { ...config, databasePath: options.dbPath } : config, {
     runtime,
     workspaceRoot,

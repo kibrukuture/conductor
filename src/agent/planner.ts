@@ -22,20 +22,25 @@ export interface PlanProposal {
 export const WORK_ONLY_RULE =
   "The finish (open or reuse the pull request, gate, merge, branch delete) is part of the plan contract and is filled by the engine. Do not add a finish, pull request, merge, gate or branch-delete step. Emit work steps only.";
 
-/** Accepts ```json and a bare ``` fence. */
-const FENCED_JSON = /```(?:json)?[^\n]*\n([\s\S]*?)```/i;
+/**
+ * Accepts ```json and a bare ``` fence. The closing fence starts a line: JSON
+ * has no raw line break inside a string, so a ``` within a command never ends it.
+ */
+const FENCED_JSON = /```(?:json)?[^\n]*\n([\s\S]*?\n)[ \t]*```/i;
+/** A short reply may close the fence right behind the JSON. */
+const TIGHT_FENCED_JSON = /```(?:json)?[^\n]*\n([^\n]*?)```/i;
 /** An opening fence line with no closing fence is a cut reply, not a missing fence. */
 const FENCE_OPEN = /```(?:json)?[^\n]*\n/i;
 
 export function extractFencedJson(text: string): string | null {
-  return FENCED_JSON.exec(text ?? "")?.[1] ?? null;
+  return (FENCED_JSON.exec(text ?? "") ?? TIGHT_FENCED_JSON.exec(text ?? ""))?.[1] ?? null;
 }
 
 /** Extracts the first fenced json block. Anything outside the fence is ignored. */
 export function parsePlanProposal(text: string): PlanProposal {
   const source = text ?? "";
-  const match = FENCED_JSON.exec(source);
-  if (!match) {
+  const planText = extractFencedJson(source);
+  if (planText === null) {
     if (FENCE_OPEN.test(source)) {
       throw new ConductorError(
         "invalid_input",
@@ -46,7 +51,7 @@ export function parsePlanProposal(text: string): PlanProposal {
   }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(match[1] ?? "");
+    parsed = JSON.parse(planText);
   } catch (error) {
     throw new ConductorError(
       "invalid_input",
