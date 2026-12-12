@@ -5,6 +5,7 @@ import { z } from "zod";
 import { planBranch } from "#src/capabilities/truth/application/commit-graph.ts";
 import { mainBranch } from "#src/capabilities/truth/application/plan-branch.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
+import { openShellCommand } from "#src/runtime/program/project-command.ts";
 import { ulid } from "#src/shared/core.ts";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 
@@ -129,7 +130,8 @@ interface GateOutcome {
 
 async function runGate(command: string, cwd: string, timeoutMs: number): Promise<GateOutcome> {
   const started = performance.now();
-  const child = Bun.spawn(["/bin/sh", "-c", command], { cwd, stdout: "pipe", stderr: "pipe" });
+  const projectCommand = openShellCommand(command, cwd);
+  const child = Bun.spawn(projectCommand.args, { cwd, env: projectCommand.env, stdout: "pipe", stderr: "pipe" });
   let hasTimedOut = false;
   const timer = setTimeout(() => {
     hasTimedOut = true;
@@ -138,6 +140,7 @@ async function runGate(command: string, cwd: string, timeoutMs: number): Promise
   const [stdout, stderr] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
   const code = await child.exited;
   clearTimeout(timer);
+  projectCommand.close();
   return {
     code: hasTimedOut ? null : code,
     output: `${stdout}\n${stderr}`.slice(-4000),

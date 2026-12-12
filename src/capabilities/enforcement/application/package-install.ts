@@ -1,12 +1,10 @@
 import { existsSync, readFileSync, symlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { openProjectCommand } from "#src/runtime/program/project-command.ts";
 import { asRecord } from "#src/shared/core.ts";
 
 /** A registry that answers needs seconds; one that does not must not hold the check. */
 const INSTALL_TIMEOUT_MS = 2 * 60_000;
-
-/** What the installer may see: never the rest of Conductor's environment, which holds keys. */
-const INSTALL_ENV_NAMES = ["PATH", "HOME", "TMPDIR", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY"] as const;
 
 function declaredPackages(path: string): string[] {
   let body: unknown;
@@ -49,19 +47,19 @@ export function providePackages(root: string, checkRoot: string, packageFiles: r
       symlinkSync(installedDir, checkedDir);
       continue;
     }
-    const env: Record<string, string> = {};
-    for (const name of INSTALL_ENV_NAMES) {
-      const setting = process.env[name];
-      if (setting !== undefined) env[name] = setting;
-    }
-    const run = Bun.spawnSync([process.execPath, "install", "--ignore-scripts"], {
+    const projectCommand = openProjectCommand({
+      args: [process.execPath, "install", "--ignore-scripts"],
+      rootPath: checkRoot,
+    });
+    const run = Bun.spawnSync(projectCommand.args, {
       cwd: join(checkRoot, packageDir),
-      env,
+      env: projectCommand.env,
       stdin: "ignore",
       stdout: "pipe",
       stderr: "pipe",
       timeout: INSTALL_TIMEOUT_MS,
     });
+    projectCommand.close();
     if (run.exitCode !== 0) {
       const detail = run.exitCode === null ? "the install timed out" : run.stderr.toString().trim().slice(-1500);
       return `${join(packageDir, "package.json")}: ${detail}`;

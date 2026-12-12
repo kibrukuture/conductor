@@ -1,4 +1,16 @@
+import { dirname } from "node:path";
 import { ConductorError } from "#src/shared/core.ts";
+
+/** Where programs are found: the folder Bun runs from, and the system's own. */
+export const PROGRAM_PATHS: readonly string[] = [
+  dirname(process.execPath),
+  "/opt/homebrew/bin",
+  "/usr/local/bin",
+  "/usr/bin",
+  "/bin",
+  "/usr/sbin",
+  "/sbin",
+];
 
 /** Where a sandboxed program may read and write. Everything else of the owner's is closed to it. */
 export interface SandboxSpec {
@@ -6,8 +18,8 @@ export interface SandboxSpec {
   readonly writePaths: readonly string[];
   /** Inside `writePaths`, but not to be changed: what Conductor itself reads or runs later. */
   readonly keptPaths: readonly string[];
-  /** The project. Files in it that instruct agents cannot be opened. */
-  readonly projectPath: string;
+  /** A project whose agent-instruction files stay closed. Set for an agent; a test may read what it likes. */
+  readonly closeInstructionsIn?: string;
   /** Ports of services the program must not reach. */
   readonly closedPorts: readonly number[];
 }
@@ -105,7 +117,7 @@ export function sandboxProfile(spec: SandboxSpec): string {
     `(allow file-write* ${subpaths(spec.writePaths)})`,
     '(allow file-write* (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (literal "/dev/ptmx") (literal "/dev/dtracehelper") (regex #"^/dev/ttys[0-9]+$"))',
     ...(spec.keptPaths.length > 0 ? [`(deny file-write* ${subpaths(spec.keptPaths)})`] : []),
-    ...instructionRules(spec.projectPath),
+    ...(spec.closeInstructionsIn ? instructionRules(spec.closeInstructionsIn) : []),
     "(deny network-outbound (remote unix-socket))",
     '(allow network-outbound (literal "/private/var/run/mDNSResponder"))',
     ...spec.writePaths.map((path) => `(allow network-outbound (remote unix-socket (subpath ${quoted(path)})))`),
@@ -134,10 +146,7 @@ export function listeningPorts(): number[] {
 /** Wraps a command in the sandbox. There is no way to run without it: a machine that has none refuses. */
 export function sandboxedCommand(profilePath: string, args: readonly string[]): string[] {
   if (process.platform !== "darwin") {
-    throw new ConductorError(
-      "policy_denied",
-      "the agent runs only in a sandbox, and this system has none Conductor knows",
-    );
+    throw new ConductorError("policy_denied", "this runs only in a sandbox, and this system has none Conductor knows");
   }
   return ["/usr/bin/sandbox-exec", "-f", profilePath, ...args];
 }

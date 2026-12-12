@@ -11,6 +11,7 @@ import type {
 } from "#src/capabilities/truth/domain/evidence.ts";
 import { evidenceManifestSchema } from "#src/capabilities/truth/domain/evidence.ts";
 import { recordTerminal, replayCast } from "#src/capabilities/visual/index.ts";
+import { openShellCommand, shellLineOf } from "#src/runtime/program/project-command.ts";
 import { ConductorError, redact } from "#src/shared/core.ts";
 
 const SECRET_KEY = /(token|secret|password|passwd|api[_-]?key|authorization|credential)/i;
@@ -105,11 +106,12 @@ async function runCommand(
   const cwd = spec.cwd ?? defaultCwd;
   const timeoutMs = spec.timeoutMs ?? 120_000;
   const started = performance.now();
-  const child = Bun.spawn(["/bin/sh", "-c", spec.command], {
+  const projectCommand = openShellCommand(spec.command, cwd);
+  const child = Bun.spawn(projectCommand.args, {
     cwd,
     stdout: "pipe",
     stderr: "pipe",
-    env: process.env,
+    env: projectCommand.env,
   });
   let hasTimedOut = false;
   const timer = setTimeout(() => {
@@ -122,6 +124,7 @@ async function runCommand(
   ]);
   const exitCode = await child.exited;
   clearTimeout(timer);
+  projectCommand.close();
   const durationMs = Math.round(performance.now() - started);
   const stem = `acceptance-${String(index + 1).padStart(2, "0")}`;
   const stdoutStream = streamOf(join(dir, `${stem}.stdout`), new Uint8Array(stdout), maxOutputBytes);
@@ -155,6 +158,9 @@ async function runCommand(
   };
 }
 
+/** One terminal type and one clock, so a recording can be made again. */
+const TERMINAL_ENV = { TERM: "xterm-256color", SHELL: "/bin/sh", TZ: "UTC", LANG: "C.UTF-8", LC_ALL: "C.UTF-8" };
+
 async function runRecordedCommand(
   spec: EvidenceOptions["commands"][number],
   index: number,
@@ -163,12 +169,15 @@ async function runRecordedCommand(
   maxOutputBytes: number,
 ): Promise<{ commandResult: EvidenceCommandResult; terminal: EvidenceTerminal }> {
   const stem = `acceptance-${String(index + 1).padStart(2, "0")}`;
+  // The recorder is Conductor's; only the command it records is the project's.
+  const projectCommand = openShellCommand(spec.command, cwd, TERMINAL_ENV);
   const capture = await recordTerminal({
-    command: spec.command,
+    command: shellLineOf(projectCommand),
+    title: spec.command,
     cwd,
     outputDir: join(dir, `${stem}-terminal`),
     timeoutMs: spec.timeoutMs ?? 120_000,
-  });
+  }).finally(() => projectCommand.close());
   const replayText = replayCast(capture.castPath).output;
   const stdoutStream = streamOf(join(dir, `${stem}.stdout`), new TextEncoder().encode(replayText), maxOutputBytes);
   const stderrStream = streamOf(join(dir, `${stem}.stderr`), new Uint8Array(), maxOutputBytes);

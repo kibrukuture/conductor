@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { auditPlans, missingProofPlans, refusedBrowserCommands } from "#scripts/plan-final-check.ts";
@@ -157,9 +156,9 @@ describe("the final gate classifier", () => {
   });
 
   test("a failure that changes is progress: the next repair starts at the bottom rung", async () => {
-    const marker = join(mkdtempSync(join(tmpdir(), "conductor-progress-")), "round");
+    const { ctx, gate, finish } = gatedPlan('echo "failure $(cat round)"; exit 1');
+    const marker = join(ctx.root, "round");
     writeFileSync(marker, "1");
-    const { ctx, gate, finish } = gatedPlan(`echo "failure $(cat ${marker})"; exit 1`);
     await gate();
     finish(1);
     await gate();

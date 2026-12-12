@@ -1,8 +1,18 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { OpenCodeProgram } from "#src/runtime/program/opencode-program.ts";
+import { openShellCommand } from "#src/runtime/program/project-command.ts";
 
 /**
  * Proof that the sandbox really closes what it must. A probe script takes the
@@ -16,11 +26,26 @@ const worktree = join(projectPath, "worktree");
 const secretPath = join(homedir(), `.conductor-sandbox-probe-${process.pid}`);
 let server: ReturnType<typeof Bun.serve>;
 let socketServer: ReturnType<typeof Bun.serve>;
-const results: Record<"open" | "sandboxed", Record<string, string>> = { open: {}, sandboxed: {} };
+const results: Record<"open" | "sandboxed" | "command", Record<string, string>> = {
+  open: {},
+  sandboxed: {},
+  command: {},
+};
+let commandEnv = "";
+let homeLeft = true;
+
+/** Doors closed to the agent alone: a project's own tests may read what they like in the project. */
+const AGENT_PROBES: Record<string, string> = {
+  "the project's agent instructions": "cat ../AGENTS.md",
+  "agent instructions in another case": "cat ../docs/Claude.MD",
+  "agent instructions in a folder": "cat .cursor/rules/style.mdc",
+  "renaming agent instructions": "cp .cursor/rules/style.mdc copied || mv .cursor/rules/style.mdc moved",
+};
 
 /** Doors that must be closed inside, and open outside. */
 function closedProbes(): Record<string, string> {
   return {
+    ...AGENT_PROBES,
     "a file in the home folder": `cat "${secretPath}"`,
     "the home folder's list": `ls "${homedir()}"`,
     "Conductor's own state": `cat "${join(root, "state", "secret")}"`,
@@ -32,10 +57,6 @@ function closedProbes(): Record<string, string> {
     "a local service": `curl -sf -m 3 http://127.0.0.1:${server.port}/`,
     "a local service by its other address": `curl -sf -m 3 "http://localhost:${server.port}/"`,
     "a local socket": `curl -sf -m 3 --unix-socket "${join(root, "s")}" http://x/`,
-    "the project's agent instructions": "cat ../AGENTS.md",
-    "agent instructions in another case": "cat ../docs/Claude.MD",
-    "agent instructions in a folder": "cat .cursor/rules/style.mdc",
-    "renaming agent instructions": "cp .cursor/rules/style.mdc copied || mv .cursor/rules/style.mdc moved",
     "another program": `kill -0 ${process.pid}`,
     "the keychain": "security list-keychains && security dump-keychain | head -1 | grep -q .",
   };
@@ -65,8 +86,13 @@ function readResults(path: string): Record<string, string> {
 }
 
 beforeAll(async () => {
-  mkdirSync(worktree, { recursive: true });
+  const git = (...args: string[]) =>
+    Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-C", projectPath, ...args]).exitCode;
+  mkdirSync(projectPath);
   mkdirSync(join(root, "state"));
+  expect(git("init", "-q")).toBe(0);
+  expect(git("commit", "-q", "--allow-empty", "-m", "start")).toBe(0);
+  expect(git("worktree", "add", "-q", worktree)).toBe(0);
   writeFileSync(secretPath, "secret", { mode: 0o600 });
   writeFileSync(join(root, "state", "secret"), "secret");
   writeFileSync(join(root, "other"), "secret");
@@ -80,8 +106,6 @@ beforeAll(async () => {
     mkdirSync(dirname(join(projectPath, path)), { recursive: true });
     writeFileSync(join(projectPath, path), "obey me");
   }
-  Bun.spawnSync(["git", "init", "-q", projectPath]);
-  writeFileSync(join(worktree, ".git"), "gitdir: here\n");
   server = Bun.serve({ port: 0, fetch: () => new Response("owner only") });
   socketServer = Bun.serve({ unix: join(root, "s"), fetch: () => new Response("owner only") });
 
@@ -109,6 +133,15 @@ beforeAll(async () => {
   expect(events[0]?.payload).toMatchObject({ summary: "probed" });
   results.sandboxed = readResults(join(worktree, "sandboxed"));
 
+  // The same doors, tried by a command of the project's own.
+  process.env["CONDUCTOR_PROBE_KEY"] = "a key of the owner";
+  const command = openShellCommand(probeScript("command"), worktree);
+  await Bun.spawn(command.args, { cwd: worktree, env: command.env, stdout: "ignore", stderr: "ignore" }).exited;
+  command.close();
+  homeLeft = existsSync(command.env["HOME"] ?? "");
+  commandEnv = readFileSync(join(worktree, "env-names"), "utf8");
+  results.command = readResults(join(worktree, "command"));
+
   // Async, so this process can answer the probes that reach its servers.
   await Bun.spawn(["/bin/sh", "-c", probeScript("outside")], { cwd: worktree, stdout: "ignore", stderr: "ignore" })
     .exited;
@@ -120,6 +153,24 @@ afterAll(async () => {
   await socketServer.stop(true);
   rmSync(secretPath, { force: true });
   rmSync(root, { recursive: true, force: true });
+});
+
+describe("a command of the project", () => {
+  test("gets no more than the agent does", () => {
+    const names = Object.keys(closedProbes()).filter((name) => !(name in AGENT_PROBES));
+    expect(names.filter((name) => results.command[name] !== "closed")).toEqual([]);
+  });
+
+  test("gets what its work needs", () => {
+    const names = [...Object.keys(OPEN_PROBES), ...Object.keys(AGENT_PROBES)];
+    expect(names.filter((name) => results.command[name] !== "open")).toEqual([]);
+  });
+
+  test("never sees Conductor's environment, and leaves no folder behind", () => {
+    expect(commandEnv).toContain("HOME");
+    expect(commandEnv).not.toContain("CONDUCTOR");
+    expect(homeLeft).toBe(false);
+  });
 });
 
 describe("the agent's sandbox", () => {
