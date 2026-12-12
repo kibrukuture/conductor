@@ -29,7 +29,7 @@ export async function handleSystemCommand(
               claim: flag(parsed.flags, "claim") ?? flag(parsed.flags, "subject") ?? "",
               version: parsed.flags["version"] === undefined ? undefined : Number(parsed.flags["version"]),
               confidence: parsed.flags["confidence"] === undefined ? undefined : Number(parsed.flags["confidence"]),
-              now: conductor.now,
+              now: conductor.now(),
             }),
             ctx.out,
           );

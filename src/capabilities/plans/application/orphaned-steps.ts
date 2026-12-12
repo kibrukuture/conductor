@@ -7,12 +7,12 @@ import { checkedRows } from "#src/shared/schema.ts";
 /** The state a runless-step repair reads. */
 export interface OrphanedStepHost {
   readonly db: Database;
-  readonly now: number;
+  now(): number;
 }
 
 /** A step left running with no live run goes back to repair (or blocks). */
 export function reconcileOrphanedSteps(host: OrphanedStepHost): number {
-  const now = host.now;
+  const now = host.now();
   // A historical interrupted turn may have been written as a failed run. It is
   // not a failed attempt; repair it before deciding anything about the step.
   const cancelledAttempts = recoverInterruptedAttempts(host.db, now);

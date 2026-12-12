@@ -38,7 +38,7 @@ const runSampleSchema = z.object({
 export interface PressureHost {
   readonly db: Database;
   readonly config: ConductorConfig;
-  readonly now: number;
+  now(): number;
   readonly runtime: RuntimeAdapter;
   readonly runtimes: Record<string, RuntimeAdapter>;
   readonly workspaceRoot: string;
@@ -58,7 +58,7 @@ export async function checkContextPressure(host: PressureHost): Promise<number> 
       .all(),
   );
   const ratio = host.config.continuation.contextPressureRatio;
-  const now = host.now;
+  const now = host.now();
   let flagged = 0;
   for (const session of sessions) {
     // A runtime may expose no usage source (the T3 CLI does not). Compaction
@@ -179,7 +179,7 @@ export function pressureSignals(
 export async function compactSession(
   host: PressureHost,
   session: SessionRow,
-  now = host.now,
+  now = host.now(),
   reasons: string[] = [],
 ): Promise<boolean> {
   if (host.activeRunForSession(session.id)) return false;

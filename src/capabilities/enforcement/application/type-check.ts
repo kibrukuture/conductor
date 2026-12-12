@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import type { Diagnostic } from "typescript-compiler";
 import * as ts from "typescript-compiler";
-import { anyLeaks } from "#src/capabilities/enforcement/application/any-leaks.ts";
+import { anyLeaks, UNTYPED_IMPORT_CODE } from "#src/capabilities/enforcement/application/any-leaks.ts";
 import { CHECK_RULES } from "#src/capabilities/enforcement/domain/rule-catalog.ts";
 import type { CheckDiagnostic } from "#src/capabilities/enforcement/domain/verdict.ts";
 import { asRecord } from "#src/shared/core.ts";
@@ -10,10 +10,10 @@ import { asRecord } from "#src/shared/core.ts";
 /**
  * The target is type-checked with Conductor's compiler and Conductor's
  * settings. The target's tsconfig may only say where things are (paths, jsx,
- * lib, types, module resolution); it can never turn a strictness flag off,
+ * lib, types); it can never turn a strictness flag off,
  * and its `extends` is not followed.
  */
-const TARGET_OPTION_KEYS: readonly string[] = ["paths", "baseUrl", "jsx", "lib", "types", "moduleResolution"];
+const TARGET_OPTION_KEYS: readonly string[] = ["paths", "baseUrl", "jsx", "lib", "types"];
 
 const BASE_OPTIONS: Readonly<Record<string, unknown>> = {
   lib: ["ESNext"],
@@ -104,6 +104,7 @@ export function typeCheck(root: string, sourceFiles: readonly string[]): CheckDi
   const findings = ts
     .getPreEmitDiagnostics(program)
     .filter((diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error)
+    .filter((diagnostic) => diagnostic.code !== UNTYPED_IMPORT_CODE)
     .map((diagnostic) => toDiagnostic(root, diagnostic));
   return [...errors, ...findings, ...anyLeaks(program, root, sourceFiles)];
 }

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
 import { Conductor } from "#src/engine/service.ts";
+import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist as mustExistRow } from "#src/shared/core.ts";
 import { checkedRow, countRowSchema, idRowSchema } from "#src/shared/schema.ts";
@@ -13,9 +14,8 @@ function setup(options: { stale?: boolean; unreadable?: boolean } = {}): { ctx: 
   const ctx = makeCtx({ attach: true });
   const now = ctx.clock.now();
   const lastActivityAt = options.stale === false ? now : now - 2 * STALL_MS;
-  const runtime = Object.assign(ctx.runtime, {
-    activity: () => Promise.resolve(options.unreadable ? null : lastActivityAt),
-  });
+  const runtime: RuntimeAdapter = ctx.runtime;
+  runtime.activity = () => Promise.resolve(options.unreadable ? null : lastActivityAt);
   const conductor = new Conductor({
     db: ctx.db,
     clock: ctx.clock,

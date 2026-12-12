@@ -11,7 +11,7 @@ import { ConductorError } from "#src/shared/core.ts";
 export interface RematerializeHost {
   readonly db: Database;
   readonly config: ConductorConfig;
-  readonly now: number;
+  now(): number;
   readonly runtime: RuntimeAdapter;
   readonly runtimes: Record<string, RuntimeAdapter>;
   readonly ownerId: string;
@@ -39,7 +39,7 @@ function isAbandoned(db: Database, sessionId: string, runtimeSessionId: string):
 export async function rematerializeLostSessions(
   host: RematerializeHost,
 ): Promise<{ replaced: number; paused: number }> {
-  const now = host.now;
+  const now = host.now();
   let replaced = 0;
   let paused = 0;
   for (const plan of listPlans(host.db, "active")) {

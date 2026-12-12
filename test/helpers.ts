@@ -131,7 +131,8 @@ export function fetchDouble(
   handler: (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => Promise<Response>,
 ): typeof fetch {
   const fn = (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => handler(input, init);
-  return Object.assign(fn, { preconnect: fetch.preconnect });
+  fn.preconnect = fetch.preconnect;
+  return fn;
 }
 
 /** A ConductorError from an unknown catch value, narrowed by instanceof. */

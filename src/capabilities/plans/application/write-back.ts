@@ -13,10 +13,10 @@ export interface WriteBackHost {
   readonly db: Database;
   readonly config: ConductorConfig;
   readonly integrations: Integration[];
-  readonly now: number;
+  now(): number;
 }
 
-export function enqueueWriteBacks(host: WriteBackHost, now = host.now): number {
+export function enqueueWriteBacks(host: WriteBackHost, now = host.now()): number {
   const rows = checkedRows(
     enqueueWriteBacksRowSchema,
     host.db

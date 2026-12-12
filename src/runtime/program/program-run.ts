@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { parseJson } from "#src/shared/core.ts";
+import { killGroup, parseJson } from "#src/shared/core.ts";
 
 /**
  * One run of an agent program, kept as files in a folder only Conductor can
@@ -86,11 +86,7 @@ export function readProgram(dir: string): ProgramState {
 export function stopProgram(dir: string): void {
   const record = readProcess(dir);
   if (!record || startOf(record.pid) !== record.started) return;
-  try {
-    process.kill(-record.pid, "SIGKILL");
-  } catch {
-    // It ended by itself in the meantime.
-  }
+  killGroup(record.pid);
 }
 
 export function readOutput(dir: string): string {

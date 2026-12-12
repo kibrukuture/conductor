@@ -27,7 +27,7 @@ export async function handleStewardCommand(
 ): Promise<number | null> {
   if (command !== "steward") return null;
   const workspaceId = workspaceIdOf(ctx);
-  const now = ctx.conductor.now;
+  const now = ctx.conductor.now();
 
   switch (sub) {
     case "status":

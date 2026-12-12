@@ -85,7 +85,7 @@ describe("deterministic replay", () => {
       recordedStatus,
     );
     expect(getPlanSteps(replayed.db, replayPlanId).map((s) => `${s.key}:${s.status}`)).toEqual(recordedSteps);
-    expect(replayer.remaining).toBe(0);
+    expect(replayer.remaining()).toBe(0);
   });
 
   test("a changed prompt fails loudly", async () => {

@@ -43,7 +43,7 @@ export interface DispatchExplanation {
 export interface DispatchFacts {
   readonly db: Database;
   readonly config: ConductorConfig;
-  readonly now: number;
+  now(): number;
   readonly runtime: RuntimeAdapter;
   readonly runtimes: Record<string, RuntimeAdapter>;
   readonly ownerId: string;

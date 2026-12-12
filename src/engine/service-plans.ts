@@ -166,14 +166,14 @@ export abstract class ServicePlans extends ServiceModels {
 
   // ----------------------------------------------------------------- events
 
-  ingestRuntimeEvent(event: RuntimeEvent, now = this.now): boolean {
+  ingestRuntimeEvent(event: RuntimeEvent, now = this.now()): boolean {
     if (runtimeFailureKindIn(event.payload) === null) {
       sessionAttachment.noteRuntimeWorks(this, event.source, now, `event ${event.type}`);
     }
     return eventLifecycle.ingestRuntimeEvent(this.db, event, now);
   }
 
-  override ingestIntegrationEvent(event: NormalizedEvent, now = this.now): boolean {
+  override ingestIntegrationEvent(event: NormalizedEvent, now = this.now()): boolean {
     return eventLifecycle.ingestIntegrationEvent(this.db, event, now);
   }
 
@@ -193,7 +193,7 @@ export abstract class ServicePlans extends ServiceModels {
     this.eventStream.stop();
   }
 
-  get streaming(): boolean {
-    return this.eventStream.streaming;
+  streaming(): boolean {
+    return this.eventStream.streaming();
   }
 }

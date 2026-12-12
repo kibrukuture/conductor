@@ -90,7 +90,7 @@ export async function callTool(conductor: Conductor, name: string, args: Record<
         confidence: typeof args["confidence"] === "number" ? args["confidence"] : undefined,
         version: typeof args["version"] === "number" ? args["version"] : undefined,
         supersedes: typeof args["supersedes"] === "string" ? args["supersedes"] : undefined,
-        now: conductor.now,
+        now: conductor.now(),
       });
     }
     case "conductor_fact_list":
@@ -245,7 +245,7 @@ export async function callTool(conductor: Conductor, name: string, args: Record<
         throw new ConductorError("invalid_input", "repair needs a known entity and action");
       }
       return repair(
-        { db: conductor.db, now: conductor.now },
+        { db: conductor.db, now: conductor.now() },
         {
           entity,
           entityId: textOf(args["entityId"]),
@@ -285,7 +285,7 @@ export async function callTool(conductor: Conductor, name: string, args: Record<
         textOf(args["planId"]),
         "mcp",
         reason,
-        conductor.now,
+        conductor.now(),
       );
     }
     case "conductor_steward_undefer":

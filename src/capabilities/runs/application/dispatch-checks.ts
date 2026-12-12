@@ -18,7 +18,7 @@ import { checkBudget } from "#src/engine/domain.ts";
 import type { StepRow } from "#src/engine/rows.ts";
 import { getPlan, getSession } from "#src/engine/store.ts";
 import { type ConnectionHealth, type HealthState, threadHealthId } from "#src/runtime/health.ts";
-import { mustExist } from "#src/shared/core.ts";
+import { messageOf, mustExist } from "#src/shared/core.ts";
 import { checkedRow, countRowSchema, idRowSchema } from "#src/shared/schema.ts";
 
 const dispatchTraceRowSchema = z.object({ id: z.string(), started_at: z.number().nullable(), status: z.string() });
@@ -155,7 +155,7 @@ export async function dispatchTrace(facts: DispatchFacts, step: StepRow): Promis
     {
       db: facts.db,
       config: facts.config,
-      now: facts.now,
+      now: facts.now(),
       runtime: facts.runtime,
       runtimes: facts.runtimes,
       ownerId: facts.ownerId,
@@ -198,7 +198,7 @@ export async function dispatchTrace(facts: DispatchFacts, step: StepRow): Promis
       : hasPassed("thread_busy", `no active run on session ${target.id}`),
   );
 
-  const waitState = healthHold(facts.health, target.runtime, target.id, facts.now);
+  const waitState = healthHold(facts.health, target.runtime, target.id, facts.now());
   checks.push(
     waitState
       ? failed(
@@ -228,9 +228,9 @@ export async function dispatchTrace(facts: DispatchFacts, step: StepRow): Promis
     } else {
       checks.push(hasPassed("thread_busy", `runtime session ${target.runtime_session_id} is ${status.status}`));
     }
-  } catch {
-    // An unreadable status is not proof the thread is busy; the send attempt
-    // reports the real error if it is.
+  } catch (error) {
+    // Not proof the thread is busy: the send attempt reports the real error if it is.
+    checks.push(hasPassed("thread_busy", `the status could not be read: ${messageOf(error)}`));
   }
 
   return { decision: decisionOf(checks), checks };
@@ -247,7 +247,7 @@ export function preflightDispatch(facts: PreflightFacts, step: StepRow): Dispatc
       {
         db: facts.db,
         config: facts.config,
-        now: facts.now,
+        now: facts.now(),
         runtime: facts.runtime,
         runtimes: facts.runtimes ?? {},
         ownerId: facts.ownerId ?? "preflight",

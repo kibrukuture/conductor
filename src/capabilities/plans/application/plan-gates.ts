@@ -14,7 +14,7 @@ export function preflightPlan(host: PlanLifecycleHost, planId: string): void {
     {
       db: host.db,
       config: host.config,
-      now: host.now,
+      now: () => host.now(),
       runtime: host.runtime,
       ...(host.ownerId === undefined ? {} : { ownerId: host.ownerId }),
       ...(host.workspaceRoot === undefined ? {} : { workspaceRoot: host.workspaceRoot }),
@@ -22,7 +22,7 @@ export function preflightPlan(host: PlanLifecycleHost, planId: string): void {
     },
     first,
   );
-  if (!decision.ok) recordDispatchBlocked(host.db, planId, decision, host.now, "plan.dispatch_blocked");
+  if (!decision.ok) recordDispatchBlocked(host.db, planId, decision, host.now(), "plan.dispatch_blocked");
 }
 
 /**

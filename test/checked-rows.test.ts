@@ -47,7 +47,7 @@ describe("queries over no rows return null, not a number", () => {
   });
 
   test("the status line works on a project without plans", () => {
-    expect(statusLine({ db: openDatabase(":memory:"), now: NOW })).toContain("no active plan");
+    expect(statusLine({ db: openDatabase(":memory:"), now: () => NOW })).toContain("no active plan");
   });
 
   test("a planning turn is polled with the run id it has", async () => {

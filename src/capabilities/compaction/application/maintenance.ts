@@ -14,7 +14,7 @@ const compactionStatsRowSchema = z.object({ action: z.string(), after_json: z.st
 export interface MaintenanceHost {
   readonly db: Database;
   readonly config: ConductorConfig;
-  readonly now: number;
+  now(): number;
   readonly workspaceRoot: string;
 }
 
@@ -30,7 +30,7 @@ export class EngineMaintenance {
   }
 
   /** True when the consolidation interval has elapsed; updates the clock. */
-  dueForConsolidation(now = this.host.now): boolean {
+  dueForConsolidation(now = this.host.now()): boolean {
     if (now - this.lastConsolidateAt < this.host.config.tuning.consolidateIntervalMs) return false;
     this.lastConsolidateAt = now;
     return true;
@@ -40,7 +40,7 @@ export class EngineMaintenance {
    * One memory per finished plan, so a later plan can recall what happened.
    * Idempotent: a plan that already has an outcome memory is skipped.
    */
-  recordPlanOutcomes(now = this.host.now): number {
+  recordPlanOutcomes(now = this.host.now()): number {
     const plans = checkedRows(
       planRowSchema,
       this.host.db
@@ -71,7 +71,7 @@ export class EngineMaintenance {
     return recorded;
   }
 
-  optimizeDatabase(now = this.host.now): boolean {
+  optimizeDatabase(now = this.host.now()): boolean {
     if (now - this.lastOptimizeAt < this.host.config.tuning.optimizeIntervalMs) return false;
     this.lastOptimizeAt = now;
     this.host.db.exec("PRAGMA optimize;");
@@ -83,7 +83,7 @@ export class EngineMaintenance {
    * unlinked memories, and a bounded number per workspace. A memory whose plan
    * still exists is never deleted.
    */
-  consolidateMemories(now = this.host.now): { duplicates: number; stale: number; overflow: number } {
+  consolidateMemories(now = this.host.now()): { duplicates: number; stale: number; overflow: number } {
     const counts = { duplicates: 0, stale: 0, overflow: 0 };
     const rows = decodeMemoryRows(
       this.host.db.query("SELECT * FROM memories ORDER BY created_at DESC, rowid DESC").all(),
@@ -127,7 +127,7 @@ export class EngineMaintenance {
    * Deletes only what is safely old: processed events and audit rows past their
    * windows. Pending events are never touched. Throttled to once an hour.
    */
-  pruneHistory(now = this.host.now): { events: number; audit: number; outbox: number } {
+  pruneHistory(now = this.host.now()): { events: number; audit: number; outbox: number } {
     if (now - this.lastPruneAt < this.host.config.tuning.pruneIntervalMs) return { events: 0, audit: 0, outbox: 0 };
     this.lastPruneAt = now;
     const { eventsDays, auditDays, outboxDays } = this.host.config.retention;
@@ -171,7 +171,7 @@ export class EngineMaintenance {
    */
   compactionStats(
     days = 7,
-    now = this.host.now,
+    now = this.host.now(),
   ): {
     windowDays: number;
     compactions: number;

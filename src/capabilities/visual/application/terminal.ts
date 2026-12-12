@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { asRecord, ConductorError, parseJson, unknownList } from "#src/shared/core.ts";
+import { asRecord, ConductorError, killGroup, parseJson, unknownList } from "#src/shared/core.ts";
 
 /**
  * Records a command with asciinema, renders the cast to a GIF with agg and
@@ -75,11 +75,7 @@ async function spawnText(
       ? null
       : setTimeout(() => {
           hasTimedOut = true;
-          try {
-            process.kill(-child.pid, "SIGKILL");
-          } catch {
-            child.kill("SIGKILL");
-          }
+          killGroup(child.pid);
         }, options.timeoutMs);
   const [stdout, stderr] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
   const exitCode = await child.exited;

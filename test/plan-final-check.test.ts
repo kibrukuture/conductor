@@ -90,7 +90,7 @@ describe("the final gate classifier", () => {
       runFinalGates({
         db: ctx.db,
         config: ctx.conductor.config,
-        now: ctx.clock.now(),
+        now: () => ctx.clock.now(),
         logger: ctx.conductor.logger,
         ownerId: "test",
         checkTarget: standInCompliantCheck,
@@ -203,7 +203,7 @@ describe("the final gate classifier", () => {
       runFinalGates({
         db: ctx.db,
         config: ctx.conductor.config,
-        now: ctx.clock.now(),
+        now: () => ctx.clock.now(),
         logger: ctx.conductor.logger,
         ownerId: "test",
         checkTarget: () => {
@@ -236,7 +236,7 @@ describe("the final gate classifier", () => {
     const ran = await runFinalGates({
       db: ctx.db,
       config: ctx.conductor.config,
-      now: ctx.clock.now(),
+      now: () => ctx.clock.now(),
       logger: ctx.conductor.logger,
       ownerId: "test",
       checkTarget: standInCompliantCheck,
@@ -297,7 +297,7 @@ describe("the final gate claim", () => {
     const ran = await runFinalGates({
       db: ctx.db,
       config: ctx.conductor.config,
-      now: ctx.clock.now(),
+      now: () => ctx.clock.now(),
       logger: ctx.conductor.logger,
       ownerId: "test",
       checkTarget: standInCompliantCheck,
@@ -330,7 +330,7 @@ describe("the final gate claim", () => {
     const ran = await runFinalGates({
       db: ctx.db,
       config: ctx.conductor.config,
-      now: ctx.clock.now(),
+      now: () => ctx.clock.now(),
       logger: ctx.conductor.logger,
       ownerId: "test",
       checkTarget: standInCompliantCheck,

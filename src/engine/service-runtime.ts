@@ -81,7 +81,7 @@ export abstract class ServiceRuntime extends ServicePlans {
    * branch. Nothing ends waiting for a human to press finish.
    */
   async finishReadyPlans(ports?: FinishPorts): Promise<number> {
-    const planIds = finishCandidates(this.db, this.now);
+    const planIds = finishCandidates(this.db, this.now());
     let finished = 0;
     for (const planId of planIds) {
       const plan = planLifecycle.getPlan(this.db, planId);
@@ -97,7 +97,7 @@ export abstract class ServiceRuntime extends ServicePlans {
       if (plan.finish_status === "failed" && head !== null && finishRow?.last_head === head) continue;
       const key = `finish:${planId}:${head ?? "no-head"}:${(finishRow?.attempts ?? 0) + 1}`;
       const effectRun = await withEffect(
-        { db: this.db, owner: this.ownerId, now: () => this.now },
+        { db: this.db, owner: this.ownerId, now: () => this.now() },
         {
           kind: "finish",
           entityId: planId,
@@ -111,7 +111,7 @@ export abstract class ServiceRuntime extends ServicePlans {
           finishPlan({
             db: this.db,
             planId,
-            now: this.now,
+            now: this.now(),
             port,
             repo,
             baseRef: mainBranch(this.workspaceRoot),
@@ -121,7 +121,7 @@ export abstract class ServiceRuntime extends ServicePlans {
       if (effectRun.status === "failed") {
         // A thrown provider error is a classified finish refusal: retryable
         // unless it names a credential. It never crashes the tick.
-        failFinish(this.db, planId, this.now, "unmerged", "finish", effectRun.reason);
+        failFinish(this.db, planId, this.now(), "unmerged", "finish", effectRun.reason);
       } else if (effectRun.status === "done" && effectRun.outcome?.merged) {
         finished++;
       }
@@ -175,7 +175,7 @@ export abstract class ServiceRuntime extends ServicePlans {
 
   /** The configured role catalog plus the health of every model seen. */
 
-  enqueueWriteBacks(now = this.now): number {
+  enqueueWriteBacks(now = this.now()): number {
     return planLifecycle.enqueueWriteBacks(this, now);
   }
 
@@ -189,7 +189,7 @@ export abstract class ServiceRuntime extends ServicePlans {
    * on the next prompt.
    */
 
-  async probeRuntimeHealth(now = this.now): Promise<number> {
+  async probeRuntimeHealth(now = this.now()): Promise<number> {
     return sessionAttachment.probeRuntimeHealth(this, now);
   }
 
@@ -203,7 +203,7 @@ export abstract class ServiceRuntime extends ServicePlans {
 
   /** Repairs a historical interrupt written as a failure; idempotent. */
   recoverInterruptedAttempts(): ReturnType<typeof recoverInterruptedAttempts> {
-    return recoverInterruptedAttempts(this.db, this.now);
+    return recoverInterruptedAttempts(this.db, this.now());
   }
 
   async reconcileUncertain(maxAgeMs = this.config.tuning.uncertainReconcileMs): Promise<number> {
@@ -228,12 +228,12 @@ export abstract class ServiceRuntime extends ServicePlans {
   }
 
   /** Reaps worktrees whose run, step or plan has reached a terminal state. */
-  reapWorktrees(now = this.now): number {
+  reapWorktrees(now = this.now()): number {
     return reapWorktrees(this.db, { root: this.workspaceRoot, now });
   }
 
   /** A stale verdict cannot sit forever: requeue it for repair. */
-  requeueStaleSteps(now = this.now): number {
+  requeueStaleSteps(now = this.now()): number {
     return requeueStaleSteps(this.db, now);
   }
 
@@ -244,7 +244,7 @@ export abstract class ServiceRuntime extends ServicePlans {
   /** Re-proves every bound done step; a broken claim becomes stale. */
   async reconcileTruth(): Promise<number> {
     const report = await reconcileTruth(this.db, {
-      now: this.now,
+      now: this.now(),
       timeoutMs: this.config.acceptance.defaultTimeoutMs,
       maxOutputBytes: this.config.tuning.verifyOutputBytes,
     });

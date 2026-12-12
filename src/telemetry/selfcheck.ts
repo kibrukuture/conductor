@@ -53,11 +53,8 @@ export function acquireDaemonLock(workspaceRoot: string): { release(): void } {
   writeFileSync(path, String(process.pid));
   return {
     release: () => {
-      try {
-        if (readFileSync(path, "utf8").trim() === String(process.pid)) rmSync(path, { force: true });
-      } catch {
-        // already gone
-      }
+      const isOwnLock = existsSync(path) && readFileSync(path, "utf8").trim() === String(process.pid);
+      if (isOwnLock) rmSync(path, { force: true });
     },
   };
 }

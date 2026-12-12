@@ -7,7 +7,7 @@ import {
   SOURCE_RULES,
   scanSyntax,
 } from "#src/capabilities/enforcement/index.ts";
-import { CLEAN_SOURCE, fixtureRepo } from "#test/enforcement-fixtures.ts";
+import { CLEAN_SOURCE, fixtureRepo, writeFiles } from "#test/enforcement-fixtures.ts";
 
 function ruleIds(source: string, file = "src/a.ts"): string[] {
   return scanSyntax(source, file).map((diagnostic) => diagnostic.ruleId);
@@ -26,6 +26,25 @@ describe("every source rule proves itself", () => {
   test("no two rules share an id", () => {
     const ids = Object.values(SOURCE_RULES).map((rule) => rule.id);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe("a relative import names its own replacement", () => {
+  const fixOf = (path: string, file: string, packageDir = "") =>
+    scanSyntax(`import { a } from "${path}";`, file, packageDir)[0]?.fixRecipe ?? "";
+
+  test("worked out from where the file is", () => {
+    expect(fixOf("./b.ts", "src/app/a.ts")).toContain('"#src/app/b.ts"');
+    expect(fixOf("../src/b.ts", "tests/a.test.ts")).toContain('"#src/b.ts"');
+    expect(fixOf("../src/b.ts", "tests/a.test.ts")).toContain('"imports": { "#src/*": "./src/*" }');
+    expect(fixOf("../index.ts", "src/a.ts")).toContain('"#root/index.ts"');
+  });
+
+  test("inside the package that holds the file", () => {
+    const fix = fixOf("./b.ts", "packages/web/src/a.ts", "packages/web");
+    expect(fix).toContain('"#src/b.ts"');
+    expect(fix).toContain("packages/web/package.json");
+    expect(fixOf("../../api/src/b.ts", "packages/web/src/a.ts", "packages/web")).toContain("by its name");
   });
 });
 
@@ -57,6 +76,9 @@ describe("syntax outside the allowed list", () => {
     "import equals": 'import fs = require("fs");',
     "export equals": "export = settings;",
     "export namespace": 'export * as tools from "#src/tools.ts";',
+    "export everything": 'export * from "#src/tools.ts";',
+    getter: "class A { get size(): number { return 1; } }",
+    "object getter": "const a = { get size(): number { return 1; } };",
     "import type call": 'type A = import("zod").ZodType;',
     "this type": "interface A { next: () => this }",
     "new target": "function f() { return new.target; }",
@@ -185,6 +207,24 @@ export const copy = JSON.stringify(JSON.parse(text));
 export const isMissing = JSON.parse(text) === null || typeof JSON.parse(text) === "string";
 `;
     expect(leaksIn({ "src/a.ts": source })).toEqual([]);
+  });
+
+  test("a package without types may be imported, and every use of it must check it", () => {
+    const root = fixtureRepo({
+      ".gitignore": "node_modules\n",
+      "package.json": JSON.stringify({ name: "x", type: "module", dependencies: { legacy: "1.0.0" } }),
+      "src/good.ts": `import format from "legacy";
+const tool: unknown = format;
+export const text: unknown = typeof tool === "function" ? tool("a") : null;
+`,
+      "src/bad.ts": 'import format from "legacy";\nexport const text: string = format("a");\n',
+    });
+    writeFiles(root, {
+      "node_modules/legacy/package.json": JSON.stringify({ name: "legacy", version: "1.0.0", main: "index.js" }),
+      "node_modules/legacy/index.js": "module.exports = (text) => text;\n",
+    });
+    const found = runConductorCheck(root).diagnostics.map((entry) => `${entry.ruleId} ${entry.file}:${entry.line}`);
+    expect(new Set(found)).toEqual(new Set(["CTS-ANY-LEAK src/bad.ts:2"]));
   });
 
   test("a declaration file is a finding by itself", () => {

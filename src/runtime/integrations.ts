@@ -13,7 +13,7 @@ export { LinearIntegration } from "#src/runtime/integrations/linear.ts";
 export { NotionIntegration } from "#src/runtime/integrations/notion.ts";
 export { SentryIntegration } from "#src/runtime/integrations/sentry.ts";
 export { SlackIntegration } from "#src/runtime/integrations/slack.ts";
-export * from "#src/runtime/integrations/support.ts";
+export { HttpError, type Integration, type NormalizedEvent, withRetry } from "#src/runtime/integrations/support.ts";
 
 import {
   decodeGitHubOptions,

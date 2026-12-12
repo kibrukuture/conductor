@@ -39,7 +39,7 @@ export interface PromptCompositionHost {
   readonly db: Database;
   readonly config: ConductorConfig;
   readonly skills: Skill[];
-  readonly now?: number | undefined;
+  now(): number;
   readonly ownerId?: string | undefined;
   readonly workspaceRoot?: string | undefined;
   isKilled?(): boolean;

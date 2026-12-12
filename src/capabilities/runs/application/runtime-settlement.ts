@@ -115,7 +115,7 @@ const RUNTIME_PAUSE_PREFIX = "runtime ";
 export function resumeRuntimePauses(host: {
   readonly db: Database;
   readonly health: ConnectionHealth;
-  readonly now: number;
+  now(): number;
 }): number {
   const paused = checkedRows(
     resumeRuntimePausesRowSchema,
@@ -138,10 +138,10 @@ export function resumeRuntimePauses(host: {
         .get(plan.id),
     );
     if (!pauseRecord?.reason?.startsWith(RUNTIME_PAUSE_PREFIX)) continue;
-    if (host.now - pauseRecord.at < RUNTIME_PAUSE_WAIT_MS) continue;
+    if (host.now() - pauseRecord.at < RUNTIME_PAUSE_WAIT_MS) continue;
     if (host.health.isUnhealthy(plan.runtime)) continue;
-    resumePlan(host.db, plan.id, host.now);
-    audit(host.db, host.now, "system", "plan.auto_resumed", "plan", plan.id, undefined, {
+    resumePlan(host.db, plan.id, host.now());
+    audit(host.db, host.now(), "system", "plan.auto_resumed", "plan", plan.id, undefined, {
       pausedFor: pauseRecord.reason,
       runtime: plan.runtime,
     });

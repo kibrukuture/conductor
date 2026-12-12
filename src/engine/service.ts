@@ -110,14 +110,14 @@ export class Conductor extends ServiceRuntime {
       .query("SELECT id FROM workspaces WHERE root_path = ? AND id IS NOT NULL")
       .get(this.workspaceRoot);
     try {
-      if (isKnownWorkspace) reapOrphanWorktrees(this.db, { root: this.workspaceRoot, now: this.now });
-      requeueBlockedRepairs(this.db, this.now, this.ownerId);
+      if (isKnownWorkspace) reapOrphanWorktrees(this.db, { root: this.workspaceRoot, now: this.now() });
+      requeueBlockedRepairs(this.db, this.now(), this.ownerId);
     } catch (error) {
       this.logger.warn("startup worktree sweep failed", { error: String(error) });
     }
   }
 
-  override get now(): number {
+  override now(): number {
     return this.clock.now();
   }
 
@@ -135,13 +135,13 @@ export class Conductor extends ServiceRuntime {
   }
 
   stop(reason: string, actor = "cli"): void {
-    const now = this.now;
+    const now = this.now();
     writeFileSync(this.killPath(), reason, { mode: 0o600 });
     audit(this.db, now, actor, "daemon.stopped", "workspace", this.workspaceRoot, undefined, { reason });
   }
 
   resume(actor = "cli"): void {
     rmSync(this.killPath(), { force: true });
-    audit(this.db, this.now, actor, "daemon.resumed", "workspace", this.workspaceRoot);
+    audit(this.db, this.now(), actor, "daemon.resumed", "workspace", this.workspaceRoot);
   }
 }

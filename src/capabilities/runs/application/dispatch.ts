@@ -23,7 +23,7 @@ export interface RunDispatchHost {
   readonly runtime: RuntimeAdapter;
   readonly runtimes: Record<string, RuntimeAdapter>;
   readonly ownerId: string;
-  readonly now: number;
+  now(): number;
   readonly logger: Logger;
   readonly metrics?: Metrics;
   readonly health: ConnectionHealth;
@@ -45,7 +45,7 @@ export function diskGuard(host: RunDispatchHost): boolean {
     return true; // cannot measure, do not block
   }
   if (free >= host.config.daemon.minFreeBytes) return true;
-  const now = host.now;
+  const now = host.now();
   const last = mustExist(
     checkedRow(
       diskGuardRowSchema,
@@ -70,7 +70,7 @@ export async function dispatchReadySteps(
   // Readiness follows state, not the event that changed it. Deriving it before
   // selection means no completion path can leave a runnable step parked.
   for (const plan of checkedRows(idRowSchema, host.db.query("SELECT id FROM plans WHERE status = 'active'").all())) {
-    advancePlanReadiness(host.db, plan.id, host.now);
+    advancePlanReadiness(host.db, plan.id, host.now());
   }
   const candidates = checkedRows(
     stepRowSchema,

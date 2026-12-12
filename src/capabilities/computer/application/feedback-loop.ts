@@ -5,7 +5,7 @@ import type { ComputerSession } from "#src/capabilities/computer/application/ses
 import { recordCompletionVideo, writeRecordingBundle } from "#src/capabilities/visual/index.ts";
 import { audit, blockStep } from "#src/engine/domain.ts";
 import type { StepRow } from "#src/engine/rows.ts";
-import { ConductorError } from "#src/shared/core.ts";
+import { ConductorError, messageOf } from "#src/shared/core.ts";
 
 /**
  * The bounded dogfood loop: launch, observe, assert, capture the failure and
@@ -52,10 +52,6 @@ export interface FeedbackOutcome {
   readonly repairPrompt: string | null;
   /** The recording bundle the engine audits before the step can be done. */
   readonly recordingPath: string;
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 export function feedbackRepairPrompt(outcome: FeedbackOutcome): string {

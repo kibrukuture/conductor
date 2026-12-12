@@ -50,7 +50,7 @@ function hostFor(
   return {
     db: base.db,
     config: base.conductor.config,
-    now: NOW,
+    now: () => NOW,
     runtime: base.runtime,
     runtimes: { [base.runtime.id]: base.runtime },
     logger: jsonLogger("error"),
@@ -196,7 +196,7 @@ describe("completion video from plan finish", () => {
     await runFinalGates({
       db: base.db,
       config: base.conductor.config,
-      now: NOW,
+      now: () => NOW,
       logger: jsonLogger("error"),
       ownerId: "test",
       checkTarget: standInCompliantCheck,
@@ -230,7 +230,7 @@ describe("completion video from plan finish", () => {
     await runFinalGates({
       db: base.db,
       config: base.conductor.config,
-      now: NOW,
+      now: () => NOW,
       logger: jsonLogger("error"),
       ownerId: "test",
       checkTarget: standInCompliantCheck,

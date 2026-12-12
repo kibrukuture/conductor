@@ -2,6 +2,7 @@ import type { Node } from "typescript-compiler";
 import * as ts from "typescript-compiler";
 import { isAllowedSyntax, syntaxReplacement } from "#src/capabilities/enforcement/application/allowed-syntax.ts";
 import { findSuppressions, findSwitchedOffTests } from "#src/capabilities/enforcement/application/off-switches.ts";
+import { trapRule } from "#src/capabilities/enforcement/application/trap-rules.ts";
 import { CHECK_RULES, type CheckRule } from "#src/capabilities/enforcement/domain/rule-catalog.ts";
 import type { CheckDiagnostic } from "#src/capabilities/enforcement/domain/verdict.ts";
 
@@ -60,8 +61,8 @@ function isVagueType(node: Node): boolean {
   return node.typeName.text === "Object" || node.typeName.text === "Function";
 }
 
-/** The rule a node breaks, or null. */
-function ruleOf(node: Node): CheckRule | null {
+/** The rule on types a node breaks, or null. */
+function typeRuleOf(node: Node): CheckRule | null {
   if (ts.isAsExpression(node)) return isConstType(node.type) ? null : CHECK_RULES.as;
   if (ts.isTypeAssertionExpression(node)) return CHECK_RULES.angle;
   if (ts.isNonNullExpression(node)) return CHECK_RULES.nonNull;
@@ -79,12 +80,12 @@ function ruleOf(node: Node): CheckRule | null {
   return null;
 }
 
-/** Every syntax rule finding in one source file. */
-export function scanSyntax(source: string, file: string): CheckDiagnostic[] {
+/** Every syntax rule finding in one source file. `packageDir` is the folder of the package.json that covers it. */
+export function scanSyntax(source: string, file: string, packageDir = ""): CheckDiagnostic[] {
   const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, scriptKindOf(file));
   const findings: CheckDiagnostic[] = [];
   const visit = (node: Node, isInsideRejected: boolean): void => {
-    const namedRule = ruleOf(node);
+    const namedRule = typeRuleOf(node) ?? trapRule(node, file, packageDir);
     // Missing from the list. One rejected construct is one finding; its parts are not listed again.
     const isMissing = !namedRule && !isInsideRejected && !isAllowedSyntax(node);
     const broken = isMissing ? { ...CHECK_RULES.syntax, ...syntaxReplacement(node) } : namedRule;

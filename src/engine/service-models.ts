@@ -72,24 +72,24 @@ export abstract class ServiceModels extends EngineApi {
 
   /** The evidence the compaction decision is made from. */
 
-  recordPlanOutcomes(now = this.now): number {
+  recordPlanOutcomes(now = this.now()): number {
     return this.maintenance.recordPlanOutcomes(now);
   }
 
   /** `PRAGMA optimize` once a day keeps the planner statistics fresh. */
-  optimizeDatabase(now = this.now): boolean {
+  optimizeDatabase(now = this.now()): boolean {
     return this.maintenance.optimizeDatabase(now);
   }
 
-  consolidateMemories(now = this.now): { duplicates: number; stale: number; overflow: number } {
+  consolidateMemories(now = this.now()): { duplicates: number; stale: number; overflow: number } {
     return this.maintenance.consolidateMemories(now);
   }
 
-  pruneHistory(now = this.now): { events: number; audit: number; outbox: number } {
+  pruneHistory(now = this.now()): { events: number; audit: number; outbox: number } {
     return this.maintenance.pruneHistory(now);
   }
 
-  compactionStats(days = 7, now = this.now): ReturnType<EngineMaintenance["compactionStats"]> {
+  compactionStats(days = 7, now = this.now()): ReturnType<EngineMaintenance["compactionStats"]> {
     return this.maintenance.compactionStats(days, now);
   }
 

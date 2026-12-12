@@ -100,8 +100,8 @@ async function boot(): Promise<void> {
         data() {},
       },
     });
-  } catch {
-    // no monitor, no screenshot
+  } catch (error) {
+    console.error(`no screenshot: ${String(error)}`);
   }
   await sleep(3000);
   qemu.kill();

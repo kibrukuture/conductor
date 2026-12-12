@@ -11,7 +11,7 @@ const statusLineRowSchema = z.object({ total: z.number(), done: z.number().nulla
 /** The facts the status line reads. Every field is optional so a prompt host works. */
 export interface StatusLineHost {
   readonly db: Database;
-  readonly now?: number | undefined;
+  now(): number;
   readonly ownerId?: string | undefined;
   isKilled?(): boolean;
 }
@@ -60,7 +60,7 @@ const PLAN_FIELDS =
  */
 export function statusLine(host: StatusLineHost): string {
   const db = host.db;
-  const now = host.now ?? Date.now();
+  const now = host.now();
   const owner = host.ownerId ?? "daemon";
   if (host.isKilled?.() ?? false) {
     return `Conductor status: blocked. the kill switch is set. ${owner} must resume.`;

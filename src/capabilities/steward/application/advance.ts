@@ -151,7 +151,7 @@ export async function advanceStewardState(host: PlanLifecycleHost, ports?: Lande
   const workspace = getWorkspaceByRoot(host.db, root);
   if (!workspace) return 0;
 
-  const now = host.now;
+  const now = host.now();
   const owner = host.ownerId ?? "steward";
   const ttlMs = host.config.daemon.leaseTtlMs;
   const current = readStewardState(host.db, workspace.id);

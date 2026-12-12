@@ -28,7 +28,7 @@ export interface RecoveryReport {
 export interface RunRecoveryHost {
   readonly db: Database;
   readonly config: ConductorConfig;
-  readonly now: number;
+  now(): number;
   readonly runtime: RuntimeAdapter;
   readonly runtimes: Record<string, RuntimeAdapter>;
   readonly logger: Logger;
@@ -39,7 +39,7 @@ export interface RunRecoveryHost {
 }
 
 export async function recover(host: RunRecoveryHost): Promise<RecoveryReport> {
-  const now = host.now;
+  const now = host.now();
   const expired = expireLeases(host.db, now);
   const running = host.runs.selectRuns("running");
   for (const run of running) {
@@ -178,7 +178,7 @@ export async function reconcileUncertain(
   host: RunRecoveryHost,
   maxAgeMs = host.config.tuning.uncertainReconcileMs,
 ): Promise<number> {
-  const now = host.now;
+  const now = host.now();
   const rows = checkedRows(
     runRowSchema,
     host.db.query("SELECT * FROM runs WHERE status = 'uncertain' AND updated_at <= ?").all(now - maxAgeMs),
@@ -209,7 +209,7 @@ export async function reconcileStaleRuns(
   host: RunRecoveryHost,
   maxIdleMs = host.config.daemon.staleRunMs,
 ): Promise<number> {
-  const now = host.now;
+  const now = host.now();
   const rows = checkedRows(
     runRowSchema,
     host.db
@@ -241,7 +241,7 @@ export async function reconcileStaleRuns(
  * new conversation. T3's command line, for one, has no way to stop a turn.
  */
 function abandonThread(host: RunRecoveryHost, session: SessionRow, runId: string, error: unknown): void {
-  audit(host.db, host.now, "system", "session.thread_abandoned", "session", session.id, undefined, {
+  audit(host.db, host.now(), "system", "session.thread_abandoned", "session", session.id, undefined, {
     runtimeSessionId: session.runtime_session_id,
     runId,
     error: String(error).slice(0, 300),
@@ -255,7 +255,7 @@ function abandonThread(host: RunRecoveryHost, session: SessionRow, runId: string
  */
 export async function reapTimedOutRuns(host: RunRecoveryHost, maxRunMs = host.config.daemon.maxRunMs): Promise<number> {
   if (!maxRunMs) return 0;
-  const now = host.now;
+  const now = host.now();
   const rows = checkedRows(
     runRowSchema,
     host.db
@@ -288,7 +288,7 @@ export async function reapTimedOutRuns(host: RunRecoveryHost, maxRunMs = host.co
  */
 export async function reapStalledRuns(host: RunRecoveryHost, stallMs = host.config.daemon.stallMs): Promise<number> {
   if (!stallMs) return 0;
-  const now = host.now;
+  const now = host.now();
   const rows = checkedRows(
     runRowSchema,
     host.db

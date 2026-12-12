@@ -129,7 +129,7 @@ describe("service flows", () => {
     // Attribution takes a changed set. Inject it here so the test exercises
     // the block-on-foreign-file contract, not a live git status under load.
     // The git reader is covered by the fs tests.
-    Object.defineProperty(ctx.conductor, "changedFiles", { value: () => ["mine.ts"] });
+    ctx.conductor.changedFiles = () => ["mine.ts"];
     ctx.conductor.attachSession(ctx.sessionId, "tester");
     const plan = ctx.conductor.createPlan({
       sessionId: ctx.sessionId,

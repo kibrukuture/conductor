@@ -8,7 +8,7 @@ import type { ConductorConfig } from "#src/shared/config.ts";
 export interface HealthProbeHost {
   readonly db: Database;
   readonly config: ConductorConfig;
-  readonly now: number;
+  now(): number;
   readonly runtimes: Record<string, RuntimeAdapter>;
   readonly health: ConnectionHealth;
   readonly workspaceRoot: string;
@@ -33,7 +33,7 @@ export function noteRuntimeWorks(
  * growing backoff that starts at seconds. Audits only the transitions (lost,
  * reconnected).
  */
-export async function probeRuntimeHealth(host: HealthProbeHost, now = host.now): Promise<number> {
+export async function probeRuntimeHealth(host: HealthProbeHost, now = host.now()): Promise<number> {
   let probed = 0;
   for (const [name, adapter] of Object.entries(host.runtimes)) {
     if (!host.health.canProbe(name, now)) continue;

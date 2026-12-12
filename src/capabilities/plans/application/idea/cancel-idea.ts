@@ -14,7 +14,8 @@ const sessionIdRowSchema = z.object({ runtime_session_id: z.string() });
  * it stays. The agent working on it is stopped, other ideas go on.
  */
 export async function cancelIdea(host: Pick<PlanDraftHost, "db" | "now" | "runtime">, taskId: string): Promise<string> {
-  const { db, now } = host;
+  const { db } = host;
+  const now = host.now();
   const task = getTask(db, taskId);
   if (!task) throw new ConductorError("not_found", `order ${taskId}`);
   const request = readTaskRequest(host, taskId);

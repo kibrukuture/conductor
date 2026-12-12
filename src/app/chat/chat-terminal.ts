@@ -32,6 +32,7 @@ import type { OwnerFile } from "#src/engine/domain/task-files.ts";
 import { getTask } from "#src/engine/domain.ts";
 import type { Conductor } from "#src/engine/service.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
+import { messageOf } from "#src/shared/core.ts";
 import { isDaemonAlive } from "#src/telemetry/selfcheck.ts";
 
 export interface ChatHost {
@@ -132,7 +133,7 @@ export class ChatTerminal {
   redraw(): void {
     const { columns: width, rows: height } = this.terminal;
     const options = { width, height, isColor: this.isColor, beat: this.beat };
-    if (this.changeViewport.isOpen) {
+    if (this.changeViewport.isOpen()) {
       this.liveTerminal.draw(this.changeViewport.draw(options));
       return;
     }
@@ -195,7 +196,7 @@ export class ChatTerminal {
       this.handleInterrupt();
       return;
     }
-    if (this.changeViewport.isOpen) {
+    if (this.changeViewport.isOpen()) {
       this.changeViewport.handleKey(event, () => this.redraw());
       return;
     }
@@ -566,8 +567,4 @@ function shortModel(model: string): string {
 
 function listProjectPaths(root: string): string[] {
   return git(root, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]).stdout.split("\0").filter(Boolean);
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

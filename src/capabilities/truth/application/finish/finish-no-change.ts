@@ -1,12 +1,21 @@
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
 import type { FinishOutcome, FinishRequest } from "#src/capabilities/truth/domain/finish.ts";
 import { setPlanFinishStatus } from "#src/engine/domain/plan-status.ts";
-import { evaluatePlan, recordFinishNoChange, syncFinishBase } from "#src/engine/domain.ts";
+import { audit, evaluatePlan, recordFinishNoChange, syncFinishBase } from "#src/engine/domain.ts";
+import { messageOf } from "#src/shared/core.ts";
 
 export interface NoChangePlan {
   readonly id: string;
   readonly branch: string;
   readonly baseCommit: string;
+}
+
+function recordLeftover(request: FinishRequest, plan: NoChangePlan, place: "local" | "remote", error: unknown): void {
+  audit(request.db, request.now, "system", "finish.branch_left", "plan", plan.id, undefined, {
+    branch: plan.branch,
+    place,
+    reason: messageOf(error),
+  });
 }
 
 /**
@@ -25,8 +34,9 @@ export async function landNoChange(
   syncFinishBase(request.db, request.repo, plan.id, baseRef, head, request.now);
   try {
     await request.port.deleteBranch(plan.branch);
-  } catch {
+  } catch (error) {
     // A branch with no commit may never have reached origin; nothing is lost.
+    recordLeftover(request, plan, "remote", error);
   }
   recordFinishNoChange(request.db, plan.id, head, request.now);
   appendTruthEvent(request.db, {
@@ -50,8 +60,9 @@ export async function landNoChange(
   evaluatePlan(request.db, plan.id, request.now);
   try {
     request.repo.deleteLocal(plan.branch, baseRef);
-  } catch {
+  } catch (error) {
     // The record is durable; a stale local ref is cleanup, not a finish failure.
+    recordLeftover(request, plan, "local", error);
   }
   return { merged: true, head, mergeCommit: head, prNumber: 0, url: "", isBranchDeleted: true };
 }

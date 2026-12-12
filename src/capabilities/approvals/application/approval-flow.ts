@@ -17,7 +17,7 @@ type ApprovalInput = Parameters<typeof createApproval>[1];
 export interface ApprovalHost {
   readonly db: Database;
   readonly config: ConductorConfig;
-  readonly now: number;
+  now(): number;
   readonly logger: Logger;
   readonly metrics?: Metrics;
   readonly notifiers: Notifier[];
@@ -82,7 +82,7 @@ export function issueApprovalToken(
   },
 ): { approval: ApprovalRow; token: string } {
   const token = crypto.randomUUID().replace(/-/g, "");
-  const now = host.now;
+  const now = host.now();
   const approval = requestApproval(host, {
     sessionId: input.sessionId ?? null,
     planId: input.planId ?? null,
@@ -98,7 +98,7 @@ export function issueApprovalToken(
 }
 
 export function consumeToken(host: ApprovalHost, token: string, kinds: string[]): ApprovalRow {
-  return consumeApprovalTokenRow(host.db, token, kinds, host.now);
+  return consumeApprovalTokenRow(host.db, token, kinds, host.now());
 }
 
 export function requireDestructive(

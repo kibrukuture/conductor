@@ -17,7 +17,7 @@ export class NotionIntegration implements Integration {
   private baseUrl: string;
   private token: string;
   private databaseId: string;
-  private writeEnabled: boolean;
+  readonly canWrite: boolean;
   private cursor: string | null = null;
 
   constructor(options: NotionOptions) {
@@ -26,7 +26,7 @@ export class NotionIntegration implements Integration {
     this.baseUrl = options.baseUrl ?? "https://api.notion.com";
     this.token = options.token;
     this.databaseId = options.databaseId;
-    this.writeEnabled = options.writeEnabled ?? false;
+    this.canWrite = options.writeEnabled ?? false;
   }
 
   async fetchEvents(cursor: string | null): Promise<NormalizedEvent[]> {
@@ -97,9 +97,5 @@ export class NotionIntegration implements Integration {
     } catch (error) {
       return { ok: false, detail: error instanceof Error ? error.message : textOf(error) };
     }
-  }
-
-  get canWrite(): boolean {
-    return this.writeEnabled;
   }
 }

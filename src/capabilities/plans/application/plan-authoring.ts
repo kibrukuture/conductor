@@ -27,7 +27,7 @@ export function updatePlan(
   input: { title?: string | undefined; goal?: string | undefined; steps: StepInput[]; reason?: string | undefined },
   actor: string,
 ): PlanRow {
-  const now = host.now;
+  const now = host.now();
   return tx(host.db, () => {
     const plan = getPlan(host.db, planId);
     if (!plan) throw new ConductorError("not_found", `plan ${planId}`);
@@ -230,7 +230,7 @@ export function createPlan(
       finalCheck,
       outcome: input.outcome ?? null,
       author: input.author ?? "system",
-      now: host.now,
+      now: host.now(),
     });
     attachPlanBranch(host, created.id);
     return mustExist(getPlan(host.db, created.id), "row");
@@ -245,7 +245,7 @@ export function createPlan(
  */
 export function attachPlanBranch(host: PlanLifecycleHost, planId: string): void {
   if (!host.workspaceRoot) return;
-  const state = ensurePlanBranch({ db: host.db, root: host.workspaceRoot, planId, now: host.now });
+  const state = ensurePlanBranch({ db: host.db, root: host.workspaceRoot, planId, now: host.now() });
   if (state.isRepo && (!state.branch || !state.baseCommit)) {
     throw new ConductorError(
       "policy_denied",

@@ -20,8 +20,23 @@ function sha256(text: string): string {
   return new Bun.CryptoHasher("sha256").update(text).digest("hex");
 }
 
-export * from "#src/capabilities/truth/application/merge-referee-prompt.ts";
-export * from "#src/capabilities/truth/application/merge-referee-types.ts";
+export {
+  buildCritiquePrompt,
+  buildReviewPrompt,
+  type CritiqueReply,
+  type ReviewFinding,
+  type ReviewReply,
+} from "#src/capabilities/truth/application/merge-referee-prompt.ts";
+export {
+  GATE_PATHS,
+  type MergeCheck,
+  type MergeFacts,
+  type MergeFinding,
+  type MergeModel,
+  type MergeReviewOptions,
+  type MergeSecret,
+  type MergeVerdict,
+} from "#src/capabilities/truth/application/merge-referee-types.ts";
 export { hardFindings } from "#src/capabilities/truth/application/merge-review.ts";
 
 export async function reviewMerge(facts: MergeFacts, options: MergeReviewOptions): Promise<MergeVerdict> {
