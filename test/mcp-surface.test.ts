@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { callTool } from "#src/app/mcp/call-tool.ts";
 import { MCP_TOOLS } from "#src/app/mcp/tools.ts";
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
-import { row as rowOf } from "#src/shared/core.ts";
+import { checkedRow } from "#src/shared/schema.ts";
 import { makeCtx } from "#test/helpers.ts";
 
 function plan(ctx: ReturnType<typeof makeCtx>, title: string) {
@@ -58,12 +59,14 @@ describe("MCP surface parity", () => {
   test("session attach and detach work through MCP", async () => {
     const ctx = makeCtx({ attach: true });
     await callTool(ctx.conductor, "conductor_session_detach", { sessionId: ctx.sessionId });
-    const detached = rowOf<{ detached_at: number | null }>(
+    const detached = checkedRow(
+      z.object({ detached_at: z.number().nullable() }),
       ctx.db.query("SELECT detached_at FROM sessions WHERE id = ?").get(ctx.sessionId),
     );
     expect(detached?.detached_at).not.toBeNull();
     await callTool(ctx.conductor, "conductor_session_attach", { sessionId: ctx.sessionId });
-    const attached = rowOf<{ detached_at: number | null }>(
+    const attached = checkedRow(
+      z.object({ detached_at: z.number().nullable() }),
       ctx.db.query("SELECT detached_at FROM sessions WHERE id = ?").get(ctx.sessionId),
     );
     expect(attached?.detached_at).toBeNull();

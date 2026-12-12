@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { advanceStewardState } from "#src/capabilities/steward/application/advance.ts";
 import type { LandedPorts } from "#src/capabilities/steward/domain/landed.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { row as rowOf } from "#src/shared/core.ts";
+import { checkedRow, idRowSchema } from "#src/shared/schema.ts";
 import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 const STEP = {
@@ -42,7 +43,8 @@ function createPlan(ctx: TestCtx) {
 }
 
 function latestDecision(ctx: TestCtx): { action: string; reason: string | null } | null {
-  return rowOf<{ action: string; reason: string | null }>(
+  return checkedRow(
+    z.object({ action: z.string(), reason: z.string().nullable() }),
     ctx.db.query("SELECT action, reason FROM steward_decisions ORDER BY created_at DESC, rowid DESC LIMIT 1").get(),
   );
 }
@@ -51,7 +53,7 @@ describe("the Steward capacity backpressure", () => {
   test("a queued or running run records waiting_for_capacity", async () => {
     const ctx = advanceCtx();
     const plan = createPlan(ctx);
-    const step = rowOf<{ id: string }>(ctx.db.query("SELECT id FROM steps WHERE plan_id = ? LIMIT 1").get(plan.id));
+    const step = checkedRow(idRowSchema, ctx.db.query("SELECT id FROM steps WHERE plan_id = ? LIMIT 1").get(plan.id));
     if (!step) throw new Error("no step");
     ctx.db
       .query(
@@ -62,9 +64,10 @@ describe("the Steward capacity backpressure", () => {
 
     expect(await advanceStewardState(ctx.conductor, fakePorts())).toBe(0);
     expect(latestDecision(ctx)?.action).toBe("waiting_for_capacity");
-    expect(rowOf<{ status: string }>(ctx.db.query("SELECT status FROM plans WHERE id = ?").get(plan.id))?.status).toBe(
-      "draft",
-    );
+    expect(
+      checkedRow(z.object({ status: z.string() }), ctx.db.query("SELECT status FROM plans WHERE id = ?").get(plan.id))
+        ?.status,
+    ).toBe("draft");
   });
 
   test("a session leased by another driver records waiting_for_capacity", async () => {
@@ -83,9 +86,10 @@ describe("the Steward capacity backpressure", () => {
     expect(await advanceStewardState(ctx.conductor, fakePorts())).toBe(0);
     expect(latestDecision(ctx)?.action).toBe("waiting_for_capacity");
     expect(latestDecision(ctx)?.reason).toContain("lease");
-    expect(rowOf<{ status: string }>(ctx.db.query("SELECT status FROM plans WHERE id = ?").get(plan.id))?.status).toBe(
-      "draft",
-    );
+    expect(
+      checkedRow(z.object({ status: z.string() }), ctx.db.query("SELECT status FROM plans WHERE id = ?").get(plan.id))
+        ?.status,
+    ).toBe("draft");
   });
 
   test("a busy session thread records waiting_for_capacity", async () => {
@@ -95,8 +99,9 @@ describe("the Steward capacity backpressure", () => {
 
     expect(await advanceStewardState(ctx.conductor, fakePorts())).toBe(0);
     expect(latestDecision(ctx)?.action).toBe("waiting_for_capacity");
-    expect(rowOf<{ status: string }>(ctx.db.query("SELECT status FROM plans WHERE id = ?").get(plan.id))?.status).toBe(
-      "draft",
-    );
+    expect(
+      checkedRow(z.object({ status: z.string() }), ctx.db.query("SELECT status FROM plans WHERE id = ?").get(plan.id))
+        ?.status,
+    ).toBe("draft");
   });
 });

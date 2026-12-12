@@ -2,11 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { auditPlans, missingProofPlans, refusedBrowserCommands } from "#scripts/plan-final-check.ts";
 import { classifyFinalGateFailure, runFinalGates } from "#src/capabilities/plans/application/final-gates.ts";
 import { REPAIR_LEVEL_ORDER } from "#src/capabilities/plans/application/repair-levels.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { mustExist, row as rowOf } from "#src/shared/core.ts";
+import { mustExist } from "#src/shared/core.ts";
+import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 import { makeCtx, standInCompliantCheck } from "#test/helpers.ts";
 
 const CLEAN = JSON.stringify([{ kind: "command", command: "bun test --parallel=1 && bun run lint:strict" }]);
@@ -96,13 +98,15 @@ describe("the final gate classifier", () => {
       });
     const state = () =>
       mustExist(
-        rowOf<{ status: string; final_check_status: string; final_check_kind: string | null }>(
+        checkedRow(
+          z.object({ status: z.string(), final_check_status: z.string(), final_check_kind: z.string().nullable() }),
           ctx.db.query("SELECT status, final_check_status, final_check_kind FROM plans WHERE id = ?").get(plan.id),
         ),
         "plan",
       );
     const repair = (round: number) =>
-      rowOf<{ id: string; description: string; model: string | null }>(
+      checkedRow(
+        z.object({ id: z.string(), description: z.string(), model: z.string().nullable() }),
         ctx.db
           .query("SELECT id, description, model FROM steps WHERE plan_id = ? AND key = ?")
           .get(plan.id, `final-repair-${round}`),
@@ -134,7 +138,8 @@ describe("the final gate classifier", () => {
       .all();
     expect(rungs).toEqual([...REPAIR_LEVEL_ORDER, "repair"].map((level) => ({ level })));
     expect(repair(2)?.description).toContain("research it deeply");
-    const strongerModel = rowOf<{ model: string | null }>(
+    const strongerModel = checkedRow(
+      z.object({ model: z.string().nullable() }),
       ctx.db
         .query(
           "SELECT json_extract(after_json, '$.model') AS model FROM audit_log WHERE action = 'plan.final_check_repair_requested' AND json_extract(after_json, '$.level') = 'stronger_model'",
@@ -211,7 +216,8 @@ describe("the final gate classifier", () => {
     await crashingGate();
     expect(calls).toBe(1);
     expect(state()).toMatchObject({ status: "active", final_check_status: "pending" });
-    const retry = rowOf<{ final_check_next_retry_at: number }>(
+    const retry = checkedRow(
+      z.object({ final_check_next_retry_at: z.number() }),
       ctx.db.query("SELECT final_check_next_retry_at FROM plans WHERE id = ?").get(plan.id),
     );
     expect(retry?.final_check_next_retry_at).toBeGreaterThan(ctx.clock.now());
@@ -238,12 +244,13 @@ describe("the final gate classifier", () => {
     });
     expect(ran).toBe(1);
     const row = mustExist(
-      rowOf<{
-        status: string;
-        final_check_status: string;
-        final_check_kind: string | null;
-        final_check_next_retry_at: number | null;
-      }>(
+      checkedRow(
+        z.object({
+          status: z.string(),
+          final_check_status: z.string(),
+          final_check_kind: z.string().nullable(),
+          final_check_next_retry_at: z.number().nullable(),
+        }),
         ctx.db
           .query(
             "SELECT status, final_check_status, final_check_kind, final_check_next_retry_at FROM plans WHERE id = ?",
@@ -298,7 +305,8 @@ describe("the final gate claim", () => {
     });
     expect(ran).toBe(0);
     const waiting = mustExist(
-      rowOf<{ n: number }>(
+      checkedRow(
+        countRowSchema,
         ctx.db
           .query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'plan.final_check_waiting' AND entity_id = ?")
           .get(planId),
@@ -307,7 +315,8 @@ describe("the final gate claim", () => {
     );
     expect(waiting.n).toBe(1);
     const plan = mustExist(
-      rowOf<{ status: string; final_check_status: string }>(
+      checkedRow(
+        z.object({ status: z.string(), final_check_status: z.string() }),
         ctx.db.query("SELECT status, final_check_status FROM plans WHERE id = ?").get(planId),
       ),
       "plan",
@@ -329,7 +338,8 @@ describe("the final gate claim", () => {
     });
     expect(ran).toBe(1);
     const lease = mustExist(
-      rowOf<{ token: number; status: string }>(
+      checkedRow(
+        z.object({ token: z.number(), status: z.string() }),
         ctx.db.query("SELECT token, status FROM effect_leases WHERE id = 'lease-expired'").get(),
       ),
       "lease",

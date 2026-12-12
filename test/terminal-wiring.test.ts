@@ -2,15 +2,17 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { getPlanSteps, runFinalGates, type VerificationHost, verifyStep } from "#src/capabilities/plans/index.ts";
 import { captureEvidence, readEvidenceManifest } from "#src/capabilities/truth/index.ts";
 import { replayCast } from "#src/capabilities/visual/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { asRecord, FixedClock, mustExist, row, rows } from "#src/shared/core.ts";
+import { asRecord, FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { jsonLogger } from "#src/shared/logging.ts";
+import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 import { workspaceStateDir } from "#src/shared/state-dir.ts";
 import { standInCompliantCheck } from "#test/helpers.ts";
 
@@ -59,7 +61,8 @@ function hostFor(base: {
 }
 
 function audits(db: ReturnType<typeof openDatabase>, action: string, entityId: string): Record<string, unknown>[] {
-  return rows<{ after_json: string }>(
+  return checkedRows(
+    z.object({ after_json: z.string() }),
     db.query("SELECT after_json FROM audit_log WHERE action = ? AND entity_id = ? ORDER BY at").all(action, entityId),
   ).map((entry) => {
     const decoded: unknown = JSON.parse(entry.after_json);
@@ -202,7 +205,8 @@ describe("plan finish with a recorded demo", () => {
     if (!entry) throw new Error("missing terminal entry");
     expect(await sha256(entry.cast.path)).toBe(entry.cast.sha256);
     expect(await sha256(entry.video.path)).toBe(entry.video.sha256);
-    const planRow = row<{ status: string; final_check_status: string }>(
+    const planRow = checkedRow(
+      z.object({ status: z.string(), final_check_status: z.string() }),
       base.db.query("SELECT status, final_check_status FROM plans WHERE id = ?").get(plan.id),
     );
     expect(planRow?.final_check_status).toBe("passed");
@@ -234,9 +238,13 @@ describe("plan finish with a recorded demo", () => {
 
     const failed = audits(base.db, "plan.final_check_repair_requested", plan.id)[0];
     expect(failed?.["summary"]).toContain("cast that is missing");
-    const planRow = row<{ status: string }>(base.db.query("SELECT status FROM plans WHERE id = ?").get(plan.id));
+    const planRow = checkedRow(
+      z.object({ status: z.string() }),
+      base.db.query("SELECT status FROM plans WHERE id = ?").get(plan.id),
+    );
     expect(planRow?.status).toBe("active");
-    const repair = row<{ description: string }>(
+    const repair = checkedRow(
+      z.object({ description: z.string() }),
       base.db.query("SELECT description FROM steps WHERE plan_id = ? AND key = 'final-repair-1'").get(plan.id),
     );
     expect(repair?.description).toContain("cast that is missing");

@@ -21,7 +21,7 @@ export async function withEffect<T>(
   run: (context: EffectContext) => Promise<T>,
 ): Promise<EffectResult<T>> {
   const now = host.now();
-  const claimOutcome = claim<T>(host, options, now);
+  const claimOutcome = claim(host, options, now);
   if (claimOutcome.kind === "busy") return { status: "busy" };
   if (claimOutcome.kind === "replay") return claimOutcome.replayOutcome;
   const lease = claimOutcome.lease;

@@ -5,7 +5,12 @@ import { getSession } from "#src/capabilities/sessions/index.ts";
 import { isPlanLanded } from "#src/capabilities/steward/index.ts";
 import { GitHubPullRequestPort, GitPlanRepo } from "#src/capabilities/truth/index.ts";
 import { getWorkspaceByRoot } from "#src/engine/domain.ts";
-import { ConductorError, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { ConductorError } from "#src/shared/core.ts";
+import { z } from "zod";
+import { checkedRow, checkedRows, countRowSchema, idRowSchema } from "#src/shared/schema.ts";
+
+
+
 
 const PROOF_PREFIX = "Steward proof ";
 const PROOF_FILE = ".conductor/steward-proof.json";
@@ -19,8 +24,7 @@ const PROOF_COUNT = 10;
 function resolveProofSessionId(db: Database, workspaceId: string): string {
   const override = process.env["CONDUCTOR_PROOF_SESSION"];
   if (override !== undefined && override.length > 0) return override;
-  const recent = rowOf<{ session_id: string }>(
-    db
+  const recent = checkedRow(z.object({ session_id: z.string() }), db
       .query(
         `SELECT p.session_id FROM plans p JOIN sessions s ON s.id = p.session_id
          WHERE s.workspace_id = ? AND p.title NOT LIKE ?
@@ -29,8 +33,7 @@ function resolveProofSessionId(db: Database, workspaceId: string): string {
       .get(workspaceId, `${PROOF_PREFIX}%`),
   );
   if (recent) return recent.session_id;
-  const attached = rowOf<{ id: string }>(
-    db
+  const attached = checkedRow(idRowSchema, db
       .query(
         `SELECT id FROM sessions WHERE workspace_id = ? AND attached_at IS NOT NULL AND detached_at IS NULL
          ORDER BY updated_at DESC LIMIT 1`,
@@ -123,29 +126,21 @@ async function planFacts(
   root: string,
   row: { id: string; title: string; status: string; created_at: number },
 ): Promise<StewardProofPlan> {
-  const finish = rowOf<{
-    finish_status: string;
-    finish_merge_commit: string | null;
-    finish_merged_at: number | null;
-    finish_branch_deleted_at: number | null;
-  }>(
-    db
+  const finish = checkedRow(z.object({ finish_status: z.string(), finish_merge_commit: z.string().nullable(), finish_merged_at: z.number().nullable(), finish_branch_deleted_at: z.number().nullable() }), db
       .query(
         `SELECT finish_status, finish_merge_commit, finish_merged_at, finish_branch_deleted_at
          FROM plan_finish WHERE plan_id = ?`,
       )
       .get(row.id),
   );
-  const mergeEvent = rowOf<{ n: number }>(
-    db
+  const mergeEvent = checkedRow(countRowSchema, db
       .query(
         `SELECT COUNT(*) AS n FROM truth_events
          WHERE event = 'plan.merged' AND json_extract(payload_json, '$.planId') = ?`,
       )
       .get(row.id),
   );
-  const unfinished = rowOf<{ n: number }>(
-    db
+  const unfinished = checkedRow(countRowSchema, db
       .query(
         `SELECT COUNT(*) AS n FROM steps
          WHERE plan_id = ? AND plan_version = (SELECT version FROM plans WHERE id = ?)
@@ -175,8 +170,7 @@ async function planFacts(
 export async function readStewardProofSnapshot(db: Database, root: string): Promise<StewardProofSnapshot> {
   const workspace = getWorkspaceByRoot(db, root);
   if (!workspace) throw new ConductorError("not_found", "workspace is not registered");
-  const rows = rowsOf<{ id: string; title: string; status: string; created_at: number }>(
-    db
+  const rows = checkedRows(z.object({ id: z.string(), title: z.string(), status: z.string(), created_at: z.number() }), db
       .query(
         `SELECT p.id, p.title, p.status, p.created_at
          FROM plans p JOIN sessions s ON s.id = p.session_id
@@ -196,8 +190,7 @@ export async function readStewardProofSnapshot(db: Database, root: string): Prom
   const handoffs =
     handoffIds.length === 0
       ? []
-      : rowsOf<{ chosen_plan_id: string | null; idempotency_key: string }>(
-          db
+      : checkedRows(z.object({ chosen_plan_id: z.string().nullable(), idempotency_key: z.string() }), db
             .query(
               `SELECT chosen_plan_id, idempotency_key FROM steward_decisions
                WHERE action = 'handoff' AND chosen_plan_id IN (${handoffIds.map(() => "?").join(",")})`,
@@ -251,8 +244,7 @@ function runProof(conductor: ReturnType<typeof buildConductor>["conductor"]): nu
     throw new ConductorError("policy_denied", `proof session ${proofSessionId} is not attached in this workspace`);
   }
 
-  const existing = rowsOf<{ id: string; title: string }>(
-    db
+  const existing = checkedRows(z.object({ id: z.string(), title: z.string() }), db
       .query(
         `SELECT p.id, p.title FROM plans p JOIN sessions s ON s.id = p.session_id
          WHERE s.workspace_id = ? AND p.title LIKE ? AND p.status != 'cancelled'
@@ -292,8 +284,7 @@ function runProof(conductor: ReturnType<typeof buildConductor>["conductor"]): nu
     )}\n`,
   );
 
-  const outside = rowOf<{ id: string }>(
-    db
+  const outside = checkedRow(idRowSchema, db
       .query(
         `SELECT p.id FROM plans p JOIN sessions s ON s.id = p.session_id
          WHERE s.workspace_id = ? AND p.status = 'active' AND p.title NOT LIKE ?
@@ -310,7 +301,7 @@ function runProof(conductor: ReturnType<typeof buildConductor>["conductor"]): nu
 
   const first = plans.find((plan) => plan.title === titleOf(1));
   if (!first) throw new ConductorError("internal", "first proof plan is missing");
-  const firstRow = rowOf<{ status: string }>(db.query("SELECT status FROM plans WHERE id = ?").get(first.id));
+  const firstRow = checkedRow(z.object({ status: z.string() }), db.query("SELECT status FROM plans WHERE id = ?").get(first.id));
   if (firstRow?.status === "draft") {
     const submitted = conductor.submitPlan(first.id);
     console.log(JSON.stringify({ submitted: submitted.plan.id, status: submitted.plan.status }));

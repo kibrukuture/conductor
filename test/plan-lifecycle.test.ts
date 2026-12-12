@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { getPlan } from "#src/capabilities/plans/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { row as rowOf } from "#src/shared/core.ts";
+import { checkedRow } from "#src/shared/schema.ts";
 import { errorOf, makeCtx } from "#test/helpers.ts";
 
 const STEP = {
@@ -118,11 +119,13 @@ describe("plan lifecycle", () => {
     );
 
     expect(updated.version).toBe(2);
-    const version = rowOf<{ reason: string | null }>(
+    const version = checkedRow(
+      z.object({ reason: z.string().nullable() }),
       target.db.query("SELECT reason FROM plan_versions WHERE plan_id = ? AND version = 2").get(plan.id),
     );
     expect(version?.reason).toBe("dropped the step that cannot pass");
-    const replaced = rowOf<{ status: string }>(
+    const replaced = checkedRow(
+      z.object({ status: z.string() }),
       target.db.query("SELECT status FROM steps WHERE plan_id = ? AND key = 's2'").get(plan.id),
     );
     expect(replaced?.status).toBe("cancelled");

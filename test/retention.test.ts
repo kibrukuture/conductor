@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { FixedClock, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow, checkedRows, countRowSchema, idRowSchema } from "#src/shared/schema.ts";
 import { projectDir } from "#test/helpers.ts";
 
 const PROJECT_ROOT = projectDir();
@@ -45,13 +47,14 @@ describe("retention", () => {
     const pruned = conductor.pruneHistory(now);
     expect(pruned.events).toBe(1);
     expect(pruned.audit).toBe(1);
-    const ids = rowsOf<{ id: string }>(db.query("SELECT id FROM events ORDER BY id").all()).map((r) => r.id);
+    const ids = checkedRows(idRowSchema, db.query("SELECT id FROM events ORDER BY id").all()).map((r) => r.id);
     expect(ids).toEqual(["new-processed", "old-pending"]);
     expect(db.query("SELECT id FROM audit_log WHERE id = 'a-old'").get()).toBeNull();
     const marker = mustExistRow(
-      rowOf<{
-        after_json: string;
-      }>(db.query("SELECT after_json FROM audit_log WHERE action = 'retention.pruned'").get()),
+      checkedRow(
+        z.object({ after_json: z.string() }),
+        db.query("SELECT after_json FROM audit_log WHERE action = 'retention.pruned'").get(),
+      ),
       "row",
     );
     expect(marker.after_json).toContain('"events":1');
@@ -62,7 +65,9 @@ describe("retention", () => {
     const now = clock.now();
     insertEvent(db, "old", "processed", now - 365 * DAY);
     expect(conductor.pruneHistory(now)).toEqual({ events: 0, audit: 0, outbox: 0 });
-    expect(mustExistRow(rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM events").get()), "row").n).toBe(1);
+    expect(mustExistRow(checkedRow(countRowSchema, db.query("SELECT COUNT(*) AS n FROM events").get()), "row").n).toBe(
+      1,
+    );
   });
 
   test("the prune runs at most once an hour", () => {
@@ -80,7 +85,10 @@ describe("retention", () => {
     insertEvent(db, "old", "processed", clock.now() - 2 * DAY);
     void conductor.tick();
     expect(
-      mustExistRow(rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM events WHERE id = 'old'").get()), "row").n,
+      mustExistRow(
+        checkedRow(countRowSchema, db.query("SELECT COUNT(*) AS n FROM events WHERE id = 'old'").get()),
+        "row",
+      ).n,
     ).toBe(0);
   });
 });

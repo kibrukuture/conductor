@@ -3,9 +3,11 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { repairLegacyUnverified } from "#src/capabilities/truth/index.ts";
-import { mustExist, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow, checkedRows, countRowSchema, idRowSchema } from "#src/shared/schema.ts";
 
 const NOW = 1_700_000_000_000;
 
@@ -81,7 +83,8 @@ function commitTrailer(root: string, stepId: string, file: string): string {
 
 function statusOf(db: Database, stepId: string): string {
   return mustExist(
-    rowOf<{ status: string; stale_reason: string | null }>(
+    checkedRow(
+      z.object({ status: z.string(), stale_reason: z.string().nullable() }),
       db.query("SELECT status, stale_reason FROM steps WHERE id = ?").get(stepId),
     ),
     "step",
@@ -89,17 +92,24 @@ function statusOf(db: Database, stepId: string): string {
 }
 
 function eventCount(db: Database, event: string): number {
-  return rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM truth_events WHERE event = ?").get(event))?.n ?? 0;
+  return (
+    checkedRow(countRowSchema, db.query("SELECT COUNT(*) AS n FROM truth_events WHERE event = ?").get(event))?.n ?? 0
+  );
 }
 
 function snapshot(db: Database): string {
   return JSON.stringify({
-    steps: rowsOf<{ id: string; status: string; stale_reason: string | null }>(
+    steps: checkedRows(
+      z.object({ id: z.string(), status: z.string(), stale_reason: z.string().nullable() }),
       db.query("SELECT id, status, stale_reason FROM steps ORDER BY id").all(),
     ),
-    plans: rowsOf<{ id: string; status: string }>(db.query("SELECT id, status FROM plans ORDER BY id").all()),
-    events: rowsOf<{ id: string }>(db.query("SELECT id FROM truth_events").all()).length,
-    runs: rowsOf<{ id: string; result_commit: string | null }>(
+    plans: checkedRows(
+      z.object({ id: z.string(), status: z.string() }),
+      db.query("SELECT id, status FROM plans ORDER BY id").all(),
+    ),
+    events: checkedRows(idRowSchema, db.query("SELECT id FROM truth_events").all()).length,
+    runs: checkedRows(
+      z.object({ id: z.string(), result_commit: z.string().nullable() }),
       db.query("SELECT id, result_commit FROM runs ORDER BY id").all(),
     ),
   });
@@ -140,7 +150,8 @@ describe("the legacy repair", () => {
     expect(statusOf(db, "st-e-unverified")).toBe("unverified");
     for (const key of ["a-noproof", "b-noproof", "c-noproof", "d-noproof"]) {
       const step = mustExist(
-        rowOf<{ stale_reason: string | null }>(
+        checkedRow(
+          z.object({ stale_reason: z.string().nullable() }),
           db.query("SELECT stale_reason FROM steps WHERE id = ?").get(`st-${key}`),
         ),
         "step",
@@ -148,7 +159,8 @@ describe("the legacy repair", () => {
       expect(step.stale_reason).toBe("legacy_unbound");
     }
     const run = mustExist(
-      rowOf<{ result_commit: string | null }>(
+      checkedRow(
+        z.object({ result_commit: z.string().nullable() }),
         db.query("SELECT result_commit FROM runs WHERE id = ?").get("rn-a-trailer"),
       ),
       "run",
@@ -156,26 +168,42 @@ describe("the legacy repair", () => {
     expect(run.result_commit).toBe(commitRef);
 
     expect(
-      mustExist(rowOf<{ status: string }>(db.query("SELECT status FROM plans WHERE id = 'pA'").get()), "pA").status,
+      mustExist(
+        checkedRow(z.object({ status: z.string() }), db.query("SELECT status FROM plans WHERE id = 'pA'").get()),
+        "pA",
+      ).status,
     ).toBe("cancelled");
     expect(
-      mustExist(rowOf<{ status: string }>(db.query("SELECT status FROM plans WHERE id = 'pB'").get()), "pB").status,
+      mustExist(
+        checkedRow(z.object({ status: z.string() }), db.query("SELECT status FROM plans WHERE id = 'pB'").get()),
+        "pB",
+      ).status,
     ).toBe("cancelled");
     expect(
-      mustExist(rowOf<{ status: string }>(db.query("SELECT status FROM plans WHERE id = 'pC'").get()), "pC").status,
+      mustExist(
+        checkedRow(z.object({ status: z.string() }), db.query("SELECT status FROM plans WHERE id = 'pC'").get()),
+        "pC",
+      ).status,
     ).toBe("paused");
     expect(
-      mustExist(rowOf<{ status: string }>(db.query("SELECT status FROM plans WHERE id = 'pD'").get()), "pD").status,
+      mustExist(
+        checkedRow(z.object({ status: z.string() }), db.query("SELECT status FROM plans WHERE id = 'pD'").get()),
+        "pD",
+      ).status,
     ).toBe("cancelled");
     expect(
-      mustExist(rowOf<{ status: string }>(db.query("SELECT status FROM plans WHERE id = 'pE'").get()), "pE").status,
+      mustExist(
+        checkedRow(z.object({ status: z.string() }), db.query("SELECT status FROM plans WHERE id = 'pE'").get()),
+        "pE",
+      ).status,
     ).toBe("active");
 
     expect(eventCount(db, "step.rebound")).toBe(1);
     expect(eventCount(db, "step.legacy_unbound")).toBe(4);
     expect(eventCount(db, "plan.legacy_archived")).toBe(4);
     const unbound = mustExist(
-      rowOf<{ payload_json: string }>(
+      checkedRow(
+        z.object({ payload_json: z.string() }),
         db
           .query(
             "SELECT payload_json FROM truth_events WHERE event = 'step.legacy_unbound' ORDER BY created_at LIMIT 1",
@@ -210,8 +238,13 @@ describe("the legacy repair", () => {
     const report = repairLegacyUnverified(db, { apply: true, now: NOW });
     expect(report.archivedPlans).toBe(1);
     expect(
-      mustExist(rowOf<{ status: string }>(db.query("SELECT status FROM plans WHERE id = 'pl-unbound'").get()), "plan")
-        .status,
+      mustExist(
+        checkedRow(
+          z.object({ status: z.string() }),
+          db.query("SELECT status FROM plans WHERE id = 'pl-unbound'").get(),
+        ),
+        "plan",
+      ).status,
     ).toBe("cancelled");
     expect(eventCount(db, "plan.legacy_archived")).toBe(1);
 
@@ -226,14 +259,16 @@ describe("the legacy repair", () => {
     commitTrailer(target.root, "st-a-trailer", "work.ts");
     repairLegacyUnverified(db, { apply: true, now: NOW });
     const afterFirst = snapshot(db);
-    const eventsAfterFirst = rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM truth_events").get())?.n;
+    const eventsAfterFirst = checkedRow(countRowSchema, db.query("SELECT COUNT(*) AS n FROM truth_events").get())?.n;
 
     const second = repairLegacyUnverified(db, { apply: true, now: NOW + 1 });
     expect(second.plans).toBe(0);
     expect(second.rebound).toBe(0);
     expect(second.archived).toBe(0);
     expect(snapshot(db)).toBe(afterFirst);
-    expect(rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM truth_events").get())?.n).toBe(eventsAfterFirst);
+    expect(checkedRow(countRowSchema, db.query("SELECT COUNT(*) AS n FROM truth_events").get())?.n).toBe(
+      eventsAfterFirst,
+    );
   });
 
   test("a trailer commit that is not an ancestor of HEAD is archived, not rebound", () => {

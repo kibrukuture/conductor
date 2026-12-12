@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { z } from "zod";
 import { createDraftPlan, type PlanProposal, parsePlanProposal, validateProposal } from "#src/agent/planner.ts";
 import { type CliContext, runCli } from "#src/app/cli.ts";
 import { handleMcpMessage } from "#src/app/mcp.ts";
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
+import { mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
+import { checkedRow } from "#src/shared/schema.ts";
 import { jsonRecord, makeCtx, type TestCtx, textIn, toolResultOf } from "#test/helpers.ts";
 
 const VALID = {
@@ -43,9 +45,10 @@ describe("planner", () => {
     expect(plan.status).toBe("draft");
     expect(getPlanSteps(ctx.db, plan.id).length).toBe(2);
     const version = mustExistRow(
-      rowOf<{
-        diff_json: string;
-      }>(ctx.db.query("SELECT diff_json FROM plan_versions WHERE plan_id = ?").get(plan.id)),
+      checkedRow(
+        z.object({ diff_json: z.string() }),
+        ctx.db.query("SELECT diff_json FROM plan_versions WHERE plan_id = ?").get(plan.id),
+      ),
       "row",
     );
     expect(textIn(jsonRecord(version.diff_json), "title")).toBe("ship a feature");

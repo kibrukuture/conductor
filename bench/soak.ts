@@ -1,3 +1,4 @@
+import { z } from "zod";
 /**
  * Soak test: sustained load against the fake runtime.
  *
@@ -12,8 +13,9 @@ import { listRuns } from "#src/capabilities/runs/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { mustExist, row as rowOf, sleep } from "#src/shared/core.ts";
+import { mustExist, sleep } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 
 function arg(name: string, fallback: number): number {
   const index = process.argv.indexOf(`--${name}`);
@@ -80,11 +82,11 @@ interface Sample {
 }
 
 function countRow(sql: string): number {
-  return mustExist(rowOf<{ n: number }>(db.query(sql).get()), "count").n;
+  return mustExist(checkedRow(countRowSchema, db.query(sql).get()), "count").n;
 }
 
 function pragmaCount(name: "page_count" | "freelist_count"): number {
-  return mustExist(rowOf<Record<string, number>>(db.query(`PRAGMA ${name}`).get()), name)[name] ?? 0;
+  return mustExist(checkedRow(z.record(z.string(), z.number()), db.query(`PRAGMA ${name}`).get()), name)[name] ?? 0;
 }
 
 function sample(): Sample {

@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { listRuns } from "#src/capabilities/runs/index.ts";
 import type { StepRow } from "#src/engine/rows.ts";
-import { rows as rowsOf } from "#src/shared/core.ts";
+import { checkedRows } from "#src/shared/schema.ts";
 import { makeCtx } from "#test/helpers.ts";
 
 interface Pair {
@@ -53,12 +54,13 @@ describe("dispatch derives readiness", () => {
 
     expect(await ctx.conductor.dispatchReadySteps()).toBe(1);
 
-    const runs = rowsOf<{ step_id: string }>(ctx.db.query("SELECT step_id FROM runs").all());
+    const runs = checkedRows(z.object({ step_id: z.string() }), ctx.db.query("SELECT step_id FROM runs").all());
     expect(runs).toHaveLength(1);
     expect(runs[0]?.step_id).toBe(pair.second.id);
     drain(ctx);
     expect(listRuns(ctx.db).length).toBe(1);
-    const second = rowsOf<{ status: string }>(
+    const second = checkedRows(
+      z.object({ status: z.string() }),
       ctx.db.query("SELECT status FROM steps WHERE id = ?").all(pair.second.id),
     );
     expect(second[0]?.status).not.toBe("blocked");
@@ -71,7 +73,7 @@ describe("dispatch derives readiness", () => {
 
     expect(await ctx.conductor.dispatchReadySteps()).toBe(1);
 
-    const runs = rowsOf<{ step_id: string }>(ctx.db.query("SELECT step_id FROM runs").all());
+    const runs = checkedRows(z.object({ step_id: z.string() }), ctx.db.query("SELECT step_id FROM runs").all());
     expect(runs[0]?.step_id).toBe(pair.second.id);
     drain(ctx);
   });

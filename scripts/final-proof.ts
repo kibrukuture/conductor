@@ -11,10 +11,12 @@ import {
   replayCast,
 } from "#src/capabilities/visual/index.ts";
 import { parseTrailers } from "#src/capabilities/truth/index.ts";
-import { row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
-import { decode } from "#src/shared/schema.ts";
+import { decode, checkedRow, checkedRows, countRowSchema } from "#src/shared/schema.ts";
 import { z } from "zod";
 import { defaultDatabasePath } from "#src/shared/state-dir.ts";
+
+
+
 
 /**
  * The final live proof. `--capture` reads one real plan from the database and
@@ -43,22 +45,13 @@ const GATE_COMMANDS = [
   "bunx biome check .",
 ] as const;
 
-interface PlanRow {
-  readonly id: string;
-  readonly title: string;
-  readonly goal: string;
-  readonly status: string;
-  readonly version: number;
-}
+const planRowSchema = z.object({ id: z.string(), title: z.string(), goal: z.string(), status: z.string(), version: z.number() });
 
-interface StepRow {
-  readonly id: string;
-  readonly key: string;
-  readonly title: string;
-  readonly status: string;
-  readonly attempt_count: number;
-  readonly max_attempts: number;
-}
+type PlanRow = z.infer<typeof planRowSchema>;
+
+const stepRowSchema = z.object({ id: z.string(), key: z.string(), title: z.string(), status: z.string(), attempt_count: z.number(), max_attempts: z.number() });
+
+type StepRow = z.infer<typeof stepRowSchema>;
 
 const proofSchema = z.object({
   plan: z.string(),
@@ -113,10 +106,9 @@ function planIdFromBranch(): string {
 }
 
 function readPlan(db: Database, planId: string): { plan: PlanRow; steps: StepRow[] } {
-  const plan = rowOf<PlanRow>(db.query("SELECT * FROM plans WHERE id = ?").get(planId));
+  const plan = checkedRow(planRowSchema, db.query("SELECT * FROM plans WHERE id = ?").get(planId));
   if (!plan) throw new Error(`plan ${planId} is not in the database`);
-  const steps = rowsOf<StepRow>(
-    db.query("SELECT * FROM steps WHERE plan_id = ? AND plan_version = ? ORDER BY created_at").all(planId, plan.version),
+  const steps = checkedRows(stepRowSchema, db.query("SELECT * FROM steps WHERE plan_id = ? AND plan_version = ? ORDER BY created_at").all(planId, plan.version),
   );
   if (steps.length === 0) throw new Error(`plan ${planId} has no steps`);
   return { plan, steps };
@@ -137,8 +129,7 @@ function planCommits(planId: string): { sha: string; step: string | null }[] {
 function evidenceBundles(planId: string): number {
   const db = new Database(DB_PATH, { readonly: true });
   try {
-    const found = rowOf<{ n: number }>(
-      db
+    const found = checkedRow(countRowSchema, db
         .query(
           `SELECT COUNT(*) AS n FROM runs WHERE step_id IN (SELECT id FROM steps WHERE plan_id = ?)
            AND evidence_path IS NOT NULL AND evidence_hash IS NOT NULL`,
@@ -361,8 +352,7 @@ async function check(): Promise<boolean> {
   let bundleOk = false;
   let bundleDetail = "no bound evidence bundle";
   try {
-    const runs = rowsOf<{ evidence_path: string; evidence_hash: string; key: string }>(
-      db2
+    const runs = checkedRows(z.object({ evidence_path: z.string(), evidence_hash: z.string(), key: z.string() }), db2
         .query(
           `SELECT r.evidence_path, r.evidence_hash, s.key FROM runs r JOIN steps s ON s.id = r.step_id
            WHERE s.plan_id = ? AND r.evidence_path IS NOT NULL AND r.evidence_hash IS NOT NULL

@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow, checkedRows, countRowSchema } from "#src/shared/schema.ts";
 import { projectDir } from "#test/helpers.ts";
 
 const PROJECT_ROOT = projectDir();
@@ -38,7 +40,7 @@ describe("memory consolidation", () => {
     ctx.conductor.remember({ workspaceId: ctx.workspace.id, kind: "note", text: "we   USE wal MODE" });
     const counts = ctx.conductor.consolidateMemories();
     expect(counts.duplicates).toBe(1);
-    const rows = rowsOf<{ text: string }>(ctx.db.query("SELECT text FROM memories").all());
+    const rows = checkedRows(z.object({ text: z.string() }), ctx.db.query("SELECT text FROM memories").all());
     expect(rows.length).toBe(1);
     // The newest row (the second insert) survives.
     expect(mustExist(rows[0], "rows[0]").text).toBe("we   USE wal MODE");
@@ -49,18 +51,18 @@ describe("memory consolidation", () => {
     ctx.conductor.remember({ workspaceId: ctx.workspace.id, kind: "note", text: "old fact" });
     const counts = ctx.conductor.consolidateMemories(ctx.clock.now() + 2 * DAY);
     expect(counts.stale).toBe(1);
-    expect(mustExistRow(rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM memories").get()), "row").n).toBe(
-      0,
-    );
+    expect(
+      mustExistRow(checkedRow(countRowSchema, ctx.db.query("SELECT COUNT(*) AS n FROM memories").get()), "row").n,
+    ).toBe(0);
   });
 
   test("0 disables the stale window", () => {
     const ctx = setup({ consolidateDays: 0 });
     ctx.conductor.remember({ workspaceId: ctx.workspace.id, kind: "note", text: "old fact" });
     expect(ctx.conductor.consolidateMemories(ctx.clock.now() + 365 * DAY).stale).toBe(0);
-    expect(mustExistRow(rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM memories").get()), "row").n).toBe(
-      1,
-    );
+    expect(
+      mustExistRow(checkedRow(countRowSchema, ctx.db.query("SELECT COUNT(*) AS n FROM memories").get()), "row").n,
+    ).toBe(1);
   });
 
   test("the per-workspace cap drops the oldest unlinked memories", () => {
@@ -72,9 +74,10 @@ describe("memory consolidation", () => {
     ctx.conductor.remember({ workspaceId: ctx.workspace.id, kind: "note", text: "third memory" });
     const counts = ctx.conductor.consolidateMemories();
     expect(counts.overflow).toBe(1);
-    const texts = rowsOf<{ text: string }>(ctx.db.query("SELECT text FROM memories ORDER BY created_at").all()).map(
-      (r) => r.text,
-    );
+    const texts = checkedRows(
+      z.object({ text: z.string() }),
+      ctx.db.query("SELECT text FROM memories ORDER BY created_at").all(),
+    ).map((r) => r.text);
     expect(texts).toEqual(["second memory", "third memory"]);
   });
 
@@ -93,7 +96,9 @@ describe("memory consolidation", () => {
     const counts = ctx.conductor.consolidateMemories(ctx.clock.now() + 5 * DAY);
     // Only the unlinked one is stale; the linked one is exempt.
     expect(counts.stale).toBe(1);
-    const texts = rowsOf<{ text: string }>(ctx.db.query("SELECT text FROM memories").all()).map((r) => r.text);
+    const texts = checkedRows(z.object({ text: z.string() }), ctx.db.query("SELECT text FROM memories").all()).map(
+      (r) => r.text,
+    );
     expect(texts).toContain("linked memory");
   });
 
@@ -102,19 +107,19 @@ describe("memory consolidation", () => {
     ctx.conductor.remember({ workspaceId: ctx.workspace.id, kind: "note", text: "same" });
     ctx.conductor.remember({ workspaceId: ctx.workspace.id, kind: "note", text: "same" });
     void ctx.conductor.tick();
-    expect(mustExistRow(rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM memories").get()), "row").n).toBe(
-      1,
-    );
+    expect(
+      mustExistRow(checkedRow(countRowSchema, ctx.db.query("SELECT COUNT(*) AS n FROM memories").get()), "row").n,
+    ).toBe(1);
     ctx.conductor.remember({ workspaceId: ctx.workspace.id, kind: "note", text: "same" });
     ctx.clock.advance(1000);
     void ctx.conductor.tick();
-    expect(mustExistRow(rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM memories").get()), "row").n).toBe(
-      2,
-    );
+    expect(
+      mustExistRow(checkedRow(countRowSchema, ctx.db.query("SELECT COUNT(*) AS n FROM memories").get()), "row").n,
+    ).toBe(2);
     ctx.clock.advance(DAY);
     void ctx.conductor.tick();
-    expect(mustExistRow(rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM memories").get()), "row").n).toBe(
-      1,
-    );
+    expect(
+      mustExistRow(checkedRow(countRowSchema, ctx.db.query("SELECT COUNT(*) AS n FROM memories").get()), "row").n,
+    ).toBe(1);
   });
 });

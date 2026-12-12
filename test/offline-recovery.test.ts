@@ -2,9 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { Conductor } from "#src/engine/service.ts";
-import { isNetworkError, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
+import { isNetworkError, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow } from "#src/shared/schema.ts";
 import { makeCtx, pendingApproval } from "#test/helpers.ts";
 
 describe("network error classification", () => {
@@ -56,11 +58,10 @@ describe("outbox during an outage", () => {
     await conductor.processOutbox();
 
     const first = mustExistRow(
-      rowOf<{
-        status: string;
-        attempts: number;
-        available_at: number;
-      }>(ctx.db.query("SELECT status, attempts, available_at FROM outbox LIMIT 1").get()),
+      checkedRow(
+        z.object({ status: z.string(), attempts: z.number(), available_at: z.number() }),
+        ctx.db.query("SELECT status, attempts, available_at FROM outbox LIMIT 1").get(),
+      ),
       "row",
     );
     expect(first.status).toBe("pending");
@@ -72,10 +73,10 @@ describe("outbox during an outage", () => {
       await conductor.processOutbox();
     }
     const later = mustExistRow(
-      rowOf<{
-        status: string;
-        attempts: number;
-      }>(ctx.db.query("SELECT status, attempts FROM outbox LIMIT 1").get()),
+      checkedRow(
+        z.object({ status: z.string(), attempts: z.number() }),
+        ctx.db.query("SELECT status, attempts FROM outbox LIMIT 1").get(),
+      ),
       "row",
     );
     expect(later.status).toBe("pending");
@@ -104,7 +105,10 @@ describe("outbox during an outage", () => {
       ctx.db.query("UPDATE outbox SET available_at = 0 WHERE status = 'pending'").run();
       await conductor.processOutbox();
     }
-    const row = mustExistRow(rowOf<{ status: string }>(ctx.db.query("SELECT status FROM outbox LIMIT 1").get()), "row");
+    const row = mustExistRow(
+      checkedRow(z.object({ status: z.string() }), ctx.db.query("SELECT status FROM outbox LIMIT 1").get()),
+      "row",
+    );
     expect(row.status).toBe("dead_letter");
   });
 });
@@ -114,12 +118,14 @@ describe("durability", () => {
     const dir = mkdtempSync(join(tmpdir(), "conductor-durable-"));
     const normal = openDatabase(join(dir, "normal.db"));
     expect(
-      mustExistRow(rowOf<{ synchronous: number }>(normal.query("PRAGMA synchronous").get()), "row").synchronous,
+      mustExistRow(checkedRow(z.object({ synchronous: z.number() }), normal.query("PRAGMA synchronous").get()), "row")
+        .synchronous,
     ).toBe(1);
     normal.close();
     const full = openDatabase(join(dir, "full.db"), { synchronous: "FULL" });
     expect(
-      mustExistRow(rowOf<{ synchronous: number }>(full.query("PRAGMA synchronous").get()), "row").synchronous,
+      mustExistRow(checkedRow(z.object({ synchronous: z.number() }), full.query("PRAGMA synchronous").get()), "row")
+        .synchronous,
     ).toBe(2);
     full.close();
   });

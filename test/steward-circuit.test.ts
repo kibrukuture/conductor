@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { advanceStewardState } from "#src/capabilities/steward/application/advance.ts";
 import type { LandedPorts } from "#src/capabilities/steward/domain/landed.ts";
 import { readStewardState } from "#src/capabilities/steward/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 const STEP = {
@@ -43,7 +44,8 @@ function createPlan(ctx: TestCtx, title: string) {
 }
 
 function decisions(ctx: TestCtx): string[] {
-  return rowsOf<{ action: string }>(
+  return checkedRows(
+    z.object({ action: z.string() }),
     ctx.db.query("SELECT action FROM steward_decisions ORDER BY created_at, rowid").all(),
   ).map((row) => row.action);
 }
@@ -70,11 +72,13 @@ describe("the Steward circuit breaker", () => {
     expect(decisions(ctx)).toContain("finish_gap");
     expect(decisions(ctx)).toContain("circuit_open");
     expect(readStewardState(ctx.db, ctx.workspaceId)?.consecutiveFailures).toBe(3);
-    expect(rowOf<{ status: string }>(ctx.db.query("SELECT status FROM plans WHERE id = ?").get(done.id))?.status).toBe(
-      "done",
-    );
-    expect(rowOf<{ status: string }>(ctx.db.query("SELECT status FROM plans WHERE id = ?").get(draft.id))?.status).toBe(
-      "draft",
-    );
+    expect(
+      checkedRow(z.object({ status: z.string() }), ctx.db.query("SELECT status FROM plans WHERE id = ?").get(done.id))
+        ?.status,
+    ).toBe("done");
+    expect(
+      checkedRow(z.object({ status: z.string() }), ctx.db.query("SELECT status FROM plans WHERE id = ?").get(draft.id))
+        ?.status,
+    ).toBe("draft");
   });
 });

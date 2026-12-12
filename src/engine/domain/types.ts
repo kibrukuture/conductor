@@ -10,8 +10,8 @@ export const workspaceRowSchema = z.object({
   name: z.string(),
   root_path: z.string(),
   policy_json: z.string(),
-  created_at: z.number(),
-  updated_at: z.number(),
+  created_at: z.number().int(),
+  updated_at: z.number().int(),
 });
 export type WorkspaceRow = z.infer<typeof workspaceRowSchema>;
 
@@ -33,18 +33,25 @@ export const approvalRowSchema = z.object({
   plan_id: z.string().nullable(),
   step_id: z.string().nullable(),
   run_id: z.string().nullable(),
-  kind: z.string(),
+  kind: z.enum([
+    "plan_approval",
+    "step_approval",
+    "permission_reply",
+    "merge_approval",
+    "budget_increase",
+    "destructive_action",
+  ]),
   payload_json: z.string(),
   status: z.enum(APPROVAL_STATUS_LIST),
-  channel: z.string(),
+  channel: z.enum(["cli", "slack", "t3code", "mcp", "http"]),
   token_hash: z.string().nullable(),
-  requested_at: z.number(),
-  expires_at: z.number(),
-  decided_at: z.number().nullable(),
+  requested_at: z.number().int(),
+  expires_at: z.number().int(),
+  decided_at: z.number().int().nullable(),
   decided_by: z.string().nullable(),
   reason: z.string().nullable(),
-  created_at: z.number(),
-  updated_at: z.number(),
+  created_at: z.number().int(),
+  updated_at: z.number().int(),
 });
 export type ApprovalRow = z.infer<typeof approvalRowSchema>;
 
@@ -88,16 +95,16 @@ export const memoryRowSchema = z.object({
   kind: z.string(),
   text: z.string(),
   tags_json: z.string(),
-  created_at: z.number(),
-  updated_at: z.number(),
+  created_at: z.number().int(),
+  updated_at: z.number().int(),
 });
 export type MemoryRow = z.infer<typeof memoryRowSchema>;
 
 export const modelHealthRowSchema = z.object({
   model: z.string(),
-  failures: z.number(),
-  cooldown_until: z.number().nullable(),
-  updated_at: z.number(),
+  failures: z.number().int(),
+  cooldown_until: z.number().int().nullable(),
+  updated_at: z.number().int(),
 });
 export type ModelHealthRow = z.infer<typeof modelHealthRowSchema>;
 
@@ -106,15 +113,15 @@ export const budgetRowSchema = z.object({
   scope: z.enum(["workspace", "plan", "day"]),
   scope_id: z.string(),
   period: z.string(),
-  max_tokens: z.number().nullable(),
-  max_minutes: z.number().nullable(),
-  max_attempts: z.number().nullable(),
-  max_concurrent: z.number().nullable(),
-  used_tokens: z.number(),
-  used_minutes: z.number(),
-  used_attempts: z.number(),
-  created_at: z.number(),
-  updated_at: z.number(),
+  max_tokens: z.number().int().nullable(),
+  max_minutes: z.number().int().nullable(),
+  max_attempts: z.number().int().nullable(),
+  max_concurrent: z.number().int().nullable(),
+  used_tokens: z.number().int(),
+  used_minutes: z.number().int(),
+  used_attempts: z.number().int(),
+  created_at: z.number().int(),
+  updated_at: z.number().int(),
 });
 export type BudgetRow = z.infer<typeof budgetRowSchema>;
 

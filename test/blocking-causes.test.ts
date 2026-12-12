@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { getLatestRunForStep, RUNTIME_FAILURE_LIMIT, RUNTIME_PAUSE_WAIT_MS } from "#src/capabilities/runs/index.ts";
 import { Conductor } from "#src/engine/service.ts";
@@ -9,8 +10,9 @@ import type { PromptOptions, RunHandle } from "#src/runtime/runtime/types.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { RuntimeUnavailableError } from "#src/runtime/runtime-failure.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock, parseJson, row } from "#src/shared/core.ts";
+import { FixedClock } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedJson, checkedRow, countRowSchema } from "#src/shared/schema.ts";
 
 // Each test reproduces one way a plan used to block though the work was fine.
 
@@ -80,11 +82,17 @@ async function succeededRun(state: Setup): Promise<string> {
 function repairKind(state: Setup): string | null {
   const blocked = stepOf(state).dispatch_blocked_json;
   if (!blocked) return null;
-  return parseJson<{ digest?: { kind?: string } }>(blocked, {}).digest?.kind ?? null;
+  return (
+    checkedJson(z.object({ digest: z.object({ kind: z.string().optional() }).optional() }), blocked, {}).digest?.kind ??
+    null
+  );
 }
 
 function auditCount(state: Setup, action: string): number {
-  return row<{ n: number }>(state.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = ?").get(action))?.n ?? 0;
+  return (
+    checkedRow(countRowSchema, state.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = ?").get(action))?.n ??
+    0
+  );
 }
 
 describe("uncommitted agent work", () => {
@@ -196,7 +204,10 @@ describe("a runtime that cannot carry the run", () => {
     expect(stepOf(state).status).toBe("ready");
     expect(stepOf(state).attempt_count).toBe(0);
     expect(getLatestRunForStep(state.db, stepOf(state).id)?.status).toBe("cancelled");
-    const session = row<{ runtime: string }>(state.db.query("SELECT runtime FROM sessions LIMIT 1").get());
+    const session = checkedRow(
+      z.object({ runtime: z.string() }),
+      state.db.query("SELECT runtime FROM sessions LIMIT 1").get(),
+    );
     expect(state.conductor.health.isUnhealthy(session?.runtime ?? "")).toBe(true);
 
     // The clock has not passed the backoff: no retry, no charge.
@@ -227,7 +238,10 @@ describe("a runtime that cannot carry the run", () => {
     const runtime = new UnreachableRuntime();
     const state = setup(repo(), runtime);
     const planStatus = () =>
-      row<{ status: string }>(state.db.query("SELECT status FROM plans WHERE id = ?").get(state.plan.id))?.status;
+      checkedRow(
+        z.object({ status: z.string() }),
+        state.db.query("SELECT status FROM plans WHERE id = ?").get(state.plan.id),
+      )?.status;
     for (let index = 0; index < RUNTIME_FAILURE_LIMIT + 2 && planStatus() !== "paused"; index += 1) {
       await state.conductor.tick();
       state.clock.advance(60 * 60_000);
@@ -236,9 +250,13 @@ describe("a runtime that cannot carry the run", () => {
     expect(runtime.sends).toBe(RUNTIME_FAILURE_LIMIT);
     expect(stepOf(state).status).toBe("ready");
     expect(stepOf(state).attempt_count).toBe(0);
-    const plan = row<{ status: string }>(state.db.query("SELECT status FROM plans WHERE id = ?").get(state.plan.id));
+    const plan = checkedRow(
+      z.object({ status: z.string() }),
+      state.db.query("SELECT status FROM plans WHERE id = ?").get(state.plan.id),
+    );
     expect(plan?.status).toBe("paused");
-    const reason = row<{ after_json: string }>(
+    const reason = checkedRow(
+      z.object({ after_json: z.string() }),
       state.db.query("SELECT after_json FROM audit_log WHERE action = 'plan.paused' ORDER BY at DESC LIMIT 1").get(),
     );
     expect(reason?.after_json).toContain(`${RUNTIME_FAILURE_LIMIT} times in a row`);
@@ -259,7 +277,10 @@ describe("a runtime that cannot carry the run", () => {
     state.clock.advance(RUNTIME_PAUSE_WAIT_MS * 10);
     await state.conductor.tick();
     expect(
-      row<{ status: string }>(state.db.query("SELECT status FROM plans WHERE id = ?").get(state.plan.id))?.status,
+      checkedRow(
+        z.object({ status: z.string() }),
+        state.db.query("SELECT status FROM plans WHERE id = ?").get(state.plan.id),
+      )?.status,
     ).toBe("paused");
     expect(auditCount(state, "plan.auto_resumed")).toBe(0);
   });

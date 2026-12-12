@@ -3,14 +3,16 @@ import { describe, expect, test } from "bun:test";
 import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { runCli } from "#src/app/cli/run.ts";
 import { getPlan, getPlanSteps, planSummary } from "#src/capabilities/plans/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime/fake.ts";
 import { checkT3Cli, recordT3CliCheck } from "#src/runtime/t3-cli-contract.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { mustExist, row } from "#src/shared/core.ts";
+import { mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 
 const NOW = 1_700_000_000_000;
 const PERIOD = new Date(NOW).toISOString().slice(0, 10);
@@ -173,11 +175,14 @@ describe("dispatch diagnostics", () => {
     expect(decision).toMatchObject({ gate: "budget_exhausted", detail: "attempt budget exhausted" });
 
     const status = mustExist(
-      row<{
-        dispatch_blocked: { gate: string } | null;
-        budget_attempts_used: number;
-        budget_attempts_max: number;
-      }>(w.conductor.status()),
+      checkedRow(
+        z.object({
+          dispatch_blocked: z.object({ gate: z.string() }).nullable(),
+          budget_attempts_used: z.number(),
+          budget_attempts_max: z.number(),
+        }),
+        w.conductor.status(),
+      ),
       "row",
     );
     expect(status.budget_attempts_used).toBe(3);
@@ -224,7 +229,12 @@ describe("dispatch diagnostics", () => {
     expect(await w.conductor.startStep(stepOf(w.db, w.planId, "alpha").id)).toBe(false);
 
     const blocked = mustExist(
-      row<{ dispatch_blocked: { stepKey: string; gate: string; detail: string } | null }>(w.conductor.status()),
+      checkedRow(
+        z.object({
+          dispatch_blocked: z.object({ stepKey: z.string(), gate: z.string(), detail: z.string() }).nullable(),
+        }),
+        w.conductor.status(),
+      ),
       "row",
     );
     expect(blocked.dispatch_blocked).toMatchObject({ stepKey: "alpha", gate: "budget_exhausted" });
@@ -233,7 +243,8 @@ describe("dispatch diagnostics", () => {
     );
 
     const audits = mustExist(
-      row<{ n: number }>(
+      checkedRow(
+        countRowSchema,
         w.db
           .query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'dispatch.blocked' AND entity_id = ?")
           .get(w.planId),
@@ -245,7 +256,10 @@ describe("dispatch diagnostics", () => {
 
   test("activation preflight records the gate and the plan summary says it", () => {
     const w = world({ budget: { maxAttempts: 2, usedAttempts: 2 } });
-    const status = mustExist(row<{ dispatch_blocked: { gate: string } | null }>(w.conductor.status()), "row");
+    const status = mustExist(
+      checkedRow(z.object({ dispatch_blocked: z.object({ gate: z.string() }).nullable() }), w.conductor.status()),
+      "row",
+    );
     expect(status.dispatch_blocked).toMatchObject({ gate: "budget_exhausted" });
     const plan = getPlan(w.db, w.planId);
     if (!plan) throw new Error("plan disappeared");
@@ -269,7 +283,8 @@ describe("dispatch diagnostics", () => {
     });
     expect(updated.max_attempts).toBe(8);
     const changed = mustExist(
-      row<{ n: number }>(
+      checkedRow(
+        countRowSchema,
         w.db
           .query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'budget.changed' AND entity_id = ?")
           .get(updated.id),
@@ -277,7 +292,7 @@ describe("dispatch diagnostics", () => {
       "row",
     );
     expect(changed.n).toBe(1);
-    const status = mustExist(row<{ budget_attempts_max: number }>(w.conductor.status()), "row");
+    const status = mustExist(checkedRow(z.object({ budget_attempts_max: z.number() }), w.conductor.status()), "row");
     expect(status.budget_attempts_max).toBe(8);
   });
 
@@ -287,7 +302,8 @@ describe("dispatch diagnostics", () => {
     w.db.query("UPDATE sessions SET thread_busy_since = ? WHERE id = ?").run(NOW - stall - 1_000, w.sessionId);
     expect(w.conductor.reapStaleThreads()).toBe(1);
     const audits = mustExist(
-      row<{ n: number }>(
+      checkedRow(
+        countRowSchema,
         w.db
           .query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'thread.stale_running' AND entity_id = ?")
           .get(w.sessionId),
@@ -296,7 +312,8 @@ describe("dispatch diagnostics", () => {
     );
     expect(audits.n).toBe(1);
     const session = mustExist(
-      row<{ thread_busy_since: number | null }>(
+      checkedRow(
+        z.object({ thread_busy_since: z.number().nullable() }),
         w.db.query("SELECT thread_busy_since FROM sessions WHERE id = ?").get(w.sessionId),
       ),
       "row",
@@ -330,7 +347,10 @@ describe("dispatch diagnostics", () => {
     const db = openDatabase(":memory:");
     recordT3CliCheck(db, badCheck, NOW);
     const stored = mustExist(
-      row<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 't3.contract_checked'").get()),
+      checkedRow(
+        countRowSchema,
+        db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 't3.contract_checked'").get(),
+      ),
       "row",
     );
     expect(stored.n).toBe(1);

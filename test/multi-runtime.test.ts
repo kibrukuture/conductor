@@ -2,11 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
-import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 
 function setup() {
   const db = openDatabase(":memory:");
@@ -58,7 +60,10 @@ describe("multi-runtime routing", () => {
     expect(ctx.promptsB.length).toBe(1);
     expect(ctx.promptsB[0]).toContain("b1: on B");
 
-    const runs = rowsOf<{ session_id: string }>(ctx.db.query("SELECT session_id FROM runs ORDER BY created_at").all());
+    const runs = checkedRows(
+      z.object({ session_id: z.string() }),
+      ctx.db.query("SELECT session_id FROM runs ORDER BY created_at").all(),
+    );
     expect(runs.map((r) => r.session_id)).toEqual([ctx.sessionA.id, ctx.sessionB.id]);
   });
 
@@ -78,9 +83,10 @@ describe("multi-runtime routing", () => {
     expect(step.status).toBe("ready");
     expect(step.dispatch_blocked_json).toContain("unknown runtime");
     const audit = mustExistRow(
-      rowOf<{
-        after_json: string;
-      }>(ctx.db.query("SELECT after_json FROM audit_log WHERE action = 'dispatch.blocked'").get()),
+      checkedRow(
+        z.object({ after_json: z.string() }),
+        ctx.db.query("SELECT after_json FROM audit_log WHERE action = 'dispatch.blocked'").get(),
+      ),
       "row",
     );
     expect(audit.after_json).toContain("unknown runtime");

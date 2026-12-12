@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { asRecord, ConductorError, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { asRecord, ConductorError } from "#src/shared/core.ts";
+import { checkedRow, checkedRows, countRowSchema } from "#src/shared/schema.ts";
 import { makeCtx } from "#test/helpers.ts";
 
 function budgetConfig(maxAttempts: number) {
@@ -23,7 +25,8 @@ function readyPlan(ctx: ReturnType<typeof makeCtx>) {
 }
 
 function usedAttempts(ctx: ReturnType<typeof makeCtx>): number {
-  const row = rowOf<{ n: number }>(
+  const row = checkedRow(
+    countRowSchema,
     ctx.db.query("SELECT COALESCE(MAX(used_attempts), 0) AS n FROM budgets WHERE scope = 'day'").get(),
   );
   return row?.n ?? 0;
@@ -41,7 +44,8 @@ describe("attempt accounting", () => {
 
     expect(await ctx.conductor.dispatchReadySteps()).toBe(0);
     expect(usedAttempts(ctx)).toBe(0);
-    const runs = rowsOf<{ status: string; started_at: number | null }>(
+    const runs = checkedRows(
+      z.object({ status: z.string(), started_at: z.number().nullable() }),
       ctx.db.query("SELECT status, started_at FROM runs").all(),
     );
     expect(runs).toHaveLength(1);

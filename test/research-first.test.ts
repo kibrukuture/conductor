@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
+import { storedAcceptance } from "#src/agent/acceptance.ts";
 import type { ResearchRecord, ResearchTrigger } from "#src/agent/research.ts";
 import {
   detectResearchTriggers,
@@ -11,14 +12,12 @@ import {
   researchInstruction,
   saveResearch,
 } from "#src/agent/research.ts";
-import type { AcceptanceCriterion } from "#src/agent/verify.ts";
 import { runAcceptance } from "#src/agent/verify.ts";
 import { ensureResearchEvidence } from "#src/capabilities/plans/application/evidence/research-evidence.ts";
 import { getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime/fake.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { parseJson } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 const NOW = 1_700_000_000_000;
@@ -222,7 +221,7 @@ describe("research-first is enforced by plan and prompt", () => {
     });
     const step = getPlanSteps(db, plan.id)[0];
     if (!step) throw new Error("step was not created");
-    const criteria = parseJson<AcceptanceCriterion[]>(step.acceptance_json, []);
+    const criteria = storedAcceptance(step.acceptance_json);
     expect(criteria.some((criterion) => criterion.kind === "artifact")).toBe(true);
 
     const prompt = conductor.composeForStep(step, plan);

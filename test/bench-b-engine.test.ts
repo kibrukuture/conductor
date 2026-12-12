@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { acquireLease, getActiveLease, heartbeatLease, releaseLease } from "#src/capabilities/leases/index.ts";
 import type { StepInput } from "#src/capabilities/plans/domain/plan.ts";
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
@@ -10,8 +11,9 @@ import { claimOutbox, listTasks, recoverOutbox } from "#src/engine/domain.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 import { makeCtx, type TestCtx, THREE_STEPS } from "#test/helpers.ts";
 
 function approvedPlan(
@@ -180,7 +182,9 @@ describe("bench: dedupe and outbox", () => {
     const ctx = makeCtx();
     expect(ctx.conductor.ingestIntegrationEvent(event)).toBe(true);
     expect(ctx.conductor.ingestIntegrationEvent(event)).toBe(false);
-    expect(mustExistRow(rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM events").get()), "row").n).toBe(1);
+    expect(
+      mustExistRow(checkedRow(countRowSchema, ctx.db.query("SELECT COUNT(*) AS n FROM events").get()), "row").n,
+    ).toBe(1);
   });
 
   test("14 a duplicate event creates one task", async () => {
@@ -196,7 +200,9 @@ describe("bench: dedupe and outbox", () => {
     await Promise.resolve();
     const ctx = makeCtx();
     ctx.conductor.ingestIntegrationEvent(event);
-    expect(mustExistRow(rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM outbox").get()), "row").n).toBe(1);
+    expect(
+      mustExistRow(checkedRow(countRowSchema, ctx.db.query("SELECT COUNT(*) AS n FROM outbox").get()), "row").n,
+    ).toBe(1);
   });
 
   test("16 replaying a processed event changes nothing", async () => {
@@ -235,10 +241,10 @@ describe("bench: dedupe and outbox", () => {
       }),
     ).toBe("pending");
     const after = mustExistRow(
-      rowOf<{
-        status: string;
-        attempts: number;
-      }>(ctx.db.query("SELECT status, attempts FROM outbox WHERE id = ?").get(row.id)),
+      checkedRow(
+        z.object({ status: z.string(), attempts: z.number() }),
+        ctx.db.query("SELECT status, attempts FROM outbox WHERE id = ?").get(row.id),
+      ),
       "row",
     );
     expect(after.status).toBe("pending");
@@ -364,7 +370,10 @@ describe("bench: budgets and safety", () => {
     const ctx = budgetCtx({ maxAttempts: 5, maxConcurrent: 3 });
     expect(await ctx.conductor.dispatchReadySteps()).toBe(1);
     const budget = mustExistRow(
-      rowOf<{ used_attempts: number }>(ctx.db.query("SELECT used_attempts FROM budgets LIMIT 1").get()),
+      checkedRow(
+        z.object({ used_attempts: z.number() }),
+        ctx.db.query("SELECT used_attempts FROM budgets LIMIT 1").get(),
+      ),
       "row",
     );
     expect(budget.used_attempts).toBe(1);

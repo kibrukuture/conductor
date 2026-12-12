@@ -7,9 +7,10 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { row, rows } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { defaultDatabasePath } from "#src/shared/state-dir.ts";
+import { z } from "zod";
+import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 
 const WORKTREE = process.cwd();
 
@@ -27,14 +28,11 @@ function mainRoot(cwd: string): string {
 const ROOT = mainRoot(WORKTREE);
 const OUTPUT = join(ROOT, ".conductor/measurements/isolation-audit.json");
 
-interface RunPathRow {
-  readonly id: string;
-  readonly worktree_path: string;
-}
+const runPathRowSchema = z.object({ id: z.string(), worktree_path: z.string() });
 
 function countRuns(): { total: number; atRoot: number; isolated: number } {
   const db = openDatabase(defaultDatabasePath(ROOT));
-  const paths = rows<RunPathRow>(db.query("SELECT id, worktree_path FROM runs WHERE worktree_path IS NOT NULL").all());
+  const paths = checkedRows(runPathRowSchema, db.query("SELECT id, worktree_path FROM runs WHERE worktree_path IS NOT NULL").all());
   return {
     total: paths.length,
     atRoot: paths.filter((entry) => entry.worktree_path === ROOT).length,
@@ -44,7 +42,7 @@ function countRuns(): { total: number; atRoot: number; isolated: number } {
 
 function seatCount(): number {
   const db = openDatabase(defaultDatabasePath(ROOT));
-  const seats = row<{ count: number }>(db.query("SELECT COUNT(*) AS count FROM seats").get());
+  const seats = checkedRow(z.object({ count: z.number() }), db.query("SELECT COUNT(*) AS count FROM seats").get());
   return seats?.count ?? 0;
 }
 

@@ -3,12 +3,14 @@ import { createHmac } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { startHttpServer } from "#src/app/http.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow } from "#src/shared/schema.ts";
 import { pendingApproval, projectDir } from "#test/helpers.ts";
 
 const PROJECT_ROOT = projectDir();
@@ -105,10 +107,10 @@ describe("configurable limits", () => {
       await conductor.processOutbox();
     }
     const row = mustExistRow(
-      rowOf<{
-        status: string;
-        attempts: number;
-      }>(ctx.db.query("SELECT status, attempts FROM outbox LIMIT 1").get()),
+      checkedRow(
+        z.object({ status: z.string(), attempts: z.number() }),
+        ctx.db.query("SELECT status, attempts FROM outbox LIMIT 1").get(),
+      ),
       "row",
     );
     expect(row.status).toBe("dead_letter");

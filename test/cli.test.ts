@@ -51,6 +51,14 @@ describe("cli", () => {
     expect(classification.reasons.length).toBeGreaterThan(0);
   });
 
+  test("steps that are not valid are refused instead of read as none", async () => {
+    for (const steps of ["[{", "{}", '[{"key":"a"}]']) {
+      const { code, json } = await run("plan", "create", "--session", ctx.sessionId, "--steps", steps);
+      expect(code).not.toBe(0);
+      expect(JSON.stringify(json)).toContain("steps must be an array of steps");
+    }
+  });
+
   test("attach, plan create, show and approve", async () => {
     await run("attach", ctx.sessionId);
     expect(ctx.db.query("SELECT attached_at FROM sessions WHERE id = ?").get(ctx.sessionId)).toBeTruthy();

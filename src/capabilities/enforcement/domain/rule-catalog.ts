@@ -76,13 +76,18 @@ export const SOURCE_RULES = {
   ),
   predicate: source(
     "CTS-PREDICATE",
-    "a hand-written type predicate `value is T` is not allowed; the compiler believes it without checking",
-    "For outside data use a schema (zod safeParse). For a filter or a small check leave the return type out: TypeScript works out a true predicate by itself.",
+    "a hand-written `value is T` or `asserts value is T` is not allowed; the compiler believes it without checking",
+    "For outside data use a schema (zod safeParse). For a filter or a small check leave the return type out: TypeScript works out a true predicate by itself. Instead of an assertion function, return the checked value or throw.",
     [
       "function isUser(input: unknown): input is User { return true; }",
       "const names = list.filter((name): name is string => name !== null);",
+      "function assertUser(input: unknown): asserts input is User {}",
+      "function assert(condition: unknown): asserts condition {}",
     ],
-    ["const names = list.filter((name) => name !== null);"],
+    [
+      "const names = list.filter((name) => name !== null);",
+      'function nameOf(input: string | null): string { if (input === null) throw new Error("no name"); return input; }',
+    ],
   ),
   declare: source(
     "CTS-DECLARE",
@@ -90,6 +95,23 @@ export const SOURCE_RULES = {
     "Import the real typed code. For an untyped package, import it, hold what it returns as `unknown` and decode it with a schema. In a class use `abstract` or a constructor parameter.",
     ["declare const version: string;", "class A { declare size: number; }"],
     ['const version = "1";', "abstract class A { abstract readonly size: number; }"],
+  ),
+  returnGeneric: source(
+    "CTS-RETURN-GENERIC",
+    "a type parameter that no parameter uses is not allowed; the caller picks the type and nothing checks it",
+    "Take the proof as a parameter: a schema (`read<S extends z.ZodType>(schema: S, text: string): z.output<S>`) or a value of that type. If there is only one type, write it out.",
+    [
+      "function read<T>(text: string): T { return load(text); }",
+      "const read = <T,>(text: string): T[] => load(text);",
+      "interface Store { get<T>(key: string): T | null }",
+      "type Read = <T>(text: string) => Promise<T>;",
+    ],
+    [
+      "function first<T>(list: readonly T[]): T | undefined { return list[0]; }",
+      "function pick<T, K extends keyof T>(input: T, key: K): T[K] { return input[key]; }",
+      "function run<T>(work: () => Promise<T>): Promise<T> { return work(); }",
+      "interface Store<T> { get(key: string): T | null }",
+    ],
   ),
   overload: source(
     "CTS-OVERLOAD",

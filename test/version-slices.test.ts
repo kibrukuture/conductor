@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { getPlanSteps, type StepInput } from "#src/capabilities/plans/index.ts";
-import { mustExist, rows } from "#src/shared/core.ts";
+import { mustExist } from "#src/shared/core.ts";
+import { checkedRows } from "#src/shared/schema.ts";
 import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 function step(key: string, dependsOn: string[] = []): StepInput {
@@ -27,7 +29,7 @@ async function activePlan(ctx: TestCtx, steps: StepInput[]) {
 
 function stepStatus(ctx: TestCtx, stepId: string): string {
   return mustExist(
-    rows<{ status: string }>(ctx.db.query("SELECT status FROM steps WHERE id = ?").all(stepId))[0],
+    checkedRows(z.object({ status: z.string() }), ctx.db.query("SELECT status FROM steps WHERE id = ?").all(stepId))[0],
     "step status",
   ).status;
 }

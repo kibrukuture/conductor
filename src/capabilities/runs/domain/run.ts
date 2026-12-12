@@ -7,11 +7,11 @@ export const runRowSchema = z.object({
   id: z.string(),
   step_id: z.string(),
   session_id: z.string(),
-  attempt: z.number(),
+  attempt: z.number().int(),
   status: z.enum(RUN_STATUS_LIST),
-  started_at: z.number().nullable(),
-  ended_at: z.number().nullable(),
-  exit_code: z.number().nullable(),
+  started_at: z.number().int().nullable(),
+  ended_at: z.number().int().nullable(),
+  exit_code: z.number().int().nullable(),
   summary: z.string().nullable(),
   token_usage_json: z.string().nullable(),
   base_commit: z.string().nullable(),
@@ -21,9 +21,9 @@ export const runRowSchema = z.object({
   evidence_hash: z.string().nullable(),
   evidence_path: z.string().nullable(),
   worktree_path: z.string().nullable(),
-  no_code_change: z.number(),
-  created_at: z.number(),
-  updated_at: z.number(),
+  no_code_change: z.number().int(),
+  created_at: z.number().int(),
+  updated_at: z.number().int(),
 });
 export type RunRow = z.infer<typeof runRowSchema>;
 

@@ -3,14 +3,16 @@ import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
+import { z } from "zod";
 import { runAcceptance } from "#src/agent/verify.ts";
 import { getPlanSteps, runFinalGates, type VerificationHost, verifyStep } from "#src/capabilities/plans/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { asRecord, FixedClock, mustExist, row, rows } from "#src/shared/core.ts";
+import { asRecord, FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { jsonLogger } from "#src/shared/logging.ts";
+import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 import { workspaceStateDir } from "#src/shared/state-dir.ts";
 import { standInCompliantCheck } from "#test/helpers.ts";
 
@@ -59,7 +61,8 @@ function hostFor(
 }
 
 function audits(db: ReturnType<typeof openDatabase>, action: string, entityId: string): Record<string, unknown>[] {
-  return rows<{ after_json: string }>(
+  return checkedRows(
+    z.object({ after_json: z.string() }),
     db.query("SELECT after_json FROM audit_log WHERE action = ? AND entity_id = ? ORDER BY at").all(action, entityId),
   ).map((entry) => {
     const decoded: unknown = JSON.parse(entry.after_json);
@@ -204,7 +207,10 @@ describe("completion video from plan finish", () => {
     const recorded = audits(base.db, "plan.video_recorded", plan.id)[0];
     expect(recorded?.["path"]).toBe(videoPath);
     expect(typeof recorded?.["durationMs"]).toBe("number");
-    const planRow = row<{ status: string }>(base.db.query("SELECT status FROM plans WHERE id = ?").get(plan.id));
+    const planRow = checkedRow(
+      z.object({ status: z.string() }),
+      base.db.query("SELECT status FROM plans WHERE id = ?").get(plan.id),
+    );
     expect(planRow?.status).toBe("done");
   }, 60_000);
 
@@ -233,7 +239,10 @@ describe("completion video from plan finish", () => {
     expect(existsSync(join(workspaceStateDir(root), "videos", `${plan.id}.mp4`))).toBe(false);
     const skippedModels = audits(base.db, "plan.video_skipped", plan.id)[0];
     expect(skippedModels?.["reason"]).toBe("fewer than two image artifacts");
-    const planRow = row<{ status: string }>(base.db.query("SELECT status FROM plans WHERE id = ?").get(plan.id));
+    const planRow = checkedRow(
+      z.object({ status: z.string() }),
+      base.db.query("SELECT status FROM plans WHERE id = ?").get(plan.id),
+    );
     expect(planRow?.status).toBe("done");
   });
 });

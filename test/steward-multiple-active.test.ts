@@ -1,11 +1,13 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { getPlan } from "#src/capabilities/plans/index.ts";
 import { advanceStewardState } from "#src/capabilities/steward/application/advance.ts";
 import { readStewardState } from "#src/capabilities/steward/application/state.ts";
 import type { LandedPorts } from "#src/capabilities/steward/domain/landed.ts";
 import { evaluatePlan } from "#src/engine/domain/plan-status.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { parseJson, rows as rowsOf } from "#src/shared/core.ts";
+import { parseJson } from "#src/shared/core.ts";
+import { checkedRows, idRowSchema } from "#src/shared/schema.ts";
 import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 const STEP = {
@@ -50,27 +52,31 @@ function createPlan(ctx: TestCtx, title: string, status = "draft", createdAt?: n
 }
 
 function decisions(ctx: TestCtx): string[] {
-  return rowsOf<{ action: string }>(
+  return checkedRows(
+    z.object({ action: z.string() }),
     ctx.db.query("SELECT action FROM steward_decisions ORDER BY created_at, rowid").all(),
   ).map((row) => row.action);
 }
 
 function multipleActiveReasons(ctx: TestCtx): string[] {
-  return rowsOf<{ reason: string | null }>(
+  return checkedRows(
+    z.object({ reason: z.string().nullable() }),
     ctx.db.query("SELECT reason FROM steward_decisions WHERE action = 'multiple_active' ORDER BY created_at").all(),
   ).map((row) => row.reason ?? "");
 }
 
 function blockedPlanIds(ctx: TestCtx): string[] {
-  return rowsOf<{ id: string }>(
+  return checkedRows(
+    idRowSchema,
     ctx.db.query("SELECT id FROM plans WHERE status = 'blocked' ORDER BY created_at").all(),
   ).map((row) => row.id);
 }
 
 function blockAudits(ctx: TestCtx): { entityId: string; after: unknown }[] {
-  return rowsOf<{ entity_id: string; after_json: string }>(
+  return checkedRows(
+    z.object({ entity_id: z.string(), after_json: z.string() }),
     ctx.db.query("SELECT entity_id, after_json FROM audit_log WHERE action = 'plan.blocked' ORDER BY at").all(),
-  ).map((row) => ({ entityId: row.entity_id, after: parseJson<unknown>(row.after_json, null) }));
+  ).map((row) => ({ entityId: row.entity_id, after: parseJson(row.after_json) }));
 }
 
 describe("the Steward resolves a multiple-active anomaly", () => {
@@ -132,7 +138,7 @@ describe("the Steward resolves a multiple-active anomaly", () => {
 
     expect(decisions(ctx)).toEqual(["multiple_active"]);
     expect(blockAudits(ctx)).toHaveLength(1);
-    expect(rowsOf(ctx.db.query("SELECT id FROM plans WHERE status = 'active'").all())).toHaveLength(1);
+    expect(ctx.db.query("SELECT id FROM plans WHERE status = 'active'").all()).toHaveLength(1);
     expect(getPlan(ctx.db, oldest.id)?.status).toBe("active");
   });
 

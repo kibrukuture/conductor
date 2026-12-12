@@ -1,8 +1,13 @@
 import { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { parseTrailers } from "#src/capabilities/truth/index.ts";
-import { rows, asRecord, recordList } from "#src/shared/core.ts";
+import { asRecord, recordList } from "#src/shared/core.ts";
 import { defaultDatabasePath } from "#src/shared/state-dir.ts";
+import { z } from "zod";
+import { checkedRows } from "#src/shared/schema.ts";
+
+
+
 
 const ROOT = process.env["CONDUCTOR_ROOT"]?.trim() || process.cwd();
 const BRANCH = process.env["BRANCH"]?.trim() || "conductor/bootstrap-structure";
@@ -57,10 +62,9 @@ function planIdOf(branch: string): string | null {
   return null;
 }
 
-interface TruthRow {
-  readonly event: string;
-  readonly commit_sha: string | null;
-}
+const truthRowSchema = z.object({ event: z.string(), commit_sha: z.string().nullable() });
+
+type TruthRow = z.infer<typeof truthRowSchema>;
 
 function truthRows(planId: string): TruthRow[] {
   if (!existsSync(DB_PATH)) throw new Error(`truth database not found: ${DB_PATH}`);
@@ -68,8 +72,7 @@ function truthRows(planId: string): TruthRow[] {
   try {
     const table = db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'truth_events'").get();
     if (!table) throw new Error(`truth_events is missing from ${DB_PATH}; the schema predates v21`);
-    const found = rows<TruthRow>(
-      db
+    const found = checkedRows(truthRowSchema, db
         .query(
           `SELECT event, commit_sha FROM truth_events
            WHERE event IN ('plan.landed','merge.reviewed')

@@ -8,7 +8,7 @@ import { StaticModelCatalog } from "#src/capabilities/models/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { recordOf } from "#src/runtime/payloads.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { rows as rowsOf } from "#src/shared/core.ts";
+import { checkedRows } from "#src/shared/schema.ts";
 import { decoded, makeCtx, messageOf, rejectionOf, toolResultOf } from "#test/helpers.ts";
 
 const MODEL = "opencode-go/deepseek-v4.1-flash#high";
@@ -123,9 +123,10 @@ describe("model config MCP", () => {
     expect(written.models.cooldownMs).toBe(DEFAULT_CONFIG.models.cooldownMs);
     expect(written.runtime.t3code.model).toBe(MODEL);
     expect(written.http.port).toBe(DEFAULT_CONFIG.http.port);
-    const audit = rowsOf<{
-      action: string;
-    }>(conductor.db.query("SELECT action FROM audit_log WHERE action = 'models.changed'").all());
+    const audit = checkedRows(
+      z.object({ action: z.string() }),
+      conductor.db.query("SELECT action FROM audit_log WHERE action = 'models.changed'").all(),
+    );
     expect(audit.length).toBe(1);
   });
 

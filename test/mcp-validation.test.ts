@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { handleMcpMessage, validateAgainstSchema } from "#src/app/mcp.ts";
 import { recordOf } from "#src/runtime/payloads.ts";
-import { mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
+import { mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
+import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 import { jsonRecord, makeCtx, recordIn, textIn, toolResultOf } from "#test/helpers.ts";
 
 function failureOf(body: unknown): { code: string; path: string } {
@@ -72,17 +73,19 @@ describe("MCP argument validation", () => {
   test("invalid calls never reach the handler", async () => {
     const ctx = makeCtx({ attach: true });
     const before = {
-      plans: mustExistRow(rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM plans").get()), "row").n,
-      tasks: mustExistRow(rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM tasks").get()), "row").n,
-      audit: mustExistRow(rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM audit_log").get()), "row").n,
+      plans: mustExistRow(checkedRow(countRowSchema, ctx.db.query("SELECT COUNT(*) AS n FROM plans").get()), "row").n,
+      tasks: mustExistRow(checkedRow(countRowSchema, ctx.db.query("SELECT COUNT(*) AS n FROM tasks").get()), "row").n,
+      audit: mustExistRow(checkedRow(countRowSchema, ctx.db.query("SELECT COUNT(*) AS n FROM audit_log").get()), "row")
+        .n,
     };
     await call(ctx.conductor, "conductor_plan_create", { sessionId: ctx.sessionId, title: 5, goal: "g", steps: [] });
     await call(ctx.conductor, "conductor_task_create", { title: 42 });
     await call(ctx.conductor, "conductor_models_set", { role: "plan", models: "not-an-array" });
     const after = {
-      plans: mustExistRow(rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM plans").get()), "row").n,
-      tasks: mustExistRow(rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM tasks").get()), "row").n,
-      audit: mustExistRow(rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM audit_log").get()), "row").n,
+      plans: mustExistRow(checkedRow(countRowSchema, ctx.db.query("SELECT COUNT(*) AS n FROM plans").get()), "row").n,
+      tasks: mustExistRow(checkedRow(countRowSchema, ctx.db.query("SELECT COUNT(*) AS n FROM tasks").get()), "row").n,
+      audit: mustExistRow(checkedRow(countRowSchema, ctx.db.query("SELECT COUNT(*) AS n FROM audit_log").get()), "row")
+        .n,
     };
     expect(after).toEqual(before);
   });

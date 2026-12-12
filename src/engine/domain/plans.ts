@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { decodeAcceptance } from "#src/agent/acceptance.ts";
 import { ensurePlanFinish } from "#src/capabilities/plans/adapters/finish-record.ts";
 import { getPlan, getPlanSteps, getStep } from "#src/capabilities/plans/adapters/plan-repository.ts";
 import { validatePlanSteps } from "#src/capabilities/plans/application/validate-plan.ts";
@@ -43,6 +44,9 @@ export function createPlan(
 ): PlanRow {
   return tx(db, () => {
     validatePlanSteps(input.steps);
+    if (input.finalCheck && decodeAcceptance(input.finalCheck) === null) {
+      throw new ConductorError("invalid_input", "the final check has an acceptance criterion of an unknown shape");
+    }
     const id = ulid();
     const finalCheck = input.finalCheck && input.finalCheck.length > 0 ? toJson(input.finalCheck) : null;
     db.query(

@@ -2,10 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { ensurePlanFinish } from "#src/capabilities/plans/adapters/finish-record.ts";
 import { assertStepBound, recordRunBinding } from "#src/capabilities/runs/index.ts";
-import { mustExist, row } from "#src/shared/core.ts";
+import { mustExist } from "#src/shared/core.ts";
 import { type Database, openDatabase } from "#src/shared/db.ts";
+import { checkedRow } from "#src/shared/schema.ts";
 
 const NOW = 1_700_000_000_000;
 
@@ -65,21 +67,24 @@ function fixture(root?: string): Fixture {
   return { db, root: setup.root, runId, stepId, base: setup.base };
 }
 
-interface RunBinding {
-  readonly base_commit: string | null;
-  readonly result_commit: string | null;
-  readonly result_tree: string | null;
-  readonly changed_paths_json: string | null;
-  readonly untracked_paths_json: string | null;
-  readonly evidence_hash: string | null;
-  readonly evidence_path: string | null;
-  readonly worktree_path: string | null;
-  readonly no_code_change: number;
-}
+const runBindingSchema = z.object({
+  base_commit: z.string().nullable(),
+  result_commit: z.string().nullable(),
+  result_tree: z.string().nullable(),
+  changed_paths_json: z.string().nullable(),
+  untracked_paths_json: z.string().nullable(),
+  evidence_hash: z.string().nullable(),
+  evidence_path: z.string().nullable(),
+  worktree_path: z.string().nullable(),
+  no_code_change: z.number(),
+});
+
+type RunBinding = z.infer<typeof runBindingSchema>;
 
 function readRun(db: Database, runId: string): RunBinding {
   return mustExist(
-    row<RunBinding>(
+    checkedRow(
+      runBindingSchema,
       db
         .query(
           `SELECT base_commit, result_commit, result_tree, changed_paths_json, untracked_paths_json, evidence_hash, evidence_path, worktree_path, no_code_change
@@ -231,8 +236,10 @@ describe("run binding", () => {
     });
     expect(outcome.status).toBe("repaired");
     expect(
-      mustExist(row<{ status: string }>(f.db.query("SELECT status FROM steps WHERE id = ?").get(f.stepId)), "step")
-        .status,
+      mustExist(
+        checkedRow(z.object({ status: z.string() }), f.db.query("SELECT status FROM steps WHERE id = ?").get(f.stepId)),
+        "step",
+      ).status,
     ).toBe("done");
   });
 });

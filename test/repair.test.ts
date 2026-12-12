@@ -2,8 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { z } from "zod";
 import { repair } from "#src/capabilities/repairs/index.ts";
-import { mustExist, row as rowOf } from "#src/shared/core.ts";
+import { mustExist } from "#src/shared/core.ts";
+import { checkedRow, countRowSchema, idRowSchema } from "#src/shared/schema.ts";
 import { makeCtx } from "#test/helpers.ts";
 
 const STEP = {
@@ -22,7 +24,7 @@ function setup() {
     steps: [STEP],
   });
   const step = mustExist(
-    rowOf<{ id: string }>(ctx.db.query("SELECT id FROM steps WHERE plan_id = ?").get(plan.id)),
+    checkedRow(idRowSchema, ctx.db.query("SELECT id FROM steps WHERE plan_id = ?").get(plan.id)),
     "step",
   );
   return { ctx, plan, step, host: { db: ctx.db, now: ctx.clock.now() } };
@@ -51,11 +53,19 @@ describe("the repair command", () => {
       attempt: 1,
     });
     expect(
-      mustExist(rowOf<{ status: string }>(ctx.db.query("SELECT status FROM steps WHERE id = ?").get(step.id)), "row")
-        .status,
+      mustExist(
+        checkedRow(
+          z.object({ status: z.string() }),
+          ctx.db.query("SELECT status FROM steps WHERE id = ?").get(step.id),
+        ),
+        "row",
+      ).status,
     ).toBe("ready");
     const auditRow = mustExist(
-      rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'repair.applied'").get()),
+      checkedRow(
+        countRowSchema,
+        ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'repair.applied'").get(),
+      ),
       "row",
     );
     expect(auditRow.n).toBe(1);
@@ -88,7 +98,7 @@ describe("the repair command", () => {
     expect(first.status).toBe("repaired");
     expect(second.status).toBe("replayed");
     expect(second.repair.id).toBe(first.repair.id);
-    const count = mustExist(rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM repairs").get()), "row");
+    const count = mustExist(checkedRow(countRowSchema, ctx.db.query("SELECT COUNT(*) AS n FROM repairs").get()), "row");
     expect(count.n).toBe(1);
   });
 
@@ -118,7 +128,8 @@ describe("the repair command", () => {
     });
     expect(outcome.status).toBe("repaired");
     const row = mustExist(
-      rowOf<{ status: string; final_check_status: string; final_check_attempts: number }>(
+      checkedRow(
+        z.object({ status: z.string(), final_check_status: z.string(), final_check_attempts: z.number() }),
         ctx.db.query("SELECT status, final_check_status, final_check_attempts FROM plans WHERE id = ?").get(plan.id),
       ),
       "row",
@@ -143,7 +154,8 @@ describe("the repair command", () => {
     });
     expect(outcome.status).toBe("repaired");
     const row = mustExist(
-      rowOf<{ finish_status: string }>(
+      checkedRow(
+        z.object({ finish_status: z.string() }),
         ctx.db.query("SELECT finish_status FROM plan_finish WHERE plan_id = ?").get(plan.id),
       ),
       "row",
@@ -182,7 +194,7 @@ describe("the repair command", () => {
       steps: [STEP],
     });
     const step = mustExist(
-      rowOf<{ id: string }>(ctx.db.query("SELECT id FROM steps WHERE plan_id = ?").get(plan.id)),
+      checkedRow(idRowSchema, ctx.db.query("SELECT id FROM steps WHERE plan_id = ?").get(plan.id)),
       "step",
     );
     const branch = `conductor/${plan.id}`;
@@ -206,12 +218,18 @@ describe("the repair command", () => {
     expect(outcome.status).toBe("repaired");
     expect(outcome.repair).toMatchObject({ from_status: "stale", to_status: "done", action: "rebind" });
     expect(
-      mustExist(rowOf<{ status: string }>(ctx.db.query("SELECT status FROM steps WHERE id = ?").get(step.id)), "row")
-        .status,
+      mustExist(
+        checkedRow(
+          z.object({ status: z.string() }),
+          ctx.db.query("SELECT status FROM steps WHERE id = ?").get(step.id),
+        ),
+        "row",
+      ).status,
     ).toBe("done");
     expect(
       mustExist(
-        rowOf<{ result_commit: string | null }>(
+        checkedRow(
+          z.object({ result_commit: z.string().nullable() }),
           ctx.db.query("SELECT result_commit FROM runs WHERE id = 'old-run'").get(),
         ),
         "run",
@@ -232,7 +250,8 @@ describe("the repair command", () => {
     });
     expect(outcome.status).toBe("repaired");
     const row = mustExist(
-      rowOf<{ finish_status: string; finish_merge_commit: string | null }>(
+      checkedRow(
+        z.object({ finish_status: z.string(), finish_merge_commit: z.string().nullable() }),
         ctx.db.query("SELECT finish_status, finish_merge_commit FROM plan_finish WHERE plan_id = ?").get(plan.id),
       ),
       "row",
@@ -271,7 +290,10 @@ describe("the repair command", () => {
     expect(outcome.status).toBe("repaired");
     expect(
       mustExist(
-        rowOf<{ status: string }>(ctx.db.query("SELECT status FROM daemon_instances WHERE id = 'd1'").get()),
+        checkedRow(
+          z.object({ status: z.string() }),
+          ctx.db.query("SELECT status FROM daemon_instances WHERE id = 'd1'").get(),
+        ),
         "row",
       ).status,
     ).toBe("starting");

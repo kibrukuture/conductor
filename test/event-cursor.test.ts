@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { getIntegrationCursor } from "#src/engine/domain.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime, type RuntimeEvent } from "#src/runtime/runtime.ts";
-import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow, checkedRows, countRowSchema } from "#src/shared/schema.ts";
 import { projectDir } from "#test/helpers.ts";
 
 const PROJECT_ROOT = projectDir();
@@ -75,10 +77,10 @@ describe("persistent runtime event cursor", () => {
     // First connection starts empty, the reconnect resumes after e2.
     expect(runtime.cursors.slice(0, 2)).toEqual([undefined, "e2"]);
     expect(getIntegrationCursor(db, "runtime:opencode")).toBe("e3");
-    const rows = rowsOf<{
-      source_event_id: string;
-      n: number;
-    }>(db.query("SELECT source_event_id, COUNT(*) AS n FROM events GROUP BY source_event_id").all());
+    const rows = checkedRows(
+      z.object({ source_event_id: z.string(), n: z.number() }),
+      db.query("SELECT source_event_id, COUNT(*) AS n FROM events GROUP BY source_event_id").all(),
+    );
     expect(rows.map((r) => r.source_event_id).sort()).toEqual(["e1", "e2", "e3"]);
     expect(rows.every((r) => r.n === 1)).toBe(true);
 
@@ -95,6 +97,8 @@ describe("persistent runtime event cursor", () => {
     await waitFor(() => restarted.cursors.length > 0);
     conductor2.stopEventStream();
     expect(restarted.cursors[0]).toBe("e3");
-    expect(mustExistRow(rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM events").get()), "row").n).toBe(3);
+    expect(mustExistRow(checkedRow(countRowSchema, db.query("SELECT COUNT(*) AS n FROM events").get()), "row").n).toBe(
+      3,
+    );
   });
 });

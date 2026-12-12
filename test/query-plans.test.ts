@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock, rows as rowsOf } from "#src/shared/core.ts";
+import { FixedClock } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRows } from "#src/shared/schema.ts";
 import { projectDir } from "#test/helpers.ts";
 
 const PROJECT_ROOT = projectDir();
@@ -62,9 +64,9 @@ function seeded() {
 }
 
 function plan(db: ReturnType<typeof openDatabase>, sql: string, ...params: never[]): string[] {
-  return (rowsOf<{ detail: string }>(db.query(`EXPLAIN QUERY PLAN ${sql}`).all(...params)) ?? []).map(
-    (row) => row.detail,
-  );
+  return (
+    checkedRows(z.object({ detail: z.string() }), db.query(`EXPLAIN QUERY PLAN ${sql}`).all(...params)) ?? []
+  ).map((row) => row.detail);
 }
 
 function expectIndexed(details: string[], forbiddenScan: RegExp, label: string): void {

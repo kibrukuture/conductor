@@ -2,14 +2,16 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { normalizeRuntimeType } from "#src/capabilities/events/index.ts";
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { getRun } from "#src/capabilities/runs/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { pollT3 } from "#src/runtime/runtime/t3-poll.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
-import { FixedClock, mustExist, row as rowOf } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 
 const NOW = 1_700_000_000_000;
 
@@ -46,9 +48,12 @@ function beginRun(ctx: ReturnType<typeof setup>, planId: string, runId: string):
   const step = mustExist(getPlanSteps(ctx.db, planId)[0], "step");
   ctx.db.query("UPDATE steps SET status = 'running', attempt_count = attempt_count + 1 WHERE id = ?").run(step.id);
   const chargedAttempts =
-    rowOf<{ attempt_count: number }>(ctx.db.query("SELECT attempt_count FROM steps WHERE id = ?").get(step.id))
-      ?.attempt_count ?? 1;
-  const last = rowOf<{ attempt: number | null }>(
+    checkedRow(
+      z.object({ attempt_count: z.number() }),
+      ctx.db.query("SELECT attempt_count FROM steps WHERE id = ?").get(step.id),
+    )?.attempt_count ?? 1;
+  const last = checkedRow(
+    z.object({ attempt: z.number().nullable() }),
     ctx.db.query("SELECT MAX(attempt) AS attempt FROM runs WHERE step_id = ?").get(step.id),
   );
   const attempt = Math.max(chargedAttempts, (last?.attempt ?? 0) + 1);
@@ -165,7 +170,8 @@ describe("an interrupted turn is not a failed attempt", () => {
     expect(step.attempt_count).toBe(0);
     expect(getPlan(ctx.db, plan.id)?.status).toBe("active");
     for (let i = 1; i <= 3; i++) expect(getRun(ctx.db, `old-${i}`)?.status).toBe("cancelled");
-    const audited = rowOf<{ n: number }>(
+    const audited = checkedRow(
+      countRowSchema,
       ctx.db
         .query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'plan.interrupts_recovered' AND entity_id = ?")
         .get(plan.id),
@@ -175,7 +181,8 @@ describe("an interrupted turn is not a failed attempt", () => {
     // Idempotent: nothing left to repair, no duplicate audit row.
     expect(ctx.conductor.recoverInterruptedAttempts().runs).toBe(0);
     expect(
-      rowOf<{ n: number }>(
+      checkedRow(
+        countRowSchema,
         ctx.db
           .query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'plan.interrupts_recovered' AND entity_id = ?")
           .get(plan.id),

@@ -5,12 +5,12 @@ export const leaseRowSchema = z.object({
   id: z.string(),
   session_id: z.string(),
   owner_id: z.string(),
-  acquired_at: z.number(),
-  heartbeat_at: z.number(),
-  expires_at: z.number(),
-  released_at: z.number().nullable(),
-  created_at: z.number(),
-  updated_at: z.number(),
+  acquired_at: z.number().int(),
+  heartbeat_at: z.number().int(),
+  expires_at: z.number().int(),
+  released_at: z.number().int().nullable(),
+  created_at: z.number().int(),
+  updated_at: z.number().int(),
 });
 export type LeaseRow = z.infer<typeof leaseRowSchema>;
 

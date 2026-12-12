@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { z } from "zod";
 import { startHttpServer } from "#src/app/http.ts";
-import { rows } from "#src/shared/core.ts";
+import { unknownList } from "#src/shared/core.ts";
 import { decoded, headersOf, jsonObject, makeCtx, type TestCtx, THREE_STEPS } from "#test/helpers.ts";
 
 const TOKEN = "test-token";
@@ -45,7 +45,7 @@ describe("http api", () => {
   });
 
   test("sessions list and get", async () => {
-    const list = rows<unknown>(await (await call("/sessions")).json());
+    const list = unknownList(await (await call("/sessions")).json());
     expect(list.length).toBe(1);
     const one = await call(`/sessions/${ctx.sessionId}`);
     expect((await jsonObject(one))["id"]).toBe(ctx.sessionId);

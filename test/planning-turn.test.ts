@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { listPlans } from "#src/capabilities/plans/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
-import { mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
+import { mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
+import { checkedRow } from "#src/shared/schema.ts";
 import { makeCtx, messageOf, rejectionOf, type TestCtx } from "#test/helpers.ts";
 
 const PROPOSAL = {
@@ -39,11 +41,10 @@ describe("planning turn", () => {
     await ctx.conductor.tick();
 
     const request = mustExistRow(
-      rowOf<{
-        status: string;
-        plan_id: string;
-        error: string | null;
-      }>(ctx.db.query("SELECT * FROM planning_requests WHERE id = ?").get(requestId)),
+      checkedRow(
+        z.object({ status: z.string(), plan_id: z.string(), error: z.string().nullable() }),
+        ctx.db.query("SELECT * FROM planning_requests WHERE id = ?").get(requestId),
+      ),
       "row",
     );
     expect(request.status).toBe("draft_created");
@@ -63,10 +64,10 @@ describe("planning turn", () => {
     await ctx.conductor.tick();
 
     const request = mustExistRow(
-      rowOf<{
-        status: string;
-        error: string | null;
-      }>(ctx.db.query("SELECT * FROM planning_requests WHERE id = ?").get(requestId)),
+      checkedRow(
+        z.object({ status: z.string(), error: z.string().nullable() }),
+        ctx.db.query("SELECT * FROM planning_requests WHERE id = ?").get(requestId),
+      ),
       "row",
     );
     expect(request.status).toBe("failed");
@@ -84,10 +85,10 @@ describe("planning turn", () => {
     const { requestId } = await ctx.conductor.proposePlan({ sessionId: ctx.sessionId, goal: "add /health" });
     await ctx.conductor.tick();
     const request = mustExistRow(
-      rowOf<{
-        status: string;
-        error: string;
-      }>(ctx.db.query("SELECT * FROM planning_requests WHERE id = ?").get(requestId)),
+      checkedRow(
+        z.object({ status: z.string(), error: z.string() }),
+        ctx.db.query("SELECT * FROM planning_requests WHERE id = ?").get(requestId),
+      ),
       "row",
     );
     expect(request.status).toBe("failed");
@@ -99,9 +100,10 @@ describe("planning turn", () => {
     const { requestId } = await ctx.conductor.proposePlan({ sessionId: ctx.sessionId, goal: "add /health" });
     // A turn with no summary settles as failed only if turn_completed fires.
     const before = mustExistRow(
-      rowOf<{
-        status: string;
-      }>(ctx.db.query("SELECT status FROM planning_requests WHERE id = ?").get(requestId)),
+      checkedRow(
+        z.object({ status: z.string() }),
+        ctx.db.query("SELECT status FROM planning_requests WHERE id = ?").get(requestId),
+      ),
       "row",
     );
     expect(before.status).toBe("pending");
@@ -126,10 +128,10 @@ describe("planning turn", () => {
     const failure = await rejectionOf(conductor.proposePlan({ sessionId: ctx.sessionId, goal: "x" }));
     expect(messageOf(failure)).toMatch(/send failed/);
     const request = mustExistRow(
-      rowOf<{
-        status: string;
-        error: string;
-      }>(ctx.db.query("SELECT status, error FROM planning_requests ORDER BY rowid DESC LIMIT 1").get()),
+      checkedRow(
+        z.object({ status: z.string(), error: z.string() }),
+        ctx.db.query("SELECT status, error FROM planning_requests ORDER BY rowid DESC LIMIT 1").get(),
+      ),
       "row",
     );
     expect(request.status).toBe("failed");

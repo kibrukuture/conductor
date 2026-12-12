@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { listPlans } from "#src/capabilities/plans/index.ts";
 import { getTask, upsertTask } from "#src/engine/domain.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
+import { mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
+import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 const PROPOSAL = {
@@ -56,11 +58,10 @@ describe("task to plan", () => {
 
     await conductor.tick(); // creates the request and sends the planning prompt
     const request = mustExistRow(
-      rowOf<{
-        id: string;
-        status: string;
-        goal: string;
-      }>(ctx.db.query("SELECT * FROM planning_requests WHERE task_id = ?").get(task.id)),
+      checkedRow(
+        z.object({ id: z.string(), status: z.string(), goal: z.string() }),
+        ctx.db.query("SELECT * FROM planning_requests WHERE task_id = ?").get(task.id),
+      ),
       "row",
     );
     expect(request.status).toBe("pending");
@@ -69,10 +70,10 @@ describe("task to plan", () => {
 
     await conductor.tick(); // polls the reply, settles the draft
     const settled = mustExistRow(
-      rowOf<{
-        status: string;
-        plan_id: string;
-      }>(ctx.db.query("SELECT status, plan_id FROM planning_requests WHERE id = ?").get(request.id)),
+      checkedRow(
+        z.object({ status: z.string(), plan_id: z.string() }),
+        ctx.db.query("SELECT status, plan_id FROM planning_requests WHERE id = ?").get(request.id),
+      ),
       "row",
     );
     expect(settled.status).toBe("draft_created");
@@ -81,9 +82,10 @@ describe("task to plan", () => {
     expect(planned.plan_id).toBe(settled.plan_id);
     expect(listPlans(ctx.db).length).toBe(1);
     const notification = mustExistRow(
-      rowOf<{
-        status: string;
-      }>(ctx.db.query("SELECT * FROM outbox WHERE topic = 'task.planned'").get()),
+      checkedRow(
+        z.object({ status: z.string() }),
+        ctx.db.query("SELECT * FROM outbox WHERE topic = 'task.planned'").get(),
+      ),
       "row",
     );
     expect(notification).not.toBeNull();
@@ -100,9 +102,10 @@ describe("task to plan", () => {
     await conductor.tick();
     expect(await conductor.planNewTasks()).toBe(0);
     const requests = mustExistRow(
-      rowOf<{
-        n: number;
-      }>(ctx.db.query("SELECT COUNT(*) AS n FROM planning_requests WHERE task_id = ?").get(task.id)),
+      checkedRow(
+        countRowSchema,
+        ctx.db.query("SELECT COUNT(*) AS n FROM planning_requests WHERE task_id = ?").get(task.id),
+      ),
       "row",
     );
     expect(requests.n).toBe(1);
@@ -113,7 +116,7 @@ describe("task to plan", () => {
     addTask(ctx);
     await conductor.tick();
     const requests = mustExistRow(
-      rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM planning_requests").get()),
+      checkedRow(countRowSchema, ctx.db.query("SELECT COUNT(*) AS n FROM planning_requests").get()),
       "row",
     );
     expect(requests.n).toBe(0);
@@ -125,8 +128,10 @@ describe("task to plan", () => {
     addTask(detached);
     expect(await conductor.planNewTasks()).toBe(0);
     expect(
-      mustExistRow(rowOf<{ n: number }>(detached.db.query("SELECT COUNT(*) AS n FROM planning_requests").get()), "row")
-        .n,
+      mustExistRow(
+        checkedRow(countRowSchema, detached.db.query("SELECT COUNT(*) AS n FROM planning_requests").get()),
+        "row",
+      ).n,
     ).toBe(0);
   });
 });

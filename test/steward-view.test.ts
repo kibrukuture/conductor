@@ -3,8 +3,9 @@ import { describe, expect, test } from "bun:test";
 import { ensurePlanFinish } from "#src/capabilities/plans/adapters/finish-record.ts";
 import { stewardView } from "#src/capabilities/steward/application/view.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/index.ts";
-import { mustExist, row as rowOf } from "#src/shared/core.ts";
+import { mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 
 const NOW = 1_700_000_000_000;
 const WORKSPACE_ONE = "ws-one";
@@ -333,9 +334,9 @@ describe("the Steward read model", () => {
 
   test("the call adds and changes no rows", () => {
     const db = fixture();
-    const before = mustExist(rowOf<{ n: number }>(db.query("SELECT total_changes() AS n").get()), "changes").n;
+    const before = mustExist(checkedRow(countRowSchema, db.query("SELECT total_changes() AS n").get()), "changes").n;
     stewardView(db, WORKSPACE_ONE, NOW);
-    const after = mustExist(rowOf<{ n: number }>(db.query("SELECT total_changes() AS n").get()), "changes").n;
+    const after = mustExist(checkedRow(countRowSchema, db.query("SELECT total_changes() AS n").get()), "changes").n;
     expect(after).toBe(before);
   });
 

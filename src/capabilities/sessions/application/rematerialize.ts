@@ -5,7 +5,7 @@ import { getSession, listPlans } from "#src/engine/store.ts";
 import { type ConnectionHealth, threadHealthId } from "#src/runtime/health.ts";
 import type { RuntimeAdapter, RuntimeSession } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { ConductorError, row as rowOf } from "#src/shared/core.ts";
+import { ConductorError } from "#src/shared/core.ts";
 
 /** The state a lost-session repair reads. */
 export interface RematerializeHost {
@@ -21,14 +21,12 @@ export interface RematerializeHost {
 /** Whether Conductor left this exact conversation behind because its turn could not be stopped. */
 function isAbandoned(db: Database, sessionId: string, runtimeSessionId: string): boolean {
   return (
-    rowOf(
-      db
-        .query(
-          `SELECT 1 FROM audit_log WHERE action = 'session.thread_abandoned' AND entity_type = 'session'
+    db
+      .query(
+        `SELECT 1 FROM audit_log WHERE action = 'session.thread_abandoned' AND entity_type = 'session'
              AND entity_id = ? AND json_extract(after_json, '$.runtimeSessionId') = ? LIMIT 1`,
-        )
-        .get(sessionId, runtimeSessionId),
-    ) !== null
+      )
+      .get(sessionId, runtimeSessionId) !== null
   );
 }
 

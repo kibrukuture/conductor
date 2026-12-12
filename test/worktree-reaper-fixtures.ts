@@ -3,6 +3,7 @@ import { expect } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import {
   createRunWorktree,
   deleteRunWorktree,
@@ -10,8 +11,8 @@ import {
   mergeRunWorktree,
   reapWorktrees,
 } from "#src/capabilities/runs/index.ts";
-import { row } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow } from "#src/shared/schema.ts";
 
 export const NOW = 1_700_000_000_000;
 
@@ -79,7 +80,10 @@ export function seedCase(root: string): Case {
 }
 
 export function statusOf(caseData: Case, table: "runs" | "steps" | "plans", id: string): string {
-  return row<{ status: string }>(caseData.db.query(`SELECT status FROM ${table} WHERE id = ?`).get(id))?.status ?? "";
+  return (
+    checkedRow(z.object({ status: z.string() }), caseData.db.query(`SELECT status FROM ${table} WHERE id = ?`).get(id))
+      ?.status ?? ""
+  );
 }
 
 export function leftovers(root: string): { worktrees: string[]; branches: string[] } {

@@ -6,14 +6,14 @@ export const eventRowSchema = z.object({
   source_event_id: z.string(),
   type: z.string(),
   payload_json: z.string(),
-  received_at: z.number(),
-  processed_at: z.number().nullable(),
+  received_at: z.number().int(),
+  processed_at: z.number().int().nullable(),
   dedupe_key: z.string(),
   status: z.enum(["pending", "processing", "processed", "failed"]),
-  attempts: z.number(),
+  attempts: z.number().int(),
   last_error: z.string().nullable(),
-  created_at: z.number(),
-  updated_at: z.number(),
+  created_at: z.number().int(),
+  updated_at: z.number().int(),
 });
 export type EventRow = z.infer<typeof eventRowSchema>;
 

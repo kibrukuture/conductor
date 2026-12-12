@@ -4,8 +4,9 @@ import { Conductor } from "#src/engine/service.ts";
 import { recordOf } from "#src/runtime/payloads.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 import { InMemoryMetrics } from "#src/telemetry/metrics.ts";
 import { numberIn, projectDir, recordIn, recordsOf, textIn, toolResultOf } from "#test/helpers.ts";
 
@@ -15,7 +16,7 @@ const TABLES = ["events", "runs", "steps", "plans", "outbox", "approvals", "budg
 
 function fingerprint(db: ReturnType<typeof openDatabase>): string {
   return TABLES.map((table) => {
-    const row = mustExistRow(rowOf<{ n: number }>(db.query(`SELECT COUNT(*) AS n FROM ${table}`).get()), "row");
+    const row = mustExistRow(checkedRow(countRowSchema, db.query(`SELECT COUNT(*) AS n FROM ${table}`).get()), "row");
     return `${table}:${row.n}`;
   }).join(",");
 }

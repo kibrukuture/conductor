@@ -8,7 +8,7 @@ import { setPlanFinishStatus } from "#src/engine/domain.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { statusPlan } from "#src/engine/status-model.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
-import { asRecord, FixedClock, mustExist, parseJson, recordList } from "#src/shared/core.ts";
+import { asRecord, FixedClock, mustExist, parseRecord, recordList } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 const NOW = 1_700_000_000_000;
@@ -66,7 +66,7 @@ function seed(): SurfaceEnv {
 function outputOf(text: string): Record<string, unknown> {
   const start = text.indexOf("{\n");
   if (start < 0) throw new Error(`no JSON document in output: ${text.slice(0, 200)}`);
-  return parseJson<Record<string, unknown>>(text.slice(start), {});
+  return parseRecord(text.slice(start));
 }
 
 function plansOf(body: Record<string, unknown>): Record<string, unknown>[] {
@@ -117,10 +117,7 @@ describe("the finish on every surface", () => {
     });
     const server = startHttpServer(conductor, { token: "surfaces", port: 0 });
     servers.push(server);
-    const card = parseJson<Record<string, unknown>>(
-      await (await fetch(`http://127.0.0.1:${server.port}/status-card.json`)).text(),
-      {},
-    );
+    const card = parseRecord(await (await fetch(`http://127.0.0.1:${server.port}/status-card.json`)).text());
     expect(planEntry(card, env.planId)["finish"]).toEqual(env.finishFields);
     await server.stop(true);
     servers.splice(0);
@@ -155,7 +152,7 @@ describe("the finish on every surface", () => {
     await proc.stdin.end();
     const mcpText = await new Response(proc.stdout).text();
     await proc.exited;
-    const response = parseJson<Record<string, unknown>>(mcpText.split("\n")[0] ?? "", {});
+    const response = parseRecord(mcpText.split("\n")[0] ?? "");
     const result = mustExist(response["result"], "mcp result");
     expect(asRecord(result)).not.toBeNull();
     const resultRecord = asRecord(result);
@@ -168,7 +165,7 @@ describe("the finish on every surface", () => {
     if (!firstRecord) throw new Error("mcp content missing");
     const text = firstRecord["text"];
     if (typeof text !== "string") throw new Error("mcp text missing");
-    expect(planEntry(parseJson<Record<string, unknown>>(text, {}), env.planId)["finish"]).toEqual(env.finishFields);
+    expect(planEntry(parseRecord(text), env.planId)["finish"]).toEqual(env.finishFields);
   });
 
   test("an unknown plan is refused by the CLI with a non-zero exit", async () => {

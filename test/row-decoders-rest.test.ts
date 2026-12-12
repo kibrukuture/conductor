@@ -14,7 +14,7 @@ import {
   decodeMemoryRow,
   decodeModelHealthRow,
 } from "#src/engine/row-decoders.ts";
-import { row } from "#src/shared/core.ts";
+import { asRecord } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 const NOW = 1_700_000_000_000;
@@ -57,7 +57,7 @@ function seed() {
 }
 
 function raw(db: ReturnType<typeof seed>, table: string): Record<string, unknown> {
-  return row<Record<string, unknown>>(db.query(`SELECT * FROM ${table} LIMIT 1`).get()) ?? {};
+  return asRecord(db.query(`SELECT * FROM ${table} LIMIT 1`).get()) ?? {};
 }
 
 describe("remaining row decoders", () => {

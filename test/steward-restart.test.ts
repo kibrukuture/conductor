@@ -2,8 +2,8 @@ import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import type { StewardDecisionInput } from "#src/capabilities/steward/application/state.ts";
 import { acquireStewardLease, readStewardState, recordDecision } from "#src/capabilities/steward/application/state.ts";
-import { row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 
 const NOW = 1_700_000_000_000;
 
@@ -33,7 +33,7 @@ function handoffInput(): StewardDecisionInput {
 }
 
 function decisionCount(db: Database): number {
-  return rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM steward_decisions").get())?.n ?? 0;
+  return checkedRow(countRowSchema, db.query("SELECT COUNT(*) AS n FROM steward_decisions").get())?.n ?? 0;
 }
 
 describe("a Steward restart", () => {

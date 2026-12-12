@@ -2,13 +2,15 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { getLatestRunForStep } from "#src/capabilities/runs/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock, row } from "#src/shared/core.ts";
+import { FixedClock } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow, idRowSchema } from "#src/shared/schema.ts";
 
 const NOW = 1_700_000_000_000;
 
@@ -85,7 +87,8 @@ describe("worktree wiring", () => {
     const { db, conductor, plan } = setup(root, new NoWorktreeRuntime());
     const stepId = await dispatchOne(conductor, plan.id);
 
-    const step = row<{ status: string; dispatch_blocked_json: string | null }>(
+    const step = checkedRow(
+      z.object({ status: z.string(), dispatch_blocked_json: z.string().nullable() }),
       db.query("SELECT status, dispatch_blocked_json FROM steps WHERE id = ?").get(stepId),
     );
     expect(step?.status).toBe("ready");
@@ -105,7 +108,7 @@ describe("worktree wiring", () => {
     git(run.worktree_path, ["commit", "-q", "-m", "work"]);
     db.query("UPDATE runs SET status = 'succeeded' WHERE id = ?").run(run.id);
     db.query("UPDATE steps SET status = 'verifying' WHERE id = ?").run(stepId);
-    const verifying = row<{ id: string }>(db.query("SELECT id FROM steps WHERE id = ?").get(stepId));
+    const verifying = checkedRow(idRowSchema, db.query("SELECT id FROM steps WHERE id = ?").get(stepId));
     if (!verifying) throw new Error("missing step");
     const step = getPlanSteps(db, plan.id)[0];
     if (!step) throw new Error("missing step");

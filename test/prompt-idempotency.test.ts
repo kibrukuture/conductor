@@ -2,10 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime, type McpToolClient, T3CodeAdapter } from "#src/runtime/runtime.ts";
-import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow, checkedRows, idRowSchema } from "#src/shared/schema.ts";
 
 const MARKER = (runId: string) => `<!-- conductor:run:${runId} -->`;
 
@@ -78,7 +80,7 @@ describe("runtime send idempotency", () => {
     });
     conductor.submitPlan(plan.id);
     await conductor.tick();
-    const run = mustExistRow(rowOf<{ id: string }>(db.query("SELECT id FROM runs LIMIT 1").get()), "row");
+    const run = mustExistRow(checkedRow(idRowSchema, db.query("SELECT id FROM runs LIMIT 1").get()), "row");
     expect(prompts[0]).toContain(MARKER(run.id));
   });
 
@@ -108,9 +110,10 @@ describe("runtime send idempotency", () => {
     });
     conductor.submitPlan(plan.id);
     await conductor.tick();
-    const audit = rowsOf<{
-      action: string;
-    }>(db.query("SELECT action FROM audit_log WHERE action = 'session.prompt_deduplicated'").all());
+    const audit = checkedRows(
+      z.object({ action: z.string() }),
+      db.query("SELECT action FROM audit_log WHERE action = 'session.prompt_deduplicated'").all(),
+    );
     expect(audit.length).toBe(1);
   });
 });

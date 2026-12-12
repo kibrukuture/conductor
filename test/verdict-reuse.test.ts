@@ -2,8 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { recordVerdict } from "#src/capabilities/plans/application/verdict-cache.ts";
-import { mustExist, row as rowOf } from "#src/shared/core.ts";
+import { mustExist } from "#src/shared/core.ts";
+import { checkedRow, countRowSchema, idRowSchema } from "#src/shared/schema.ts";
 import { makeCtx } from "#test/helpers.ts";
 
 function repoRoot(): string {
@@ -33,7 +35,7 @@ function setup(): { ctx: ReturnType<typeof makeCtx>; stepId: string; runId: stri
     ],
   });
   const step = mustExist(
-    rowOf<{ id: string }>(ctx.db.query("SELECT id FROM steps WHERE plan_id = ? AND key = 's'").get(plan.id)),
+    checkedRow(idRowSchema, ctx.db.query("SELECT id FROM steps WHERE plan_id = ? AND key = 's'").get(plan.id)),
     "step",
   );
   ctx.db.query("UPDATE steps SET status = 'verifying' WHERE id = ?").run(step.id);
@@ -48,13 +50,16 @@ function setup(): { ctx: ReturnType<typeof makeCtx>; stepId: string; runId: stri
 }
 
 function statusOf(ctx: ReturnType<typeof makeCtx>, stepId: string): string {
-  return mustExist(rowOf<{ status: string }>(ctx.db.query("SELECT status FROM steps WHERE id = ?").get(stepId)), "step")
-    .status;
+  return mustExist(
+    checkedRow(z.object({ status: z.string() }), ctx.db.query("SELECT status FROM steps WHERE id = ?").get(stepId)),
+    "step",
+  ).status;
 }
 
 function auditCount(ctx: ReturnType<typeof makeCtx>, stepId: string, action: string): number {
   return mustExist(
-    rowOf<{ n: number }>(
+    checkedRow(
+      countRowSchema,
       ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = ? AND entity_id = ?").get(action, stepId),
     ),
     "count",
@@ -69,7 +74,8 @@ describe("verdict reuse", () => {
     expect(statusOf(ctx, stepId)).toBe("done");
     expect(existsSync(counter)).toBe(false);
     const audit = mustExist(
-      rowOf<{ after_json: string }>(
+      checkedRow(
+        z.object({ after_json: z.string() }),
         ctx.db
           .query("SELECT after_json FROM audit_log WHERE action = 'step.verdict_reused' AND entity_id = ?")
           .get(stepId),

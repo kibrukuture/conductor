@@ -2,14 +2,16 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { getPlan } from "#src/capabilities/plans/index.ts";
 import { setTaskStatus, upsertTask } from "#src/engine/domain.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { GitHubIntegration, LinearIntegration } from "#src/runtime/integrations.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 import {
   fetchDouble,
   jsonRecord,
@@ -156,7 +158,9 @@ describe("conductor write-back", () => {
     expect(ctx.conductor.ingestIntegrationEvent(event)).toBe(false);
     await ctx.conductor.processOutbox();
     await ctx.conductor.processOutbox();
-    expect(mustExistRow(rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM tasks").get()), "row").n).toBe(1);
+    expect(
+      mustExistRow(checkedRow(countRowSchema, ctx.db.query("SELECT COUNT(*) AS n FROM tasks").get()), "row").n,
+    ).toBe(1);
   });
 
   test("write-back disabled sends nothing", async () => {
@@ -174,10 +178,10 @@ describe("conductor write-back", () => {
     expect(ctx.mock.calls.length).toBeGreaterThanOrEqual(1);
     expect(mustExist(getPlan(ctx.db, plan.id), "getPlan(ctx.db, plan.id)").status).toBe("done");
     const row = mustExistRow(
-      rowOf<{
-        status: string;
-        attempts: number;
-      }>(ctx.db.query("SELECT status, attempts FROM outbox WHERE topic = 'integration.write_back'").get()),
+      checkedRow(
+        z.object({ status: z.string(), attempts: z.number() }),
+        ctx.db.query("SELECT status, attempts FROM outbox WHERE topic = 'integration.write_back'").get(),
+      ),
       "row",
     );
     expect(row.status).toBe("pending");

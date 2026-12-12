@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import {
   autoMerge,
   type CalibrationCase,
@@ -14,8 +15,8 @@ import {
   seededCases,
   writeCalibration,
 } from "#src/capabilities/truth/index.ts";
-import { parseJson, rows } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedJson, checkedRows } from "#src/shared/schema.ts";
 
 const NOW = 1_700_000_000_000;
 const CALIBRATION_NOW = NOW - 60_000;
@@ -172,11 +173,17 @@ describe("auto merge", () => {
     expect(outcome.checksHash).toHaveLength(64);
     expect(outcome.reviewHash).toBe("");
 
-    const events = rows<{ event: string; payload_json: string }>(
+    const events = checkedRows(
+      z.object({ event: z.string(), payload_json: z.string() }),
       db.query("SELECT event, payload_json FROM truth_events WHERE event = 'plan.merge_queued'").all(),
     );
     expect(events).toHaveLength(1);
-    const payload = parseJson<{ queueId?: string; review?: { decision?: string }; checksHash?: string }>(
+    const payload = checkedJson(
+      z.object({
+        queueId: z.string().optional(),
+        review: z.object({ decision: z.string().optional() }).optional(),
+        checksHash: z.string().optional(),
+      }),
       events[0]?.payload_json ?? "{}",
       {},
     );
@@ -202,7 +209,8 @@ describe("auto merge", () => {
     expect(outcome.mergeCommit).toBe("merge-sha");
     expect(landedBranch).toBe("conductor/plan");
     expect(port.closed).toBe(true);
-    const events = rows<{ event: string }>(
+    const events = checkedRows(
+      z.object({ event: z.string() }),
       db.query("SELECT event FROM truth_events WHERE event = 'plan.auto_merged'").all(),
     );
     expect(events).toHaveLength(1);

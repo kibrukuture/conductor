@@ -2,12 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock, row } from "#src/shared/core.ts";
+import { FixedClock } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow } from "#src/shared/schema.ts";
 
 const NOW = 1_700_000_000_000;
 
@@ -82,12 +84,14 @@ describe("per-run isolation", () => {
     await conductor.tick();
     const step = getPlanSteps(db, planId)[0];
     if (!step) throw new Error("missing step");
-    const blockedStep = row<{ status: string; blocked: string | null }>(
+    const blockedStep = checkedRow(
+      z.object({ status: z.string(), blocked: z.string().nullable() }),
       db.query("SELECT status, dispatch_blocked_json AS blocked FROM steps WHERE id = ?").get(step.id),
     );
     expect(blockedStep?.status).toBe("ready");
     expect(blockedStep?.blocked).toContain("worktree_unsupported");
-    const rootRuns = row<{ count: number }>(
+    const rootRuns = checkedRow(
+      z.object({ count: z.number() }),
       db.query("SELECT COUNT(*) AS count FROM runs WHERE worktree_path = ?").get(root),
     );
     expect(rootRuns?.count).toBe(0);

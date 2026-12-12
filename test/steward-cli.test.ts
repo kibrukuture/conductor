@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { runCli } from "#src/app/cli/run.ts";
 import { stewardStatus } from "#src/capabilities/steward/application/status.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { parseJson, row as rowOf } from "#src/shared/core.ts";
+import { checkedJson, checkedRow, countRowSchema } from "#src/shared/schema.ts";
 import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 const STEP = {
@@ -58,7 +59,8 @@ function addDecision(ctx: TestCtx, id: string, action: string, at: number): void
 
 function paused(ctx: TestCtx): number {
   return (
-    rowOf<{ paused: number }>(
+    checkedRow(
+      z.object({ paused: z.number() }),
       ctx.db.query("SELECT paused FROM steward_state WHERE workspace_id = ?").get(ctx.workspaceId),
     )?.paused ?? -1
   );
@@ -71,11 +73,15 @@ describe("the Steward command", () => {
     createPlan(ctx, "next");
     const result = await cli(ctx, ["steward", "status"]);
     expect(result.code).toBe(0);
-    const row = parseJson<{ state: string; activeTitle: string; nextPlanId: string }>(result.text, {
-      state: "",
-      activeTitle: "",
-      nextPlanId: "",
-    });
+    const row = checkedJson(
+      z.object({ state: z.string(), activeTitle: z.string(), nextPlanId: z.string() }),
+      result.text,
+      {
+        state: "",
+        activeTitle: "",
+        nextPlanId: "",
+      },
+    );
     expect(row.state).toBe("driving");
     expect(row.activeTitle).toBe("active");
     expect(row.nextPlanId).toBeDefined();
@@ -86,15 +92,20 @@ describe("the Steward command", () => {
     const draft = createPlan(ctx, "next");
     const result = await cli(ctx, ["steward", "run"]);
     expect(result.code).toBe(0);
-    const output = parseJson<{ advanced: number; decision: { action: string } }>(result.text, {
-      advanced: 0,
-      decision: { action: "" },
-    });
+    const output = checkedJson(
+      z.object({ advanced: z.number(), decision: z.object({ action: z.string() }) }),
+      result.text,
+      {
+        advanced: 0,
+        decision: { action: "" },
+      },
+    );
     expect(output.advanced).toBe(1);
     expect(output.decision.action).toBe("handoff");
-    expect(rowOf<{ status: string }>(ctx.db.query("SELECT status FROM plans WHERE id = ?").get(draft.id))?.status).toBe(
-      "active",
-    );
+    expect(
+      checkedRow(z.object({ status: z.string() }), ctx.db.query("SELECT status FROM plans WHERE id = ?").get(draft.id))
+        ?.status,
+    ).toBe("active");
   });
 
   test("pause is idempotent and resume clears it", async () => {
@@ -115,7 +126,7 @@ describe("the Steward command", () => {
     addDecision(ctx, "d-new", "handoff", now);
     const result = await cli(ctx, ["steward", "history"]);
     expect(result.code).toBe(0);
-    const rows = parseJson<Array<{ action: string }>>(result.text, []);
+    const rows = checkedJson(z.array(z.object({ action: z.string() })), result.text, []);
     expect(rows.map((row) => row.action)).toEqual(["handoff", "pool_empty", "waiting"]);
   });
 
@@ -125,16 +136,20 @@ describe("the Steward command", () => {
     const deferred = await cli(ctx, ["steward", "defer", plan.id, "--reason", "later"]);
     expect(deferred.code).toBe(0);
     expect(
-      rowOf<{ reason: string }>(ctx.db.query("SELECT reason FROM steward_deferrals WHERE plan_id = ?").get(plan.id))
-        ?.reason,
+      checkedRow(
+        z.object({ reason: z.string() }),
+        ctx.db.query("SELECT reason FROM steward_deferrals WHERE plan_id = ?").get(plan.id),
+      )?.reason,
     ).toBe("later");
     expect(stewardStatus(ctx.db, ctx.workspaceId, ctx.clock.now())?.nextPlanId).toBeNull();
 
     const undeferred = await cli(ctx, ["steward", "undefer", plan.id]);
     expect(undeferred.code).toBe(0);
     expect(
-      rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM steward_deferrals WHERE plan_id = ?").get(plan.id))
-        ?.n,
+      checkedRow(
+        countRowSchema,
+        ctx.db.query("SELECT COUNT(*) AS n FROM steward_deferrals WHERE plan_id = ?").get(plan.id),
+      )?.n,
     ).toBe(0);
   });
 

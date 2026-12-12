@@ -6,10 +6,10 @@ export const artifactRowSchema = z.object({
   run_id: z.string().nullable(),
   kind: z.string(),
   path: z.string(),
-  bytes: z.number(),
+  bytes: z.number().int(),
   sha256: z.string(),
-  created_at: z.number(),
-  updated_at: z.number(),
+  created_at: z.number().int(),
+  updated_at: z.number().int(),
 });
 export type ArtifactRow = z.infer<typeof artifactRowSchema>;
 

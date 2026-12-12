@@ -3,12 +3,13 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { ensurePlanFinish } from "#src/capabilities/plans/adapters/finish-record.ts";
 import { getStep } from "#src/capabilities/plans/index.ts";
 import { reconcileTruth } from "#src/capabilities/truth/index.ts";
 import { evaluatePlan } from "#src/engine/domain/plans.ts";
-import { row } from "#src/shared/core.ts";
 import { MIGRATIONS, migrate, openDatabase } from "#src/shared/db.ts";
+import { checkedRow } from "#src/shared/schema.ts";
 import { writeFiles } from "#test/enforcement-fixtures.ts";
 
 const NOW = 1_700_000_000_000;
@@ -120,7 +121,8 @@ function statusOf(setup: Seed, key: string): { status: string; stale_reason: str
   const id = setup.ids.get(key);
   if (!id) throw new Error(`no step ${key}`);
   return (
-    row<{ status: string; stale_reason: string | null }>(
+    checkedRow(
+      z.object({ status: z.string(), stale_reason: z.string().nullable() }),
       setup.db.query("SELECT status, stale_reason FROM steps WHERE id = ?").get(id),
     ) ?? { status: "missing", stale_reason: null }
   );
@@ -141,7 +143,10 @@ describe("strict truth", () => {
     expect(["pending", "ready"]).toContain(statusOf(setup, "first").status);
     expect(statusOf(setup, "first").stale_reason).toBeNull();
     expect(statusOf(setup, "second")).toEqual({ status: "blocked", stale_reason: "dependency_stale" });
-    const plan = row<{ status: string }>(setup.db.query("SELECT status FROM plans WHERE id = 'pl'").get());
+    const plan = checkedRow(
+      z.object({ status: z.string() }),
+      setup.db.query("SELECT status FROM plans WHERE id = 'pl'").get(),
+    );
     expect(plan?.status).toBe("active");
   });
 

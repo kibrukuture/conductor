@@ -11,6 +11,10 @@ import {
 } from "#src/capabilities/truth/index.ts";
 import { parseJson, asRecord, recordList } from "#src/shared/core.ts";
 
+
+
+
+
 export interface PriorPlanFacts {
   readonly id: string;
   readonly branch: string;
@@ -52,7 +56,7 @@ function readChecks(repo: string, head: string): MergeCheck[] {
     stderr: "pipe",
   });
   if (run.exitCode !== 0) return [];
-  const body = parseJson<unknown>(run.stdout.toString(), null);
+  const body = parseJson(run.stdout.toString());
   const bodyRecord = asRecord(body);
   if (!bodyRecord) return [];
   const checkRuns = bodyRecord["check_runs"];
@@ -120,7 +124,7 @@ function parseModelReply(text: string): unknown {
   const start = candidate.indexOf("{");
   const end = candidate.lastIndexOf("}");
   if (start === -1 || end <= start) return null;
-  return parseJson<unknown>(candidate.slice(start, end + 1), null);
+  return parseJson(candidate.slice(start, end + 1));
 }
 
 async function chat(settings: ReviewSettings, model: string, prompt: string): Promise<unknown> {
@@ -142,7 +146,7 @@ async function chat(settings: ReviewSettings, model: string, prompt: string): Pr
     const body = await response.text();
     throw new Error(`reviewer ${model} returned ${response.status}: ${body.slice(0, 300)}`);
   }
-  const body = parseJson<unknown>(await response.text(), null);
+  const body = parseJson(await response.text());
   const bodyRecord = asRecord(body);
   if (!bodyRecord) throw new Error("reviewer response is not a JSON object");
   const choices = bodyRecord["choices"];

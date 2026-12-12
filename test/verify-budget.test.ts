@@ -1,14 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import { mustExist, row as rowOf } from "#src/shared/core.ts";
+import { z } from "zod";
+import { mustExist } from "#src/shared/core.ts";
+import { checkedRow, countRowSchema, idRowSchema } from "#src/shared/schema.ts";
 import { makeCtx } from "#test/helpers.ts";
 
-interface StepState {
-  readonly id: string;
-  readonly status: string;
-  readonly attempt_count: number;
-  readonly verify_next_at: number | null;
-  readonly transient_started_at: number | null;
-}
+const stepStateSchema = z.object({
+  id: z.string(),
+  status: z.string(),
+  attempt_count: z.number(),
+  verify_next_at: z.number().nullable(),
+  transient_started_at: z.number().nullable(),
+});
+
+type StepState = z.infer<typeof stepStateSchema>;
 
 function verifyingStep(
   ctx: ReturnType<typeof makeCtx>,
@@ -22,7 +26,7 @@ function verifyingStep(
     steps: [{ key: "s", title: "S", description: "d", acceptance: [acceptance] }],
   });
   const step = mustExist(
-    rowOf<{ id: string }>(ctx.db.query("SELECT id FROM steps WHERE plan_id = ? AND key = 's'").get(plan.id)),
+    checkedRow(idRowSchema, ctx.db.query("SELECT id FROM steps WHERE plan_id = ? AND key = 's'").get(plan.id)),
     "step",
   );
   ctx.db.query("UPDATE steps SET status = 'verifying', attempt_count = ? WHERE id = ?").run(attemptCount, step.id);
@@ -30,12 +34,13 @@ function verifyingStep(
 }
 
 function stepState(ctx: ReturnType<typeof makeCtx>, stepId: string): StepState {
-  return mustExist(rowOf<StepState>(ctx.db.query("SELECT * FROM steps WHERE id = ?").get(stepId)), "step");
+  return mustExist(checkedRow(stepStateSchema, ctx.db.query("SELECT * FROM steps WHERE id = ?").get(stepId)), "step");
 }
 
 function auditCount(ctx: ReturnType<typeof makeCtx>, action: string, stepId: string): number {
   return mustExist(
-    rowOf<{ n: number }>(
+    checkedRow(
+      countRowSchema,
       ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = ? AND entity_id = ?").get(action, stepId),
     ),
     "count",
@@ -77,7 +82,8 @@ describe("the verification failure budget", () => {
     expect(stepState(ctx, stepId).transient_started_at).toBeNull();
     expect(auditCount(ctx, "step.verify_budget_exhausted", stepId)).toBe(1);
     const audit = mustExist(
-      rowOf<{ after_json: string }>(
+      checkedRow(
+        z.object({ after_json: z.string() }),
         ctx.db
           .query("SELECT after_json FROM audit_log WHERE action = 'step.verify_budget_exhausted' AND entity_id = ?")
           .get(stepId),

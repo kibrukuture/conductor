@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import {
   DOGFOOD_DIR,
   dogfoodArtifactPath,
@@ -14,9 +15,10 @@ import { getPlanSteps, type VerificationHost, verifyStep } from "#src/capabiliti
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { asRecord, FixedClock, mustExist, row, rows } from "#src/shared/core.ts";
+import { asRecord, FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { jsonLogger } from "#src/shared/logging.ts";
+import { checkedRow, checkedRows, idRowSchema } from "#src/shared/schema.ts";
 import { standInCompliantCheck } from "#test/helpers.ts";
 
 const NOW = 1_700_000_000_000;
@@ -56,7 +58,8 @@ function hostFor(base: {
 }
 
 function audits(db: ReturnType<typeof openDatabase>, action: string, entityId: string): Record<string, unknown>[] {
-  return rows<{ after_json: string }>(
+  return checkedRows(
+    z.object({ after_json: z.string() }),
     db.query("SELECT after_json FROM audit_log WHERE action = ? AND entity_id = ? ORDER BY at").all(action, entityId),
   ).map((entry) => {
     const decoded: unknown = JSON.parse(entry.after_json);
@@ -211,7 +214,7 @@ describe("verification requires the exercised surfaces", () => {
     );
     base.db.query("UPDATE steps SET status = 'verifying' WHERE id = ?").run(step.id);
     const retried = mustExist(
-      row<{ id: string }>(base.db.query("SELECT id FROM steps WHERE id = ?").get(step.id)),
+      checkedRow(idRowSchema, base.db.query("SELECT id FROM steps WHERE id = ?").get(step.id)),
       "step",
     );
     const fresh = mustExist(

@@ -6,7 +6,8 @@ import { upsertSession } from "#src/capabilities/sessions/index.ts";
 import { listWorkspaces } from "#src/engine/domain.ts";
 import { openRegistry } from "#src/engine/registry.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { ConductorError, mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
+import { ConductorError, mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
+import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 import { errorOf } from "#test/helpers.ts";
 
 function config(dir: string): ConductorConfig {
@@ -44,11 +45,11 @@ describe("named database registry", () => {
     expect(listWorkspaces(beta.db).map((w) => w.id)).toEqual([wsB.id]);
     upsertSession(alpha.db, { workspaceId: wsA.id, runtime: "opencode", runtimeSessionId: "rt-a", now: 1 });
     expect(
-      mustExistRow(rowOf<{ n: number }>(alpha.db.query("SELECT COUNT(*) AS n FROM sessions").get()), "row").n,
+      mustExistRow(checkedRow(countRowSchema, alpha.db.query("SELECT COUNT(*) AS n FROM sessions").get()), "row").n,
     ).toBe(1);
-    expect(mustExistRow(rowOf<{ n: number }>(beta.db.query("SELECT COUNT(*) AS n FROM sessions").get()), "row").n).toBe(
-      0,
-    );
+    expect(
+      mustExistRow(checkedRow(countRowSchema, beta.db.query("SELECT COUNT(*) AS n FROM sessions").get()), "row").n,
+    ).toBe(0);
     registry.closeAll();
   });
 

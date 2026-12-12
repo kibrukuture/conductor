@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { getPlanSteps } from "#src/capabilities/plans/index.ts";
-import { mustExist, rows } from "#src/shared/core.ts";
+import { mustExist } from "#src/shared/core.ts";
+import { checkedRows } from "#src/shared/schema.ts";
 import { makeCtx } from "#test/helpers.ts";
 
 const PLAN = {
@@ -41,7 +43,10 @@ describe("plan versions", () => {
       "tester",
     );
 
-    const cancelled = rows<{ status: string }>(ctx.db.query("SELECT status FROM steps WHERE id = ?").all(old.id));
+    const cancelled = checkedRows(
+      z.object({ status: z.string() }),
+      ctx.db.query("SELECT status FROM steps WHERE id = ?").all(old.id),
+    );
     expect(cancelled[0]?.status).toBe("cancelled");
     expect(getPlanSteps(ctx.db, plan.id).map((step) => step.key)).toEqual(["current"]);
   });
@@ -77,10 +82,13 @@ describe("plan versions", () => {
     if (submitted.approval) await ctx.conductor.decide(submitted.approval.id, "approved", "tester");
 
     expect(await ctx.conductor.dispatchReadySteps()).toBe(1);
-    const runs = rows<{ step_id: string }>(ctx.db.query("SELECT step_id FROM runs").all());
+    const runs = checkedRows(z.object({ step_id: z.string() }), ctx.db.query("SELECT step_id FROM runs").all());
     expect(runs).toHaveLength(1);
     expect(runs[0]?.step_id).toBe(stepOf(ctx, plan.id, "current").id);
-    const stale = rows<{ status: string }>(ctx.db.query("SELECT status FROM steps WHERE id = ?").all(old.id));
+    const stale = checkedRows(
+      z.object({ status: z.string() }),
+      ctx.db.query("SELECT status FROM steps WHERE id = ?").all(old.id),
+    );
     expect(stale[0]?.status).toBe("ready");
   });
 });

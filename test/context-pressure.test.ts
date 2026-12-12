@@ -2,12 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { getSession } from "#src/capabilities/sessions/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime, type RuntimeAdapter } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock, mustExist, rows as rowsOf } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRows } from "#src/shared/schema.ts";
 
 function setup(options: { usage?: { tokens: number; limit?: number } | null; noContextUsage?: boolean } = {}) {
   const db = openDatabase(":memory:");
@@ -69,9 +71,10 @@ describe("context pressure", () => {
     expect(
       mustExist(getSession(ctx.db, ctx.session.id), "getSession(ctx.db, ctx.session.id)").force_handoff_at,
     ).toBeNull();
-    const audit = rowsOf<{
-      action: string;
-    }>(ctx.db.query("SELECT action FROM audit_log WHERE action = 'session.context_pressure'").all());
+    const audit = checkedRows(
+      z.object({ action: z.string() }),
+      ctx.db.query("SELECT action FROM audit_log WHERE action = 'session.context_pressure'").all(),
+    );
     expect(audit.length).toBe(1);
     expect(plan.id).toBeTruthy();
   });

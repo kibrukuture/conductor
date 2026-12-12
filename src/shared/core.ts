@@ -121,9 +121,6 @@ export function stringList(input: unknown): string[] | null {
   return entries;
 }
 
-/** A documented trust point: the value was validated by its producer. */
-export function assertType<T>(_input: unknown): asserts _input is T {}
-
 /**
  * Removes secrets from a value before it is stored or logged. A sensitive key
  * is masked whole; a secret-looking string is masked in place.
@@ -203,22 +200,6 @@ export function assertNever(impossible: never): never {
 }
 
 /** SQLite hands back untyped rows; repositories narrow at this single seam. */
-export function rows<T>(input: unknown): T[] {
-  if (!Array.isArray(input)) return [];
-  const entries: T[] = [];
-  for (const entry of input) {
-    assertType<T>(entry);
-    entries.push(entry);
-  }
-  return entries;
-}
-
-export function row<T>(input: unknown): T | null {
-  if (input === null || input === undefined) return null;
-  assertType<T>(input);
-  return input;
-}
-
 /** The allowed option the candidate equals, or undefined. */
 export function oneOf<const T extends string>(candidate: unknown, allowedOptions: readonly T[]): T | undefined {
   return allowedOptions.find((entry) => entry === candidate);

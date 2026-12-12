@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { escalateBlockedSteps } from "#src/capabilities/plans/application/escalation.ts";
 import {
   digestFor,
@@ -9,10 +10,11 @@ import {
   shouldRepair,
 } from "#src/capabilities/plans/application/failure/classes.ts";
 import { requestRepair, requeueBlockedRepairs } from "#src/capabilities/plans/application/failure/request.ts";
+import { stepRowSchema } from "#src/capabilities/plans/domain/plan.ts";
 import type { StepRow } from "#src/engine/rows.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { row, rows } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow, checkedRows, idRowSchema } from "#src/shared/schema.ts";
 
 const NOW = 1_700_000_000_000;
 
@@ -31,7 +33,7 @@ function seed(attemptCount: number, stepStatus = "blocked", planStatus = "blocke
     `INSERT INTO steps (id, plan_id, plan_version, key, title, description, acceptance_json, depends_on_json, status, max_attempts, attempt_count, created_at, updated_at)
      VALUES ('st','pl',1,'k','t','d','[]','[]',?,3,?,?,?)`,
   ).run(stepStatus, attemptCount, NOW, NOW);
-  const step = row<StepRow>(db.query("SELECT * FROM steps WHERE id = 'st'").get(stepId())) ?? null;
+  const step = checkedRow(stepRowSchema, db.query("SELECT * FROM steps WHERE id = 'st'").get(stepId())) ?? null;
   if (!step) throw new Error("seed failed");
   return { db, step };
 }
@@ -41,7 +43,7 @@ function stepId(): string {
 }
 
 function stepOf(db: Database): StepRow {
-  const step = row<StepRow>(db.query("SELECT * FROM steps WHERE id='st'").get());
+  const step = checkedRow(stepRowSchema, db.query("SELECT * FROM steps WHERE id='st'").get());
   if (!step) throw new Error("no step");
   return step;
 }
@@ -69,8 +71,13 @@ describe("failure classes and the ladder", () => {
     expect(digest.files).toEqual(["a.ts"]);
     expect(stepOf(db).status).toBe("repairing");
     expect(stepOf(db).dispatch_blocked_json).toContain("binding_missing");
-    expect(row<{ status: string }>(db.query("SELECT status FROM plans WHERE id='pl'").get())?.status).toBe("active");
-    const audit = rows<{ action: string }>(db.query("SELECT action FROM audit_log WHERE entity_id='st'").all());
+    expect(
+      checkedRow(z.object({ status: z.string() }), db.query("SELECT status FROM plans WHERE id='pl'").get())?.status,
+    ).toBe("active");
+    const audit = checkedRows(
+      z.object({ action: z.string() }),
+      db.query("SELECT action FROM audit_log WHERE entity_id='st'").all(),
+    );
     expect(audit.map((entry) => entry.action)).toContain("step.repair_requested");
   });
 
@@ -124,7 +131,8 @@ describe("failure classes and the ladder", () => {
 
   test("no blocked step in this history has zero attempts", () => {
     const { db } = seed(1);
-    const offenders = rows<{ id: string }>(
+    const offenders = checkedRows(
+      idRowSchema,
       db.query("SELECT id FROM steps WHERE status = 'blocked' AND attempt_count = 0").all(),
     );
     expect(offenders).toEqual([]);

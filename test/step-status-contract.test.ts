@@ -1,11 +1,13 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { STEP_EXITS, STEP_STATUSES } from "#src/capabilities/plans/domain/step-status.ts";
-import { row as rowOf } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow } from "#src/shared/schema.ts";
 
 function checkedStatuses(): string[] {
   const db = openDatabase(":memory:");
-  const table = rowOf<{ sql: string }>(
+  const table = checkedRow(
+    z.object({ sql: z.string() }),
     db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'steps'").get(),
   );
   if (!table) throw new Error("steps table is missing");

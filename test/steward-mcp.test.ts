@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { callTool } from "#src/app/mcp/call-tool.ts";
 import { listStewardDecisions, stewardStatus } from "#src/capabilities/steward/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { asRecord, row as rowOf } from "#src/shared/core.ts";
+import { asRecord } from "#src/shared/core.ts";
+import { checkedRow } from "#src/shared/schema.ts";
 import { errorOf, makeCtx, type TestCtx } from "#test/helpers.ts";
 
 const STEP = {
@@ -60,9 +62,10 @@ describe("the Steward tools", () => {
     const decision = asRecord(result)?.["decision"] ?? null;
     expect(advanced).toBe(1);
     expect(asRecord(decision)?.["action"] ?? null).toBe("handoff");
-    expect(rowOf<{ status: string }>(ctx.db.query("SELECT status FROM plans WHERE id = ?").get(draft.id))?.status).toBe(
-      "active",
-    );
+    expect(
+      checkedRow(z.object({ status: z.string() }), ctx.db.query("SELECT status FROM plans WHERE id = ?").get(draft.id))
+        ?.status,
+    ).toBe("active");
   });
 
   test("history honors the limit and newest-first order", async () => {

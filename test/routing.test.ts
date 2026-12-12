@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import {
   formatModelSpec,
   inferRole,
@@ -14,8 +15,9 @@ import {
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime, type ModelTarget } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 import { projectDir } from "#test/helpers.ts";
 
 const PROJECT_ROOT = projectDir();
@@ -113,7 +115,10 @@ describe("model health", () => {
     conductor.recordModelSuccess("m1", clock.now());
     expect(health.isDown("m1", clock.now())).toBe(false);
     const row = mustExistRow(
-      rowOf<{ failures: number }>(db.query("SELECT failures FROM model_health WHERE model = 'm1'").get()),
+      checkedRow(
+        z.object({ failures: z.number() }),
+        db.query("SELECT failures FROM model_health WHERE model = 'm1'").get(),
+      ),
       "row",
     );
     expect(row.failures).toBe(0);
@@ -163,9 +168,10 @@ describe("dispatch with a catalog", () => {
     ctx.conductor.submitPlan(plan.id);
     await ctx.conductor.tick();
     expect(ctx.runtime.modelSwitches.map((s) => s.model)).toEqual(["up-model"]);
-    const actions = rowsOf<{
-      action: string;
-    }>(ctx.db.query("SELECT action FROM audit_log WHERE action LIKE 'session.model_%'").all()).map((a) => a.action);
+    const actions = checkedRows(
+      z.object({ action: z.string() }),
+      ctx.db.query("SELECT action FROM audit_log WHERE action LIKE 'session.model_%'").all(),
+    ).map((a) => a.action);
     expect(actions).toContain("session.model_failed");
     expect(actions).toContain("session.model_selected");
     const health = new SqliteModelHealth(ctx.db);

@@ -2,10 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { type CliContext, runCli } from "#src/app/cli.ts";
 import { handleMcpMessage } from "#src/app/mcp.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { mustExist, rows as rowsOf } from "#src/shared/core.ts";
+import { mustExist } from "#src/shared/core.ts";
+import { checkedRows } from "#src/shared/schema.ts";
 import {
   jsonRecord,
   listIn,
@@ -108,9 +110,10 @@ describe("model selection surfaces", () => {
       variant: "high",
     });
     expect(ctx.runtime.modelSwitches).toEqual([{ sessionId: "rt-1", model: "subq/subq-savant-1.4", variant: "high" }]);
-    const audit = rowsOf<{
-      action: string;
-    }>(ctx.db.query("SELECT action FROM audit_log WHERE action = 'session.model_switched'").all());
+    const audit = checkedRows(
+      z.object({ action: z.string() }),
+      ctx.db.query("SELECT action FROM audit_log WHERE action = 'session.model_switched'").all(),
+    );
     expect(audit.length).toBe(1);
   });
 

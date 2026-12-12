@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { indexFor, sanitizeFtsQuery, searchIndex } from "#src/engine/domain.ts";
-import { mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
+import { mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 import { makeCtx } from "#test/helpers.ts";
 
 const now = 1_700_000_000_000;
@@ -73,9 +74,9 @@ describe("search index", () => {
     indexFor(db, "plan", "p1", "second version", now);
     expect(searchIndex(db, "first")).toEqual([]);
     expect(searchIndex(db, "second").length).toBe(1);
-    expect(mustExistRow(rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM search_index").get()), "row").n).toBe(
-      1,
-    );
+    expect(
+      mustExistRow(checkedRow(countRowSchema, db.query("SELECT COUNT(*) AS n FROM search_index").get()), "row").n,
+    ).toBe(1);
   });
 
   test("the limit caps the hits", () => {

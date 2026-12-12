@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { audit } from "#src/engine/domain.ts";
-import { mustExist as mustExistRow, redact, row as rowOf } from "#src/shared/core.ts";
+import { mustExist as mustExistRow, redact } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow } from "#src/shared/schema.ts";
 import { jsonRecord, numberIn, textIn } from "#test/helpers.ts";
 
 describe("redact", () => {
@@ -80,10 +82,10 @@ describe("audit redaction", () => {
       },
     );
     const row = mustExistRow(
-      rowOf<{
-        before_json: string;
-        after_json: string;
-      }>(db.query("SELECT before_json, after_json FROM audit_log LIMIT 1").get()),
+      checkedRow(
+        z.object({ before_json: z.string(), after_json: z.string() }),
+        db.query("SELECT before_json, after_json FROM audit_log LIMIT 1").get(),
+      ),
       "row",
     );
     expect(row.before_json).not.toContain("Bearer abc");

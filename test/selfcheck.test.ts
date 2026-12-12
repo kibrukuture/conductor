@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
-import { mustExist, mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
+import { mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
+import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 import { daemonLockPath, selfCheck } from "#src/telemetry/selfcheck.ts";
 import { makeCtx } from "#test/helpers.ts";
 
@@ -65,7 +66,7 @@ describe("self check", () => {
     const ctx = makeCtx({ attach: true });
     ctx.clock.advance(61_000);
     const before = mustExistRow(
-      rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM leases WHERE released_at IS NULL").get()),
+      checkedRow(countRowSchema, ctx.db.query("SELECT COUNT(*) AS n FROM leases WHERE released_at IS NULL").get()),
       "row",
     );
     const results = selfCheck(ctx.conductor, { fix: false });
@@ -76,7 +77,7 @@ describe("self check", () => {
       ).status,
     ).toBe("blocked");
     const after = mustExistRow(
-      rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM leases WHERE released_at IS NULL").get()),
+      checkedRow(countRowSchema, ctx.db.query("SELECT COUNT(*) AS n FROM leases WHERE released_at IS NULL").get()),
       "row",
     );
     expect(after.n).toBe(before.n);

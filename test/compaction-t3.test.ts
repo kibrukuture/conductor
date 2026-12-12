@@ -3,7 +3,8 @@ import { decideCompaction } from "#src/capabilities/compaction/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import type { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { mustExist as mustExistRow, row as rowOf } from "#src/shared/core.ts";
+import { mustExist as mustExistRow } from "#src/shared/core.ts";
+import { checkedRow, countRowSchema, idRowSchema } from "#src/shared/schema.ts";
 import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 /**
@@ -73,7 +74,7 @@ function seedTape(ctx: TestCtx, conductor: Conductor): void {
 }
 
 function seedFailures(ctx: TestCtx): void {
-  const step = mustExistRow(rowOf<{ id: string }>(ctx.db.query("SELECT id FROM steps LIMIT 1").get()), "row");
+  const step = mustExistRow(checkedRow(idRowSchema, ctx.db.query("SELECT id FROM steps LIMIT 1").get()), "row");
   if (!step) throw new Error("expected a step");
   const now = ctx.clock.now();
   for (let i = 0; i < 2; i++) {
@@ -88,7 +89,7 @@ function seedFailures(ctx: TestCtx): void {
 
 function auditCount(ctx: TestCtx, action: string): number {
   return mustExistRow(
-    rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = ?").get(action)),
+    checkedRow(countRowSchema, ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = ?").get(action)),
     "row",
   ).n;
 }
@@ -138,7 +139,7 @@ describe("compaction on a runtime without context usage", () => {
     expect(auditCount(ctx, "session.compacted")).toBe(1);
     expect(
       mustExistRow(
-        rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM artifacts WHERE kind = 'compaction'").get()),
+        checkedRow(countRowSchema, ctx.db.query("SELECT COUNT(*) AS n FROM artifacts WHERE kind = 'compaction'").get()),
         "row",
       ).n,
     ).toBe(1);
@@ -147,6 +148,8 @@ describe("compaction on a runtime without context usage", () => {
     // The runtime compact must not be called when the adapter has no compact.
     expect(ctx.runtime.compacts).toEqual([]);
     // The tape is never destroyed.
-    expect(mustExistRow(rowOf<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM events").get()), "row").n).toBe(6);
+    expect(
+      mustExistRow(checkedRow(countRowSchema, ctx.db.query("SELECT COUNT(*) AS n FROM events").get()), "row").n,
+    ).toBe(6);
   });
 });

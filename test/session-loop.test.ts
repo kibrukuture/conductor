@@ -2,14 +2,16 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { listRuns } from "#src/capabilities/runs/index.ts";
 import { setStewardPaused } from "#src/capabilities/steward/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock, mustExist, mustExist as mustExistRow, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { FixedClock, mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { MIGRATIONS, migrate, openDatabase } from "#src/shared/db.ts";
+import { checkedRow, checkedRows, countRowSchema } from "#src/shared/schema.ts";
 import { projectDir, standInCompliantCheck } from "#test/helpers.ts";
 
 const PROJECT_ROOT = projectDir();
@@ -131,9 +133,10 @@ describe("the session loop", () => {
         "listRuns(ctx.db).find((r) => r.id ===  r-hung )",
       ).status,
     ).toBe("failed");
-    const audit = rowsOf<{
-      action: string;
-    }>(ctx.db.query("SELECT action FROM audit_log WHERE action = 'run.timed_out'").all());
+    const audit = checkedRows(
+      z.object({ action: z.string() }),
+      ctx.db.query("SELECT action FROM audit_log WHERE action = 'run.timed_out'").all(),
+    );
     expect(audit.length).toBe(1);
     // The step is queued for repair; it is not dispatched while the runtime is busy.
     expect(mustExist(getPlanSteps(ctx.db, plan.id)[0], "getPlanSteps(ctx.db, plan.id)[0]").status).toBe("repairing");
@@ -160,9 +163,10 @@ describe("the session loop", () => {
         "listRuns(ctx.db).find((r) => r.id ===  r-stall )",
       ).status,
     ).toBe("failed");
-    const audit = rowsOf<{
-      action: string;
-    }>(ctx.db.query("SELECT action FROM audit_log WHERE action = 'run.stalled'").all());
+    const audit = checkedRows(
+      z.object({ action: z.string() }),
+      ctx.db.query("SELECT action FROM audit_log WHERE action = 'run.stalled'").all(),
+    );
     expect(audit.length).toBe(1);
   });
 
@@ -283,9 +287,12 @@ describe("the session loop", () => {
 describe("migrations", () => {
   test("all migrations apply and the sessions table is up to date", () => {
     const db = openDatabase(":memory:");
-    const columns = rowsOf<{ name: string }>(db.query("PRAGMA table_info(sessions)").all()).map((c) => c.name);
+    const columns = checkedRows(z.object({ name: z.string() }), db.query("PRAGMA table_info(sessions)").all()).map(
+      (c) => c.name,
+    );
     expect(columns).toContain("classification_score");
-    const versions = rowsOf<{ version: number }>(
+    const versions = checkedRows(
+      z.object({ version: z.number() }),
       db.query("SELECT version FROM schema_migrations ORDER BY version").all(),
     ).map((v) => v.version);
     expect(versions).toEqual(MIGRATIONS.map((m) => m.version));
@@ -296,7 +303,7 @@ describe("migrations", () => {
     const db = openDatabase(":memory:");
     expect(() => migrate(db, MIGRATIONS)).not.toThrow();
     expect(
-      mustExistRow(rowOf<{ n: number }>(db.query("SELECT COUNT(*) AS n FROM schema_migrations").get()), "row").n,
+      mustExistRow(checkedRow(countRowSchema, db.query("SELECT COUNT(*) AS n FROM schema_migrations").get()), "row").n,
     ).toBe(MIGRATIONS.length);
     db.close();
   });
@@ -330,7 +337,8 @@ describe("ownership", () => {
       ).status,
     ).toBe("pending");
     const dependentRuns = mustExistRow(
-      rowOf<{ n: number }>(
+      checkedRow(
+        countRowSchema,
         ctx.db.query("SELECT COUNT(*) AS n FROM runs r JOIN steps s ON s.id = r.step_id WHERE s.key = 's2'").get(),
       ),
       "row",

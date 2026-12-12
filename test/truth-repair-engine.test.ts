@@ -3,9 +3,11 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { reconcileTruth } from "#src/capabilities/truth/index.ts";
-import { mustExist, row as rowOf } from "#src/shared/core.ts";
+import { mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 
 const NOW = 1_700_000_000_000;
 
@@ -97,7 +99,8 @@ function stepStatus(
   stepId: string,
 ): { status: string; stale_reason: string | null; attempt_count: number } {
   return mustExist(
-    rowOf<{ status: string; stale_reason: string | null; attempt_count: number }>(
+    checkedRow(
+      z.object({ status: z.string(), stale_reason: z.string().nullable(), attempt_count: z.number() }),
       db.query("SELECT status, stale_reason, attempt_count FROM steps WHERE id = ?").get(stepId),
     ),
     "step",
@@ -115,13 +118,14 @@ describe("the truth repair", () => {
     expect(report.requeuedSteps).toBe(0);
     expect(stepStatus(setup.db, setup.stepId).status).toBe("done");
     const run = mustExist(
-      rowOf<{
-        base_commit: string | null;
-        result_commit: string | null;
-        result_tree: string | null;
-        changed_paths_json: string | null;
-        no_code_change: number;
-      }>(
+      checkedRow(
+        z.object({
+          base_commit: z.string().nullable(),
+          result_commit: z.string().nullable(),
+          result_tree: z.string().nullable(),
+          changed_paths_json: z.string().nullable(),
+          no_code_change: z.number(),
+        }),
         setup.db
           .query(
             "SELECT base_commit, result_commit, result_tree, changed_paths_json, no_code_change FROM runs WHERE id = ?",
@@ -136,7 +140,8 @@ describe("the truth repair", () => {
     expect(JSON.parse(run.changed_paths_json ?? "[]")).toEqual(["work.ts"]);
     expect(run.no_code_change).toBe(0);
     const event = mustExist(
-      rowOf<{ event: string; commit_sha: string | null; payload_json: string }>(
+      checkedRow(
+        z.object({ event: z.string(), commit_sha: z.string().nullable(), payload_json: z.string() }),
         setup.db
           .query(
             "SELECT event, commit_sha, payload_json FROM truth_events WHERE step_id = ? ORDER BY created_at DESC LIMIT 1",
@@ -162,7 +167,7 @@ describe("the truth repair", () => {
     expect(report.requeuedSteps).toBe(1);
     expect(["pending", "ready"]).toContain(stepStatus(setup.db, setup.stepId).status);
     const plan = mustExist(
-      rowOf<{ status: string }>(setup.db.query("SELECT status FROM plans WHERE id = 'pl'").get()),
+      checkedRow(z.object({ status: z.string() }), setup.db.query("SELECT status FROM plans WHERE id = 'pl'").get()),
       "plan",
     );
     expect(plan.status).toBe("active");
@@ -178,7 +183,8 @@ describe("the truth repair", () => {
     expect(["pending", "ready"]).toContain(step.status);
     expect(step.attempt_count).toBe(2);
     const event = mustExist(
-      rowOf<{ payload_json: string }>(
+      checkedRow(
+        z.object({ payload_json: z.string() }),
         setup.db
           .query("SELECT payload_json FROM truth_events WHERE step_id = ? ORDER BY created_at DESC LIMIT 1")
           .get(setup.stepId),
@@ -196,7 +202,8 @@ describe("the truth repair", () => {
     const report = await reconcileTruth(setup.db, { now: NOW + 1 });
     expect(report.reboundSteps).toBe(0);
     expect(report.requeuedSteps).toBe(0);
-    const count = rowOf<{ n: number }>(
+    const count = checkedRow(
+      countRowSchema,
       setup.db.query("SELECT COUNT(*) AS n FROM steps WHERE status = 'unverified'").get(),
     )?.n;
     expect(count).toBe(0);

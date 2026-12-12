@@ -4,7 +4,8 @@ import { McpHttpClient } from "#src/app/mcp-http.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { T3CliAdapter } from "#src/runtime/t3-cli.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { ConductorError, mustExist as mustExistRow, row as rowOf, textOf } from "#src/shared/core.ts";
+import { ConductorError, mustExist as mustExistRow, textOf } from "#src/shared/core.ts";
+import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 import { decoded, errorOf, fetchDouble, jsonRecord, makeCtx } from "#test/helpers.ts";
 
 describe("reconnect taxonomy", () => {
@@ -100,16 +101,18 @@ describe("reconnect taxonomy", () => {
     const result = await conductor.rematerializeLostSessions();
     expect(result.replaced).toBe(1);
     const row = mustExistRow(
-      rowOf<{
-        runtime_session_id: string;
-      }>(ctx.db.query("SELECT runtime_session_id FROM sessions WHERE id = ?").get(ctx.sessionId)),
+      checkedRow(
+        z.object({ runtime_session_id: z.string() }),
+        ctx.db.query("SELECT runtime_session_id FROM sessions WHERE id = ?").get(ctx.sessionId),
+      ),
       "row",
     );
     expect(row.runtime_session_id).toBe("rt-new");
     const audit = mustExistRow(
-      rowOf<{
-        n: number;
-      }>(ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'session.rematerialized'").get()),
+      checkedRow(
+        countRowSchema,
+        ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'session.rematerialized'").get(),
+      ),
       "row",
     );
     expect(audit.n).toBe(1);

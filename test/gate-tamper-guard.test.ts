@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { createApproval, decideApproval } from "#src/capabilities/approvals/index.ts";
 import {
   authorizeGateChange,
@@ -7,7 +8,7 @@ import {
   PROTECTED_GATE_FILES,
   validateGateChanges,
 } from "#src/capabilities/truth/index.ts";
-import { rows } from "#src/shared/core.ts";
+import { checkedRows } from "#src/shared/schema.ts";
 import { makeCtx } from "#test/helpers.ts";
 
 const NOW = 1_700_000_000_000;
@@ -25,7 +26,8 @@ function gateApproval(ctx: ReturnType<typeof makeCtx>, paths: string[]): string 
 }
 
 function audits(ctx: ReturnType<typeof makeCtx>, action: string): { entity_id: string; after_json: string }[] {
-  return rows<{ entity_id: string; after_json: string }>(
+  return checkedRows(
+    z.object({ entity_id: z.string(), after_json: z.string() }),
     ctx.db.query("SELECT entity_id, after_json FROM audit_log WHERE action = ?").all(action),
   );
 }

@@ -1,11 +1,13 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { getLatestRunForStep } from "#src/capabilities/runs/index.ts";
 import { probeRuntimeHealth } from "#src/capabilities/sessions/index.ts";
 import { getSession } from "#src/engine/store.ts";
 import type { PromptOptions, RunHandle, WorkspaceRef } from "#src/runtime/runtime/types.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { ConductorError, FixedClock, mustExist, row } from "#src/shared/core.ts";
+import { ConductorError, FixedClock, mustExist } from "#src/shared/core.ts";
+import { checkedRow, countRowSchema, idRowSchema } from "#src/shared/schema.ts";
 import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 /** A runtime whose project listing fails although its conversations work, as T3 did for a new folder. */
@@ -31,7 +33,9 @@ class UnstoppableRuntime extends FakeRuntime {
 }
 
 function auditCount(ctx: TestCtx, action: string): number {
-  return row<{ n: number }>(ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = ?").get(action))?.n ?? 0;
+  return (
+    checkedRow(countRowSchema, ctx.db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = ?").get(action))?.n ?? 0
+  );
 }
 
 function startPlan(ctx: TestCtx): string {
@@ -47,8 +51,10 @@ function startPlan(ctx: TestCtx): string {
 
 function blockedText(ctx: TestCtx): string {
   return (
-    row<{ dispatch_blocked_json: string | null }>(ctx.db.query("SELECT dispatch_blocked_json FROM steps").get())
-      ?.dispatch_blocked_json ?? ""
+    checkedRow(
+      z.object({ dispatch_blocked_json: z.string().nullable() }),
+      ctx.db.query("SELECT dispatch_blocked_json FROM steps").get(),
+    )?.dispatch_blocked_json ?? ""
   );
 }
 
@@ -114,9 +120,10 @@ describe("who has to wait", () => {
     expect(runtime.prompts).toHaveLength(1);
     expect(ctx.conductor.health.isUnhealthy(runtime.id)).toBe(false);
     expect(blockedText(ctx)).toContain("529 overloaded");
-    expect(row<{ attempt_count: number }>(ctx.db.query("SELECT attempt_count FROM steps").get())?.attempt_count).toBe(
-      0,
-    );
+    expect(
+      checkedRow(z.object({ attempt_count: z.number() }), ctx.db.query("SELECT attempt_count FROM steps").get())
+        ?.attempt_count,
+    ).toBe(0);
     // The wait ends by itself: trying again is the only way to know.
     ctx.clock.advance(2000);
     await ctx.conductor.tick();
@@ -151,7 +158,7 @@ describe("who has to wait", () => {
     const planId = startPlan(ctx);
     await ctx.conductor.dispatchReadySteps();
     const step = mustExist(
-      row<{ id: string }>(ctx.db.query("SELECT id FROM steps WHERE plan_id = ?").get(planId)),
+      checkedRow(idRowSchema, ctx.db.query("SELECT id FROM steps WHERE plan_id = ?").get(planId)),
       "step",
     );
     runtime.setSessionStatus("rt-1", "busy");

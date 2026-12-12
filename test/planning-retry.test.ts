@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { retryPlanningRequest, settlePlanningRequest } from "#src/capabilities/plans/index.ts";
 import { createPlanningRequest, getPlanningRequest, updatePlanningRequest } from "#src/engine/domain.ts";
-import { mustExist, row as rowOf } from "#src/shared/core.ts";
+import { mustExist } from "#src/shared/core.ts";
+import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 import { makeCtx } from "#test/helpers.ts";
 
 function failedRequest(ctx: ReturnType<typeof makeCtx>, goal: string): string {
@@ -37,7 +39,8 @@ describe("retrying a failed planning request", () => {
     expect(retry.goal).toBe("Campaign goal: make the graph live");
     expect(retry.session_id).toBe(ctx.sessionId);
     const audit = mustExist(
-      rowOf<{ after_json: string }>(
+      checkedRow(
+        z.object({ after_json: z.string() }),
         ctx.db
           .query("SELECT after_json FROM audit_log WHERE action = 'planning.retried' AND entity_id = ?")
           .get(failedId),
@@ -54,7 +57,8 @@ describe("retrying a failed planning request", () => {
     const second = await retryPlanningRequest(ctx.conductor, { requestId: failedId, actor: "test", reason: "second" });
     expect(second).toEqual({ requestId: first.requestId, replayed: true });
     const count = mustExist(
-      rowOf<{ n: number }>(
+      checkedRow(
+        countRowSchema,
         ctx.db
           .query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'planning.retried' AND entity_id = ?")
           .get(failedId),
@@ -104,7 +108,8 @@ describe("retrying a failed planning request", () => {
     expect(settled.status).toBe("draft_created");
     const planId = mustExist(settled.plan_id, "plan id");
     const audit = mustExist(
-      rowOf<{ after_json: string }>(
+      checkedRow(
+        z.object({ after_json: z.string() }),
         ctx.db
           .query("SELECT after_json FROM audit_log WHERE action = 'planning.draft_created' AND entity_id = ?")
           .get(retry.requestId),

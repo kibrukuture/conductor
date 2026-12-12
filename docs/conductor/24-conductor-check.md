@@ -29,9 +29,11 @@ the final gate.
    `let x!: T` and `field!: T`), no `any`, and no `@ts-ignore`,
    `@ts-expect-error` or `@ts-nocheck`.
    Lies to the type checker are rejected too: a hand-written `value is T`
-   (`CTS-PREDICATE`), `declare` and `.d.ts` files (`CTS-DECLARE`), overloads
+   or `asserts value is T` (`CTS-PREDICATE`), `declare` and `.d.ts` files (`CTS-DECLARE`), overloads
    (`CTS-OVERLOAD`), and `{}`, `object`, `Object`, `Function` as types
-   (`CTS-VAGUE-TYPE`). Assertion functions and return-only generics follow in PR-5b.
+   (`CTS-VAGUE-TYPE`). A function's type parameter that no parameter uses is
+   rejected as well (`CTS-RETURN-GENERIC`): in `read<T>(text: string): T` the
+   caller picks the type and nothing checks it.
 4. **No leaked `any` (`CTS-ANY-LEAK`)**, read from the type checker. A value from
    `JSON.parse`, `response.json()` or an untyped package may only go where `unknown`
    is expected, so it has to be decoded before anything reads it. A file with a type

@@ -3,11 +3,13 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { z } from "zod";
 import { ensurePlanFinish } from "#src/capabilities/plans/adapters/finish-record.ts";
 import { reconcileTruth, verifyTruthChain } from "#src/capabilities/truth/index.ts";
 import { evaluatePlan } from "#src/engine/domain/plans.ts";
-import { mustExist, row, rows } from "#src/shared/core.ts";
+import { mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
+import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 
 const NOW = 1_700_000_000_000;
 
@@ -150,8 +152,10 @@ function bindRun(target: Seed, seedRun: RunSeed): void {
 
 function statusOf(target: Seed, key: string): string {
   const id = mustExist(target.steps.get(key), "step");
-  return mustExist(row<{ status: string }>(target.db.query("SELECT status FROM steps WHERE id = ?").get(id)), "row")
-    .status;
+  return mustExist(
+    checkedRow(z.object({ status: z.string() }), target.db.query("SELECT status FROM steps WHERE id = ?").get(id)),
+    "row",
+  ).status;
 }
 
 describe("truth reconciler", () => {
@@ -195,7 +199,8 @@ describe("truth reconciler", () => {
     expect(statusOf(seedData, "third")).toBe("blocked");
 
     const stepId = seedData.steps.get("first") ?? null;
-    const events = rows<{ event: string; prev_hash: string | null; hash: string }>(
+    const events = checkedRows(
+      z.object({ event: z.string(), prev_hash: z.string().nullable(), hash: z.string() }),
       seedData.db
         .query("SELECT event, prev_hash, hash FROM truth_events WHERE step_id = ? ORDER BY created_at, rowid")
         .all(stepId),
@@ -302,7 +307,10 @@ describe("truth reconciler", () => {
     expect(statusOf(seedData, "first")).toBe("done");
     expect(statusOf(seedData, "next")).toBe("ready");
     const plan = mustExist(
-      row<{ status: string }>(seedData.db.query("SELECT status FROM plans WHERE id = 'pl1'").get()),
+      checkedRow(
+        z.object({ status: z.string() }),
+        seedData.db.query("SELECT status FROM plans WHERE id = 'pl1'").get(),
+      ),
       "plan",
     );
     expect(plan.status).toBe("active");
