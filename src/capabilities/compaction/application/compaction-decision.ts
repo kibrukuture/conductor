@@ -1,11 +1,11 @@
 import type { Database } from "bun:sqlite";
 import { z } from "zod";
+import { storedAcceptance } from "#src/agent/acceptance.ts";
 import { estimateTokens } from "#src/agent/prompt.ts";
-import { type AcceptanceCriterion, acceptanceToCommand } from "#src/agent/verify.ts";
+import { acceptanceToCommand } from "#src/agent/verify.ts";
 import type { CompactionPolicy } from "#src/capabilities/compaction/application/compaction.ts";
 import { getSession } from "#src/capabilities/sessions/index.ts";
 import { getPlan, getPlanSteps } from "#src/engine/store.ts";
-import { parseJson } from "#src/shared/core.ts";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 
 const buildCheckpointRowSchema = z.object({ text: z.string() });
@@ -150,7 +150,7 @@ export function buildCheckpoint(db: Database, planId: string): Checkpoint {
   );
   const files = new Set(artifacts.map((artifact) => artifact.path));
   for (const step of steps) {
-    for (const criterion of parseJson<AcceptanceCriterion[]>(step.acceptance_json, [])) {
+    for (const criterion of storedAcceptance(step.acceptance_json)) {
       if (criterion.kind === "file") files.add(criterion.path);
     }
   }
@@ -159,10 +159,7 @@ export function buildCheckpoint(db: Database, planId: string): Checkpoint {
     objective: plan.goal.trim() || "none",
     requirements:
       steps
-        .map(
-          (step) =>
-            `${step.key}: ${acceptanceToCommand(parseJson<AcceptanceCriterion[]>(step.acceptance_json, [])).command}`,
-        )
+        .map((step) => `${step.key}: ${acceptanceToCommand(storedAcceptance(step.acceptance_json)).command}`)
         .join("; ") || "none",
     decisions: decisions.map((decision) => `- ${decision.text}`).join("\n") || "none",
     workState:

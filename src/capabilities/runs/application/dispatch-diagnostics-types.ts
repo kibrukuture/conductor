@@ -4,22 +4,24 @@ import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 
 /** Every gate that can stop a dispatch. A refusal names one of these. */
-export type DispatchGate =
-  | "kill_switch"
-  | "disk"
-  | "plan_not_active"
-  | "step_not_ready"
-  | "session_missing"
-  | "session_detached"
-  | "runtime_unknown"
-  | "thread_busy"
-  | "runtime_unhealthy"
-  | "lease_held"
-  | "budget_exhausted"
-  | "concurrency_limit"
-  | "worktree_unsupported"
-  | "worktree_failed"
-  | "stale_plan_base";
+export const DISPATCH_GATE_LIST = [
+  "kill_switch",
+  "disk",
+  "plan_not_active",
+  "step_not_ready",
+  "session_missing",
+  "session_detached",
+  "runtime_unknown",
+  "thread_busy",
+  "runtime_unhealthy",
+  "lease_held",
+  "budget_exhausted",
+  "concurrency_limit",
+  "worktree_unsupported",
+  "worktree_failed",
+  "stale_plan_base",
+] as const;
+export type DispatchGate = (typeof DISPATCH_GATE_LIST)[number];
 
 export interface DispatchCheck {
   readonly gate: DispatchGate;

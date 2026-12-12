@@ -4,6 +4,7 @@ import { createDraftPlan, parsePlanProposal } from "#src/agent/planner.ts";
 import { instantiateTemplate } from "#src/agent/templates.ts";
 import { deletePlanHard } from "#src/app/board-actions.ts";
 import { type CliContext, findSessionId, type parseArgs, print } from "#src/app/cli/setup.ts";
+import { acceptanceArg, stepInputsArg } from "#src/app/mcp/args.ts";
 
 import { listApprovals } from "#src/capabilities/approvals/index.ts";
 
@@ -28,11 +29,15 @@ export async function handlePlanCommand(
   switch (command) {
     case "plan": {
       if (sub === "create") {
-        const steps = parsed.flags["steps-file"]
-          ? parseJson(readFileSync(String(parsed.flags["steps-file"]), "utf8"), [])
-          : parseJson(String(parsed.flags["steps"] ?? "[]"), []);
+        const stepsText = parsed.flags["steps-file"]
+          ? readFileSync(String(parsed.flags["steps-file"]), "utf8")
+          : String(parsed.flags["steps"] ?? "[]");
+        const steps = stepInputsArg({ steps: parseJson(stepsText) }, "steps") ?? [];
         const finalCheck = parsed.flags["final-check-file"]
-          ? parseJson(readFileSync(String(parsed.flags["final-check-file"]), "utf8"), [])
+          ? acceptanceArg(
+              { finalCheck: parseJson(readFileSync(String(parsed.flags["final-check-file"]), "utf8")) },
+              "finalCheck",
+            )
           : undefined;
         const plan = conductor.createPlan({
           sessionId: findSessionId(conductor, String(parsed.flags["session"])),

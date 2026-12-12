@@ -4,7 +4,7 @@ import type { RunPort } from "#src/capabilities/runs/application/port.ts";
 import { chargeBudget, recordBudgetLedger } from "#src/engine/domain.ts";
 import { getSession, getStep } from "#src/engine/store.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { parseJson } from "#src/shared/core.ts";
+import { parseRecord } from "#src/shared/core.ts";
 
 export interface RunSettlementHost {
   readonly db: Database;
@@ -23,7 +23,7 @@ export function settleRunUsage(host: RunSettlementHost, runId: string, now: numb
   const step = getStep(host.db, run.step_id);
   const session = getSession(host.db, run.session_id);
   if (!step || !session) return;
-  const usage = parseJson<Record<string, unknown>>(run.token_usage_json, {});
+  const usage = parseRecord(run.token_usage_json);
   const tokens = readUsage(usage);
   const total = tokens.input + tokens.output;
   if (total === 0) return;

@@ -125,7 +125,7 @@ export async function isPlanLanded(
   if (!event) {
     missingFacts.push("merge_event");
   } else {
-    const payload: unknown = parseJson<unknown>(event.payload_json, null);
+    const payload: unknown = parseJson(event.payload_json);
     const record = asRecord(payload);
     const eventCommit = record && typeof record["mergeCommit"] === "string" ? record["mergeCommit"].trim() : "";
     isNoChange = record !== null && record["isNoChange"] === true;
@@ -151,7 +151,7 @@ export async function isPlanLanded(
     // commit, the truth event says so, and the merge commit is the branch head.
     // That is a complete landing, not a missing fact.
     if (!isNoChange) {
-      const pullRequest: unknown = parseJson<unknown>(plan.finish_pr_json, null);
+      const pullRequest: unknown = parseJson(plan.finish_pr_json);
       const pullRequestRecord = asRecord(pullRequest);
       const state =
         pullRequestRecord && typeof pullRequestRecord["state"] === "string" ? pullRequestRecord["state"] : null;

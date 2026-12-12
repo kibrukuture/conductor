@@ -1,9 +1,9 @@
 import type { Database } from "bun:sqlite";
-
 import { existsSync, readdirSync, readlinkSync, realpathSync, rmdirSync, rmSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { z } from "zod";
-import { type AcceptanceCriterion, runAcceptance } from "#src/agent/verify.ts";
+import { storedAcceptance } from "#src/agent/acceptance.ts";
+import { runAcceptance } from "#src/agent/verify.ts";
 import {
   applyStepWork,
   deleteStepWork,
@@ -21,7 +21,7 @@ import type {
   WorktreeRecord,
   WorktreeRequest,
 } from "#src/capabilities/runs/domain/worktree.ts";
-import { ConductorError, parseJson } from "#src/shared/core.ts";
+import { ConductorError } from "#src/shared/core.ts";
 import { checkedRow, checkedRows, idRowSchema } from "#src/shared/schema.ts";
 
 const planOfRunRowSchema = z.object({ plan_id: z.string() });
@@ -327,7 +327,7 @@ export async function mergeRunWorktree(db: Database, request: MergeRequest): Pro
       mergeStepSchema,
       db.query("SELECT status, acceptance_json FROM steps WHERE id = ?").get(run.step_id),
     );
-    const criteria = parseJson<AcceptanceCriterion[]>(step?.acceptance_json ?? "[]", []);
+    const criteria = storedAcceptance(step?.acceptance_json ?? "[]");
     if (criteria.length > 0) {
       const acceptanceRun = await runAcceptance(criteria, {
         workspaceRoot: worktree,

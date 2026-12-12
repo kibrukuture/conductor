@@ -1,9 +1,10 @@
 import type { Database } from "bun:sqlite";
 import { z } from "zod";
+import { storedAcceptance } from "#src/agent/acceptance.ts";
 import { type ComposedPrompt, composePrompt, estimateTokens } from "#src/agent/prompt.ts";
 import { detectResearchTriggers, researchInstruction, researchText } from "#src/agent/research.ts";
 import { renderSkills, type Skill, selectSkills } from "#src/agent/skills.ts";
-import { type AcceptanceCriterion, acceptanceToCommand } from "#src/agent/verify.ts";
+import { acceptanceToCommand } from "#src/agent/verify.ts";
 import { buildCheckpoint, renderCheckpoint } from "#src/capabilities/compaction/index.ts";
 import { renderCodeRules } from "#src/capabilities/enforcement/index.ts";
 import { currentStepLevel } from "#src/capabilities/plans/application/escalation.ts";
@@ -21,8 +22,11 @@ import { statusLine } from "#src/engine/status-line.ts";
 import { statusPlan } from "#src/engine/status-model.ts";
 import { getPlanSteps, getSession } from "#src/engine/store.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { parseJson } from "#src/shared/core.ts";
-import { checkedRow, checkedRows } from "#src/shared/schema.ts";
+import { checkedRow, checkedRows, jsonOr, jsonOrNull } from "#src/shared/schema.ts";
+
+const blockedGateSchema = z.object({ gate: z.string().nullish(), detail: z.string().nullish() });
+
+const attemptFailureSchema = z.object({ summary: z.string().nullish(), output: z.string().nullish() });
 
 const planSummaryRowSchema = z.object({ key: z.string() });
 
@@ -57,9 +61,7 @@ export function planSummary(host: PromptCompositionHost, plan: PlanRow, currentS
   ).map((entry) => entry.key);
   const box = (status: string) => (status === "done" ? "[x]" : status === "cancelled" ? "[-]" : "[ ]");
   const blockedStep = steps.find((step) => step.dispatch_blocked_json !== null);
-  const blocked = blockedStep
-    ? parseJson<{ gate?: string; detail?: string } | null>(blockedStep.dispatch_blocked_json, null)
-    : null;
+  const blocked = blockedStep ? jsonOrNull(blockedGateSchema, blockedStep.dispatch_blocked_json) : null;
   const planProjection = statusPlan(host.db, plan.id);
   const isWorkDone = steps.every((step) => step.status === "done" || step.status === "cancelled");
   const finishStatus = planProjection?.finishStatus ?? "none";
@@ -119,7 +121,7 @@ export function resolvePromptProfile(host: PromptCompositionHost, planId: string
   const configured = host.config.prompt.profile;
   if (configured === "concise" || configured === "deliberate") return configured;
   const isCodePlan = getPlanSteps(host.db, planId).some((step) => {
-    const acceptance = parseJson<AcceptanceCriterion[]>(step.acceptance_json, []);
+    const acceptance = storedAcceptance(step.acceptance_json);
     if (acceptance.some((criterion) => criterion.kind === "command")) return true;
     return /\b(fix|implement|build|refactor|migrate|debug)\b/i.test(`${step.title} ${step.description}`);
   });
@@ -148,7 +150,7 @@ export function composeForStep(
   plan: PlanRow,
   options: { hasContextPressure?: boolean | undefined } = {},
 ): ComposedPrompt {
-  const acceptance = parseJson<AcceptanceCriterion[]>(step.acceptance_json, []);
+  const acceptance = storedAcceptance(step.acceptance_json);
   const verification = acceptanceToCommand(acceptance);
   const previousRun = getLatestRunForStep(host.db, step.id);
   const previousAttempt = previousRun
@@ -161,7 +163,7 @@ export function composeForStep(
   // writes the run summary, so fall back to it: the repair prompt must carry
   // what actually went wrong either way.
   const failure = previousAttempt?.failure_json
-    ? parseJson<{ summary?: string; output?: string }>(previousAttempt.failure_json, {})
+    ? jsonOr(attemptFailureSchema, previousAttempt.failure_json, {})
     : previousRun?.summary && ["failed", "uncertain", "cancelled"].includes(previousRun.status)
       ? { summary: previousRun.summary, output: "" }
       : undefined;

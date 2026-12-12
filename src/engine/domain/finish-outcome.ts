@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import { recordFinishDetails, requirePlanFinish } from "#src/capabilities/plans/adapters/finish-record.ts";
 import {
   classifyFinishFailure,
@@ -9,8 +10,9 @@ import {
 } from "#src/capabilities/truth/domain/finish.ts";
 import { audit } from "#src/engine/domain/audit.ts";
 import { setPlanFinishStatus } from "#src/engine/domain/plan-status.ts";
-import { parseJson } from "#src/shared/core.ts";
-import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
+import { checkedRow, countRowSchema, jsonOr } from "#src/shared/schema.ts";
+
+const finishHeadSchema = z.object({ headSha: z.string().nullish() });
 
 export interface FinishRefusal {
   readonly merged: false;
@@ -26,7 +28,7 @@ function finishAttempts(db: Database, planId: string): number {
 }
 
 function finishHead(record: { finish_pr_json: string | null }): string | null {
-  return parseJson<{ headSha?: string }>(record.finish_pr_json ?? "{}", {}).headSha ?? null;
+  return jsonOr(finishHeadSchema, record.finish_pr_json, {}).headSha ?? null;
 }
 
 export function blockFinish(

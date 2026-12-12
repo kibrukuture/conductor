@@ -1,7 +1,8 @@
 import type { Database } from "bun:sqlite";
 import { join } from "node:path";
 import { z } from "zod";
-import { type AcceptanceCriterion, attributeFailure, type JudgeContext, runAcceptance } from "#src/agent/verify.ts";
+import { storedAcceptance } from "#src/agent/acceptance.ts";
+import { attributeFailure, type JudgeContext, runAcceptance } from "#src/agent/verify.ts";
 import type { ConductorCheck } from "#src/capabilities/enforcement/index.ts";
 import { checkStepCommit } from "#src/capabilities/plans/application/evidence/step-check.ts";
 import {
@@ -38,10 +39,10 @@ import type { StepRow } from "#src/engine/rows.ts";
 import { getPlan, getSession } from "#src/engine/store.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { parseJson, toJson } from "#src/shared/core.ts";
+import { toJson } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import type { Logger } from "#src/shared/logging.ts";
-import { checkedRow, checkedRows } from "#src/shared/schema.ts";
+import { checkedJson, checkedRow, checkedRows, textListSchema } from "#src/shared/schema.ts";
 import { workspaceStateDir } from "#src/shared/state-dir.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";
 import type { Tracer } from "#src/telemetry/tracing.ts";
@@ -161,7 +162,7 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
   if (!session) return false;
   const workspace = getWorkspace(host.db, session.workspace_id);
   if (!workspace) return false;
-  const criteria = parseJson<AcceptanceCriterion[]>(step.acceptance_json, []);
+  const criteria = storedAcceptance(step.acceptance_json);
   const run = getLatestRunForStep(host.db, step.id);
   if (run?.result_commit && run.evidence_hash) {
     const cached = readVerdict(host.db, {
@@ -202,7 +203,7 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
         cwd: acceptanceRoot,
         baseCommit: files.base_commit,
         resultCommit: files.result_commit,
-        untrackedPaths: parseJson<string[]>(files.untracked_paths_json, []),
+        untrackedPaths: checkedJson(textListSchema, files.untracked_paths_json, []),
         now: host.now,
       });
     }

@@ -3,9 +3,8 @@ import { z } from "zod";
 import { getPlanSteps } from "#src/capabilities/plans/adapters/plan-repository.ts";
 import type { StepRow } from "#src/capabilities/plans/domain/plan.ts";
 import { audit, transition } from "#src/engine/domain/audit.ts";
-import { parseJson } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
-import { checkedRows } from "#src/shared/schema.ts";
+import { checkedJson, checkedRows, textListSchema } from "#src/shared/schema.ts";
 
 const refreshReadyStepsRowSchema = z.object({ key: z.string() });
 
@@ -28,7 +27,7 @@ export function refreshReadySteps(db: Database, planId: string, now: number): st
     const readySteps: string[] = [];
     for (const step of steps) {
       if (step.status !== "pending") continue;
-      const deps = parseJson<string[]>(step.depends_on_json, []);
+      const deps = checkedJson(textListSchema, step.depends_on_json, []);
       const hasDependenciesDone = deps.every((dep) => {
         const dependency = byKey.get(dep);
         return dependency ? dependency.status === "done" : carriedDone.has(dep);
@@ -44,7 +43,7 @@ export function refreshReadySteps(db: Database, planId: string, now: number): st
 function collectTaintedKeys(steps: readonly StepRow[]): Set<string> {
   const dependentsByKey = new Map<string, string[]>();
   for (const step of steps) {
-    for (const dep of parseJson<string[]>(step.depends_on_json, [])) {
+    for (const dep of checkedJson(textListSchema, step.depends_on_json, [])) {
       const list = dependentsByKey.get(dep) ?? [];
       list.push(step.key);
       dependentsByKey.set(dep, list);
@@ -87,7 +86,7 @@ export function releaseDependentSteps(db: Database, planId: string, now: number)
   const taintedKeys = collectTaintedKeys(steps);
   let released = 0;
   for (const step of blocked) {
-    const deps = parseJson<string[]>(step.depends_on_json, []);
+    const deps = checkedJson(textListSchema, step.depends_on_json, []);
     if (deps.length === 0) continue;
     if (taintedKeys.has(step.key)) continue;
     if (!deps.every((dep) => doneKeys.has(dep))) continue;

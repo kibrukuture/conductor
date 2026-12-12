@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import { requestFromPayload } from "#src/agent/policy.ts";
 import type { createApproval } from "#src/capabilities/approvals/index.ts";
 import { checkCanaryOutcome } from "#src/capabilities/compaction/index.ts";
@@ -20,9 +21,14 @@ import { type ConnectionHealth, threadHealthId } from "#src/runtime/health.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import { runtimeFailureKindIn } from "#src/runtime/runtime-failure.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { parseJson } from "#src/shared/core.ts";
+import { asRecord, parseRecord } from "#src/shared/core.ts";
 import type { Logger } from "#src/shared/logging.ts";
+import { jsonOr } from "#src/shared/schema.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";
+
+const leaseLostSchema = z.object({ sessionId: z.string().nullish(), runId: z.string().nullish() });
+
+const killSwitchSchema = z.object({ planId: z.string().nullish() });
 
 type Handler = (event: EventRow, now: number) => void;
 
@@ -71,7 +77,7 @@ function endPlanningTurn(host: HandlerHost, payload: Record<string, unknown>, no
 export function buildHandlers(host: HandlerHost): Record<string, Handler> {
   return {
     turn_completed: (event, now) => {
-      const payload = parseJson<Record<string, unknown>>(event.payload_json, {});
+      const payload = parseRecord(event.payload_json);
       const planning = planningRequestOf(host.db, payload);
       if (planning) {
         if (planning.status === "pending") planLifecycle.settlePlanningRequest(host, planning, payload, now);
@@ -86,7 +92,7 @@ export function buildHandlers(host: HandlerHost): Record<string, Handler> {
       host.metrics?.increment("runs_succeeded");
     },
     run_failed: (event, now) => {
-      const payload = parseJson<Record<string, unknown>>(event.payload_json, {});
+      const payload = parseRecord(event.payload_json);
       if (endPlanningTurn(host, payload, now)) return;
       const run = resolveRun(host.runs, payload);
       if (!run) return;
@@ -110,7 +116,7 @@ export function buildHandlers(host: HandlerHost): Record<string, Handler> {
     // The step returns to ready and its attempt is handed back, so three
     // interrupts can never block it at max attempts.
     run_interrupted: (event, now) => {
-      const payload = parseJson<Record<string, unknown>>(event.payload_json, {});
+      const payload = parseRecord(event.payload_json);
       if (endPlanningTurn(host, payload, now)) return;
       const run = resolveRun(host.runs, payload);
       if (!run) return;
@@ -119,7 +125,7 @@ export function buildHandlers(host: HandlerHost): Record<string, Handler> {
       host.metrics?.increment("runs_interrupted");
     },
     permission_requested: (event, now) => {
-      const payload = parseJson<Record<string, unknown>>(event.payload_json, {});
+      const payload = parseRecord(event.payload_json);
       const sessionId = typeof payload["sessionId"] === "string" ? payload["sessionId"] : null;
       if (!sessionId) return;
       host.requestApproval({
@@ -136,7 +142,7 @@ export function buildHandlers(host: HandlerHost): Record<string, Handler> {
       });
     },
     question_asked: (event, now) => {
-      const payload = parseJson<Record<string, unknown>>(event.payload_json, {});
+      const payload = parseRecord(event.payload_json);
       const sessionId = typeof payload["sessionId"] === "string" ? payload["sessionId"] : null;
       if (!sessionId) return;
       host.requestApproval({
@@ -149,8 +155,8 @@ export function buildHandlers(host: HandlerHost): Record<string, Handler> {
       });
     },
     integration_task_created: (event, now) => {
-      const payload = parseJson<{ task?: Record<string, unknown> }>(event.payload_json, {});
-      const task = payload.task;
+      const payload = parseRecord(event.payload_json);
+      const task = asRecord(payload["task"]);
       if (!task) return;
       upsertTask(host.db, {
         source: String(task["source"]),
@@ -164,7 +170,7 @@ export function buildHandlers(host: HandlerHost): Record<string, Handler> {
       });
     },
     lease_lost: (event, now) => {
-      const payload = parseJson<{ sessionId?: string; runId?: string }>(event.payload_json, {});
+      const payload = jsonOr(leaseLostSchema, event.payload_json, {});
       if (payload.runId) {
         host.db
           .query(
@@ -191,7 +197,7 @@ export function buildHandlers(host: HandlerHost): Record<string, Handler> {
         .run(now, now);
     },
     kill_switch: (event, now) => {
-      const payload = parseJson<{ planId?: string }>(event.payload_json, {});
+      const payload = jsonOr(killSwitchSchema, event.payload_json, {});
       if (payload.planId) cancelPlan(host.db, payload.planId, now, "kill switch");
     },
     session_started: () => {},

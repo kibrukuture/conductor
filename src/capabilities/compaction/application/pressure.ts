@@ -7,7 +7,7 @@ import { audit } from "#src/engine/domain.ts";
 import type { SessionRow } from "#src/engine/rows.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { mustExist, parseJson } from "#src/shared/core.ts";
+import { mustExist, parseRecord } from "#src/shared/core.ts";
 import type { Logger } from "#src/shared/logging.ts";
 
 /** One recent run summarized for the pressure signals. */
@@ -130,7 +130,7 @@ export function pressureSignals(
     .filter((run) => run.token_usage_json)
     .slice(0, 5)
     .map((run) => {
-      const tokens = readUsage(parseJson<Record<string, unknown>>(run.token_usage_json ?? undefined, {}));
+      const tokens = readUsage(parseRecord(run.token_usage_json ?? undefined));
       return tokens.input + tokens.output;
     });
   const averageGrowth = growth.length > 0 ? growth.reduce((sum, value) => sum + value, 0) / growth.length : 0;

@@ -1,7 +1,9 @@
 import type { Database } from "bun:sqlite";
 import { z } from "zod";
-import { parseJson } from "#src/shared/core.ts";
-import { checkedRow, checkedRows, countRowSchema } from "#src/shared/schema.ts";
+import { parseRecord } from "#src/shared/core.ts";
+import { checkedRow, checkedRows, countRowSchema, jsonOr } from "#src/shared/schema.ts";
+
+const blockedGateSchema = z.object({ gate: z.string().nullish(), detail: z.string().nullish() });
 
 const statusBlockersRowSchema = z.object({
   plan_id: z.string(),
@@ -89,7 +91,7 @@ export function statusBlockers(db: Database): StatusBlocker[] {
       )
       .all(),
   ).map((entry) => {
-    const blocked = parseJson<{ gate?: string; detail?: string }>(entry.dispatch_blocked_json, {});
+    const blocked = jsonOr(blockedGateSchema, entry.dispatch_blocked_json, {});
     return {
       plan: entry.title,
       step: entry.key,
@@ -110,7 +112,7 @@ export function statusErrors(db: Database): StatusError[] {
       )
       .all(),
   ).map((entry) => {
-    const detail = parseJson<Record<string, unknown>>(entry.after_json ?? "{}", {});
+    const detail = parseRecord(entry.after_json ?? "{}");
     const reason = [detail["summary"], detail["reason"], detail["detail"], detail["failure"]].find(
       (value) => typeof value === "string" && value.length > 0,
     );

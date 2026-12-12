@@ -1,11 +1,11 @@
 import type { Database } from "bun:sqlite";
 import { z } from "zod";
-import { checkCanary } from "#src/capabilities/compaction/application/compaction-canary.ts";
+import { canaryFactsSchema, checkCanary } from "#src/capabilities/compaction/application/compaction-canary.ts";
 import { audit } from "#src/engine/domain.ts";
 import type { RunRow } from "#src/engine/rows.ts";
 import { getSession } from "#src/engine/store.ts";
-import { mustExist, parseJson } from "#src/shared/core.ts";
-import { checkedRow } from "#src/shared/schema.ts";
+import { mustExist } from "#src/shared/core.ts";
+import { checkedRow, jsonOrNull } from "#src/shared/schema.ts";
 
 const checkCanaryOutcomeRowSchema = z.object({ avg: z.number().nullable() });
 
@@ -22,12 +22,7 @@ export interface CanaryHost {
 export function checkCanaryOutcome(host: CanaryHost, run: RunRow, payload: Record<string, unknown>, now: number): void {
   const session = getSession(host.db, run.session_id);
   if (!session?.canary_pending_at) return;
-  const expected = parseJson<{
-    goal: string;
-    stepKey: string;
-    acceptance: string;
-    nextAction: string;
-  } | null>(session.canary_expected_json, null);
+  const expected = jsonOrNull(canaryFactsSchema, session.canary_expected_json);
   const summary = typeof payload["summary"] === "string" ? payload["summary"] : "";
   const canary: { isOk: boolean; wrongSections: string[] } = expected
     ? checkCanary(summary, expected)

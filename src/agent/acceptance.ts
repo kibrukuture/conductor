@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { AcceptanceCriterion } from "#src/agent/verify.ts";
+import { checkedJson } from "#src/shared/schema.ts";
 
 export interface AcceptanceFinding {
   code: string;
@@ -27,6 +28,7 @@ export const acceptanceSchema: z.ZodType<AcceptanceCriterion> = z.discriminatedU
     timeoutMs: z.number().optional(),
     expectedExit: z.number().optional(),
     expectedStdout: z.string().optional(),
+    record: z.boolean().optional(),
   }),
   z.object({
     kind: z.literal("file"),
@@ -41,6 +43,7 @@ export const acceptanceSchema: z.ZodType<AcceptanceCriterion> = z.discriminatedU
     mediaType: z.string().optional(),
     minBytes: z.number().optional(),
     mustChange: z.boolean().optional(),
+    baseline: z.string().optional(),
   }),
   z.object({ kind: z.literal("sql"), query: z.string(), expected: jsonInput.optional() }),
   z.object({
@@ -58,6 +61,11 @@ export type AcceptanceCriterionShape = z.infer<typeof acceptanceSchema>;
 export function decodeAcceptance(input: unknown): AcceptanceCriterion[] | null {
   const parsed = z.array(acceptanceSchema).safeParse(input ?? []);
   return parsed.success ? parsed.data : null;
+}
+
+/** The criteria stored with a step or a plan. An unreadable list must never pass as "nothing to check". */
+export function storedAcceptance(text: string | null | undefined): AcceptanceCriterion[] {
+  return checkedJson(z.array(acceptanceSchema), text, []);
 }
 
 const STRONG_RUNNERS = ["bun", "npm", "node", "docker", "tsc", "pytest", "go", "cargo", "make", "bash", "sh"];

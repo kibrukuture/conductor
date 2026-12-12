@@ -2,9 +2,11 @@ import type { Database } from "bun:sqlite";
 import { z } from "zod";
 import type { FinishStatus } from "#src/capabilities/plans/domain/plan.ts";
 import { FINISH_STATUS_LIST } from "#src/capabilities/plans/domain/plan.ts";
-import { ConductorError, parseJson, toJson } from "#src/shared/core.ts";
+import { ConductorError, toJson } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
-import { checkedRow } from "#src/shared/schema.ts";
+import { checkedRow, jsonOr } from "#src/shared/schema.ts";
+
+const finishGateSchema = z.object({ runUrl: z.string().nullish(), startedAt: z.number().nullish() });
 
 /**
  * The one finish record. Every plan has exactly one row, created in the same
@@ -179,7 +181,7 @@ export function recordFinishMerge(
   const record = requirePlanFinish(db, planId);
   const mergedAt = record.finish_merged_at ?? now;
   const branchDeletedAt = record.finish_branch_deleted_at ?? now;
-  const gate = parseJson<{ runUrl?: string | null; startedAt?: number | null }>(record.finish_gate_json ?? "{}", {});
+  const gate = jsonOr(finishGateSchema, record.finish_gate_json, {});
   recordFinishDetails(
     db,
     planId,

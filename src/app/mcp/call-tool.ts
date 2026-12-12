@@ -31,7 +31,7 @@ import { repairLegacyUnverified } from "#src/capabilities/truth/index.ts";
 import { blockStep, getWorkspace, listBudgets, listTasks, upsertTask } from "#src/engine/domain.ts";
 import type { Conductor } from "#src/engine/service.ts";
 import { materializeManifest } from "#src/runtime/runtime.ts";
-import { ConductorError, parseJson, textOf } from "#src/shared/core.ts";
+import { ConductorError, parseJson, textOf, unknownList } from "#src/shared/core.ts";
 import { checkedRow, idRowSchema } from "#src/shared/schema.ts";
 
 const TASK_STATUSES = ["new", "planned", "in_progress", "done", "dropped"] as const;
@@ -180,13 +180,13 @@ export async function callTool(conductor: Conductor, name: string, args: Record<
     case "conductor_sessions_list":
       return listSessions(conductor.db, stringArg(args, "workspaceId")).map((s) => ({
         ...s,
-        classification_reasons: parseJson(s.classification_reasons_json, []),
+        classification_reasons: unknownList(parseJson(s.classification_reasons_json)),
       }));
     case "conductor_session_get": {
       const session = getSession(conductor.db, textOf(args["sessionId"]));
       if (!session) throw new ConductorError("not_found", `session ${textOf(args["sessionId"])}`);
       const plans = conductor.listPlans().filter((p) => p.session_id === session.id);
-      return { session, reasons: parseJson(session.classification_reasons_json, []), plans };
+      return { session, reasons: unknownList(parseJson(session.classification_reasons_json)), plans };
     }
     case "conductor_classify":
       return conductor.classifyRequest(textOf(args["request"]), {

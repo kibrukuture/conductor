@@ -1,7 +1,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { DEFAULT_CONFIG } from "#src/shared/config-defaults.ts";
 import type { BudgetLimits, ConductorConfig } from "#src/shared/config-types.ts";
-import { asRecord, assertType, ConductorError, parseJson } from "#src/shared/core.ts";
+import { conductorConfigSchema } from "#src/shared/config-types.ts";
+import { asRecord, ConductorError, parseJson } from "#src/shared/core.ts";
 
 export { DEFAULT_CONFIG } from "#src/shared/config-defaults.ts";
 export type { BudgetLimits, ConductorConfig } from "#src/shared/config-types.ts";
@@ -11,28 +12,23 @@ export function t3Transport(config: ConductorConfig): "cli" | "mcp" {
   return t3?.transport ?? (t3?.mcpUrl ? "mcp" : "cli");
 }
 
-function merge<T>(conductorConfig: T, override: unknown): T {
-  if (override === undefined || override === null) return conductorConfig;
-  if (Array.isArray(conductorConfig) || Array.isArray(override)) {
-    assertType<T>(override);
-    return override;
-  }
-  const conductorConfigRecord = asRecord(conductorConfig);
+function merge(base: unknown, override: unknown): unknown {
+  if (override === undefined || override === null) return base;
+  const baseRecord = asRecord(base);
   const overrideRecord = asRecord(override);
-  if (conductorConfigRecord && overrideRecord) {
-    const out: Record<string, unknown> = { ...conductorConfigRecord };
-    for (const [key, entry] of Object.entries(overrideRecord)) {
-      out[key] = key in out ? merge(out[key], entry) : entry;
-    }
-    assertType<T>(out);
-    return out;
+  if (!baseRecord || !overrideRecord) return override;
+  for (const [key, entry] of Object.entries(overrideRecord)) {
+    baseRecord[key] = key in baseRecord ? merge(baseRecord[key], entry) : entry;
   }
-  assertType<T>(override);
-  return override;
+  return baseRecord;
 }
 
+/** The config with the override applied. A field of the wrong kind is refused by name. */
 export function mergeConfig(conductorConfig: ConductorConfig, override: unknown): ConductorConfig {
-  return merge(conductorConfig, override);
+  const parsed = conductorConfigSchema.safeParse(merge(conductorConfig, override));
+  if (parsed.success) return parsed.data;
+  const issues = parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`);
+  throw new ConductorError("invalid_input", `config is not valid: ${issues.join("; ")}`);
 }
 
 export function loadConfig(path?: string, env: Record<string, string | undefined> = process.env): ConductorConfig {
@@ -44,7 +40,9 @@ export function loadConfig(path?: string, env: Record<string, string | undefined
     } catch {
       throw new ConductorError("invalid_input", `config file not found: ${path}`);
     }
-    config = mergeConfig(config, parseJson(raw, {}));
+    const parsed = parseJson(raw);
+    if (!asRecord(parsed)) throw new ConductorError("invalid_input", `config file is not a JSON object: ${path}`);
+    config = mergeConfig(config, parsed);
   }
   const envOverride: Record<string, unknown> = {};
   if (env["CONDUCTOR_RUNTIME"]) envOverride["runtime"] = { id: env["CONDUCTOR_RUNTIME"] };

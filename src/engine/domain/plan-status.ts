@@ -8,7 +8,7 @@ import {
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/adapters/plan-repository.ts";
 import type { FinishStatus, PlanStatus } from "#src/capabilities/plans/domain/plan.ts";
 import { audit, transition } from "#src/engine/domain/audit.ts";
-import { ConductorError, mustExist, parseJson } from "#src/shared/core.ts";
+import { ConductorError, mustExist, parseRecord } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { checkedRow, idRowSchema } from "#src/shared/schema.ts";
 
@@ -172,7 +172,7 @@ export function readMergeEvent(db: Database, planId: string): MergeFacts | null 
       .get(planId),
   );
   if (!event) return null;
-  const payload = parseJson<Record<string, unknown>>(event.payload_json, {});
+  const payload = parseRecord(event.payload_json);
   return {
     head: typeof payload["head"] === "string" ? payload["head"] : "",
     mergeCommit: typeof payload["mergeCommit"] === "string" ? payload["mergeCommit"] : "",

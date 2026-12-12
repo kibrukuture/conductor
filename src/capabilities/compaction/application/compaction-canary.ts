@@ -1,14 +1,17 @@
 import type { Database } from "bun:sqlite";
-import { type AcceptanceCriterion, acceptanceToCommand } from "#src/agent/verify.ts";
+import { z } from "zod";
+import { storedAcceptance } from "#src/agent/acceptance.ts";
+import { acceptanceToCommand } from "#src/agent/verify.ts";
 import { getPlan, getPlanSteps } from "#src/engine/store.ts";
-import { parseJson } from "#src/shared/core.ts";
 
-export interface CanaryExpected {
-  goal: string;
-  stepKey: string;
-  acceptance: string;
-  nextAction: string;
-}
+export const canaryFactsSchema = z.object({
+  goal: z.string(),
+  stepKey: z.string(),
+  acceptance: z.string(),
+  nextAction: z.string(),
+});
+
+export type CanaryExpected = z.infer<typeof canaryFactsSchema>;
 
 const OPEN_STEP = new Set(["ready", "running", "verifying", "repairing"]);
 
@@ -21,7 +24,7 @@ export function expectedCanary(db: Database, planId: string): CanaryExpected {
     steps.find((candidate) => OPEN_STEP.has(candidate.status)) ??
     steps.find((candidate) => candidate.status === "pending");
   if (!step) return { goal: plan.goal, stepKey: "none", acceptance: "none", nextAction: "none" };
-  const criteria = parseJson<AcceptanceCriterion[]>(step.acceptance_json, []);
+  const criteria = storedAcceptance(step.acceptance_json);
   const acceptance = criteria.length > 0 ? acceptanceToCommand(criteria).command : "none";
   const nextAction =
     step.status === "ready"

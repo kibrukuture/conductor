@@ -1,13 +1,8 @@
-import { z } from "zod";
+import type { z } from "zod";
 import { ConductorError } from "#src/shared/core.ts";
 import { decode } from "#src/shared/schema.ts";
 
-/** Arbitrary JSON, expressed without z.any() or z.unknown(). */
-export const jsonShape: z.ZodType<unknown> = z.lazy(() =>
-  z.union([z.string(), z.number(), z.boolean(), z.null(), z.array(jsonShape), z.record(z.string(), jsonShape)]),
-);
-
-export type JsonShape = z.infer<typeof jsonShape>;
+export { type JsonShape, jsonShape } from "#src/shared/schema.ts";
 
 export function requirePayload<T>(label: string, schema: z.ZodType<T>, input: unknown): T {
   const parsed = decode(schema, input);

@@ -2,9 +2,8 @@ import type { Database } from "bun:sqlite";
 import { z } from "zod";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
 import type { TruthCandidate } from "#src/capabilities/truth/domain/reconcile.ts";
-import { parseJson } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
-import { checkedRows } from "#src/shared/schema.ts";
+import { checkedJson, checkedRows, textListSchema } from "#src/shared/schema.ts";
 
 const restoreMergedPlansRowSchema = z.object({
   id: z.string(),
@@ -139,7 +138,7 @@ export function blockDependentSteps(
   );
   const dependentSteps = new Map<string, typeof planSteps>();
   for (const step of planSteps) {
-    for (const dependency of parseJson<string[]>(step.depends_on_json, [])) {
+    for (const dependency of checkedJson(textListSchema, step.depends_on_json, [])) {
       const list = dependentSteps.get(dependency) ?? [];
       list.push(step);
       dependentSteps.set(dependency, list);

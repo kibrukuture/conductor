@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type {
   EffectHost,
   EffectKind,
@@ -7,9 +8,11 @@ import type {
 } from "#src/capabilities/effects/domain/effect.ts";
 import { effectLeaseRowSchema } from "#src/capabilities/effects/domain/effect.ts";
 import { audit } from "#src/engine/domain/audit.ts";
-import { parseJson, toJson, ulid } from "#src/shared/core.ts";
+import { toJson, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
-import { checkedRow } from "#src/shared/schema.ts";
+import { checkedRow, jsonOr } from "#src/shared/schema.ts";
+
+const effectFailureSchema = z.object({ reason: z.string() });
 
 export type Claim<T> =
   | { readonly kind: "claimOutcome"; readonly lease: EffectLeaseRow }
@@ -35,7 +38,7 @@ function byKey(db: EffectHost["db"], idempotencyKey: string): EffectLeaseRow | n
 function replayOf<T>(lease: EffectLeaseRow): EffectResult<T> {
   if (lease.status === "done") return { status: "done", outcome: null, attempt: lease.token, replayed: true };
   if (lease.status === "cancelled") return { status: "cancelled" };
-  const failure = parseJson<{ reason: string }>(lease.outcome_json, { reason: "failed" });
+  const failure = jsonOr(effectFailureSchema, lease.outcome_json, { reason: "failed" });
   return { status: "failed", reason: failure.reason, attempt: lease.token };
 }
 

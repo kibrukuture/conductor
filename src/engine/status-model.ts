@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import type { AcceptanceCriterion } from "#src/agent/verify.ts";
+import { storedAcceptance } from "#src/agent/acceptance.ts";
 import { getPlanSteps } from "#src/capabilities/plans/adapters/plan-repository.ts";
 import { FINISH_STATUS_LIST, type FinishStatus, type StepRow } from "#src/capabilities/plans/domain/plan.ts";
 import { assertStepBound, getLatestRunForStep } from "#src/capabilities/runs/index.ts";
@@ -19,8 +19,29 @@ export type {
 } from "#src/engine/status-finish.ts";
 
 import { z } from "zod";
-import { parseJson } from "#src/shared/core.ts";
-import { checkedRow, checkedRows } from "#src/shared/schema.ts";
+import { checkedJson, checkedRow, checkedRows, jsonOr, textListSchema } from "#src/shared/schema.ts";
+
+const blockedGateSchema = z.object({ gate: z.string().nullish(), detail: z.string().nullish() });
+
+const finishErrorSchema = z.object({
+  check: z.string().nullish(),
+  owner: z.string().nullish(),
+  reason: z.string().nullish(),
+  at: z.number().nullish(),
+});
+
+const finishPullRequestSchema = z.object({
+  number: z.number().nullish(),
+  url: z.string().nullish(),
+  headSha: z.string().nullish(),
+  state: z.string().nullish(),
+});
+
+const finishGateSchema = z.object({
+  status: z.string().nullish(),
+  runUrl: z.string().nullish(),
+  startedAt: z.number().nullish(),
+});
 
 const stepViewRowSchema = z.object({ reason: z.string() });
 
@@ -244,7 +265,7 @@ function fileChangesForRun(db: Database, runId: string, changedPathsJson: string
       isBinary: row.is_binary === 1,
     }));
   }
-  return parseJson<string[]>(changedPathsJson, []).map((path) => ({
+  return checkedJson(textListSchema, changedPathsJson, []).map((path) => ({
     path,
     oldPath: null,
     kind: "modified" as const,
@@ -285,9 +306,7 @@ function stepView(db: Database, step: StepRow): StatusStep {
           : step.status === "blocked" || step.status === "unverified" || step.status === "stale"
             ? "warning"
             : "unchecked";
-  const gate = step.dispatch_blocked_json
-    ? parseJson<{ gate?: string; detail?: string }>(step.dispatch_blocked_json, {})
-    : null;
+  const gate = step.dispatch_blocked_json ? jsonOr(blockedGateSchema, step.dispatch_blocked_json, {}) : null;
   const gateReason = [gate?.gate, gate?.detail].filter((entry) => typeof entry === "string" && entry.length > 0);
   const blockedReason =
     (gateReason.length > 0 ? gateReason.join(": ") : null) ??
@@ -301,9 +320,7 @@ function stepView(db: Database, step: StepRow): StatusStep {
       )
       .get(step.id),
   );
-  const acceptance = parseJson<AcceptanceCriterion[]>(step.acceptance_json, []).find(
-    (criterion) => criterion.kind === "command",
-  );
+  const acceptance = storedAcceptance(step.acceptance_json).find((criterion) => criterion.kind === "command");
   const files = run ? fileChangesForRun(db, run.id, run.changed_paths_json) : [];
   const fileTotals = totals(files);
   const startedAt = run?.started_at ?? null;
@@ -324,7 +341,7 @@ function stepView(db: Database, step: StepRow): StatusStep {
     isNoCodeChange: (run?.no_code_change ?? 0) === 1,
     blockedReason,
     manualReason: step.status === "done" && manualRepair ? manualRepair.reason : null,
-    dependsOn: parseJson<string[]>(step.depends_on_json, []),
+    dependsOn: checkedJson(textListSchema, step.depends_on_json, []),
     truth,
     check,
     acceptance: acceptance?.command ?? null,
@@ -337,7 +354,7 @@ function stepView(db: Database, step: StepRow): StatusStep {
 
 function finishError(json: string | null): StatusFinishError | null {
   if (!json) return null;
-  const parsed = parseJson<{ check?: string; owner?: string; reason?: string; at?: number }>(json, {});
+  const parsed = jsonOr(finishErrorSchema, json, {});
   return {
     check: parsed.check ?? "finish",
     owner: parsed.owner ?? "owner",
@@ -348,7 +365,7 @@ function finishError(json: string | null): StatusFinishError | null {
 
 function finishPullRequest(json: string | null): StatusFinishPullRequest | null {
   if (!json) return null;
-  const parsed = parseJson<{ number?: number; url?: string; headSha?: string; state?: string }>(json, {});
+  const parsed = jsonOr(finishPullRequestSchema, json, {});
   return {
     number: typeof parsed.number === "number" ? parsed.number : null,
     url: parsed.url ?? null,
@@ -359,7 +376,7 @@ function finishPullRequest(json: string | null): StatusFinishPullRequest | null 
 
 function finishGate(json: string | null): StatusFinishGate | null {
   if (!json) return null;
-  const parsed = parseJson<{ status?: string; runUrl?: string; startedAt?: number }>(json, {});
+  const parsed = jsonOr(finishGateSchema, json, {});
   return {
     status: parsed.status ?? null,
     runUrl: parsed.runUrl ?? null,
@@ -652,15 +669,13 @@ export function statusDrafts(db: Database, workspaceId: string, limit = 50): Sta
       baseCommit: row.base_commit,
       stepCount: row.step_count,
       steps: steps.map((step) => {
-        const acceptance = parseJson<AcceptanceCriterion[]>(step.acceptance_json, []).find(
-          (criterion) => criterion.kind === "command",
-        );
+        const acceptance = storedAcceptance(step.acceptance_json).find((criterion) => criterion.kind === "command");
         return {
           key: step.key,
           title: step.title,
           description: step.description,
           acceptance: acceptance?.command ?? null,
-          dependsOn: parseJson<string[]>(step.depends_on_json, []),
+          dependsOn: checkedJson(textListSchema, step.depends_on_json, []),
         };
       }),
     };

@@ -6,7 +6,7 @@ import { enqueueOutbox } from "#src/engine/domain.ts";
 import type { ApprovalRow } from "#src/engine/rows.ts";
 import type { Notifier } from "#src/runtime/notify.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { ConductorError, hashString, mustExist, parseJson } from "#src/shared/core.ts";
+import { ConductorError, hashString, mustExist, parseRecord } from "#src/shared/core.ts";
 import type { Logger } from "#src/shared/logging.ts";
 import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";
@@ -46,7 +46,7 @@ export function requestApproval(host: ApprovalHost, input: ApprovalInput): Appro
 export async function notifyApproval(host: ApprovalHost, approvalId: string): Promise<void> {
   const approval = getApproval(host.db, approvalId);
   if (!approval || host.notifiers.length === 0) return;
-  const payload = parseJson<Record<string, unknown>>(approval.payload_json, {});
+  const payload = parseRecord(approval.payload_json);
   const message = {
     title: approval.kind,
     body: JSON.stringify(payload).slice(0, 1000),

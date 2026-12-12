@@ -1,9 +1,16 @@
 import type { Database } from "bun:sqlite";
 import { z } from "zod";
 import type { DispatchDecision, DispatchGate } from "#src/capabilities/runs/application/dispatch-diagnostics-types.ts";
+import { DISPATCH_GATE_LIST } from "#src/capabilities/runs/application/dispatch-diagnostics-types.ts";
 import { audit } from "#src/engine/domain.ts";
-import { parseJson, toJson } from "#src/shared/core.ts";
-import { checkedRow, checkedRows } from "#src/shared/schema.ts";
+import { toJson } from "#src/shared/core.ts";
+import { checkedRow, checkedRows, jsonOrNull } from "#src/shared/schema.ts";
+
+const storedBlockSchema = z.object({
+  gate: z.enum(DISPATCH_GATE_LIST).nullish(),
+  detail: z.string().nullish(),
+  at: z.number().nullish(),
+});
 
 const recordDispatchBlockedRowSchema = z.object({ at: z.number(), gate: z.string().nullable() });
 
@@ -93,10 +100,7 @@ export function readDispatchBlocked(
       .get(),
   );
   if (!entry) return null;
-  const stored = parseJson<{ gate?: DispatchGate; detail?: string; at?: number } | null>(
-    entry.dispatch_blocked_json,
-    null,
-  );
+  const stored = jsonOrNull(storedBlockSchema, entry.dispatch_blocked_json);
   if (!stored?.gate) return null;
   return {
     stepKey: entry.key,

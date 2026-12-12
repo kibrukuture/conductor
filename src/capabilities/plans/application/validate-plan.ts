@@ -1,3 +1,4 @@
+import { decodeAcceptance } from "#src/agent/acceptance.ts";
 import type { StepInput } from "#src/capabilities/plans/domain/plan.ts";
 import { ConductorError } from "#src/shared/core.ts";
 
@@ -37,6 +38,11 @@ export function validatePlanSteps(steps: StepInput[], externalKeys: ReadonlySet<
     if (!step.key.trim()) throw new ConductorError("invalid_input", "step key is required");
     if (keys.has(step.key)) throw new ConductorError("invalid_input", `duplicate step key: ${step.key}`);
     keys.add(step.key);
+  }
+  for (const step of steps) {
+    if (decodeAcceptance(step.acceptance) === null) {
+      throw new ConductorError("invalid_input", `step ${step.key} has an acceptance criterion of an unknown shape`);
+    }
   }
   for (const step of steps) {
     if (isHandoverStep(step)) {

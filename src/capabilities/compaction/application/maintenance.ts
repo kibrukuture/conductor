@@ -5,7 +5,7 @@ import { decodeMemoryRows } from "#src/engine/row-decoders.ts";
 import { planRowSchema } from "#src/engine/rows.ts";
 import { getPlan, getPlanSteps, getSession } from "#src/engine/store.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { parseJson } from "#src/shared/core.ts";
+import { parseRecord } from "#src/shared/core.ts";
 import { checkedRows } from "#src/shared/schema.ts";
 
 const compactionStatsRowSchema = z.object({ action: z.string(), after_json: z.string().nullable() });
@@ -205,7 +205,7 @@ export class EngineMaintenance {
     let improved = 0;
     let worsened = 0;
     for (const row of rows) {
-      const payload = parseJson<Record<string, unknown>>(row.after_json, {});
+      const payload = parseRecord(row.after_json);
       if (row.action === "session.compacted") {
         compactions++;
         const before = Number(payload["tokensBefore"] ?? 0);

@@ -12,6 +12,7 @@ import {
   type ProtectedResourceMetadata,
   randomVerifier,
   type StoredOAuth,
+  storedOAuthSchema,
 } from "#src/runtime/oauth/support.ts";
 import {
   decodeRegistration,
@@ -19,7 +20,8 @@ import {
   decodeServerMetadata,
   decodeToken,
 } from "#src/runtime/payloads.ts";
-import { ConductorError, hashString, parseJson } from "#src/shared/core.ts";
+import { ConductorError, hashString } from "#src/shared/core.ts";
+import { jsonOrNull } from "#src/shared/schema.ts";
 
 export type {
   AuthorizationServerMetadata,
@@ -65,7 +67,7 @@ export class OAuthClient {
       this.stored = null;
       return null;
     }
-    this.stored = parseJson<StoredOAuth | null>(readFileSync(path, "utf8"), null);
+    this.stored = jsonOrNull(storedOAuthSchema, readFileSync(path, "utf8"));
     return this.stored;
   }
 

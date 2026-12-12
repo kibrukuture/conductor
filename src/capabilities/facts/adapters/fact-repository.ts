@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { z } from "zod";
 import type { Fact, FactScope } from "#src/capabilities/facts/domain/fact.ts";
-import { ConductorError, oneOf, parseJson, ulid } from "#src/shared/core.ts";
+import { ConductorError, oneOf, parseJson, ulid, unknownList } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 
@@ -59,7 +59,7 @@ function toFact(factRow: FactRow): Fact {
     scope,
     subject: factRow.subject,
     claim: factRow.claim,
-    evidence: parseJson<unknown[]>(factRow.evidence_json, []),
+    evidence: unknownList(parseJson(factRow.evidence_json)),
     confidence: factRow.confidence,
     version: factRow.version,
     supersedes: factRow.supersedes,

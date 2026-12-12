@@ -3,7 +3,7 @@ import { z } from "zod";
 import { CHECKER_VERSION } from "#src/capabilities/enforcement/index.ts";
 import { getPlan, getPlanSteps, getSession } from "#src/engine/store.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { parseJson } from "#src/shared/core.ts";
+import { parseJson, unknownList } from "#src/shared/core.ts";
 import { checkedRow } from "#src/shared/schema.ts";
 
 const dayBudgetOfRowSchema = z.object({
@@ -87,9 +87,9 @@ export function briefingInput(host: BriefingHost, planId: string): BriefingInput
     acceptance: {
       steps: getPlanSteps(host.db, planId).map((step) => ({
         key: step.key,
-        acceptance: parseJson<unknown[]>(step.acceptance_json, []),
+        acceptance: unknownList(parseJson(step.acceptance_json)),
       })),
-      finalCheck: parseJson<unknown[]>(plan.final_check_json, []),
+      finalCheck: unknownList(parseJson(plan.final_check_json)),
     },
     budget: {
       dayTokens: budget?.max_tokens ?? null,

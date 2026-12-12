@@ -158,15 +158,19 @@ export function isNetworkError(error: unknown): boolean {
   return cause !== undefined && cause !== error && isNetworkError(cause);
 }
 
-export function parseJson<T>(text: string | null | undefined, fallback: T): T {
-  if (text === null || text === undefined) return fallback;
+/** The parsed text, or null when there is none or it is not JSON. */
+export function parseJson(text: string | null | undefined): unknown {
+  if (text === null || text === undefined) return null;
   try {
-    const parsed: unknown = JSON.parse(text);
-    assertType<T>(parsed);
-    return parsed;
+    return JSON.parse(text);
   } catch {
-    return fallback;
+    return null;
   }
+}
+
+/** The stored JSON object, or an empty one when there is none. */
+export function parseRecord(text: string | null | undefined): Record<string, unknown> {
+  return asRecord(parseJson(text)) ?? {};
 }
 
 export function toJson(document: unknown): string {

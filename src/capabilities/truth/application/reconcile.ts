@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { type AcceptanceCriterion, runAcceptance } from "#src/agent/verify.ts";
+import { storedAcceptance } from "#src/agent/acceptance.ts";
+import { runAcceptance } from "#src/agent/verify.ts";
 import { readGateDiff } from "#src/capabilities/approvals/index.ts";
 import { repairUnverifiedSteps, settleTouchedPlans } from "#src/capabilities/truth/application/repair.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
@@ -11,7 +12,6 @@ import {
   type TruthReport,
   truthCandidateSchema,
 } from "#src/capabilities/truth/domain/reconcile.ts";
-import { parseJson } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { PROTECTED_GATE_FILES } from "#src/shared/gates.ts";
 import { checkedRows } from "#src/shared/schema.ts";
@@ -152,7 +152,7 @@ async function checkStep(
   }
 
   if (options.verifyAcceptance) {
-    const criteria = parseJson<AcceptanceCriterion[]>(candidate.acceptance_json, []);
+    const criteria = storedAcceptance(candidate.acceptance_json);
     const acceptanceRun = await runAcceptance(criteria, {
       workspaceRoot: root,
       db,

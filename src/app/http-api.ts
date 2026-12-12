@@ -9,7 +9,7 @@ import { getSession, listSessions } from "#src/capabilities/sessions/index.ts";
 import { blockStep, listBudgets, listTasks } from "#src/engine/domain.ts";
 import type { Conductor } from "#src/engine/service.ts";
 import { constantTimeEquals } from "#src/runtime/webhooks.ts";
-import { ConductorError, mustExist, oneOf, parseJson, textOf } from "#src/shared/core.ts";
+import { ConductorError, mustExist, oneOf, parseJson, textOf, unknownList } from "#src/shared/core.ts";
 import { checkedRow } from "#src/shared/schema.ts";
 
 const handleApiRequestRowSchema = z.object({ integrity_check: z.string() });
@@ -45,7 +45,7 @@ export async function handleApiRequest(
       if (parts.length === 2 && method === "GET") {
         const session = getSession(conductor.db, parts[1] ?? "");
         if (!session) throw new ConductorError("not_found", `session ${parts[1]}`);
-        return json({ ...session, reasons: parseJson(session.classification_reasons_json, []) });
+        return json({ ...session, reasons: unknownList(parseJson(session.classification_reasons_json)) });
       }
       if (parts.length === 3 && method === "POST") {
         const payload = await body(req, options.maxBodyBytes);

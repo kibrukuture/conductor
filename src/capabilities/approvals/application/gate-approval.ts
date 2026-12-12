@@ -78,7 +78,7 @@ export function checkGateApproval(
   if (approval.status !== "approved") {
     return { ok: false, reason: `approval ${approvalId} is ${approval.status}, not approved`, approvalId };
   }
-  const payload: unknown = parseJson(approval.payload_json, {});
+  const payload: unknown = parseJson(approval.payload_json);
   const payloadRecord = asRecord(payload);
   if (payloadRecord?.["scope"] !== "gate" || !Array.isArray(payloadRecord["paths"])) {
     return { ok: false, reason: `approval ${approvalId} does not cover a gate change`, approvalId };

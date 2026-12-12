@@ -38,12 +38,12 @@ const recordSchema = z.record(z.string(), z.string());
 const delegateSchema = z.object({
   title: z.string(),
   goal: z.string(),
-  steps: z.array(z.lazy(() => stepSchema)),
+  steps: z.array(z.lazy(() => stepInputSchema)),
   kind: z.enum(["explore", "review", "implement", "test"]).optional(),
   tier: z.enum(["small", "standard", "large"]).optional(),
 });
 
-const stepSchema: z.ZodType<StepInput> = z.lazy(() =>
+const stepInputSchema: z.ZodType<StepInput> = z.lazy(() =>
   z.object({
     key: z.string(),
     title: z.string(),
@@ -61,7 +61,7 @@ const stepSchema: z.ZodType<StepInput> = z.lazy(() =>
 export function stepInputsArg(args: Record<string, unknown>, key: string): StepInput[] | undefined {
   const candidate = args[key];
   if (candidate === undefined) return undefined;
-  const parsed = z.array(stepSchema).safeParse(candidate);
+  const parsed = z.array(stepInputSchema).safeParse(candidate);
   if (!parsed.success) throw new ConductorError("invalid_input", `${key} must be an array of steps`);
   return parsed.data;
 }

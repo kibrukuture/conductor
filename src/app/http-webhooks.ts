@@ -1,7 +1,13 @@
+import { z } from "zod";
 import { type HttpOptions, json, readLimited } from "#src/app/http-support.ts";
 import type { Conductor } from "#src/engine/service.ts";
 import { constantTimeEquals, extractChallenge, normalizeWebhook, verifySignature } from "#src/runtime/webhooks.ts";
-import { parseJson } from "#src/shared/core.ts";
+import { jsonOr } from "#src/shared/schema.ts";
+
+const slackPayloadSchema = z.object({
+  user: z.object({ username: z.string().nullish() }).nullish(),
+  actions: z.array(z.object({ action_id: z.string().nullish(), value: z.string().nullish() })).nullish(),
+});
 
 export async function handleWebhookRequest(
   conductor: Conductor,
@@ -26,10 +32,7 @@ export async function handleWebhookRequest(
       return json({ error: { code: "unauthorized", message: "bad slack signature" } }, 401);
     }
     const params = new URLSearchParams(raw);
-    const payload = parseJson<{ user?: { username?: string }; actions?: { action_id?: string; value?: string }[] }>(
-      params.get("payload") ?? "{}",
-      {},
-    );
+    const payload = jsonOr(slackPayloadSchema, params.get("payload") ?? "{}", {});
     const decidedBy = payload.user?.username ?? "slack";
     const outcomes: { approvalId: string; decision: string; error?: string }[] = [];
     for (const action of payload.actions ?? []) {

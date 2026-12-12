@@ -10,10 +10,18 @@ import { sessionRowSchema } from "#src/engine/rows.ts";
 import type { Integration, NormalizedEvent } from "#src/runtime/integrations.ts";
 import type { RuntimeEvent } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { asRecord, ConductorError, isNetworkError, parseJson } from "#src/shared/core.ts";
+import { asRecord, ConductorError, isNetworkError, parseRecord } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import type { Logger } from "#src/shared/logging.ts";
-import { checkedRow } from "#src/shared/schema.ts";
+import { checkedRow, jsonOr } from "#src/shared/schema.ts";
+
+const outboxPayloadSchema = z.object({
+  eventId: z.string().nullish(),
+  approvalId: z.string().nullish(),
+  planId: z.string().nullish(),
+  taskId: z.string().nullish(),
+  runId: z.string().nullish(),
+});
 
 const processOutboxRowSchema = z.object({ status: z.string() });
 
@@ -101,13 +109,7 @@ export async function processOutbox(host: OutboxHost, limit = host.config.tuning
     const now = host.now;
     const row = claimOutbox(host.db, { now, lockMs: 30_000 });
     if (!row) break;
-    const payload = parseJson<{
-      eventId?: string;
-      approvalId?: string;
-      planId?: string;
-      taskId?: string;
-      runId?: string;
-    }>(row.payload_json, {});
+    const payload = jsonOr(outboxPayloadSchema, row.payload_json, {});
     const effectRun = await withEffect(
       { db: host.db, owner: host.ownerId, now: () => host.now },
       {
@@ -131,7 +133,7 @@ export async function processOutbox(host: OutboxHost, limit = host.config.tuning
           return;
         }
         const event = payload.eventId ? getEvent(host.db, payload.eventId) : null;
-        const eventPayload = event ? parseJson<Record<string, unknown>>(event.payload_json, {}) : {};
+        const eventPayload = event ? parseRecord(event.payload_json) : {};
         const runId =
           typeof eventPayload["runId"] === "string"
             ? eventPayload["runId"]

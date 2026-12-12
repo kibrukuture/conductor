@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { storedAcceptance } from "#src/agent/acceptance.ts";
 import { type AcceptanceCriterion, runAcceptance } from "#src/agent/verify.ts";
 import { withEffect } from "#src/capabilities/effects/index.ts";
 import {
@@ -28,7 +29,7 @@ import { recordCompletionVideo } from "#src/capabilities/visual/index.ts";
 import { addPlanStep, audit, evaluatePlan, getWorkspace } from "#src/engine/domain.ts";
 import { getPlanSteps, getSession } from "#src/engine/store.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { hashString, parseJson } from "#src/shared/core.ts";
+import { hashString } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { resolveInside } from "#src/shared/fs.ts";
 import type { Logger } from "#src/shared/logging.ts";
@@ -153,7 +154,7 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
     if (!workspace) continue;
     const head = finalGateHead(plan, workspace.root_path);
     // The plan's own criteria only add to the Conductor check; none replaces it.
-    const criteria = parseJson<AcceptanceCriterion[]>(plan.final_check_json, []);
+    const criteria = storedAcceptance(plan.final_check_json);
     const { recordedCriteria, rest } = splitRecorded(criteria);
     const attemptsRow = checkedRow(
       countRowSchema,
@@ -390,7 +391,7 @@ function recordFinalFailure(
       host.db.query("SELECT final_check_json, status FROM plans WHERE id = ?").get(failure.planId),
     );
     if (plan?.status !== "active") return;
-    const criteria = parseJson<AcceptanceCriterion[]>(plan.final_check_json, []);
+    const criteria = storedAcceptance(plan.final_check_json);
     const repairNumber = finalRepairCount(host.db, failure.planId) + 1;
     const stuckCount = unchangedRepairCount(host.db, failure.planId, outputHash);
     const level = repairLevelAt(stuckCount);
@@ -530,7 +531,7 @@ async function recordPlanVideo(
   const frames: string[] = [];
   const seen = new Set<string>();
   for (const step of getPlanSteps(host.db, planId)) {
-    for (const criterion of parseJson<AcceptanceCriterion[]>(step.acceptance_json, [])) {
+    for (const criterion of storedAcceptance(step.acceptance_json)) {
       if (criterion.kind !== "artifact" || !/\.png$/i.test(criterion.path)) continue;
       const path = resolveInside(root, criterion.path);
       if (!existsSync(path) || seen.has(path)) continue;

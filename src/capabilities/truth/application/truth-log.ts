@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { z } from "zod";
-import { parseJson, ulid } from "#src/shared/core.ts";
+import { parseRecord, ulid } from "#src/shared/core.ts";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 
 const truthHeadRowSchema = z.object({ hash: z.string() });
@@ -125,7 +125,7 @@ export function verifyTruthChain(db: Database, stepId: string | null): TruthChai
         detail: `prev_hash is ${event.prev_hash ?? "null"}, expected ${previousHash ?? "null"}`,
       });
     }
-    const payload = parseJson<Record<string, unknown>>(event.payload_json, {});
+    const payload = parseRecord(event.payload_json);
     const payloadHash = sha256(canonicalJson({ event: event.event, ...payload }));
     const expected = sha256(`${previousHash ?? ""}${payloadHash}`);
     if (event.hash !== expected) {

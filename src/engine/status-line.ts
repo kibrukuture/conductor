@@ -1,7 +1,10 @@
 import type { Database } from "bun:sqlite";
 import { z } from "zod";
-import { parseJson } from "#src/shared/core.ts";
-import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
+import { checkedRow, countRowSchema, jsonOr } from "#src/shared/schema.ts";
+
+const finishErrorSchema = z.object({ check: z.string().nullish(), owner: z.string().nullish() });
+
+const blockedGateSchema = z.object({ gate: z.string().nullish(), detail: z.string().nullish() });
 
 const statusLineRowSchema = z.object({ total: z.number(), done: z.number().nullable() });
 
@@ -41,7 +44,7 @@ function gateClearReason(gate: string): string {
 
 function finishFailure(line: PlanLine, owner: string): string | null {
   if (line.finish_status !== "failed") return null;
-  const error = parseJson<{ check?: string; owner?: string }>(line.finish_error_json ?? "{}", {});
+  const error = jsonOr(finishErrorSchema, line.finish_error_json, {});
   return `blocked. plan ${line.id} finish failed at ${error.check ?? "the finish"}. ${error.owner ?? owner} must fix.`;
 }
 
@@ -92,7 +95,7 @@ export function statusLine(host: StatusLineHost): string {
         .get(activePlan.id, activePlan.version),
     );
     if (step?.dispatch_blocked_json) {
-      const blocked = parseJson<{ gate?: string; detail?: string }>(step.dispatch_blocked_json, {});
+      const blocked = jsonOr(blockedGateSchema, step.dispatch_blocked_json, {});
       const gate = blocked.gate ?? "a dispatch gate";
       if (TRANSIENT_GATES.has(gate)) {
         return `Conductor status: waiting. plan ${activePlan.id} step ${step.key} is waiting on ${gate}: ${blocked.detail ?? ""}. clears when ${gateClearReason(gate)}.`;

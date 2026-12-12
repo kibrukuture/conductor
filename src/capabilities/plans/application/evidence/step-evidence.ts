@@ -7,7 +7,7 @@ import type { StepInput } from "#src/capabilities/plans/domain/plan.ts";
 import { captureEvidence } from "#src/capabilities/truth/index.ts";
 import { auditRecordingBundle } from "#src/capabilities/visual/index.ts";
 import type { StepRow } from "#src/engine/rows.ts";
-import { parseJson } from "#src/shared/core.ts";
+import { parseJson, unknownList } from "#src/shared/core.ts";
 import { resolveInside } from "#src/shared/fs.ts";
 
 type CommandCriterion = Extract<AcceptanceCriterion, { kind: "command" }>;
@@ -172,7 +172,7 @@ export function recordingGap(
   step: { key: string; title: string; description: string; acceptance_json: string },
   root: string,
 ): string | null {
-  const acceptance = parseJson<unknown[]>(step.acceptance_json, []);
+  const acceptance = unknownList(parseJson(step.acceptance_json));
   const artifact = artifactCriteria(acceptance).find((criterion) => criterion.path.startsWith(`${RECORDING_DIR}/`));
   if (!artifact) return null;
   const path = join(root, artifact.path);

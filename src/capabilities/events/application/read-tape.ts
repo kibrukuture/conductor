@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { z } from "zod";
 import type { TapeEntry } from "#src/capabilities/events/domain/event.ts";
-import { parseJson } from "#src/shared/core.ts";
+import { parseRecord } from "#src/shared/core.ts";
 import { checkedRows } from "#src/shared/schema.ts";
 
 const readTapeRowSchema = z.object({
@@ -28,7 +28,7 @@ export function readTape(db: Database, sessionId: string): TapeEntry[] {
       .all(sessionId),
   );
   return rows.map((row) => {
-    const payload = parseJson<Record<string, unknown>>(row.payload_json, {});
+    const payload = parseRecord(row.payload_json);
     const kind: TapeEntry["kind"] =
       row.type === "permission_requested" || row.type === "question_asked"
         ? "tool_call"
