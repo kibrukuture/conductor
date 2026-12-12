@@ -412,4 +412,12 @@ CREATE TABLE run_file_changes (
 CREATE INDEX ix_run_file_changes_run ON run_file_changes(run_id);
 `,
   },
+  {
+    version: 55,
+    name: "step_reviews",
+    sql: `
+ALTER TABLE planning_requests ADD COLUMN step_id TEXT REFERENCES steps(id) ON DELETE SET NULL;
+CREATE INDEX ix_planning_requests_step ON planning_requests(step_id, created_at);
+`,
+  },
 ];

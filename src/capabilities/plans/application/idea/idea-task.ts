@@ -116,7 +116,7 @@ async function advanceIdea(host: IdeaTaskHost, task: TaskRow): Promise<boolean> 
   if (hasRecentRetry) return false;
 
   if (!request) {
-    const sessionId = await openIdeaSession(host, task);
+    const sessionId = await openPlanningSession(host, task.title);
     const goal = task.body ?? task.title;
     createPlanningRequest(host.db, { id: ulid(), sessionId, taskId: task.id, goal, now: host.now });
     return sendWhenIdle(host, mustExist(readTaskRequest(host, task.id), "planning request"));
@@ -129,18 +129,20 @@ async function advanceIdea(host: IdeaTaskHost, task: TaskRow): Promise<boolean> 
     return request.run_id ? false : sendWhenIdle(host, request);
   }
   if (host.now - request.updated_at < retryDelayMs) return false;
-  const sessionId = (await isSessionUsable(host, request)) ? request.session_id : await openIdeaSession(host, task);
+  const sessionId = (await isSessionUsable(host, request))
+    ? request.session_id
+    : await openPlanningSession(host, task.title);
   const reason = request.error ?? "the request was cancelled";
   replacePlanningRequest(host, request, { sessionId, actor: "system", reason });
   return sendWhenIdle(host, mustExist(readTaskRequest(host, task.id), "planning request"));
 }
 
 /** A new session may still be answering its first message. */
-async function sendWhenIdle(host: IdeaTaskHost, request: PlanningRequestRow): Promise<boolean> {
+export async function sendWhenIdle(host: IdeaTaskHost, request: PlanningRequestRow, prompt?: string): Promise<boolean> {
   const session = mustExist(getSession(host.db, request.session_id), "session");
   try {
     if ((await host.runtime.getSession(session.runtime_session_id)).status === "busy") return false;
-    await sendPlanningPrompt(host, request);
+    await sendPlanningPrompt(host, request, prompt);
     return true;
   } catch (error) {
     failPlanningRequest(host, request, String(error).slice(0, 300), host.now);
@@ -148,8 +150,8 @@ async function sendWhenIdle(host: IdeaTaskHost, request: PlanningRequestRow): Pr
   }
 }
 
-/** Each idea gets a session of its own, so two ideas never share a context. */
-async function openIdeaSession(host: IdeaTaskHost, task: TaskRow): Promise<string> {
+/** Each idea, and each judgement of a stuck step, gets a session of its own, so they never share a context. */
+export async function openPlanningSession(host: IdeaTaskHost, title: string): Promise<string> {
   if (!host.runtime.createSession) {
     throw new ConductorError("invalid_input", `runtime ${host.runtime.id} cannot start a session`);
   }
@@ -163,7 +165,7 @@ async function openIdeaSession(host: IdeaTaskHost, task: TaskRow): Promise<strin
   const runtimeSession = await host.runtime.createSession(
     { id: workspace.id, rootPath: workspace.root_path },
     {
-      title: `Conductor: ${task.title}`,
+      title: `Conductor: ${title}`,
       message: "Reply with exactly: ready. Conductor sends the work in the next message.",
     },
   );

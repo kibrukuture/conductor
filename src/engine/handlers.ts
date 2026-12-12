@@ -80,7 +80,8 @@ export function buildHandlers(host: HandlerHost): Record<string, Handler> {
       const payload = parseRecord(event.payload_json);
       const planning = planningRequestOf(host.db, payload);
       if (planning) {
-        if (planning.status === "pending") planLifecycle.settlePlanningRequest(host, planning, payload, now);
+        const settle = planning.step_id ? planLifecycle.settleStepReview : planLifecycle.settlePlanningRequest;
+        if (planning.status === "pending") settle(host, planning, payload, now);
         return;
       }
       const run = resolveRun(host.runs, payload);

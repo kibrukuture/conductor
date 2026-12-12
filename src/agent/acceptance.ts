@@ -68,7 +68,16 @@ export function storedAcceptance(text: string | null | undefined): AcceptanceCri
   return checkedJson(z.array(acceptanceSchema), text, []);
 }
 
-const STRONG_RUNNERS = ["bun", "npm", "node", "docker", "tsc", "pytest", "go", "cargo", "make", "bash", "sh"];
+const STRONG_RUNNERS = ["bun", "bunx", "npm", "node", "docker", "tsc", "pytest", "go", "cargo", "make", "bash", "sh"];
+
+/**
+ * Whether a command proves something by running a program. Reading files proves
+ * nothing about behaviour, and `||` can turn any failure into a pass.
+ */
+export function runsProgram(command: string): boolean {
+  if (command.includes("||")) return false;
+  return new RegExp(`(?:^|[;&|(\`])\\s*(?:${STRONG_RUNNERS.join("|")})\\s+\\S`).test(command);
+}
 
 function segments(command: string): string[] {
   return command
