@@ -12,6 +12,7 @@ import { handleSessionCommand } from "#src/app/cli/commands-session.ts";
 import { handleStewardCommand } from "#src/app/cli/commands-steward.ts";
 import { handleSystemCommand } from "#src/app/cli/commands-system.ts";
 import { helpText } from "#src/app/cli/help-text.ts";
+import { handleKeyCommand } from "#src/app/cli/key-command.ts";
 import { buildConductor, type CliContext, parseArgs } from "#src/app/cli/setup.ts";
 import { updateConductor } from "#src/app/cli/update.ts";
 import { ownerSettingsPath } from "#src/app/config-source.ts";
@@ -63,6 +64,10 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
   // Without a command there was nothing to open the chat on, and the help was shown.
   if (!command) return 0;
   if (command === "update") return updateConductor(context?.out ?? ((text) => process.stdout.write(`${text}\n`)));
+  if (command === "key") {
+    const out = context?.out ?? ((text: string) => process.stdout.write(`${text}\n`));
+    return handleKeyCommand(parsed.flags["remove"] === true, out);
+  }
   // The Conductor check reads no config and no database.
   if (command === "check") {
     return runCheckCommand(parsed, context?.out ?? ((text: string) => process.stdout.write(`${text}\n`)));
