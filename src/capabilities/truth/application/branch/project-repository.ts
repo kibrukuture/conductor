@@ -1,13 +1,15 @@
-import { realpathSync } from "node:fs";
+import { existsSync, readdirSync, realpathSync } from "node:fs";
 import { appendFile, mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { scanSecrets } from "#src/capabilities/truth/application/git-policy.ts";
 import { commitIdentityArgs, git, mainBranch } from "#src/capabilities/truth/application/plan-branch.ts";
 import { ConductorError } from "#src/shared/core.ts";
 
 /** Never part of a first commit, whether or not the project ignores them. */
 const LOCAL_ONLY_PATHS = [".conductor/", "node_modules/", ".DS_Store", ".env", ".env.*", "!.env.example"] as const;
+
+const SHARED_FOLDER_NAMES: ReadonlySet<string> = new Set(["Desktop", "Documents", "Downloads"]);
 
 export interface ProjectRepositoryResult {
   /** True when Conductor made the first commit. */
@@ -34,11 +36,18 @@ export async function ensureProjectRepository(root: string): Promise<ProjectRepo
     throw new ConductorError("invalid_input", "this is not a project folder; go into one first: cd my-project");
   }
   const topLevel = git(root, ["rev-parse", "--show-toplevel"]);
-  const isRepository = topLevel.code === 0 && topLevel.stdout.length > 0;
+  // A home folder kept in git is not the project of everything below it.
+  const isRepository = topLevel.code === 0 && topLevel.stdout.length > 0 && !isHomeFolder(topLevel.stdout);
   if (isRepository && realpathSync(topLevel.stdout) !== realpathSync(root)) {
     throw new ConductorError(
       "invalid_input",
       `${root} is inside the repository ${topLevel.stdout}; run Conductor from that folder`,
+    );
+  }
+  if (!isRepository && isSharedFolder(root)) {
+    throw new ConductorError(
+      "invalid_input",
+      "this folder holds many things of yours, not one project, so nothing is built in it; make a folder for it and open Conductor there: mkdir my-project && cd my-project && conduct",
     );
   }
   if (!isRepository) must(root, ["init", "-q", "-b", "main"]);
@@ -52,6 +61,18 @@ export async function ensureProjectRepository(root: string): Promise<ProjectRepo
   must(root, ["add", "--all"]);
   must(root, [...commitIdentityArgs(root), "commit", "-q", "--no-verify", "--allow-empty", "-m", "Start the project"]);
   return { isCreated: true, savedPaths: [], isApart: false, unsavedReason: null, secretPaths };
+}
+
+function isHomeFolder(path: string): boolean {
+  return realpathSync(path) === realpathSync(homedir());
+}
+
+/** Desktop and the like, or a folder of projects: making it one repository would swallow all of them. */
+function isSharedFolder(root: string): boolean {
+  if (SHARED_FOLDER_NAMES.has(basename(root)) && isHomeFolder(dirname(root))) return true;
+  return readdirSync(root, { withFileTypes: true }).some((entry) => {
+    return entry.isDirectory() && existsSync(join(root, entry.name, ".git"));
+  });
 }
 
 /** Commits what the owner left uncommitted on the main branch, except secrets. */

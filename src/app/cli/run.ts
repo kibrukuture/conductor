@@ -1,5 +1,7 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
 import { backgroundRunStarter } from "#src/app/chat/background-run.ts";
+import { copyText } from "#src/app/chat/clipboard-text.ts";
 import { openChat } from "#src/app/chat/open-chat.ts";
 import { runCheckCommand } from "#src/app/cli/commands-check.ts";
 import { handlePlanCommand } from "#src/app/cli/commands-plan.ts";
@@ -8,6 +10,7 @@ import { handleRunCommand } from "#src/app/cli/commands-run.ts";
 import { handleSessionCommand } from "#src/app/cli/commands-session.ts";
 import { handleStewardCommand } from "#src/app/cli/commands-steward.ts";
 import { handleSystemCommand } from "#src/app/cli/commands-system.ts";
+import { helpText } from "#src/app/cli/help-text.ts";
 import { buildConductor, type CliContext, parseArgs } from "#src/app/cli/setup.ts";
 import { updateConductor } from "#src/app/cli/update.ts";
 import { ownerSettingsPath } from "#src/app/config-source.ts";
@@ -20,39 +23,37 @@ function isLiveCommand(parsed: ReturnType<typeof parseArgs>, command: string): b
   return (command === "run" || command === "status") && !parsed.flags["json"];
 }
 
+/** Says where the work happens when that is not the folder the chat was opened in. */
+function openingText(cwd: string, workspaceRoot: string): string | undefined {
+  if (realpathSync(cwd) === realpathSync(workspaceRoot)) return undefined;
+  return `Working in ${workspaceRoot.replace(homedir(), "~")}`;
+}
+
 export async function runCli(argv: string[], context?: Partial<CliContext>): Promise<number> {
   const parsed = parseArgs(argv);
   const command = parsed.positionalArgs[0];
   const sub = parsed.positionalArgs[1];
   const terminal = ownerTerminal();
-  if (!command && !context && terminal && process.stdin.isTTY) {
-    const { conductor, config } = buildConductor({ configPath: flag(parsed.flags, "config"), terminal });
-    const configPath = conductor.configPath ?? ownerSettingsPath();
-    return openChat({ conductor, config, configPath, startWork: backgroundRunStarter(conductor) }, terminal);
-  }
-  if (!command || command === "help") {
-    (context?.out ?? ((t) => process.stdout.write(`${t}\n`)))(
-      [
-        "conductor                the chat: say what to build, hand over files and pictures, watch it happen",
-        'conductor run "<idea>"   plan it, build it, check it and merge it; run again to continue',
-        "conductor update         bring Conductor itself to the latest version",
-        "conductor status [--json]   the live screen; Ctrl+C closes only the screen",
-        "conductor daemon | sessions | attach <session> | detach <session>",
-        "conductor check [path] [--ref <commit>] [--json]",
-        "conductor classify <request>",
-        "conductor plan create|propose|show|priority|delete|approve|cancel|pause|resume",
-        "conductor step next|done|block|start",
-        "conductor task list|create",
-        "conductor approvals | approve <id> | deny <id>",
-        "conductor fact publish --subject <text> [--scope node|cohort|tree|global] | list [--scope ...] [--subject ...]",
-        "conductor why <step> [--plan <id>] | budget [set --scope day --attempts N --reason <text> [--approval-token T]]",
-        "conductor models [set <role> <model...>] | compaction-stats [--days N] | stop | resume | tick | selfcheck [--dry-run] | doctor | mcp",
-        "conductor repair <step|plan|finish|daemon> <id> --action <action> --reason <text> | repair --legacy [--dry-run] [--yes]",
-        "conductor steward status|run|pause|resume|history|defer <plan> --reason <text>|undefer <plan>",
-      ].join("\n"),
-    );
+  const chatTerminal = process.stdin.isTTY ? terminal : null;
+  if (command === "help" || parsed.flags["help"] || argv.includes("-h") || (!command && (context || !chatTerminal))) {
+    (context?.out ?? ((text) => process.stdout.write(`${text}\n`)))(helpText());
     return 0;
   }
+  if (!command && chatTerminal) {
+    const { conductor, config } = buildConductor({ configPath: flag(parsed.flags, "config"), terminal: chatTerminal });
+    const configPath = conductor.configPath ?? ownerSettingsPath();
+    const host = {
+      conductor,
+      config,
+      configPath,
+      startWork: backgroundRunStarter(conductor),
+      copyText: (text: string) => copyText(text, chatTerminal),
+      openingText: openingText(process.cwd(), conductor.workspaceRoot),
+    };
+    return openChat(host, chatTerminal);
+  }
+  // Without a command there was nothing to open the chat on, and the help was shown.
+  if (!command) return 0;
   if (command === "update") return updateConductor(context?.out ?? ((text) => process.stdout.write(`${text}\n`)));
   // The Conductor check reads no config and no database.
   if (command === "check") {

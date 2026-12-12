@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { projectFolder } from "#src/app/project-folder.ts";
 import { type ConductorConfig, loadConfig } from "#src/shared/config.ts";
 import { assertOutsideWorkspace, stateHome } from "#src/shared/state-dir.ts";
 
@@ -44,7 +45,8 @@ export function resolveConfig(input: {
     assertOutsideWorkspace(workspaceRoot, configPath, "Conductor's config");
     return { config, configPath, workspaceRoot, ignoredProjectConfig: projectConfigOf(workspaceRoot) };
   }
-  const workspaceRoot = resolve(input.cwd, input.env["CONDUCTOR_WORKSPACE"] ?? ".");
+  const chosenRoot = input.env["CONDUCTOR_WORKSPACE"];
+  const workspaceRoot = chosenRoot ? resolve(input.cwd, chosenRoot) : projectFolder(input.cwd, input.env);
   const configPath = ownerSettingsPath(input.env);
   assertOutsideWorkspace(workspaceRoot, configPath, "Conductor's settings");
   const config = { ...loadConfig(configPath, input.env), workspaceRoot };

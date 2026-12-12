@@ -5,6 +5,7 @@
   "private": true,
   "module": "src/index.ts",
   "bin": {
+    "conduct": "./bin/conductor.ts",
     "conductor": "./bin/conductor.ts"
   },
   "scripts": {

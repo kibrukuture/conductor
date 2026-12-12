@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } fr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readChangeSet } from "#src/app/chat/change-set.ts";
-import { listChatMessages } from "#src/app/chat/chat-message.ts";
+import { addChatMessage, listChatMessages } from "#src/app/chat/chat-message.ts";
 import { ChatTerminal } from "#src/app/chat/chat-terminal.ts";
 import { undoOrder } from "#src/app/chat/undo-order.ts";
 import { runCli } from "#src/app/cli.ts";
@@ -28,6 +28,7 @@ const step = {
 const PLAN_REPLY = `\`\`\`json\n${JSON.stringify({ title: "add a greeting", goal: "a file", steps: [step] }, null, 1)}\n\`\`\``;
 
 class ChatRuntime extends FakeRuntime {
+  readonly questions: string[] = [];
   readonly planFiles: (readonly string[])[] = [];
   readonly stepFiles: (readonly string[])[] = [];
 
@@ -38,6 +39,7 @@ class ChatRuntime extends FakeRuntime {
       this.planFiles.push(options.files ?? []);
       this.scriptSession(sessionId, [{ outcome: "ok", payload: { summary: PLAN_REPLY } }]);
     } else if (prompt.startsWith("You answer the owner")) {
+      this.questions.push(prompt);
       const said = prompt.split("The owner says now:\n").at(-1) ?? "";
       const isAgreed = said.startsWith("yes") && prompt.includes("Owner: should the page be blue");
       const meaning = isAgreed ? ": Make it blue." : "";
@@ -63,12 +65,17 @@ function engine() {
   return { conductor, db, root, runtime };
 }
 
+const copiedTexts: string[] = [];
+
 /** Types into a chat and closes it again. Every piece is one chunk, as a terminal sends it. */
 async function chatWith(conductor: Conductor, pieces: readonly (string | (() => boolean))[]): Promise<string> {
   const writes: string[] = [];
   const terminal = { columns: 100, rows: 40, write: (text: string) => writes.push(text) };
   const startWork = () => undefined;
-  const chatTerminal = new ChatTerminal({ conductor, config: CONFIG, configPath: "unused", startWork }, terminal);
+  const chatTerminal = new ChatTerminal(
+    { conductor, config: CONFIG, configPath: "unused", startWork, copyText: (text) => copiedTexts.push(text) },
+    terminal,
+  );
   async function* input() {
     for (const piece of pieces) {
       if (typeof piece === "string") yield Buffer.from(piece);
@@ -178,6 +185,32 @@ test("a run ends by itself when its order is cancelled before it has a plan", as
   const isStarted = () => readTaskRequest(conductor, task.id) !== null;
   await chatWith(conductor, [isStarted, "/cancel", "\r", () => listUnfinishedIdeas(conductor).length === 0]);
   expect(await runCode).toBe(1);
+}, 10_000);
+
+test("text is marked with the mouse and copied, also in the middle of a redraw", async () => {
+  const { conductor, db } = engine();
+  addChatMessage(db, { author: "conductor", body: `The first words ${"and more ".repeat(20)}end.`, now: 1 });
+  copiedTexts.length = 0;
+  const isCopied = (count: number) => () => copiedTexts.length === count;
+  const drawn = await chatWith(conductor, [
+    ...["\u001b[<0;5;4M", "\u001b[<32;9;4M", "\u001b[<0;13;4m", isCopied(1)],
+    ...["\u001b[<0;10;4M", "\u001b[<0;10;4m", "\u001b[<0;10;4M", "\u001b[<0;10;4m", isCopied(2)],
+    ...["\u001b[<0;9;5M", "\u001b[<0;8;4m", isCopied(3)],
+    ...["/copy", "\r", isCopied(4)],
+  ]);
+  expect(copiedTexts.slice(0, 2)).toEqual(["The first", "first"]);
+  // Two rows on the screen, one line in the message.
+  expect(copiedTexts[2]).toStartWith("first words and more");
+  expect(copiedTexts[2]).not.toContain("\n");
+  expect(copiedTexts[3]).toEndWith("and more end.");
+  expect(drawn).toContain("\u001b[7mThe f");
+  expect(drawn).toContain("Text copied");
+}, 10_000);
+
+test("the agent that answers is told who made Conductor", async () => {
+  const { conductor, db, runtime } = engine();
+  await chatWith(conductor, ["who made you", "\r", () => listChatMessages(db).at(-1)?.author === "conductor"]);
+  expect(runtime.questions.join("\n")).toContain("created by Kibru Kuture | github.com/kibrukuture");
 }, 10_000);
 
 test("/stop stops a run nobody watches, and /resume lets the next one work", async () => {
