@@ -1,3 +1,4 @@
+import { asRecord, recordList } from "#src/shared/core.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -15,21 +16,16 @@ function check(ok: boolean, detail: string): Finding {
   return { ok, detail };
 }
 
-function isRecord(input: unknown): input is Record<string, unknown> {
-  return typeof input === "object" && input !== null;
-}
-
 function triggerNames(workflow: Record<string, unknown>): string[] {
   const triggers = workflow["on"];
-  if (Array.isArray(triggers)) return triggers.filter((entry): entry is string => typeof entry === "string");
-  if (isRecord(triggers)) return Object.keys(triggers);
-  return [];
+  if (Array.isArray(triggers)) return triggers.filter((entry) => typeof entry === "string");
+  return Object.keys(asRecord(triggers) ?? {});
 }
 
 function gateSteps(gate: Record<string, unknown>): Record<string, unknown>[] {
   const steps = gate["steps"];
   if (!Array.isArray(steps)) return [];
-  return steps.filter(isRecord);
+  return recordList(steps);
 }
 
 function warningOnly(gate: Record<string, unknown>): boolean {
@@ -45,18 +41,18 @@ function checkWorkflow(workflow: Record<string, unknown>): Finding[] {
 
   const permissions = workflow["permissions"];
   findings.push(
-    check(isRecord(permissions) && permissions["contents"] === "read", "contents: read permission"),
+    check(asRecord(permissions)?.["contents"] === "read", "contents: read permission"),
   );
 
   const jobs = workflow["jobs"];
-  const shard = isRecord(jobs) ? jobs["shard"] : undefined;
-  findings.push(check(isRecord(shard), "job shard exists"));
-  if (!isRecord(shard)) return findings;
+  const shard = asRecord(asRecord(jobs)?.["shard"]);
+  findings.push(check(shard !== null, "job shard exists"));
+  if (!shard) return findings;
   findings.push(check(typeof shard["runs-on"] === "string", "shard has a runner"));
   findings.push(check(!warningOnly(shard), "shard has no continue-on-error or if: false"));
   const strategy = shard["strategy"];
-  const matrix = isRecord(strategy) ? strategy["matrix"] : undefined;
-  const shardList = isRecord(matrix) ? matrix["shard"] : undefined;
+  const matrix = asRecord(strategy)?.["matrix"];
+  const shardList = asRecord(matrix)?.["shard"];
   findings.push(check(Array.isArray(shardList) && shardList.length > 1, "shard matrix has more than one job"));
   const shardSteps = gateSteps(shard);
   const shardRuns = shardSteps.map((step) => (typeof step["run"] === "string" ? step["run"] : ""));
@@ -72,9 +68,9 @@ function checkWorkflow(workflow: Record<string, unknown>): Finding[] {
   findings.push(check(shardRuns.some((run) => run.includes("apt-get install -y ffmpeg")), "shard installs ffmpeg"));
   findings.push(check(shardRuns.some((run) => run.startsWith(SHARD)), "shard uses the native --shard command"));
 
-  const checks = isRecord(jobs) ? jobs["checks"] : undefined;
-  findings.push(check(isRecord(checks), "job checks exists"));
-  if (!isRecord(checks)) return findings;
+  const checks = asRecord(asRecord(jobs)?.["checks"]);
+  findings.push(check(checks !== null, "job checks exists"));
+  if (!checks) return findings;
   findings.push(check(typeof checks["runs-on"] === "string", "checks has a runner"));
   findings.push(check(!warningOnly(checks), "checks has no continue-on-error or if: false"));
   const checkSteps = gateSteps(checks);
@@ -85,15 +81,15 @@ function checkWorkflow(workflow: Record<string, unknown>): Finding[] {
   findings.push(check(runs.some((run) => run.includes("tools:install")), "type tools install runs"));
   findings.push(check(runs.includes(GATE), "exact gate:checks command runs"));
 
-  const gate = isRecord(jobs) ? jobs["gate"] : undefined;
-  findings.push(check(isRecord(gate), "job gate exists"));
-  if (!isRecord(gate)) return findings;
+  const gate = asRecord(asRecord(jobs)?.["gate"]);
+  findings.push(check(gate !== null, "job gate exists"));
+  if (!gate) return findings;
   findings.push(check(gate["name"] === "gate", "job name is gate"));
   findings.push(check(typeof gate["runs-on"] === "string", "gate has a runner"));
   findings.push(check(!warningOnly(gate), "no continue-on-error or if: false"));
   const needs = gate["needs"];
   const needsList = Array.isArray(needs)
-    ? needs.filter((entry): entry is string => typeof entry === "string")
+    ? needs.filter((entry) => typeof entry === "string")
     : typeof needs === "string"
       ? [needs]
       : [];
@@ -122,11 +118,11 @@ function parseWorkflow(): { workflow: Record<string, unknown> | null; findings: 
   if (!existsSync(WORKFLOW)) {
     return { workflow: null, findings: [check(false, `${WORKFLOW} does not exist`)] };
   }
-  const parsed: unknown = Bun.YAML.parse(readFileSync(WORKFLOW, "utf8"));
-  if (!isRecord(parsed)) {
+  const workflow = asRecord(Bun.YAML.parse(readFileSync(WORKFLOW, "utf8")));
+  if (!workflow) {
     return { workflow: null, findings: [check(false, "the workflow is not a YAML mapping")] };
   }
-  return { workflow: parsed, findings: [] };
+  return { workflow, findings: [] };
 }
 
 function runGate(): boolean {

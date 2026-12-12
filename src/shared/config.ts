@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { DEFAULT_CONFIG } from "#src/shared/config-defaults.ts";
 import type { BudgetLimits, ConductorConfig } from "#src/shared/config-types.ts";
-import { assertType, ConductorError, isRecord, parseJson } from "#src/shared/core.ts";
+import { asRecord, assertType, ConductorError, parseJson } from "#src/shared/core.ts";
 
 export { DEFAULT_CONFIG } from "#src/shared/config-defaults.ts";
 export type { BudgetLimits, ConductorConfig } from "#src/shared/config-types.ts";
@@ -17,9 +17,11 @@ function merge<T>(conductorConfig: T, override: unknown): T {
     assertType<T>(override);
     return override;
   }
-  if (isRecord(conductorConfig) && isRecord(override)) {
-    const out: Record<string, unknown> = { ...conductorConfig };
-    for (const [key, entry] of Object.entries(override)) {
+  const conductorConfigRecord = asRecord(conductorConfig);
+  const overrideRecord = asRecord(override);
+  if (conductorConfigRecord && overrideRecord) {
+    const out: Record<string, unknown> = { ...conductorConfigRecord };
+    for (const [key, entry] of Object.entries(overrideRecord)) {
       out[key] = key in out ? merge(out[key], entry) : entry;
     }
     assertType<T>(out);
@@ -51,7 +53,7 @@ export function loadConfig(path?: string, env: Record<string, string | undefined
   if (env["CONDUCTOR_HTTP_PORT"]) envOverride["http"] = { port: Number(env["CONDUCTOR_HTTP_PORT"]) };
   if (env["CONDUCTOR_HTTP_TOKEN"])
     envOverride["http"] = {
-      ...(isRecord(envOverride["http"]) ? envOverride["http"] : {}),
+      ...(asRecord(envOverride["http"]) ?? {}),
       token: env["CONDUCTOR_HTTP_TOKEN"],
     };
   if (env["CONDUCTOR_LOG_LEVEL"]) envOverride["logging"] = { level: env["CONDUCTOR_LOG_LEVEL"] };
@@ -70,10 +72,11 @@ export function loadConfig(path?: string, env: Record<string, string | undefined
  */
 export function persistBudgetLimits(path: string, scope: "workspace" | "plan" | "day", limits: BudgetLimits): void {
   const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
-  if (!isRecord(parsed)) throw new ConductorError("invalid_input", `${path} is not a JSON object`);
-  const budgets = isRecord(parsed["budgets"]) ? parsed["budgets"] : {};
-  const current = isRecord(budgets[scope]) ? budgets[scope] : {};
+  const parsedRecord = asRecord(parsed);
+  if (!parsedRecord) throw new ConductorError("invalid_input", `${path} is not a JSON object`);
+  const budgets = asRecord(parsedRecord["budgets"]) ?? {};
+  const current = asRecord(budgets[scope]) ?? {};
   budgets[scope] = { ...current, ...limits };
-  parsed["budgets"] = budgets;
-  writeFileSync(path, `${JSON.stringify(parsed, null, 2)}\n`);
+  parsedRecord["budgets"] = budgets;
+  writeFileSync(path, `${JSON.stringify(parsedRecord, null, 2)}\n`);
 }

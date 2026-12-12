@@ -22,8 +22,8 @@ import { EngineApi } from "#src/engine/api.ts";
 import type { ModelTarget } from "#src/runtime/runtime.ts";
 
 export abstract class ServiceModels extends EngineApi {
-  declare readonly maintenance: EngineMaintenance;
-  declare readonly sessionAuth: SessionAuth;
+  abstract readonly maintenance: EngineMaintenance;
+  abstract readonly sessionAuth: SessionAuth;
   modelCatalog(): ModelCatalogView {
     return modelCatalog(this);
   }

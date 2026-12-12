@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { getPlan } from "#src/capabilities/plans/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { isRecord, mustExist, parseJson } from "#src/shared/core.ts";
+import { mustExist, parseJson } from "#src/shared/core.ts";
 import { makeCtx } from "#test/helpers.ts";
 
 const STEP = {
@@ -17,7 +17,7 @@ const STEP = {
  */
 describe("the final check criteria", () => {
   test("the config has no gate command a target could set", () => {
-    expect(isRecord(DEFAULT_CONFIG.policy) && "repoGateCommand" in DEFAULT_CONFIG.policy).toBe(false);
+    expect("repoGateCommand" in DEFAULT_CONFIG.policy).toBe(false);
   });
 
   test("createPlan stores no command when the caller supplies none", () => {

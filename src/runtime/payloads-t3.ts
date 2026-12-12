@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isRecord } from "#src/shared/core.ts";
+import { asRecord } from "#src/shared/core.ts";
 import { decode } from "#src/shared/schema.ts";
 
 export interface T3ThreadPayload {
@@ -130,5 +130,5 @@ export function decodeT3Ref(input: unknown): T3RefPayload {
 /** A numeric JSON field, or undefined when it is not a number. */
 
 function recordOf(input: unknown): Record<string, unknown> {
-  return isRecord(input) ? input : {};
+  return asRecord(input) ?? {};
 }

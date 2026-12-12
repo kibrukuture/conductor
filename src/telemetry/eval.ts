@@ -1,6 +1,6 @@
 import { classify } from "#src/agent/classifier.ts";
 import { parsePlanProposal, validateProposal } from "#src/agent/planner.ts";
-import { ConductorError, isRecord, stringList } from "#src/shared/core.ts";
+import { asRecord, ConductorError, stringList } from "#src/shared/core.ts";
 
 export interface EvalExpectation {
   decision?: string;
@@ -26,24 +26,25 @@ export interface EvalResult {
 export function parseEvalCases(cases: unknown): EvalCase[] {
   if (!Array.isArray(cases)) throw new ConductorError("invalid_input", "eval cases must be an array");
   return cases.map((raw, index) => {
-    if (!isRecord(raw)) {
+    const entry = asRecord(raw);
+    if (!entry) {
       throw new ConductorError("invalid_input", `case ${index} must be an object`);
     }
-    const entry = raw;
     if (typeof entry["name"] !== "string" || !entry["name"].trim()) {
       throw new ConductorError("invalid_input", `case ${index} needs a name`);
     }
     if (typeof entry["request"] !== "string" || !entry["request"].trim()) {
       throw new ConductorError("invalid_input", `case ${entry["name"]} needs a request`);
     }
-    if (!isRecord(entry["expect"])) {
+    const expectRecord = asRecord(entry["expect"]);
+    if (!expectRecord) {
       throw new ConductorError("invalid_input", `case ${entry["name"]} needs an expect object`);
     }
-    const stepKeys = stringList(entry["expect"]["stepKeys"]);
+    const stepKeys = stringList(expectRecord["stepKeys"]);
     const expected: EvalExpectation = {
-      ...(typeof entry["expect"]["decision"] === "string" ? { decision: entry["expect"]["decision"] } : {}),
-      ...(typeof entry["expect"]["minScore"] === "number" ? { minScore: entry["expect"]["minScore"] } : {}),
-      ...(typeof entry["expect"]["maxScore"] === "number" ? { maxScore: entry["expect"]["maxScore"] } : {}),
+      ...(typeof expectRecord["decision"] === "string" ? { decision: expectRecord["decision"] } : {}),
+      ...(typeof expectRecord["minScore"] === "number" ? { minScore: expectRecord["minScore"] } : {}),
+      ...(typeof expectRecord["maxScore"] === "number" ? { maxScore: expectRecord["maxScore"] } : {}),
       ...(stepKeys === null ? {} : { stepKeys }),
     };
     return { name: entry["name"], request: entry["request"], expect: expected };

@@ -9,7 +9,7 @@ import {
   type MergeVerdict,
   reviewMergeChunks,
 } from "#src/capabilities/truth/index.ts";
-import { parseJson } from "#src/shared/core.ts";
+import { parseJson, asRecord, recordList } from "#src/shared/core.ts";
 
 export interface PriorPlanFacts {
   readonly id: string;
@@ -21,10 +21,6 @@ export interface PriorPlanFacts {
 /** A prior plan blocks the next one until its branch is merged or abandoned. */
 export function priorPlanBlockers(plans: readonly PriorPlanFacts[]): string[] {
   return plans.filter((plan) => !plan.isMerged && !plan.isAbandoned).map((plan) => plan.id);
-}
-
-function isRecord(input: unknown): input is Record<string, unknown> {
-  return typeof input === "object" && input !== null;
 }
 
 function textOf(input: unknown): string {
@@ -57,11 +53,11 @@ function readChecks(repo: string, head: string): MergeCheck[] {
   });
   if (run.exitCode !== 0) return [];
   const body = parseJson<unknown>(run.stdout.toString(), null);
-  if (!isRecord(body)) return [];
-  const checkRuns = body["check_runs"];
+  const bodyRecord = asRecord(body);
+  if (!bodyRecord) return [];
+  const checkRuns = bodyRecord["check_runs"];
   if (!Array.isArray(checkRuns)) return [];
-  return checkRuns
-    .filter(isRecord)
+  return recordList(checkRuns)
     .filter((check) => check["status"] === "completed" && check["name"] !== "ai-merge-review")
     .map((check) => ({
       name: textOf(check["name"]) || "unknown",
@@ -147,12 +143,15 @@ async function chat(settings: ReviewSettings, model: string, prompt: string): Pr
     throw new Error(`reviewer ${model} returned ${response.status}: ${body.slice(0, 300)}`);
   }
   const body = parseJson<unknown>(await response.text(), null);
-  if (!isRecord(body)) throw new Error("reviewer response is not a JSON object");
-  const choices = body["choices"];
+  const bodyRecord = asRecord(body);
+  if (!bodyRecord) throw new Error("reviewer response is not a JSON object");
+  const choices = bodyRecord["choices"];
   if (!Array.isArray(choices) || choices.length === 0) throw new Error("reviewer response has no choices");
   const choice: unknown = choices[0];
-  if (!isRecord(choice) || !isRecord(choice["message"])) throw new Error("reviewer response has no message");
-  const content = choice["message"]["content"];
+  const choiceRecord = asRecord(choice);
+  const message = asRecord(choiceRecord?.["message"]);
+  if (!message) throw new Error("reviewer response has no message");
+  const content = message["content"];
   if (typeof content !== "string") throw new Error("reviewer message has no text content");
   const reply = parseModelReply(content);
   if (reply === null) throw new Error("reviewer reply is not JSON");

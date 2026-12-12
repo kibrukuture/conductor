@@ -3,7 +3,7 @@ import { acceptanceSchema, decodeAcceptance } from "#src/agent/acceptance.ts";
 import type { PlanProposal, ProposedStep } from "#src/agent/planner.ts";
 import type { AcceptanceCriterion } from "#src/agent/verify.ts";
 import type { StepInput } from "#src/capabilities/plans/domain/plan.ts";
-import { ConductorError, isOneOf } from "#src/shared/core.ts";
+import { ConductorError, oneOf } from "#src/shared/core.ts";
 
 /**
  * Tool arguments arrive as untyped JSON. These helpers narrow at that boundary
@@ -22,7 +22,7 @@ export function oneOfArg<T extends string>(
   allowedOptions: readonly T[],
 ): T | undefined {
   const candidate = args[key];
-  return isOneOf(candidate, allowedOptions) ? candidate : undefined;
+  return oneOf(candidate, allowedOptions);
 }
 
 export function stringRecordArg(args: Record<string, unknown>, key: string): Record<string, string> | undefined {

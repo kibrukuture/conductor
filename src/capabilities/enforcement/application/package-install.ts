@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, symlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { isRecord } from "#src/shared/core.ts";
+import { asRecord } from "#src/shared/core.ts";
 
 /** A registry that answers needs seconds; one that does not must not hold the check. */
 const INSTALL_TIMEOUT_MS = 2 * 60_000;
@@ -15,10 +15,10 @@ function declaredPackages(path: string): string[] {
   } catch {
     return [];
   }
-  if (!isRecord(body)) return [];
+  const bodyRecord = asRecord(body);
+  if (!bodyRecord) return [];
   return ["dependencies", "devDependencies"].flatMap((key) => {
-    const entries = body[key];
-    return isRecord(entries) ? Object.keys(entries) : [];
+    return Object.keys(asRecord(bodyRecord[key]) ?? {});
   });
 }
 

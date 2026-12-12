@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { VerifyCommit } from "#src/agent/verify-commit.ts";
 import { verifyArtifact } from "#src/capabilities/artifacts/index.ts";
-import { hashString, isRecord, textOf } from "#src/shared/core.ts";
+import { asRecord, hashString, textOf } from "#src/shared/core.ts";
 import { resolveInside } from "#src/shared/fs.ts";
 
 export type AcceptanceCriterion =
@@ -210,8 +210,9 @@ async function runFile(
 
 function canonical(input: unknown): string {
   if (Array.isArray(input)) return `[${input.map((entry) => canonical(entry)).join(",")}]`;
-  if (isRecord(input)) {
-    const entries = Object.entries(input).sort(([left], [right]) => left.localeCompare(right));
+  const inputRecord = asRecord(input);
+  if (inputRecord) {
+    const entries = Object.entries(inputRecord).sort(([left], [right]) => left.localeCompare(right));
     return `{${entries.map(([key, entry]) => `${JSON.stringify(key)}:${canonical(entry)}`).join(",")}}`;
   }
   return JSON.stringify(input);
@@ -421,14 +422,12 @@ export async function runAcceptance(criteria: AcceptanceCriterion[], ctx: Verify
 }
 
 export function acceptanceToCommand(criteria: AcceptanceCriterion[]): { command: string; expected: string } {
-  const commands = criteria.filter((c): c is Extract<AcceptanceCriterion, { kind: "command" }> => c.kind === "command");
+  const commands = criteria.filter((c) => c.kind === "command");
   if (commands.length > 0) {
     const command = commands.map((c) => c.command).join(" && ");
     return { command, expected: `exit ${commands[0]?.expectedExit ?? 0}` };
   }
-  const artifacts = criteria.filter(
-    (c): c is Extract<AcceptanceCriterion, { kind: "artifact" }> => c.kind === "artifact",
-  );
+  const artifacts = criteria.filter((c) => c.kind === "artifact");
   if (artifacts.length > 0) {
     const command = artifacts
       .map(
@@ -438,7 +437,7 @@ export function acceptanceToCommand(criteria: AcceptanceCriterion[]): { command:
       .join(" && ");
     return { command, expected: "every artifact exists and is large enough" };
   }
-  const files = criteria.filter((c): c is Extract<AcceptanceCriterion, { kind: "file" }> => c.kind === "file");
+  const files = criteria.filter((c) => c.kind === "file");
   if (files.length > 0) {
     const checks = files.map((f) => {
       const bits = [`test -e ${JSON.stringify(f.path)}`];

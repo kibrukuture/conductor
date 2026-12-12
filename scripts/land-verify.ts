@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { parseTrailers } from "#src/capabilities/truth/index.ts";
-import { rows } from "#src/shared/core.ts";
+import { rows, asRecord, recordList } from "#src/shared/core.ts";
 import { defaultDatabasePath } from "#src/shared/state-dir.ts";
 
 const ROOT = process.env["CONDUCTOR_ROOT"]?.trim() || process.cwd();
@@ -27,19 +27,17 @@ function ghJson(args: readonly string[]): unknown {
   return JSON.parse(run.stdout.toString());
 }
 
-function isRecord(input: unknown): input is Record<string, unknown> {
-  return typeof input === "object" && input !== null;
-}
-
 function repository(): string {
   const body = ghJson(["repo", "view", "--json", "nameWithOwner"]);
-  if (!isRecord(body) || typeof body["nameWithOwner"] !== "string") throw new Error("cannot read the repository name");
-  return body["nameWithOwner"];
+  const bodyRecord = asRecord(body);
+  if (!bodyRecord || typeof bodyRecord["nameWithOwner"] !== "string") throw new Error("cannot read the repository name");
+  return bodyRecord["nameWithOwner"];
 }
 
 function checkRuns(repo: string, sha: string): Map<string, string> {
   const body = ghJson(["api", `repos/${repo}/commits/${sha}/check-runs?per_page=100`]);
-  const runs = isRecord(body) && Array.isArray(body["check_runs"]) ? body["check_runs"].filter(isRecord) : [];
+  const bodyRecord = asRecord(body);
+  const runs = recordList(bodyRecord?.["check_runs"]);
   const found = new Map<string, string>();
   for (const run of runs) {
     const name = typeof run["name"] === "string" ? run["name"] : "";

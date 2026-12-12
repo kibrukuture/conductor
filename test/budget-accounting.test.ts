@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { ConductorError, isRecord, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { asRecord, ConductorError, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { makeCtx } from "#test/helpers.ts";
 
 function budgetConfig(maxAttempts: number) {
@@ -64,9 +64,10 @@ describe("attempt accounting", () => {
     expect(await ctx.conductor.dispatchReadySteps()).toBe(0);
     const status = ctx.conductor.status();
     const blocked: unknown = status["dispatch_blocked"];
-    expect(isRecord(blocked)).toBe(true);
-    if (!isRecord(blocked)) return;
-    expect(blocked["gate"]).toBe("budget_exhausted");
-    expect(blocked["stepKey"]).toBe("one");
+    expect(asRecord(blocked)).not.toBeNull();
+    const blockedRecord = asRecord(blocked);
+    if (!blockedRecord) return;
+    expect(blockedRecord["gate"]).toBe("budget_exhausted");
+    expect(blockedRecord["stepKey"]).toBe("one");
   });
 });

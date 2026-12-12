@@ -1,10 +1,9 @@
 import type { Database } from "bun:sqlite";
 import type { Fact, FactScope } from "#src/capabilities/facts/domain/fact.ts";
-import { ConductorError, parseJson, row as rowOf, rows as rowsOf, ulid } from "#src/shared/core.ts";
+import { ConductorError, oneOf, parseJson, row as rowOf, rows as rowsOf, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 
 export const FACT_SCOPE_LIST = ["node", "cohort", "tree", "global"] as const;
-const FACT_SCOPES: ReadonlySet<string> = new Set(FACT_SCOPE_LIST);
 
 /** A more specific scope sees the broader ones: node sees cohort, tree and global. */
 const SCOPE_RANK: Readonly<Record<FactScope, number>> = { global: 0, tree: 1, cohort: 2, node: 3 };
@@ -45,18 +44,15 @@ interface FactRow {
   readonly updated_at: number;
 }
 
-function isFactScope(scope: string): scope is FactScope {
-  return FACT_SCOPES.has(scope);
-}
-
 function toFact(factRow: FactRow): Fact {
-  if (!isFactScope(factRow.scope)) {
+  const scope = oneOf(factRow.scope, FACT_SCOPE_LIST);
+  if (!scope) {
     throw new ConductorError("internal", `unknown fact scope ${factRow.scope}`);
   }
   return {
     id: factRow.id,
     author: factRow.author,
-    scope: factRow.scope,
+    scope,
     subject: factRow.subject,
     claim: factRow.claim,
     evidence: parseJson<unknown[]>(factRow.evidence_json, []),
@@ -69,7 +65,7 @@ function toFact(factRow: FactRow): Fact {
 }
 
 function validate(input: PublishFactInput): void {
-  if (!isFactScope(input.scope))
+  if (!oneOf(input.scope, FACT_SCOPE_LIST))
     throw new ConductorError("invalid_input", "a fact scope is node, cohort, tree or global");
   if (!input.author.trim()) throw new ConductorError("invalid_input", "a fact needs an author");
   if (!input.subject.trim()) throw new ConductorError("invalid_input", "a fact needs a subject");

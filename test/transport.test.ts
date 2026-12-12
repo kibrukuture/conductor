@@ -4,7 +4,7 @@ import { SessionAuth } from "#src/capabilities/sessions/index.ts";
 import { T3CodeAdapter } from "#src/runtime/runtime/t3.ts";
 import { T3CliAdapter } from "#src/runtime/t3-cli.ts";
 import { type ConductorConfig, DEFAULT_CONFIG, t3Transport } from "#src/shared/config.ts";
-import { isRecord } from "#src/shared/core.ts";
+import { asRecord } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { jsonLogger } from "#src/shared/logging.ts";
 
@@ -28,8 +28,8 @@ beforeAll(() => {
     port: 0,
     async fetch(request) {
       const body: unknown = await request.json();
-      if (!isRecord(body)) return new Response(null, { status: 400 });
-      const message = body;
+      const message = asRecord(body);
+      if (!message) return new Response(null, { status: 400 });
       const method = typeof message["method"] === "string" ? message["method"] : "";
       seen.push({ method, body: message });
       if (message["id"] === undefined) return new Response(null, { status: 202 });

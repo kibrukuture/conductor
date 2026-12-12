@@ -1,4 +1,4 @@
-export { isRepairAction, isRepairEntity, repair } from "#src/capabilities/repairs/application/repair.ts";
+export { repair, repairActionOf, repairEntityOf } from "#src/capabilities/repairs/application/repair.ts";
 export type {
   RepairAction,
   RepairEntity,

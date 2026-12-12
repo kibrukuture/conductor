@@ -302,7 +302,7 @@ export function stewardView(db: Database, workspaceId: string, now: number): Ste
       .filter((key) => !currentKeys.has(key))
       .sort()
       .map((key) => planStepList.filter((step) => step.key === key).sort((a, b) => b.plan_version - a.plan_version)[0])
-      .filter((step): step is StepRow => step !== undefined);
+      .filter((step) => step !== undefined);
     stepsByPlan.set(
       planRow.id,
       [...keptSteps, ...currentSteps].map((step) => stepOf(step)),

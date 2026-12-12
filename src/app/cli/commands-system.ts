@@ -6,7 +6,7 @@ import { listEvents } from "#src/capabilities/events/index.ts";
 import { FACT_SCOPE_LIST, listFacts, publishFact } from "#src/capabilities/facts/index.ts";
 import { writeRoleModels } from "#src/capabilities/models/index.ts";
 
-import { ConductorError, flag, isOneOf } from "#src/shared/core.ts";
+import { ConductorError, flag, oneOf } from "#src/shared/core.ts";
 import { HttpMetricsExporter } from "#src/telemetry/metrics.ts";
 
 export async function handleSystemCommand(
@@ -18,7 +18,7 @@ export async function handleSystemCommand(
   const { conductor } = ctx;
   switch (command) {
     case "fact": {
-      const scope = isOneOf(parsed.flags["scope"], FACT_SCOPE_LIST) ? parsed.flags["scope"] : undefined;
+      const scope = oneOf(parsed.flags["scope"], FACT_SCOPE_LIST);
       if (sub === "publish") {
         try {
           print(
@@ -57,9 +57,9 @@ export async function handleSystemCommand(
       return 0;
     case "models": {
       if (sub === "set") {
-        const role = parsed.positionalArgs[2];
+        const role = oneOf(parsed.positionalArgs[2], ["plan", "execute", "review"]);
         const models = parsed.positionalArgs.slice(3);
-        if (!isOneOf(role, ["plan", "execute", "review"]) || models.length === 0) {
+        if (!role || models.length === 0) {
           throw new ConductorError("invalid_input", "usage: conductor models set <plan|execute|review> <model...>");
         }
         const configPath = conductor.configPath;

@@ -1,16 +1,12 @@
 import type { OAuthClient } from "#src/runtime/oauth.ts";
 import { decodeMcpReply, decodeToolCall, decodeToolList, type McpReply, type McpTool } from "#src/runtime/payloads.ts";
 import type { McpToolClient } from "#src/runtime/runtime.ts";
-import { ConductorError } from "#src/shared/core.ts";
-
-function isRecord(input: unknown): input is Record<string, unknown> {
-  return typeof input === "object" && input !== null;
-}
+import { asRecord, ConductorError, textList } from "#src/shared/core.ts";
 
 function textParts(content: unknown): string {
   if (!Array.isArray(content)) return "";
   return content
-    .map((part) => (isRecord(part) && typeof part["text"] === "string" ? part["text"] : ""))
+    .flatMap((part) => textList([asRecord(part)?.["text"]]))
     .filter((text) => text.length > 0)
     .join("\n");
 }

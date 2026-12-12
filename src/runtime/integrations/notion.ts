@@ -3,13 +3,12 @@ import {
   type Health,
   type Integration,
   type NormalizedEvent,
-  recordList,
   recordOf,
   requestJson,
   stringOrNull,
   withRetry,
 } from "#src/runtime/integrations/support.ts";
-import { isRecord, textOf, unknownList } from "#src/shared/core.ts";
+import { asRecord, recordList, textOf, unknownList } from "#src/shared/core.ts";
 
 export class NotionIntegration implements Integration {
   readonly id = "notion";
@@ -55,9 +54,10 @@ export class NotionIntegration implements Integration {
       const properties = recordOf(page["properties"]);
       const titleParts: string[] = [];
       for (const property of unknownList(Object.values(properties))) {
-        if (!isRecord(property)) continue;
-        for (const entry of unknownList(property["title"])) {
-          const text = isRecord(entry) ? entry["plain_text"] : undefined;
+        const propertyRecord = asRecord(property);
+        if (!propertyRecord) continue;
+        for (const entry of unknownList(propertyRecord["title"])) {
+          const text = asRecord(entry)?.["plain_text"];
           if (typeof text === "string") titleParts.push(text);
         }
       }

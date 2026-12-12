@@ -1,5 +1,5 @@
 import type { Conductor } from "#src/engine/service.ts";
-import { ConductorError, isRecord, stringList } from "#src/shared/core.ts";
+import { asRecord, ConductorError, stringList } from "#src/shared/core.ts";
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -58,25 +58,24 @@ export function validateAgainstSchema(
 ): ValidationIssue | null {
   const type = typeof schema["type"] === "string" ? schema["type"] : undefined;
   if (type === "object") {
-    if (!isRecord(candidate)) {
-      return { path, message: "expected object" };
-    }
-    const object = candidate;
+    const object = asRecord(candidate);
+    if (!object) return { path, message: "expected object" };
     for (const key of stringList(schema["required"]) ?? []) {
       if (object[key] === undefined) return { path: `${path}.${key}`, message: "is required" };
     }
-    const properties = isRecord(schema["properties"]) ? schema["properties"] : {};
+    const properties = asRecord(schema["properties"]) ?? {};
     for (const [key, child] of Object.entries(properties)) {
       if (object[key] === undefined) continue;
-      if (!isRecord(child)) continue;
-      const issue = validateAgainstSchema(child, object[key], `${path}.${key}`);
+      const childRecord = asRecord(child);
+      if (!childRecord) continue;
+      const issue = validateAgainstSchema(childRecord, object[key], `${path}.${key}`);
       if (issue) return issue;
     }
     return null;
   }
   if (type === "array") {
     if (!Array.isArray(candidate)) return { path, message: "expected array" };
-    const schemaEntry = isRecord(schema["items"]) ? schema["items"] : undefined;
+    const schemaEntry = asRecord(schema["items"]) ?? undefined;
     if (schemaEntry) {
       for (let i = 0; i < candidate.length; i++) {
         const issue = validateAgainstSchema(schemaEntry, candidate[i], `${path}[${i}]`);
@@ -98,10 +97,12 @@ export function validateAgainstSchema(
 /** A JSON-RPC request line, narrowed before it reaches the dispatcher. */
 export function parseJsonRpcRequest(line: string): JsonRpcRequest {
   const parsed: unknown = JSON.parse(line);
-  if (!isRecord(parsed) || typeof parsed["method"] !== "string") {
+  const parsedRecord = asRecord(parsed);
+  if (!parsedRecord || typeof parsedRecord["method"] !== "string") {
     throw new ConductorError("invalid_input", "not a JSON-RPC request");
   }
-  const params = isRecord(parsed["params"]) ? parsed["params"] : undefined;
-  const id = typeof parsed["id"] === "string" || typeof parsed["id"] === "number" ? parsed["id"] : null;
-  return { jsonrpc: "2.0", id, method: parsed["method"], ...(params ? { params } : {}) };
+  const params = asRecord(parsedRecord["params"]) ?? undefined;
+  const id =
+    typeof parsedRecord["id"] === "string" || typeof parsedRecord["id"] === "number" ? parsedRecord["id"] : null;
+  return { jsonrpc: "2.0", id, method: parsedRecord["method"], ...(params ? { params } : {}) };
 }

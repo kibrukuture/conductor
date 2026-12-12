@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { loadSkills, parseSkill, renderSkills, type Skill, scoreSkill, selectSkills } from "#src/agent/skills.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
-import { FixedClock, isRecord, mustExist } from "#src/shared/core.ts";
+import { asRecord, FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 const skillText = (name: string, description: string, body: string) =>
@@ -94,7 +94,8 @@ describe("skills", () => {
     // Every gate the skill names must exist in package.json; a skill that
     // invents a check is worse than no skill.
     const pkg: unknown = JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8"));
-    const scripts = isRecord(pkg) && isRecord(pkg["scripts"]) ? pkg["scripts"] : {};
+    const pkgRecord = asRecord(pkg);
+    const scripts = (pkgRecord && asRecord(pkgRecord["scripts"])) ?? {};
     const namedGates = [...types.matchAll(/bun run (lint:[a-z-]+|typecheck:strict)/g)].flatMap((match) =>
       match[1] === undefined ? [] : [match[1]],
     );

@@ -1,17 +1,9 @@
+import {
+  type ArtifactCriterion,
+  artifactCriteria,
+} from "#src/capabilities/plans/application/evidence/artifact-criteria.ts";
 import type { StepInput } from "#src/capabilities/plans/domain/plan.ts";
-import { ConductorError, isRecord } from "#src/shared/core.ts";
-
-interface ArtifactCriterion {
-  kind: "artifact";
-  path: string;
-  mediaType?: string;
-  minBytes?: number;
-  mustChange?: boolean;
-}
-
-function isArtifact(candidate: unknown): candidate is ArtifactCriterion {
-  return isRecord(candidate) && candidate["kind"] === "artifact";
-}
+import { ConductorError } from "#src/shared/core.ts";
 
 function isScreenshot(criterion: ArtifactCriterion): boolean {
   return typeof criterion.mediaType === "string" && criterion.mediaType.startsWith("image/");
@@ -46,7 +38,7 @@ export function ensureVisualEvidence(steps: readonly StepInput[], isEnabled: boo
   if (!isEnabled) return steps.map((step) => ({ ...step }));
   return steps.map((step) => {
     if (!touchesUiSurface(step)) return step;
-    const artifacts = (step.acceptance ?? []).filter(isArtifact);
+    const artifacts = artifactCriteria(step.acceptance);
     if (artifacts.length === 0) {
       return { ...step, acceptance: [...(step.acceptance ?? []), evidenceCriterion(step.key)] };
     }

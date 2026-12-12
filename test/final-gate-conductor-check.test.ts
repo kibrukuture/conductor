@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { runConductorCheck } from "#src/capabilities/enforcement/index.ts";
 import { runFinalGates } from "#src/capabilities/plans/index.ts";
-import { isRecord, mustExist, parseJson, row as rowOf } from "#src/shared/core.ts";
+import { asRecord, mustExist, parseJson, row as rowOf } from "#src/shared/core.ts";
 import { CLEAN_SOURCE, commitAll, fixtureRepo, git, writeFiles } from "#test/enforcement-fixtures.ts";
 import { makeCtx } from "#test/helpers.ts";
 
@@ -47,10 +47,11 @@ async function settledPlanOn(root: string, finalCheck: { kind: "command"; comman
 }
 
 function checkOf(audit: unknown): Record<string, unknown> {
-  if (!isRecord(audit) || typeof audit["after_json"] !== "string") return {};
-  const after = parseJson<unknown>(audit["after_json"], {});
-  const check = isRecord(after) ? after["check"] : undefined;
-  return isRecord(check) ? check : {};
+  const auditRecord = asRecord(audit);
+  if (!auditRecord || typeof auditRecord["after_json"] !== "string") return {};
+  const after = parseJson<unknown>(auditRecord["after_json"], {});
+  const check = asRecord(after)?.["check"];
+  return asRecord(check) ?? {};
 }
 
 describe("the final gate runs the Conductor check", () => {
@@ -64,7 +65,7 @@ describe("the final gate runs the Conductor check", () => {
     expect(repair?.status).toBe("ready");
     expect(repair?.description).toContain("CTS-AS");
     expect(audits).toHaveLength(1);
-    expect(isRecord(audits[0]) && audits[0]["action"]).toBe("plan.final_check_repair_requested");
+    expect(asRecord(audits[0])?.["action"]).toBe("plan.final_check_repair_requested");
     const check = checkOf(audits[0]);
     expect(check["state"]).toBe("noncompliant");
     expect(check["treeHash"]).toBe(git(root, ["rev-parse", "feature^{tree}"]));
@@ -75,9 +76,9 @@ describe("the final gate runs the Conductor check", () => {
     const root = workspaceWithBranch(`${CLEAN_SOURCE}export const extra = 1;\n`);
     const { state, audits } = await settledPlanOn(root, []);
     expect(state.final_check_status).toBe("passed");
-    expect(
-      checkOf(audits.find((audit) => isRecord(audit) && audit["action"] === "plan.final_check_passed")),
-    ).toMatchObject({ state: "compliant" });
+    expect(checkOf(audits.find((audit) => asRecord(audit)?.["action"] === "plan.final_check_passed"))).toMatchObject({
+      state: "compliant",
+    });
   });
 
   test("the plan branch is judged, not the clean master folder", async () => {

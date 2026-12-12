@@ -110,12 +110,12 @@ function main(): number {
     ? [
         audit.runs.atRoot === 0 ? null : `${audit.runs.atRoot} run(s) still claim the shared root`,
         callers.length > 0 ? null : "the reaper is not called anywhere",
-      ].filter((failure): failure is string => failure !== null)
+      ].filter((failure) => failure !== null)
     : [
         audit.seats === 0 ? null : `seats table already has ${audit.seats} rows`,
         audit.runs.total > 0 && audit.runs.atRoot > 0 ? null : "no run points at the shared root",
         callers.length === 0 ? null : `deleteRunWorktree already called in ${callers.join(", ")}`,
-      ].filter((failure): failure is string => failure !== null);
+      ].filter((failure) => failure !== null);
   if (failures.length > 0) {
     for (const failure of failures) console.error(failure);
     return 1;

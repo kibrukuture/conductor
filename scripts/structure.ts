@@ -215,7 +215,7 @@ function summarize(report: StructureReport): string {
     `dependency violations: ${report.dependencyViolations.length}`,
     report.dependencyError ? `dependency tool error: ${report.dependencyError}` : null,
   ]
-    .filter((line): line is string => line !== null)
+    .filter((line) => line !== null)
     .join("\n");
 }
 

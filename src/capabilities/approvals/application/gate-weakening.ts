@@ -1,4 +1,4 @@
-import { isRecord } from "#src/shared/core.ts";
+import { asRecord } from "#src/shared/core.ts";
 
 /**
  * Whether a change to a protected file makes a check weaker, judged from the
@@ -38,7 +38,7 @@ const DISABLING_OPTIONS = ["allowJs", "noCheck", "skipLibCheck"] as const;
 function jsonRecord(text: string): Record<string, unknown> | null {
   try {
     const parsed: unknown = Bun.JSONC.parse(text);
-    return isRecord(parsed) ? parsed : null;
+    return asRecord(parsed);
   } catch {
     return null;
   }
@@ -46,11 +46,11 @@ function jsonRecord(text: string): Record<string, unknown> | null {
 
 function recordAt(source: Record<string, unknown>, key: string): Record<string, unknown> {
   const entry = source[key];
-  return isRecord(entry) ? entry : {};
+  return asRecord(entry) ?? {};
 }
 
 function textList(input: unknown): string[] {
-  return Array.isArray(input) ? input.filter((entry): entry is string => typeof entry === "string") : [];
+  return Array.isArray(input) ? input.filter((entry) => typeof entry === "string") : [];
 }
 
 function weakenedPackage(before: Record<string, unknown>, after: Record<string, unknown>): string | null {

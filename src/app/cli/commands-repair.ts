@@ -1,6 +1,6 @@
 import { type CliContext, type parseArgs, print } from "#src/app/cli/setup.ts";
 import { retryPlanningRequest } from "#src/capabilities/plans/index.ts";
-import { isRepairAction, isRepairEntity, repair } from "#src/capabilities/repairs/index.ts";
+import { repair, repairActionOf, repairEntityOf } from "#src/capabilities/repairs/index.ts";
 import { repairLegacyUnverified } from "#src/capabilities/truth/index.ts";
 
 const USAGE = "usage: conductor repair <step|plan|finish|daemon|planning> <id> --action <action> --reason <text>";
@@ -43,7 +43,8 @@ export async function handleRepairCommand(
     print(await retryPlanningRequest(ctx.conductor, { requestId, actor: "cli", reason }), ctx.out);
     return 0;
   }
-  if (!isRepairEntity(sub)) {
+  const entity = repairEntityOf(sub);
+  if (!entity) {
     ctx.err(USAGE);
     return 1;
   }
@@ -52,8 +53,8 @@ export async function handleRepairCommand(
     ctx.err("a repair needs an entity id");
     return 1;
   }
-  const action = typeof parsed.flags["action"] === "string" ? parsed.flags["action"] : "";
-  if (!isRepairAction(action)) {
+  const action = repairActionOf(typeof parsed.flags["action"] === "string" ? parsed.flags["action"] : "");
+  if (!action) {
     ctx.err(
       "a repair needs --action <rebind|retry-verify|complete|unblock|retry-final|reopen|abandon|retry|adopt-merge|reload|drain>",
     );
@@ -62,7 +63,7 @@ export async function handleRepairCommand(
   const reason = typeof parsed.flags["reason"] === "string" ? parsed.flags["reason"] : "";
   const outcome = repair(
     { db: ctx.db, now: ctx.conductor.clock.now() },
-    { entity: sub, entityId, action, actor: "cli", reason },
+    { entity, entityId, action, actor: "cli", reason },
   );
   print(outcome, ctx.out);
   return 0;

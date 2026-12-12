@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { type PlanRow, type StepInput, validatePlanSteps } from "#src/engine/store.ts";
-import { ConductorError, isRecord, textOf } from "#src/shared/core.ts";
+import { asRecord, ConductorError, textOf } from "#src/shared/core.ts";
 
 export interface ProposedStep extends StepInput {
   acceptance: unknown[];
@@ -53,24 +53,26 @@ export function parsePlanProposal(text: string): PlanProposal {
       `malformed JSON: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
-  if (!isRecord(parsed)) {
+  const parsedRecord = asRecord(parsed);
+  if (!parsedRecord) {
     throw new ConductorError("invalid_input", "the proposal must be a JSON object");
   }
   // Tolerate the common near-misses: `id` for `key`, and a missing title.
-  const rawSteps = Array.isArray(parsed["steps"]) ? parsed["steps"] : [];
+  const rawSteps = Array.isArray(parsedRecord["steps"]) ? parsedRecord["steps"] : [];
   const steps: ProposedStep[] = [];
   for (const entry of rawSteps) {
-    if (!isRecord(entry)) continue;
-    const id = typeof entry["id"] === "string" ? entry["id"] : undefined;
-    const key = typeof entry["key"] === "string" ? entry["key"] : (id ?? "");
-    const title = typeof entry["title"] === "string" ? entry["title"] : key || id || "step";
-    const description = typeof entry["description"] === "string" ? entry["description"] : "";
-    const acceptance = Array.isArray(entry["acceptance"]) ? entry["acceptance"] : [];
-    steps.push({ ...entry, key, title, description, acceptance });
+    const entryRecord = asRecord(entry);
+    if (!entryRecord) continue;
+    const id = typeof entryRecord["id"] === "string" ? entryRecord["id"] : undefined;
+    const key = typeof entryRecord["key"] === "string" ? entryRecord["key"] : (id ?? "");
+    const title = typeof entryRecord["title"] === "string" ? entryRecord["title"] : key || id || "step";
+    const description = typeof entryRecord["description"] === "string" ? entryRecord["description"] : "";
+    const acceptance = Array.isArray(entryRecord["acceptance"]) ? entryRecord["acceptance"] : [];
+    steps.push({ ...entryRecord, key, title, description, acceptance });
   }
-  const rawSummary = typeof parsed["goal"] === "string" ? parsed["goal"] : "";
-  const rawTitle = typeof parsed["title"] === "string" ? parsed["title"] : "";
-  const finishProposal = isRecord(parsed["finish"]) ? parsed["finish"] : undefined;
+  const rawSummary = typeof parsedRecord["goal"] === "string" ? parsedRecord["goal"] : "";
+  const rawTitle = typeof parsedRecord["title"] === "string" ? parsedRecord["title"] : "";
+  const finishProposal = asRecord(parsedRecord["finish"]) ?? undefined;
   return {
     title: rawTitle.trim() ? rawTitle : (rawSummary || steps[0]?.title || "Untitled plan").slice(0, 80),
     goal: rawSummary,
@@ -86,8 +88,8 @@ export function parseCompletion(text: string): { reason: string } | null {
   const fenced = extractFencedJson(text ?? "");
   if (!fenced) return null;
   try {
-    const raw: unknown = JSON.parse(fenced);
-    if (isRecord(raw) && raw["complete"] === true) return { reason: textOf(raw["reason"]) || "goal complete" };
+    const raw = asRecord(JSON.parse(fenced));
+    if (raw?.["complete"] === true) return { reason: textOf(raw["reason"]) || "goal complete" };
   } catch {
     return null;
   }

@@ -6,7 +6,7 @@ import { boundaryTerms, isNegativeCriterion, lintStepAcceptance } from "#src/age
 import { handleMcpMessage } from "#src/app/mcp.ts";
 import { getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { isRecord, mustExist } from "#src/shared/core.ts";
+import { asRecord, mustExist } from "#src/shared/core.ts";
 import { decoded, makeCtx, toolResultOf } from "#test/helpers.ts";
 
 const STRONG: ConductorConfig = {
@@ -20,8 +20,10 @@ const negative = { kind: "command" as const, command: "bun test test/http.test.t
 describe("strong acceptance policy", () => {
   test("the deployment config turns it on", () => {
     const config: unknown = JSON.parse(readFileSync(join(process.cwd(), "conductor.json"), "utf8"));
-    if (!isRecord(config) || !isRecord(config["policy"])) throw new Error("conductor.json has no policy block");
-    expect(config["policy"]["requireStrongAcceptance"]).toBe(true);
+    const configRecord = asRecord(config);
+    const policy = asRecord(configRecord?.["policy"]);
+    if (!policy) throw new Error("conductor.json has no policy block");
+    expect(policy["requireStrongAcceptance"]).toBe(true);
   });
 
   test("boundary terms are found in prose", () => {

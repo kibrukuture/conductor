@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 export interface EvidenceCommandSpec {
   readonly command: string;
   readonly cwd?: string;
@@ -6,53 +8,59 @@ export interface EvidenceCommandSpec {
   readonly record?: boolean;
 }
 
-export interface EvidenceStream {
-  readonly path: string;
-  readonly sha256: string;
-  readonly bytes: number;
-  readonly truncated: boolean;
-}
+const streamSchema = z
+  .object({ path: z.string(), sha256: z.string(), bytes: z.number(), truncated: z.boolean() })
+  .readonly();
 
-export interface EvidenceCommandResult {
-  readonly command: string;
-  readonly cwd: string;
-  readonly exitCode: number | null;
-  readonly hasTimedOut: boolean;
-  readonly durationMs: number;
-  readonly stdout: EvidenceStream;
-  readonly stderr: EvidenceStream;
-  readonly metaPath: string;
-}
+const commandRunSchema = z
+  .object({
+    command: z.string(),
+    cwd: z.string(),
+    exitCode: z.number().nullable(),
+    hasTimedOut: z.boolean(),
+    durationMs: z.number(),
+    stdout: streamSchema,
+    stderr: streamSchema,
+    metaPath: z.string(),
+  })
+  .readonly();
 
-export interface EvidenceArtifact {
-  readonly path: string;
-  readonly sha256: string;
-  readonly bytes: number;
-}
+const artifactSchema = z.object({ path: z.string(), sha256: z.string(), bytes: z.number() }).readonly();
 
-export interface EvidenceTerminal {
-  readonly command: string;
-  readonly durationMs: number;
-  readonly events: number;
-  readonly exitCode: number | null;
-  readonly cast: EvidenceArtifact;
-  readonly gif: EvidenceArtifact;
-  readonly video: EvidenceArtifact;
-}
+const terminalSchema = z
+  .object({
+    command: z.string(),
+    durationMs: z.number(),
+    events: z.number(),
+    exitCode: z.number().nullable(),
+    cast: artifactSchema,
+    gif: artifactSchema,
+    video: artifactSchema,
+  })
+  .readonly();
 
-export interface EvidenceManifest {
-  readonly version: 1;
-  readonly generatedAt: string;
-  readonly stepId: string | null;
-  readonly runId: string | null;
-  readonly commit: string | null;
-  readonly tools: Readonly<Record<string, string | null>>;
-  readonly environment: Readonly<Record<string, string>>;
-  readonly commands: readonly EvidenceCommandResult[];
-  readonly artifacts: readonly EvidenceArtifact[];
-  /** Casts recorded from command criteria that declared record: true. */
-  readonly terminal?: readonly EvidenceTerminal[];
-}
+/** The manifest as it is written to disk, and the only way it is read back. */
+export const evidenceManifestSchema = z
+  .object({
+    version: z.literal(1),
+    generatedAt: z.string(),
+    stepId: z.string().nullable(),
+    runId: z.string().nullable(),
+    commit: z.string().nullable(),
+    tools: z.record(z.string(), z.string().nullable()).readonly(),
+    environment: z.record(z.string(), z.string()).readonly(),
+    commands: z.array(commandRunSchema).readonly(),
+    artifacts: z.array(artifactSchema).readonly(),
+    /** Casts recorded from command criteria that declared record: true. */
+    terminal: z.array(terminalSchema).readonly().exactOptional(),
+  })
+  .readonly();
+
+export type EvidenceStream = z.infer<typeof streamSchema>;
+export type EvidenceCommandResult = z.infer<typeof commandRunSchema>;
+export type EvidenceArtifact = z.infer<typeof artifactSchema>;
+export type EvidenceTerminal = z.infer<typeof terminalSchema>;
+export type EvidenceManifest = z.infer<typeof evidenceManifestSchema>;
 
 export interface EvidenceBundle {
   readonly directory: string;

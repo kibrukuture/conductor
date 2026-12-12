@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { getIntegrationCursor, setIntegrationCursor } from "#src/engine/domain.ts";
 import type { Integration, NormalizedEvent } from "#src/runtime/integrations.ts";
-import { isRecord, textOf } from "#src/shared/core.ts";
+import { asRecord, textOf } from "#src/shared/core.ts";
 
 /** The state one integration poll reads. */
 export interface IntegrationPollHost {
@@ -17,7 +17,7 @@ export async function pollIntegration(host: IntegrationPollHost, integration: In
   let newest = cursor;
   for (const event of events) {
     host.ingestIntegrationEvent(event);
-    const raw = isRecord(event.payload.raw) ? event.payload.raw : {};
+    const raw = asRecord(event.payload.raw) ?? {};
     const candidate =
       raw["updatedAt"] ?? raw["lastSeen"] ?? raw["ts"] ?? raw["last_edited_time"] ?? raw["updated_at"] ?? null;
     const cursorCandidate = textOf(candidate);

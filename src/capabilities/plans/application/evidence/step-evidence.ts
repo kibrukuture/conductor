@@ -1,17 +1,18 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { AcceptanceCriterion } from "#src/agent/verify.ts";
+import { artifactCriteria } from "#src/capabilities/plans/application/evidence/artifact-criteria.ts";
 import { dogfoodGap } from "#src/capabilities/plans/application/evidence/dogfood-evidence.ts";
 import type { StepInput } from "#src/capabilities/plans/domain/plan.ts";
 import { captureEvidence } from "#src/capabilities/truth/index.ts";
 import { auditRecordingBundle } from "#src/capabilities/visual/index.ts";
 import type { StepRow } from "#src/engine/rows.ts";
-import { isRecord, parseJson } from "#src/shared/core.ts";
+import { parseJson } from "#src/shared/core.ts";
 import { resolveInside } from "#src/shared/fs.ts";
 
 type CommandCriterion = Extract<AcceptanceCriterion, { kind: "command" }>;
 
-function isRecorded(criterion: AcceptanceCriterion): criterion is CommandCriterion {
+function isRecorded(criterion: AcceptanceCriterion): boolean {
   return criterion.kind === "command" && criterion.record === true;
 }
 
@@ -25,7 +26,7 @@ export function splitRecorded(criteria: readonly AcceptanceCriterion[]): {
   readonly rest: AcceptanceCriterion[];
 } {
   return {
-    recordedCriteria: criteria.filter(isRecorded),
+    recordedCriteria: criteria.filter((criterion) => criterion.kind === "command").filter(isRecorded),
     rest: criteria.filter((criterion) => !isRecorded(criterion)),
   };
 }
@@ -131,18 +132,6 @@ export const RECORDING_DIR = ".conductor/recordings";
 
 const SESSION_PATTERN = /computer[- ]use|browser[- ]dogfood|desktop session|sandbox session|browser session/i;
 
-interface ArtifactCriterion {
-  kind: "artifact";
-  path: string;
-  mediaType?: string;
-  minBytes?: number;
-  mustChange?: boolean;
-}
-
-function isArtifact(candidate: unknown): candidate is ArtifactCriterion {
-  return isRecord(candidate) && candidate["kind"] === "artifact";
-}
-
 export function recordingArtifactPath(key: string): string {
   const name = key.trim().replace(/[^a-zA-Z0-9._-]+/g, "-") || "step";
   return `${RECORDING_DIR}/${name}/recording.json`;
@@ -161,7 +150,7 @@ export function ensureRecordingEvidence(steps: readonly StepInput[], isEnabled: 
   if (!isEnabled) return steps.map((step) => ({ ...step }));
   return steps.map((step) => {
     if (!touchesRecordingSession(step)) return step;
-    const artifacts = (step.acceptance ?? []).filter(isArtifact);
+    const artifacts = artifactCriteria(step.acceptance);
     if (artifacts.some((artifact) => artifact.path.startsWith(`${RECORDING_DIR}/`))) return step;
     return {
       ...step,
@@ -184,7 +173,7 @@ export function recordingGap(
   root: string,
 ): string | null {
   const acceptance = parseJson<unknown[]>(step.acceptance_json, []);
-  const artifact = acceptance.filter(isArtifact).find((criterion) => criterion.path.startsWith(`${RECORDING_DIR}/`));
+  const artifact = artifactCriteria(acceptance).find((criterion) => criterion.path.startsWith(`${RECORDING_DIR}/`));
   if (!artifact) return null;
   const path = join(root, artifact.path);
   if (!existsSync(path)) return `recording bundle is missing: ${artifact.path}`;

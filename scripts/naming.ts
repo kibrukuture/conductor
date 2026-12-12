@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { isRecord, stringList } from "#src/shared/core.ts";
+import { asRecord, stringList } from "#src/shared/core.ts";
 import { join, relative, resolve } from "node:path";
 import {
   checkCoChangeRegression,
@@ -90,7 +90,8 @@ function existsAt(ref: string, file: string): boolean {
 function readVocabulary(): Set<string> {
   try {
     const parsed: unknown = JSON.parse(readFileSync(resolve(ROOT, "naming-vocabulary.json"), "utf8"));
-    const heads = isRecord(parsed) ? stringList(parsed["heads"]) : null;
+    const parsedRecord = asRecord(parsed);
+    const heads = parsedRecord ? stringList(parsedRecord["heads"]) : null;
     if (heads) return new Set(heads);
   } catch {
     // no vocabulary yet

@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { z } from "zod";
 import { McpHttpClient } from "#src/app/mcp-http.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { ConductorError, isRecord, textList, unknownList } from "#src/shared/core.ts";
+import { asRecord, ConductorError, recordList, textList, unknownList } from "#src/shared/core.ts";
 
 /** One model as the live runtime advertises it. */
 export interface ModelCatalogEntry {
@@ -53,20 +53,15 @@ export function splitModelId(id: string): { provider: string; model: string } {
  * Unknown shapes are ignored rather than guessed.
  */
 export function catalogFromCapabilities(payload: unknown): ModelCatalogEntry[] {
-  const root = isRecord(payload) ? payload : {};
-  const providers = Array.isArray(root["providers"]) ? root["providers"] : [];
   const entries: ModelCatalogEntry[] = [];
-  for (const rawProvider of providers) {
-    if (!isRecord(rawProvider) || !Array.isArray(rawProvider["models"])) continue;
-    for (const rawModel of rawProvider["models"]) {
-      if (!isRecord(rawModel)) continue;
-      const id = rawModel["id"];
+  for (const provider of recordList(asRecord(payload)?.["providers"])) {
+    for (const model of recordList(provider["models"])) {
+      const id = model["id"];
       if (typeof id !== "string" || id.length === 0) continue;
-      const model = rawModel;
       const split = splitModelId(id);
       const options = unknownList(model["options"]);
-      const variant = options.find((option) => isRecord(option) && option["id"] === "variant");
-      const variantList = isRecord(variant) ? variant["values"] : undefined;
+      const variant = options.find((option) => asRecord(option)?.["id"] === "variant");
+      const variantList = asRecord(variant)?.["values"];
       const variants = textList(variantList).filter((value) => value !== "t3:default");
       entries.push({
         provider: split.provider,

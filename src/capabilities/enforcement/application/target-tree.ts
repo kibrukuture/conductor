@@ -22,6 +22,8 @@ export interface TargetTree {
 }
 
 const TYPESCRIPT_SOURCE = /\.(ts|tsx|mts|cts)$/;
+/** `types.d.ts`, `types.d.mts` and `styles.d.css.ts` all declare code nobody checked. */
+const DECLARATION_SOURCE = /\.d\.(?:[^./]+\.)?[mc]?ts$/;
 const JAVASCRIPT_SOURCE = /\.(js|jsx|mjs|cjs)$/;
 const SYMLINK_MODE = "120000";
 
@@ -158,6 +160,8 @@ export function readTargetTree(targetRoot: string, ref: string | null): TargetTr
     const isSource = TYPESCRIPT_SOURCE.test(entry.path);
     if (JAVASCRIPT_SOURCE.test(entry.path)) {
       diagnostics.push(finding(CHECK_RULES.unsupportedFile, entry.path));
+    } else if (DECLARATION_SOURCE.test(entry.path)) {
+      diagnostics.push(finding(CHECK_RULES.declare, entry.path));
     } else if (entry.mode === SYMLINK_MODE) {
       if (isSource) diagnostics.push(finding(CHECK_RULES.unsupportedFile, entry.path, "a symlinked source file"));
     } else {

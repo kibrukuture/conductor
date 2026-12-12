@@ -19,12 +19,47 @@ function isConstType(typeNode: ts.TypeNode): boolean {
   return ts.isTypeReferenceNode(typeNode) && ts.isIdentifier(typeNode.typeName) && typeNode.typeName.text === "const";
 }
 
+/** A function without a body that is not abstract: one line of an overload. */
+function isOverload(node: Node): boolean {
+  if (ts.isFunctionDeclaration(node) || ts.isConstructorDeclaration(node)) return !node.body && !isDeclared(node);
+  if (ts.isMethodDeclaration(node)) {
+    return !node.body && node.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.AbstractKeyword) !== true;
+  }
+  if (!ts.isMethodSignature(node)) return false;
+  const memberList =
+    ts.isInterfaceDeclaration(node.parent) || ts.isTypeLiteralNode(node.parent) ? node.parent.members : [];
+  const first = memberList.find(
+    (member) => ts.isMethodSignature(member) && member.name.getText() === node.name.getText(),
+  );
+  return first !== node;
+}
+
+/** `declare function` has no body either; the declare rule reports it. */
+function isDeclared(node: Node): boolean {
+  return (
+    ts.canHaveModifiers(node) &&
+    ts.getModifiers(node)?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword) === true
+  );
+}
+
+function isVagueType(node: Node): boolean {
+  if (node.kind === ts.SyntaxKind.ObjectKeyword) return true;
+  if (ts.isTypeLiteralNode(node)) return node.members.length === 0;
+  if (!ts.isTypeReferenceNode(node) || !ts.isIdentifier(node.typeName)) return false;
+  return node.typeName.text === "Object" || node.typeName.text === "Function";
+}
+
 /** The rule a node breaks, or null. */
 function ruleOf(node: Node): CheckRule | null {
   if (ts.isAsExpression(node)) return isConstType(node.type) ? null : CHECK_RULES.as;
   if (ts.isTypeAssertionExpression(node)) return CHECK_RULES.angle;
   if (ts.isNonNullExpression(node)) return CHECK_RULES.nonNull;
   if (node.kind === ts.SyntaxKind.AnyKeyword) return CHECK_RULES.any;
+  // `declare module` and `declare global` are rejected whole, as syntax.
+  if (node.kind === ts.SyntaxKind.DeclareKeyword && !ts.isModuleDeclaration(node.parent)) return CHECK_RULES.declare;
+  if (ts.isTypePredicateNode(node) && !node.assertsModifier) return CHECK_RULES.predicate;
+  if (isOverload(node)) return CHECK_RULES.overload;
+  if (isVagueType(node)) return CHECK_RULES.vagueType;
   // `let x!: T` and `field!: T` skip the definite-assignment check the same way.
   if ((ts.isVariableDeclaration(node) || ts.isPropertyDeclaration(node)) && node.exclamationToken) {
     return CHECK_RULES.nonNull;

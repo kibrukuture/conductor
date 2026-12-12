@@ -16,9 +16,9 @@ import { runtimeFailureKindIn } from "#src/runtime/runtime-failure.ts";
 import { assertOutsideWorkspace } from "#src/shared/state-dir.ts";
 
 export abstract class ServicePlans extends ServiceModels {
-  declare readonly notifiers: Notifier[];
-  declare readonly handlers: Record<string, (event: EventRow, now: number) => void>;
-  declare readonly eventStream: EventStream;
+  abstract readonly notifiers: Notifier[];
+  abstract readonly handlers: Record<string, (event: EventRow, now: number) => void>;
+  abstract readonly eventStream: EventStream;
   async proposePlan(input: Parameters<typeof planLifecycle.proposePlan>[1]): Promise<{
     requestId: string;
     promptHash: string;

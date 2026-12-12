@@ -3,12 +3,11 @@ import {
   type Health,
   type Integration,
   type NormalizedEvent,
-  recordList,
   recordOf,
   requestJson,
   withRetry,
 } from "#src/runtime/integrations/support.ts";
-import { ConductorError, textOf } from "#src/shared/core.ts";
+import { ConductorError, recordList, textOf } from "#src/shared/core.ts";
 
 export class SlackIntegration implements Integration {
   readonly id = "slack";

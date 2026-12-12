@@ -11,7 +11,7 @@ import {
   readPlanBranch,
 } from "#src/capabilities/truth/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { isRecord, rows } from "#src/shared/core.ts";
+import { recordList, rows } from "#src/shared/core.ts";
 import { type Database, openDatabase } from "#src/shared/db.ts";
 import { makeCtx } from "#test/helpers.ts";
 
@@ -74,8 +74,7 @@ function branchExists(root: string): boolean {
 }
 
 function recordsOf(input: unknown): Record<string, unknown>[] {
-  if (!Array.isArray(input)) return [];
-  return input.filter((item): item is Record<string, unknown> => isRecord(item));
+  return recordList(input);
 }
 
 describe("plan branch lifecycle", () => {

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { callTool } from "#src/app/mcp/call-tool.ts";
 import { listStewardDecisions, stewardStatus } from "#src/capabilities/steward/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { isRecord, row as rowOf } from "#src/shared/core.ts";
+import { asRecord, row as rowOf } from "#src/shared/core.ts";
 import { errorOf, makeCtx, type TestCtx } from "#test/helpers.ts";
 
 const STEP = {
@@ -56,10 +56,10 @@ describe("the Steward tools", () => {
     const ctx = statusCtx();
     const draft = createPlan(ctx, "next");
     const result = await callTool(ctx.conductor, "conductor_steward_run", {});
-    const advanced = isRecord(result) ? result["advanced"] : null;
-    const decision = isRecord(result) ? result["decision"] : null;
+    const advanced = asRecord(result)?.["advanced"] ?? null;
+    const decision = asRecord(result)?.["decision"] ?? null;
     expect(advanced).toBe(1);
-    expect(isRecord(decision) ? decision["action"] : null).toBe("handoff");
+    expect(asRecord(decision)?.["action"] ?? null).toBe("handoff");
     expect(rowOf<{ status: string }>(ctx.db.query("SELECT status FROM plans WHERE id = ?").get(draft.id))?.status).toBe(
       "active",
     );
@@ -73,7 +73,7 @@ describe("the Steward tools", () => {
     addDecision(ctx, "d-new", "handoff", now);
     const result = await callTool(ctx.conductor, "conductor_steward_history", { limit: 2 });
     expect(result).toEqual(listStewardDecisions(ctx.db, ctx.workspaceId, 2));
-    expect(Array.isArray(result) ? result.map((row) => (isRecord(row) ? row["action"] : null)) : []).toEqual([
+    expect(Array.isArray(result) ? result.map((row) => asRecord(row)?.["action"] ?? null) : []).toEqual([
       "handoff",
       "pool_empty",
     ]);
@@ -93,11 +93,11 @@ describe("the Steward tools", () => {
   test("pause and resume round-trip through the shared row", async () => {
     const ctx = statusCtx();
     const paused = await callTool(ctx.conductor, "conductor_steward_pause", {});
-    expect(isRecord(paused) ? paused["paused"] : null).toBe(true);
-    expect(isRecord(paused) ? paused["state"] : null).toBe("paused");
+    expect(asRecord(paused)?.["paused"] ?? null).toBe(true);
+    expect(asRecord(paused)?.["state"] ?? null).toBe("paused");
 
     const resumed = await callTool(ctx.conductor, "conductor_steward_resume", {});
-    expect(isRecord(resumed) ? resumed["paused"] : null).toBe(false);
-    expect(isRecord(resumed) ? resumed["state"] : null).toBe("idle");
+    expect(asRecord(resumed)?.["paused"] ?? null).toBe(false);
+    expect(asRecord(resumed)?.["state"] ?? null).toBe("idle");
   });
 });

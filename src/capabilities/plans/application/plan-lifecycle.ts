@@ -15,7 +15,7 @@ import {
 } from "#src/engine/domain.ts";
 import type { ApprovalRow, PlanRow, StepRow } from "#src/engine/rows.ts";
 import { getPlan, getSession } from "#src/engine/store.ts";
-import { ConductorError, hashString, isRecord, mustExist, parseJson } from "#src/shared/core.ts";
+import { asRecord, ConductorError, hashString, mustExist, parseJson } from "#src/shared/core.ts";
 
 export { createPlan, updatePlan } from "#src/capabilities/plans/application/plan-authoring.ts";
 export type { PlanLifecycleHost } from "#src/capabilities/plans/application/plan-host.ts";
@@ -29,12 +29,13 @@ interface StoredClassification {
 }
 
 function storedClassification(input: unknown): StoredClassification | null {
-  if (!isRecord(input)) return null;
-  const { score, requestHash, classifierVersion } = input;
+  const inputRecord = asRecord(input);
+  if (!inputRecord) return null;
+  const { score, requestHash, classifierVersion } = inputRecord;
   if (typeof score !== "number" || typeof requestHash !== "string" || typeof classifierVersion !== "string") {
     return null;
   }
-  return { score, reasons: input["reasons"], requestHash, classifierVersion };
+  return { score, reasons: inputRecord["reasons"], requestHash, classifierVersion };
 }
 
 export async function decide(

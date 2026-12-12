@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { isRecord } from "#src/shared/core.ts";
+import { asRecord } from "#src/shared/core.ts";
 
 /**
  * The no-exceptions gate. An exception is a way to make a failing gate pass
@@ -48,10 +48,11 @@ export interface Finding {
 function keysOf(source: string): string[] | null {
   try {
     const parsed: unknown = JSON.parse(source);
-    if (!isRecord(parsed)) return null;
-    const keys = parsed["keys"];
+    const parsedRecord = asRecord(parsed);
+    if (!parsedRecord) return null;
+    const keys = parsedRecord["keys"];
     if (!Array.isArray(keys)) return null;
-    return keys.filter((key): key is string => typeof key === "string");
+    return keys.filter((key) => typeof key === "string");
   } catch {
     return null;
   }
@@ -60,7 +61,7 @@ function keysOf(source: string): string[] | null {
 function nonEmptyObject(source: string): boolean {
   try {
     const parsed: unknown = JSON.parse(source);
-    return isRecord(parsed) && Object.keys(parsed).length > 0;
+    return Object.keys(asRecord(parsed) ?? {}).length > 0;
   } catch {
     return source.trim().length > 0;
   }

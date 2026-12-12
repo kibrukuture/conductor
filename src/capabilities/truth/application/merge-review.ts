@@ -1,5 +1,5 @@
 import { hunkAt, MAX_DIFF_CHARS } from "#src/capabilities/truth/application/merge-diff.ts";
-import { finding, type ReviewFinding, reviewFindings } from "#src/capabilities/truth/application/merge-findings.ts";
+import { finding, reviewFindings } from "#src/capabilities/truth/application/merge-findings.ts";
 import type { CritiqueReply, ReviewReply } from "#src/capabilities/truth/application/merge-referee-prompt.ts";
 import {
   type AdjudicationReply,
@@ -133,15 +133,10 @@ export async function modelReview(
     if (!model.adjudicate) {
       return { findings: blockFindings, promptHash, critiqueHash: null, model: modelName };
     }
-    const findingList = reviewReply.findings
-      .map((entry) => ({ entry, hunk: hunkAt(facts.diff, entry.path, entry.line) }))
-      .filter((item): item is { entry: ReviewFinding; hunk: string } => item.hunk !== null)
-      .map((item) => ({
-        path: item.entry.path,
-        line: item.entry.line,
-        detail: item.entry.detail,
-        hunk: item.hunk,
-      }));
+    const findingList = reviewReply.findings.flatMap((entry) => {
+      const hunkText = hunkAt(facts.diff, entry.path, entry.line);
+      return hunkText === null ? [] : [{ path: entry.path, line: entry.line, detail: entry.detail, hunk: hunkText }];
+    });
     if (findingList.length === 0) {
       return { findings: [], promptHash, critiqueHash: null, model: modelName };
     }

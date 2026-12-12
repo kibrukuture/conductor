@@ -117,3 +117,63 @@ describe("the agent is told the rules", () => {
     expect(prompt.text).toContain(text);
   });
 });
+
+describe("an any nobody wrote", () => {
+  const LEAKS: Readonly<Record<string, string>> = {
+    "an untyped constant": "export const body = JSON.parse(text);",
+    "a typed constant": "export const body: { readonly a: string } = JSON.parse(text);",
+    "a typed return": "export function read(): string { return JSON.parse(text); }",
+    "a typed argument": "export const size = measure(JSON.parse(text));",
+    "a member": "export const name: unknown = JSON.parse(text).name;",
+    "a call": "export const name: unknown = JSON.parse(text)();",
+    "a condition": "export function read(): number { if (JSON.parse(text)) return 1; return 2; }",
+    "joined to a text": 'export const name = "a" + JSON.parse(text);',
+    "a spread": "export const body = { ...JSON.parse(text) };",
+    "a promise of any": "export function read(): Promise<string> { return new Response(text).json(); }",
+    "an awaited any": "export async function read(): Promise<string> { return await new Response(text).json(); }",
+    "an array of any": "export function read(input: unknown): string[] { return Array.isArray(input) ? input : []; }",
+    "an entry of an array of any":
+      "export function read(input: unknown): string { return Array.isArray(input) ? input[0] : text; }",
+  };
+  const PRELUDE =
+    "export const text: string = String(1);\nexport function measure(a: string): number { return a.length; }\n";
+
+  function leaksIn(files: Readonly<Record<string, string>>): string[] {
+    const verdict = runConductorCheck(fixtureRepo({ "src/measure.ts": CLEAN_SOURCE, ...files }));
+    return verdict.diagnostics.map((entry) => `${entry.ruleId} ${entry.file}:${entry.line}`);
+  }
+
+  test("used as a known type is a finding", () => {
+    const files = Object.entries(LEAKS).map(
+      ([name, source]) => [`src/${name.replaceAll(" ", "-")}.ts`, PRELUDE + source] as const,
+    );
+    const found = leaksIn({
+      "tsconfig.json": '{"compilerOptions":{"types":[],"lib":["ESNext","DOM"]}}',
+      ...Object.fromEntries(files),
+    });
+    for (const [file] of files) expect(found).toContain(`CTS-ANY-LEAK ${file}:3`);
+    expect(new Set(found.map((entry) => entry.split(" ")[0]))).toEqual(new Set(["CTS-ANY-LEAK"]));
+  });
+
+  test("held as unknown until it is decoded is not a finding", () => {
+    const source = `${PRELUDE}
+export function read(): unknown { return JSON.parse(text); }
+export const body: unknown = JSON.parse(text);
+export const list: readonly unknown[] = Array.isArray(body) ? body : [];
+export const copy = JSON.stringify(JSON.parse(text));
+export const isMissing = JSON.parse(text) === null || typeof JSON.parse(text) === "string";
+`;
+    expect(leaksIn({ "src/a.ts": source })).toEqual([]);
+  });
+
+  test("a declaration file is a finding by itself", () => {
+    const found = leaksIn({
+      "src/legacy.d.ts": "export function format(a: string): string;\n",
+      "src/css.d.css.ts": "export const a: string;\n",
+    });
+    expect(found.filter((entry) => entry.startsWith("CTS-DECLARE"))).toEqual([
+      "CTS-DECLARE src/css.d.css.ts:1",
+      "CTS-DECLARE src/legacy.d.ts:1",
+    ]);
+  });
+});

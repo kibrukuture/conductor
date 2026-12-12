@@ -17,7 +17,7 @@ import {
 import { listApprovals } from "#src/capabilities/approvals/index.ts";
 import { FACT_SCOPE_LIST, listFacts, publishFact } from "#src/capabilities/facts/index.ts";
 import { getPlan, getPlanSteps, getStep, listPlans } from "#src/capabilities/plans/index.ts";
-import { isRepairAction, isRepairEntity, repair } from "#src/capabilities/repairs/index.ts";
+import { repair, repairActionOf, repairEntityOf } from "#src/capabilities/repairs/index.ts";
 import { getSession, listSessions } from "#src/capabilities/sessions/index.ts";
 import {
   advanceStewardState,
@@ -35,7 +35,7 @@ import { ConductorError, parseJson, row as rowOf, textOf } from "#src/shared/cor
 
 const TASK_STATUSES = ["new", "planned", "in_progress", "done", "dropped"] as const;
 const PLAN_STATUSES = ["draft", "awaiting_approval", "active", "paused", "blocked", "done", "cancelled"] as const;
-const statusServers = new WeakMap<object, ReturnType<typeof startHttpServer>>();
+const statusServers = new WeakMap<Conductor, ReturnType<typeof startHttpServer>>();
 const APPROVAL_STATUSES = ["pending", "approved", "denied", "expired", "cancelled"] as const;
 
 export function resolveWorkspaceId(conductor: Conductor, args: Record<string, unknown>): string {
@@ -242,9 +242,9 @@ export async function callTool(conductor: Conductor, name: string, args: Record<
     case "conductor_compaction_stats":
       return conductor.compactionStats(args["days"] ? Number(args["days"]) : undefined);
     case "conductor_repair": {
-      const entity = textOf(args["entity"]);
-      const action = textOf(args["action"]);
-      if (!isRepairEntity(entity) || !isRepairAction(action)) {
+      const entity = repairEntityOf(textOf(args["entity"]));
+      const action = repairActionOf(textOf(args["action"]));
+      if (!entity || !action) {
         throw new ConductorError("invalid_input", "repair needs a known entity and action");
       }
       return repair(

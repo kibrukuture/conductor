@@ -8,7 +8,7 @@ import { getPlanSteps, runFinalGates, type VerificationHost, verifyStep } from "
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock, isRecord, mustExist, row, rows } from "#src/shared/core.ts";
+import { asRecord, FixedClock, mustExist, row, rows } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { jsonLogger } from "#src/shared/logging.ts";
 import { workspaceStateDir } from "#src/shared/state-dir.ts";
@@ -63,7 +63,7 @@ function audits(db: ReturnType<typeof openDatabase>, action: string, entityId: s
     db.query("SELECT after_json FROM audit_log WHERE action = ? AND entity_id = ? ORDER BY at").all(action, entityId),
   ).map((entry) => {
     const decoded: unknown = JSON.parse(entry.after_json);
-    return isRecord(decoded) ? decoded : {};
+    return asRecord(decoded) ?? {};
   });
 }
 

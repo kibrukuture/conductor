@@ -2,8 +2,10 @@ import { existsSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import type { Diagnostic } from "typescript-compiler";
 import * as ts from "typescript-compiler";
+import { anyLeaks } from "#src/capabilities/enforcement/application/any-leaks.ts";
 import { CHECK_RULES } from "#src/capabilities/enforcement/domain/rule-catalog.ts";
 import type { CheckDiagnostic } from "#src/capabilities/enforcement/domain/verdict.ts";
+import { asRecord } from "#src/shared/core.ts";
 
 /**
  * The target is type-checked with Conductor's compiler and Conductor's
@@ -57,10 +59,6 @@ function typeError(file: string, line: number, column: number, code: number, tex
   };
 }
 
-function isRecord(input: unknown): input is Record<string, unknown> {
-  return typeof input === "object" && input !== null && !Array.isArray(input);
-}
-
 /** Only the location options of the target's own tsconfig, as raw JSON. */
 function targetLocationOptions(root: string): { options: Record<string, unknown>; errors: CheckDiagnostic[] } {
   const path = join(root, "tsconfig.json");
@@ -71,8 +69,8 @@ function targetLocationOptions(root: string): { options: Record<string, unknown>
     return { options: {}, errors: [typeError("tsconfig.json", 1, 1, parsed.error.code, text)] };
   }
   const config: unknown = parsed.config;
-  const compilerOptions = isRecord(config) ? config["compilerOptions"] : undefined;
-  if (!isRecord(compilerOptions)) return { options: {}, errors: [] };
+  const compilerOptions = asRecord(asRecord(config)?.["compilerOptions"]);
+  if (!compilerOptions) return { options: {}, errors: [] };
   const options: Record<string, unknown> = {};
   for (const key of TARGET_OPTION_KEYS) {
     if (key in compilerOptions) options[key] = compilerOptions[key];
@@ -107,5 +105,5 @@ export function typeCheck(root: string, sourceFiles: readonly string[]): CheckDi
     .getPreEmitDiagnostics(program)
     .filter((diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error)
     .map((diagnostic) => toDiagnostic(root, diagnostic));
-  return [...errors, ...findings];
+  return [...errors, ...findings, ...anyLeaks(program, root, sourceFiles)];
 }

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { isRecord } from "#src/shared/core.ts";
+import { asRecord } from "#src/shared/core.ts";
 
 /**
  * The suppression gate. It fails when `src` still carries a bulk ESLint
@@ -64,8 +64,9 @@ describe("the suppression scanner", () => {
 describe("the real tree", () => {
   test("the tree has no bulk suppression and no inline escape", () => {
     const entries: unknown = JSON.parse(readFileSync(SUPPRESSIONS, "utf8"));
-    if (!isRecord(entries)) throw new Error("suppressions file is not an object");
-    expect(suppressions(entries)).toEqual([]);
+    const entriesRecord = asRecord(entries);
+    if (!entriesRecord) throw new Error("suppressions file is not an object");
+    expect(suppressions(entriesRecord)).toEqual([]);
     const files = ROOTS.flatMap((root) => {
       const path = join(ROOT, root);
       return existsSync(path) ? sourceFiles(path) : [];

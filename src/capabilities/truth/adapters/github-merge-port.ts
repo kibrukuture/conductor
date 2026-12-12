@@ -7,6 +7,7 @@ import type {
   MergeProtection,
   PullRequestFacts,
 } from "#src/capabilities/truth/application/auto-merge.ts";
+import { asRecord, recordList } from "#src/shared/core.ts";
 
 interface GhResult {
   readonly code: number;
@@ -27,16 +28,13 @@ async function ghJson(args: readonly string[]): Promise<unknown> {
   return JSON.parse(run.stdout);
 }
 
-function isRecord(input: unknown): input is Record<string, unknown> {
-  return typeof input === "object" && input !== null;
-}
-
 function prFacts(input: unknown): PullRequestFacts | null {
-  if (!isRecord(input)) return null;
-  const number = input["number"];
-  const url = input["url"];
-  const headCommit = input["headRefOid"];
-  const state = input["state"];
+  const inputRecord = asRecord(input);
+  if (!inputRecord) return null;
+  const number = inputRecord["number"];
+  const url = inputRecord["url"];
+  const headCommit = inputRecord["headRefOid"];
+  const state = inputRecord["state"];
   if (typeof number !== "number" || typeof url !== "string" || typeof headCommit !== "string") return null;
   if (state === "OPEN" || state === "open") return { number, url, headSha: headCommit, state: "open" };
   if (state === "MERGED" || state === "merged") return { number, url, headSha: headCommit, state: "merged" };
@@ -68,15 +66,16 @@ export class GitHubMergePort implements MergePort {
     const repo = await ghJson(["api", `repos/${this.repo}`]);
     const rules = await ghJson(["api", `repos/${this.repo}/rules/branches/${this.base}`]);
     const ruleTypes = Array.isArray(rules)
-      ? rules.filter(isRecord).map((rule) => (typeof rule["type"] === "string" ? rule["type"] : ""))
+      ? recordList(rules).map((rule) => (typeof rule["type"] === "string" ? rule["type"] : ""))
       : [];
     let hasAdminBypass = true;
     const rulesetList = await ghJson(["api", `repos/${this.repo}/rulesets`]);
     if (Array.isArray(rulesetList)) {
-      const target = rulesetList.filter(isRecord).find((entry) => entry["name"] === "conductor-master");
+      const target = recordList(rulesetList).find((entry) => entry["name"] === "conductor-master");
       if (target && typeof target["id"] === "number") {
         const detail = await ghJson(["api", `repos/${this.repo}/rulesets/${target["id"]}`]);
-        hasAdminBypass = !isRecord(detail) || detail["current_user_can_bypass"] !== "never";
+        const detailRecord = asRecord(detail);
+        hasAdminBypass = detailRecord?.["current_user_can_bypass"] !== "never";
       }
     }
     let queue: "github" | "serialized-cas" = ruleTypes.includes("merge_queue") ? "github" : "serialized-cas";
@@ -84,7 +83,7 @@ export class GitHubMergePort implements MergePort {
     if (existsSync(marker)) {
       try {
         const parsed: unknown = JSON.parse(readFileSync(marker, "utf8"));
-        if (isRecord(parsed) && parsed["mergeQueue"] === "serialized-cas") queue = "serialized-cas";
+        if (asRecord(parsed)?.["mergeQueue"] === "serialized-cas") queue = "serialized-cas";
       } catch {
         // A malformed marker leaves the rule-based decision in place.
       }
@@ -92,7 +91,7 @@ export class GitHubMergePort implements MergePort {
     return {
       mergeQueue: queue,
       hasAdminBypass,
-      squash: isRecord(repo) && repo["allow_squash_merge"] === true,
+      squash: asRecord(repo)?.["allow_squash_merge"] === true,
       force: !ruleTypes.includes("non_fast_forward"),
       delete: !ruleTypes.includes("deletion"),
     };
@@ -149,8 +148,9 @@ export class GitHubMergePort implements MergePort {
 
   async checks(input: { sha: string }): Promise<readonly CheckFacts[]> {
     const body = await ghJson(["api", `repos/${this.repo}/commits/${input.sha}/check-runs?per_page=100`]);
-    if (!isRecord(body) || !Array.isArray(body["check_runs"])) return [];
-    return body["check_runs"].filter(isRecord).map((run) => ({
+    const bodyRecord = asRecord(body);
+    if (!bodyRecord || !Array.isArray(bodyRecord["check_runs"])) return [];
+    return recordList(bodyRecord["check_runs"]).map((run) => ({
       name: typeof run["name"] === "string" ? run["name"] : "unknown",
       conclusion: typeof run["conclusion"] === "string" ? run["conclusion"] : null,
     }));
@@ -169,7 +169,7 @@ export class GitHubMergePort implements MergePort {
       "--json",
       "databaseId",
     ]);
-    const run = Array.isArray(runs) ? runs.filter(isRecord)[0] : null;
+    const run = Array.isArray(runs) ? recordList(runs)[0] : null;
     if (!run || typeof run["databaseId"] !== "number") return null;
     const reviewDir = mkdtempSync(join(tmpdir(), "conductor-merge-review-"));
     try {
@@ -193,7 +193,8 @@ export class GitHubMergePort implements MergePort {
 
   async enqueue(input: { number: number }): Promise<{ queueId: string }> {
     const pr = await ghJson(["pr", "view", String(input.number), "--json", "id"]);
-    const id = isRecord(pr) && typeof pr["id"] === "string" ? pr["id"] : "";
+    const prRecord = asRecord(pr);
+    const id = prRecord && typeof prRecord["id"] === "string" ? prRecord["id"] : "";
     if (!id) throw new Error(`cannot read the node id of pull request ${input.number}`);
     const body = await ghJson([
       "api",
@@ -203,11 +204,12 @@ export class GitHubMergePort implements MergePort {
       "-f",
       `id=${id}`,
     ]);
-    const payload = isRecord(body) && isRecord(body["data"]) ? body["data"] : null;
-    const entry =
-      payload && isRecord(payload["enqueuePullRequest"]) ? payload["enqueuePullRequest"]["mergeQueueEntry"] : null;
-    if (!isRecord(entry) || typeof entry["id"] !== "string") throw new Error("the merge queue returned no entry");
-    return { queueId: entry["id"] };
+    const bodyRecord = asRecord(body);
+    const payload = bodyRecord && asRecord(bodyRecord["data"]);
+    const entry = (payload && asRecord(payload["enqueuePullRequest"])?.["mergeQueueEntry"]) ?? null;
+    const entryRecord = asRecord(entry);
+    if (!entryRecord || typeof entryRecord["id"] !== "string") throw new Error("the merge queue returned no entry");
+    return { queueId: entryRecord["id"] };
   }
 
   async close(input: { number: number; comment: string }): Promise<void> {

@@ -8,7 +8,7 @@ import { getSession, listSessions } from "#src/capabilities/sessions/index.ts";
 import { blockStep, listBudgets, listTasks } from "#src/engine/domain.ts";
 import type { Conductor } from "#src/engine/service.ts";
 import { constantTimeEquals } from "#src/runtime/webhooks.ts";
-import { ConductorError, isOneOf, mustExist, parseJson, row as rowOf, textOf } from "#src/shared/core.ts";
+import { ConductorError, mustExist, oneOf, parseJson, row as rowOf, textOf } from "#src/shared/core.ts";
 
 const PLAN_STATUSES = ["draft", "awaiting_approval", "active", "paused", "blocked", "done", "cancelled"] as const;
 const APPROVAL_STATUSES = ["pending", "approved", "denied", "expired", "cancelled"] as const;
@@ -57,7 +57,7 @@ export async function handleApiRequest(
     if (parts[0] === "plans") {
       if (parts.length === 1 && method === "GET") {
         const planStatus = url.searchParams.get("status");
-        return json(listPlans(conductor.db, isOneOf(planStatus, PLAN_STATUSES) ? planStatus : undefined));
+        return json(listPlans(conductor.db, oneOf(planStatus, PLAN_STATUSES)));
       }
       if (parts.length === 1 && method === "POST") {
         const payload = await body(req, options.maxBodyBytes);
@@ -126,9 +126,7 @@ export async function handleApiRequest(
     if (parts[0] === "approvals") {
       if (parts.length === 1 && method === "GET") {
         const approvalStatus = url.searchParams.get("status");
-        return json(
-          listApprovals(conductor.db, isOneOf(approvalStatus, APPROVAL_STATUSES) ? approvalStatus : undefined),
-        );
+        return json(listApprovals(conductor.db, oneOf(approvalStatus, APPROVAL_STATUSES)));
       }
       if (parts.length === 3 && method === "POST") {
         const payload = await body(req, options.maxBodyBytes);

@@ -1,3 +1,4 @@
+import { asRecord, recordList, stringList } from "#src/shared/core.ts";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,14 +21,6 @@ interface ApiResult {
 
 function check(ok: boolean, detail: string): Finding {
   return { ok, detail };
-}
-
-function isRecord(input: unknown): input is Record<string, unknown> {
-  return typeof input === "object" && input !== null;
-}
-
-function isStringArray(input: unknown): input is string[] {
-  return Array.isArray(input) && input.every((entry) => typeof entry === "string");
 }
 
 async function gh(args: readonly string[]): Promise<ApiResult> {
@@ -70,14 +63,13 @@ function ruleOf(rules: readonly Record<string, unknown>[], type: string): Record
 function parametersOf(rule: Record<string, unknown> | null): Record<string, unknown> {
   if (!rule) return {};
   const params = rule["parameters"];
-  return isRecord(params) ? params : {};
+  return asRecord(params) ?? {};
 }
 
 function contextNames(parameters: Record<string, unknown>): string[] {
   const entries = parameters["required_status_checks"];
   if (!Array.isArray(entries)) return [];
-  return entries
-    .filter(isRecord)
+  return recordList(entries)
     .map((entry) => (typeof entry["context"] === "string" ? entry["context"] : ""))
     .filter((entry) => entry.length > 0)
     .sort();
@@ -88,7 +80,7 @@ function queueMode(): "github" | "serialized-cas" {
   if (!existsSync(path)) return "github";
   try {
     const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
-    if (isRecord(parsed) && parsed["mergeQueue"] === "serialized-cas") return "serialized-cas";
+    if (asRecord(parsed)?.["mergeQueue"] === "serialized-cas") return "serialized-cas";
   } catch {
     // A malformed marker is treated as no marker, so the check fails.
   }
@@ -148,8 +140,9 @@ function desiredRuleset(): Record<string, unknown> {
 function findRuleset(list: unknown, name: string): { id: number } | null {
   if (!Array.isArray(list)) return null;
   for (const entry of list) {
-    if (!isRecord(entry)) continue;
-    if (entry["name"] === name && typeof entry["id"] === "number") return { id: entry["id"] };
+    const entryRecord = asRecord(entry);
+    if (!entryRecord) continue;
+    if (entryRecord["name"] === name && typeof entryRecord["id"] === "number") return { id: entryRecord["id"] };
   }
   return null;
 }
@@ -162,12 +155,13 @@ function compareRuleset(ruleset: Record<string, unknown>): Finding[] {
   findings.push(check(ruleset["bypass_actors"] === undefined || Array.isArray(ruleset["bypass_actors"]) && ruleset["bypass_actors"].length === 0, "no bypass actors"));
 
   const conditions = ruleset["conditions"];
-  const refName = isRecord(conditions) && isRecord(conditions["ref_name"]) ? conditions["ref_name"] : null;
+  const conditionsRecord = asRecord(conditions);
+  const refName = conditionsRecord && asRecord(conditionsRecord["ref_name"]);
   const includes = refName ? refName["include"] : null;
-  findings.push(check(isStringArray(includes) && includes.includes(`refs/heads/${BRANCH}`), `ruleset includes refs/heads/${BRANCH}`));
+  findings.push(check(stringList(includes)?.includes(`refs/heads/${BRANCH}`) === true, `ruleset includes refs/heads/${BRANCH}`));
 
   const rawRules = ruleset["rules"];
-  const rules = Array.isArray(rawRules) ? rawRules.filter(isRecord) : [];
+  const rules = recordList(rawRules);
   findings.push(check(ruleOf(rules, "deletion") !== null, "deletion is blocked"));
   findings.push(check(ruleOf(rules, "non_fast_forward") !== null, "force pushes are blocked"));
 
@@ -179,7 +173,7 @@ function compareRuleset(ruleset: Record<string, unknown>): Finding[] {
   const methods = pull["allowed_merge_methods"];
   findings.push(
     check(
-      isStringArray(methods) && [...methods].sort().join(",") === "merge,rebase",
+      stringList(methods)?.sort().join(",") === "merge,rebase",
       "merge and rebase allowed, squash disabled",
     ),
   );
@@ -205,13 +199,14 @@ function compareRuleset(ruleset: Record<string, unknown>): Finding[] {
 
 async function repoFacts(): Promise<{ admin: boolean; allowSquash: boolean; allowMerge: boolean; allowRebase: boolean }> {
   const repo = await ghJson(["api", `repos/${REPO}`]);
-  if (!isRecord(repo)) throw new Error("repo response is not an object");
-  const permissions = repo["permissions"];
+  const repoRecord = asRecord(repo);
+  if (!repoRecord) throw new Error("repo response is not an object");
+  const permissions = repoRecord["permissions"];
   return {
-    admin: isRecord(permissions) && permissions["admin"] === true,
-    allowSquash: repo["allow_squash_merge"] === true,
-    allowMerge: repo["allow_merge_commit"] === true,
-    allowRebase: repo["allow_rebase_merge"] === true,
+    admin: asRecord(permissions)?.["admin"] === true,
+    allowSquash: repoRecord["allow_squash_merge"] === true,
+    allowMerge: repoRecord["allow_merge_commit"] === true,
+    allowRebase: repoRecord["allow_rebase_merge"] === true,
   };
 }
 
@@ -220,7 +215,7 @@ async function currentRuleset(): Promise<Record<string, unknown> | null> {
   const found = findRuleset(list, RULESET);
   if (!found) return null;
   const detail = await ghJson(["api", `repos/${REPO}/rulesets/${found.id}`]);
-  return isRecord(detail) ? detail : null;
+  return asRecord(detail);
 }
 
 function print(findings: readonly Finding[]): boolean {

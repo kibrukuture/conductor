@@ -3,7 +3,7 @@ import { callTool } from "#src/app/mcp/call-tool.ts";
 import { statusSnapshot } from "#src/app/status-card.ts";
 import { stewardStatus } from "#src/capabilities/steward/application/status.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { isRecord } from "#src/shared/core.ts";
+import { asRecord } from "#src/shared/core.ts";
 import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
 const STEP = {
@@ -201,7 +201,7 @@ describe("the Steward status row", () => {
     const card = statusSnapshot(ctx.conductor).steward;
     const status = ctx.conductor.status()["steward"];
     const tool = await callTool(ctx.conductor, "conductor_status", {});
-    const toolSteward = isRecord(tool) ? tool["steward"] : null;
+    const toolSteward = asRecord(tool)?.["steward"] ?? null;
 
     expect(card).toEqual(row);
     expect(status).toEqual(row);

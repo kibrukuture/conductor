@@ -43,7 +43,7 @@ export class Conductor extends ServiceRuntime {
   override readonly db: Database;
   readonly clock: Clock;
   override readonly config: ConductorConfig;
-  declare readonly configPath?: string;
+  override readonly configPath?: string;
   readonly modelCatalogSource?: ModelCatalogSource;
   override readonly runtime: RuntimeAdapter;
   override readonly runtimes: Record<string, RuntimeAdapter>;
@@ -56,9 +56,9 @@ export class Conductor extends ServiceRuntime {
   override readonly notifiers: Notifier[];
   override readonly skills: Skill[];
   override readonly health: ConnectionHealth;
-  declare readonly metrics?: Metrics;
+  override readonly metrics?: Metrics;
   override readonly sound: SoundPlayer;
-  declare readonly tracer?: Tracer;
+  override readonly tracer?: Tracer;
   readonly reauthOAuth?: (capture: (url: string) => void) => OAuthSession;
   readonly reauthMintCode?: () => { code: string; expiresAt: string };
   override readonly handlers: Record<string, (event: EventRow, now: number) => void> = {};
