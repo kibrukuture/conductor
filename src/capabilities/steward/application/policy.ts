@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { StewardView } from "#src/capabilities/steward/application/view.ts";
 import { rows as rowsOf } from "#src/shared/core.ts";
+import { checkedRows, idRowSchema } from "#src/shared/schema.ts";
 
 export type StewardSelectionResult =
   | { readonly planId: string }
@@ -15,7 +16,8 @@ export type StewardSelectionResult =
 export function selectNext(db: Database, stewardSnapshot: StewardView): StewardSelectionResult {
   const workspaceId = stewardSnapshot.workspace.id;
   const baseScope = isRepoWorkspace(stewardSnapshot.workspace.rootPath) ? "p.base_commit IS NOT NULL" : "1 = 1";
-  const selectionRow = rowsOf<{ id: string }>(
+  const selectionRow = checkedRows(
+    idRowSchema,
     db
       .query(
         `SELECT p.id

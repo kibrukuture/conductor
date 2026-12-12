@@ -1,123 +1,137 @@
-export type ApprovalStatus = "pending" | "approved" | "denied" | "expired" | "cancelled";
-export type TaskStatus = "new" | "planned" | "in_progress" | "done" | "dropped";
+import { z } from "zod";
 
-export interface WorkspaceRow {
-  id: string;
-  name: string;
-  root_path: string;
-  policy_json: string;
-  created_at: number;
-  updated_at: number;
-}
+const APPROVAL_STATUS_LIST = ["pending", "approved", "denied", "expired", "cancelled"] as const;
+export type ApprovalStatus = (typeof APPROVAL_STATUS_LIST)[number];
+const TASK_STATUS_LIST = ["new", "planned", "in_progress", "done", "dropped"] as const;
+export type TaskStatus = (typeof TASK_STATUS_LIST)[number];
 
-export interface AttemptRow {
-  id: string;
-  run_id: string;
-  number: number;
-  prompt_hash: string;
-  result: string | null;
-  failure_json: string | null;
-  created_at: number;
-  updated_at: number;
-}
+export const workspaceRowSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  root_path: z.string(),
+  policy_json: z.string(),
+  created_at: z.number(),
+  updated_at: z.number(),
+});
+export type WorkspaceRow = z.infer<typeof workspaceRowSchema>;
 
-export interface ApprovalRow {
-  id: string;
-  session_id: string | null;
-  plan_id: string | null;
-  step_id: string | null;
-  run_id: string | null;
-  kind: string;
-  payload_json: string;
-  status: ApprovalStatus;
-  channel: string;
-  token_hash: string | null;
-  requested_at: number;
-  expires_at: number;
-  decided_at: number | null;
-  decided_by: string | null;
-  reason: string | null;
-  created_at: number;
-  updated_at: number;
-}
+export const attemptRowSchema = z.object({
+  id: z.string(),
+  run_id: z.string(),
+  number: z.number(),
+  prompt_hash: z.string(),
+  result: z.string().nullable(),
+  failure_json: z.string().nullable(),
+  created_at: z.number(),
+  updated_at: z.number(),
+});
+export type AttemptRow = z.infer<typeof attemptRowSchema>;
 
-export interface TaskRow {
-  id: string;
-  source: string;
-  source_id: string;
-  title: string;
-  body: string | null;
-  url: string | null;
-  status: TaskStatus;
-  priority: number;
-  plan_id: string | null;
-  dedupe_key: string;
-  created_at: number;
-  updated_at: number;
-}
+export const approvalRowSchema = z.object({
+  id: z.string(),
+  session_id: z.string().nullable(),
+  plan_id: z.string().nullable(),
+  step_id: z.string().nullable(),
+  run_id: z.string().nullable(),
+  kind: z.string(),
+  payload_json: z.string(),
+  status: z.enum(APPROVAL_STATUS_LIST),
+  channel: z.string(),
+  token_hash: z.string().nullable(),
+  requested_at: z.number(),
+  expires_at: z.number(),
+  decided_at: z.number().nullable(),
+  decided_by: z.string().nullable(),
+  reason: z.string().nullable(),
+  created_at: z.number(),
+  updated_at: z.number(),
+});
+export type ApprovalRow = z.infer<typeof approvalRowSchema>;
 
-export interface OutboxRow {
-  id: string;
-  topic: string;
-  payload_json: string;
-  status: "pending" | "processing" | "done" | "failed" | "cancelled" | "dead_letter";
-  attempts: number;
-  available_at: number;
-  locked_until: number | null;
-  last_error: string | null;
-  dedupe_key: string | null;
-  next_retry_at: number | null;
-  dead_letter_reason: string | null;
-  created_at: number;
-  updated_at: number;
-}
+export const taskRowSchema = z.object({
+  id: z.string(),
+  source: z.string(),
+  source_id: z.string(),
+  title: z.string(),
+  body: z.string().nullable(),
+  url: z.string().nullable(),
+  status: z.enum(TASK_STATUS_LIST),
+  priority: z.number(),
+  plan_id: z.string().nullable(),
+  dedupe_key: z.string(),
+  created_at: z.number(),
+  updated_at: z.number(),
+});
+export type TaskRow = z.infer<typeof taskRowSchema>;
 
-export interface MemoryRow {
-  id: string;
-  workspace_id: string;
-  plan_id: string | null;
-  kind: string;
-  text: string;
-  tags_json: string;
-  created_at: number;
-  updated_at: number;
-}
+export const outboxRowSchema = z.object({
+  id: z.string(),
+  topic: z.string(),
+  payload_json: z.string(),
+  status: z.enum(["pending", "processing", "done", "failed", "cancelled", "dead_letter"]),
+  attempts: z.number(),
+  available_at: z.number(),
+  locked_until: z.number().nullable(),
+  last_error: z.string().nullable(),
+  dedupe_key: z.string().nullable(),
+  next_retry_at: z.number().nullable(),
+  dead_letter_reason: z.string().nullable(),
+  created_at: z.number(),
+  updated_at: z.number(),
+});
+export type OutboxRow = z.infer<typeof outboxRowSchema>;
 
-export interface ModelHealthRow {
-  model: string;
-  failures: number;
-  cooldown_until: number | null;
-  updated_at: number;
-}
+export const memoryRowSchema = z.object({
+  id: z.string(),
+  workspace_id: z.string(),
+  plan_id: z.string().nullable(),
+  kind: z.string(),
+  text: z.string(),
+  tags_json: z.string(),
+  created_at: z.number(),
+  updated_at: z.number(),
+});
+export type MemoryRow = z.infer<typeof memoryRowSchema>;
 
-export interface BudgetRow {
-  id: string;
-  scope: "workspace" | "plan" | "day";
-  scope_id: string;
-  period: string;
-  max_tokens: number | null;
-  max_minutes: number | null;
-  max_attempts: number | null;
-  max_concurrent: number | null;
-  used_tokens: number;
-  used_minutes: number;
-  used_attempts: number;
-  created_at: number;
-  updated_at: number;
-}
+export const modelHealthRowSchema = z.object({
+  model: z.string(),
+  failures: z.number(),
+  cooldown_until: z.number().nullable(),
+  updated_at: z.number(),
+});
+export type ModelHealthRow = z.infer<typeof modelHealthRowSchema>;
 
-export type PlanningStatus = "pending" | "draft_created" | "failed" | "cancelled";
+export const budgetRowSchema = z.object({
+  id: z.string(),
+  scope: z.enum(["workspace", "plan", "day"]),
+  scope_id: z.string(),
+  period: z.string(),
+  max_tokens: z.number().nullable(),
+  max_minutes: z.number().nullable(),
+  max_attempts: z.number().nullable(),
+  max_concurrent: z.number().nullable(),
+  used_tokens: z.number(),
+  used_minutes: z.number(),
+  used_attempts: z.number(),
+  created_at: z.number(),
+  updated_at: z.number(),
+});
+export type BudgetRow = z.infer<typeof budgetRowSchema>;
 
-export interface PlanningRequestRow {
-  id: string;
-  session_id: string;
-  task_id: string | null;
-  goal: string;
-  status: PlanningStatus;
-  plan_id: string | null;
-  run_id: string | null;
-  error: string | null;
-  created_at: number;
-  updated_at: number;
-  retry_request_id: string | null;
-}
+const PLANNING_STATUS_LIST = ["pending", "draft_created", "failed", "cancelled"] as const;
+export type PlanningStatus = (typeof PLANNING_STATUS_LIST)[number];
+
+export const planningRequestRowSchema = z.object({
+  id: z.string(),
+  session_id: z.string(),
+  task_id: z.string().nullable(),
+  goal: z.string(),
+  status: z.enum(PLANNING_STATUS_LIST),
+  plan_id: z.string().nullable(),
+  run_id: z.string().nullable(),
+  error: z.string().nullable(),
+  created_at: z.number(),
+  updated_at: z.number(),
+  retry_request_id: z.string().nullable(),
+});
+export type PlanningRequestRow = z.infer<typeof planningRequestRowSchema>;

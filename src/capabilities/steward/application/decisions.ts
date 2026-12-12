@@ -1,10 +1,12 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import { emitStewardEvent } from "#src/capabilities/steward/application/events.ts";
 import type { StewardDecision } from "#src/capabilities/steward/application/view.ts";
 import type { StewardAction } from "#src/capabilities/steward/domain/decision.ts";
 import { STEWARD_STALL_MS } from "#src/capabilities/steward/domain/timing.ts";
 import { ConductorError, hashString, mustExist, row as rowOf, rows as rowsOf, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
+import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 
 export interface StewardDecisionInput {
   readonly observedPlanId: string | null;
@@ -21,19 +23,21 @@ export interface StewardDecisionResult {
   readonly isInserted: boolean;
 }
 
-interface DecisionRow {
-  readonly id: string;
-  readonly workspace_id: string;
-  readonly observed_plan_id: string | null;
-  readonly observed_status: string | null;
-  readonly observed_finish: string | null;
-  readonly chosen_plan_id: string | null;
-  readonly action: string;
-  readonly reason: string | null;
-  readonly fencing_token: number;
-  readonly idempotency_key: string;
-  readonly created_at: number;
-}
+const decisionRowSchema = z.object({
+  id: z.string(),
+  workspace_id: z.string(),
+  observed_plan_id: z.string().nullable(),
+  observed_status: z.string().nullable(),
+  observed_finish: z.string().nullable(),
+  chosen_plan_id: z.string().nullable(),
+  action: z.string(),
+  reason: z.string().nullable(),
+  fencing_token: z.number(),
+  idempotency_key: z.string(),
+  created_at: z.number(),
+});
+
+type DecisionRow = z.infer<typeof decisionRowSchema>;
 
 const DECISION_FIELDS = `id, workspace_id, observed_plan_id, observed_status,
   observed_finish, chosen_plan_id, action, reason, fencing_token, idempotency_key, created_at`;
@@ -60,7 +64,8 @@ export function findStewardDecisionByKey(
   workspaceId: string,
   idempotencyKey: string,
 ): StewardDecision | null {
-  const decisionRow = rowOf<DecisionRow>(
+  const decisionRow = checkedRow(
+    decisionRowSchema,
     db
       .query(`SELECT ${DECISION_FIELDS} FROM steward_decisions WHERE workspace_id = ? AND idempotency_key = ?`)
       .get(workspaceId, idempotencyKey),
@@ -71,7 +76,8 @@ export function findStewardDecisionByKey(
 /** The decision history every surface reads, newest first. */
 export function listStewardDecisions(db: Database, workspaceId: string, limit = 50): StewardDecision[] {
   const boundedLimit = Math.max(1, Math.min(Math.trunc(limit), 200));
-  return rowsOf<DecisionRow>(
+  return checkedRows(
+    decisionRowSchema,
     db
       .query(
         `SELECT ${DECISION_FIELDS} FROM steward_decisions
@@ -166,7 +172,8 @@ export function recordDecision(
     }
 
     const decisionRow = mustExist(
-      rowOf<DecisionRow>(
+      checkedRow(
+        decisionRowSchema,
         db.query(`SELECT ${DECISION_FIELDS} FROM steward_decisions WHERE idempotency_key = ?`).get(idempotencyKey),
       ),
       "decision",

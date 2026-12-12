@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import { type PlanLifecycleHost, submitPlan } from "#src/capabilities/plans/index.ts";
 import { handoffDecisionInput, preflightHandoff } from "#src/capabilities/steward/application/handoff-preflight.ts";
 import { isPlanLanded } from "#src/capabilities/steward/application/landed.ts";
@@ -29,6 +30,15 @@ import {
 import { audit, transition } from "#src/engine/domain/audit.ts";
 import { getWorkspaceByRoot } from "#src/engine/domain.ts";
 import { row as rowOf } from "#src/shared/core.ts";
+import { checkedRow } from "#src/shared/schema.ts";
+
+const lastPlanEventRowSchema = z.object({ event: z.string(), commit_sha: z.string().nullable() });
+
+const planSessionIdRowSchema = z.object({ session_id: z.string() });
+
+const isSessionBusyRowSchema = z.object({ busy: z.number() });
+
+const isResolvedRowSchema = z.object({ present: z.number() });
 
 function decisionInput(action: StewardAction, input: Partial<StewardDecisionInput>): StewardDecisionInput {
   return {
@@ -67,7 +77,8 @@ function planProgressAt(stewardSnapshot: StewardView, plan: StewardPlan): number
 }
 
 function lastPlanEvent(db: Database, planId: string): { event: string; commitSha: string | null } | null {
-  const event = rowOf<{ event: string; commit_sha: string | null }>(
+  const event = checkedRow(
+    lastPlanEventRowSchema,
     db
       .query(
         `SELECT e.event, e.commit_sha FROM truth_events e
@@ -82,12 +93,14 @@ function lastPlanEvent(db: Database, planId: string): { event: string; commitSha
 
 function planSessionId(db: Database, planId: string): string | null {
   return (
-    rowOf<{ session_id: string }>(db.query("SELECT session_id FROM plans WHERE id = ?").get(planId))?.session_id ?? null
+    checkedRow(planSessionIdRowSchema, db.query("SELECT session_id FROM plans WHERE id = ?").get(planId))?.session_id ??
+    null
   );
 }
 
 function isSessionBusy(db: Database, planId: string): boolean {
-  const busy = rowOf<{ busy: number }>(
+  const busy = checkedRow(
+    isSessionBusyRowSchema,
     db
       .query(
         `SELECT CASE WHEN s.thread_busy_since IS NULL THEN 0 ELSE 1 END AS busy
@@ -182,7 +195,8 @@ export async function advanceStewardState(host: PlanLifecycleHost, ports?: Lande
     const hasActive = stewardSnapshot.plans.some((plan) => plan.status === "active");
     if (!hasActive) {
       const isResolved = (planId: string, action: StewardAction): boolean =>
-        rowOf<{ present: number }>(
+        checkedRow(
+          isResolvedRowSchema,
           host.db
             .query(
               `SELECT 1 AS present FROM steward_decisions

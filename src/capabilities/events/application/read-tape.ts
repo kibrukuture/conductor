@@ -1,6 +1,15 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import type { TapeEntry } from "#src/capabilities/events/domain/event.ts";
 import { parseJson, rows as rowsOf } from "#src/shared/core.ts";
+import { checkedRows } from "#src/shared/schema.ts";
+
+const readTapeRowSchema = z.object({
+  id: z.string(),
+  type: z.string(),
+  payload_json: z.string(),
+  received_at: z.number(),
+});
 
 /** The tape is a display, not the parser input; a long turn is visually bounded. */
 export const TAPE_TEXT_LIMIT = 2000;
@@ -12,7 +21,8 @@ export function tapeText(type: string, payload: Record<string, unknown>): string
 
 /** Maps the stored event tape of one session into projection items. */
 export function readTape(db: Database, sessionId: string): TapeEntry[] {
-  const rows = rowsOf<{ id: string; type: string; payload_json: string; received_at: number }>(
+  const rows = checkedRows(
+    readTapeRowSchema,
     db
       .query("SELECT id, type, payload_json, received_at FROM events WHERE session_id = ? ORDER BY received_at, rowid")
       .all(sessionId),

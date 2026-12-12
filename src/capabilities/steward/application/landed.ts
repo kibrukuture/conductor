@@ -1,27 +1,36 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import { keptStepKeyList } from "#src/capabilities/plans/index.ts";
 import type { LandedPorts, LandedResult } from "#src/capabilities/steward/domain/landed.ts";
 import { asRecord, parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 
-interface PlanFacts {
-  readonly id: string;
-  readonly status: string;
-  readonly final_check_status: string;
-  readonly version: number;
-  readonly branch: string | null;
-  readonly base_commit: string | null;
-  readonly finish_plan_id: string | null;
-  readonly finish_status: string | null;
-  readonly finish_pr_json: string | null;
-  readonly finish_merge_commit: string | null;
-  readonly finish_merged_at: number | null;
-  readonly finish_branch_deleted_at: number | null;
-}
+const versionDiffRowSchema = z.object({ diff_json: z.string().nullable() });
 
-interface StepFacts {
-  readonly key: string;
-  readonly status: string;
-}
+const keptStepRowSchema = z.object({ status: z.string() });
+
+const mergeEventRowSchema = z.object({ payload_json: z.string().nullable() });
+
+const planFactsSchema = z.object({
+  id: z.string(),
+  status: z.string(),
+  final_check_status: z.string(),
+  version: z.number(),
+  branch: z.string().nullable(),
+  base_commit: z.string().nullable(),
+  finish_plan_id: z.string().nullable(),
+  finish_status: z.string().nullable(),
+  finish_pr_json: z.string().nullable(),
+  finish_merge_commit: z.string().nullable(),
+  finish_merged_at: z.number().nullable(),
+  finish_branch_deleted_at: z.number().nullable(),
+});
+
+type PlanFacts = z.infer<typeof planFactsSchema>;
+
+const stepFactsSchema = z.object({ key: z.string(), status: z.string() });
+
+type StepFacts = z.infer<typeof stepFactsSchema>;
 
 const FINISHED_STEP_STATUSES = new Set(["done", "cancelled"]);
 
@@ -38,7 +47,8 @@ export async function isPlanLanded(
   planId: string,
   baseRef = "master",
 ): Promise<LandedResult> {
-  const plan = rowOf<PlanFacts>(
+  const plan = checkedRow(
+    planFactsSchema,
     db
       .query(
         `SELECT p.id, p.status, p.final_check_status, p.version, p.branch, p.base_commit,
@@ -69,7 +79,8 @@ export async function isPlanLanded(
   if (!plan.branch) missingFacts.push("branch");
   if (!plan.base_commit) missingFacts.push("base_commit");
 
-  const steps = rowsOf<StepFacts>(
+  const steps = checkedRows(
+    stepFactsSchema,
     db
       .query("SELECT key, status FROM steps WHERE plan_id = ? AND plan_version = ? ORDER BY created_at, key")
       .all(planId, plan.version),
@@ -82,11 +93,13 @@ export async function isPlanLanded(
   // A revised plan carries its earlier done steps in the version diff. They
   // stay part of the landed proof even though they are not rows in the current
   // version, and a kept key that is not done or cancelled is a missing fact.
-  const versionRow = rowOf<{ diff_json: string | null }>(
+  const versionRow = checkedRow(
+    versionDiffRowSchema,
     db.query("SELECT diff_json FROM plan_versions WHERE plan_id = ? AND version = ?").get(planId, plan.version),
   );
   for (const key of keptStepKeyList(versionRow?.diff_json ?? null)) {
-    const keptStep = rowOf<{ status: string }>(
+    const keptStep = checkedRow(
+      keptStepRowSchema,
       db
         .query(
           `SELECT status FROM steps WHERE plan_id = ? AND key = ? AND plan_version < ?
@@ -103,7 +116,8 @@ export async function isPlanLanded(
   if (!mergeCommit) return { landed: false, missing: missingFacts };
 
   let isNoChange = false;
-  const event = rowOf<{ payload_json: string | null }>(
+  const event = checkedRow(
+    mergeEventRowSchema,
     db
       .query(
         `SELECT payload_json FROM truth_events

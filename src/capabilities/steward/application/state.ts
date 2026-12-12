@@ -1,7 +1,9 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import type { StewardState } from "#src/capabilities/steward/application/view.ts";
 import { row as rowOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
+import { checkedRow } from "#src/shared/schema.ts";
 
 export type {
   StewardDecisionInput,
@@ -16,19 +18,21 @@ export {
 } from "#src/capabilities/steward/application/decisions.ts";
 export type { StewardAction } from "#src/capabilities/steward/domain/decision.ts";
 
-interface StateRow {
-  readonly workspace_id: string;
-  readonly lease_owner: string | null;
-  readonly lease_expires_at: number | null;
-  readonly fencing_token: number;
-  readonly paused: number;
-  readonly consecutive_failures: number;
-  readonly last_decision_at: number | null;
-  readonly last_plan_id: string | null;
-  readonly last_progress_at: number | null;
-  readonly last_progress_plan_id: string | null;
-  readonly updated_at: number;
-}
+const stateRowSchema = z.object({
+  workspace_id: z.string(),
+  lease_owner: z.string().nullable(),
+  lease_expires_at: z.number().nullable(),
+  fencing_token: z.number(),
+  paused: z.number(),
+  consecutive_failures: z.number(),
+  last_decision_at: z.number().nullable(),
+  last_plan_id: z.string().nullable(),
+  last_progress_at: z.number().nullable(),
+  last_progress_plan_id: z.string().nullable(),
+  updated_at: z.number(),
+});
+
+type StateRow = z.infer<typeof stateRowSchema>;
 
 const STATE_FIELDS = `workspace_id, lease_owner, lease_expires_at, fencing_token, paused,
   consecutive_failures, last_decision_at, last_plan_id, last_progress_at,
@@ -107,7 +111,8 @@ export function releaseStewardLease(db: Database, workspaceId: string, owner: st
 }
 
 export function readStewardState(db: Database, workspaceId: string): StewardState | null {
-  const stateRow = rowOf<StateRow>(
+  const stateRow = checkedRow(
+    stateRowSchema,
     db.query(`SELECT ${STATE_FIELDS} FROM steward_state WHERE workspace_id = ?`).get(workspaceId),
   );
   return stateRow ? mapState(stateRow) : null;

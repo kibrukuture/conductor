@@ -1,7 +1,9 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import type { Fact, FactScope } from "#src/capabilities/facts/domain/fact.ts";
 import { ConductorError, oneOf, parseJson, row as rowOf, rows as rowsOf, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
+import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 
 export const FACT_SCOPE_LIST = ["node", "cohort", "tree", "global"] as const;
 
@@ -30,19 +32,21 @@ export interface LatestFactInput {
   readonly subject: string;
 }
 
-interface FactRow {
-  readonly id: string;
-  readonly author: string;
-  readonly scope: string;
-  readonly subject: string;
-  readonly claim: string;
-  readonly evidence_json: string;
-  readonly confidence: number;
-  readonly version: number;
-  readonly supersedes: string | null;
-  readonly created_at: number;
-  readonly updated_at: number;
-}
+const factRowSchema = z.object({
+  id: z.string(),
+  author: z.string(),
+  scope: z.string(),
+  subject: z.string(),
+  claim: z.string(),
+  evidence_json: z.string(),
+  confidence: z.number(),
+  version: z.number(),
+  supersedes: z.string().nullable(),
+  created_at: z.number(),
+  updated_at: z.number(),
+});
+
+type FactRow = z.infer<typeof factRowSchema>;
 
 function toFact(factRow: FactRow): Fact {
   const scope = oneOf(factRow.scope, FACT_SCOPE_LIST);
@@ -79,7 +83,8 @@ function validate(input: PublishFactInput): void {
 }
 
 function findVersion(db: Database, author: string, subject: string, version: number): Fact | null {
-  const factRow = rowOf<FactRow>(
+  const factRow = checkedRow(
+    factRowSchema,
     db.query("SELECT * FROM facts WHERE author = ? AND subject = ? AND version = ?").get(author, subject, version),
   );
   return factRow === null ? null : toFact(factRow);
@@ -87,7 +92,8 @@ function findVersion(db: Database, author: string, subject: string, version: num
 
 /** The latest version for one author and subject, or null. */
 export function latestFact(db: Database, input: LatestFactInput): Fact | null {
-  const factRow = rowOf<FactRow>(
+  const factRow = checkedRow(
+    factRowSchema,
     db
       .query("SELECT * FROM facts WHERE author = ? AND subject = ? ORDER BY version DESC, id DESC LIMIT 1")
       .get(input.author, input.subject),
@@ -136,7 +142,8 @@ export function publishFact(db: Database, input: PublishFactInput): Fact {
 export function listFacts(db: Database, query: FactQuery = {}): Fact[] {
   const subject = query.subject ?? null;
   const maxRank = query.scope ? SCOPE_RANK[query.scope] : SCOPE_RANK.node;
-  return rowsOf<FactRow>(
+  return checkedRows(
+    factRowSchema,
     db
       .query(
         `SELECT * FROM facts
@@ -151,7 +158,7 @@ export function listFacts(db: Database, query: FactQuery = {}): Fact[] {
 }
 
 function mustFact(db: Database, factId: string): Fact {
-  const factRow = rowOf<FactRow>(db.query("SELECT * FROM facts WHERE id = ?").get(factId));
+  const factRow = checkedRow(factRowSchema, db.query("SELECT * FROM facts WHERE id = ?").get(factId));
   if (!factRow) throw new ConductorError("not_found", `fact ${factId}`);
   return toFact(factRow);
 }

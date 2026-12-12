@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import { withEffect } from "#src/capabilities/effects/index.ts";
 import { ingestEvent } from "#src/capabilities/events/application/ingest-event.ts";
 import { markEventProcessed } from "#src/capabilities/events/application/mark-event.ts";
@@ -12,6 +13,9 @@ import type { ConductorConfig } from "#src/shared/config.ts";
 import { asRecord, ConductorError, isNetworkError, parseJson, row as rowOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import type { Logger } from "#src/shared/logging.ts";
+import { checkedRow } from "#src/shared/schema.ts";
+
+const processOutboxRowSchema = z.object({ status: z.string() });
 
 /** The engine state an outbox drain reads. */
 export interface OutboxHost {
@@ -134,7 +138,10 @@ export async function processOutbox(host: OutboxHost, limit = host.config.tuning
               ? payload["runId"]
               : null;
         if (runId) {
-          const runRow = rowOf<{ status: string }>(host.db.query("SELECT status FROM runs WHERE id = ?").get(runId));
+          const runRow = checkedRow(
+            processOutboxRowSchema,
+            host.db.query("SELECT status FROM runs WHERE id = ?").get(runId),
+          );
           if (runRow?.status === "cancelled") {
             markOutboxCancelled(host.db, row.id, now);
             return;

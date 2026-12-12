@@ -1,4 +1,5 @@
-import type { z } from "zod";
+import { z } from "zod";
+import { ConductorError } from "#src/shared/core.ts";
 
 export interface DecodeFailure {
   readonly ok: false;
@@ -36,3 +37,23 @@ export function defineSchema<T>(name: string, schema: z.ZodType<T>, malformed: u
   }
   return { name, schema, malformed };
 }
+
+/** One database row, checked. A row of another shape is a bug and stops the read. */
+export function checkedRow<S extends z.ZodType>(schema: S, input: unknown): z.output<S> | null {
+  if (input === null || input === undefined) return null;
+  const parsed = schema.safeParse(input);
+  if (parsed.success) return parsed.data;
+  const issues = parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`);
+  throw new ConductorError("internal", `database row has an unexpected shape: ${issues.join("; ")}`);
+}
+
+/** Database rows, each one checked. */
+export function checkedRows<S extends z.ZodType>(schema: S, input: readonly unknown[]): z.output<S>[] {
+  return input.flatMap((entry) => checkedRow(schema, entry) ?? []);
+}
+
+/** The row of a query that selects only an id. */
+export const idRowSchema = z.object({ id: z.string() });
+
+/** The row of a query that counts as `n`. */
+export const countRowSchema = z.object({ n: z.number() });

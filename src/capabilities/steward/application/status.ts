@@ -1,9 +1,13 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import { selectNext } from "#src/capabilities/steward/application/policy.ts";
 import { competingStewardPlans } from "#src/capabilities/steward/application/slot.ts";
 import type { StewardDecision } from "#src/capabilities/steward/application/view.ts";
 import { stewardView } from "#src/capabilities/steward/application/view.ts";
 import { row as rowOf } from "#src/shared/core.ts";
+import { checkedRow } from "#src/shared/schema.ts";
+
+const handoffTimeRowSchema = z.object({ at: z.number() });
 
 export type StewardStatusState = "driving" | "waiting" | "blocked" | "paused" | "idle";
 
@@ -22,7 +26,8 @@ export interface StewardStatusRow {
 }
 
 function handoffTime(db: Database, workspaceId: string): number | null {
-  const handoffRow = rowOf<{ at: number }>(
+  const handoffRow = checkedRow(
+    handoffTimeRowSchema,
     db
       .query(
         `SELECT created_at AS at FROM steward_decisions
