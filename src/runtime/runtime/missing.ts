@@ -1,7 +1,7 @@
 import type { RuntimeAdapter } from "#src/runtime/runtime/types.ts";
 import { ConductorError } from "#src/shared/core.ts";
 
-const NO_AGENT = "no agent is configured: set runtime.opencode in Conductor's settings";
+const MISSING_AGENT_TEXT = "no agent is configured: set runtime.opencode in Conductor's settings";
 
 /** The adapter used when no runtime is configured: every send fails loudly. */
 export function missingRuntime(): RuntimeAdapter {
@@ -12,11 +12,11 @@ export function missingRuntime(): RuntimeAdapter {
     },
     async getSession() {
       await Promise.resolve();
-      throw new ConductorError("not_found", NO_AGENT);
+      throw new ConductorError("not_found", MISSING_AGENT_TEXT);
     },
     async sendPrompt() {
       await Promise.resolve();
-      throw new ConductorError("internal", NO_AGENT);
+      throw new ConductorError("internal", MISSING_AGENT_TEXT);
     },
     interrupt() {
       return Promise.resolve();
