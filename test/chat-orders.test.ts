@@ -11,7 +11,7 @@ import { listUnfinishedIdeas, readTaskRequest, submitIdea } from "#src/capabilit
 import { listTaskFiles } from "#src/engine/domain/task-files.ts";
 import { getTask } from "#src/engine/domain.ts";
 import { Conductor } from "#src/engine/service.ts";
-import type { LiveAgent, LiveAgentAccess } from "#src/runtime/runtime/types.ts";
+import type { AgentUpdate, LiveAgent, LiveAgentAccess } from "#src/runtime/runtime/types.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { type Clock, ConductorError, mustExist } from "#src/shared/core.ts";
@@ -36,15 +36,19 @@ class ChatRuntime extends FakeRuntime {
   readonly planFiles: (readonly string[])[] = [];
   readonly stepFiles: (readonly string[])[] = [];
 
-  openLiveAgent(access: LiveAgentAccess): LiveAgent {
+  tellLater: (update: AgentUpdate) => void = () => undefined;
+
+  openLiveAgent(access: LiveAgentAccess, onLater: (update: AgentUpdate) => void): LiveAgent {
     this.accesses.push(access);
+    this.tellLater = onLater;
     let stopAnswer = (): void => undefined;
     return {
       isOpen: () => true,
       ask: async ({ text }, onUpdate) => {
         this.questions.push(text);
         const reply = this.replyTo(text);
-        onUpdate({ kind: "action", text: "Read notes.md" });
+        onUpdate({ kind: "thought", text: "The owner wants the notes." });
+        onUpdate({ kind: "action", id: "1", text: "Read notes.md", state: "done" });
         onUpdate({ kind: "text", text: reply.slice(0, 5) });
         if (reply !== "wait") return reply;
         const stopped = Promise.withResolvers<string>();
@@ -248,8 +252,24 @@ test("Esc stops an answer, and what was written meanwhile is read next", async (
     ]),
   );
   expect(drawn).toContain("I read that next.");
-  expect(drawn).toContain("Read notes.md");
+  expect(drawn).toContain("┊  The owner wants the notes.");
+  expect(drawn).toContain("✓  Read notes.md");
 }, 30_000);
+
+test("what a helper found after the answer is shown and said too", async () => {
+  const { conductor, db, runtime } = engine();
+  const isSaid = (text: string) => () => listChatMessages(db).at(-1)?.body === text;
+  const tellLater = () => {
+    runtime.tellLater({ kind: "action", id: "h", text: "Newest Bun: Searched the web: bun", state: "active" });
+    runtime.tellLater({ kind: "text", text: "Bun is at **1.4.5**." });
+    return true;
+  };
+  const drawn = await chatWith(conductor, [
+    ...["which bun is new", "\r", isSaid("Three tests."), tellLater, isSaid("Bun is at **1.4.5**.")],
+  ]);
+  expect(Bun.stripANSI(drawn)).toContain("Newest Bun:");
+  expect(drawn).toContain("\u001b[1m1.4.5");
+}, 10_000);
 
 test("/cancel drops an order before it is planned, and one that has a plan", async () => {
   const { conductor, db } = engine();

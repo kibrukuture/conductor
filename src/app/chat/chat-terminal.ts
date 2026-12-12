@@ -1,4 +1,6 @@
 import { redactSecrets } from "#src/agent/prompt.ts";
+import { type AnswerState, applyUpdate, EMPTY_ANSWER_STATE, workText } from "#src/app/answer/answer-state.ts";
+import { withoutMarks } from "#src/app/answer/rich-text.ts";
 import {
   droppedPaths,
   isImageFile,
@@ -99,7 +101,8 @@ export class ChatTerminal {
   /** What was said before the chat moved to this project. */
   private earlierMessages: readonly ChatMessage[] = [];
   private waitingMessages: readonly WaitingMessage[] = [];
-  private answerText: string | null = null;
+  private answerState: AnswerState = EMPTY_ANSWER_STATE;
+  private readonly workTexts = new Map<string, string>();
   private busyAt = 0;
   private readonly closeSignal = Promise.withResolvers<void>();
   private orders: ReadonlyMap<string, IdeaSnapshot> = new Map();
@@ -180,7 +183,9 @@ export class ChatTerminal {
         menuList: this.menuList(),
         noticeText: this.noticeText,
         busyText: this.busyLine(),
-        answerText: this.answerText,
+        answerState: this.answerState,
+        answerText: visibleText(this.answerState.answerText),
+        workTexts: this.workTexts,
         isStopped: this.host.conductor.isKilled(),
         scrollOffset: this.scrollOffset,
       },
@@ -232,7 +237,7 @@ export class ChatTerminal {
     const text = this.textMarker.handleMouse(event);
     if (!text) return;
     const bodies = this.messages.map((message) => message.body).toReversed();
-    this.copy(unwrappedText(text, bodies));
+    this.copy(unwrappedText(text, [...bodies, ...bodies.map(withoutMarks)]));
   }
 
   private copy(text: string): void {
@@ -468,17 +473,38 @@ export class ChatTerminal {
   }
 
   private newConversation(): OwnerConversation {
-    return new OwnerConversation(this.host.conductor, (text) => this.say(text));
+    const tellOwner = (text: string): void => {
+      this.say(text);
+    };
+    return new OwnerConversation(this.host.conductor, tellOwner, (update) => this.handleLater(update));
+  }
+
+  /** Helpers work on after an answer, and the agent speaks again when they are done. */
+  private handleLater(update: AgentUpdate): void {
+    if (this.busyText) {
+      this.handleUpdate(update);
+      return;
+    }
+    this.answerState = applyUpdate(this.answerState, this.ownerUpdate(update));
+    const text = update.kind === "text" ? visibleText(update.text) : null;
+    if (text) {
+      this.say(text);
+      this.answerState = EMPTY_ANSWER_STATE;
+    }
+    this.redraw();
+  }
+
+  /** Without secrets, and with the paths as they are in the project. */
+  private ownerUpdate(update: AgentUpdate): AgentUpdate {
+    if (update.kind === "todo" || update.kind === "text") return update;
+    const text = redactSecrets(update.text).text.replaceAll(`${this.host.conductor.workspaceRoot}/`, "");
+    return { ...update, text };
   }
 
   private handleUpdate(update: AgentUpdate): void {
-    if (update.kind === "text") {
-      this.answerText = visibleText(update.text);
-      this.busyText = this.answerText ? "Writing" : "Getting it ready";
-    } else {
-      const text = redactSecrets(update.text).text;
-      this.busyText = text.replaceAll(`${this.host.conductor.workspaceRoot}/`, "").replaceAll(/\s+/g, " ");
-    }
+    this.answerState = applyUpdate(this.answerState, this.ownerUpdate(update));
+    if (update.kind === "text") this.busyText = visibleText(update.text) ? "Writing" : "Getting it ready";
+    else this.busyText = this.answerState.steps.some((step) => step.state === "active") ? "Working" : "Thinking";
     this.redraw();
   }
 
@@ -490,6 +516,7 @@ export class ChatTerminal {
       const messages = [...this.earlierMessages, ...listChatMessages(db)];
       const messageId = addChatMessage(db, { author: "owner", body, now: conductor.clock.now() });
       this.busyText = "Thinking";
+      this.answerState = EMPTY_ANSWER_STATE;
       this.busyAt = Date.now();
       this.messages = listChatMessages(db);
       this.redraw();
@@ -497,11 +524,14 @@ export class ChatTerminal {
       const paths = files.map((file) => file.path);
       const request = { text: body, files: paths, snapshot, messages };
       const reply = await this.chatSession.read(request, (update) => this.handleUpdate(update));
-      this.answerText = null;
       if (reply.kind === "answer") {
-        this.say(reply.text);
+        const seconds = Math.round((Date.now() - this.busyAt) / 1000);
+        const text = workText(this.answerState, seconds);
+        const answerId = this.say(reply.text);
+        if (text) this.workTexts.set(answerId, text);
         return;
       }
+      this.answerState = EMPTY_ANSWER_STATE;
       const isProjectChanged = reply.place !== null && this.moveTo(reply.place, messages);
       if (reply.kind === "go") {
         this.say(`We are in ${this.placeName()} now.`);
@@ -519,11 +549,12 @@ export class ChatTerminal {
       await this.order(`${orderText}\n\n${placeText}`, movedFiles, movedId);
     } catch (error) {
       const text = messageOf(error);
-      const stoppedText = this.answerText ? `${this.answerText}\n\nStopped.` : "Stopped.";
+      const answerText = visibleText(this.answerState.answerText);
+      const stoppedText = answerText ? `${answerText}\n\nStopped.` : "Stopped.";
       this.say(text === "stopped" ? stoppedText : `That did not work: ${text}`);
     } finally {
       this.busyText = null;
-      this.answerText = null;
+      this.answerState = EMPTY_ANSWER_STATE;
       await this.refresh();
     }
   }
@@ -567,10 +598,11 @@ export class ChatTerminal {
     linkChatMessage(conductor.db, messageId, task.id);
   }
 
-  private say(body: string): void {
+  private say(body: string): string {
     const { conductor } = this.host;
-    addChatMessage(conductor.db, { author: "conductor", body, now: conductor.clock.now() });
+    const messageId = addChatMessage(conductor.db, { author: "conductor", body, now: conductor.clock.now() });
     this.messages = listChatMessages(conductor.db);
+    return messageId;
   }
 
   private runCommand(name: string): void {

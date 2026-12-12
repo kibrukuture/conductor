@@ -223,7 +223,10 @@ test("a folder opened for the chat is open, and only that", async () => {
     projectPath,
     stateDir: join(root, "state", "chat"),
     limitMs: 60_000,
-  }).openLiveAgent({ readPaths: [], writePaths: [openPath], keptPaths: [shopPath], closeKeysIn: [openPath] });
+  }).openLiveAgent(
+    { readPaths: [], writePaths: [openPath], keptPaths: [shopPath], closeKeysIn: [openPath] },
+    () => undefined,
+  );
   try {
     const isEnded = () => existsSync(resultPath) && readFileSync(resultPath, "utf8").includes("open|end");
     for (let count = 0; !isEnded() && count < 200; count += 1) await Bun.sleep(50);

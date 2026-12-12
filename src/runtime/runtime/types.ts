@@ -58,11 +58,23 @@ export interface AgentAction {
   readonly at: number;
 }
 
-/** What an agent does while it answers: the answer so far, or the step it is on. */
-export interface AgentUpdate {
-  readonly kind: "text" | "action";
+export interface TodoItem {
   readonly text: string;
+  readonly state: "open" | "active" | "done" | "dropped";
 }
+
+/** What an agent does while it answers. Texts are always whole: the answer, or the thinking, so far. */
+export type AgentUpdate =
+  | { readonly kind: "text"; readonly text: string }
+  /** The model's own thinking, when its service sends it in readable form. */
+  | { readonly kind: "thought"; readonly text: string }
+  | {
+      readonly kind: "action";
+      readonly id: string;
+      readonly text: string;
+      readonly state: "active" | "done" | "failed";
+    }
+  | { readonly kind: "todo"; readonly items: readonly TodoItem[] };
 
 export interface LiveQuestion {
   readonly text: string;
@@ -120,7 +132,8 @@ export interface RuntimeAdapter {
   /** Optional: the last thing the agent did in a session, in words the owner reads. */
   lastAction?: ((sessionId: string) => Promise<AgentAction | null>) | undefined;
   /** Optional: an agent that stays open and answers as it writes. */
-  openLiveAgent?: ((access: LiveAgentAccess) => LiveAgent) | undefined;
+  /** `onLater` is told what comes after an answer ended: a helper reports back, and the agent speaks again. */
+  openLiveAgent?: ((access: LiveAgentAccess, onLater: (update: AgentUpdate) => void) => LiveAgent) | undefined;
   /** Optional: ask the runtime to compact its own conversation. */
   compact?: ((sessionId: string) => Promise<void>) | undefined;
   /** Optional: resolve a manifest to the workspace this adapter will use. */
