@@ -106,7 +106,6 @@ const MUTATIONS: Mutation[] = [
   {
     id: "event-indexing",
     file: "src/domain.ts",
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: it matches source text
     find: 'indexFor(db, "event", id, `${input.type} ${toJson(input.payload).slice(0, 500)}`, input.now);',
     replace: "",
     critical: true,

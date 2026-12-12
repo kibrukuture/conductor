@@ -5,8 +5,8 @@ import { join } from "node:path";
 
 /**
  * The default suite is unit and integration only. This check refuses a test
- * that drives a real browser or CUA surface without the on-demand gate, then
- * runs the suite with a five-minute ceiling.
+ * that drives a real browser or CUA surface (those are proofs, under
+ * test/proofs, run by `bun run proof:surfaces`), then runs the suite with a five-minute ceiling.
  *
  * The heaviest integration tests run in a second pass with their own ceiling.
  * `--check` runs the fast default pass. The measured heavy files run through
@@ -33,7 +33,6 @@ const PROOF_TOKENS = [
   "runExplorationTask(",
 ];
 
-const GATE_TOKEN = "browserProofSkipReason";
 const SUITE_LIMIT_MS = 1_000_000;
 const HEAVY_LIMIT_MS = 480_000;
 
@@ -83,10 +82,9 @@ export function defaultTestFiles(root: string): string[] {
   return allTestFiles(root).filter((path) => !heavyList.has(path));
 }
 
-export function findUngatedProofTests(sources: readonly TestSource[]): string[] {
+export function findProofTests(sources: readonly TestSource[]): string[] {
   return sources
     .filter((source) => PROOF_TOKENS.some((token) => source.text.includes(token)))
-    .filter((source) => !source.text.includes(GATE_TOKEN))
     .map((source) => source.path);
 }
 
@@ -152,7 +150,7 @@ async function runOnce(
     limitMs,
     // A suite run never touches the owner's real Conductor state folder, even
     // from a process a test spawns.
-    env: { ...process.env, CONDUCTOR_BROWSER_PROOF: "0", CONDUCTOR_STATE_HOME: suiteStateHome() },
+    env: { ...process.env, CONDUCTOR_STATE_HOME: suiteStateHome() },
   });
   if (outcome.hasTimedOut) {
     console.error(`${label} failed: exceeded ${limitMs} ms or stalled`);
@@ -224,7 +222,7 @@ async function main(argv: readonly string[]): Promise<number> {
       console.error(`unknown fixture ${fixtureName}`);
       return 1;
     }
-    const findings = findUngatedProofTests([fixture]);
+    const findings = findProofTests([fixture]);
     if (findings.length === 0) {
       console.error(`fixture ${fixtureName} was not refused`);
       return 1;
@@ -243,7 +241,7 @@ async function main(argv: readonly string[]): Promise<number> {
     return runSuite(root, HEAVY_TEST_FILES, HEAVY_LIMIT_MS, "heavy suite", 60_000);
   }
 
-  const findings = findUngatedProofTests(readTestSources(root));
+  const findings = findProofTests(readTestSources(root));
   if (findings.length > 0) {
     console.error(`refused ungated proof tests: ${findings.join(", ")}`);
     return 1;

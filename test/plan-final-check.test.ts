@@ -12,11 +12,11 @@ import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 import { makeCtx, standInCompliantCheck } from "#test/helpers.ts";
 
 const CLEAN = JSON.stringify([{ kind: "command", command: "bun test --parallel=1 && bun run lint:strict" }]);
-const BROWSER = JSON.stringify([{ kind: "command", command: "bun test test/browser-dogfood.test.ts" }]);
+const BROWSER = JSON.stringify([{ kind: "command", command: "bun test ./test/proofs/browser-dogfood.ts" }]);
 
 describe("plan final check", () => {
   test("a browser command in a final check is refused", () => {
-    expect(refusedBrowserCommands(BROWSER)).toEqual(["bun test test/browser-dogfood.test.ts"]);
+    expect(refusedBrowserCommands(BROWSER)).toEqual(["bun test ./test/proofs/browser-dogfood.ts"]);
     expect(refusedBrowserCommands(CLEAN)).toEqual([]);
   });
 

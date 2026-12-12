@@ -125,6 +125,20 @@ describe("the agent is told the rules", () => {
   });
 });
 
+describe("switching a check off", () => {
+  test("a finding points at the line of the comment, also inside a longer one", () => {
+    const source = "export const a = 1;\n/**\n * Adds.\n * eslint-disable no-console\n */\nexport const b = 2;";
+    expect(scanSyntax(source, "src/a.ts").map((entry) => `${entry.ruleId}:${entry.line}`)).toEqual([
+      "CTS-SUPPRESSION:4",
+    ]);
+  });
+
+  test("text between JSX tags is content; a comment in JSX is a comment", () => {
+    expect(ruleIds("export const a = <p>// eslint-disable</p>;", "src/a.tsx")).toEqual([]);
+    expect(ruleIds("export const a = <p>{/* eslint-disable */ b}</p>;", "src/a.tsx")).toEqual(["CTS-SUPPRESSION"]);
+  });
+});
+
 describe("an any nobody wrote", () => {
   const LEAKS: Readonly<Record<string, string>> = {
     "an untyped constant": "export const body = JSON.parse(text);",

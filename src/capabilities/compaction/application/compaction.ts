@@ -47,8 +47,8 @@ export function sanitizeText(text: string): string {
   const isRedacted = String(redact(text));
   return (
     isRedacted
-      // biome-ignore lint/suspicious/noControlCharactersInRegex: stripping control characters is the point
-      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, " ")
+      // Every control character except tab and the line ends.
+      .replace(/[^\P{Cc}\t\n\r]/gu, " ")
       // Only lone surrogates: a valid pair is an emoji, not corruption.
       .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "\uFFFD")
   );
