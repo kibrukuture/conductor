@@ -18,8 +18,10 @@ export interface SandboxSpec {
   readonly writePaths: readonly string[];
   /** Inside `writePaths`, but not to be changed: what Conductor itself reads or runs later. */
   readonly keptPaths: readonly string[];
-  /** A project whose agent-instruction files stay closed. Set for an agent; a test may read what it likes. */
-  readonly closeInstructionsIn?: string;
+  /** Folders whose agent-instruction files stay closed. Set for an agent; a test may read what it likes. */
+  readonly closeInstructionsIn?: readonly string[];
+  /** Folders of the owner's where files that hold keys stay closed. */
+  readonly closeKeysIn?: readonly string[];
   /** Ports of services the program must not reach. */
   readonly closedPorts: readonly number[];
 }
@@ -85,6 +87,12 @@ function instructionRules(projectPath: string): string[] {
   return [`(deny file-read-data ${matches})`, `(deny file-write* ${matches})`];
 }
 
+function keyRule(path: string): string {
+  const names =
+    '(require-any (regex #"/[.]env([.][^/]*)?$") (regex #"/id_[a-z0-9]+$") (regex #"[.](pem|key|p12|keychain-db)$"))';
+  return `(deny file-read-data (require-all (subpath ${quoted(path)}) ${names}))`;
+}
+
 function quoted(path: string): string {
   if (/["\\\n]/.test(path)) throw new ConductorError("invalid_input", `a sandbox path cannot hold a quote: ${path}`);
   return `"${path}"`;
@@ -117,7 +125,8 @@ export function sandboxProfile(spec: SandboxSpec): string {
     `(allow file-write* ${subpaths(spec.writePaths)})`,
     '(allow file-write* (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (literal "/dev/ptmx") (literal "/dev/dtracehelper") (regex #"^/dev/ttys[0-9]+$"))',
     ...(spec.keptPaths.length > 0 ? [`(deny file-write* ${subpaths(spec.keptPaths)})`] : []),
-    ...(spec.closeInstructionsIn ? instructionRules(spec.closeInstructionsIn) : []),
+    ...(spec.closeInstructionsIn ?? []).flatMap(instructionRules),
+    ...(spec.closeKeysIn ?? []).map(keyRule),
     "(deny network-outbound (remote unix-socket))",
     '(allow network-outbound (literal "/private/var/run/mDNSResponder"))',
     ...spec.writePaths.map((path) => `(allow network-outbound (remote unix-socket (subpath ${quoted(path)})))`),

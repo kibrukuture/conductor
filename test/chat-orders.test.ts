@@ -1,19 +1,20 @@
-import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { afterEach, expect, test } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readChangeSet } from "#src/app/chat/change-set.ts";
 import { addChatMessage, listChatMessages } from "#src/app/chat/chat-message.ts";
-import { ChatTerminal } from "#src/app/chat/chat-terminal.ts";
+import { type ChatHost, ChatTerminal } from "#src/app/chat/chat-terminal.ts";
 import { undoOrder } from "#src/app/chat/undo-order.ts";
 import { runCli } from "#src/app/cli.ts";
 import { listUnfinishedIdeas, readTaskRequest, submitIdea } from "#src/capabilities/plans/index.ts";
 import { listTaskFiles } from "#src/engine/domain/task-files.ts";
 import { getTask } from "#src/engine/domain.ts";
 import { Conductor } from "#src/engine/service.ts";
+import type { LiveAgent, LiveAgentAccess } from "#src/runtime/runtime/types.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { type Clock, mustExist } from "#src/shared/core.ts";
+import { type Clock, ConductorError, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { messageOf, projectDir, standInCompliantCheck } from "#test/helpers.ts";
 
@@ -29,8 +30,40 @@ const PLAN_REPLY = `\`\`\`json\n${JSON.stringify({ title: "add a greeting", goal
 
 class ChatRuntime extends FakeRuntime {
   readonly questions: string[] = [];
+  readonly accesses: LiveAgentAccess[] = [];
+  /** Replies to messages that start with a text. */
+  readonly replies: (readonly [string, (prompt: string) => string])[] = [];
   readonly planFiles: (readonly string[])[] = [];
   readonly stepFiles: (readonly string[])[] = [];
+
+  openLiveAgent(access: LiveAgentAccess): LiveAgent {
+    this.accesses.push(access);
+    let stopAnswer = (): void => undefined;
+    return {
+      isOpen: () => true,
+      ask: async ({ text }, onUpdate) => {
+        this.questions.push(text);
+        const reply = this.replyTo(text);
+        onUpdate({ kind: "action", text: "Read notes.md" });
+        onUpdate({ kind: "text", text: reply.slice(0, 5) });
+        if (reply !== "wait") return reply;
+        const stopped = Promise.withResolvers<string>();
+        stopAnswer = () => stopped.reject(new ConductorError("conflict", "stopped"));
+        return stopped.promise;
+      },
+      stop: () => stopAnswer(),
+      close: () => undefined,
+    };
+  }
+
+  private replyTo(prompt: string): string {
+    const said = prompt.split("The owner says now:\n").at(-1) ?? "";
+    const scripted = this.replies.find(([start]) => said.startsWith(start))?.[1];
+    if (scripted) return scripted(prompt);
+    const isAgreed = said.startsWith("yes") && prompt.includes("Owner: should the page be blue");
+    const meaning = isAgreed ? ": Make it blue." : "";
+    return /^(?:yes|Add|make)/.test(said) ? `BUILD${meaning}` : "Three tests.";
+  }
 
   override sendPrompt(...args: Parameters<FakeRuntime["sendPrompt"]>) {
     const [sessionId, prompt, options] = args;
@@ -38,13 +71,6 @@ class ChatRuntime extends FakeRuntime {
     if (prompt.includes("__planning")) {
       this.planFiles.push(options.files ?? []);
       this.scriptSession(sessionId, [{ outcome: "ok", payload: { summary: PLAN_REPLY } }]);
-    } else if (prompt.startsWith("You answer the owner")) {
-      this.questions.push(prompt);
-      const said = prompt.split("The owner says now:\n").at(-1) ?? "";
-      const isAgreed = said.startsWith("yes") && prompt.includes("Owner: should the page be blue");
-      const meaning = isAgreed ? ": Make it blue." : "";
-      const summary = /^(?:yes|Add|make)/.test(said) ? `BUILD${meaning}` : "Three tests.";
-      this.scriptSession(sessionId, [{ outcome: "ok", payload: { summary } }]);
     } else if (workDir) {
       this.stepFiles.push(options.files ?? []);
       writeFileSync(join(workDir, "added.txt"), "added\n");
@@ -53,10 +79,10 @@ class ChatRuntime extends FakeRuntime {
   }
 }
 
-function engine() {
+function engine(folderPath?: string) {
   const startedAt = Date.now();
   const clock: Clock = { now: () => startedAt + (Date.now() - startedAt) * 1000 };
-  const root = realpathSync(projectDir());
+  const root = realpathSync(folderPath ?? projectDir());
   const db = openDatabase(":memory:");
   const runtime = new ChatRuntime();
   const options = { checkTarget: standInCompliantCheck, db, clock, runtime, ownerId: "daemon", config: CONFIG };
@@ -66,16 +92,23 @@ function engine() {
 }
 
 const copiedTexts: string[] = [];
+const movedEngines: ReturnType<typeof engine>[] = [];
+
+function chatHost(conductor: Conductor): ChatHost {
+  const openProject = (projectPath: string) => {
+    const moved = engine(projectPath);
+    movedEngines.push(moved);
+    return chatHost(moved.conductor);
+  };
+  const copyText = (text: string) => copiedTexts.push(text);
+  return { conductor, config: CONFIG, configPath: "unused", startWork: () => undefined, copyText, openProject };
+}
 
 /** Types into a chat and closes it again. Every piece is one chunk, as a terminal sends it. */
 async function chatWith(conductor: Conductor, pieces: readonly (string | (() => boolean))[]): Promise<string> {
   const writes: string[] = [];
   const terminal = { columns: 100, rows: 40, write: (text: string) => writes.push(text) };
-  const startWork = () => undefined;
-  const chatTerminal = new ChatTerminal(
-    { conductor, config: CONFIG, configPath: "unused", startWork, copyText: (text) => copiedTexts.push(text) },
-    terminal,
-  );
+  const chatTerminal = new ChatTerminal(chatHost(conductor), terminal);
   async function* input() {
     for (const piece of pieces) {
       if (typeof piece === "string") yield Buffer.from(piece);
@@ -162,6 +195,62 @@ test("a question without a question mark builds nothing, and a yes is understood
   expect(listUnfinishedIdeas(conductor)[0]?.body).toContain("What this means: Make it blue.");
 }, 30_000);
 
+test("an order for another place makes the project there, and the chat goes along", async () => {
+  const homeDir = withHome();
+  const { conductor, db, runtime } = engine();
+  movedEngines.length = 0;
+  runtime.replies.push(["Create", () => "BUILD IN ~/Desktop/todo-app: A todo app."]);
+  const isOrdered = () => movedEngines[0] !== undefined && listUnfinishedIdeas(movedEngines[0].conductor).length === 1;
+  const drawn = Bun.stripANSI(await chatWith(conductor, ["Create a todo app on my dekstop", "\r", isOrdered]));
+  expect(drawn).toContain("~/Desktop/todo-app");
+  const moved = mustExist(movedEngines[0], "moved project");
+  expect(moved.root).toBe(join(homeDir, "Desktop", "todo-app"));
+  expect(listUnfinishedIdeas(moved.conductor)[0]?.body).toContain("What this means: A todo app.");
+  expect(listUnfinishedIdeas(conductor)).toHaveLength(0);
+  expect(listChatMessages(db).at(-1)?.body).toContain("This goes on in ~/Desktop/todo-app");
+}, 30_000);
+
+test("a folder opens only when the owner named it, is copied first, and its projects stay closed", async () => {
+  const homeDir = withHome();
+  const notesDir = join(homeDir, "Desktop");
+  mkdirSync(join(notesDir, "shop", ".git"), { recursive: true });
+  writeFileSync(join(notesDir, "old.txt"), "old");
+  const { conductor, db, runtime } = engine();
+  const replyFor = (prompt: string) =>
+    prompt.includes("reading and writing: ~/Desktop (/") ? "Done." : "OPEN ~/Desktop";
+  runtime.replies.push(["sort my desktop", replyFor], ["what is new", () => "OPEN ~/Documents"]);
+  await chatWith(conductor, ["sort my desktop", "\r", () => listChatMessages(db).at(-1)?.body === "Done."]);
+  const access = mustExist(runtime.accesses.at(-1), "access");
+  expect(access).toMatchObject({ writePaths: [notesDir], keptPaths: [join(notesDir, "shop")] });
+  const copyPath = /in (\/.+)$/.exec(listChatMessages(db).at(-2)?.body ?? "")?.[1] ?? "";
+  expect(readFileSync(join(copyPath, "old.txt"), "utf8")).toBe("old");
+  expect(existsSync(join(copyPath, "shop"))).toBe(false);
+
+  const isRefused = () => runtime.questions.some((text) => text.includes("did not name ~/Documents"));
+  await chatWith(conductor, ["what is new", "\r", isRefused]);
+  expect(runtime.accesses.some((entry) => JSON.stringify(entry).includes("Documents"))).toBe(false);
+}, 30_000);
+
+test("Esc stops an answer, and what was written meanwhile is read next", async () => {
+  const { conductor, db, runtime } = engine();
+  runtime.replies.push(["tell me everything", () => "wait"]);
+  const isAsked = (count: number) => () => runtime.questions.length === count;
+  const drawn = Bun.stripANSI(
+    await chatWith(conductor, [
+      ...[
+        "tell me everything",
+        "\r",
+        isAsked(1),
+        "\u001b",
+        () => listChatMessages(db).at(-1)?.body === "wait\n\nStopped.",
+      ],
+      ...["tell me everything", "\r", isAsked(2), "and how many tests", "\r"],
+    ]),
+  );
+  expect(drawn).toContain("I read that next.");
+  expect(drawn).toContain("Read notes.md");
+}, 30_000);
+
 test("/cancel drops an order before it is planned, and one that has a plan", async () => {
   const { conductor, db } = engine();
   const isCancelled = () => listChatMessages(db).at(-1)?.body.startsWith("Cancelled") === true;
@@ -231,6 +320,17 @@ test("an order from the command line is in the chat, and clearing keeps what is 
   await chatWith(conductor, ["/clear", "\r", () => listChatMessages(db).length === 1]);
   expect(listChatMessages(db)[0]?.task_id).toBe(task.id);
 }, 30_000);
+
+const ownHome = process.env["HOME"];
+afterEach(() => {
+  process.env["HOME"] = ownHome;
+});
+
+function withHome(): string {
+  const homeDir = realpathSync(mkdtempSync(join(tmpdir(), "conductor-home-")));
+  process.env["HOME"] = homeDir;
+  return homeDir;
+}
 
 function catchError(action: () => unknown): unknown {
   try {

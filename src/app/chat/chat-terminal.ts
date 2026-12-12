@@ -1,3 +1,4 @@
+import { redactSecrets } from "#src/agent/prompt.ts";
 import {
   droppedPaths,
   isImageFile,
@@ -20,18 +21,20 @@ import { applyKey, type ComposerState, EMPTY_COMPOSER_STATE, replaceRange } from
 import { KeyDecoder, type KeyEvent } from "#src/app/chat/key-event.ts";
 import { COMMANDS, commandEntries, fileEntries, fileQuery, type MenuEntry } from "#src/app/chat/menu-entry.ts";
 import { chooseModel, listModelOptions } from "#src/app/chat/model-option.ts";
-import { answerOwner } from "#src/app/chat/owner-question.ts";
+import { OwnerConversation, visibleText } from "#src/app/chat/owner-conversation.ts";
 import { TextMarker, unwrappedText } from "#src/app/chat/text-marker.ts";
 import { undoOrder } from "#src/app/chat/undo-order.ts";
 import { LiveTerminal, type TerminalOutput, type TextCursor } from "#src/app/live/live-terminal.ts";
 import { isEnded } from "#src/app/live/run-frame.ts";
 import { type IdeaSnapshot, readRunSnapshot } from "#src/app/live/run-snapshot.ts";
 import { savedWorkLines } from "#src/app/live/saved-work.ts";
+import { openProjectFolder, tidyPath } from "#src/app/owner-place.ts";
 import { cancelIdea, getPlan, latestIdeaId, listUnfinishedIdeas, submitIdea } from "#src/capabilities/plans/index.ts";
 import { ensureProjectRepository, git, mainBranch } from "#src/capabilities/truth/index.ts";
 import type { OwnerFile } from "#src/engine/domain/task-files.ts";
 import { getTask } from "#src/engine/domain.ts";
 import type { Conductor } from "#src/engine/service.ts";
+import type { AgentUpdate } from "#src/runtime/runtime/types.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 import { messageOf } from "#src/shared/core.ts";
 import { isDaemonAlive } from "#src/telemetry/selfcheck.ts";
@@ -45,6 +48,13 @@ export interface ChatHost {
   readonly copyText: (text: string) => void;
   /** Said when the chat opens, such as why it works in another folder. */
   readonly openingText?: string | undefined;
+  /** The same chat in another project. */
+  readonly openProject: (projectPath: string) => ChatHost;
+}
+
+interface WaitingMessage {
+  readonly body: string;
+  readonly files: readonly OwnerFile[];
 }
 
 const REFRESH_MS = 500;
@@ -56,8 +66,9 @@ const COPIED_TEXT = "Text copied";
 const QUIT_WINDOW_MS = 2_000;
 
 const HELP_TEXT = [
-  "Type what you want and press Enter. Conductor plans it, builds it, checks it and merges it.",
-  "A question gets an answer instead, also while it works.",
+  "Type what you want and press Enter: a question, a small job, or something to build.",
+  "Software is planned, built, checked and merged. Name a place, like the desktop, and it is made there.",
+  "You can write on while I answer or build. Esc stops an answer.",
   "",
   "Enter sends. Shift+Enter, Option+Enter or Ctrl+J starts a new line.",
   "@ picks a file of the project. Ctrl+V pastes a picture. Dropping files on the window attaches them.",
@@ -73,17 +84,23 @@ function readBase(root: string): string {
 
 /** `conductor` without arguments in a terminal: the owner says what to build and watches it happen. */
 export class ChatTerminal {
-  private readonly host: ChatHost;
+  private host: ChatHost;
   private readonly terminal: TerminalOutput;
   private readonly liveTerminal: LiveTerminal;
-  private readonly changeViewport: ChangeViewport;
+  private changeViewport: ChangeViewport;
+  private chatSession: OwnerConversation;
   private readonly decoder = new KeyDecoder();
   private readonly textMarker = new TextMarker();
   private readonly isColor = !process.env["NO_COLOR"];
   private base: string;
-  private readonly lastTitle: string | null;
+  private lastTitle: string | null;
   /** Orders that ended never change again, so they are read once. */
   private readonly endedOrders = new Map<string, IdeaSnapshot>();
+  /** What was said before the chat moved to this project. */
+  private earlierMessages: readonly ChatMessage[] = [];
+  private waitingMessages: readonly WaitingMessage[] = [];
+  private answerText: string | null = null;
+  private busyAt = 0;
   private readonly closeSignal = Promise.withResolvers<void>();
   private orders: ReadonlyMap<string, IdeaSnapshot> = new Map();
   private messages: readonly ChatMessage[] = [];
@@ -107,12 +124,10 @@ export class ChatTerminal {
     this.terminal = terminal;
     this.liveTerminal = new LiveTerminal(terminal, { hasInput: true });
     this.changeViewport = new ChangeViewport(host.conductor);
+    this.chatSession = this.newConversation();
     this.base = readBase(host.conductor.workspaceRoot);
     this.noticeText = host.openingText ?? null;
-    const lastId = latestIdeaId(host.conductor);
-    const lastTask = lastId ? getTask(host.conductor.db, lastId) : null;
-    const lastPlan = lastTask?.plan_id ? getPlan(host.conductor.db, lastTask.plan_id) : null;
-    this.lastTitle = lastPlan?.status === "done" ? lastPlan.title : null;
+    this.lastTitle = lastBuiltTitle(host.conductor);
     const history = listChatMessages(host.conductor.db).filter((message) => message.author === "owner");
     this.composerState = { ...EMPTY_COMPOSER_STATE, history: history.map((message) => message.body) };
     if (!host.config.runtime.opencode) this.noticeText = "No agent is set up yet, so nothing can be built.";
@@ -121,6 +136,7 @@ export class ChatTerminal {
   /** Runs until the owner closes it. */
   async run(input: AsyncIterable<Uint8Array>): Promise<void> {
     await this.refresh();
+    if (this.host.config.runtime.opencode) this.chatSession.warmUp();
     const timer = setInterval(() => {
       this.beat += 1;
       if (this.noticeText !== this.shownText) this.noticeBeat = this.beat;
@@ -133,6 +149,7 @@ export class ChatTerminal {
       await Promise.race([this.closeSignal.promise, reading]);
     } finally {
       clearInterval(timer);
+      this.chatSession.close();
       this.liveTerminal.close();
     }
   }
@@ -162,7 +179,8 @@ export class ChatTerminal {
         composerState: this.composerState,
         menuList: this.menuList(),
         noticeText: this.noticeText,
-        busyText: this.busyText,
+        busyText: this.busyLine(),
+        answerText: this.answerText,
         isStopped: this.host.conductor.isKilled(),
         scrollOffset: this.scrollOffset,
       },
@@ -255,6 +273,11 @@ export class ChatTerminal {
     switch (name) {
       case "enter":
         this.handleEnter();
+        return true;
+      case "escape":
+        if (!this.busyText) return false;
+        this.waitingMessages = [];
+        this.chatSession.stop();
         return true;
       case "ctrl-d":
         if (!this.composerState.text) this.close();
@@ -421,13 +444,42 @@ export class ChatTerminal {
       this.noticeText = "Say what to do with it, then press Enter.";
       return;
     }
-    if (this.busyText) {
-      this.noticeText = "One moment, I am still answering.";
-      return;
-    }
     this.setComposer({ ...EMPTY_COMPOSER_STATE, history: [...history, body] });
     this.scrollOffset = 0;
-    void this.receive(body, files);
+    this.waitingMessages = [...this.waitingMessages, { body, files }];
+    if (this.busyText) this.noticeText = "I read that next.";
+    else void this.receiveAll();
+  }
+
+  /** One message after the other, also those written meanwhile. */
+  private async receiveAll(): Promise<void> {
+    for (let message = this.waitingMessages[0]; message; message = this.waitingMessages[0]) {
+      this.waitingMessages = this.waitingMessages.slice(1);
+      await this.receive(message.body, message.files);
+    }
+  }
+
+  private busyLine(): string | null {
+    if (!this.busyText) return null;
+    const seconds = Math.floor((Date.now() - this.busyAt) / 1000);
+    const waitingCount = this.waitingMessages.length;
+    const waitingText = waitingCount > 0 ? `    ${waitingCount} more to read` : "";
+    return `${this.busyText}${seconds > 2 ? `    ${seconds}s` : ""}${waitingText}`;
+  }
+
+  private newConversation(): OwnerConversation {
+    return new OwnerConversation(this.host.conductor, (text) => this.say(text));
+  }
+
+  private handleUpdate(update: AgentUpdate): void {
+    if (update.kind === "text") {
+      this.answerText = visibleText(update.text);
+      this.busyText = this.answerText ? "Writing" : "Getting it ready";
+    } else {
+      const text = redactSecrets(update.text).text;
+      this.busyText = text.replaceAll(`${this.host.conductor.workspaceRoot}/`, "").replaceAll(/\s+/g, " ");
+    }
+    this.redraw();
   }
 
   /** The agent reads every message first: a question is answered, an order is built. */
@@ -435,22 +487,70 @@ export class ChatTerminal {
     const { conductor } = this.host;
     const { db } = conductor;
     try {
-      const messages = listChatMessages(db);
+      const messages = [...this.earlierMessages, ...listChatMessages(db)];
       const messageId = addChatMessage(db, { author: "owner", body, now: conductor.clock.now() });
-      this.busyText = "Reading your message";
+      this.busyText = "Thinking";
+      this.busyAt = Date.now();
       this.messages = listChatMessages(db);
       this.redraw();
       const snapshot = await readRunSnapshot(conductor, [...this.orders.keys()]);
       const paths = files.map((file) => file.path);
-      const reply = await answerOwner(conductor, { text: body, files: paths, snapshot, messages });
-      if (reply.kind === "answer") this.say(reply.text);
-      else await this.order(reply.meaning ? `${body}\n\nWhat this means: ${reply.meaning}` : body, files, messageId);
+      const request = { text: body, files: paths, snapshot, messages };
+      const reply = await this.chatSession.read(request, (update) => this.handleUpdate(update));
+      this.answerText = null;
+      if (reply.kind === "answer") {
+        this.say(reply.text);
+        return;
+      }
+      const isProjectChanged = reply.place !== null && this.moveTo(reply.place, messages);
+      if (reply.kind === "go") {
+        this.say(`We are in ${this.placeName()} now.`);
+        return;
+      }
+      const orderText = reply.meaning ? `${body}\n\nWhat this means: ${reply.meaning}` : body;
+      if (!isProjectChanged) {
+        await this.order(orderText, files, messageId);
+        return;
+      }
+      const { workspaceRoot: root } = this.host.conductor;
+      const movedId = addChatMessage(this.host.conductor.db, { author: "owner", body, now: conductor.now() });
+      const placeText = `The project folder is ${root}. Conductor made and opened it, and you work in it.`;
+      const movedFiles = files.map((file) => keepOwnerFile(root, file.path, file.name));
+      await this.order(`${orderText}\n\n${placeText}`, movedFiles, movedId);
     } catch (error) {
-      this.say(`That did not work: ${messageOf(error)}`);
+      const text = messageOf(error);
+      const stoppedText = this.answerText ? `${this.answerText}\n\nStopped.` : "Stopped.";
+      this.say(text === "stopped" ? stoppedText : `That did not work: ${text}`);
     } finally {
       this.busyText = null;
+      this.answerText = null;
       await this.refresh();
     }
+  }
+
+  /** The chat goes on in another project; what runs in this one runs on. False when it is the same one. */
+  private moveTo(place: string, messages: readonly ChatMessage[]): boolean {
+    const root = openProjectFolder(place, process.env);
+    if (root === this.host.conductor.workspaceRoot) return false;
+    const host = this.host.openProject(root);
+    this.say(`This goes on in ${tidyPath(root, process.env)}. To come back, say so.`);
+    this.chatSession.close();
+    this.changeViewport.close();
+    this.host = host;
+    this.changeViewport = new ChangeViewport(host.conductor);
+    this.chatSession = this.newConversation();
+    this.base = readBase(root);
+    this.lastTitle = lastBuiltTitle(host.conductor);
+    this.endedOrders.clear();
+    this.orders = new Map();
+    this.projectPaths = null;
+    this.earlierMessages = messages;
+    this.messages = listChatMessages(host.conductor.db);
+    return true;
+  }
+
+  private placeName(): string {
+    return tidyPath(this.host.conductor.workspaceRoot, process.env);
   }
 
   private async order(body: string, files: readonly OwnerFile[], messageId: string): Promise<void> {
@@ -590,6 +690,7 @@ export class ChatTerminal {
     try {
       const model = `${config.runtime.opencode?.provider.id}/${name}`;
       const { isImageModel } = await chooseModel(config, configPath, model);
+      this.chatSession.close();
       this.noticeText = `${name} is used from the next step. It ${isImageModel ? "reads" : "does not read"} pictures.`;
     } catch (error) {
       this.noticeText = `Kept ${this.modelName()}: ${messageOf(error)}`;
@@ -603,8 +704,15 @@ export class ChatTerminal {
   }
 
   private projectName(): string {
-    return this.host.conductor.workspaceRoot.split("/").pop() ?? "";
+    return this.placeName();
   }
+}
+
+function lastBuiltTitle(conductor: Conductor): string | null {
+  const lastId = latestIdeaId(conductor);
+  const lastTask = lastId ? getTask(conductor.db, lastId) : null;
+  const lastPlan = lastTask?.plan_id ? getPlan(conductor.db, lastTask.plan_id) : null;
+  return lastPlan?.status === "done" ? lastPlan.title : null;
 }
 
 function shortModel(model: string): string {

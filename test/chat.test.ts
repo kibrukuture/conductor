@@ -9,7 +9,7 @@ import { type ChatSnapshot, drawChat } from "#src/app/chat/chat-frame.ts";
 import { applyKey, type ComposerState, composerRows, EMPTY_COMPOSER_STATE } from "#src/app/chat/composer.ts";
 import { KeyDecoder, type KeyName } from "#src/app/chat/key-event.ts";
 import { commandEntries, fileEntries, fileQuery } from "#src/app/chat/menu-entry.ts";
-import { readReply } from "#src/app/chat/owner-question.ts";
+import { readReply, visibleText } from "#src/app/chat/owner-conversation.ts";
 import type { IdeaSnapshot } from "#src/app/live/run-snapshot.ts";
 
 const decode = (...chunks: string[]) => {
@@ -125,8 +125,20 @@ describe("menus", () => {
   });
 
   test("only a reply that is the build word is an order", () => {
-    expect(readReply(" BUILD\n")).toEqual({ kind: "order", meaning: null });
-    expect(readReply("BUILD: Add a login page.")).toEqual({ kind: "order", meaning: "Add a login page." });
+    expect(readReply(" BUILD\n")).toEqual({ kind: "order", meaning: null, place: null });
+    expect(readReply("BUILD: Add a login page.")).toEqual({
+      kind: "order",
+      meaning: "Add a login page.",
+      place: null,
+    });
+    const place = "~/Desktop/todo app";
+    expect(readReply(`BUILD IN ${place}: A todo app.`)).toEqual({ kind: "order", meaning: "A todo app.", place });
+    expect(readReply("OPEN ~/Downloads")).toEqual({ kind: "open", place: "~/Downloads" });
+    expect(readReply("I need your files first.\nOPEN ~/Downloads")).toEqual({ kind: "open", place: "~/Downloads" });
+    expect(readReply("GO ~/Projects/shop")).toEqual({ kind: "go", place: "~/Projects/shop" });
+    // What may still become one of these words is not shown while it is written.
+    expect(["B", "BUI", "BUILD: a", "OPEN ~"].map(visibleText)).toEqual([null, null, null, null]);
+    expect(visibleText("But yes")).toBe("But yes");
     expect(readReply("BUILD is the word I use for orders.").kind).toBe("answer");
     expect(readReply("I can build that. Shall I?").kind).toBe("answer");
   });
@@ -272,6 +284,7 @@ describe("the chat screen", () => {
     menuList: null,
     noticeText: null,
     busyText: null,
+    answerText: null,
     isStopped: false,
     scrollOffset: 0,
   };
@@ -291,7 +304,7 @@ describe("the chat screen", () => {
   test("opens with a question to the owner and the cursor in the box", () => {
     const { lines, cursor } = drawChat(empty, options);
     expect(lines).toHaveLength(options.height);
-    expect(lines.join("\n")).toContain("What should I build?");
+    expect(lines.join("\n")).toContain("What should I do?");
     expect(lines[cursor.y]?.slice(0, cursor.x)).toBe(" │ ❯ ");
   });
 

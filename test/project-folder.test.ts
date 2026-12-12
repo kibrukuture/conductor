@@ -1,8 +1,9 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { runCli } from "#src/app/cli.ts";
+import { homeProjects, ownerPlace } from "#src/app/owner-place.ts";
 import { projectFolder } from "#src/app/project-folder.ts";
 import { ensureProjectRepository } from "#src/capabilities/truth/index.ts";
 import { git } from "#test/enforcement-fixtures.ts";
@@ -17,6 +18,44 @@ function folder(...parts: string[]): string {
   mkdirSync(path, { recursive: true });
   return path;
 }
+
+describe("the folder the owner means", () => {
+  const places = (proposal: string, words: string) => {
+    try {
+      return ownerPlace(proposal, words, env);
+    } catch (error) {
+      return messageOf(error);
+    }
+  };
+
+  test("opens when the owner named it, also with swapped letters, and a new one below it", () => {
+    folder("Desktop");
+    expect(places("~/Desktop/todo-app", "a todo on my dekstop")).toBe(join(homeDir, "Desktop", "todo-app"));
+    expect(places("~/Work/Tea Shop", "open my tea shop")).toBe(join(homeDir, "Work", "Tea Shop"));
+    expect(places("~/Desktop", "what is new?")).toContain("did not name ~/Desktop");
+  });
+
+  test("private folders, all of the home folder and everything outside it stay closed", () => {
+    const words = "open ssh .ssh library state conductor etc tmp home everything";
+    for (const path of ["~/.ssh", "~/Library/Keychains", "~/state/Conductor/workspaces", "~/state"]) {
+      expect(places(path, words)).toContain("stays closed");
+    }
+    for (const path of ["~", "/etc", "~/../tmp", "/"]) expect(places(path, words)).toContain("inside the home folder");
+  });
+
+  test("a link inside the home folder cannot lead out of it", () => {
+    symlinkSync("/etc", join(homeDir, "settings"));
+    expect(places("~/settings", "open my settings")).toContain("inside the home folder");
+  });
+
+  test("the owner's projects are found, but not where the system would ask for permission", () => {
+    const shop = folder("Projects", "shop");
+    git(shop, ["init", "-q"]);
+    git(folder("Desktop", "draft"), ["init", "-q"]);
+    expect(homeProjects(env, 10)).toContain(shop);
+    expect(homeProjects(env, 10).join()).not.toContain("Desktop");
+  });
+});
 
 describe("the folder Conductor works in", () => {
   test("a plain folder is used as it is, and so is the top of a git project", () => {

@@ -53,14 +53,26 @@ export function readLastAction(output: string): AgentAction | null {
     const line = toolLineSchema.safeParse(parseJson(text));
     if (!line.success) continue;
     const { tool, state } = line.data.part;
-    const { command } = state.input;
-    const path = state.input.path ?? state.input.filePath;
-    const word = TOOL_WORDS[tool] ?? `Used ${tool}`;
-    const isOnPath = word === "Read" || word === "Edited" || word === "Wrote";
-    const target = command ?? (isOnPath && path ? path : "");
-    return { text: `${word} ${inProject(target)}`.trim(), at: line.data.timestamp };
+    return { text: actionTextOf(tool, state.input), at: line.data.timestamp };
   }
   return null;
+}
+
+interface ToolInput {
+  readonly path?: string | undefined;
+  readonly filePath?: string | undefined;
+  readonly command?: string | undefined;
+}
+
+/** One step of the agent in words the owner reads. */
+export function actionTextOf(tool: string, input: ToolInput): string {
+  const path = input.path ?? input.filePath;
+  const word = TOOL_WORDS[tool] ?? `Used ${tool}`;
+  const isOnPath = word === "Read" || word === "Edited" || word === "Wrote";
+  const target = input.command ?? (isOnPath && path ? path : "");
+  // Agents go to their folder in every command; what they do there is what counts.
+  const shownText = inProject(target).replace(/^cd \S*\s*(?:&&|;)\s*/, "");
+  return `${word} ${shownText}`.trim();
 }
 
 /** Paths as the owner knows them, without the plan's own working copy in front. */

@@ -7,7 +7,7 @@ const HELP_GROUPS: readonly HelpGroup[] = [
   [
     "Start here",
     [
-      ["conduct", "Open the chat in this folder: say what to build, ask questions, watch it happen"],
+      ["conduct", "Open the chat: ask anything, give small jobs, say what to build and where"],
       ['conduct run "<idea>"', "Plan it, build it, check it and merge it without the chat; again to continue"],
       ["conduct status", "Watch what is being built; Ctrl+C closes only the screen (--json for programs)"],
       ["conduct check [path]", "Check a project against Conductor's rules (--ref <commit>, --json)"],
@@ -24,6 +24,7 @@ const HELP_GROUPS: readonly HelpGroup[] = [
       ["Ctrl+V", "Paste a picture; files can also be dropped on the window"],
       ["Mouse", "Drag over text to copy it; double click takes a word, triple click a line"],
       ["Wheel, Page Up", "Scroll back"],
+      ["Esc", "Stop the answer being written"],
       ["Ctrl+C twice", "Close the chat; the work goes on"],
     ],
   ],

@@ -174,7 +174,7 @@ describe("the agent program", () => {
 
 describe("the sandbox profile", () => {
   const spec = {
-    closeInstructionsIn: "/p",
+    closeInstructionsIn: ["/p"],
     readPaths: ["/p"],
     writePaths: ["/p/w", "/h"],
     keptPaths: ["/p/.git"],

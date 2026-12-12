@@ -40,10 +40,21 @@ the settings shape.
 
 `conduct` (or `conductor`) without arguments opens the chat, in any folder. Inside a
 git project it works on that project; in your home folder it works in
-`~/conductor-projects`. `conduct help` lists every command. Say
-what to build. The model reads every message first: a question gets an answer, and
-only a clear request to change something becomes an order. Orders are built, and
-the next one can be given while the first is built. Closing the chat stops nothing.
+`~/conductor-projects`. `conduct help` lists every command.
+
+It is a general agent: ask anything, have something looked up, or give it a small
+job with your files. Answers appear while they are written; Esc stops one, and you
+can write the next message meanwhile. Software is never written by that agent: a
+clear request to build or change something becomes an order, which is planned,
+built step by step, checked and merged. Name a place ("on my desktop", "in my shop
+project") and the order is built there, with the chat going along. Closing the chat
+stops nothing.
+
+Conductor decides what the agent may touch. It reads the project it is in. Another
+folder opens only when your own words name it, never because a web page or a file
+says so; private folders and files with keys stay closed. A folder it may change is
+copied first, and the copy is kept for 7 days. Projects in it stay closed for
+writing: their code changes only through orders.
 
 - Paste a picture with Ctrl+V, drop files on the window, or name a file with `@`.
   They are handed to the model with the order.
