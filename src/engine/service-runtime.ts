@@ -52,14 +52,14 @@ import type { SoundPlayer } from "#src/telemetry/sound.ts";
 import type { Tracer } from "#src/telemetry/tracing.ts";
 
 export abstract class ServiceRuntime extends ServicePlans {
-  declare readonly runs: RunPort;
-  declare readonly skills: Skill[];
-  declare readonly tickLoop: TickLoop;
-  declare readonly health: ConnectionHealth;
-  declare readonly metrics?: Metrics;
-  declare readonly tracer?: Tracer;
-  declare readonly sound: SoundPlayer;
-  declare readonly checkTarget: ConductorCheck;
+  abstract readonly runs: RunPort;
+  abstract readonly skills: Skill[];
+  abstract readonly tickLoop: TickLoop;
+  abstract override readonly health: ConnectionHealth;
+  abstract override readonly metrics?: Metrics;
+  abstract readonly tracer?: Tracer;
+  abstract readonly sound: SoundPlayer;
+  abstract readonly checkTarget: ConductorCheck;
   async autoDecideApprovals(limit = 50): Promise<number> {
     return approvalFlow.autoDecideApprovals(this, limit);
   }

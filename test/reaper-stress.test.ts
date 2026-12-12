@@ -404,7 +404,7 @@ function runReplayCase(item: ReplayCase): CaseFailure | null {
 
 async function runChunk(cases: StressCase[]): Promise<CaseFailure[]> {
   const failures: CaseFailure[] = [];
-  const reaperCases = cases.filter((item): item is ReaperCase => item.family === "reaper");
+  const reaperCases = cases.filter((item) => item.family === "reaper");
   const root = reaperCases.length > 0 ? repo() : "";
   const sentinel =
     reaperCases.length > 0

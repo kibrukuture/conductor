@@ -18,7 +18,7 @@ import {
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock, isRecord, mustExist, rows } from "#src/shared/core.ts";
+import { asRecord, FixedClock, mustExist, rows } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { jsonLogger } from "#src/shared/logging.ts";
 import { standInCompliantCheck } from "#test/helpers.ts";
@@ -59,7 +59,7 @@ function audits(db: ReturnType<typeof openDatabase>, action: string, entityId: s
     db.query("SELECT after_json FROM audit_log WHERE action = ? AND entity_id = ? ORDER BY at").all(action, entityId),
   ).map((entry) => {
     const decoded: unknown = JSON.parse(entry.after_json);
-    return isRecord(decoded) ? decoded : {};
+    return asRecord(decoded) ?? {};
   });
 }
 
@@ -119,7 +119,7 @@ describe("the plan adds the recording artifact only to session steps", () => {
     expect(touchesRecordingSession({ title: "Browser session", description: "browser dogfood" })).toBe(true);
     expect(touchesRecordingSession({ title: "Tighten the parser", description: "smaller loop" })).toBe(false);
     const acceptance = steps[0]?.acceptance ?? [];
-    expect(acceptance.some((criterion) => isRecord(criterion) && criterion["kind"] === "artifact")).toBe(true);
+    expect(acceptance.some((criterion) => asRecord(criterion)?.["kind"] === "artifact")).toBe(true);
     expect(steps[1]?.acceptance).toEqual(command);
   });
 });
@@ -143,18 +143,19 @@ describe("the bundle audit", () => {
     const dir = join(root, ".conductor", "recordings", "session");
     const bundlePath = await completeBundle(dir);
     const bundle: unknown = JSON.parse(await Bun.file(bundlePath).text());
-    expect(isRecord(bundle)).toBe(true);
-    if (!isRecord(bundle)) return;
+    expect(asRecord(bundle)).not.toBeNull();
+    const bundleRecord = asRecord(bundle);
+    if (!bundleRecord) return;
 
-    const withoutVideo = { ...bundle, video: null };
+    const withoutVideo = { ...bundleRecord, video: null };
     writeFileSync(bundlePath, JSON.stringify(withoutVideo));
     expect(recordingGap(bundleStep("session"), root)).toContain("video");
 
-    const withoutActions = { ...bundle, video: bundle["video"], actions: null };
+    const withoutActions = { ...bundleRecord, video: bundleRecord["video"], actions: null };
     writeFileSync(bundlePath, JSON.stringify(withoutActions));
     expect(recordingGap(bundleStep("session"), root)).toContain("action log");
 
-    const withoutShots = { ...bundle, actions: bundle["actions"], screenshots: [] };
+    const withoutShots = { ...bundleRecord, actions: bundleRecord["actions"], screenshots: [] };
     writeFileSync(bundlePath, JSON.stringify(withoutShots));
     expect(recordingGap(bundleStep("session"), root)).toContain("screenshots are missing");
   }, 60_000);
@@ -164,9 +165,13 @@ describe("the bundle audit", () => {
     const dir = join(root, ".conductor", "recordings", "session");
     const bundlePath = await completeBundle(dir);
     const bundle: unknown = JSON.parse(await Bun.file(bundlePath).text());
-    if (!isRecord(bundle)) return;
+    const bundleRecord = asRecord(bundle);
+    if (!bundleRecord) return;
 
-    writeFileSync(bundlePath, JSON.stringify({ ...bundle, deterministic: { hasPassed: false, command: "bun test" } }));
+    writeFileSync(
+      bundlePath,
+      JSON.stringify({ ...bundleRecord, deterministic: { hasPassed: false, command: "bun test" } }),
+    );
     expect(recordingGap(bundleStep("session"), root)).toContain("deterministic result did not pass");
 
     writeFileSync(bundlePath, JSON.stringify(bundle));

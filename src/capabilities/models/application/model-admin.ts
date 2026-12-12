@@ -10,7 +10,7 @@ import { type ModelRole, type ModelSpecInput, parseModelSpec } from "#src/capabi
 import { audit } from "#src/engine/domain.ts";
 import { decodeModelHealthRows } from "#src/engine/row-decoders.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { ConductorError, isRecord } from "#src/shared/core.ts";
+import { asRecord, ConductorError } from "#src/shared/core.ts";
 
 export interface ModelRolesView {
   plan: ModelSpecInput[];
@@ -236,13 +236,13 @@ export async function setModels(
     });
 
     const parsed: unknown = JSON.parse(readFileSync(host.configPath, "utf8"));
-    const before: Record<string, unknown> = isRecord(parsed) ? parsed : {};
+    const before: Record<string, unknown> = asRecord(parsed) ?? {};
     const next = structuredClone(before);
-    const nextModels = isRecord(next["models"]) ? next["models"] : {};
-    const nextRuntime = isRecord(next["runtime"]) ? next["runtime"] : {};
-    const nextT3 = isRecord(nextRuntime["t3code"]) ? nextRuntime["t3code"] : {};
+    const nextModels = asRecord(next["models"]) ?? {};
+    const nextRuntime = asRecord(next["runtime"]) ?? {};
+    const nextT3 = asRecord(nextRuntime["t3code"]) ?? {};
     if (role && models) {
-      const roles = isRecord(nextModels["roles"]) ? nextModels["roles"] : {};
+      const roles = asRecord(nextModels["roles"]) ?? {};
       next["models"] = { ...nextModels, roles: { ...roles, [role]: models } };
     }
     if (input.runtimeModel) {

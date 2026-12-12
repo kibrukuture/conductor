@@ -1,7 +1,11 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import {
+  type ArtifactCriterion,
+  artifactCriteria,
+} from "#src/capabilities/plans/application/evidence/artifact-criteria.ts";
 import type { StepInput } from "#src/capabilities/plans/domain/plan.ts";
-import { isRecord, parseJson } from "#src/shared/core.ts";
+import { asRecord, parseJson } from "#src/shared/core.ts";
 
 /** The surfaces a user can reach. A change to one of these must be exercised. */
 export const DOGFOOD_MARKERS = ["cli", "http", "mcp", "ui", "error"] as const;
@@ -33,18 +37,6 @@ export function dogfoodArtifactPath(key: string): string {
   return `${DOGFOOD_DIR}/${name}.json`;
 }
 
-interface ArtifactCriterion {
-  kind: "artifact";
-  path: string;
-  mediaType?: string;
-  minBytes?: number;
-  mustChange?: boolean;
-}
-
-function isArtifact(candidate: unknown): candidate is ArtifactCriterion {
-  return isRecord(candidate) && candidate["kind"] === "artifact";
-}
-
 function isDogfoodArtifact(criterion: ArtifactCriterion): boolean {
   return criterion.path.startsWith(`${DOGFOOD_DIR}/`);
 }
@@ -57,7 +49,7 @@ export function ensureDogfoodEvidence(steps: readonly StepInput[], isEnabled: bo
   if (!isEnabled) return steps.map((step) => ({ ...step }));
   return steps.map((step) => {
     if (dogfoodSurfaces(step).length === 0) return step;
-    const artifacts = (step.acceptance ?? []).filter(isArtifact);
+    const artifacts = artifactCriteria(step.acceptance);
     if (artifacts.some(isDogfoodArtifact)) return step;
     return {
       ...step,
@@ -94,7 +86,7 @@ export function dogfoodGap(
   root: string,
 ): string | null {
   const acceptance = parseJson<unknown[]>(step.acceptance_json, []);
-  const artifact = acceptance.filter(isArtifact).find(isDogfoodArtifact);
+  const artifact = artifactCriteria(acceptance).find(isDogfoodArtifact);
   if (!artifact) return null;
   const expected = dogfoodSurfaces({ title: step.title, description: step.description, acceptance });
   const path = join(root, artifact.path);
@@ -105,17 +97,20 @@ export function dogfoodGap(
   } catch (error) {
     return `dogfood record is not JSON: ${error instanceof Error ? error.message : String(error)}`;
   }
-  if (!isRecord(parsed)) return "dogfood record is not an object";
-  const record = parsed["surfaces"];
-  if (!isRecord(record)) return "dogfood record has no surfaces object";
+  const parsedRecord = asRecord(parsed);
+  if (!parsedRecord) return "dogfood record is not an object";
+  const record = parsedRecord["surfaces"];
+  const recordRecord = asRecord(record);
+  if (!recordRecord) return "dogfood record has no surfaces object";
   const missing = expected.filter((surface) => {
-    const entry = record[surface];
+    const entry = recordRecord[surface];
+    const entryRecord = asRecord(entry);
     return (
-      !isRecord(entry) ||
-      typeof entry["call"] !== "string" ||
-      !entry["call"].trim() ||
-      typeof entry["observed"] !== "string" ||
-      !entry["observed"].trim()
+      !entryRecord ||
+      typeof entryRecord["call"] !== "string" ||
+      !entryRecord["call"].trim() ||
+      typeof entryRecord["observed"] !== "string" ||
+      !entryRecord["observed"].trim()
     );
   });
   return missing.length > 0 ? `dogfood record does not cover: ${missing.join(", ")}` : null;

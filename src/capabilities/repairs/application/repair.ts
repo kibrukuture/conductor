@@ -10,10 +10,10 @@ import type {
   RepairRule,
 } from "#src/capabilities/repairs/domain/repair.ts";
 import { transition } from "#src/engine/domain/audit.ts";
-import { ConductorError, row as rowOf } from "#src/shared/core.ts";
+import { ConductorError, oneOf, row as rowOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 
-const REPAIR_ACTIONS: ReadonlySet<string> = new Set<RepairAction>([
+const REPAIR_ACTIONS: readonly RepairAction[] = [
   "rebind",
   "retry-verify",
   "complete",
@@ -25,14 +25,16 @@ const REPAIR_ACTIONS: ReadonlySet<string> = new Set<RepairAction>([
   "adopt-merge",
   "reload",
   "drain",
-]);
+];
 
-export function isRepairAction(actionText: string): actionText is RepairAction {
-  return REPAIR_ACTIONS.has(actionText);
+const REPAIR_ENTITIES: readonly RepairEntity[] = ["step", "plan", "finish", "daemon"];
+
+export function repairActionOf(actionText: string): RepairAction | undefined {
+  return oneOf(actionText, REPAIR_ACTIONS);
 }
 
-export function isRepairEntity(entityText: string | undefined): entityText is RepairEntity {
-  return entityText === "step" || entityText === "plan" || entityText === "finish" || entityText === "daemon";
+export function repairEntityOf(entityText: string | undefined): RepairEntity | undefined {
+  return oneOf(entityText, REPAIR_ENTITIES);
 }
 
 const RULES: Record<RepairEntity, Partial<Record<RepairAction, RepairRule>>> = {

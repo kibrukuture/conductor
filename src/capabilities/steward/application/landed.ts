@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { keptStepKeyList } from "#src/capabilities/plans/index.ts";
 import type { LandedPorts, LandedResult } from "#src/capabilities/steward/domain/landed.ts";
-import { isRecord, parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { asRecord, parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 
 interface PlanFacts {
   readonly id: string;
@@ -116,7 +116,7 @@ export async function isPlanLanded(
     missingFacts.push("merge_event");
   } else {
     const payload: unknown = parseJson<unknown>(event.payload_json, null);
-    const record = isRecord(payload) ? payload : null;
+    const record = asRecord(payload);
     const eventCommit = record && typeof record["mergeCommit"] === "string" ? record["mergeCommit"].trim() : "";
     isNoChange = record !== null && record["isNoChange"] === true;
     if (!eventCommit) missingFacts.push("merge_event_commit");
@@ -142,7 +142,7 @@ export async function isPlanLanded(
     // That is a complete landing, not a missing fact.
     if (!isNoChange) {
       const pullRequest: unknown = parseJson<unknown>(plan.finish_pr_json, null);
-      const pullRequestRecord = isRecord(pullRequest) ? pullRequest : null;
+      const pullRequestRecord = asRecord(pullRequest);
       const state =
         pullRequestRecord && typeof pullRequestRecord["state"] === "string" ? pullRequestRecord["state"] : null;
       if (state !== null) {

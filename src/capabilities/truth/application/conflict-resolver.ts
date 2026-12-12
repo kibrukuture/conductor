@@ -3,7 +3,7 @@ import { dirname, join, resolve } from "node:path";
 import { scanSecrets } from "#src/capabilities/truth/application/git-policy.ts";
 import { GATE_PATHS } from "#src/capabilities/truth/application/merge-referee.ts";
 import { mainBranch } from "#src/capabilities/truth/application/plan-branch.ts";
-import { ulid } from "#src/shared/core.ts";
+import { asRecord, ulid } from "#src/shared/core.ts";
 
 export interface ConflictRequest {
   readonly root: string;
@@ -101,13 +101,10 @@ function syntaxError(path: string, body: string): string | null {
   return null;
 }
 
-function isRecord(input: unknown): input is Record<string, unknown> {
-  return typeof input === "object" && input !== null;
-}
-
 function parseContent(input: unknown): string | null {
-  if (!isRecord(input)) return null;
-  const content = input["content"];
+  const inputRecord = asRecord(input);
+  if (!inputRecord) return null;
+  const content = inputRecord["content"];
   return typeof content === "string" ? content : null;
 }
 

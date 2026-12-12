@@ -22,13 +22,21 @@ the final gate.
    construct nobody listed is rejected, so a new TypeScript feature or an unknown
    trick fails by default. Rejected today, each with what to write instead:
    `enum`, `namespace`, `var`, `==`, `delete`, `for...in`, decorators, setters,
-   `static`, labels and more. Getters, `export *`, `export default`, `declare` and
-   type predicates are still listed; PR-5 and PR-7 decide them.
+   `static`, labels and more. Getters, `export *` and `export default` are still
+   listed; PR-7 decides them.
 3. **Named syntax rules**, read with the same TypeScript parser as the type check:
    no `as` (except `as const`), no `<T>value`, no non-null `!` (including
    `let x!: T` and `field!: T`), no `any`, and no `@ts-ignore`,
    `@ts-expect-error` or `@ts-nocheck`.
-4. **Type check** with Conductor's pinned TypeScript 5.9 compiler API and its
+   Lies to the type checker are rejected too: a hand-written `value is T`
+   (`CTS-PREDICATE`), `declare` and `.d.ts` files (`CTS-DECLARE`), overloads
+   (`CTS-OVERLOAD`), and `{}`, `object`, `Object`, `Function` as types
+   (`CTS-VAGUE-TYPE`). Assertion functions and return-only generics follow in PR-5b.
+4. **No leaked `any` (`CTS-ANY-LEAK`)**, read from the type checker. A value from
+   `JSON.parse`, `response.json()` or an untyped package may only go where `unknown`
+   is expected, so it has to be decoded before anything reads it. A file with a type
+   error is judged on that error first.
+5. **Type check** with Conductor's pinned TypeScript 5.9 compiler API and its
    strict flag set (`strict`, `exactOptionalPropertyTypes`,
    `noUncheckedIndexedAccess`, `noPropertyAccessFromIndexSignature`,
    `noImplicitReturns`, `noUnusedLocals`, `noUnusedParameters`,

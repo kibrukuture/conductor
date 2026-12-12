@@ -56,7 +56,7 @@ function composePlanningPrompt(host: PlanDraftHost, goal: string, rejection: str
     },
     {
       tokenBudget: host.config.prompt.tokenBudget,
-      secrets: [host.config.runtime.token].filter((secret): secret is string => !!secret),
+      secrets: host.config.runtime.token ? [host.config.runtime.token] : [],
       // The planning goal must be visible: a delta prompt omits the Goal section.
       delta: false,
     },

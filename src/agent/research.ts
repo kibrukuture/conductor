@@ -1,15 +1,19 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve, sep } from "node:path";
+import { z } from "zod";
 import { ConductorError, toJson } from "#src/shared/core.ts";
 
-export type ResearchTrigger =
-  | "unknown_api"
-  | "unknown_error"
-  | "version"
-  | "compatibility"
-  | "outage"
-  | "upgrade"
-  | "dependency_behaviour";
+const RESEARCH_TRIGGERS = [
+  "unknown_api",
+  "unknown_error",
+  "version",
+  "compatibility",
+  "outage",
+  "upgrade",
+  "dependency_behaviour",
+] as const;
+
+export type ResearchTrigger = (typeof RESEARCH_TRIGGERS)[number];
 
 interface TriggerRule {
   readonly trigger: ResearchTrigger;
@@ -78,19 +82,25 @@ export interface SavedResearch {
   readonly record: ResearchRecord;
 }
 
-interface SourceRecord extends ResearchSource {
-  readonly sha256: string;
-}
+const storedResearchSchema = z.object({
+  version: z.literal(1),
+  question: z.string(),
+  triggers: z.array(z.enum(RESEARCH_TRIGGERS)).readonly(),
+  sources: z.array(
+    z.object({
+      url: z.string(),
+      title: z.string(),
+      excerpt: z.string(),
+      accessedAt: z.string(),
+      sha256: z.string(),
+    }),
+  ),
+  findings: z.string(),
+  answer: z.string().exactOptional(),
+  savedAt: z.string(),
+});
 
-interface StoredResearch {
-  readonly version: 1;
-  readonly question: string;
-  readonly triggers: readonly ResearchTrigger[];
-  readonly sources: readonly SourceRecord[];
-  readonly findings: string;
-  readonly answer?: string;
-  readonly savedAt: string;
-}
+type StoredResearch = z.infer<typeof storedResearchSchema>;
 
 function sha256(text: string): string {
   return new Bun.CryptoHasher("sha256").update(text).digest("hex");
@@ -151,7 +161,7 @@ export function saveResearch(
   }
   for (const source of research.sources) validateSource(source);
 
-  const sources: SourceRecord[] = research.sources.map((source) => ({
+  const sources: StoredResearch["sources"] = research.sources.map((source) => ({
     ...source,
     sha256: sha256(source.excerpt),
   }));
@@ -178,37 +188,10 @@ export function saveResearch(
   return { path, hash: sha256(body), record: research };
 }
 
-function isRecord(input: unknown): input is Record<string, unknown> {
-  return typeof input === "object" && input !== null;
-}
-
-function isSource(input: unknown): input is SourceRecord {
-  if (!isRecord(input)) return false;
-  return (
-    typeof input["url"] === "string" &&
-    typeof input["title"] === "string" &&
-    typeof input["excerpt"] === "string" &&
-    typeof input["accessedAt"] === "string" &&
-    typeof input["sha256"] === "string"
-  );
-}
-
-function isStoredResearch(input: unknown): input is StoredResearch {
-  if (!isRecord(input)) return false;
-  return (
-    input["version"] === 1 &&
-    typeof input["question"] === "string" &&
-    Array.isArray(input["triggers"]) &&
-    Array.isArray(input["sources"]) &&
-    input["sources"].every(isSource) &&
-    typeof input["findings"] === "string"
-  );
-}
-
 export function readResearch(path: string): StoredResearch {
-  const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
-  if (!isStoredResearch(parsed)) throw new ConductorError("invalid_input", `not a research artifact: ${path}`);
-  return parsed;
+  const parsed = storedResearchSchema.safeParse(JSON.parse(readFileSync(path, "utf8")));
+  if (!parsed.success) throw new ConductorError("invalid_input", `not a research artifact: ${path}`);
+  return parsed.data;
 }
 
 /** The prompt block for a step whose facts are not known. */

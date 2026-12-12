@@ -49,14 +49,14 @@ export const SOURCE_RULES = {
   as: source(
     "CTS-AS",
     "type assertion with `as` is not allowed",
-    "Decode unknown data with a schema (zod safeParse) or narrow it with a type guard; `as const` is the only allowed form.",
+    "Decode unknown data with a schema (zod safeParse) or narrow it with `typeof`, `in` or `===`; `as const` is the only allowed form.",
     ["const a = value as string;"],
     ["const a = [1, 2] as const;", "const a = { b: 1 } satisfies Record<string, number>;"],
   ),
   angle: source(
     "CTS-ANGLE",
     "angle-bracket type assertion `<T>value` is not allowed",
-    "Decode unknown data with a schema or narrow it with a type guard instead of asserting its type.",
+    "Decode unknown data with a schema or narrow it with `typeof`, `in` or `===` instead of asserting its type.",
     ["const a = <number>value;"],
     ["const a = identity<number>(value);"],
   ),
@@ -74,6 +74,43 @@ export const SOURCE_RULES = {
     ["const a: any = 1;", "function f(a: any[]): void {}"],
     ["const a: unknown = 1;"],
   ),
+  predicate: source(
+    "CTS-PREDICATE",
+    "a hand-written type predicate `value is T` is not allowed; the compiler believes it without checking",
+    "For outside data use a schema (zod safeParse). For a filter or a small check leave the return type out: TypeScript works out a true predicate by itself.",
+    [
+      "function isUser(input: unknown): input is User { return true; }",
+      "const names = list.filter((name): name is string => name !== null);",
+    ],
+    ["const names = list.filter((name) => name !== null);"],
+  ),
+  declare: source(
+    "CTS-DECLARE",
+    "`declare` and .d.ts files are not allowed; they describe code nobody checked",
+    "Import the real typed code. For an untyped package, import it, hold what it returns as `unknown` and decode it with a schema. In a class use `abstract` or a constructor parameter.",
+    ["declare const version: string;", "class A { declare size: number; }"],
+    ['const version = "1";', "abstract class A { abstract readonly size: number; }"],
+  ),
+  overload: source(
+    "CTS-OVERLOAD",
+    "function overloads are not allowed; the compiler does not check that the body keeps each promise",
+    "Write one signature with a union, or two functions with two names.",
+    [
+      "function f(a: string): string;\nfunction f(a: string): string { return a; }",
+      "interface A { f(a: string): void; f(a: number): void }",
+    ],
+    [
+      "function f(a: string | number): string { return String(a); }",
+      "abstract class A { abstract f(a: string): void; }",
+    ],
+  ),
+  vagueType: source(
+    "CTS-VAGUE-TYPE",
+    "`{}`, `object`, `Object` and `Function` are not allowed as types; they accept almost anything",
+    "Write the real shape or the function's signature; use `unknown` for a value you have not checked and `Record<string, unknown>` for any object.",
+    ["let a: {};", "let a: object;", "let a: Object;", "let a: Function;"],
+    ["let a: Record<string, unknown>;", "let a: () => void;"],
+  ),
   tsDirective: source(
     "CTS-TS-DIRECTIVE",
     "a TypeScript suppression comment is not allowed",
@@ -85,6 +122,11 @@ export const SOURCE_RULES = {
 
 export const CHECK_RULES = {
   ...SOURCE_RULES,
+  anyLeak: rule(
+    "CTS-ANY-LEAK",
+    "an unchecked `any` value is used here as if its type were known",
+    "Hold it as `unknown` (`const body: unknown = JSON.parse(text)`) and decode it with a schema before using it.",
+  ),
   typeError: rule(
     "CTS-TSC",
     "type error under Conductor's strict compiler settings",

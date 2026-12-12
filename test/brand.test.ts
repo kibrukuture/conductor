@@ -10,14 +10,8 @@ import {
   assertUlid,
   assertUuid,
   assertWorkspaceId,
-  isApprovalId,
-  isPlanId,
-  isRunId,
-  isSessionId,
-  isStepId,
   isUlid,
   isUuid,
-  isWorkspaceId,
   type PlanId,
 } from "#src/shared/ids.ts";
 
@@ -25,20 +19,14 @@ const ULID_TEXT = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
 const UUID_TEXT = "550e8400-e29b-41d4-a716-446655440000";
 
 describe("brand predicates", () => {
-  test("a ULID is accepted by every id predicate", () => {
+  test("a ULID is accepted", () => {
     expect(isUlid(ULID_TEXT)).toBe(true);
-    expect(isWorkspaceId(ULID_TEXT)).toBe(true);
-    expect(isSessionId(ULID_TEXT)).toBe(true);
-    expect(isPlanId(ULID_TEXT)).toBe(true);
-    expect(isStepId(ULID_TEXT)).toBe(true);
-    expect(isRunId(ULID_TEXT)).toBe(true);
-    expect(isApprovalId(ULID_TEXT)).toBe(true);
   });
 
   test("malformed ids are rejected", () => {
     for (const value of ["", "p", "01ARZ3NDEKTSV4RRFFQ69G5FA", "01ARZ3NDEKTSV4RRFFQ69G5FAU", "not-a-ulid"]) {
       expect(isUlid(value)).toBe(false);
-      expect(isPlanId(value)).toBe(false);
+      expect(() => assertPlanId(value)).toThrow("not a plan id");
     }
   });
 
@@ -68,11 +56,7 @@ describe("brand predicates", () => {
     expect(() => assertUuid("nope")).toThrow("not a UUID");
   });
 
-  test("the predicate narrows a string to its branded type", () => {
-    const candidate: string = ULID_TEXT;
-    if (isPlanId(candidate)) {
-      expectTypeOf(candidate).toEqualTypeOf<PlanId>();
-    }
+  test("the checked text gets its branded type", () => {
     expectTypeOf(assertPlanId(ULID_TEXT)).toEqualTypeOf<PlanId>();
   });
 });

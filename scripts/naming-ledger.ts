@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { isOneOf, isRecord, stringList } from "#src/shared/core.ts";
+import { oneOf, asRecord, stringList } from "#src/shared/core.ts";
 import { join } from "node:path";
 import { parse } from "@babel/parser";
 import * as t from "@babel/types";
@@ -238,27 +238,27 @@ export function readLedger(path: string): LedgerReadResult {
   } catch (error) {
     return { ok: false, reason: error instanceof Error ? error.message : String(error) };
   }
-  if (!isRecord(parsed)) return { ok: false, reason: "ledger is not an object" };
-  const body = parsed;
+  const body = asRecord(parsed);
+  if (!body) return { ok: false, reason: "ledger is not an object" };
   if (typeof body["step"] !== "string" || body["step"].trim() === "") return { ok: false, reason: "step is missing" };
   if (typeof body["generatedAt"] !== "string") return { ok: false, reason: "generatedAt is missing" };
   if (!Array.isArray(body["entries"])) return { ok: false, reason: "entries is not an array" };
   const entries: LedgerEntry[] = [];
   for (const [index, raw] of body["entries"].entries()) {
-    if (!isRecord(raw)) return { ok: false, reason: `entry ${index} is not an object` };
-    const entry = raw;
+    const entry = asRecord(raw);
+    if (!entry) return { ok: false, reason: `entry ${index} is not an object` };
     if (typeof entry["file"] !== "string" || typeof entry["actual"] !== "string") {
       return { ok: false, reason: `entry ${index} lacks file or actual` };
     }
     if (typeof entry["line"] !== "number") return { ok: false, reason: `entry ${index} lacks a line` };
     const facts = stringList(entry["facts"]);
     if (facts === null) return { ok: false, reason: `entry ${index} has bad facts` };
-    const verdict = isOneOf(entry["verdict"], VERDICTS) ? entry["verdict"] : null;
+    const verdict = oneOf(entry["verdict"], VERDICTS) ?? null;
     if (verdict === null) return { ok: false, reason: `entry ${index} has an unknown verdict` };
     entries.push({
       file: entry["file"],
       line: entry["line"],
-      kind: isOneOf(entry["kind"], DECLARATION_KINDS) ? entry["kind"] : "variable",
+      kind: oneOf(entry["kind"], DECLARATION_KINDS) ?? "variable",
       actual: entry["actual"],
       predicted: typeof entry["predicted"] === "string" ? entry["predicted"] : null,
       facts,

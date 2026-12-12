@@ -8,7 +8,7 @@ import { setPlanFinishStatus } from "#src/engine/domain.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { statusPlan } from "#src/engine/status-model.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
-import { FixedClock, isRecord, mustExist, parseJson } from "#src/shared/core.ts";
+import { asRecord, FixedClock, mustExist, parseJson, recordList } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 const NOW = 1_700_000_000_000;
@@ -72,7 +72,7 @@ function outputOf(text: string): Record<string, unknown> {
 function plansOf(body: Record<string, unknown>): Record<string, unknown>[] {
   const plans = body["plans"];
   if (!Array.isArray(plans)) throw new Error("surface did not return plans");
-  return plans.filter((entry): entry is Record<string, unknown> => isRecord(entry));
+  return recordList(plans);
 }
 
 function planEntry(body: Record<string, unknown>, planId: string): Record<string, unknown> {
@@ -130,7 +130,7 @@ describe("the finish on every surface", () => {
     expect(show.exit).toBe(0);
     const showBody = outputOf(show.stdout);
     expect(showBody["finish"]).toEqual(env.finishFields);
-    expect(isRecord(showBody["plan"])).toBe(true);
+    expect(asRecord(showBody["plan"])).not.toBeNull();
     expect(Array.isArray(showBody["steps"])).toBe(true);
 
     const status = await runCli(env, ["status"]);
@@ -157,14 +157,16 @@ describe("the finish on every surface", () => {
     await proc.exited;
     const response = parseJson<Record<string, unknown>>(mcpText.split("\n")[0] ?? "", {});
     const result = mustExist(response["result"], "mcp result");
-    expect(isRecord(result)).toBe(true);
-    if (!isRecord(result)) throw new Error("mcp result is not an object");
-    expect(result["isError"]).toBe(false);
-    const content = result["content"];
+    expect(asRecord(result)).not.toBeNull();
+    const resultRecord = asRecord(result);
+    if (!resultRecord) throw new Error("mcp result is not an object");
+    expect(resultRecord["isError"]).toBe(false);
+    const content = resultRecord["content"];
     const list: unknown[] = Array.isArray(content) ? content : [];
     const first = list[0];
-    if (!isRecord(first)) throw new Error("mcp content missing");
-    const text = first["text"];
+    const firstRecord = asRecord(first);
+    if (!firstRecord) throw new Error("mcp content missing");
+    const text = firstRecord["text"];
     if (typeof text !== "string") throw new Error("mcp text missing");
     expect(planEntry(parseJson<Record<string, unknown>>(text, {}), env.planId)["finish"]).toEqual(env.finishFields);
   });

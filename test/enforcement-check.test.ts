@@ -128,10 +128,10 @@ describe("the Conductor check on fixture repositories", () => {
       "vendor/units/package.json": JSON.stringify({
         name: "units",
         version: "1.0.0",
-        types: "index.d.ts",
+        types: "index.ts",
         scripts: { postinstall: `touch ${marker}` },
       }),
-      "vendor/units/index.d.ts": "export declare const KELVIN: number;\n",
+      "vendor/units/index.ts": "export const KELVIN = 273;\n",
       "package.json": JSON.stringify({ name: "x", dependencies: { units: "file:./vendor/units" } }),
       "src/settings.ts": 'import { KELVIN } from "units";\n\nexport const port: number = KELVIN;\n',
     });

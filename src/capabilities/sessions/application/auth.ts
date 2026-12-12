@@ -3,7 +3,7 @@ import { audit } from "#src/engine/domain.ts";
 import { OAuthClient, type OAuthSession } from "#src/runtime/oauth.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 import { t3Transport } from "#src/shared/config.ts";
-import { ConductorError, isRecord } from "#src/shared/core.ts";
+import { asRecord, ConductorError } from "#src/shared/core.ts";
 import type { Logger } from "#src/shared/logging.ts";
 
 interface PendingLogin {
@@ -187,7 +187,7 @@ export function mintPairingCode(): { code: string; expiresAt: string } {
     );
     if (spawn.exitCode !== 0) return { code: "", expiresAt: "" };
     const parsed: unknown = JSON.parse(spawn.stdout.toString());
-    const minted = isRecord(parsed) ? parsed : {};
+    const minted = asRecord(parsed) ?? {};
     return {
       code: typeof minted["credential"] === "string" ? minted["credential"] : "",
       expiresAt: typeof minted["expiresAt"] === "string" ? minted["expiresAt"] : "",

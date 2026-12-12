@@ -55,6 +55,8 @@ const ALLOWED_KINDS: ReadonlySet<ts.SyntaxKind> = new Set([
   K.OmittedExpression,
   K.AsyncKeyword,
   K.ReadonlyKeyword,
+  K.ConstKeyword,
+  // The declare rule reports it.
   K.DeclareKeyword,
   // Classes.
   K.ClassDeclaration,

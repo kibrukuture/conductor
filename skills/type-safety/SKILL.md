@@ -24,7 +24,7 @@ description: Writing or reviewing TypeScript in Conductor, or fixing a failure f
 ## Narrowing without assertions
 
 - `typeof`, `instanceof`, `in`, `Array.isArray`.
-- Shared guards: `isRecord`, `isOneOf`, `stringList`, `textList`, `unknownList`, `numberOf`.
+- Shared decoders, never `x is T`: `asRecord`, `recordList`, `oneOf`, `stringList`, `textList`, `unknownList`, `numberOf`.
 - `assertNever` ends an exhaustive switch; the lint rule requires every union member to be handled.
 - `assertType<T>` is the one documented trust point for data already validated by its producer. Prefer a decoder.
 

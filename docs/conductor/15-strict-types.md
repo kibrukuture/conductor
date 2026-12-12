@@ -109,7 +109,7 @@ Keep, because it is erased or checked with no runtime surprise:
 - type aliases, interfaces, unions, intersections, literal types
 - generics, constrained generics, inference
 - `satisfies`, `as const`
-- type predicates (`x is T`) and assertion functions (`asserts x is T`)
+- predicates TypeScript infers by itself; a hand-written `x is T` is rejected (`CTS-PREDICATE`), and assertion functions follow in PR-5b
 - `readonly`, `Readonly<T>`, readonly arrays
 - template literal types, mapped and conditional types used sparingly
 - `unknown` at boundaries, narrowed immediately
@@ -250,7 +250,7 @@ Without these four, the gate is decoration. This is the part most "strict mode" 
 | Instead of | Write |
 |---|---|
 | `value as Foo` | `const value: Foo = ...`, or `value satisfies Foo` when you want the check without widening |
-| `value as unknown as Foo` | a parser that returns `Foo`, or a type guard |
+| `value as unknown as Foo` | a parser that returns `Foo` |
 | `arr[0]!` | a guard (`if (first === undefined) throw ...`), or `arr.at(0)` with a check |
 | `map.get(k)!` | a `mustGet` helper that throws a typed `ConductorError`, or restructure |
 | `foo!.bar` | early return, optional chaining, or `assertDefined(foo)` |

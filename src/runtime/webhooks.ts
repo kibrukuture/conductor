@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { NormalizedEvent } from "#src/runtime/integrations.ts";
 import { decodeWebhook, type WebhookPayload } from "#src/runtime/payloads.ts";
-import { assertNever } from "#src/shared/core.ts";
+import { asRecord, assertNever } from "#src/shared/core.ts";
 
 export interface WebhookResult {
   events: NormalizedEvent[];
@@ -56,10 +56,6 @@ function parse(rawBody: string): unknown {
   } catch {
     return null;
   }
-}
-
-function isRecord(input: unknown): input is Record<string, unknown> {
-  return typeof input === "object" && input !== null;
 }
 
 function taskEvent(input: {
@@ -178,9 +174,11 @@ function notionTitle(properties: Record<string, unknown> | undefined): string {
   if (!properties) return "";
   const parts: string[] = [];
   for (const property of Object.values(properties)) {
-    if (!isRecord(property) || !Array.isArray(property["title"])) continue;
-    for (const part of property["title"]) {
-      if (isRecord(part) && typeof part["plain_text"] === "string") parts.push(part["plain_text"]);
+    const propertyRecord = asRecord(property);
+    if (!propertyRecord || !Array.isArray(propertyRecord["title"])) continue;
+    for (const part of propertyRecord["title"]) {
+      const partRecord = asRecord(part);
+      if (partRecord && typeof partRecord["plain_text"] === "string") parts.push(partRecord["plain_text"]);
     }
   }
   return parts.join("").trim();

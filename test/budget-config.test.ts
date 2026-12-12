@@ -6,7 +6,7 @@ import { ensureDayBudget } from "#src/capabilities/runs/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { loadConfig, persistBudgetLimits } from "#src/shared/config.ts";
-import { ConductorError, FixedClock, isRecord, mustExist } from "#src/shared/core.ts";
+import { asRecord, ConductorError, FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { numberIn, recordIn } from "#test/helpers.ts";
 
@@ -15,13 +15,14 @@ const NEXT_DAY = NOW + 24 * 60 * 60_000;
 
 function readRecord(path: string): Record<string, unknown> {
   const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
-  if (!isRecord(parsed)) throw new Error("config is not an object");
-  return parsed;
+  const parsedRecord = asRecord(parsed);
+  if (!parsedRecord) throw new Error("config is not an object");
+  return parsedRecord;
 }
 
 function approvalIdOf(error: unknown): string {
-  if (!(error instanceof ConductorError) || !isRecord(error.details)) throw error;
-  const id = error.details["approvalId"];
+  if (!(error instanceof ConductorError) || !asRecord(error.details)) throw error;
+  const id = asRecord(error.details)?.["approvalId"];
   if (typeof id !== "string") throw new Error("approval error has no id");
   return id;
 }

@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { readFileSync, writeFileSync } from "node:fs";
 import { decodeModelHealthRow } from "#src/engine/row-decoders.ts";
-import { ConductorError, isOneOf, isRecord } from "#src/shared/core.ts";
+import { asRecord, ConductorError } from "#src/shared/core.ts";
 
 export type ModelRole = "plan" | "execute" | "review";
 
@@ -120,16 +120,17 @@ export function writeRoleModels(configPath: string, role: ModelRole, models: Mod
   let config: Record<string, unknown>;
   try {
     const raw: unknown = JSON.parse(readFileSync(configPath, "utf8"));
-    if (!isRecord(raw)) throw new ConductorError("invalid_input", `${configPath} is not an object`);
-    config = raw;
+    const rawRecord = asRecord(raw);
+    if (!rawRecord) throw new ConductorError("invalid_input", `${configPath} is not an object`);
+    config = rawRecord;
   } catch (error) {
     throw new ConductorError(
       "invalid_input",
       `cannot read ${configPath}: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
-  const modelsConfig = isRecord(config["models"]) ? config["models"] : {};
-  const roles = isRecord(modelsConfig["roles"]) ? modelsConfig["roles"] : {};
+  const modelsConfig = asRecord(config["models"]) ?? {};
+  const roles = asRecord(modelsConfig["roles"]) ?? {};
   config["models"] = { ...modelsConfig, roles: { ...roles, [role]: models } };
   writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
 }
@@ -154,10 +155,8 @@ export class SqliteModelHealth implements ModelHealth {
 export const EFFORT_LEVELS = ["low", "medium", "high", "max"] as const;
 
 export function nextEffort(current: string | null | undefined): string | null {
-  if (!current) return null;
-  if (!isOneOf(current, EFFORT_LEVELS)) return null;
-  const index = EFFORT_LEVELS.indexOf(current);
-  if (index < 0 || index >= EFFORT_LEVELS.length - 1) return null;
+  const index = EFFORT_LEVELS.findIndex((level) => level === current);
+  if (index < 0) return null;
   return EFFORT_LEVELS[index + 1] ?? null;
 }
 

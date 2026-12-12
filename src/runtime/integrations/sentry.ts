@@ -3,13 +3,12 @@ import {
   type Health,
   type Integration,
   type NormalizedEvent,
-  recordList,
   recordOf,
   requestJson,
   stringOrNull,
   withRetry,
 } from "#src/runtime/integrations/support.ts";
-import { textOf } from "#src/shared/core.ts";
+import { recordList, textOf } from "#src/shared/core.ts";
 
 export class SentryIntegration implements Integration {
   readonly id = "sentry";

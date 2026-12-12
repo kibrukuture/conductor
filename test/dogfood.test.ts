@@ -14,7 +14,7 @@ import { getPlanSteps, type VerificationHost, verifyStep } from "#src/capabiliti
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock, isRecord, mustExist, row, rows } from "#src/shared/core.ts";
+import { asRecord, FixedClock, mustExist, row, rows } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { jsonLogger } from "#src/shared/logging.ts";
 import { standInCompliantCheck } from "#test/helpers.ts";
@@ -60,7 +60,7 @@ function audits(db: ReturnType<typeof openDatabase>, action: string, entityId: s
     db.query("SELECT after_json FROM audit_log WHERE action = ? AND entity_id = ? ORDER BY at").all(action, entityId),
   ).map((entry) => {
     const decoded: unknown = JSON.parse(entry.after_json);
-    return isRecord(decoded) ? decoded : {};
+    return asRecord(decoded) ?? {};
   });
 }
 
@@ -90,7 +90,7 @@ describe("the artifact is added only to triggered steps", () => {
     const http = steps[0];
     const plain = steps[1];
     const artifacts = (http?.acceptance ?? []).filter(
-      (entry) => isRecord(entry) && entry["kind"] === "artifact" && entry["path"] === dogfoodArtifactPath("http"),
+      (entry) => asRecord(entry)?.["kind"] === "artifact" && asRecord(entry)?.["path"] === dogfoodArtifactPath("http"),
     );
     expect(artifacts).toHaveLength(1);
     expect(plain?.acceptance ?? []).toHaveLength(0);

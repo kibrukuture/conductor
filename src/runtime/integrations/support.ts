@@ -1,4 +1,4 @@
-import { isRecord } from "#src/shared/core.ts";
+import { asRecord } from "#src/shared/core.ts";
 
 export type {
   GitHubOptions,
@@ -97,15 +97,11 @@ export async function withRetry<T>(fn: () => Promise<T>, options: RetryOptions =
 }
 
 export function recordOf(input: unknown): Record<string, unknown> {
-  return isRecord(input) ? input : {};
+  return asRecord(input) ?? {};
 }
 
 export function stringOrNull(input: unknown): string | null {
   return typeof input === "string" ? input : null;
-}
-
-export function recordList(input: unknown): Record<string, unknown>[] {
-  return Array.isArray(input) ? input.filter(isRecord) : [];
 }
 
 export async function requestJson(fetchImpl: typeof fetch, url: string, init: RequestInit): Promise<unknown> {

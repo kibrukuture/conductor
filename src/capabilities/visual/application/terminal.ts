@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { ConductorError, isRecord, parseJson, unknownList } from "#src/shared/core.ts";
+import { asRecord, ConductorError, parseJson, unknownList } from "#src/shared/core.ts";
 
 /**
  * Records a command with asciinema, renders the cast to a GIF with agg and
@@ -94,7 +94,8 @@ async function spawnText(
 function readCastHeader(text: string, path: string): { version: number } {
   const first = text.split("\n")[0] ?? "";
   const header: unknown = JSON.parse(first);
-  if (!isRecord(header) || header["version"] !== 3 || !isRecord(header["term"])) {
+  const headerRecord = asRecord(header);
+  if (headerRecord?.["version"] !== 3 || !asRecord(headerRecord["term"])) {
     throw new ConductorError("internal", `not an asciicast v3 recording: ${path}`);
   }
   return { version: 3 };
@@ -286,6 +287,7 @@ export async function recordTerminal(options: TerminalCaptureOptions): Promise<T
 export function castHeader(path: string): Record<string, unknown> {
   const first = readFileSync(path, "utf8").split("\n")[0] ?? "";
   const header: unknown = parseJson<unknown>(first, null);
-  if (!isRecord(header)) throw new ConductorError("internal", `cast header is not an object: ${path}`);
-  return header;
+  const headerRecord = asRecord(header);
+  if (!headerRecord) throw new ConductorError("internal", `cast header is not an object: ${path}`);
+  return headerRecord;
 }

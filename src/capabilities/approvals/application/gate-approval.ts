@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { getApproval } from "#src/capabilities/approvals/application/decide-approval.ts";
 import { audit } from "#src/engine/domain.ts";
 import type { ApprovalRow } from "#src/engine/rows.ts";
-import { isRecord, parseJson } from "#src/shared/core.ts";
+import { asRecord, parseJson } from "#src/shared/core.ts";
 import { isGateFile } from "#src/shared/gates.ts";
 
 /**
@@ -79,10 +79,11 @@ export function checkGateApproval(
     return { ok: false, reason: `approval ${approvalId} is ${approval.status}, not approved`, approvalId };
   }
   const payload: unknown = parseJson(approval.payload_json, {});
-  if (!isRecord(payload) || payload["scope"] !== "gate" || !Array.isArray(payload["paths"])) {
+  const payloadRecord = asRecord(payload);
+  if (payloadRecord?.["scope"] !== "gate" || !Array.isArray(payloadRecord["paths"])) {
     return { ok: false, reason: `approval ${approvalId} does not cover a gate change`, approvalId };
   }
-  const paths = payload["paths"].filter((entry): entry is string => typeof entry === "string");
+  const paths = payloadRecord["paths"].filter((entry) => typeof entry === "string");
   const isMissing = gatePaths.filter((path) => !paths.includes(path));
   if (isMissing.length > 0) {
     return { ok: false, reason: `approval ${approvalId} does not cover ${isMissing.join(", ")}`, approvalId };

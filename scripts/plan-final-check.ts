@@ -1,3 +1,4 @@
+import { recordList } from "#src/shared/core.ts";
 import { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { defaultDatabasePath } from "#src/shared/state-dir.ts";
@@ -36,10 +37,6 @@ const BROWSER_TOKENS = [
 const AREA_TOKENS = ["browser", "cua", "computer", "sandbox", "playwright", "chromium", "runtime", "provider"];
 const PROOF_TOKEN = "proof:browser";
 
-function isRecord(input: unknown): input is Record<string, unknown> {
-  return typeof input === "object" && input !== null;
-}
-
 function commandsOf(finalCheckJson: string | null): string[] {
   if (!finalCheckJson) return [];
   let parsed: unknown;
@@ -49,8 +46,7 @@ function commandsOf(finalCheckJson: string | null): string[] {
     return [];
   }
   if (!Array.isArray(parsed)) return [];
-  return parsed
-    .filter(isRecord)
+  return recordList(parsed)
     .filter((criterion) => criterion["kind"] === "command")
     .map((criterion) => (typeof criterion["command"] === "string" ? criterion["command"] : ""))
     .filter((command) => command.length > 0);
@@ -90,10 +86,7 @@ export function auditPlans(plans: readonly PlanAudit[]): { refused: string[]; mi
 }
 
 function readPlans(db: Database): PlanAudit[] {
-  const plans = db
-    .query("SELECT id, status, final_check_json FROM plans ORDER BY created_at")
-    .all()
-    .filter(isRecord)
+  const plans = recordList(db.query("SELECT id, status, final_check_json FROM plans ORDER BY created_at").all())
     .map((plan) => ({
       id: typeof plan["id"] === "string" ? plan["id"] : "",
       status: typeof plan["status"] === "string" ? plan["status"] : "",
@@ -102,14 +95,14 @@ function readPlans(db: Database): PlanAudit[] {
     .filter((plan) => plan.id.length > 0);
   const stepsByPlan = new Map<string, PlanStepAudit[]>();
   for (const plan of plans) {
-    const steps = db
-      .query(
-        `SELECT title, description, acceptance_json FROM steps
-         WHERE plan_id = ? AND plan_version = (SELECT version FROM plans WHERE id = ?)`,
-      )
-      .all(plan.id, plan.id)
-      .filter(isRecord)
-      .map((step) => ({
+    const steps = recordList(
+      db
+        .query(
+          `SELECT title, description, acceptance_json FROM steps
+           WHERE plan_id = ? AND plan_version = (SELECT version FROM plans WHERE id = ?)`,
+        )
+        .all(plan.id, plan.id),
+    ).map((step) => ({
         planId: plan.id,
         title: typeof step["title"] === "string" ? step["title"] : "",
         description: typeof step["description"] === "string" ? step["description"] : "",

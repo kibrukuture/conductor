@@ -1,4 +1,4 @@
-import { ConductorError, isRecord } from "#src/shared/core.ts";
+import { asRecord, ConductorError } from "#src/shared/core.ts";
 
 /**
  * A failure of the runtime itself (its CLI exiting non-zero, unreadable
@@ -34,7 +34,7 @@ export type RuntimeFailureKind = (typeof RUNTIME_FAILURE_KINDS)[number];
 export function runtimeFailureKindOf(error: unknown): RuntimeFailureKind | null {
   if (error instanceof RuntimeUnavailableError) return error.isThreadMissing ? "thread_missing" : "unavailable";
   if (!(error instanceof ConductorError)) return null;
-  if (isRecord(error.details) && error.details["reauth"] === true) return "login_expired";
+  if (asRecord(error.details)?.["reauth"] === true) return "login_expired";
   return error.isRetryable ? null : "refused";
 }
 

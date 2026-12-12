@@ -1,5 +1,5 @@
 import { parse } from "@babel/parser";
-import type * as t from "@babel/types";
+import * as t from "@babel/types";
 
 /**
  * A file is a grab bag when it exports several unrelated concepts. This reads
@@ -17,12 +17,6 @@ interface Declaration {
 interface ExportedConcept {
   readonly name: string;
   readonly members: readonly string[];
-}
-
-function isNode(input: unknown): input is t.Node {
-  if (typeof input !== "object" || input === null) return false;
-  if (!("type" in input)) return false;
-  return typeof input.type === "string";
 }
 
 function declarationOf(node: t.Node): { name: string; node: t.Node } | null {
@@ -63,7 +57,7 @@ function collectDeclarations(program: t.Program): Declaration[] {
       }
     } else if (statement.type === "ExportDefaultDeclaration") {
       const declaration = statement.declaration;
-      if (isNode(declaration)) {
+      if (t.isNode(declaration)) {
         const field = declarationOf(declaration);
         if (field) found.push({ name: field.name, exported: true, node: field.node });
         else found.push({ name: "default", exported: true, node: declaration });
@@ -77,16 +71,15 @@ function collectDeclarations(program: t.Program): Declaration[] {
 
 function references(node: t.Node, names: ReadonlySet<string>): Set<string> {
   const found = new Set<string>();
-  const walk = (input: unknown) => {
+  const walk = (input: unknown): void => {
     if (Array.isArray(input)) {
       for (const item of input) walk(item);
       return;
     }
-    if (!isNode(input)) return;
+    if (!t.isNode(input)) return;
     if (input.type === "Identifier" && names.has(input.name)) found.add(input.name);
-    for (const value of Object.values(input)) {
-      if (value && typeof value === "object") walk(value);
-    }
+    const children: unknown[] = Object.values(input);
+    for (const child of children) walk(child);
   };
   walk(node);
   return found;

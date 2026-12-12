@@ -270,7 +270,7 @@ function stepView(db: Database, step: StepRow): StatusStep {
       .get(step.id),
   );
   const acceptance = parseJson<AcceptanceCriterion[]>(step.acceptance_json, []).find(
-    (criterion): criterion is Extract<AcceptanceCriterion, { kind: "command" }> => criterion.kind === "command",
+    (criterion) => criterion.kind === "command",
   );
   const files = run ? fileChangesForRun(db, run.id, run.changed_paths_json) : [];
   const fileTotals = totals(files);
@@ -632,7 +632,7 @@ export function statusDrafts(db: Database, workspaceId: string, limit = 50): Sta
       stepCount: row.step_count,
       steps: steps.map((step) => {
         const acceptance = parseJson<AcceptanceCriterion[]>(step.acceptance_json, []).find(
-          (criterion): criterion is Extract<AcceptanceCriterion, { kind: "command" }> => criterion.kind === "command",
+          (criterion) => criterion.kind === "command",
         );
         return {
           key: step.key,

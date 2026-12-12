@@ -50,18 +50,18 @@ export interface ConductorHost {
 }
 
 export abstract class EngineApi {
-  declare readonly db: Database;
-  declare readonly configPath?: string;
-  declare readonly config: ConductorConfig;
+  abstract readonly db: Database;
+  abstract readonly configPath?: string;
+  abstract readonly config: ConductorConfig;
   abstract get now(): number;
-  declare readonly runtime: RuntimeAdapter;
-  declare readonly runtimes: Record<string, RuntimeAdapter>;
-  declare readonly integrations: Integration[];
-  declare readonly ownerId: string;
-  declare readonly workspaceRoot: string;
-  declare readonly logger: Logger;
-  declare readonly metrics?: Metrics;
-  declare readonly health: ConnectionHealth;
+  abstract readonly runtime: RuntimeAdapter;
+  abstract readonly runtimes: Record<string, RuntimeAdapter>;
+  abstract readonly integrations: Integration[];
+  abstract readonly ownerId: string;
+  abstract readonly workspaceRoot: string;
+  abstract readonly logger: Logger;
+  abstract readonly metrics?: Metrics;
+  abstract readonly health: ConnectionHealth;
   abstract isKilled(): boolean;
   abstract requireDestructiveToken(
     token: string | undefined,

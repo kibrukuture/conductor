@@ -1,10 +1,7 @@
 import { MAX_PROMPT_DIFF_CHARS } from "#src/capabilities/truth/application/merge-diff.ts";
 import type { ReviewFinding } from "#src/capabilities/truth/application/merge-findings.ts";
 import type { MergeFacts } from "#src/capabilities/truth/application/merge-referee-types.ts";
-
-function isRecord(input: unknown): input is Record<string, unknown> {
-  return typeof input === "object" && input !== null;
-}
+import { asRecord } from "#src/shared/core.ts";
 
 export type { MergeFinding, ReviewFinding } from "#src/capabilities/truth/application/merge-findings.ts";
 
@@ -21,11 +18,12 @@ export interface CritiqueReply {
 }
 
 function parseFinding(input: unknown): ReviewFinding | null {
-  if (!isRecord(input)) return null;
-  const path = input["path"];
-  const line = input["line"];
-  const detail = input["detail"];
-  const evidence = input["evidence"];
+  const inputRecord = asRecord(input);
+  if (!inputRecord) return null;
+  const path = inputRecord["path"];
+  const line = inputRecord["line"];
+  const detail = inputRecord["detail"];
+  const evidence = inputRecord["evidence"];
   if (typeof path !== "string" || path.length === 0) return null;
   if (typeof line !== "number" || !Number.isInteger(line) || line < 1) return null;
   if (typeof detail !== "string" || detail.trim().length === 0) return null;
@@ -45,10 +43,11 @@ function parseFindings(input: unknown): ReviewFinding[] | null {
 }
 
 export function parseReviewReply(input: unknown): ReviewReply | null {
-  if (!isRecord(input)) return null;
-  const verdict = input["verdict"];
+  const inputRecord = asRecord(input);
+  if (!inputRecord) return null;
+  const verdict = inputRecord["verdict"];
   if (verdict !== "clean" && verdict !== "block") return null;
-  const findings = parseFindings(input["findings"]);
+  const findings = parseFindings(inputRecord["findings"]);
   if (!findings) return null;
   if (verdict === "block" && findings.length === 0) return null;
   if (verdict === "clean" && findings.length > 0) return null;
@@ -56,16 +55,17 @@ export function parseReviewReply(input: unknown): ReviewReply | null {
 }
 
 export function parseCritiqueReply(input: unknown): CritiqueReply | null {
-  if (!isRecord(input)) return null;
-  if (typeof input["agrees"] !== "boolean") return null;
-  if (typeof input["evidence"] !== "string") return null;
-  const caseText = input["counterexample"];
+  const inputRecord = asRecord(input);
+  if (!inputRecord) return null;
+  if (typeof inputRecord["agrees"] !== "boolean") return null;
+  if (typeof inputRecord["evidence"] !== "string") return null;
+  const caseText = inputRecord["counterexample"];
   if (caseText !== undefined && typeof caseText !== "string") return null;
-  const findings = input["findings"] === undefined ? [] : parseFindings(input["findings"]);
+  const findings = inputRecord["findings"] === undefined ? [] : parseFindings(inputRecord["findings"]);
   if (!findings) return null;
   return {
-    agrees: input["agrees"],
-    evidence: input["evidence"],
+    agrees: inputRecord["agrees"],
+    evidence: inputRecord["evidence"],
     ...(caseText === undefined ? {} : { counterexample: caseText }),
     findings,
   };
@@ -133,17 +133,19 @@ function parseDecisionList(input: unknown): { index: number; evidence: string }[
   if (!Array.isArray(input)) return null;
   const list: { index: number; evidence: string }[] = [];
   for (const entry of input) {
-    if (!isRecord(entry)) return null;
-    if (typeof entry["index"] !== "number" || typeof entry["evidence"] !== "string") return null;
-    list.push({ index: entry["index"], evidence: entry["evidence"] });
+    const entryRecord = asRecord(entry);
+    if (!entryRecord) return null;
+    if (typeof entryRecord["index"] !== "number" || typeof entryRecord["evidence"] !== "string") return null;
+    list.push({ index: entryRecord["index"], evidence: entryRecord["evidence"] });
   }
   return list;
 }
 
 export function parseAdjudicationReply(input: unknown): AdjudicationReply | null {
-  if (!isRecord(input)) return null;
-  const upheldList = parseDecisionList(input["upheld"]);
-  const refutedList = parseDecisionList(input["refuted"]);
+  const inputRecord = asRecord(input);
+  if (!inputRecord) return null;
+  const upheldList = parseDecisionList(inputRecord["upheld"]);
+  const refutedList = parseDecisionList(inputRecord["refuted"]);
   if (!upheldList || !refutedList) return null;
   return { upheld: upheldList, refuted: refutedList };
 }

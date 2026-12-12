@@ -9,6 +9,7 @@ import type {
   EvidenceStream,
   EvidenceTerminal,
 } from "#src/capabilities/truth/domain/evidence.ts";
+import { evidenceManifestSchema } from "#src/capabilities/truth/domain/evidence.ts";
 import { recordTerminal, replayCast } from "#src/capabilities/visual/index.ts";
 import { ConductorError, redact } from "#src/shared/core.ts";
 
@@ -258,26 +259,8 @@ export async function captureEvidence(options: EvidenceOptions): Promise<Evidenc
   return { directory: dir, manifestPath, manifestHash, manifest };
 }
 
-function isRecord(input: unknown): input is Record<string, unknown> {
-  return typeof input === "object" && input !== null;
-}
-
-function isEvidenceManifest(input: unknown): input is EvidenceManifest {
-  if (!isRecord(input)) return false;
-  return (
-    input["version"] === 1 &&
-    typeof input["generatedAt"] === "string" &&
-    Array.isArray(input["commands"]) &&
-    Array.isArray(input["artifacts"]) &&
-    isRecord(input["tools"]) &&
-    isRecord(input["environment"])
-  );
-}
-
 export function readEvidenceManifest(path: string): EvidenceManifest {
-  const parsed: unknown = JSON.parse(readFileSync(path).toString("utf8"));
-  if (!isEvidenceManifest(parsed)) {
-    throw new ConductorError("invalid_input", `not an evidence manifest: ${path}`);
-  }
-  return parsed;
+  const parsed = evidenceManifestSchema.safeParse(JSON.parse(readFileSync(path).toString("utf8")));
+  if (!parsed.success) throw new ConductorError("invalid_input", `not an evidence manifest: ${path}`);
+  return parsed.data;
 }

@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { isRecord } from "#src/shared/core.ts";
+import { asRecord } from "#src/shared/core.ts";
 import { defaultDatabasePath } from "#src/shared/state-dir.ts";
 
 /**
@@ -51,9 +51,10 @@ function searchConfig(value: unknown, key: string): unknown {
     }
     return undefined;
   }
-  if (isRecord(value)) {
-    if (key in value) return value[key];
-    for (const entry of Object.values(value)) {
+  const valueRecord = asRecord(value);
+  if (valueRecord) {
+    if (key in valueRecord) return valueRecord[key];
+    for (const entry of Object.values(valueRecord)) {
       const found = searchConfig(entry, key);
       if (found !== undefined) return found;
     }

@@ -13,7 +13,7 @@ import { finishPlan, finishPortsFor, mainBranch } from "#src/capabilities/truth/
 import { blockStep, listBudgets, listTasks } from "#src/engine/domain.ts";
 import { statusPlan } from "#src/engine/status-model.ts";
 
-import { ConductorError, flag, isOneOf, parseJson } from "#src/shared/core.ts";
+import { ConductorError, flag, oneOf, parseJson } from "#src/shared/core.ts";
 
 const PLAN_STATUSES = ["draft", "awaiting_approval", "active", "paused", "blocked", "done", "cancelled"] as const;
 const APPROVAL_STATUSES = ["pending", "approved", "denied", "expired", "cancelled"] as const;
@@ -163,7 +163,7 @@ export async function handlePlanCommand(
       }
       if (sub === "list") {
         const status = flag(parsed.flags, "status");
-        print(listPlans(conductor.db, isOneOf(status, PLAN_STATUSES) ? status : undefined), ctx.out);
+        print(listPlans(conductor.db, oneOf(status, PLAN_STATUSES)), ctx.out);
         return 0;
       }
       break;
@@ -251,7 +251,7 @@ export async function handlePlanCommand(
     case "approvals":
       {
         const status = flag(parsed.flags, "status");
-        print(listApprovals(conductor.db, isOneOf(status, APPROVAL_STATUSES) ? status : undefined), ctx.out);
+        print(listApprovals(conductor.db, oneOf(status, APPROVAL_STATUSES)), ctx.out);
       }
       return 0;
     case "approve":

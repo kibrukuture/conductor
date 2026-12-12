@@ -48,7 +48,7 @@ function main(): number {
     block.survivors === 0 ? null : "survivors recorded",
     text.includes("worktree_unsupported") ? null : "the fallback reason is missing from the document",
     text.includes("01M9FY6F43MY") && text.includes("01M9G1B49JE3") ? null : "the affected plans are missing",
-  ].filter((failure): failure is string => failure !== null);
+  ].filter((failure) => failure !== null);
   if (failures.length > 0) {
     for (const failure of failures) console.error(failure);
     return 1;

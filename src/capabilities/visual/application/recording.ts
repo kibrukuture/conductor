@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join, resolve } from "node:path";
-import { ConductorError, isRecord } from "#src/shared/core.ts";
+import { asRecord, ConductorError } from "#src/shared/core.ts";
 
 /**
  * A finished computer-use or browser session leaves four things behind, and
@@ -73,7 +73,8 @@ function countActions(path: string): number {
     throw new ConductorError("invalid_input", `action log is not JSON: ${String(error)}`);
   }
   if (Array.isArray(parsed)) return parsed.length;
-  if (isRecord(parsed) && Array.isArray(parsed["actions"])) return parsed["actions"].length;
+  const parsedRecord = asRecord(parsed);
+  if (parsedRecord && Array.isArray(parsedRecord["actions"])) return parsedRecord["actions"].length;
   throw new ConductorError("invalid_input", "action log has no actions array");
 }
 
@@ -130,26 +131,27 @@ function checkEntry(
   errors: string[],
   isBytesRequired: boolean,
 ): EntryCheck | null {
-  if (!isRecord(entry)) {
+  const entryRecord = asRecord(entry);
+  if (!entryRecord) {
     errors.push(`${label} entry is missing`);
     return null;
   }
-  if (typeof entry["path"] !== "string" || entry["path"].trim().length === 0) {
+  if (typeof entryRecord["path"] !== "string" || entryRecord["path"].trim().length === 0) {
     errors.push(`${label} has no path`);
     return null;
   }
-  const path = resolve(root, entry["path"]);
+  const path = resolve(root, entryRecord["path"]);
   if (!existsSync(path)) {
-    errors.push(`${label} file is missing: ${entry["path"]}`);
+    errors.push(`${label} file is missing: ${entryRecord["path"]}`);
     return null;
   }
-  if (isBytesRequired && (typeof entry["bytes"] !== "number" || entry["bytes"] < 1 || sizeOf(path) < 1)) {
-    errors.push(`${label} file is empty: ${entry["path"]}`);
+  if (isBytesRequired && (typeof entryRecord["bytes"] !== "number" || entryRecord["bytes"] < 1 || sizeOf(path) < 1)) {
+    errors.push(`${label} file is empty: ${entryRecord["path"]}`);
   }
-  if (typeof entry["sha256"] !== "string" || entry["sha256"] !== hashOf(path)) {
-    errors.push(`${label} hash does not match the file: ${entry["path"]}`);
+  if (typeof entryRecord["sha256"] !== "string" || entryRecord["sha256"] !== hashOf(path)) {
+    errors.push(`${label} hash does not match the file: ${entryRecord["path"]}`);
   }
-  return { path, record: entry };
+  return { path, record: entryRecord };
 }
 
 /** Every reason the bundle is not a finished recording. Empty means valid. */
@@ -161,11 +163,12 @@ export function auditRecordingBundle(bundlePath: string): string[] {
   } catch (error) {
     return [`recording bundle is not JSON: ${String(error)}`];
   }
-  if (!isRecord(parsed)) return ["recording bundle is not an object"];
+  const parsedRecord = asRecord(parsed);
+  if (!parsedRecord) return ["recording bundle is not an object"];
   const errors: string[] = [];
   const root = dirname(resolve(bundlePath));
 
-  const video = checkEntry(parsed["video"], root, "video", errors, true);
+  const video = checkEntry(parsedRecord["video"], root, "video", errors, true);
   if (video) {
     if (!VIDEO_SUFFIXES.has(extname(video.path).toLowerCase())) {
       errors.push(`video is not a recording format: ${String(video.record["path"])}`);
@@ -175,7 +178,7 @@ export function auditRecordingBundle(bundlePath: string): string[] {
     }
   }
 
-  const actions = checkEntry(parsed["actions"], root, "action log", errors, false);
+  const actions = checkEntry(parsedRecord["actions"], root, "action log", errors, false);
   if (actions) {
     if (typeof actions.record["count"] !== "number" || actions.record["count"] < 1) errors.push("action log is empty");
     try {
@@ -187,21 +190,19 @@ export function auditRecordingBundle(bundlePath: string): string[] {
     }
   }
 
-  if (!Array.isArray(parsed["screenshots"]) || parsed["screenshots"].length === 0) {
+  if (!Array.isArray(parsedRecord["screenshots"]) || parsedRecord["screenshots"].length === 0) {
     errors.push("screenshots are missing");
   } else {
-    for (const [index, frame] of parsed["screenshots"].entries())
+    for (const [index, frame] of parsedRecord["screenshots"].entries())
       checkEntry(frame, root, `screenshot ${index}`, errors, true);
   }
 
-  if (!isRecord(parsed["deterministic"])) {
+  const checkRecord = asRecord(parsedRecord["deterministic"]);
+  if (!checkRecord) {
     errors.push("deterministic result is missing");
   } else {
-    if (parsed["deterministic"]["hasPassed"] !== true) errors.push("deterministic result did not pass");
-    if (
-      typeof parsed["deterministic"]["command"] !== "string" ||
-      parsed["deterministic"]["command"].trim().length === 0
-    ) {
+    if (checkRecord["hasPassed"] !== true) errors.push("deterministic result did not pass");
+    if (typeof checkRecord["command"] !== "string" || checkRecord["command"].trim().length === 0) {
       errors.push("deterministic result has no command");
     }
   }

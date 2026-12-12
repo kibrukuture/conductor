@@ -72,12 +72,10 @@ const SECRET_SHAPES = [
   /\bxox[baprs]-[A-Za-z0-9-]{6,}\b/g,
 ];
 
-/**
- * Removes secrets from a value before it is stored or logged. A sensitive key
- * is masked whole; a secret-looking string is masked in place.
- */
-export function isRecord(input: unknown): input is Record<string, unknown> {
-  return typeof input === "object" && input !== null && !Array.isArray(input);
+/** The value as a plain object, copied, or null when it is not one. */
+export function asRecord(input: unknown): Record<string, unknown> | null {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return null;
+  return { ...input };
 }
 
 /** A safe display string for an unknown value: primitives as themselves, objects as JSON. */
@@ -94,6 +92,13 @@ export function unknownList(input: unknown): unknown[] {
   const entries: unknown[] = [];
   for (const entry of input) entries.push(entry);
   return entries;
+}
+
+/** The plain objects of an unknown array, skipping the rest. */
+export function recordList(input: unknown): Record<string, unknown>[] {
+  return unknownList(input)
+    .map((entry) => asRecord(entry))
+    .filter((entry) => entry !== null);
 }
 
 /** The text entries of an unknown array, skipping the rest. */
@@ -119,11 +124,16 @@ export function stringList(input: unknown): string[] | null {
 /** A documented trust point: the value was validated by its producer. */
 export function assertType<T>(_input: unknown): asserts _input is T {}
 
+/**
+ * Removes secrets from a value before it is stored or logged. A sensitive key
+ * is masked whole; a secret-looking string is masked in place.
+ */
 export function redact(source: unknown): unknown {
   if (Array.isArray(source)) return source.map((entry) => redact(entry));
-  if (isRecord(source)) {
+  const sourceRecord = asRecord(source);
+  if (sourceRecord) {
     const output: Record<string, unknown> = {};
-    for (const [key, inner] of Object.entries(source)) {
+    for (const [key, inner] of Object.entries(sourceRecord)) {
       // A count under a sensitive-looking key (tokensBefore) is not a secret.
       output[key] = SENSITIVE_KEY.test(key) && typeof inner !== "number" ? "[REDACTED]" : redact(inner);
     }
@@ -205,9 +215,9 @@ export function row<T>(input: unknown): T | null {
   return input;
 }
 
-/** A runtime check that also narrows a string to its allowed set. */
-export function isOneOf<T extends string>(candidate: unknown, allowedOptions: readonly T[]): candidate is T {
-  return typeof candidate === "string" && allowedOptions.some((entry) => entry === candidate);
+/** The allowed option the candidate equals, or undefined. */
+export function oneOf<const T extends string>(candidate: unknown, allowedOptions: readonly T[]): T | undefined {
+  return allowedOptions.find((entry) => entry === candidate);
 }
 
 /** A flag value that is a string, never a bare boolean switch. */

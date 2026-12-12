@@ -208,7 +208,7 @@ export function composeForStep(
     },
     {
       tokenBudget: host.config.prompt.tokenBudget,
-      secrets: [host.config.runtime.token].filter((s): s is string => !!s),
+      secrets: host.config.runtime.token ? [host.config.runtime.token] : [],
       delta: true,
       deliberate: resolvePromptProfile(host, plan.id) === "deliberate",
     },

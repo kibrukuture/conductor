@@ -1,10 +1,11 @@
-import { isRecord, parseJson } from "#src/shared/core.ts";
+import { asRecord, parseJson } from "#src/shared/core.ts";
 
 /** The done step keys a plan version's diff carries forward. */
 export function keptStepKeyList(diffJson: string | null): string[] {
   const parsed: unknown = parseJson<unknown>(diffJson, null);
-  if (!isRecord(parsed)) return [];
-  const stepKeyList = parsed["kept"];
+  const parsedRecord = asRecord(parsed);
+  if (!parsedRecord) return [];
+  const stepKeyList = parsedRecord["kept"];
   if (!Array.isArray(stepKeyList)) return [];
-  return stepKeyList.filter((key): key is string => typeof key === "string");
+  return stepKeyList.filter((key) => typeof key === "string");
 }

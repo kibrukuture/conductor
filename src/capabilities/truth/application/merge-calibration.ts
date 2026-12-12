@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { z } from "zod";
 import { parseTrailers } from "#src/capabilities/truth/application/commit-graph.ts";
 import { type MergeFacts, type MergeModel, reviewMerge } from "#src/capabilities/truth/application/merge-referee.ts";
 import { ConductorError } from "#src/shared/core.ts";
@@ -11,27 +12,34 @@ export interface CalibrationCase {
   readonly facts: MergeFacts;
 }
 
-export interface CalibrationCaseReport {
-  readonly id: string;
-  readonly kind: "clean" | "seeded";
-  readonly decision: "pass" | "block";
-  readonly correct: boolean;
-}
+const caseReportSchema = z
+  .object({
+    id: z.string(),
+    kind: z.enum(["clean", "seeded"]),
+    decision: z.enum(["pass", "block"]),
+    correct: z.boolean(),
+  })
+  .readonly();
 
-export interface CalibrationReport {
-  readonly version: 1;
-  readonly generatedAt: string;
-  readonly head: string;
-  readonly model: string;
-  readonly caseHash: string;
-  readonly seededCount: number;
-  readonly cleanCount: number;
-  readonly falseApprovals: number;
-  readonly falseBlocks: number;
-  readonly falseBlockRate: number;
-  readonly hasPassed: boolean;
-  readonly cases: readonly CalibrationCaseReport[];
-}
+const reportSchema = z
+  .object({
+    version: z.literal(1),
+    generatedAt: z.string(),
+    head: z.string(),
+    model: z.string(),
+    caseHash: z.string(),
+    seededCount: z.number(),
+    cleanCount: z.number(),
+    falseApprovals: z.number(),
+    falseBlocks: z.number(),
+    falseBlockRate: z.number(),
+    hasPassed: z.boolean(),
+    cases: z.array(caseReportSchema).readonly(),
+  })
+  .readonly();
+
+export type CalibrationCaseReport = z.infer<typeof caseReportSchema>;
+export type CalibrationReport = z.infer<typeof reportSchema>;
 
 export interface CalibrationOptions {
   readonly now: number;
@@ -124,43 +132,10 @@ export function writeCalibration(path: string, report: CalibrationReport): void 
   writeFileSync(path, `${JSON.stringify(report, null, 2)}\n`);
 }
 
-function isRecord(input: unknown): input is Record<string, unknown> {
-  return typeof input === "object" && input !== null;
-}
-
-function isCaseReport(input: unknown): input is CalibrationCaseReport {
-  if (!isRecord(input)) return false;
-  return (
-    typeof input["id"] === "string" &&
-    (input["kind"] === "clean" || input["kind"] === "seeded") &&
-    (input["decision"] === "pass" || input["decision"] === "block") &&
-    typeof input["correct"] === "boolean"
-  );
-}
-
-function isReport(input: unknown): input is CalibrationReport {
-  if (!isRecord(input)) return false;
-  return (
-    input["version"] === 1 &&
-    typeof input["generatedAt"] === "string" &&
-    typeof input["head"] === "string" &&
-    typeof input["model"] === "string" &&
-    typeof input["caseHash"] === "string" &&
-    typeof input["seededCount"] === "number" &&
-    typeof input["cleanCount"] === "number" &&
-    typeof input["falseApprovals"] === "number" &&
-    typeof input["falseBlocks"] === "number" &&
-    typeof input["falseBlockRate"] === "number" &&
-    typeof input["hasPassed"] === "boolean" &&
-    Array.isArray(input["cases"]) &&
-    input["cases"].every(isCaseReport)
-  );
-}
-
 export function readCalibration(path: string): CalibrationReport {
-  const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
-  if (!isReport(parsed)) throw new ConductorError("invalid_input", `not a merge calibration: ${path}`);
-  return parsed;
+  const parsed = reportSchema.safeParse(JSON.parse(readFileSync(path, "utf8")));
+  if (!parsed.success) throw new ConductorError("invalid_input", `not a merge calibration: ${path}`);
+  return parsed.data;
 }
 
 /** Auto-merge must call this and refuse when it is not ok. */
