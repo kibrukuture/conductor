@@ -15,7 +15,7 @@ import { settleRuntimeFailure } from "#src/capabilities/runs/application/runtime
 import { describeStepWork } from "#src/capabilities/runs/application/work/step-work.ts";
 import { createStepWorktree } from "#src/capabilities/runs/application/worktree.ts";
 import type { RunRow } from "#src/capabilities/runs/domain/run.ts";
-import { mainBranch } from "#src/capabilities/truth/index.ts";
+import { mainBranch, resolveBase } from "#src/capabilities/truth/index.ts";
 import { appendAttempt, audit, chargeBudget, checkBudget, enqueueOutbox, getWorkspace } from "#src/engine/domain.ts";
 import type { PlanRow, SessionRow, StepRow } from "#src/engine/rows.ts";
 import { getPlan, getSession } from "#src/engine/store.ts";
@@ -122,9 +122,11 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
   let dispatchBase: string | null = null;
   let baseKind: "branch_merge_base" | "plan_base" | "workspace_head" = "workspace_head";
   if (plan.branch) {
-    const mergeBase =
-      gitText(host.workspaceRoot, ["merge-base", `origin/${baseRef}`, plan.branch]) ??
-      gitText(host.workspaceRoot, ["merge-base", baseRef, plan.branch]);
+    const mergeBase = gitText(host.workspaceRoot, [
+      "merge-base",
+      resolveBase(host.workspaceRoot, baseRef),
+      plan.branch,
+    ]);
     if (mergeBase) {
       dispatchBase = mergeBase;
       baseKind = "branch_merge_base";

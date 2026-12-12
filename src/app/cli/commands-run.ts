@@ -30,6 +30,12 @@ export async function handleRunCommand(
   }
   const repository = await ensureProjectRepository(conductor.workspaceRoot);
   if (repository.isCreated) ctx.out("This folder had no commit yet, so I made the first one.");
+  const savedCount = repository.savedPaths.length;
+  if (savedCount > 0)
+    ctx.out(`Saved your ${savedCount} uncommitted ${savedCount === 1 ? "file" : "files"} in git first.`);
+  if (repository.isApart)
+    ctx.out("They conflict with the version on GitHub, so this work starts from GitHub's version.");
+  if (repository.unsavedReason) ctx.out(`Left your uncommitted changes alone: ${repository.unsavedReason}.`);
   if (repository.secretPaths.length > 0) {
     ctx.out(`Left out of it, because they look like they hold a secret: ${repository.secretPaths.join(", ")}`);
   }

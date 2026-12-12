@@ -84,12 +84,17 @@ export function mainBranch(root: string): string {
   return checkedOut && !checkedOut.startsWith("conductor/") ? checkedOut : "master";
 }
 
-/** The base a plan branches from: origin/<base> when present, else local. */
+/**
+ * The base a plan branches from: origin/<base> when present, else local. Local
+ * commits on top of origin/<base> count, so the owner's own work is included.
+ */
 export function resolveBase(root: string, baseRef: string): string {
   const remoteRef = git(root, ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${baseRef}`]);
-  if (remoteRef.code === 0 && remoteRef.stdout) return remoteRef.stdout;
-  const local = git(root, ["rev-parse", "--verify", "--quiet", `refs/heads/${baseRef}`]);
-  return local.code === 0 ? local.stdout : "";
+  const localRef = git(root, ["rev-parse", "--verify", "--quiet", `refs/heads/${baseRef}`]);
+  const local = localRef.code === 0 ? localRef.stdout : "";
+  if (remoteRef.code !== 0 || !remoteRef.stdout) return local;
+  const isLocalAhead = local && git(root, ["merge-base", "--is-ancestor", remoteRef.stdout, local]).code === 0;
+  return isLocalAhead ? local : remoteRef.stdout;
 }
 
 export function planRow(db: Database, planId: string): PlanBranchRow {
