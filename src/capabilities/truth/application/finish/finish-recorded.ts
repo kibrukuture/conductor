@@ -2,7 +2,6 @@ import { z } from "zod";
 import type { FinishOutcome, FinishRequest } from "#src/capabilities/truth/domain/finish.ts";
 import { readMergeEvent, setPlanFinishStatus } from "#src/engine/domain/plan-status.ts";
 import { evaluatePlan, recordFinishMerge, recordFinishNoChange } from "#src/engine/domain.ts";
-import { row as rowOf } from "#src/shared/core.ts";
 import { checkedRow } from "#src/shared/schema.ts";
 
 const completeRecordedFinishRowSchema = z.object({ finish_status: z.string() });

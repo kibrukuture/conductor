@@ -6,7 +6,7 @@ import { expireLeases } from "#src/capabilities/leases/index.ts";
 import { recoverOutbox } from "#src/engine/domain.ts";
 import type { Conductor } from "#src/engine/service.ts";
 import { checkT3Cli, recordT3CliCheck } from "#src/runtime/t3-cli-contract.ts";
-import { ConductorError, mustExist, row as rowOf } from "#src/shared/core.ts";
+import { ConductorError, mustExist } from "#src/shared/core.ts";
 import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 import { legacyStateDir, workspaceStateDir } from "#src/shared/state-dir.ts";
 

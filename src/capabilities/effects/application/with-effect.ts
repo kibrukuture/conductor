@@ -7,7 +7,6 @@ import type {
   EffectResult,
 } from "#src/capabilities/effects/domain/effect.ts";
 import { audit } from "#src/engine/domain/audit.ts";
-import { row as rowOf } from "#src/shared/core.ts";
 import { checkedRow } from "#src/shared/schema.ts";
 
 const isCurrentRowSchema = z.object({ token: z.number(), status: z.string(), released_at: z.number().nullable() });

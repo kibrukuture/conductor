@@ -21,7 +21,7 @@ import { statusLine } from "#src/engine/status-line.ts";
 import { statusPlan } from "#src/engine/status-model.ts";
 import { getPlanSteps, getSession } from "#src/engine/store.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { parseJson } from "#src/shared/core.ts";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 
 const planSummaryRowSchema = z.object({ key: z.string() });

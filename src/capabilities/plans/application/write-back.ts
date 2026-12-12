@@ -4,7 +4,6 @@ import { enqueueOutbox, getTask } from "#src/engine/domain.ts";
 import { getPlan, getPlanSteps } from "#src/engine/store.ts";
 import type { Integration } from "#src/runtime/integrations.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { rows as rowsOf } from "#src/shared/core.ts";
 import { checkedRows } from "#src/shared/schema.ts";
 
 const enqueueWriteBacksRowSchema = z.object({ plan_id: z.string(), task_id: z.string() });

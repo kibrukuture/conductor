@@ -2,7 +2,7 @@ import { type CliContext, findSessionId, type parseArgs, print } from "#src/app/
 
 import { getSession, listSessions, upsertSession } from "#src/capabilities/sessions/index.ts";
 
-import { ConductorError, row as rowOf } from "#src/shared/core.ts";
+import { ConductorError } from "#src/shared/core.ts";
 import { checkedRow, idRowSchema } from "#src/shared/schema.ts";
 
 export function handleSessionCommand(

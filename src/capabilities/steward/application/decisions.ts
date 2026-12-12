@@ -4,7 +4,7 @@ import { emitStewardEvent } from "#src/capabilities/steward/application/events.t
 import type { StewardDecision } from "#src/capabilities/steward/application/view.ts";
 import type { StewardAction } from "#src/capabilities/steward/domain/decision.ts";
 import { STEWARD_STALL_MS } from "#src/capabilities/steward/domain/timing.ts";
-import { ConductorError, hashString, mustExist, row as rowOf, rows as rowsOf, ulid } from "#src/shared/core.ts";
+import { ConductorError, hashString, mustExist, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 

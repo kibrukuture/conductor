@@ -3,7 +3,6 @@ import { createDraftPlan, parsePlanProposal, validateProposal, WORK_ONLY_RULE } 
 import { composePrompt } from "#src/agent/prompt.ts";
 import type { PlanLifecycleHost } from "#src/capabilities/plans/application/plan-lifecycle.ts";
 import { createPlan } from "#src/capabilities/plans/application/plan-lifecycle.ts";
-import { sessionRowSchema } from "#src/capabilities/sessions/domain/session.ts";
 import { taskRowSchema } from "#src/engine/domain/types.ts";
 import {
   audit,
@@ -13,9 +12,10 @@ import {
   setTaskStatus,
   updatePlanningRequest,
 } from "#src/engine/domain.ts";
-import type { PlanningRequestRow, SessionRow, TaskRow } from "#src/engine/rows.ts";
+import type { PlanningRequestRow } from "#src/engine/rows.ts";
+import { sessionRowSchema } from "#src/engine/rows.ts";
 import { getSession } from "#src/engine/store.ts";
-import { ConductorError, hashString, mustExist, row as rowOf, rows as rowsOf, ulid } from "#src/shared/core.ts";
+import { ConductorError, hashString, mustExist, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 

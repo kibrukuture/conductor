@@ -35,7 +35,7 @@ import {
   syncFinishBase,
   transition,
 } from "#src/engine/domain.ts";
-import { row as rowOf, rows as rowsOf, toJson } from "#src/shared/core.ts";
+import { toJson } from "#src/shared/core.ts";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 
 const planFactsSchema = z.object({
@@ -48,11 +48,7 @@ const planFactsSchema = z.object({
   final_check_status: z.string(),
 });
 
-type PlanFacts = z.infer<typeof planFactsSchema>;
-
 const stepFactsSchema = z.object({ key: z.string(), status: z.string() });
-
-type StepFacts = z.infer<typeof stepFactsSchema>;
 
 function failure(kind: FinishFailure, reason: string): FinishOutcome {
   return { merged: false, kind, reason };

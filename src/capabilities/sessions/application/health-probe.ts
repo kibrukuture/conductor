@@ -4,7 +4,6 @@ import type { ConnectionHealth } from "#src/runtime/health.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import { runtimeFailureKindOf } from "#src/runtime/runtime-failure.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { row as rowOf } from "#src/shared/core.ts";
 import { checkedRow, idRowSchema } from "#src/shared/schema.ts";
 
 /** The runtime registry a health probe walks. */

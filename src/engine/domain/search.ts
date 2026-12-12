@@ -1,6 +1,5 @@
 import type { Database } from "bun:sqlite";
 import { z } from "zod";
-import { rows as rowsOf } from "#src/shared/core.ts";
 import { checkedRows } from "#src/shared/schema.ts";
 
 const searchIndexRowSchema = z.object({ kind: z.string(), entity_id: z.string(), snippet: z.string() });

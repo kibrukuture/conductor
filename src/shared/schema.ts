@@ -54,6 +54,8 @@ export function checkedRows<S extends z.ZodType>(schema: S, input: readonly unkn
 
 /** The row of a query that selects only an id. */
 export const idRowSchema = z.object({ id: z.string() });
+export type IdRow = z.infer<typeof idRowSchema>;
 
 /** The row of a query that counts as `n`. */
 export const countRowSchema = z.object({ n: z.number() });
+export type CountRow = z.infer<typeof countRowSchema>;

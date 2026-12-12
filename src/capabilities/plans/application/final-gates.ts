@@ -28,7 +28,7 @@ import { recordCompletionVideo } from "#src/capabilities/visual/index.ts";
 import { addPlanStep, audit, evaluatePlan, getWorkspace } from "#src/engine/domain.ts";
 import { getPlanSteps, getSession } from "#src/engine/store.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { hashString, parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { hashString, parseJson } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { resolveInside } from "#src/shared/fs.ts";
 import type { Logger } from "#src/shared/logging.ts";

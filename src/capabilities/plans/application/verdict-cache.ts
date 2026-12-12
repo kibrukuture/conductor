@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { z } from "zod";
-import { row as rowOf, ulid } from "#src/shared/core.ts";
+import { ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { checkedRow } from "#src/shared/schema.ts";
 

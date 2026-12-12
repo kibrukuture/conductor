@@ -18,7 +18,7 @@ import { checkBudget } from "#src/engine/domain.ts";
 import type { StepRow } from "#src/engine/rows.ts";
 import { getPlan, getSession } from "#src/engine/store.ts";
 import { type ConnectionHealth, type HealthState, threadHealthId } from "#src/runtime/health.ts";
-import { mustExist, row as rowOf } from "#src/shared/core.ts";
+import { mustExist } from "#src/shared/core.ts";
 import { checkedRow, countRowSchema, idRowSchema } from "#src/shared/schema.ts";
 
 const dispatchTraceRowSchema = z.object({ id: z.string(), started_at: z.number().nullable(), status: z.string() });

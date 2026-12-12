@@ -9,7 +9,6 @@ import {
 } from "#src/capabilities/plans/application/failure/classes.ts";
 import { audit } from "#src/engine/domain.ts";
 import type { StepRow } from "#src/engine/rows.ts";
-import { rows as rowsOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { checkedRows } from "#src/shared/schema.ts";
 

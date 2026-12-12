@@ -38,7 +38,7 @@ import type { StepRow } from "#src/engine/rows.ts";
 import { getPlan, getSession } from "#src/engine/store.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { parseJson, row as rowOf, rows as rowsOf, toJson } from "#src/shared/core.ts";
+import { parseJson, toJson } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import type { Logger } from "#src/shared/logging.ts";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";

@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { approvalRowSchema } from "#src/engine/domain/types.ts";
 import type { ApprovalRow, ApprovalStatus } from "#src/engine/domain.ts";
 import { decodeApprovalRow, decodeApprovalRows } from "#src/engine/row-decoders.ts";
-import { mustExist, row as rowOf } from "#src/shared/core.ts";
+import { mustExist } from "#src/shared/core.ts";
 import { checkedRow } from "#src/shared/schema.ts";
 
 export function insertApproval(

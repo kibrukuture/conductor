@@ -4,7 +4,7 @@ import { checkCanary } from "#src/capabilities/compaction/application/compaction
 import { audit } from "#src/engine/domain.ts";
 import type { RunRow } from "#src/engine/rows.ts";
 import { getSession } from "#src/engine/store.ts";
-import { mustExist, parseJson, row as rowOf } from "#src/shared/core.ts";
+import { mustExist, parseJson } from "#src/shared/core.ts";
 import { checkedRow } from "#src/shared/schema.ts";
 
 const checkCanaryOutcomeRowSchema = z.object({ avg: z.number().nullable() });

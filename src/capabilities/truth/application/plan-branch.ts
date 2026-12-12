@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { z } from "zod";
 import { planBranch } from "#src/capabilities/truth/application/commit-graph.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
-import { ConductorError, row as rowOf } from "#src/shared/core.ts";
+import { ConductorError } from "#src/shared/core.ts";
 import { checkedRow, idRowSchema } from "#src/shared/schema.ts";
 
 const planBranchRowSchema = z.object({

@@ -4,7 +4,6 @@ import { selectNext } from "#src/capabilities/steward/application/policy.ts";
 import { competingStewardPlans } from "#src/capabilities/steward/application/slot.ts";
 import type { StewardDecision } from "#src/capabilities/steward/application/view.ts";
 import { stewardView } from "#src/capabilities/steward/application/view.ts";
-import { row as rowOf } from "#src/shared/core.ts";
 import { checkedRow } from "#src/shared/schema.ts";
 
 const handoffTimeRowSchema = z.object({ at: z.number() });

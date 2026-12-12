@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { z } from "zod";
-import { parseJson, row as rowOf, rows as rowsOf, ulid } from "#src/shared/core.ts";
+import { parseJson, ulid } from "#src/shared/core.ts";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 
 const truthHeadRowSchema = z.object({ hash: z.string() });

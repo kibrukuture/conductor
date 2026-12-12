@@ -3,7 +3,7 @@ import { z } from "zod";
 import { sanitizeFtsQuery } from "#src/engine/domain/search.ts";
 import type { MemoryRow } from "#src/engine/domain/types.ts";
 import { decodeMemoryRow } from "#src/engine/row-decoders.ts";
-import { rows as rowsOf, toJson, ulid } from "#src/shared/core.ts";
+import { toJson, ulid } from "#src/shared/core.ts";
 import { checkedRows } from "#src/shared/schema.ts";
 
 const recallRowSchema = z.object({

@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { z } from "zod";
+import { jsonShape } from "#src/runtime/payloads-support.ts";
 import type {
   PermissionDecision,
   PromptOptions,
@@ -17,7 +18,7 @@ const tapeEntrySchema = z.object({
   promptHash: z.string(),
   prompt: z.string(),
   eventType: z.string(),
-  payload: z.record(z.string(), z.unknown()),
+  payload: z.record(z.string(), jsonShape),
 });
 
 export type TapeEntry = z.infer<typeof tapeEntrySchema>;

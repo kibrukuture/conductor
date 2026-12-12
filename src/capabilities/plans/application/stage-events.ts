@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { z } from "zod";
-import { row as rowOf, toJson, ulid } from "#src/shared/core.ts";
+import { toJson, ulid } from "#src/shared/core.ts";
 import { checkedRow, idRowSchema } from "#src/shared/schema.ts";
 
 const finishStageRowSchema = z.object({ started_at: z.number() });

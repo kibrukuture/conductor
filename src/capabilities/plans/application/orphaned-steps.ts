@@ -1,9 +1,7 @@
 import type { Database } from "bun:sqlite";
-import type { StepRow } from "#src/capabilities/plans/domain/plan.ts";
 import { stepRowSchema } from "#src/capabilities/plans/domain/plan.ts";
 import { recoverInterruptedAttempts } from "#src/capabilities/runs/index.ts";
 import { evaluatePlan } from "#src/engine/domain.ts";
-import { rows as rowsOf } from "#src/shared/core.ts";
 import { checkedRows } from "#src/shared/schema.ts";
 
 /** The state a runless-step repair reads. */

@@ -1,7 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { appendTruthEvent, mainBranch } from "#src/capabilities/truth/index.ts";
 import { audit } from "#src/engine/domain.ts";
-import { row as rowOf } from "#src/shared/core.ts";
 import { checkedRow, idRowSchema } from "#src/shared/schema.ts";
 
 /**

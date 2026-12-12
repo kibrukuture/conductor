@@ -8,7 +8,7 @@ import {
 import { getPlan, getPlanSteps } from "#src/capabilities/plans/adapters/plan-repository.ts";
 import type { FinishStatus, PlanStatus } from "#src/capabilities/plans/domain/plan.ts";
 import { audit, transition } from "#src/engine/domain/audit.ts";
-import { ConductorError, mustExist, parseJson, row as rowOf } from "#src/shared/core.ts";
+import { ConductorError, mustExist, parseJson } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { checkedRow, idRowSchema } from "#src/shared/schema.ts";
 

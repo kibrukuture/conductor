@@ -9,7 +9,7 @@ import {
 } from "#src/capabilities/truth/domain/finish.ts";
 import { audit } from "#src/engine/domain/audit.ts";
 import { setPlanFinishStatus } from "#src/engine/domain/plan-status.ts";
-import { parseJson, row as rowOf } from "#src/shared/core.ts";
+import { parseJson } from "#src/shared/core.ts";
 import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 
 export interface FinishRefusal {

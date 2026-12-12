@@ -4,7 +4,7 @@ import { checkContextPressure, compactSession, pressureSignals } from "#src/capa
 import * as eventLifecycle from "#src/capabilities/events/index.ts";
 import * as leaseLifecycle from "#src/capabilities/leases/index.ts";
 import { stepRowSchema } from "#src/capabilities/plans/domain/plan.ts";
-import type { PlanRow, StepRow } from "#src/capabilities/plans/index.ts";
+import type { PlanRow } from "#src/capabilities/plans/index.ts";
 import * as runLifecycle from "#src/capabilities/runs/index.ts";
 import type { SessionRow } from "#src/capabilities/sessions/index.ts";
 import {
@@ -21,7 +21,7 @@ import type { ConnectionHealth } from "#src/runtime/health.ts";
 import type { Integration, NormalizedEvent } from "#src/runtime/integrations.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import { type ConductorConfig, persistBudgetLimits } from "#src/shared/config.ts";
-import { ConductorError, row as rowOf } from "#src/shared/core.ts";
+import { ConductorError } from "#src/shared/core.ts";
 import { changedFiles as gitChangedFiles } from "#src/shared/fs.ts";
 import type { Logger } from "#src/shared/logging.ts";
 import { checkedRow, idRowSchema } from "#src/shared/schema.ts";

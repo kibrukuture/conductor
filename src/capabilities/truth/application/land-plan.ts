@@ -5,7 +5,7 @@ import { z } from "zod";
 import { planBranch } from "#src/capabilities/truth/application/commit-graph.ts";
 import { mainBranch } from "#src/capabilities/truth/application/plan-branch.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
-import { row as rowOf, rows as rowsOf, ulid } from "#src/shared/core.ts";
+import { ulid } from "#src/shared/core.ts";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 
 const landPlanRowSchema = z.object({ version: z.number().nullable() });
@@ -75,11 +75,7 @@ const planFactsSchema = z.object({
   base_commit: z.string().nullable(),
 });
 
-type PlanFacts = z.infer<typeof planFactsSchema>;
-
 const stepFactsSchema = z.object({ key: z.string(), status: z.string() });
-
-type StepFacts = z.infer<typeof stepFactsSchema>;
 
 interface WorktreeEntry {
   readonly path: string;

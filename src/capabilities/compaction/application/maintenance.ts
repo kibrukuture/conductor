@@ -1,12 +1,11 @@
 import type { Database } from "bun:sqlite";
 import { z } from "zod";
-import { planRowSchema } from "#src/capabilities/plans/domain/plan.ts";
 import { audit, remember } from "#src/engine/domain.ts";
 import { decodeMemoryRows } from "#src/engine/row-decoders.ts";
-import type { PlanRow } from "#src/engine/rows.ts";
+import { planRowSchema } from "#src/engine/rows.ts";
 import { getPlan, getPlanSteps, getSession } from "#src/engine/store.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { parseJson, rows as rowsOf } from "#src/shared/core.ts";
+import { parseJson } from "#src/shared/core.ts";
 import { checkedRows } from "#src/shared/schema.ts";
 
 const compactionStatsRowSchema = z.object({ action: z.string(), after_json: z.string().nullable() });

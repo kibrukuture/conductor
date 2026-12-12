@@ -6,7 +6,6 @@ import {
   rebindStepFromTrailer,
 } from "#src/capabilities/truth/application/repair.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
-import { rows as rowsOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { checkedRows } from "#src/shared/schema.ts";
 

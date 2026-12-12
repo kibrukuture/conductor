@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { z } from "zod";
-import { parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { parseJson } from "#src/shared/core.ts";
 import { checkedRow, checkedRows, countRowSchema } from "#src/shared/schema.ts";
 
 const statusBlockersRowSchema = z.object({

@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { z } from "zod";
 import type { DispatchDecision, DispatchGate } from "#src/capabilities/runs/application/dispatch-diagnostics-types.ts";
 import { audit } from "#src/engine/domain.ts";
-import { parseJson, row as rowOf, rows as rowsOf, toJson } from "#src/shared/core.ts";
+import { parseJson, toJson } from "#src/shared/core.ts";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 
 const recordDispatchBlockedRowSchema = z.object({ at: z.number(), gate: z.string().nullable() });

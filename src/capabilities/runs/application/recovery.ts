@@ -3,7 +3,6 @@ import { z } from "zod";
 import { expireApprovals } from "#src/capabilities/approvals/index.ts";
 import { expireLeases } from "#src/capabilities/leases/index.ts";
 import type { RunPort } from "#src/capabilities/runs/application/port.ts";
-import type { RunRow } from "#src/capabilities/runs/domain/run.ts";
 import { runRowSchema } from "#src/capabilities/runs/domain/run.ts";
 import { audit, evaluatePlan, recoverOutbox, refreshReadySteps, transition } from "#src/engine/domain.ts";
 import type { SessionRow } from "#src/engine/rows.ts";
@@ -11,7 +10,6 @@ import { getPlan, getPlanSteps, getSession, listPlans } from "#src/engine/store.
 import type { ConnectionHealth } from "#src/runtime/health.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { rows as rowsOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import type { Logger } from "#src/shared/logging.ts";
 import { checkedRows } from "#src/shared/schema.ts";
@@ -94,8 +92,6 @@ const interruptedRunSchema = z.object({
   step_attempts: z.number(),
   plan_status: z.string(),
 });
-
-type InterruptedRun = z.infer<typeof interruptedRunSchema>;
 
 /**
  * An interrupted turn used to be written as a failed run, which charged an

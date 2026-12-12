@@ -2,7 +2,6 @@ import type { Database } from "bun:sqlite";
 import { z } from "zod";
 import type { PlanRow, PlanStatus, StepRow } from "#src/capabilities/plans/domain/plan.ts";
 import { decodePlanRow, decodePlanRows, decodeStepRow, decodeStepRows } from "#src/engine/row-decoders.ts";
-import { rows as rowsOf } from "#src/shared/core.ts";
 import { checkedRows } from "#src/shared/schema.ts";
 
 const countStepsByStatusRowSchema = z.object({ status: z.string(), n: z.number() });

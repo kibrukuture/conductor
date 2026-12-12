@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { z } from "zod";
-import type { RuntimeAdapter, RuntimeEvent, TrackedRun } from "#src/runtime/runtime.ts";
+import type { RuntimeAdapter, RuntimeEvent } from "#src/runtime/runtime.ts";
 import { checkedRows } from "#src/shared/schema.ts";
 
 const trackedRunRowSchema = z.object({ runId: z.string(), sessionId: z.string(), runtimeRunId: z.string().nullable() });

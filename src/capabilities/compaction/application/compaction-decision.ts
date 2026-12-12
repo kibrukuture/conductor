@@ -5,7 +5,7 @@ import { type AcceptanceCriterion, acceptanceToCommand } from "#src/agent/verify
 import type { CompactionPolicy } from "#src/capabilities/compaction/application/compaction.ts";
 import { getSession } from "#src/capabilities/sessions/index.ts";
 import { getPlan, getPlanSteps } from "#src/engine/store.ts";
-import { parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { parseJson } from "#src/shared/core.ts";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 
 const buildCheckpointRowSchema = z.object({ text: z.string() });

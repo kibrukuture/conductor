@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { TaskRow, TaskStatus } from "#src/engine/domain/types.ts";
 import { taskRowSchema } from "#src/engine/domain/types.ts";
-import { mustExist, row as rowOf, rows as rowsOf, ulid } from "#src/shared/core.ts";
+import { mustExist, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 

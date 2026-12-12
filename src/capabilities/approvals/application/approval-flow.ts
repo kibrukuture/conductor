@@ -6,7 +6,7 @@ import { enqueueOutbox } from "#src/engine/domain.ts";
 import type { ApprovalRow } from "#src/engine/rows.ts";
 import type { Notifier } from "#src/runtime/notify.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { ConductorError, hashString, mustExist, parseJson, row as rowOf } from "#src/shared/core.ts";
+import { ConductorError, hashString, mustExist, parseJson } from "#src/shared/core.ts";
 import type { Logger } from "#src/shared/logging.ts";
 import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";

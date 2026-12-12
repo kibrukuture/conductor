@@ -31,7 +31,7 @@ import { repairLegacyUnverified } from "#src/capabilities/truth/index.ts";
 import { blockStep, getWorkspace, listBudgets, listTasks, upsertTask } from "#src/engine/domain.ts";
 import type { Conductor } from "#src/engine/service.ts";
 import { materializeManifest } from "#src/runtime/runtime.ts";
-import { ConductorError, parseJson, row as rowOf, textOf } from "#src/shared/core.ts";
+import { ConductorError, parseJson, textOf } from "#src/shared/core.ts";
 import { checkedRow, idRowSchema } from "#src/shared/schema.ts";
 
 const TASK_STATUSES = ["new", "planned", "in_progress", "done", "dropped"] as const;

@@ -7,7 +7,7 @@ import { audit } from "#src/engine/domain.ts";
 import type { SessionRow } from "#src/engine/rows.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { mustExist, parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { mustExist, parseJson } from "#src/shared/core.ts";
 import type { Logger } from "#src/shared/logging.ts";
 
 /** One recent run summarized for the pressure signals. */
@@ -19,7 +19,7 @@ import {
   decideCompaction,
   type PressureSignals,
 } from "#src/capabilities/compaction/application/compaction-decision.ts";
-import { sessionRowSchema } from "#src/capabilities/sessions/domain/session.ts";
+import { sessionRowSchema } from "#src/engine/rows.ts";
 import { checkedRow, checkedRows, idRowSchema } from "#src/shared/schema.ts";
 
 const pressureSignalsRowSchema = z.object({ attempt_count: z.number() });
@@ -33,8 +33,6 @@ const runSampleSchema = z.object({
   token_usage_json: z.string().nullable(),
   summary: z.string().nullable(),
 });
-
-type RunSample = z.infer<typeof runSampleSchema>;
 
 /** The state a context-pressure pass reads. */
 export interface PressureHost {

@@ -17,7 +17,7 @@ import type { PlanRow, TaskRow } from "#src/engine/rows.ts";
 import { statusLine } from "#src/engine/status-line.ts";
 import { statusPlans } from "#src/engine/status-model.ts";
 import type { ConnectionHealth } from "#src/runtime/health.ts";
-import { mustExist, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { mustExist } from "#src/shared/core.ts";
 import { checkedRow, checkedRows, idRowSchema } from "#src/shared/schema.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";
 
@@ -29,7 +29,27 @@ const statusLeaseRowSchema = z.object({ owner_id: z.string() });
 
 const countsRowSchema = z.record(z.string(), z.number());
 
-const viewRowSchema = z.record(z.string(), z.unknown());
+const recentRunRowSchema = z.object({
+  id: z.string(),
+  status: z.string(),
+  attempt: z.number(),
+  startedAt: z.number().nullable(),
+  endedAt: z.number().nullable(),
+  stepKey: z.string(),
+  stepTitle: z.string(),
+  planId: z.string(),
+  planTitle: z.string(),
+});
+
+const recentEventRowSchema = z.object({
+  id: z.string(),
+  source: z.string(),
+  type: z.string(),
+  status: z.string(),
+  receivedAt: z.number(),
+  processedAt: z.number().nullable(),
+  lastError: z.string().nullable(),
+});
 
 /** Read-only views for the agent and the status command. */
 export interface ReadModelHost {
@@ -170,7 +190,7 @@ export function recall(
 export function recentRuns(host: ReadModelHost, limit = 20): Record<string, unknown>[] {
   const capped = Math.min(Math.max(1, Math.floor(limit)), 100);
   return checkedRows(
-    viewRowSchema,
+    recentRunRowSchema,
     host.db
       .query(
         `SELECT r.id, r.status, r.attempt, r.started_at AS startedAt, r.ended_at AS endedAt,
@@ -185,7 +205,7 @@ export function recentRuns(host: ReadModelHost, limit = 20): Record<string, unkn
 export function recentEvents(host: ReadModelHost, limit = 20): Record<string, unknown>[] {
   const capped = Math.min(Math.max(1, Math.floor(limit)), 100);
   return checkedRows(
-    viewRowSchema,
+    recentEventRowSchema,
     host.db
       .query(
         `SELECT id, source, type, status, received_at AS receivedAt, processed_at AS processedAt, last_error AS lastError

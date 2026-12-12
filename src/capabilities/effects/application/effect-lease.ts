@@ -7,7 +7,7 @@ import type {
 } from "#src/capabilities/effects/domain/effect.ts";
 import { effectLeaseRowSchema } from "#src/capabilities/effects/domain/effect.ts";
 import { audit } from "#src/engine/domain/audit.ts";
-import { parseJson, row as rowOf, toJson, ulid } from "#src/shared/core.ts";
+import { parseJson, toJson, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { checkedRow } from "#src/shared/schema.ts";
 

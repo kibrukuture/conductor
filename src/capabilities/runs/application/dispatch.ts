@@ -1,16 +1,15 @@
 import type { Database } from "bun:sqlite";
 import { statfsSync } from "node:fs";
 import { z } from "zod";
-import { stepRowSchema } from "#src/capabilities/plans/domain/plan.ts";
 import { dispatchStep, type RunStepHost } from "#src/capabilities/runs/application/dispatch-step.ts";
 import type { RunPort } from "#src/capabilities/runs/application/port.ts";
 import { advancePlanReadiness, audit } from "#src/engine/domain.ts";
-import type { StepRow } from "#src/engine/rows.ts";
+import { stepRowSchema } from "#src/engine/rows.ts";
 import { getStep } from "#src/engine/store.ts";
 import type { ConnectionHealth } from "#src/runtime/health.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { ConductorError, mustExist, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { ConductorError, mustExist } from "#src/shared/core.ts";
 import type { Logger } from "#src/shared/logging.ts";
 import { checkedRow, checkedRows, idRowSchema } from "#src/shared/schema.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";

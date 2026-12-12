@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { z } from "zod";
 import type { Fact, FactScope } from "#src/capabilities/facts/domain/fact.ts";
-import { ConductorError, oneOf, parseJson, row as rowOf, rows as rowsOf, ulid } from "#src/shared/core.ts";
+import { ConductorError, oneOf, parseJson, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 

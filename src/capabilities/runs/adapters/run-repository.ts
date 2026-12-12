@@ -5,7 +5,7 @@ import { audit, evaluatePlan, transition } from "#src/engine/domain.ts";
 import { decodeRunRow, decodeRunRows } from "#src/engine/row-decoders.ts";
 import type { StepRow } from "#src/engine/rows.ts";
 import { getStep } from "#src/engine/store.ts";
-import { ConductorError, mustExist, row as rowOf, toJson, ulid } from "#src/shared/core.ts";
+import { ConductorError, mustExist, toJson, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 

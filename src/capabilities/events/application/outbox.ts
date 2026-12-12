@@ -5,13 +5,12 @@ import { ingestEvent } from "#src/capabilities/events/application/ingest-event.t
 import { markEventProcessed } from "#src/capabilities/events/application/mark-event.ts";
 import { getEvent } from "#src/capabilities/events/application/read-events.ts";
 import type { EventRow } from "#src/capabilities/events/domain/event.ts";
-import { sessionRowSchema } from "#src/capabilities/sessions/domain/session.ts";
 import { claimOutbox, completeOutbox, deadLetterOutbox, markOutboxCancelled, retryOutbox } from "#src/engine/domain.ts";
-import type { SessionRow } from "#src/engine/rows.ts";
+import { sessionRowSchema } from "#src/engine/rows.ts";
 import type { Integration, NormalizedEvent } from "#src/runtime/integrations.ts";
 import type { RuntimeEvent } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { asRecord, ConductorError, isNetworkError, parseJson, row as rowOf } from "#src/shared/core.ts";
+import { asRecord, ConductorError, isNetworkError, parseJson } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import type { Logger } from "#src/shared/logging.ts";
 import { checkedRow } from "#src/shared/schema.ts";

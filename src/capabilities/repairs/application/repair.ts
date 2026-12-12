@@ -11,7 +11,7 @@ import type {
   RepairRule,
 } from "#src/capabilities/repairs/domain/repair.ts";
 import { transition } from "#src/engine/domain/audit.ts";
-import { ConductorError, oneOf, row as rowOf } from "#src/shared/core.ts";
+import { ConductorError, oneOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { checkedRow } from "#src/shared/schema.ts";
 

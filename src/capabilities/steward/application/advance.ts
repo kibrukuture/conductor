@@ -29,7 +29,6 @@ import {
 } from "#src/capabilities/truth/index.ts";
 import { audit, transition } from "#src/engine/domain/audit.ts";
 import { getWorkspaceByRoot } from "#src/engine/domain.ts";
-import { row as rowOf } from "#src/shared/core.ts";
 import { checkedRow } from "#src/shared/schema.ts";
 
 const lastPlanEventRowSchema = z.object({ event: z.string(), commit_sha: z.string().nullable() });

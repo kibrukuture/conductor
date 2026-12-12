@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { z } from "zod";
 import type { OutboxRow } from "#src/engine/domain/types.ts";
 import { outboxRowSchema } from "#src/engine/domain/types.ts";
-import { mustExist, row as rowOf, rows as rowsOf, toJson, ulid } from "#src/shared/core.ts";
+import { mustExist, toJson, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { checkedRow, checkedRows, idRowSchema } from "#src/shared/schema.ts";
 

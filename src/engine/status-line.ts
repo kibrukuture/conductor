@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { z } from "zod";
-import { parseJson, row as rowOf } from "#src/shared/core.ts";
+import { parseJson } from "#src/shared/core.ts";
 import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 
 const statusLineRowSchema = z.object({ total: z.number(), done: z.number().nullable() });
@@ -29,8 +29,6 @@ const stepLineSchema = z.object({
   dispatch_blocked_json: z.string().nullable(),
   stale_reason: z.string().nullable(),
 });
-
-type StepLine = z.infer<typeof stepLineSchema>;
 
 const TRANSIENT_GATES = new Set(["thread_busy", "lease_held", "budget_exhausted", "concurrency_limit"]);
 

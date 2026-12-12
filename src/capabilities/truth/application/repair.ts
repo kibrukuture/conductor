@@ -4,7 +4,6 @@ import { parseTrailers } from "#src/capabilities/truth/application/commit-graph.
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
 import { advancePlanReadiness, releaseDependentSteps } from "#src/engine/domain/plan-readiness.ts";
 import { evaluatePlan } from "#src/engine/domain/plans.ts";
-import { row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { checkedRow, checkedRows, idRowSchema } from "#src/shared/schema.ts";
 

@@ -8,7 +8,7 @@ import { advancePlanReadiness } from "#src/engine/domain/plan-readiness.ts";
 import { evaluatePlan } from "#src/engine/domain/plans.ts";
 import type { AttemptRow } from "#src/engine/domain/types.ts";
 import { attemptRowSchema } from "#src/engine/domain/types.ts";
-import { ConductorError, mustExist, row as rowOf, ulid } from "#src/shared/core.ts";
+import { ConductorError, mustExist, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { checkedRow } from "#src/shared/schema.ts";
 

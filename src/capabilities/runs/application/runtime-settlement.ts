@@ -5,7 +5,6 @@ import { audit, pausePlan, resumePlan } from "#src/engine/domain.ts";
 import { getPlan, getStep } from "#src/engine/store.ts";
 import { type ConnectionHealth, threadHealthId } from "#src/runtime/health.ts";
 import { isRuntimeWide, type RuntimeFailureKind } from "#src/runtime/runtime-failure.ts";
-import { row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 
 const runtimeFailureStreakRowSchema = z.object({ isRuntimeFailure: z.number() });

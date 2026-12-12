@@ -4,7 +4,7 @@ import type { RepairRequest, RepairRow } from "#src/capabilities/repairs/domain/
 import { repairRowSchema } from "#src/capabilities/repairs/domain/repair.ts";
 import type { RepairStepFacts } from "#src/capabilities/truth/index.ts";
 import { audit } from "#src/engine/domain/audit.ts";
-import { mustExist, row as rowOf, toJson, ulid } from "#src/shared/core.ts";
+import { mustExist, toJson, ulid } from "#src/shared/core.ts";
 import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 
 const readStepFactsRowSchema = z.object({ key: z.string(), branch: z.string().nullable(), root_path: z.string() });

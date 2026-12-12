@@ -11,7 +11,7 @@ import {
   type TruthReport,
   truthCandidateSchema,
 } from "#src/capabilities/truth/domain/reconcile.ts";
-import { parseJson, rows as rowsOf } from "#src/shared/core.ts";
+import { parseJson } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { PROTECTED_GATE_FILES } from "#src/shared/gates.ts";
 import { checkedRows } from "#src/shared/schema.ts";

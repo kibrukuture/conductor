@@ -1,9 +1,8 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { refusedGateChange } from "#src/capabilities/runs/application/gate-guard.ts";
-import type { RunRow } from "#src/capabilities/runs/domain/run.ts";
 import { runRowSchema } from "#src/capabilities/runs/domain/run.ts";
-import { ConductorError, row as rowOf, toJson } from "#src/shared/core.ts";
+import { ConductorError, toJson } from "#src/shared/core.ts";
 import { checkedRow } from "#src/shared/schema.ts";
 
 export interface BindingRequest {

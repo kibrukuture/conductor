@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { z } from "zod";
 import { keptStepKeyList } from "#src/capabilities/plans/index.ts";
 import type { LandedPorts, LandedResult } from "#src/capabilities/steward/domain/landed.ts";
-import { asRecord, parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { asRecord, parseJson } from "#src/shared/core.ts";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 
 const versionDiffRowSchema = z.object({ diff_json: z.string().nullable() });
@@ -26,11 +26,7 @@ const planFactsSchema = z.object({
   finish_branch_deleted_at: z.number().nullable(),
 });
 
-type PlanFacts = z.infer<typeof planFactsSchema>;
-
 const stepFactsSchema = z.object({ key: z.string(), status: z.string() });
-
-type StepFacts = z.infer<typeof stepFactsSchema>;
 
 const FINISHED_STEP_STATUSES = new Set(["done", "cancelled"]);
 

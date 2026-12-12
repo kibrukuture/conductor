@@ -65,6 +65,6 @@ export const truthCandidateSchema = z.object({
   result_tree: z.string().nullable(),
   changed_paths_json: z.string().nullable(),
   evidence_hash: z.string().nullable(),
-  no_code_change: z.number(),
+  no_code_change: z.number().nullable(),
 });
 export type TruthCandidate = z.infer<typeof truthCandidateSchema>;

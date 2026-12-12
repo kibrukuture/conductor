@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getPlanSteps } from "#src/capabilities/plans/adapters/plan-repository.ts";
 import type { StepRow } from "#src/capabilities/plans/domain/plan.ts";
 import { audit, transition } from "#src/engine/domain/audit.ts";
-import { parseJson, rows as rowsOf } from "#src/shared/core.ts";
+import { parseJson } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { checkedRows } from "#src/shared/schema.ts";
 

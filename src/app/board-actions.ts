@@ -10,7 +10,7 @@ import {
 import { deleteRunWorktree } from "#src/capabilities/runs/index.ts";
 import { audit } from "#src/engine/domain.ts";
 import type { Conductor } from "#src/engine/service.ts";
-import { ConductorError, mustExist, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { ConductorError, mustExist } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { checkedRow, checkedRows, countRowSchema, idRowSchema } from "#src/shared/schema.ts";
 

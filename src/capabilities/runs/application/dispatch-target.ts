@@ -1,8 +1,7 @@
 import type { Database } from "bun:sqlite";
-import { sessionRowSchema } from "#src/capabilities/sessions/domain/session.ts";
 import type { SessionRow, StepRow } from "#src/engine/rows.ts";
+import { sessionRowSchema } from "#src/engine/rows.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
-import { row as rowOf } from "#src/shared/core.ts";
 import { checkedRow } from "#src/shared/schema.ts";
 
 /** The runtime registry the target resolution reads. */

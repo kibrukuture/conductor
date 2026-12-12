@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { mustExist, row as rowOf } from "#src/shared/core.ts";
+import { mustExist } from "#src/shared/core.ts";
 import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 import type { SoundPlayer } from "#src/telemetry/sound.ts";
 

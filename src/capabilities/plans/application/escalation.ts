@@ -8,10 +8,8 @@ import {
 } from "#src/capabilities/plans/application/repair-levels.ts";
 import { stepRowSchema } from "#src/capabilities/plans/domain/plan.ts";
 import { audit, enqueueOutbox } from "#src/engine/domain.ts";
-import type { StepRow } from "#src/engine/rows.ts";
 import { getPlan } from "#src/engine/store.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { checkedRow, checkedRows, countRowSchema } from "#src/shared/schema.ts";
 

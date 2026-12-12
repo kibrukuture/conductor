@@ -1,6 +1,5 @@
 import type { Database } from "bun:sqlite";
 import { heartbeatLease } from "#src/capabilities/leases/application/expire-lease.ts";
-import { rows as rowsOf } from "#src/shared/core.ts";
 import { checkedRows, idRowSchema } from "#src/shared/schema.ts";
 
 /** Refreshes the leases this process owns so another process cannot take them. */

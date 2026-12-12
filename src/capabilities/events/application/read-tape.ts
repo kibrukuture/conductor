@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { z } from "zod";
 import type { TapeEntry } from "#src/capabilities/events/domain/event.ts";
-import { parseJson, rows as rowsOf } from "#src/shared/core.ts";
+import { parseJson } from "#src/shared/core.ts";
 import { checkedRows } from "#src/shared/schema.ts";
 
 const readTapeRowSchema = z.object({

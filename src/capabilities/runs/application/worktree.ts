@@ -21,7 +21,7 @@ import type {
   WorktreeRecord,
   WorktreeRequest,
 } from "#src/capabilities/runs/domain/worktree.ts";
-import { ConductorError, parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { ConductorError, parseJson } from "#src/shared/core.ts";
 import { checkedRow, checkedRows, idRowSchema } from "#src/shared/schema.ts";
 
 const planOfRunRowSchema = z.object({ plan_id: z.string() });
@@ -218,8 +218,6 @@ export function createStepWorktree(
 
 const mergeStepSchema = z.object({ status: z.string(), acceptance_json: z.string() });
 
-type MergeStep = z.infer<typeof mergeStepSchema>;
-
 function markStepOnMergeFailure(db: Database, run: RunRow, now: number): void {
   const step = checkedRow(
     mergeStepSchema,
@@ -383,8 +381,6 @@ const runOwnerSchema = z.object({
   plan_status: z.string(),
   base_commit: z.string().nullable(),
 });
-
-type RunOwner = z.infer<typeof runOwnerSchema>;
 
 /**
  * Keeps what a run's folder holds before the folder goes. A finished step has

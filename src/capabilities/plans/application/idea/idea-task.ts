@@ -11,7 +11,7 @@ import { planningRequestRowSchema, taskRowSchema } from "#src/engine/domain/type
 import { audit, createPlanningRequest, upsertTask } from "#src/engine/domain.ts";
 import type { PlanningRequestRow, TaskRow } from "#src/engine/rows.ts";
 import { getSession } from "#src/engine/store.ts";
-import { ConductorError, hashString, mustExist, row as rowOf, rows as rowsOf, ulid } from "#src/shared/core.ts";
+import { ConductorError, hashString, mustExist, ulid } from "#src/shared/core.ts";
 import { checkedRow, checkedRows, countRowSchema } from "#src/shared/schema.ts";
 
 const readIdeaErrorRowSchema = z.object({ error: z.string().nullable() });

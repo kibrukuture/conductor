@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { z } from "zod";
 import type { FinishStatus } from "#src/capabilities/plans/domain/plan.ts";
 import { FINISH_STATUS_LIST } from "#src/capabilities/plans/domain/plan.ts";
-import { ConductorError, parseJson, row as rowOf, toJson } from "#src/shared/core.ts";
+import { ConductorError, parseJson, toJson } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { checkedRow } from "#src/shared/schema.ts";
 

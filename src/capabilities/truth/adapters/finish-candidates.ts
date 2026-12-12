@@ -1,5 +1,4 @@
 import type { Database } from "bun:sqlite";
-import { rows as rowsOf } from "#src/shared/core.ts";
 import { checkedRows, idRowSchema } from "#src/shared/schema.ts";
 
 /**

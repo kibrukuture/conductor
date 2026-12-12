@@ -15,7 +15,7 @@ import { ensurePlanBranch } from "#src/capabilities/truth/index.ts";
 import { audit, createPlan as createPlanRow, indexFor, refreshReadySteps, transition } from "#src/engine/domain.ts";
 import type { PlanRow, StepInput } from "#src/engine/rows.ts";
 import { getPlan, getPlanSteps, getSession, validatePlanSteps } from "#src/engine/store.ts";
-import { ConductorError, mustExist, row as rowOf, toJson, ulid } from "#src/shared/core.ts";
+import { ConductorError, mustExist, toJson, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { checkedRow } from "#src/shared/schema.ts";
 

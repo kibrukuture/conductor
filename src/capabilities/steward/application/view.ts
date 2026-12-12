@@ -1,7 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { z } from "zod";
 import { keptStepKeyList } from "#src/capabilities/plans/index.ts";
-import { row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 
 export interface StewardWorkspace {
@@ -114,8 +113,6 @@ export interface StewardView {
 
 const workspaceRowSchema = z.object({ id: z.string(), name: z.string(), root_path: z.string() });
 
-type WorkspaceRow = z.infer<typeof workspaceRowSchema>;
-
 const planRowSchema = z.object({
   id: z.string(),
   title: z.string(),
@@ -164,8 +161,6 @@ const leaseRowSchema = z.object({
   expires_at: z.number(),
 });
 
-type LeaseRow = z.infer<typeof leaseRowSchema>;
-
 const runRowSchema = z.object({
   id: z.string(),
   step_id: z.string(),
@@ -176,8 +171,6 @@ const runRowSchema = z.object({
   ended_at: z.number().nullable(),
   updated_at: z.number(),
 });
-
-type RunRow = z.infer<typeof runRowSchema>;
 
 const stateRowSchema = z.object({
   workspace_id: z.string(),
@@ -193,8 +186,6 @@ const stateRowSchema = z.object({
   updated_at: z.number(),
 });
 
-type StateRow = z.infer<typeof stateRowSchema>;
-
 const decisionRowSchema = z.object({
   id: z.string(),
   workspace_id: z.string(),
@@ -209,8 +200,6 @@ const decisionRowSchema = z.object({
   created_at: z.number(),
 });
 
-type DecisionRow = z.infer<typeof decisionRowSchema>;
-
 const deferralRowSchema = z.object({
   plan_id: z.string(),
   workspace_id: z.string(),
@@ -218,8 +207,6 @@ const deferralRowSchema = z.object({
   reason: z.string(),
   deferred_at: z.number(),
 });
-
-type DeferralRow = z.infer<typeof deferralRowSchema>;
 
 function hasTable(db: Database, name: string): boolean {
   return db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name) !== null;

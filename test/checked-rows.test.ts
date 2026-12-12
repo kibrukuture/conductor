@@ -16,7 +16,7 @@ function seededDatabase() {
   db.query(
     `INSERT INTO sessions (id, workspace_id, runtime, runtime_session_id, mode, thread_busy_since, created_at, updated_at)
      VALUES (?,?,?,?,?,?,?,?)`,
-  ).run("se", "ws", "fake", "thread-1", "on", NOW - 600_000, NOW, NOW);
+  ).run("se", "ws", "t3code", "thread-1", "on", NOW - 600_000, NOW, NOW);
   return db;
 }
 

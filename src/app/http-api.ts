@@ -9,7 +9,7 @@ import { getSession, listSessions } from "#src/capabilities/sessions/index.ts";
 import { blockStep, listBudgets, listTasks } from "#src/engine/domain.ts";
 import type { Conductor } from "#src/engine/service.ts";
 import { constantTimeEquals } from "#src/runtime/webhooks.ts";
-import { ConductorError, mustExist, oneOf, parseJson, row as rowOf, textOf } from "#src/shared/core.ts";
+import { ConductorError, mustExist, oneOf, parseJson, textOf } from "#src/shared/core.ts";
 import { checkedRow } from "#src/shared/schema.ts";
 
 const handleApiRequestRowSchema = z.object({ integrity_check: z.string() });

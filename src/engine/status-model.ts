@@ -19,7 +19,7 @@ export type {
 } from "#src/engine/status-finish.ts";
 
 import { z } from "zod";
-import { parseJson, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { parseJson } from "#src/shared/core.ts";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 
 const stepViewRowSchema = z.object({ reason: z.string() });
@@ -401,8 +401,6 @@ const recordedStageRowSchema = z.object({
   attempt: z.number(),
   reason: z.string().nullable(),
 });
-type RecordedStageRow = z.infer<typeof recordedStageRowSchema>;
-
 function finishStages(db: Database, plan: PlanViewRow, now: number): StatusStage[] {
   const recorded = new Map<StageName, StatusStage>();
   const recordedRows = checkedRows(

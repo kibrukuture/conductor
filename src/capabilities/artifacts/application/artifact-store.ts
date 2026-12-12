@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { z } from "zod";
 import type { ArtifactInput, ArtifactRow } from "#src/capabilities/artifacts/domain/artifact.ts";
 import { decodeArtifactRow, decodeArtifactRows } from "#src/engine/row-decoders.ts";
-import { row as rowOf, ulid } from "#src/shared/core.ts";
+import { ulid } from "#src/shared/core.ts";
 import { checkedRow } from "#src/shared/schema.ts";
 
 const selectLatestArtifactDigestRowSchema = z.object({ sha256: z.string() });

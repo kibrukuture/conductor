@@ -3,7 +3,7 @@ import { z } from "zod";
 import { CHECKER_VERSION } from "#src/capabilities/enforcement/index.ts";
 import { getPlan, getPlanSteps, getSession } from "#src/engine/store.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { parseJson, row as rowOf } from "#src/shared/core.ts";
+import { parseJson } from "#src/shared/core.ts";
 import { checkedRow } from "#src/shared/schema.ts";
 
 const dayBudgetOfRowSchema = z.object({

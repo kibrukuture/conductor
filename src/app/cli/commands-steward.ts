@@ -7,7 +7,7 @@ import {
   stewardStatus,
   undeferStewardPlan,
 } from "#src/capabilities/steward/index.ts";
-import { ConductorError, flag, row as rowOf } from "#src/shared/core.ts";
+import { ConductorError, flag } from "#src/shared/core.ts";
 import { checkedRow, idRowSchema } from "#src/shared/schema.ts";
 
 function workspaceIdOf(ctx: CliContext): string {

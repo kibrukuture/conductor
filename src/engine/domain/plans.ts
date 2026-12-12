@@ -6,7 +6,7 @@ import type { PlanRow, StepInput, StepRow } from "#src/capabilities/plans/domain
 import { audit, transition } from "#src/engine/domain/audit.ts";
 import { refreshReadySteps } from "#src/engine/domain/plan-readiness.ts";
 import { indexFor } from "#src/engine/domain/search.ts";
-import { ConductorError, mustExist, row as rowOf, toJson, ulid } from "#src/shared/core.ts";
+import { ConductorError, mustExist, toJson, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 

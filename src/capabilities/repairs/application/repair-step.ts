@@ -7,7 +7,7 @@ import { rebindStepFromTrailer } from "#src/capabilities/truth/index.ts";
 import { transition } from "#src/engine/domain/audit.ts";
 import { advancePlanReadiness } from "#src/engine/domain/plan-readiness.ts";
 import { evaluatePlan } from "#src/engine/domain/plan-status.ts";
-import { ConductorError, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { ConductorError } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { checkedRow, checkedRows, idRowSchema } from "#src/shared/schema.ts";
 

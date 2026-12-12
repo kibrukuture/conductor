@@ -14,7 +14,7 @@ import {
 } from "#src/engine/store.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { ConductorError, row as rowOf, toJson, ulid } from "#src/shared/core.ts";
+import { ConductorError, toJson, ulid } from "#src/shared/core.ts";
 import { checkedRow, idRowSchema } from "#src/shared/schema.ts";
 
 type ApprovalInput = Parameters<typeof createApproval>[1];

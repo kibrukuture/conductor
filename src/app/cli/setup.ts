@@ -12,7 +12,7 @@ import { createNotifiers } from "#src/runtime/notify.ts";
 import { GenericHttpAdapter, OpenCodeAdapter, type RuntimeAdapter, T3CodeAdapter } from "#src/runtime/runtime.ts";
 import { T3CliAdapter } from "#src/runtime/t3-cli.ts";
 import { type ConductorConfig, t3Transport } from "#src/shared/config.ts";
-import { ConductorError, mustExist, row as rowOf, textOf } from "#src/shared/core.ts";
+import { ConductorError, mustExist, textOf } from "#src/shared/core.ts";
 import type { Database } from "#src/shared/db.ts";
 import { createRotatingLogger } from "#src/shared/logging.ts";
 import { checkedRow, countRowSchema, idRowSchema } from "#src/shared/schema.ts";

@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { z } from "zod";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
 import type { TruthCandidate } from "#src/capabilities/truth/domain/reconcile.ts";
-import { parseJson, rows as rowsOf } from "#src/shared/core.ts";
+import { parseJson } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { checkedRows } from "#src/shared/schema.ts";
 

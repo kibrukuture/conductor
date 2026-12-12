@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { PlanningRequestRow, PlanningStatus } from "#src/engine/domain/types.ts";
 import { planningRequestRowSchema } from "#src/engine/domain/types.ts";
-import { mustExist, row as rowOf, rows as rowsOf } from "#src/shared/core.ts";
+import { mustExist } from "#src/shared/core.ts";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 
 export function createPlanningRequest(
