@@ -10,22 +10,29 @@ export const budgetLimitsSchema = z.object({
 
 export type BudgetLimits = z.infer<typeof budgetLimitsSchema>;
 
+/** One model service. A key never goes through here: a proxy on this machine holds it. */
+const openCodeProviderSchema = z.object({
+  id: z.string(),
+  package: z.string().exactOptional(),
+  baseUrl: z.url(),
+  contextLimit: z.number(),
+  outputLimit: z.number(),
+  /** Set when the model is known to read pictures. */
+  images: z.boolean().exactOptional(),
+});
+
+export type OpenCodeProvider = z.infer<typeof openCodeProviderSchema>;
+
 export const openCodeSettingsSchema = z
   .object({
     /** The OpenCode program: a name on the PATH or a full path. */
     bin: z.string(),
     /** `provider/model`, for example `subq/subq-savant-1.4`. */
     model: z.string(),
-    /** The one model service the agent may use. A key never goes through here: a local proxy holds it. */
-    provider: z.object({
-      id: z.string(),
-      package: z.string().exactOptional(),
-      baseUrl: z.url(),
-      contextLimit: z.number(),
-      outputLimit: z.number(),
-      /** Set when the model was seen to read a picture. */
-      images: z.boolean().exactOptional(),
-    }),
+    /** The one model service the agent may use. */
+    provider: openCodeProviderSchema,
+    /** Services used before, so the owner can go back to their models. */
+    otherProviders: z.array(openCodeProviderSchema).exactOptional(),
   })
   .refine(({ model, provider }) => model.startsWith(`${provider.id}/`), "the model must belong to the provider");
 

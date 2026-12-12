@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { openLiveAgent } from "#src/runtime/program/live-agent.ts";
+import { ModelHost, type ModelTarget } from "#src/runtime/program/model-gate.ts";
 import { readLastAction, readOpenCodeOutput } from "#src/runtime/program/opencode-output.ts";
 import {
   lastWriteAt,
@@ -85,6 +86,7 @@ export class OpenCodeProgram implements RuntimeAdapter {
   private readonly configDir: string;
   private readonly sessionsDir: string;
   private readonly now: () => number;
+  private readonly modelHost = new ModelHost();
 
   constructor(options: OpenCodeProgramOptions) {
     this.options = options;
@@ -113,7 +115,7 @@ export class OpenCodeProgram implements RuntimeAdapter {
   }
 
   /** The agent's whole configuration. It lies outside every folder the agent can write. */
-  private writeConfig(): string {
+  private writeConfig(sessionId: string, modelTarget: ModelTarget): string {
     const { model, provider } = this.options.settings();
     const modelName = model.slice(provider.id.length + 1);
     const config = {
@@ -128,7 +130,7 @@ export class OpenCodeProgram implements RuntimeAdapter {
         [provider.id]: {
           name: provider.id,
           package: provider.package ?? DEFAULT_PROVIDER,
-          settings: { baseURL: provider.baseUrl, apiKey: "held-by-the-local-proxy" },
+          settings: { baseURL: modelTarget.baseUrl, apiKey: modelTarget.apiKey },
           models: {
             [modelName]: {
               name: modelName,
@@ -140,14 +142,14 @@ export class OpenCodeProgram implements RuntimeAdapter {
       },
     };
     mkdirSync(this.configDir, { recursive: true, mode: 0o700 });
-    const path = join(this.configDir, "opencode.json");
+    const path = join(this.configDir, `${safeId(sessionId)}.json`);
     writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
     return path;
   }
 
   /** The project is only read, unless the access names a folder in it. */
-  private writeProfile(runId: string, programPath: string, access: LiveAgentAccess): string {
-    const providerUrl = new URL(this.options.settings().provider.baseUrl);
+  private writeProfile(runId: string, programPath: string, modelTarget: ModelTarget, access: LiveAgentAccess): string {
+    const providerUrl = new URL(modelTarget.baseUrl);
     const providerPort = Number(providerUrl.port || (providerUrl.protocol === "https:" ? 443 : 80));
     const closedPorts = new Set([...listeningPorts(), ...(this.options.ownPorts ?? [])]);
     closedPorts.delete(providerPort);
@@ -217,13 +219,13 @@ export class OpenCodeProgram implements RuntimeAdapter {
     if ((await this.getSession(sessionId)).status === "busy") {
       throw new ConductorError("conflict", `agent session ${sessionId} is still working`, undefined, true);
     }
-    const { programPath, configPath } = this.prepare();
+    const { programPath, configPath, modelTarget } = this.prepare(sessionId);
     const worktree = options.worktree ? realpathSync(options.worktree) : null;
     const { model } = this.options.settings();
     const args = ["run", "--standalone", "--format", "json", "--auto", "--model", model, "--session", sessionId];
     const files = (options.files ?? []).filter((path) => existsSync(path)).map((path) => realpathSync(path));
     args.push(...files.flatMap((path) => ["--file", path]));
-    const profilePath = this.writeProfile(runId, programPath, {
+    const profilePath = this.writeProfile(runId, programPath, modelTarget, {
       readPaths: files,
       writePaths: worktree ? [worktree] : [],
       keptPaths: worktree ? [join(worktree, ".git")] : [],
@@ -238,15 +240,21 @@ export class OpenCodeProgram implements RuntimeAdapter {
     return runHandle;
   }
 
-  private prepare(): { readonly programPath: string; readonly configPath: string } {
+  private prepare(sessionId: string): {
+    readonly programPath: string;
+    readonly configPath: string;
+    readonly modelTarget: ModelTarget;
+  } {
+    const modelTarget = this.modelHost.targetFor(this.options.settings().provider, sessionId);
     const programPath = this.programPath();
     mkdirSync(join(this.homeDir, "tmp"), { recursive: true, mode: 0o700 });
-    return { programPath, configPath: this.writeConfig() };
+    return { programPath, configPath: this.writeConfig(sessionId, modelTarget), modelTarget };
   }
 
   openLiveAgent(access: LiveAgentAccess, onLater: (update: AgentUpdate) => void): LiveAgent {
-    const { programPath, configPath } = this.prepare();
-    const profilePath = this.writeProfile(`chat_${ulid()}`, programPath, access);
+    const chatId = `chat_${ulid()}`;
+    const { programPath, configPath, modelTarget } = this.prepare(chatId);
+    const profilePath = this.writeProfile(chatId, programPath, modelTarget, access);
     const spec = {
       command: (this.options.wrapCommand ?? sandboxedCommand)(profilePath, [programPath, "acp"]),
       cwd: realpathSync(this.options.projectPath),

@@ -89,7 +89,7 @@ describe("the agent program", () => {
       "PATH",
       "TMPDIR",
     ]);
-    const config: unknown = JSON.parse(readFileSync(join(root, "state", "config", "opencode.json"), "utf8"));
+    const config: unknown = JSON.parse(readFileSync(join(root, "state", "config", `${id}.json`), "utf8"));
     expect(config).toMatchObject({ model: "local/small", providers: { local: { models: { small: {} } } } });
     expect(config).not.toHaveProperty("mcp");
     expect(config).not.toHaveProperty("plugin");

@@ -11,6 +11,7 @@ const HELP_GROUPS: readonly HelpGroup[] = [
       ['conduct run "<idea>"', "Plan it, build it, check it and merge it without the chat; again to continue"],
       ["conduct status", "Watch what is being built; Ctrl+C closes only the screen (--json for programs)"],
       ["conduct check [path]", "Check a project against Conductor's rules (--ref <commit>, --json)"],
+      ["conduct key", "Give your OpenCode Go key once, for its models in /model (--remove forgets it)"],
       ["conduct update", "Bring Conductor itself to the latest version"],
       ["conduct help", "This list"],
     ],

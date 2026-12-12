@@ -22,7 +22,7 @@ import {
 import { applyKey, type ComposerState, EMPTY_COMPOSER_STATE, replaceRange } from "#src/app/chat/composer.ts";
 import { KeyDecoder, type KeyEvent } from "#src/app/chat/key-event.ts";
 import { COMMANDS, commandEntries, fileEntries, fileQuery, type MenuEntry } from "#src/app/chat/menu-entry.ts";
-import { chooseModel, listModelOptions } from "#src/app/chat/model-option.ts";
+import { chooseModel, listModelOptions, type ModelOption } from "#src/app/chat/model-option.ts";
 import { OwnerConversation, visibleText } from "#src/app/chat/owner-conversation.ts";
 import { TextMarker, unwrappedText } from "#src/app/chat/text-marker.ts";
 import { undoOrder } from "#src/app/chat/undo-order.ts";
@@ -109,6 +109,7 @@ export class ChatTerminal {
   private messages: readonly ChatMessage[] = [];
   private composerState: ComposerState = EMPTY_COMPOSER_STATE;
   private modelEntries: readonly MenuEntry[] | null = null;
+  private modelOptions: readonly ModelOption[] = [];
   private projectPaths: readonly string[] | null = null;
   private menuOffset = 0;
   private isMenuSkipped = false;
@@ -704,7 +705,12 @@ export class ChatTerminal {
     if (!settings) return;
     try {
       const options = await listModelOptions(settings);
-      this.modelEntries = options.map(({ model, isCurrent }) => ({ label: shortModel(model), detail: "", isCurrent }));
+      this.modelOptions = options;
+      this.modelEntries = options.map(({ model, provider, isCurrent }) => ({
+        label: model,
+        detail: provider.images ? "reads pictures" : "",
+        isCurrent,
+      }));
       this.menuOffset = Math.max(
         0,
         options.findIndex((option) => option.isCurrent),
@@ -720,8 +726,9 @@ export class ChatTerminal {
     this.noticeText = `Trying ${name}`;
     this.redraw();
     try {
-      const model = `${config.runtime.opencode?.provider.id}/${name}`;
-      const { isImageModel } = await chooseModel(config, configPath, model);
+      const option = this.modelOptions.find(({ model }) => model === name);
+      if (!option) return;
+      const { isImageModel } = await chooseModel(config, configPath, option);
       this.chatSession.close();
       this.noticeText = `${name} is used from the next step. It ${isImageModel ? "reads" : "does not read"} pictures.`;
     } catch (error) {
