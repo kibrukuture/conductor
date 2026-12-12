@@ -153,7 +153,7 @@ test("the terminal is given back, once", () => {
 describe("the agent's last action", () => {
   const lineOf = (tool: string, input: Record<string, string>, timestamp: number) =>
     JSON.stringify({ type: "tool_use", timestamp, part: { tool, state: { status: "completed", input, output: "x" } } });
-  const inWorktree = (path: string) => `/p/app/.conductor/worktrees/plan1/run1/${path}`;
+  const inWorktree = (path: string) => `/h/.local/state/conductor/worktrees/app-0123456789abcdef/plan1/run1/${path}`;
 
   test("is the newest finished tool, with paths as the owner knows them", () => {
     const output = [

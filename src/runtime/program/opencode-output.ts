@@ -87,7 +87,7 @@ export function actionTextOf(tool: string, input: z.infer<typeof toolInputSchema
 
 /** Paths as the owner knows them, without the plan's own working copy in front. */
 function inProject(text: string): string {
-  return text.replace(/\S*\/\.conductor\/worktrees\/[^/\s]+\/[^/\s]+\/?/g, "");
+  return text.replace(/\S*\/worktrees\/[^/\s]+-[0-9a-f]{16}\/[^/\s]+\/[^/\s]+\/?/g, "");
 }
 
 export interface OpenCodeOutput {

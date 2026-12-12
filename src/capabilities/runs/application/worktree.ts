@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { existsSync, readdirSync, readlinkSync, realpathSync, rmdirSync, rmSync } from "node:fs";
-import { basename, dirname, join, resolve, sep } from "node:path";
+import { existsSync, readdirSync, readlinkSync, rmSync } from "node:fs";
+import { join, resolve, sep } from "node:path";
 import { z } from "zod";
 import { storedAcceptance } from "#src/agent/acceptance.ts";
 import { runAcceptance } from "#src/agent/verify.ts";
@@ -12,6 +12,17 @@ import {
   stepWorkRef,
   stepWorkRefs,
 } from "#src/capabilities/runs/application/work/step-work.ts";
+import {
+  bothPaths,
+  deleteEmptyParents,
+  deleteEmptyWorktreeDirs,
+  isManagedWorktree,
+  isRunWorktree,
+  linkProjectPackages,
+  realPath,
+  safeName,
+  worktreePath,
+} from "#src/capabilities/runs/application/work/worktree-path.ts";
 import type { RunRow } from "#src/capabilities/runs/domain/run.ts";
 import { runRowSchema } from "#src/capabilities/runs/domain/run.ts";
 import type {
@@ -40,60 +51,9 @@ interface WorktreeEntry {
   readonly branch: string | null;
 }
 
-function safeName(text: string): string {
-  const name = text
-    .trim()
-    .replace(/[^a-zA-Z0-9._-]+/g, "-")
-    .replace(/^[.-]+|[.-]+$/g, "");
-  if (!name) throw new ConductorError("invalid_input", "a worktree name needs an id");
-  return name;
-}
-
-function worktreePath(root: string, planId: string, runId: string): string {
-  const base = resolve(root, ".conductor", "worktrees");
-  const path = resolve(base, safeName(planId), safeName(runId));
-  if (!path.startsWith(base + sep)) {
-    throw new ConductorError("invalid_input", `worktree path escapes ${base}: ${path}`);
-  }
-  return path;
-}
-
 function runBranch(planId: string, runId: string): string {
   // A slash after the plan id would collide with the plan branch ref.
   return `conductor/${safeName(planId)}-run-${safeName(runId)}`;
-}
-
-function realPath(path: string): string {
-  const resolved = resolve(path);
-  try {
-    return realpathSync(resolved);
-  } catch {
-    const parent = dirname(resolved);
-    if (parent === resolved) return resolved;
-    return join(realPath(parent), basename(resolved));
-  }
-}
-
-/** Both spellings of a path: resolved and symlink-free. */
-function bothPaths(path: string): string[] {
-  const resolved = resolve(path);
-  const real = realPath(path);
-  return resolved === real ? [resolved] : [resolved, real];
-}
-
-function deleteEmptyParents(path: string, root: string): void {
-  const resolvedRoot = resolve(root, ".conductor", "worktrees");
-  const realRoot = realPath(resolvedRoot);
-  const rootPaths = resolvedRoot === realRoot ? [resolvedRoot] : [resolvedRoot, realRoot];
-  let current = dirname(resolve(path));
-  while (rootPaths.some((base) => current.startsWith(base + sep))) {
-    try {
-      rmdirSync(current);
-    } catch {
-      return;
-    }
-    current = dirname(current);
-  }
 }
 
 function planBranchName(planId: string): string {
@@ -181,6 +141,7 @@ export function createRunWorktree(db: Database, request: WorktreeRequest): Workt
   }
   try {
     git(request.root, ["worktree", "add", "-b", branchRef, path, baseCommit]);
+    linkProjectPackages(request.root);
   } catch (error) {
     releaseWorktree(db, request.runId, path, request.now);
     throw error;
@@ -280,8 +241,8 @@ export async function mergeRunWorktree(db: Database, request: MergeRequest): Pro
     .join("\n");
   if (dirtyPaths) return mergeFailure("dirty", `the worktree has uncommitted changes:\n${dirtyPaths}`);
 
-  const planPath = worktreePath(request.root, request.planId, request.runId);
-  if (resolve(worktree) !== planPath) {
+  if (!isRunWorktree(request.root, request.planId, request.runId, worktree)) {
+    const planPath = worktreePath(request.root, request.planId, request.runId);
     return mergeFailure("missing", `run ${request.runId} owns ${worktree}, not ${planPath}`);
   }
 
@@ -503,13 +464,6 @@ function killWorktreeProcesses(worktree: string): number {
   return killCount;
 }
 
-function isManagedWorktree(root: string, worktree: string): boolean {
-  const targets = bothPaths(worktree);
-  return bothPaths(resolve(root, ".conductor", "worktrees")).some((base) =>
-    targets.some((target) => target === base || target.startsWith(base + sep)),
-  );
-}
-
 function deleteWorktreeDirectory(db: Database, root: string, runId: string, worktree: string, now: number): void {
   if (!isManagedWorktree(root, worktree)) {
     db.query("UPDATE runs SET worktree_path = NULL, updated_at = ? WHERE id = ? AND worktree_path = ?").run(
@@ -626,7 +580,6 @@ function deleteFinishedWork(db: Database, root: string): void {
  * can leave directories that no transition ever reached.
  */
 export function reapOrphanWorktrees(db: Database, request: ReapRequest): number {
-  const base = realPath(resolve(request.root, ".conductor", "worktrees"));
   const livePaths = new Set<string>();
   for (const row of checkedRows(
     reapOrphanWorktreesRowSchema,
@@ -645,7 +598,7 @@ export function reapOrphanWorktrees(db: Database, request: ReapRequest): number 
   for (const entry of worktreeEntries(request.root)) {
     const path = realPath(entry.path);
     const paths = bothPaths(entry.path);
-    if (!paths.some((path) => path.startsWith(base + sep))) continue;
+    if (!isManagedWorktree(request.root, entry.path)) continue;
     if (paths.some((path) => livePaths.has(path))) continue;
     const claimRow = claimRows.find((row) => bothPaths(row.worktree_path).some((path) => paths.includes(path)));
     try {
@@ -671,8 +624,7 @@ export function reapOrphanWorktrees(db: Database, request: ReapRequest): number 
     stdout: "pipe",
     stderr: "pipe",
   });
-  // Another run may still own a folder under it.
-  if (existsSync(base) && readdirSync(base).length === 0) rmdirSync(base);
+  deleteEmptyWorktreeDirs(request.root);
   deleteFinishedWork(db, request.root);
   const worktreeRows = checkedRows(
     runWorktreeRowSchema,

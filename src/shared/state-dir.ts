@@ -66,6 +66,36 @@ export function workspaceStateDir(
   return path;
 }
 
+/**
+ * Where the working copies of a project are kept: outside it, so nothing of
+ * Conductor's shows up in the owner's folder, and away from the state, so an
+ * agent never works next to the database. The path has no spaces, which build
+ * tools are known to break on; macOS's own state folder has one.
+ */
+export function worktreesDir(
+  workspaceRoot: string,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): string {
+  const path = join(workHome(env), "worktrees", workspaceKey(workspaceRoot));
+  assertOutsideWorkspace(workspaceRoot, path, "the folder for working copies");
+  return path;
+}
+
+/**
+ * What a program in a worktree must be able to list to find the link to the
+ * project's packages: a tool looks in the folder before it follows the link.
+ */
+export function packageLinkPaths(workspaceRoot: string): string[] {
+  const path = worktreesDir(workspaceRoot);
+  return existsSync(path) ? [realpathSync(path)] : [];
+}
+
+function workHome(env: Readonly<Record<string, string | undefined>>): string {
+  const isOwnerChoice = Boolean(env["CONDUCTOR_STATE_HOME"]?.trim());
+  if (isOwnerChoice || process.platform !== "darwin") return stateHome(env);
+  return join(env["HOME"]?.trim() || homedir(), ".local", "state", "conductor");
+}
+
 /** Refuses any Conductor-owned path that lies inside the project it drives. */
 export function assertOutsideWorkspace(workspaceRoot: string, path: string, label: string): void {
   // An in-memory database has no file anyone else can open.

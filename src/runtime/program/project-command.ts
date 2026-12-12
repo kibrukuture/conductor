@@ -6,7 +6,7 @@ import {
   sandboxedCommand,
   sandboxProfile,
 } from "#src/runtime/program/sandbox-profile.ts";
-import { stateHome, workspaceKey } from "#src/shared/state-dir.ts";
+import { packageLinkPaths, stateHome, workspaceKey } from "#src/shared/state-dir.ts";
 
 /**
  * A command that belongs to the project: its tests, its checks, its package
@@ -82,6 +82,7 @@ export function openProjectCommand(spec: ProjectCommandSpec): ProjectCommand {
       profilePath,
       sandboxProfile({
         readPaths: [projectPath, realpathSync(process.execPath)],
+        listPaths: packageLinkPaths(projectPath),
         writePaths: [rootPath, homeDir, ...(cacheDir ? [cacheDir] : [])],
         keptPaths: [join(projectPath, ".git"), join(rootPath, ".git"), profilePath],
         closedPorts: listeningPorts(),
