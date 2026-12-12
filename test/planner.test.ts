@@ -9,7 +9,8 @@ import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { checkedRow } from "#src/shared/schema.ts";
-import { jsonRecord, makeCtx, type TestCtx, textIn, toolResultOf } from "#test/helpers.ts";
+import { jsonRecord, textIn, toolResultOf } from "#test/checked-reads.ts";
+import { makeCtx, type TestCtx } from "#test/conductor-fixture.ts";
 
 const VALID = {
   title: "ship a feature",

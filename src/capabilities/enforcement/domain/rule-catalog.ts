@@ -278,6 +278,65 @@ export const SOURCE_RULES = {
       "const size = (size: () => number): number => size();",
     ],
   ),
+  looseSchema: source(
+    "CTS-LOOSE-SCHEMA",
+    "`z.any()` accepts everything and then switches the type check off",
+    "Name the fields you use and their types. For a part you only pass on, use `z.unknown()`: whoever uses it must check it first.",
+    ["const order = z.object({ lines: z.any() });"],
+    ["const order = z.object({ lines: z.array(z.string()) });", "const order = z.object({ extra: z.unknown() });"],
+  ),
+  nameCase: source(
+    "CTS-NAME-CASE",
+    "this name is not written the way its kind is written",
+    "Types and classes `LikeThis`, functions and variables `likeThis`, constants `LIKE_THIS` or `likeThis`. In a .tsx file a component is written `LikeThis`.",
+    ["const order_count = 1;", "function LoadOrder(): void {}", "interface order_line { price: number }"],
+    [
+      "const orderCount = 1;",
+      "const MAX_ORDERS = 5;",
+      "interface OrderLine { price: number }",
+      "export function GET(): void {}",
+    ],
+  ),
+  emptyName: source(
+    "CTS-EMPTY-NAME",
+    "this name contains a word that fits everything (`data`, `result`, `value`, `item`, `info`, `temp`...), so it says nothing",
+    "Name what it is: not `result` but `total`, `order` or `savedFile`; not `loadData` but `loadOrders`.",
+    [
+      "const result = add(1, 2);",
+      "const userData = load();",
+      "function handleItem(): void {}",
+      "for (const item of orders) ship(item);",
+      "function ship(data: Order): void {}",
+    ],
+    [
+      "const total = add(1, 2);",
+      "connect({ data() {} });",
+      "class Page implements Field { value = 1; }",
+      "const names = orders.map((item) => item.name);",
+      "const { data } = await load();",
+    ],
+  ),
+  questionName: source(
+    "CTS-QUESTION-NAME",
+    "a yes-or-no name has to read as a question, or nobody can tell what `true` means",
+    "Start it with is, has, can, should, will, was, did, needs, allows or supports: not `open` but `isOpen`.",
+    ["const open = true;", "const ready = count === 3;", "function show(visible: boolean): void {}"],
+    ["const isOpen = true;", "const open = () => true;", "function show(isVisible: boolean): void {}"],
+  ),
+  unitName: source(
+    "CTS-UNIT-NAME",
+    "a length of time as a plain number, and the name does not say in what unit",
+    "End the name with the unit: `timeoutMs`, `delaySeconds`.",
+    ["const timeout = 5;", "function wait(delay: number): void {}"],
+    ["const timeoutMs = 5;", "const timeout = startTimer();", "function wait(delay: Duration): void {}"],
+  ),
+  listName: source(
+    "CTS-LIST-NAME",
+    "this is a list of them, and the name says it is one",
+    "Use the plural: `orders`, not `order`.",
+    ["const order: Order[] = [];", "function ship(lateOrder: readonly Order[]): void {}"],
+    ["const orders: Order[] = [];", "const pending: Order[] = [];", "const order = orders[0];"],
+  ),
 } as const satisfies Readonly<Record<string, SourceRule>>;
 
 export const CHECK_RULES = {
@@ -301,6 +360,16 @@ export const CHECK_RULES = {
     "CTS-CHANGED-INPUT",
     "this changes a list that belongs to the caller, who does not expect it",
     "Make a new list and return it: `list.toSorted(...)`, `list.toReversed()`, `[...list, next]`. The caller then uses what you return.",
+  ),
+  objectText: rule(
+    "CTS-OBJECT-TEXT",
+    "this object has no text of its own, so it is printed as `[object Object]`",
+    "Print the field you mean (`order.id`), or use `JSON.stringify`.",
+  ),
+  openSwitch: rule(
+    "CTS-OPEN-SWITCH",
+    "this `switch` does not say what happens in every case",
+    "Add the missing cases. Use `default` only when everything else is really handled the same way.",
   ),
   typeError: rule(
     "CTS-TSC",

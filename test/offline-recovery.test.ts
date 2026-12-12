@@ -7,7 +7,7 @@ import { Conductor } from "#src/engine/service.ts";
 import { isNetworkError, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { checkedRow } from "#src/shared/schema.ts";
-import { makeCtx, pendingApproval } from "#test/helpers.ts";
+import { makeCtx, pendingApproval } from "#test/conductor-fixture.ts";
 
 describe("network error classification", () => {
   test("recognizes offline failures", () => {

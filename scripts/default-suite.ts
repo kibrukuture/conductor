@@ -135,10 +135,10 @@ async function runOnce(
   limitMs: number,
   label: string,
   perTestTimeoutMs?: number,
-  serial = false,
+  isSerial = false,
 ): Promise<SuiteOutcome> {
   const timeoutArgs = perTestTimeoutMs === undefined ? [] : [`--timeout=${perTestTimeoutMs}`];
-  const parallelArgs = serial ? [] : [`--parallel=${SUITE_WORKERS}`, ...suiteTimingsArgs(root)];
+  const parallelArgs = isSerial ? [] : [`--parallel=${SUITE_WORKERS}`, ...suiteTimingsArgs(root)];
   // Everything the tests write goes into one folder, and it goes with the pass.
   const suiteDir = mkdtempSync(join(tmpdir(), "conductor-suite-"));
   const outcome = await runProcessTree({

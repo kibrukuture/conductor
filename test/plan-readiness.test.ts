@@ -5,7 +5,7 @@ import { repair } from "#src/capabilities/repairs/index.ts";
 import { advancePlanReadiness, completeVerification, releaseDependentSteps } from "#src/engine/domain.ts";
 import type { StepRow } from "#src/engine/rows.ts";
 import { checkedRows } from "#src/shared/schema.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 interface Chain {
   readonly planId: string;

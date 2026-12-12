@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { mustExist } from "#src/shared/core.ts";
 import { checkedRows } from "#src/shared/schema.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 const PLAN = {
   title: "versioned chain",

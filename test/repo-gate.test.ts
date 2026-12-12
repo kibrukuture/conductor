@@ -4,7 +4,7 @@ import { getPlan } from "#src/capabilities/plans/index.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist, parseJson, unknownList } from "#src/shared/core.ts";
 import { checkedJson } from "#src/shared/schema.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 const STEP = {
   key: "one",

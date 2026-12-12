@@ -20,8 +20,8 @@ import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 const failures: string[] = [];
 const note = (message: string) => console.log(message);
 
-function check(condition: boolean, message: string): void {
-  if (!condition) failures.push(message);
+function check(isMet: boolean, message: string): void {
+  if (!isMet) failures.push(message);
 }
 
 async function httpSection(): Promise<void> {
@@ -129,18 +129,18 @@ async function vmSection(): Promise<void> {
     ],
     { stdout: "ignore", stderr: "ignore" },
   );
-  let reached = false;
-  let panicked = false;
+  let isReached = false;
+  let hasPanicked = false;
   const deadline = Date.now() + 180_000;
   try {
     while (Date.now() < deadline) {
       const log = existsSync(serial) ? readFileSync(serial, "utf8") : "";
       if (/Kernel panic/.test(log)) {
-        panicked = true;
+        hasPanicked = true;
         break;
       }
       if (/Welcome to Vela OS/.test(log)) {
-        reached = true;
+        isReached = true;
         break;
       }
       await new Promise((resolve) => setTimeout(resolve, 2000));
@@ -149,9 +149,9 @@ async function vmSection(): Promise<void> {
     vm.kill();
     await vm.exited;
   }
-  check(!panicked, "vm: kernel panic");
-  check(reached, "vm: did not reach the Vela userspace within 180s");
-  if (reached) note("vm: booted to the Vela userspace");
+  check(!hasPanicked, "vm: kernel panic");
+  check(isReached, "vm: did not reach the Vela userspace within 180s");
+  if (isReached) note("vm: booted to the Vela userspace");
 }
 
 await httpSection();

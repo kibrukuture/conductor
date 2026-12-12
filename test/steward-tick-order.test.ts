@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { type TickHost, TickLoop } from "#src/capabilities/runs/index.ts";
 import { ConductorError } from "#src/shared/core.ts";
-import { makeCtx, type TestCtx } from "#test/helpers.ts";
+import { makeCtx, type TestCtx } from "#test/conductor-fixture.ts";
 
 interface TickHarness {
   readonly host: TickHost;

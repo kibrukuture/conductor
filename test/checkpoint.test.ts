@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { estimateTokens } from "#src/agent/prompt.ts";
 import { buildCheckpoint, renderCheckpoint } from "#src/capabilities/compaction/index.ts";
 import { textOf } from "#src/shared/core.ts";
-import { makeCtx, type TestCtx } from "#test/helpers.ts";
+import { makeCtx, type TestCtx } from "#test/conductor-fixture.ts";
 
 function populated(ctx: TestCtx) {
   ctx.conductor.remember({

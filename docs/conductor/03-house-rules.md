@@ -46,14 +46,16 @@ How Conductor's code should look. These are enforced by review and, where possib
 ## Gate files versus proof metadata
 
 - A gate file is one whose change can alter what a proof means: the schema
-  (`src/shared/db.ts`, `truth-migrations.ts`), the gate scripts and their
-  baselines (`structure-baseline.json`, `naming-baseline.json`,
-  `naming-vocabulary.json`), suppressions and the TypeScript config. Changing
-  one without declaring it makes earlier steps stale, because they are
+  (`src/shared/db.ts`, `truth-migrations.ts`), the rulebook and its checker
+  (`src/capabilities/enforcement`), the gate scripts and the TypeScript config.
+  Changing one without declaring it makes earlier steps stale, because they are
   re-proved against today's gate.
-- File size is one rule, computed by `scripts/structure.ts`: a file may be at
-  most 300 lines, unless it exports one concept (then up to 600). The concept
-  graph is read from the file, so there is no proof or baseline to refresh.
+- Conductor's own gate is the check every project gets (`conductor check .`)
+  and the formatter. A rule that should hold here goes into the rulebook, with
+  a bad and a good example, and then holds everywhere. There is no second set.
+- A rule needs a reason a reader would accept. A number (files in a folder,
+  lines in a file), a list of allowed words, or what changed together in the
+  history is no reason, so none of them is a rule.
 - A change to a gate file names it in the commit's `Conductor-Gate-Work:`
   trailer. `validateGateChanges` checks this before the commit exists, so the
   declaration cannot be forgotten and discovered as a stale plan later.

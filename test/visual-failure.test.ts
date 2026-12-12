@@ -10,7 +10,7 @@ import {
   runWithFailureFrames,
 } from "#src/capabilities/visual/index.ts";
 import { mustExist } from "#src/shared/core.ts";
-import { messageOf, rejectionOf } from "#test/helpers.ts";
+import { messageOf, rejectionOf } from "#test/checked-reads.ts";
 
 const HEALTHY = `<!doctype html><html><head><meta charset="utf-8" /><style>
   html, body { margin: 0; background: #101826; color: #e8eef7; font: 20px sans-serif; }

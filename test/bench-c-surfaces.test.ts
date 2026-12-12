@@ -12,7 +12,7 @@ import { mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { InMemoryMetrics, metricKey } from "#src/telemetry/metrics.ts";
 import { HttpSpanExporter, RecordingTracer } from "#src/telemetry/tracing.ts";
-import { decoded, fetchDouble } from "#test/helpers.ts";
+import { decoded, fetchDouble } from "#test/checked-reads.ts";
 
 const now = 1_700_000_000_000;
 

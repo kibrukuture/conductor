@@ -18,7 +18,7 @@ import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";
-import { projectDir } from "#test/helpers.ts";
+import { projectDir } from "#test/conductor-fixture.ts";
 
 const PROJECT_ROOT = projectDir();
 

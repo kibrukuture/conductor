@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { statusPlans } from "#src/engine/status-model.ts";
 import { mustExist } from "#src/shared/core.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 const PAGE = readFileSync(join(process.cwd(), "src/app/status-card.html"), "utf8");
 

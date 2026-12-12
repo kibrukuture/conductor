@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expectTypeOf } from "expect-type";
 import { assertNever } from "#src/shared/core.ts";
@@ -77,10 +77,5 @@ export function run(mode: Mode): string {
     expectTypeOf(assertNever).toBeFunction();
     const impossible = (value: never): never => assertNever(value);
     expect(impossible).toBeFunction();
-  });
-
-  test("the eslint switch-exhaustiveness rule is enabled", () => {
-    const config = readFileSync(join(ROOT, "tools/typecheck/eslint.config.ts"), "utf8");
-    expect(config).toContain("switch-exhaustiveness-check");
   });
 });

@@ -5,7 +5,7 @@ import { statusPlan } from "#src/engine/status-model.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config-defaults.ts";
 import { mustExist, parseRecord } from "#src/shared/core.ts";
 import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
-import { makeCtx, type TestCtx } from "#test/helpers.ts";
+import { makeCtx, type TestCtx } from "#test/conductor-fixture.ts";
 
 const STEP = {
   key: "s1",

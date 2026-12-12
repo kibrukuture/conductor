@@ -9,7 +9,7 @@ import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { HttpSpanExporter, RecordingTracer } from "#src/telemetry/tracing.ts";
-import { decoded, fetchDouble } from "#test/helpers.ts";
+import { decoded, fetchDouble } from "#test/checked-reads.ts";
 
 const HEX_TRACE = /^[0-9a-f]{32}$/;
 const HEX_SPAN = /^[0-9a-f]{16}$/;

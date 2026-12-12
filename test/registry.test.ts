@@ -8,7 +8,7 @@ import { openRegistry } from "#src/engine/registry.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { ConductorError, mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
-import { errorOf } from "#test/helpers.ts";
+import { errorOf } from "#test/checked-reads.ts";
 
 function config(dir: string): ConductorConfig {
   return {

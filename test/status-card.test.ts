@@ -3,7 +3,8 @@ import { startHttpServer } from "#src/app/http.ts";
 import { recordFinishDetails, recordFinishWaiting } from "#src/capabilities/plans/adapters/finish-record.ts";
 import { audit, setPlanFinishStatus } from "#src/engine/domain.ts";
 import type { Conductor } from "#src/engine/service.ts";
-import { jsonRecord, makeCtx } from "#test/helpers.ts";
+import { jsonRecord } from "#test/checked-reads.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 function nextMessage(socket: WebSocket, predicate: (text: string) => boolean, timeoutMs: number): Promise<string> {
   return new Promise((resolve, reject) => {

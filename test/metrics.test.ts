@@ -5,7 +5,8 @@ import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { HttpMetricsExporter, InMemoryMetrics, metricKey } from "#src/telemetry/metrics.ts";
-import { decoded, fetchDouble, projectDir } from "#test/helpers.ts";
+import { decoded, fetchDouble } from "#test/checked-reads.ts";
+import { projectDir } from "#test/conductor-fixture.ts";
 
 const PROJECT_ROOT = projectDir();
 

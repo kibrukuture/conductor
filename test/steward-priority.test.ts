@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { selectNext } from "#src/capabilities/steward/application/policy.ts";
 import { stewardView } from "#src/capabilities/steward/application/view.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 describe("the Steward priority order", () => {
   test("a higher-priority younger draft runs before an older normal draft", () => {

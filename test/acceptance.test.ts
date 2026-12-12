@@ -8,7 +8,8 @@ import { Conductor } from "#src/engine/service.ts";
 import { recordOf } from "#src/runtime/payloads.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist } from "#src/shared/core.ts";
-import { listIn, makeCtx, recordsOf, type TestCtx, textIn, toolResultOf } from "#test/helpers.ts";
+import { listIn, recordsOf, textIn, toolResultOf } from "#test/checked-reads.ts";
+import { makeCtx, type TestCtx } from "#test/conductor-fixture.ts";
 
 describe("acceptance linter", () => {
   test("no criteria warns", () => {

@@ -1,8 +1,9 @@
 import type { Node } from "typescript-compiler";
 import * as ts from "typescript-compiler";
 import { isAllowedSyntax, syntaxReplacement } from "#src/capabilities/enforcement/application/allowed-syntax.ts";
+import { nameRule } from "#src/capabilities/enforcement/application/name-rules.ts";
 import { findSuppressions, findSwitchedOffTests } from "#src/capabilities/enforcement/application/off-switches.ts";
-import { trapRule } from "#src/capabilities/enforcement/application/trap-rules.ts";
+import { TEST_PATH, trapRule } from "#src/capabilities/enforcement/application/trap-rules.ts";
 import { CHECK_RULES, type CheckRule } from "#src/capabilities/enforcement/domain/rule-catalog.ts";
 import type { CheckDiagnostic } from "#src/capabilities/enforcement/domain/verdict.ts";
 
@@ -84,8 +85,9 @@ function typeRuleOf(node: Node): CheckRule | null {
 export function scanSyntax(source: string, file: string, packageDir = ""): CheckDiagnostic[] {
   const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, scriptKindOf(file));
   const findings: CheckDiagnostic[] = [];
+  const isTest = TEST_PATH.test(file);
   const visit = (node: Node, isInsideRejected: boolean): void => {
-    const namedRule = typeRuleOf(node) ?? trapRule(node, file, packageDir);
+    const namedRule = typeRuleOf(node) ?? trapRule(node, file, packageDir) ?? (isTest ? null : nameRule(node, file));
     // Missing from the list. One rejected construct is one finding; its parts are not listed again.
     const isMissing = !namedRule && !isInsideRejected && !isAllowedSyntax(node);
     const broken = isMissing ? { ...CHECK_RULES.syntax, ...syntaxReplacement(node) } : namedRule;
@@ -96,7 +98,7 @@ export function scanSyntax(source: string, file: string, packageDir = ""): Check
         file,
         line: position.line + 1,
         column: position.character + 1,
-        message: broken.message,
+        message: ts.isIdentifier(node) && !isMissing ? `${broken.message}: "${node.text}"` : broken.message,
         fixRecipe: broken.fixRecipe,
       });
     }

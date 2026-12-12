@@ -4,7 +4,7 @@ import { runCli } from "#src/app/cli/run.ts";
 import { stewardStatus } from "#src/capabilities/steward/application/status.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { checkedJson, checkedRow, countRowSchema } from "#src/shared/schema.ts";
-import { makeCtx, type TestCtx } from "#test/helpers.ts";
+import { makeCtx, type TestCtx } from "#test/conductor-fixture.ts";
 
 const STEP = {
   key: "s1",

@@ -70,25 +70,14 @@ describe("skills", () => {
     expect(observability).toContain("Never log secrets");
 
     const naming = bodyOf("naming-and-structure");
-    expect(naming).toContain("lint:naming");
-    expect(naming).toContain("base commit");
     for (const banned of ["data", "result", "value", "item"]) expect(naming).toContain(banned);
-    expect(naming).toContain("Co-change");
 
     const dogfood = bodyOf("dogfood");
     for (const surface of ["CLI", "HTTP", "MCP", "UI", "Error path"]) expect(dogfood).toContain(surface);
     expect(dogfood).toContain(".conductor/dogfood/<step>.json");
 
     const types = bodyOf("type-safety");
-    for (const rule of [
-      "as const",
-      "non-null",
-      "noUncheckedIndexedAccess",
-      "z.unknown",
-      "assertNever",
-      "decode",
-      "row",
-    ]) {
+    for (const rule of ["as const", "non-null", "noUncheckedIndexedAccess", "z.any", "assertNever", "decode", "row"]) {
       expect(types).toContain(rule);
     }
     // Every gate the skill names must exist in package.json; a skill that
@@ -96,7 +85,7 @@ describe("skills", () => {
     const pkg: unknown = JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8"));
     const pkgRecord = asRecord(pkg);
     const scripts = (pkgRecord && asRecord(pkgRecord["scripts"])) ?? {};
-    const namedGates = [...types.matchAll(/bun run (lint:[a-z-]+|typecheck:strict)/g)].flatMap((match) =>
+    const namedGates = [...types.matchAll(/bun run (lint:[a-z-]+)/g)].flatMap((match) =>
       match[1] === undefined ? [] : [match[1]],
     );
     expect(namedGates.length).toBeGreaterThan(0);

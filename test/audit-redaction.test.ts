@@ -4,7 +4,7 @@ import { audit } from "#src/engine/domain.ts";
 import { mustExist as mustExistRow, redact } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { checkedRow } from "#src/shared/schema.ts";
-import { jsonRecord, numberIn, textIn } from "#test/helpers.ts";
+import { jsonRecord, numberIn, textIn } from "#test/checked-reads.ts";
 
 describe("redact", () => {
   test("masks sensitive keys whole", () => {

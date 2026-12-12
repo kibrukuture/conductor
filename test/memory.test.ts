@@ -4,7 +4,8 @@ import { handleMcpMessage } from "#src/app/mcp.ts";
 import { getPlan } from "#src/capabilities/plans/index.ts";
 import { mustExist } from "#src/shared/core.ts";
 import { checkedRows } from "#src/shared/schema.ts";
-import { makeCtx, recordsOf, type TestCtx, toolResultOf } from "#test/helpers.ts";
+import { recordsOf, toolResultOf } from "#test/checked-reads.ts";
+import { makeCtx, type TestCtx } from "#test/conductor-fixture.ts";
 
 async function runPlanToDone(ctx: TestCtx): Promise<string> {
   const plan = ctx.conductor.createPlan({

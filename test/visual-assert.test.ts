@@ -13,7 +13,7 @@ import {
   VisualAssertionError,
 } from "#src/capabilities/visual/index.ts";
 import { mustExist } from "#src/shared/core.ts";
-import { rejectionOf } from "#test/helpers.ts";
+import { rejectionOf } from "#test/checked-reads.ts";
 
 const BLOCKS = `<!doctype html>
 <html><head><meta charset="utf-8" /><style>

@@ -10,7 +10,7 @@ import { getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { recordFinishNoChange, setPlanFinishStatus } from "#src/engine/domain.ts";
 import { type StatusPlan, statusPlan } from "#src/engine/status-model.ts";
 import { mustExist } from "#src/shared/core.ts";
-import { makeCtx, type TestCtx } from "#test/helpers.ts";
+import { makeCtx, type TestCtx } from "#test/conductor-fixture.ts";
 
 const STEP = {
   key: "s1",

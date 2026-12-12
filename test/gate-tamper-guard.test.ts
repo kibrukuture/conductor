@@ -9,7 +9,7 @@ import {
   validateGateChanges,
 } from "#src/capabilities/truth/index.ts";
 import { checkedRows } from "#src/shared/schema.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 const NOW = 1_700_000_000_000;
 
@@ -33,15 +33,10 @@ function audits(ctx: ReturnType<typeof makeCtx>, action: string): { entity_id: s
 }
 
 describe("gate files", () => {
-  test("the gate scripts, baselines, schema and config are protected", () => {
+  test("the gate scripts, the rulebook, the schema and the config are protected", () => {
     for (const path of [
-      "scripts/assertions.ts",
-      "scripts/naming.ts",
-      "scripts/structure.ts",
-      "naming-baseline.json",
-      "structure-baseline.json",
-      "eslint-suppressions.json",
-      "tsconfig.strict.json",
+      "scripts/ci-workflow.ts",
+      "scripts/gate-checks.ts",
       "package.json",
       "conductor.json",
       "src/capabilities/enforcement/application/syntax-scan.ts",
@@ -49,17 +44,17 @@ describe("gate files", () => {
     ]) {
       expect(isGateFile(path)).toBe(true);
     }
-    expect(PROTECTED_GATE_FILES).toContain("scripts/naming.ts");
+    expect(PROTECTED_GATE_FILES).toContain("scripts/gate-checks.ts");
     expect(isGateFile("src/agent/prompt.ts")).toBe(false);
   });
 
   test("a gate change needs both a declaration and an approval id", () => {
-    const message = "feat: change the gate\n\nConductor-Gate-Work: naming-baseline.json";
-    expect(validateGateChanges(message, ["naming-baseline.json"])).toEqual([
-      "gate files naming-baseline.json changed without a Conductor-Approval id",
+    const message = "feat: change the gate\n\nConductor-Gate-Work: tsconfig.json";
+    expect(validateGateChanges(message, ["tsconfig.json"])).toEqual([
+      "gate files tsconfig.json changed without a Conductor-Approval id",
     ]);
     const approved = `${message}\nConductor-Approval: 01MAPPROVAL`;
-    expect(validateGateChanges(approved, ["naming-baseline.json"])).toEqual([]);
+    expect(validateGateChanges(approved, ["tsconfig.json"])).toEqual([]);
     expect(validateGateChanges(approved, ["src/agent/prompt.ts"])).toEqual([]);
   });
 });
@@ -67,16 +62,16 @@ describe("gate files", () => {
 describe("the approval is the grant", () => {
   test("no id, a pending approval and an unrelated approval all refuse", () => {
     const ctx = makeCtx({ attach: true });
-    expect(checkGateApproval(ctx.db, null, ["scripts/naming.ts"]).ok).toBe(false);
+    expect(checkGateApproval(ctx.db, null, ["scripts/gate-checks.ts"]).ok).toBe(false);
 
     const pending = createApproval(ctx.db, {
       kind: "destructive_action",
-      payload: { scope: "gate", paths: ["scripts/naming.ts"] },
+      payload: { scope: "gate", paths: ["scripts/gate-checks.ts"] },
       channel: "cli",
       expiresAt: NOW + 60_000,
       now: NOW,
     });
-    expect(checkGateApproval(ctx.db, pending.id, ["scripts/naming.ts"]).reason).toContain("pending");
+    expect(checkGateApproval(ctx.db, pending.id, ["scripts/gate-checks.ts"]).reason).toContain("pending");
 
     const unrelated = createApproval(ctx.db, {
       kind: "merge_approval",
@@ -86,34 +81,38 @@ describe("the approval is the grant", () => {
       now: NOW,
     });
     decideApproval(ctx.db, { id: unrelated.id, decision: "approved", decidedBy: "tester", now: NOW + 1 });
-    expect(checkGateApproval(ctx.db, unrelated.id, ["scripts/naming.ts"]).ok).toBe(false);
+    expect(checkGateApproval(ctx.db, unrelated.id, ["scripts/gate-checks.ts"]).ok).toBe(false);
   });
 
   test("an approved approval allows only the paths it names", () => {
     const ctx = makeCtx({ attach: true });
-    const id = gateApproval(ctx, ["scripts/naming.ts"]);
-    expect(checkGateApproval(ctx.db, id, ["scripts/naming.ts"])).toEqual({ ok: true, reason: null, approvalId: id });
-    const other = checkGateApproval(ctx.db, id, ["scripts/assertions.ts"]);
+    const id = gateApproval(ctx, ["scripts/gate-checks.ts"]);
+    expect(checkGateApproval(ctx.db, id, ["scripts/gate-checks.ts"])).toEqual({
+      ok: true,
+      reason: null,
+      approvalId: id,
+    });
+    const other = checkGateApproval(ctx.db, id, ["scripts/ci-workflow.ts"]);
     expect(other.ok).toBe(false);
-    expect(other.reason).toContain("does not cover scripts/assertions.ts");
+    expect(other.reason).toContain("does not cover scripts/ci-workflow.ts");
   });
 
   test("the audit records the refusal and the approval", () => {
     const ctx = makeCtx({ attach: true });
     const refused = authorizeGateChange(
       ctx.db,
-      "feat: gate\n\nConductor-Gate-Work: scripts/naming.ts",
-      ["scripts/naming.ts"],
+      "feat: gate\n\nConductor-Gate-Work: scripts/gate-checks.ts",
+      ["scripts/gate-checks.ts"],
       NOW,
     );
     expect(refused.ok).toBe(false);
     expect(audits(ctx, "gate.change_refused")).toHaveLength(1);
 
-    const id = gateApproval(ctx, ["scripts/naming.ts"]);
+    const id = gateApproval(ctx, ["scripts/gate-checks.ts"]);
     const allowed = authorizeGateChange(
       ctx.db,
-      `feat: gate\n\nConductor-Gate-Work: scripts/naming.ts\nConductor-Approval: ${id}`,
-      ["scripts/naming.ts"],
+      `feat: gate\n\nConductor-Gate-Work: scripts/gate-checks.ts\nConductor-Approval: ${id}`,
+      ["scripts/gate-checks.ts"],
       NOW,
     );
     expect(allowed.ok).toBe(true);

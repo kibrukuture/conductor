@@ -8,7 +8,8 @@ import { FixedClock, mustExist, mustExist as mustExistRow } from "#src/shared/co
 import { openDatabase } from "#src/shared/db.ts";
 import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 import { InMemoryMetrics } from "#src/telemetry/metrics.ts";
-import { numberIn, projectDir, recordIn, recordsOf, textIn, toolResultOf } from "#test/helpers.ts";
+import { numberIn, recordIn, recordsOf, textIn, toolResultOf } from "#test/checked-reads.ts";
+import { projectDir } from "#test/conductor-fixture.ts";
 
 const PROJECT_ROOT = projectDir();
 

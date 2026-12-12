@@ -11,7 +11,7 @@ import { FixedClock, mustExist, mustExist as mustExistRow } from "#src/shared/co
 import { openDatabase } from "#src/shared/db.ts";
 import { createRotatingLogger, RotatingFileWriter } from "#src/shared/logging.ts";
 import { checkedRow, checkedRows, countRowSchema } from "#src/shared/schema.ts";
-import { textIn } from "#test/helpers.ts";
+import { textIn } from "#test/checked-reads.ts";
 
 function tempDir(): string {
   return mkdtempSync(join(tmpdir(), "conductor-logs-"));

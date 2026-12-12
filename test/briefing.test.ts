@@ -9,7 +9,8 @@ import { publishBriefing, renderBriefing } from "#src/capabilities/plans/applica
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
-import { jsonRecord, makeCtx, recordsOf, toolResultOf } from "#test/helpers.ts";
+import { jsonRecord, recordsOf, toolResultOf } from "#test/checked-reads.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 // The briefing contract: every field has a durable source and the rendered
 // text is versioned, so a restart keeps the same version.

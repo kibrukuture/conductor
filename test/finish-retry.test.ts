@@ -5,7 +5,7 @@ import type { FinishGateDetail, FinishPullRequestPort, FinishRepo } from "#src/c
 import { classifyFinishFailure, finishRetryDelayMs } from "#src/capabilities/truth/domain/finish.ts";
 import { statusPlan } from "#src/engine/status-model.ts";
 import { mustExist } from "#src/shared/core.ts";
-import { makeCtx, type TestCtx } from "#test/helpers.ts";
+import { makeCtx, type TestCtx } from "#test/conductor-fixture.ts";
 
 const STEP = {
   key: "one",

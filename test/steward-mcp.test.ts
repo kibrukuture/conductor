@@ -5,7 +5,8 @@ import { listStewardDecisions, stewardStatus } from "#src/capabilities/steward/i
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { asRecord } from "#src/shared/core.ts";
 import { checkedRow } from "#src/shared/schema.ts";
-import { errorOf, makeCtx, type TestCtx } from "#test/helpers.ts";
+import { errorOf } from "#test/checked-reads.ts";
+import { makeCtx, type TestCtx } from "#test/conductor-fixture.ts";
 
 const STEP = {
   key: "s1",

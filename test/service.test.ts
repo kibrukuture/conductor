@@ -14,7 +14,8 @@ import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { FixedClock, mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { type Database, openDatabase } from "#src/shared/db.ts";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";
-import { jsonRecord, messageOf, pendingApproval, rejectionOf, standInCompliantCheck, textIn } from "#test/helpers.ts";
+import { jsonRecord, messageOf, rejectionOf, textIn } from "#test/checked-reads.ts";
+import { pendingApproval, standInCompliantCheck } from "#test/conductor-fixture.ts";
 
 interface Ctx {
   db: Database;

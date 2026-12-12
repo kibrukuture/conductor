@@ -5,7 +5,7 @@ import type { FinishPullRequestPort, FinishRepo } from "#src/capabilities/truth/
 import { evaluatePlan } from "#src/engine/domain.ts";
 import { statusPlan } from "#src/engine/status-model.ts";
 import { mustExist } from "#src/shared/core.ts";
-import { makeCtx, type TestCtx } from "#test/helpers.ts";
+import { makeCtx, type TestCtx } from "#test/conductor-fixture.ts";
 
 const STEP = {
   key: "one",

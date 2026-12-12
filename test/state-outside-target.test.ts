@@ -20,7 +20,7 @@ import {
   workspaceStateDir,
 } from "#src/shared/state-dir.ts";
 import { daemonLockPath, selfCheck } from "#src/telemetry/selfcheck.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 // LOCK-1a: nothing Conductor trusts lives in the project the agent works in.
 

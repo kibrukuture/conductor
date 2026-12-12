@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getPlan } from "#src/capabilities/plans/index.ts";
 import { mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";
-import { makeCtx, type TestCtx, THREE_STEPS } from "#test/helpers.ts";
+import { makeCtx, type TestCtx, THREE_STEPS } from "#test/conductor-fixture.ts";
 
 async function runPlan(ctx: TestCtx, planId: string, ticks = 20): Promise<void> {
   for (let i = 0; i < ticks; i++) {

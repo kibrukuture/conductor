@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getPlanSteps, type StepInput } from "#src/capabilities/plans/index.ts";
 import { mustExist } from "#src/shared/core.ts";
 import { checkedRows } from "#src/shared/schema.ts";
-import { makeCtx, type TestCtx } from "#test/helpers.ts";
+import { makeCtx, type TestCtx } from "#test/conductor-fixture.ts";
 
 function step(key: string, dependsOn: string[] = []): StepInput {
   return {

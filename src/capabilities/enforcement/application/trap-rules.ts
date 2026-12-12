@@ -6,6 +6,9 @@ import { CHECK_RULES, type CheckRule } from "#src/capabilities/enforcement/domai
 /** Code that compiles and still does the wrong thing: the traps of JavaScript itself. */
 const K = ts.SyntaxKind;
 
+/** Test code: it ships to nobody, and nothing that ships may use it. */
+export const TEST_PATH = /(?:^|\/)(?:tests?|__tests__)\/|\.(?:test|spec)\.tsx?$/;
+
 const RELATIVE_PATH = /^\.\.?(?:\/|$)/;
 
 /** Names that build or change code while it runs, so no check can follow them. */
@@ -18,7 +21,7 @@ const DYNAMIC_OBJECT_METHODS: ReadonlySet<string> = new Set([
 ]);
 
 /** The path an import or export names, when the node is one. */
-function importedPath(node: Node): Expression | null {
+export function importedPath(node: Node): Expression | null {
   if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return node.moduleSpecifier ?? null;
   if (ts.isCallExpression(node) && node.expression.kind === K.ImportKeyword) return node.arguments[0] ?? null;
   return null;
@@ -147,12 +150,20 @@ function isSelfCall(node: Node): boolean {
   return ts.isIdentifier(calleeNode) && calleeNode.text === nameNode.text && !isShadowed;
 }
 
+/** `z.any()`: a schema that lets everything through. */
+function isLooseSchema(node: Node): boolean {
+  if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return false;
+  const { expression, name } = node.expression;
+  return ts.isIdentifier(expression) && expression.text === "z" && name.text === "any";
+}
+
 /** The trap a node falls into, or null. `packageDir` is the folder of the package.json that covers the file. */
 export function trapRule(node: Node, file: string, packageDir: string): CheckRule | null {
   const importFinding = importRule(node, file, packageDir);
   if (importFinding) return importFinding;
   if (isDynamicCode(node)) return CHECK_RULES.dynamicCode;
   if (ts.isCatchClause(node) && node.block.statements.length === 0) return CHECK_RULES.emptyCatch;
+  if (isLooseSchema(node)) return CHECK_RULES.looseSchema;
   if (isPlainThrow(node)) return CHECK_RULES.plainThrow;
   if (isModuleState(node)) return CHECK_RULES.moduleState;
   if (isSelfCall(node)) return CHECK_RULES.selfCall;

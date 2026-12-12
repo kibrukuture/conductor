@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 describe("the daemon config guard", () => {
   test("a lease TTL at or below the tick is refused at startup", () => {

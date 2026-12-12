@@ -11,7 +11,7 @@ import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { checkedRow } from "#src/shared/schema.ts";
-import { pendingApproval, projectDir } from "#test/helpers.ts";
+import { pendingApproval, projectDir } from "#test/conductor-fixture.ts";
 
 const PROJECT_ROOT = projectDir();
 

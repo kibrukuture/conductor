@@ -3,7 +3,7 @@ import { priorPlanBlockers } from "#scripts/merge-gate.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/index.ts";
 import { evaluatePlan } from "#src/engine/domain.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 const NOW = 1_700_000_000_000;
 

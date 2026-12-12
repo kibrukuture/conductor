@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { statusSnapshot } from "#src/app/status-card.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 const PAGE = readFileSync(join(process.cwd(), "src/app/status-card.html"), "utf8");
 

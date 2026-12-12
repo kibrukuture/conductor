@@ -31,9 +31,9 @@ function openReadOnly(): Database {
   return new Database(DATABASE, { readonly: true });
 }
 
-function requireIdentifier(value: string | undefined, label: string): string {
-  if (!value || !IDENTIFIER.test(value)) fail(`${label} is not a plain identifier: ${value ?? "(missing)"}`);
-  return value;
+function requireIdentifier(identifier: string | undefined, label: string): string {
+  if (!identifier || !IDENTIFIER.test(identifier)) fail(`${label} is not a plain identifier: ${identifier ?? "(missing)"}`);
+  return identifier;
 }
 
 function tableExists(db: Database, name: string): boolean {
@@ -51,10 +51,10 @@ function searchConfig(value: unknown, key: string): unknown {
     }
     return undefined;
   }
-  const valueRecord = asRecord(value);
-  if (valueRecord) {
-    if (key in valueRecord) return valueRecord[key];
-    for (const entry of Object.values(valueRecord)) {
+  const asserted = asRecord(value);
+  if (asserted) {
+    if (key in asserted) return asserted[key];
+    for (const entry of Object.values(asserted)) {
       const found = searchConfig(entry, key);
       if (found !== undefined) return found;
     }
@@ -102,8 +102,8 @@ function main(argv: readonly string[]): void {
     if (expected === undefined) fail("scalar needs an expected value");
     const db = openReadOnly();
     const row = db.query<Record<string, unknown>, []>(sql).get();
-    const value = row === null ? null : Object.values(row)[0];
-    if (String(value) !== expected) fail(`scalar is ${String(value)}, expected ${expected}`);
+    const firstCell = row === null ? null : Object.values(row)[0];
+    if (String(firstCell) !== expected) fail(`scalar is ${String(firstCell)}, expected ${expected}`);
     return;
   }
   if (command === "file") {

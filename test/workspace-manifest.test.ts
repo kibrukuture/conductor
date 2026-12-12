@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { handleMcpMessage } from "#src/app/mcp.ts";
 import { FakeRuntime, materializeManifest, type WorkspaceManifest } from "#src/runtime/runtime.ts";
 import { ConductorError, mustExist } from "#src/shared/core.ts";
-import { jsonRecord, makeCtx, textIn, toolResultOf } from "#test/helpers.ts";
+import { jsonRecord, textIn, toolResultOf } from "#test/checked-reads.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 function base(): string {
   return mkdtempSync(join(tmpdir(), "conductor-manifest-"));

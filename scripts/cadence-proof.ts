@@ -19,8 +19,8 @@ function git(root: string, args: readonly string[]): string {
   return run.stdout.toString().trim();
 }
 
-function assertProof(condition: boolean, message: string): void {
-  if (!condition) throw new Error(`cadence proof failed: ${message}`);
+function assertProof(isMet: boolean, message: string): void {
+  if (!isMet) throw new Error(`cadence proof failed: ${message}`);
 }
 
 interface Proof {
@@ -131,13 +131,13 @@ async function check(): Promise<number> {
     goal: "start after the merge",
     steps: [stepInput("one")],
   });
-  let blocked = false;
+  let isBlocked = false;
   try {
     conductor.submitPlan(next.id);
   } catch {
-    blocked = true;
+    isBlocked = true;
   }
-  assertProof(blocked, "the next plan activated on an unmerged branch");
+  assertProof(isBlocked, "the next plan activated on an unmerged branch");
 
   conductor.db.query("UPDATE steps SET status = 'done' WHERE plan_id = ?").run(plan.id);
   conductor.db.query("UPDATE plans SET final_check_status = 'passed' WHERE id = ?").run(plan.id);

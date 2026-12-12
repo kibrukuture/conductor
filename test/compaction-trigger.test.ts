@@ -4,7 +4,7 @@ import { Conductor } from "#src/engine/service.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist as mustExistRow } from "#src/shared/core.ts";
 import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
-import { makeCtx, type TestCtx } from "#test/helpers.ts";
+import { makeCtx, type TestCtx } from "#test/conductor-fixture.ts";
 
 function setup(compaction: Partial<ConductorConfig["compaction"]> = {}) {
   const ctx = makeCtx({ attach: true });

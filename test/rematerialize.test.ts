@@ -10,7 +10,7 @@ import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { FixedClock, mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";
-import { standInCompliantCheck } from "#test/helpers.ts";
+import { standInCompliantCheck } from "#test/conductor-fixture.ts";
 
 interface Ctx {
   db: ReturnType<typeof openDatabase>;

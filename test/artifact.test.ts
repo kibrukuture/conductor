@@ -7,7 +7,7 @@ import { acceptanceToCommand, runAcceptance } from "#src/agent/verify.ts";
 import { ConductorError, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { resolveInside } from "#src/shared/fs.ts";
-import { rejectionOf } from "#test/helpers.ts";
+import { rejectionOf } from "#test/checked-reads.ts";
 
 function workspace(): string {
   return mkdtempSync(join(tmpdir(), "conductor-artifact-"));

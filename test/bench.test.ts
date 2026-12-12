@@ -18,7 +18,7 @@ import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
-import { makeCtx, projectDir, THREE_STEPS } from "#test/helpers.ts";
+import { makeCtx, projectDir, THREE_STEPS } from "#test/conductor-fixture.ts";
 
 const PROJECT_ROOT = projectDir();
 

@@ -6,7 +6,7 @@ import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { checkedRows } from "#src/shared/schema.ts";
-import { projectDir } from "#test/helpers.ts";
+import { projectDir } from "#test/conductor-fixture.ts";
 
 const PROJECT_ROOT = projectDir();
 

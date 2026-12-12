@@ -48,7 +48,6 @@ function toolVersions(cwd: string): Promise<Record<string, string | null>> {
     ["bun", "bun", ["--version"]],
     ["git", "git", ["--version"]],
     ["tsc", join(cwd, "node_modules", ".bin", "tsc"), ["--version"]],
-    ["eslint", join(cwd, "tools/typecheck/node_modules/eslint/bin/eslint.js"), ["--version"]],
   ];
   return Promise.all(
     tools.map(async ([name, command, args]) => {

@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resolveProofProvider, runBrowserProof } from "#scripts/proof-browser.ts";
-import { jsonRecord } from "#test/helpers.ts";
+import { jsonRecord } from "#test/checked-reads.ts";
 
 describe("browser proof", () => {
   test("the fake provider writes the screenshot, video, cast and manifest", async () => {

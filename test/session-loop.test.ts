@@ -12,7 +12,7 @@ import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { MIGRATIONS, migrate, openDatabase } from "#src/shared/db.ts";
 import { checkedRow, checkedRows, countRowSchema } from "#src/shared/schema.ts";
-import { projectDir, standInCompliantCheck } from "#test/helpers.ts";
+import { projectDir, standInCompliantCheck } from "#test/conductor-fixture.ts";
 
 const PROJECT_ROOT = projectDir();
 

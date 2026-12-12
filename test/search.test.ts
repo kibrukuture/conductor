@@ -3,7 +3,7 @@ import { indexFor, sanitizeFtsQuery, searchIndex } from "#src/engine/domain.ts";
 import { mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 const now = 1_700_000_000_000;
 

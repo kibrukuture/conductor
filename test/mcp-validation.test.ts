@@ -3,7 +3,8 @@ import { handleMcpMessage, validateAgainstSchema } from "#src/app/mcp.ts";
 import { recordOf } from "#src/runtime/payloads.ts";
 import { mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
-import { jsonRecord, makeCtx, recordIn, textIn, toolResultOf } from "#test/helpers.ts";
+import { jsonRecord, recordIn, textIn, toolResultOf } from "#test/checked-reads.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 function failureOf(body: unknown): { code: string; path: string } {
   const error = recordIn(recordOf(body), "error");

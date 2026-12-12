@@ -5,7 +5,8 @@ import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { checkedRow } from "#src/shared/schema.ts";
-import { makeCtx, messageOf, rejectionOf, type TestCtx } from "#test/helpers.ts";
+import { messageOf, rejectionOf } from "#test/checked-reads.ts";
+import { makeCtx, type TestCtx } from "#test/conductor-fixture.ts";
 
 const PROPOSAL = {
   title: "add a health endpoint",

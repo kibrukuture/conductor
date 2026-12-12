@@ -7,7 +7,8 @@ import { handleMcpMessage } from "#src/app/mcp.ts";
 import { getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { asRecord, mustExist } from "#src/shared/core.ts";
-import { decoded, makeCtx, toolResultOf } from "#test/helpers.ts";
+import { decoded, toolResultOf } from "#test/checked-reads.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 const STRONG: ConductorConfig = {
   ...DEFAULT_CONFIG,

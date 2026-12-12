@@ -4,8 +4,8 @@ import { runConductorCheck } from "#src/capabilities/enforcement/index.ts";
 import { runFinalGates } from "#src/capabilities/plans/index.ts";
 import { asRecord, mustExist, parseJson } from "#src/shared/core.ts";
 import { checkedRow } from "#src/shared/schema.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 import { CLEAN_SOURCE, commitAll, fixtureRepo, git, writeFiles } from "#test/enforcement-fixtures.ts";
-import { makeCtx } from "#test/helpers.ts";
 
 const STEP = { key: "s", title: "S", description: "plain", acceptance: [{ kind: "command", command: "true" }] };
 

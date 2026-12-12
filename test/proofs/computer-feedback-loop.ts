@@ -12,7 +12,7 @@ import {
 import { getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { assertRegions, auditRecordingBundle } from "#src/capabilities/visual/index.ts";
 import { checkedRows } from "#src/shared/schema.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 let session: ComputerSession | null = null;
 let outputDir = "";

@@ -30,8 +30,8 @@ const aggressiveCounts = classify(aggressive);
 
 const totalCases = results.length + normal.length + aggressive.length;
 const pairedDamaged = normalCounts.damaged;
-const detectionProven = aggressiveCounts.damaged > 0;
-const allThresholdsPass = failed.length === 0 && pairedDamaged === 0 && detectionProven;
+const isDetectionProven = aggressiveCounts.damaged > 0;
+const allThresholdsPass = failed.length === 0 && pairedDamaged === 0 && isDetectionProven;
 
 const commit = Bun.spawnSync(["git", "rev-parse", "--short", "HEAD"]).stdout.toString().trim();
 const date = new Date().toISOString().slice(0, 10);

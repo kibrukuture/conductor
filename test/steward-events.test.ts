@@ -4,7 +4,7 @@ import type { StewardAction, StewardDecisionInput } from "#src/capabilities/stew
 import { acquireStewardLease, recordDecision } from "#src/capabilities/steward/application/state.ts";
 import { parseRecord } from "#src/shared/core.ts";
 import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
-import { makeCtx } from "#test/helpers.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 const ACTIONS: StewardAction[] = [
   "handoff",

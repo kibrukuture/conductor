@@ -10,7 +10,7 @@ import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
-import { jsonRecord, textIn, toolResultOf } from "#test/helpers.ts";
+import { jsonRecord, textIn, toolResultOf } from "#test/checked-reads.ts";
 
 function setup(options: { requireApproachPolicy?: boolean; onPrompt?: (key: string, root: string) => void } = {}) {
   const db = openDatabase(":memory:");

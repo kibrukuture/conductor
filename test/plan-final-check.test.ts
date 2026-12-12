@@ -8,9 +8,9 @@ import { REPAIR_LEVEL_ORDER } from "#src/capabilities/plans/application/repair-l
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist } from "#src/shared/core.ts";
 import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
-import { makeCtx, standInCompliantCheck } from "#test/helpers.ts";
+import { makeCtx, standInCompliantCheck } from "#test/conductor-fixture.ts";
 
-const CLEAN = JSON.stringify([{ kind: "command", command: "bun test --parallel=1 && bun run lint:strict" }]);
+const CLEAN = JSON.stringify([{ kind: "command", command: "bun test --parallel=1 && bun run lint" }]);
 const BROWSER = JSON.stringify([{ kind: "command", command: "bun test ./test/proofs/browser-dogfood.ts" }]);
 
 describe("plan final check", () => {

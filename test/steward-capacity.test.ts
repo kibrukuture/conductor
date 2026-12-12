@@ -4,7 +4,7 @@ import { advanceStewardState } from "#src/capabilities/steward/application/advan
 import type { LandedPorts } from "#src/capabilities/steward/domain/landed.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { checkedRow, idRowSchema } from "#src/shared/schema.ts";
-import { makeCtx, type TestCtx } from "#test/helpers.ts";
+import { makeCtx, type TestCtx } from "#test/conductor-fixture.ts";
 
 const STEP = {
   key: "s1",

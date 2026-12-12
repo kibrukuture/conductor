@@ -30,17 +30,17 @@ for (const prompt of [
   "Migrate the Postgres schema to SQLite across the data layer, run the test suite",
   "Check Sentry for new errors and fix them",
 ]) {
-  const result = classify(prompt);
-  console.log(`  ${String(result.score).padStart(3)} ${result.decision.padEnd(9)} ${prompt}`);
+  const classification = classify(prompt);
+  console.log(`  ${String(classification.score).padStart(3)} ${classification.decision.padEnd(9)} ${prompt}`);
 }
 
 const runtime = new FakeRuntime({
   now: () => clock.now(),
   onPrompt: (_sessionId, prompt) => {
     const key = /## Current step\n(\w+):/.exec(prompt)?.[1];
-    const repairing = /## Previous attempt\n(?!\(none\))/.test(prompt);
+    const isRepairing = /## Previous attempt\n(?!\(none\))/.test(prompt);
     if (key === "s1") writeFileSync(join(root, "a.txt"), "one");
-    if (key === "s2") writeFileSync(join(root, "b.txt"), repairing ? "good" : "bad");
+    if (key === "s2") writeFileSync(join(root, "b.txt"), isRepairing ? "good" : "bad");
     if (key === "s3") writeFileSync(join(root, "c.txt"), "three");
   },
 });

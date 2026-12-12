@@ -19,8 +19,8 @@ interface ApiResult {
   readonly stderr: string;
 }
 
-function check(ok: boolean, detail: string): Finding {
-  return { ok, detail };
+function check(isOk: boolean, detail: string): Finding {
+  return { ok: isOk, detail };
 }
 
 async function gh(args: readonly string[]): Promise<ApiResult> {

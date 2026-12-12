@@ -12,7 +12,7 @@ import {
 } from "#src/capabilities/truth/index.ts";
 import { mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
-import { makeCtx, type TestCtx } from "#test/helpers.ts";
+import { makeCtx, type TestCtx } from "#test/conductor-fixture.ts";
 
 const NOW = 1_700_000_000_000;
 const PLAN = "pl-base-sync";

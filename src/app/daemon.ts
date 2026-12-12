@@ -3,8 +3,8 @@ import type { HttpMetricsExporter } from "#src/telemetry/metrics.ts";
 
 export class Daemon {
   private timer: ReturnType<typeof setTimeout> | null = null;
-  private stopped = false;
-  private ticking = false;
+  private isStopped = false;
+  private isTicking = false;
   private lastFlush = 0;
 
   private conductor: Conductor;
@@ -20,22 +20,22 @@ export class Daemon {
   }
 
   async start(): Promise<void> {
-    this.stopped = false;
+    this.isStopped = false;
     await this.conductor.recover();
     this.conductor.startEventStream();
     await this.schedule();
   }
 
   private async schedule(): Promise<void> {
-    if (this.stopped) return;
-    if (!this.ticking) {
-      this.ticking = true;
+    if (this.isStopped) return;
+    if (!this.isTicking) {
+      this.isTicking = true;
       try {
         await this.conductor.tick();
       } catch (error) {
         this.conductor.logger.error("tick failed", { error: String(error) });
       } finally {
-        this.ticking = false;
+        this.isTicking = false;
       }
       if (this.exporter && Date.now() - this.lastFlush >= this.flushMs) {
         this.lastFlush = Date.now();
@@ -52,7 +52,7 @@ export class Daemon {
   }
 
   stop(): Promise<void> {
-    this.stopped = true;
+    this.isStopped = true;
     this.conductor.stopEventStream();
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;

@@ -5,7 +5,7 @@ import type { LandedPorts } from "#src/capabilities/steward/domain/landed.ts";
 import { STEWARD_STALL_MS } from "#src/capabilities/steward/domain/timing.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";
-import { makeCtx, type TestCtx } from "#test/helpers.ts";
+import { makeCtx, type TestCtx } from "#test/conductor-fixture.ts";
 
 function advanceCtx(): TestCtx {
   return makeCtx({
