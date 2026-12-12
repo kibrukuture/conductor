@@ -57,7 +57,10 @@ function withLineBreaks(body: string): string {
     .map((line) => {
       const isFence = /^\s*(?:```|~~~)/.test(line);
       if (isFence) isCode = !isCode;
-      return isFence || isCode || !line.trim() ? line : `${line.replace(LINK_PATTERN, "$& ($1)")}  `;
+      if (isFence || isCode || !line.trim()) return line;
+      const text = line.replace(LINK_PATTERN, "$& ($1)");
+      // A row of a table ends by itself, and a space behind it can make it plain text.
+      return text.includes("|") ? text.trimEnd() : `${text}  `;
     })
     .join("\n");
 }
