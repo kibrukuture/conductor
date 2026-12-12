@@ -40,6 +40,22 @@ export function isInside(root: string, path: string): boolean {
   return offset !== ".." && !offset.startsWith(`..${sep}`) && !isAbsolute(offset);
 }
 
+/** The folder this program's own source runs from. */
+const OWN_SOURCE_DIR = resolve(import.meta.dir, "..", "..");
+
+/**
+ * Refuses a project that holds the source Conductor is running from: a step
+ * merged there would rewrite the rules in the middle of the run they judge.
+ * Conductor works on itself from another copy, such as the installed one.
+ */
+export function assertNotOwnSource(projectRoot: string, sourceDir: string = OWN_SOURCE_DIR): void {
+  if (!isInside(projectRoot, sourceDir)) return;
+  throw new ConductorError(
+    "policy_denied",
+    `${projectRoot} holds the Conductor that is running now, so it cannot be worked on from here; use the installed \`conduct\` in that folder`,
+  );
+}
+
 /** A stable, readable folder name for one workspace: its name and a hash of its real path. */
 export function workspaceKey(workspaceRoot: string): string {
   const realRoot = realOrResolved(workspaceRoot);

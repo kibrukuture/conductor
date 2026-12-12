@@ -55,7 +55,6 @@ export class Conductor extends ServiceRuntime {
   override readonly integrations: Integration[];
   override readonly ownerId: string;
   override readonly workspaceRoot: string;
-  readonly judge?: ConductorOptions["judge"];
   override readonly checkTarget: ConductorCheck;
   override readonly prepareProject: ProjectPreparation;
   override readonly testTarget: ProjectTestRun;
@@ -92,7 +91,6 @@ export class Conductor extends ServiceRuntime {
     this.integrations = options.integrations ?? [];
     this.ownerId = options.ownerId ?? `conductor:${process.pid}:${Date.now()}`;
     this.workspaceRoot = options.workspaceRoot ?? this.config.workspaceRoot ?? process.cwd();
-    this.judge = options.judge;
     this.checkTarget = options.checkTarget ?? runConductorCheck;
     this.prepareProject = options.prepareProject ?? prepareProject;
     this.testTarget = options.testTarget ?? runProjectTests;

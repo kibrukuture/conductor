@@ -53,7 +53,6 @@ export const acceptanceSchema: z.ZodType<AcceptanceCriterion> = z.discriminatedU
     minCount: z.number().int().positive().optional(),
     sinceStepStart: z.boolean().optional(),
   }),
-  z.object({ kind: z.literal("model"), rubric: z.string(), maxTokens: z.number().optional() }),
 ]);
 
 export type AcceptanceCriterionShape = z.infer<typeof acceptanceSchema>;

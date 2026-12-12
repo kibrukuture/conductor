@@ -4,7 +4,14 @@ import { expireApprovals } from "#src/capabilities/approvals/index.ts";
 import { expireLeases } from "#src/capabilities/leases/index.ts";
 import type { RunPort } from "#src/capabilities/runs/application/port.ts";
 import { runRowSchema } from "#src/capabilities/runs/domain/run.ts";
-import { audit, evaluatePlan, recoverOutbox, refreshReadySteps, transition } from "#src/engine/domain.ts";
+import {
+  audit,
+  evaluatePlan,
+  recoverOutbox,
+  recoverSubmittedPlans,
+  refreshReadySteps,
+  transition,
+} from "#src/engine/domain.ts";
 import type { SessionRow } from "#src/engine/rows.ts";
 import { getPlan, getPlanSteps, getSession, listPlans } from "#src/engine/store.ts";
 import type { ConnectionHealth } from "#src/runtime/health.ts";
@@ -55,6 +62,7 @@ export async function recover(host: RunRecoveryHost): Promise<RecoveryReport> {
   const recoveredOutbox = recoverOutbox(host.db, now);
   host.db.query("UPDATE events SET status = 'pending', updated_at = ? WHERE status = 'processing'").run(now);
   const expiredApprovals = expireApprovals(host.db, now);
+  recoverSubmittedPlans(host.db, now);
   for (const plan of listPlans(host.db)) {
     if (plan.status === "active") refreshReadySteps(host.db, plan.id, now);
   }

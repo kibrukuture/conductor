@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { VerifyCommit } from "#src/agent/verify-commit.ts";
 import { verifyArtifact } from "#src/capabilities/artifacts/index.ts";
 import { openShellCommand } from "#src/runtime/program/project-command.ts";
-import { asRecord, hashString, killGroup, textOf } from "#src/shared/core.ts";
+import { asRecord, killGroup, textOf } from "#src/shared/core.ts";
 import { resolveInside } from "#src/shared/fs.ts";
 
 export type AcceptanceCriterion =
@@ -51,8 +51,7 @@ export type AcceptanceCriterion =
       minCount?: number | undefined;
       /** Only events at or after the step's run start. */
       sinceStepStart?: boolean | undefined;
-    }
-  | { kind: "model"; rubric: string; maxTokens?: number | undefined };
+    };
 
 export interface CriterionResult {
   kind: AcceptanceCriterion["kind"];
@@ -71,15 +70,9 @@ export interface VerificationResult {
   outputTail: string;
 }
 
-export interface JudgeContext {
-  stepTitle: string;
-  diff?: string | undefined;
-}
-
 export interface VerifyContext extends VerifyCommit {
   workspaceRoot: string;
   env?: Record<string, string> | undefined;
-  judge?: ((rubric: string, context: JudgeContext) => Promise<{ hasPassed: boolean; reason: string }>) | undefined;
   stepTitle?: string | undefined;
   diff?: string | undefined;
   maxOutputBytes?: number | undefined;
@@ -337,21 +330,6 @@ function runEvent(criterion: Extract<AcceptanceCriterion, { kind: "event" }>, ct
   }
 }
 
-async function runModel(
-  criterion: Extract<AcceptanceCriterion, { kind: "model" }>,
-  ctx: VerifyContext,
-): Promise<CriterionResult> {
-  if (!ctx.judge) {
-    return { kind: "model", hasPassed: false, detail: "no model judge configured" };
-  }
-  const verdict = await ctx.judge(criterion.rubric, { stepTitle: ctx.stepTitle ?? "", diff: ctx.diff });
-  return {
-    kind: "model",
-    hasPassed: verdict.hasPassed,
-    detail: `${verdict.reason} (rubric hash ${hashString(criterion.rubric)})`,
-  };
-}
-
 const NON_RETRYABLE =
   /(command not found|not found: |permission denied|unauthorized|forbidden|authentication|invalid api key|no such file or directory: .*credential|no such table)/i;
 
@@ -391,7 +369,6 @@ export function classifyRetryable(outcomes: CriterionResult[]): boolean {
   for (const check of outcomes) {
     if (check.hasPassed) continue;
     if (check.kind === "command" && check.exitCode === 127) return false;
-    if (check.kind === "model" && check.detail.startsWith("no model judge")) return false;
     if (NON_RETRYABLE.test(check.output ?? "") || NON_RETRYABLE.test(check.detail)) return false;
   }
   return true;
@@ -407,8 +384,7 @@ export async function runAcceptance(criteria: AcceptanceCriterion[], ctx: Verify
     else if (criterion.kind === "file") outcomes.push(await runFile(criterion, ctx));
     else if (criterion.kind === "artifact") outcomes.push(await verifyArtifact(criterion, ctx));
     else if (criterion.kind === "sql") outcomes.push(runSql(criterion, ctx));
-    else if (criterion.kind === "event") outcomes.push(runEvent(criterion, ctx));
-    else outcomes.push(await runModel(criterion, ctx));
+    else outcomes.push(runEvent(criterion, ctx));
   }
   const failures = outcomes.filter((r) => !r.hasPassed);
   const hasPassed = failures.length === 0;

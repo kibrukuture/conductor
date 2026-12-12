@@ -5,6 +5,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { scanSecrets } from "#src/capabilities/truth/application/git-policy.ts";
 import { commitIdentityArgs, git, mainBranch } from "#src/capabilities/truth/application/plan-branch.ts";
 import { ConductorError } from "#src/shared/core.ts";
+import { assertNotOwnSource } from "#src/shared/state-dir.ts";
 
 /** Never part of a first commit, whether or not the project ignores them. */
 const LOCAL_ONLY_PATHS = [".conductor/", "node_modules/", ".DS_Store", ".env", ".env.*", "!.env.example"] as const;
@@ -35,6 +36,7 @@ export async function ensureProjectRepository(root: string): Promise<ProjectRepo
   if (root === homedir() || dirname(root) === root) {
     throw new ConductorError("invalid_input", "this is not a project folder; go into one first: cd my-project");
   }
+  assertNotOwnSource(root);
   const topLevel = git(root, ["rev-parse", "--show-toplevel"]);
   // A home folder kept in git is not the project of everything below it.
   const isRepository = topLevel.code === 0 && topLevel.stdout.length > 0 && !isHomeFolder(topLevel.stdout);

@@ -9,7 +9,7 @@ import { refreshReadySteps } from "#src/engine/domain/plan-readiness.ts";
 import { indexFor } from "#src/engine/domain/search.ts";
 import { ConductorError, mustExist, toJson, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
-import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
+import { checkedRow, checkedRows, countRowSchema, idRowSchema } from "#src/shared/schema.ts";
 
 export {
   recordFinishAttempt,
@@ -151,11 +151,35 @@ export function addPlanStep(
   return mustExist(getStep(db, stepId), "row");
 }
 
+/** A draft starts in one move: there is no moment in between for a crash to leave it in. */
 export function submitPlan(db: Database, planId: string, now: number): PlanRow {
-  const ok = transition(db, "plans", planId, ["draft"], "awaiting_approval", {}, now);
-  if (!ok) throw new ConductorError("conflict", "plan is not a draft");
-  audit(db, now, "system", "plan.submitted", "plan", planId);
-  return mustExist(getPlan(db, planId), "row");
+  return tx(db, () => {
+    const ok = transition(db, "plans", planId, ["draft"], "awaiting_approval", {}, now);
+    if (!ok) throw new ConductorError("conflict", "plan is not a draft");
+    audit(db, now, "system", "plan.submitted", "plan", planId);
+    return activatePlan(db, planId, now);
+  });
+}
+
+/**
+ * A plan an older version left between submitted and started. Nobody is asked
+ * to approve a plan, so it is a draft again and is picked up like any other.
+ */
+export function recoverSubmittedPlans(db: Database, now: number): number {
+  const stuckPlans = checkedRows(
+    idRowSchema,
+    db
+      .query(
+        `SELECT id FROM plans WHERE status = 'awaiting_approval'
+           AND NOT EXISTS (SELECT 1 FROM approvals WHERE plan_id = plans.id AND status = 'pending')`,
+      )
+      .all(),
+  );
+  for (const { id } of stuckPlans) {
+    transition(db, "plans", id, ["awaiting_approval"], "draft", {}, now);
+    audit(db, now, "system", "plan.submission_recovered", "plan", id);
+  }
+  return stuckPlans.length;
 }
 
 export function activatePlan(db: Database, planId: string, now: number): PlanRow {

@@ -41,6 +41,7 @@ export {
   recordFinishMerge,
   recordFinishNoChange,
   recordFinishWaiting,
+  recoverSubmittedPlans,
   resumePlan,
   setPlanFinishStatus,
   submitPlan,
