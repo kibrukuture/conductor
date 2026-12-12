@@ -29,6 +29,8 @@ export interface PromptOptions {
   mode?: "auto" | "queue" | "steer" | "restart";
   /** The only project folder the agent may change. Without one it may only read. */
   worktree?: string;
+  /** Files handed over with the prompt: pictures and documents from the owner. */
+  files?: readonly string[];
 }
 
 export interface RuntimeEvent {

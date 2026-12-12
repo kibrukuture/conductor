@@ -135,7 +135,9 @@ export type {
 } from "#src/capabilities/truth/application/plan-branch.ts";
 export {
   checkPlanBranch,
+  commitIdentityArgs,
   deletePlanBranch,
+  git,
   mainBranch,
   readPlanBranch,
   refreshPlanBranch,

@@ -114,11 +114,11 @@ beforeAll(async () => {
   writeFileSync(bin, `#!/bin/sh\n${probeScript("sandboxed")}echo '${reply}'\n`);
   chmodSync(bin, 0o755);
   const program = new OpenCodeProgram({
-    settings: {
+    settings: () => ({
       bin,
       model: "local/small",
       provider: { id: "local", baseUrl: "http://127.0.0.1:9/v1", contextLimit: 1000, outputLimit: 100 },
-    },
+    }),
     projectPath,
     stateDir: join(root, "state", "agent"),
     limitMs: 100_000,

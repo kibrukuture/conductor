@@ -2,6 +2,7 @@ import type { CliContext, parseArgs } from "#src/app/cli/setup.ts";
 import { Daemon } from "#src/app/daemon.ts";
 import type { TerminalOutput } from "#src/app/live/live-terminal.ts";
 import { ProgressTerminal, REDRAW_MS } from "#src/app/live/progress-terminal.ts";
+import { savedWorkLines } from "#src/app/live/saved-work.ts";
 import {
   getPlan,
   getPlanSteps,
@@ -33,21 +34,25 @@ export async function handleRunCommand(
     throw new ConductorError("invalid_input", 'nothing is unfinished here; pass an idea: conductor run "<idea>"');
   }
   const repository = await ensureProjectRepository(conductor.workspaceRoot);
-  if (repository.isCreated) ctx.out("This folder had no commit yet, so I made the first one.");
-  const savedCount = repository.savedPaths.length;
-  if (savedCount > 0)
-    ctx.out(`Saved your ${savedCount} uncommitted ${savedCount === 1 ? "file" : "files"} in git first.`);
-  if (repository.isApart)
-    ctx.out("They conflict with the version on GitHub, so this work starts from GitHub's version.");
-  if (repository.unsavedReason) ctx.out(`Left your uncommitted changes alone: ${repository.unsavedReason}.`);
-  if (repository.secretPaths.length > 0) {
-    ctx.out(`Left out of it, because they look like they hold a secret: ${repository.secretPaths.join(", ")}`);
-  }
-  const taskIdList = ideaText
-    ? [submitIdea(conductor, ideaText).id]
-    : listUnfinishedIdeas(conductor).map((task) => task.id);
+  for (const line of savedWorkLines(repository)) ctx.out(line);
+  const isQuiet = parsed.flags["quiet"] === true;
+  // The owner asked for work, so an earlier stop is over. The chat's own run never decides that.
+  if (!isQuiet && conductor.isKilled()) conductor.resume("cli");
+  const firstIds = ideaText ? [submitIdea(conductor, ideaText).id] : unfinishedIds(conductor);
+  return untilStopped(async (signal) => {
+    let code = await followIdeas(ctx, firstIds, { signal, isQuiet });
+    // Orders given meanwhile are part of "whatever is unfinished".
+    while (!ideaText && !signal.aborted && !conductor.isKilled()) {
+      const nextIds = unfinishedIds(conductor);
+      if (nextIds.length === 0) break;
+      code = await followIdeas(ctx, nextIds, { signal, isQuiet });
+    }
+    return code;
+  });
+}
 
-  return untilStopped((signal) => followIdeas(ctx, taskIdList, signal));
+function unfinishedIds(conductor: CliContext["conductor"]): string[] {
+  return listUnfinishedIdeas(conductor).map((task) => task.id);
 }
 
 /** Runs `work` until it ends. Ctrl+C asks it to stop; a second one ends the program at once. */
@@ -104,7 +109,11 @@ async function watchIdeas(ctx: CliContext, terminal: TerminalOutput): Promise<nu
 }
 
 /** Drives, or watches another daemon drive, until every idea has ended. */
-async function followIdeas(ctx: CliContext, taskIdList: readonly string[], signal: AbortSignal): Promise<number> {
+async function followIdeas(
+  ctx: CliContext,
+  taskIdList: readonly string[],
+  { signal, isQuiet }: { readonly signal: AbortSignal; readonly isQuiet: boolean },
+): Promise<number> {
   const { conductor } = ctx;
   const { tickMs } = ctx.config.daemon;
   const daemon = new Daemon(conductor, tickMs);
@@ -124,6 +133,8 @@ async function followIdeas(ctx: CliContext, taskIdList: readonly string[], signa
         else ctx.out("Stopped. Run `conductor run` here to continue.");
         return 130;
       }
+      // Stopped in the chat: a run nobody looks at has nothing left to wait for.
+      if (isQuiet && conductor.isKilled()) return 130;
       await progressTerminal?.draw(taskIdList, 'Ctrl+C stops safely. "conductor run" continues.');
       if (!lock) {
         // Another daemon may be driving this project. If it dies, this one takes over.

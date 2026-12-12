@@ -4,6 +4,7 @@ import { composePrompt } from "#src/agent/prompt.ts";
 import { renderCodeRules } from "#src/capabilities/enforcement/index.ts";
 import type { PlanLifecycleHost } from "#src/capabilities/plans/application/plan-lifecycle.ts";
 import { createPlan } from "#src/capabilities/plans/application/plan-lifecycle.ts";
+import { listTaskFiles } from "#src/engine/domain/task-files.ts";
 import { taskRowSchema } from "#src/engine/domain/types.ts";
 import {
   audit,
@@ -95,6 +96,7 @@ export async function sendPlanningPrompt(
   try {
     const runHandle = await host.runtime.sendPrompt(session.runtime_session_id, prompt, {
       idempotencyKey: request.id,
+      files: request.task_id ? listTaskFiles(host.db, request.task_id).map((file) => file.path) : [],
       metadata: { planningRequestId: request.id, title: "Plan: draft" },
     });
     // A recorded run means the agent was asked and a reply is expected.

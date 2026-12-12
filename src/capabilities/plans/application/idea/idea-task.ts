@@ -7,11 +7,13 @@ import {
   sendPlanningPrompt,
 } from "#src/capabilities/plans/application/plan-draft.ts";
 import { finishRetryDelayMs } from "#src/capabilities/truth/index.ts";
+import { addTaskFiles, type OwnerFile } from "#src/engine/domain/task-files.ts";
 import { planningRequestRowSchema, taskRowSchema } from "#src/engine/domain/types.ts";
 import { audit, createPlanningRequest, upsertTask } from "#src/engine/domain.ts";
 import type { PlanningRequestRow, TaskRow } from "#src/engine/rows.ts";
 import { getSession } from "#src/engine/store.ts";
 import { ConductorError, hashString, mustExist, ulid } from "#src/shared/core.ts";
+import { tx } from "#src/shared/db.ts";
 import { checkedRow, checkedRows, countRowSchema, idRowSchema } from "#src/shared/schema.ts";
 
 const readIdeaErrorRowSchema = z.object({ error: z.string().nullable() });
@@ -29,21 +31,31 @@ export interface IdeaTaskHost extends PlanDraftHost {
  * Stores the owner's idea, so a crash cannot lose it. Giving the same idea
  * again while it is unfinished continues it instead of starting a second one.
  */
-export function submitIdea(host: Pick<PlanDraftHost, "db" | "now">, idea: string): TaskRow {
+export function submitIdea(
+  host: Pick<PlanDraftHost, "db" | "now">,
+  idea: string,
+  files: readonly OwnerFile[] = [],
+): TaskRow {
   const text = idea.trim();
   if (!text) throw new ConductorError("invalid_input", "the idea is empty");
-  const keyPrefix = `idea:${hashString(text)}:`;
+  const keyPrefix = `idea:${hashString(`${text}${files.map((file) => `\n${file.path}`).join("")}`)}:`;
   const unfinished = listUnfinishedIdeas(host).find((task) => task.dedupe_key.startsWith(keyPrefix));
   if (unfinished) return unfinished;
   const id = ulid();
-  return upsertTask(host.db, {
-    source: "manual",
-    sourceId: id,
-    title: (text.split("\n")[0] ?? text).slice(0, 120),
-    body: text,
-    dedupeKey: `${keyPrefix}${id}`,
-    now: host.now,
-  }).task;
+  const body =
+    files.length > 0 ? `${text}\n\nFiles from the owner: ${files.map((file) => file.name).join(", ")}` : text;
+  return tx(host.db, () => {
+    const { task } = upsertTask(host.db, {
+      source: "manual",
+      sourceId: id,
+      title: (text.split("\n")[0] ?? text).slice(0, 120),
+      body,
+      dedupeKey: `${keyPrefix}${id}`,
+      now: host.now,
+    });
+    addTaskFiles(host.db, task.id, files, host.now);
+    return task;
+  });
 }
 
 /** Every idea that has no plan yet, or whose plan has not ended. */

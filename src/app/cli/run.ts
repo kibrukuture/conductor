@@ -1,4 +1,6 @@
 import { readFileSync } from "node:fs";
+import { ensureBackgroundRun } from "#src/app/chat/background-run.ts";
+import { openChat } from "#src/app/chat/open-chat.ts";
 import { runCheckCommand } from "#src/app/cli/commands-check.ts";
 import { handlePlanCommand } from "#src/app/cli/commands-plan.ts";
 import { handleRepairCommand } from "#src/app/cli/commands-repair.ts";
@@ -7,6 +9,8 @@ import { handleSessionCommand } from "#src/app/cli/commands-session.ts";
 import { handleStewardCommand } from "#src/app/cli/commands-steward.ts";
 import { handleSystemCommand } from "#src/app/cli/commands-system.ts";
 import { buildConductor, type CliContext, parseArgs } from "#src/app/cli/setup.ts";
+import { updateConductor } from "#src/app/cli/update.ts";
+import { ownerSettingsPath } from "#src/app/config-source.ts";
 import { ownerTerminal } from "#src/app/live/live-terminal.ts";
 import { loadConfig } from "#src/shared/config.ts";
 import { ConductorError, flag } from "#src/shared/core.ts";
@@ -20,10 +24,18 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
   const parsed = parseArgs(argv);
   const command = parsed.positionalArgs[0];
   const sub = parsed.positionalArgs[1];
+  const terminal = ownerTerminal();
+  if (!command && !context && terminal && process.stdin.isTTY) {
+    const { conductor, config } = buildConductor({ configPath: flag(parsed.flags, "config"), terminal });
+    const configPath = conductor.configPath ?? ownerSettingsPath();
+    return openChat({ conductor, config, configPath, startWork: () => ensureBackgroundRun(conductor) }, terminal);
+  }
   if (!command || command === "help") {
     (context?.out ?? ((t) => process.stdout.write(`${t}\n`)))(
       [
+        "conductor                the chat: say what to build, hand over files and pictures, watch it happen",
         'conductor run "<idea>"   plan it, build it, check it and merge it; run again to continue',
+        "conductor update         bring Conductor itself to the latest version",
         "conductor status [--json]   the live screen; Ctrl+C closes only the screen",
         "conductor daemon | sessions | attach <session> | detach <session>",
         "conductor check [path] [--ref <commit>] [--json]",
@@ -41,6 +53,7 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
     );
     return 0;
   }
+  if (command === "update") return updateConductor(context?.out ?? ((text) => process.stdout.write(`${text}\n`)));
   // The Conductor check reads no config and no database.
   if (command === "check") {
     return runCheckCommand(parsed, context?.out ?? ((text: string) => process.stdout.write(`${text}\n`)));
@@ -75,7 +88,8 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
         configPath: flag(parsed.flags, "config"),
         dbPath: flag(parsed.flags, "db"),
         database: flag(parsed.flags, "database"),
-        terminal: isLiveCommand(parsed, command) ? (ownerTerminal() ?? undefined) : undefined,
+        terminal: isLiveCommand(parsed, command) ? (terminal ?? undefined) : undefined,
+        isQuiet: parsed.flags["quiet"] === true,
       });
   const runCode = await handleRunCommand(ctx, parsed, command);
   if (runCode !== null) return runCode;

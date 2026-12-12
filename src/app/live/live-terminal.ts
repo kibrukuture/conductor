@@ -7,6 +7,15 @@ export interface TerminalOutput {
 
 const ENTER_CODE = "\u001b[?1049h\u001b[?25l\u001b[2J";
 const LEAVE_CODE = "\u001b[?25h\u001b[?1049l";
+/** Pastes arrive marked as pastes, and the wheel arrives as keys. */
+const INPUT_ON_CODE = "\u001b[?2004h\u001b[?1000h\u001b[?1006h";
+const INPUT_OFF_CODE = "\u001b[?1006l\u001b[?1000l\u001b[?2004l";
+
+export interface TextCursor {
+  /** Counted from zero, like the x. */
+  readonly y: number;
+  readonly x: number;
+}
 
 /**
  * Draws frames in the terminal's second screen, so a resize never garbles them
@@ -15,29 +24,32 @@ const LEAVE_CODE = "\u001b[?25h\u001b[?1049l";
  */
 export class LiveTerminal {
   private readonly terminal: TerminalOutput;
+  private readonly hasInput: boolean;
   private isOpen = false;
   private readonly onExit = () => this.close();
 
-  constructor(terminal: TerminalOutput) {
+  constructor(terminal: TerminalOutput, options: { readonly hasInput: boolean } = { hasInput: false }) {
     this.terminal = terminal;
+    this.hasInput = options.hasInput;
   }
 
-  draw(lines: readonly string[]): void {
+  draw(lines: readonly string[], cursor: TextCursor | null = null): void {
     if (!this.isOpen) {
       this.isOpen = true;
       process.once("exit", this.onExit);
-      this.terminal.write(ENTER_CODE);
+      this.terminal.write(this.hasInput ? ENTER_CODE + INPUT_ON_CODE : ENTER_CODE);
     }
     // One synchronized write, so a redraw never flickers.
     const body = lines.map((line) => `${line}\u001b[K`).join("\r\n");
-    this.terminal.write(`\u001b[?2026h\u001b[H${body}\u001b[J\u001b[?2026l`);
+    const cursorCode = cursor ? `\u001b[${cursor.y + 1};${cursor.x + 1}H\u001b[?25h` : "\u001b[?25l";
+    this.terminal.write(`\u001b[?2026h\u001b[H${body}\u001b[J${cursorCode}\u001b[?2026l`);
   }
 
   close(): void {
     if (!this.isOpen) return;
     this.isOpen = false;
     process.removeListener("exit", this.onExit);
-    this.terminal.write(LEAVE_CODE);
+    this.terminal.write(this.hasInput ? INPUT_OFF_CODE + LEAVE_CODE : LEAVE_CODE);
   }
 }
 
