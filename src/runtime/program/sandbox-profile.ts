@@ -121,6 +121,8 @@ export function sandboxProfile(spec: SandboxSpec): string {
 
 /** Every TCP port some program on this machine listens on now. */
 export function listeningPorts(): number[] {
+  // Only a sandbox closes ports, and only macOS has one.
+  if (process.platform !== "darwin") return [];
   const outcome = Bun.spawnSync(["/usr/sbin/lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-Fn"], {
     stdout: "pipe",
     stderr: "ignore",
