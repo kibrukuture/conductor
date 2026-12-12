@@ -1,12 +1,8 @@
 import { copyFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import {
-  type BrowserActionPage,
-  type BrowserPort,
-  runDeterministicDogfood,
-} from "#src/capabilities/browser/index.ts";
-import { ConductorError } from "#src/shared/core.ts";
 import sharp from "sharp";
+import { type BrowserActionPage, type BrowserPort, runDeterministicDogfood } from "#src/capabilities/browser/index.ts";
+import { ConductorError } from "#src/shared/core.ts";
 
 /**
  * The on-demand browser proof. It is never a gate: run it when the browser,
@@ -72,9 +68,7 @@ async function paintColorful(path: string): Promise<void> {
     raw[index * 3 + 1] = (index * 73) % 256;
     raw[index * 3 + 2] = (index * 109) % 256;
   }
-  await sharp(raw, { raw: { width, height, channels } })
-    .png()
-    .toFile(path);
+  await sharp(raw, { raw: { width, height, channels } }).png().toFile(path);
 }
 
 class FakePage implements BrowserActionPage {
@@ -120,7 +114,10 @@ const fakeBrowser: BrowserPort = {
   },
 };
 
-function castText(provider: ProofProvider, actions: readonly { kind: string; detail: string; ok: boolean; at: number }[]) {
+function castText(
+  provider: ProofProvider,
+  actions: readonly { kind: string; detail: string; ok: boolean; at: number }[],
+) {
   const header = JSON.stringify({ version: 2, width: 80, height: 24, timestamp: Math.floor(Date.now() / 1000) });
   const lines = [`provider: ${provider}`];
   for (const action of actions) {
@@ -186,11 +183,7 @@ export async function runBrowserProof(options: ProofRunOptions): Promise<ProofMa
   copyFileSync(join(root, "run", "session.mp4"), video);
   const cast = join(root, "proof.cast");
   writeFileSync(cast, castText(options.provider, run.actions));
-  const artifacts = [
-    artifactOf("screenshot", screenshot),
-    artifactOf("video", video),
-    artifactOf("cast", cast),
-  ];
+  const artifacts = [artifactOf("screenshot", screenshot), artifactOf("video", video), artifactOf("cast", cast)];
   const manifest: ProofManifest = {
     provider: options.provider,
     ok: true,

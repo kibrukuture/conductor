@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
-import { runConductorCheck } from "#src/capabilities/enforcement/index.ts";
+import { type ProjectTestRun, runConductorCheck, runProjectTests } from "#src/capabilities/enforcement/index.ts";
 import { runFinalGates } from "#src/capabilities/plans/index.ts";
 import { asRecord, mustExist, parseJson } from "#src/shared/core.ts";
 import { checkedRow } from "#src/shared/schema.ts";
@@ -19,8 +19,12 @@ function workspaceWithBranch(source: string): string {
   return root;
 }
 
-async function settledPlanOn(root: string, finalCheck: { kind: "command"; command: string }[]) {
-  const ctx = makeCtx({ attach: true, root, checkTarget: runConductorCheck });
+async function settledPlanOn(
+  root: string,
+  finalCheck: { kind: "command"; command: string }[],
+  testTarget: ProjectTestRun = () => Promise.resolve(null),
+) {
+  const ctx = makeCtx({ attach: true, root, checkTarget: runConductorCheck, testTarget });
   const plan = ctx.conductor.createPlan({
     sessionId: ctx.sessionId,
     title: "final gate",
@@ -83,6 +87,13 @@ describe("the final gate runs the Conductor check", () => {
     expect(checkOf(audits.find((audit) => asRecord(audit)?.["action"] === "plan.final_check_passed"))).toMatchObject({
       state: "compliant",
     });
+  });
+
+  test("clean code without one test that ran is not finished: the agent is sent to write them", async () => {
+    const root = workspaceWithBranch(`${CLEAN_SOURCE}export const extra = 1;\n`);
+    const { state, repair } = await settledPlanOn(root, [{ kind: "command", command: "true" }], runProjectTests);
+    expect(state).toEqual({ status: "active", final_check_status: "pending", final_check_kind: "deterministic" });
+    expect(repair?.description).toContain("CTS-NO-TESTS");
   });
 
   test("the plan branch is judged, not the clean master folder", async () => {

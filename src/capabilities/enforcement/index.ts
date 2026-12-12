@@ -1,4 +1,12 @@
-export { findForbiddenFile, renderCodeRules } from "#src/capabilities/enforcement/application/code-rules.ts";
+export {
+  findForbiddenFile,
+  findScriptCommand,
+  renderCodeRules,
+} from "#src/capabilities/enforcement/application/code-rules.ts";
+export {
+  type ProjectPreparation,
+  prepareProject,
+} from "#src/capabilities/enforcement/application/project-setup.ts";
 export {
   CHECKER_VERSION,
   type ConductorCheck,
@@ -6,6 +14,8 @@ export {
   runConductorCheck,
 } from "#src/capabilities/enforcement/application/run-check.ts";
 export { scanSyntax } from "#src/capabilities/enforcement/application/syntax-scan.ts";
+export { type ProjectTestRun, runProjectTests } from "#src/capabilities/enforcement/application/test-run.ts";
+export { COMPILER_OPTIONS, libsFor } from "#src/capabilities/enforcement/domain/compiler-options.ts";
 export {
   PROJECT_RULES,
   type ProjectExample,

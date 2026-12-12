@@ -1,4 +1,5 @@
 ---
+
 name: research-first
 description: Researching an unknown API, unknown error, version or compatibility question, external outage or dependency behaviour before writing code. Use when the answer is a fact you do not have.
 ---

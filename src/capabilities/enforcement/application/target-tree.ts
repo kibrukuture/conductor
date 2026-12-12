@@ -18,6 +18,8 @@ export interface TargetTree {
   readonly treeHash: string | null;
   /** TypeScript sources, relative to the tree root, `/`-separated. */
   readonly sourceFiles: readonly string[];
+  /** Every file of the tree. */
+  readonly files: readonly string[];
   readonly diagnostics: readonly CheckDiagnostic[];
 }
 
@@ -82,7 +84,7 @@ function canonical(path: string): string {
 }
 
 function failed(root: string, diagnostic: CheckDiagnostic, treeHash: string | null = null): TargetTree {
-  return { root, checkRoot: null, treeHash, sourceFiles: [], diagnostics: [diagnostic] };
+  return { root, checkRoot: null, treeHash, sourceFiles: [], files: [], diagnostics: [diagnostic] };
 }
 
 function dirtyEntries(root: string): CheckDiagnostic[] {
@@ -171,7 +173,7 @@ export function readTargetTree(targetRoot: string, ref: string | null): TargetTr
   }
   if (sourceFiles.length === 0) {
     diagnostics.push(finding(CHECK_RULES.noSourceFiles, "."));
-    return { root, checkRoot: null, treeHash, sourceFiles, diagnostics };
+    return { root, checkRoot: null, treeHash, sourceFiles, files: [], diagnostics };
   }
   const checkRoot = realpathSync(mkdtempSync(join(tmpdir(), "conductor-check-")));
   if (!materialise(root, fileEntries, checkRoot)) {
@@ -183,7 +185,8 @@ export function readTargetTree(targetRoot: string, ref: string | null): TargetTr
     .filter((path) => path === "package.json" || path.endsWith("/package.json"));
   const installFailure = providePackages(root, checkRoot, packageFiles);
   if (installFailure) diagnostics.push(finding(CHECK_RULES.packagesMissing, "package.json", installFailure));
-  return { root, checkRoot, treeHash, sourceFiles, diagnostics };
+  const files = fileEntries.map((entry) => entry.path);
+  return { root, checkRoot, treeHash, sourceFiles, files, diagnostics };
 }
 
 export function releaseTargetTree(tree: TargetTree): void {

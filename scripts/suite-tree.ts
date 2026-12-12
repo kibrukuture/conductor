@@ -6,10 +6,11 @@
  * worker can outlive the pass. A no-progress watchdog stops a silent hang long
  * before the total ceiling.
  */
-import { killGroup } from "#src/shared/core.ts";
-import { mkdtempSync, readFileSync, rmSync, existsSync } from "node:fs";
+
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { killGroup } from "#src/shared/core.ts";
 
 export interface ProcessTreeInput {
   readonly args: readonly string[];
@@ -171,13 +172,16 @@ export async function runProcessTree(input: ProcessTreeInput): Promise<ProcessTr
   const stderrPump = pump(child.stderr, process.stderr);
   const stallMs = input.stallMs ?? Math.min(180_000, Math.max(30_000, Math.round(input.limitMs / 5)));
   const sampler = setInterval(sample, SAMPLE_MS);
-  const watchdog = setInterval(() => {
-    if (performance.now() - lastOutputAt > stallMs) {
-      hasTimedOut = true;
-      if (!input.quiet) console.error(`${input.label} stalled for ${stallMs} ms; killing the tree`);
-      reap();
-    }
-  }, Math.min(5_000, Math.max(100, Math.round(stallMs / 4))));
+  const watchdog = setInterval(
+    () => {
+      if (performance.now() - lastOutputAt > stallMs) {
+        hasTimedOut = true;
+        if (!input.quiet) console.error(`${input.label} stalled for ${stallMs} ms; killing the tree`);
+        reap();
+      }
+    },
+    Math.min(5_000, Math.max(100, Math.round(stallMs / 4))),
+  );
   const timer = setTimeout(() => {
     hasTimedOut = true;
     reap();

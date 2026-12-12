@@ -1,8 +1,12 @@
 import { gateWeakening } from "#src/capabilities/approvals/application/gate-weakening.ts";
 import { isGateFile } from "#src/shared/gates.ts";
 
-/** Protected in every project; the other gate files are Conductor's own sources. */
-const PROJECT_GATE_FILES = [".github/workflows/ci.yml", "package.json", "tsconfig.json"];
+/**
+ * Protected in every project; the other gate files are Conductor's own sources.
+ * The check reads neither package.json's scripts nor tsconfig.json, so a change
+ * there cannot weaken it.
+ */
+const PROJECT_GATE_FILES = [".github/workflows/ci.yml"];
 
 /** Only Conductor's own repository has this file. */
 const CONDUCTOR_MARKER = "src/capabilities/enforcement/domain/rule-catalog.ts";

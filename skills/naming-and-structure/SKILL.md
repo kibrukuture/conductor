@@ -1,4 +1,5 @@
 ---
+
 name: naming-and-structure
 description: Naming a variable, type, file or folder in Conductor, or fixing a naming or dependency finding. Use when the check rejects a name or an import, or a new module is added.
 ---

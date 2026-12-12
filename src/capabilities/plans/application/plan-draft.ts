@@ -38,7 +38,7 @@ function composePlanningPrompt(host: PlanDraftHost, goal: string, rejection: str
         key: "__planning",
         title: "Draft a plan",
         description:
-          "Turn the goal into a small DAG of steps. Every step needs acceptance criteria (prefer a command that really runs) and the steps must be acyclic. Do not start the work yet.",
+          "Turn the goal into a small DAG of steps. Every step needs acceptance criteria (prefer a command that really runs, such as `bun test test/name.test.ts`; a script of package.json is refused) and the steps must be acyclic. Do not start the work yet.",
       },
       acceptance: [],
       constraints: [

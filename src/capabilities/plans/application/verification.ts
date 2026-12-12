@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { storedAcceptance } from "#src/agent/acceptance.ts";
 import { attributeFailure, type JudgeContext, runAcceptance } from "#src/agent/verify.ts";
-import type { ConductorCheck } from "#src/capabilities/enforcement/index.ts";
+import type { ConductorCheck, ProjectPreparation } from "#src/capabilities/enforcement/index.ts";
 import { checkStepCommit } from "#src/capabilities/plans/application/evidence/step-check.ts";
 import {
   captureStepEvidence,
@@ -69,6 +69,7 @@ export interface VerificationHost {
   changedFiles(rootPath: string): string[];
   /** Conductor's own check. Production always wires the real checker. */
   readonly checkTarget: ConductorCheck;
+  readonly prepareProject: ProjectPreparation;
   /** Renders the surface under test; when absent, artifact proof is the fallback. */
   readonly renderSurface?: (step: StepRow) => Promise<FrameSource> | FrameSource;
 }
@@ -215,6 +216,8 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
   // The run's product is its worktree. Acceptance, evidence and frames must
   // read that tree, never the shared checkout that happens to be current.
   const acceptanceRoot = run?.worktree_path ?? workspace.root_path;
+  // Whatever the agent did to the setup files, the checks meet Conductor's.
+  if (run?.worktree_path) host.prepareProject(run.worktree_path);
   if (run) {
     const files = checkedRow(
       verifyStepRowSchema,

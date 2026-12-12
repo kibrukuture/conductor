@@ -50,6 +50,7 @@ Live database, 2026-12-09:
 
 The per-plan expected split is: 6 rebind and 0 archive; 8 and 21; 0 and 15;
 0 and 16; 0 and 14; 0 and 3; 0 and 4 with the plan staying paused; 0 and 2; 0 and
+
 1. That is 14 rebinds and 76 archives.
 
 ## The status contract

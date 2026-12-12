@@ -8,15 +8,9 @@
   },
   "models": {
     "roles": {
-      "plan": [
-        "opencode-go/deepseek-v4.1-flash#high"
-      ],
-      "execute": [
-        "opencode-go/deepseek-v4.1-flash#high"
-      ],
-      "review": [
-        "opencode-go/deepseek-v4.1-flash#high"
-      ]
+      "plan": ["opencode-go/deepseek-v4.1-flash#high"],
+      "execute": ["opencode-go/deepseek-v4.1-flash#high"],
+      "review": ["opencode-go/deepseek-v4.1-flash#high"]
     },
     "cooldownMs": 300000
   },
@@ -35,9 +29,7 @@
     }
   },
   "approvals": {
-    "channels": [
-      "cli"
-    ],
+    "channels": ["cli"],
     "planExpiryMinutes": 30,
     "permissionExpiryMinutes": 10,
     "mergeExpiryMinutes": 1440
@@ -79,10 +71,7 @@
     "autoCommit": "onStep",
     "autoPush": "off",
     "branchPrefix": "conductor/",
-    "protectedBranches": [
-      "master",
-      "main"
-    ],
+    "protectedBranches": ["master", "main"],
     "requireFullSuite": true,
     "secretScan": true
   },

@@ -12,6 +12,8 @@ import {
   type ConductorCheck,
   formatVerdict,
   isPassingState,
+  type ProjectTestRun,
+  stateOfDiagnostics,
   summarizeVerdict,
 } from "#src/capabilities/enforcement/index.ts";
 import { resolveModel, SqliteModelHealth } from "#src/capabilities/models/index.ts";
@@ -53,6 +55,8 @@ export interface FinalGateHost {
   readonly ownerId: string;
   /** Conductor's own check. Production always wires the real checker. */
   readonly checkTarget: ConductorCheck;
+  /** The project's tests, run by Conductor itself. */
+  readonly testTarget: ProjectTestRun;
 }
 
 /**
@@ -184,7 +188,14 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
       },
       async (context) => {
         // The plan branch's exact commit is judged, never whatever the main folder has checked out.
-        const verdict = host.checkTarget(workspace.root_path, { ref: plan.branch ? (head ?? plan.branch) : null });
+        const ref = plan.branch ? (head ?? plan.branch) : null;
+        const codeVerdict = host.checkTarget(workspace.root_path, { ref });
+        const testFailure = isPassingState(codeVerdict.state)
+          ? await host.testTarget(workspace.root_path, ref ?? "HEAD")
+          : null;
+        const verdict = testFailure
+          ? { ...codeVerdict, state: stateOfDiagnostics([testFailure]), diagnostics: [testFailure] }
+          : codeVerdict;
         if (!isPassingState(verdict.state)) {
           const summary = summarizeVerdict(verdict);
           const output = formatVerdict(verdict);

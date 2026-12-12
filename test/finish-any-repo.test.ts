@@ -8,7 +8,7 @@ import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
-import { standInCompliantCheck } from "#test/conductor-fixture.ts";
+import { standInProject } from "#test/conductor-fixture.ts";
 
 const NOW = 1_700_000_000_000;
 
@@ -43,7 +43,7 @@ function startPlan(root: string) {
   });
   runtime.addSession("rt-1", "ws");
   const conductor = new Conductor({
-    checkTarget: standInCompliantCheck,
+    ...standInProject,
     db,
     clock,
     runtime,

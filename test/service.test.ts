@@ -15,7 +15,7 @@ import { FixedClock, mustExist, mustExist as mustExistRow } from "#src/shared/co
 import { type Database, openDatabase } from "#src/shared/db.ts";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 import { jsonRecord, messageOf, rejectionOf, textIn } from "#test/checked-reads.ts";
-import { pendingApproval, standInCompliantCheck } from "#test/conductor-fixture.ts";
+import { pendingApproval, standInProject } from "#test/conductor-fixture.ts";
 
 interface Ctx {
   db: Database;
@@ -43,7 +43,7 @@ function setup(): Ctx {
   });
   runtime.addSession("rt-1", "ws");
   const conductor = new Conductor({
-    checkTarget: standInCompliantCheck,
+    ...standInProject,
     db,
     clock,
     runtime,
@@ -108,7 +108,7 @@ describe("service flows", () => {
   test("a second daemon cannot attach to a leased session", () => {
     ctx.conductor.attachSession(ctx.sessionId, "tester");
     const other = new Conductor({
-      checkTarget: standInCompliantCheck,
+      ...standInProject,
       db: ctx.db,
       clock: ctx.clock,
       runtime: ctx.runtime,
@@ -270,7 +270,7 @@ describe("service flows", () => {
     const runtime = new RecordingRuntime({ now: () => ctx.clock.now() });
     runtime.addSession("rt-1", "ws");
     const conductor = new Conductor({
-      checkTarget: standInCompliantCheck,
+      ...standInProject,
       db: ctx.db,
       clock: ctx.clock,
       runtime,

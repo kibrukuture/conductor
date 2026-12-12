@@ -1,6 +1,6 @@
-import { asRecord, recordList } from "#src/shared/core.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { asRecord, recordList } from "#src/shared/core.ts";
 
 const ROOT = process.cwd();
 const WORKFLOW = join(ROOT, ".github", "workflows", "ci.yml");
@@ -40,9 +40,7 @@ function checkWorkflow(workflow: Record<string, unknown>): Finding[] {
   findings.push(check(names.includes("merge_group"), "merge_group trigger"));
 
   const permissions = workflow["permissions"];
-  findings.push(
-    check(asRecord(permissions)?.["contents"] === "read", "contents: read permission"),
-  );
+  findings.push(check(asRecord(permissions)?.["contents"] === "read", "contents: read permission"));
 
   const jobs = workflow["jobs"];
   const shard = asRecord(asRecord(jobs)?.["shard"]);
@@ -57,16 +55,36 @@ function checkWorkflow(workflow: Record<string, unknown>): Finding[] {
   const shardSteps = gateSteps(shard);
   const shardRuns = shardSteps.map((step) => (typeof step["run"] === "string" ? step["run"] : ""));
   const shardUses = shardSteps.map((step) => (typeof step["uses"] === "string" ? step["uses"] : ""));
-  findings.push(check(shardUses.some((use) => use.startsWith("oven-sh/setup-bun")), "shard setup-bun action"));
-  findings.push(check(shardRuns.some((run) => run.includes("bun install")), "shard bun install runs"));
+  findings.push(
+    check(
+      shardUses.some((use) => use.startsWith("oven-sh/setup-bun")),
+      "shard setup-bun action",
+    ),
+  );
+  findings.push(
+    check(
+      shardRuns.some((run) => run.includes("bun install")),
+      "shard bun install runs",
+    ),
+  );
   findings.push(
     check(
       shardRuns.some((run) => run.includes("playwright install --with-deps chromium")),
       "shard installs Chromium and system dependencies",
     ),
   );
-  findings.push(check(shardRuns.some((run) => run.includes("apt-get install -y ffmpeg")), "shard installs ffmpeg"));
-  findings.push(check(shardRuns.some((run) => run.startsWith(SHARD)), "shard uses the native --shard command"));
+  findings.push(
+    check(
+      shardRuns.some((run) => run.includes("apt-get install -y ffmpeg")),
+      "shard installs ffmpeg",
+    ),
+  );
+  findings.push(
+    check(
+      shardRuns.some((run) => run.startsWith(SHARD)),
+      "shard uses the native --shard command",
+    ),
+  );
 
   const checks = asRecord(asRecord(jobs)?.["checks"]);
   findings.push(check(checks !== null, "job checks exists"));
@@ -76,9 +94,24 @@ function checkWorkflow(workflow: Record<string, unknown>): Finding[] {
   const checkSteps = gateSteps(checks);
   const runs = checkSteps.map((step) => (typeof step["run"] === "string" ? step["run"] : ""));
   const uses = checkSteps.map((step) => (typeof step["uses"] === "string" ? step["uses"] : ""));
-  findings.push(check(uses.some((use) => use.startsWith("oven-sh/setup-bun")), "setup-bun action"));
-  findings.push(check(runs.some((run) => run.includes("bun install")), "bun install runs"));
-  findings.push(check(runs.some((run) => run.includes("tools:install")), "type tools install runs"));
+  findings.push(
+    check(
+      uses.some((use) => use.startsWith("oven-sh/setup-bun")),
+      "setup-bun action",
+    ),
+  );
+  findings.push(
+    check(
+      runs.some((run) => run.includes("bun install")),
+      "bun install runs",
+    ),
+  );
+  findings.push(
+    check(
+      runs.some((run) => run.includes("tools:install")),
+      "type tools install runs",
+    ),
+  );
   findings.push(check(runs.includes(GATE), "exact gate:checks command runs"));
 
   const gate = asRecord(asRecord(jobs)?.["gate"]);
@@ -137,7 +170,6 @@ if (!parsed.workflow) process.exit(1);
 const findings = checkWorkflow(parsed.workflow);
 for (const finding of findings) console.log(`${finding.ok ? "ok" : "FAIL"} ${finding.detail}`);
 if (findings.some((finding) => !finding.ok)) process.exit(1);
-
 
 console.log(`ci-workflow: workflow structure is valid, running the gate: ${GATE}`);
 if (!runGate()) {

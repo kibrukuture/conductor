@@ -1,4 +1,5 @@
 ---
+
 name: type-safety
 description: Writing or reviewing TypeScript in Conductor, or fixing a failure from the strict type, assertion, schema or lint gates. Use when a change adds a type, a decoder, an assertion or touches an external boundary.
 ---

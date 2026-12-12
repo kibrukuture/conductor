@@ -2,6 +2,8 @@ import { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { z } from "zod";
+import { parseTrailers } from "#src/capabilities/truth/index.ts";
 import {
   assertNonBlank,
   assertRegions,
@@ -10,13 +12,8 @@ import {
   recordTerminal,
   replayCast,
 } from "#src/capabilities/visual/index.ts";
-import { parseTrailers } from "#src/capabilities/truth/index.ts";
-import { decode, checkedRow, checkedRows, countRowSchema } from "#src/shared/schema.ts";
-import { z } from "zod";
+import { checkedRow, checkedRows, countRowSchema, decode } from "#src/shared/schema.ts";
 import { defaultDatabasePath } from "#src/shared/state-dir.ts";
-
-
-
 
 /**
  * The final live proof. `--capture` reads one real plan from the database and
@@ -35,14 +32,27 @@ const GATE_COMMANDS = [
   "bun run lint:conductor-check",
   "bun test --parallel=1",
   "bunx tsc --noEmit",
-  "bunx biome check .",
+  "bun run lint",
 ] as const;
 
-const planRowSchema = z.object({ id: z.string(), title: z.string(), goal: z.string(), status: z.string(), version: z.number() });
+const planRowSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  goal: z.string(),
+  status: z.string(),
+  version: z.number(),
+});
 
 type PlanRow = z.infer<typeof planRowSchema>;
 
-const stepRowSchema = z.object({ id: z.string(), key: z.string(), title: z.string(), status: z.string(), attempt_count: z.number(), max_attempts: z.number() });
+const stepRowSchema = z.object({
+  id: z.string(),
+  key: z.string(),
+  title: z.string(),
+  status: z.string(),
+  attempt_count: z.number(),
+  max_attempts: z.number(),
+});
 
 type StepRow = z.infer<typeof stepRowSchema>;
 
@@ -101,7 +111,11 @@ function planIdFromBranch(): string {
 function readPlan(db: Database, planId: string): { plan: PlanRow; steps: StepRow[] } {
   const plan = checkedRow(planRowSchema, db.query("SELECT * FROM plans WHERE id = ?").get(planId));
   if (!plan) throw new Error(`plan ${planId} is not in the database`);
-  const steps = checkedRows(stepRowSchema, db.query("SELECT * FROM steps WHERE plan_id = ? AND plan_version = ? ORDER BY created_at").all(planId, plan.version),
+  const steps = checkedRows(
+    stepRowSchema,
+    db
+      .query("SELECT * FROM steps WHERE plan_id = ? AND plan_version = ? ORDER BY created_at")
+      .all(planId, plan.version),
   );
   if (steps.length === 0) throw new Error(`plan ${planId} has no steps`);
   return { plan, steps };
@@ -122,7 +136,9 @@ function planCommits(planId: string): { sha: string; step: string | null }[] {
 function evidenceBundles(planId: string): number {
   const db = new Database(DB_PATH, { readonly: true });
   try {
-    const found = checkedRow(countRowSchema, db
+    const found = checkedRow(
+      countRowSchema,
+      db
         .query(
           `SELECT COUNT(*) AS n FROM runs WHERE step_id IN (SELECT id FROM steps WHERE plan_id = ?)
            AND evidence_path IS NOT NULL AND evidence_hash IS NOT NULL`,
@@ -268,7 +284,9 @@ async function capture(): Promise<void> {
     },
   };
   writeFileSync(join(OUT, "proof.json"), `${JSON.stringify(finalProof, null, 2)}\n`);
-  console.log(`captured ${plan.id}: ${done}/${steps.length} steps, ${video.frames} frames, ${cast.outputEvents} cast events`);
+  console.log(
+    `captured ${plan.id}: ${done}/${steps.length} steps, ${video.frames} frames, ${cast.outputEvents} cast events`,
+  );
 }
 
 function readProof(): Proof {
@@ -307,7 +325,11 @@ async function check(): Promise<boolean> {
     db.close();
   }
   const done = steps.filter((step) => step.status === "done").length;
-  checks.push({ name: "one real plan", ok: done > 0, detail: `${plan.id}: ${done}/${steps.length} done, status ${plan.status}` });
+  checks.push({
+    name: "one real plan",
+    ok: done > 0,
+    detail: `${plan.id}: ${done}/${steps.length} done, status ${plan.status}`,
+  });
 
   const shot = proof.screenshot.path;
   let shotOk = existsSync(shot);
@@ -339,13 +361,19 @@ async function check(): Promise<boolean> {
     cast.events > 0 &&
     cast.outputEvents > 0 &&
     cast.exitCode === 0;
-  checks.push({ name: "terminal cast", ok: castOk, detail: `${cast.path} (${cast.outputEvents} output events, exit ${cast.exitCode})` });
+  checks.push({
+    name: "terminal cast",
+    ok: castOk,
+    detail: `${cast.path} (${cast.outputEvents} output events, exit ${cast.exitCode})`,
+  });
 
   const db2 = new Database(DB_PATH, { readonly: true });
   let isBundleOk = false;
   let bundleDetail = "no bound evidence bundle";
   try {
-    const runs = checkedRows(z.object({ evidence_path: z.string(), evidence_hash: z.string(), key: z.string() }), db2
+    const runs = checkedRows(
+      z.object({ evidence_path: z.string(), evidence_hash: z.string(), key: z.string() }),
+      db2
         .query(
           `SELECT r.evidence_path, r.evidence_hash, s.key FROM runs r JOIN steps s ON s.id = r.step_id
            WHERE s.plan_id = ? AND r.evidence_path IS NOT NULL AND r.evidence_hash IS NOT NULL
@@ -382,7 +410,10 @@ async function check(): Promise<boolean> {
   checks.push({
     name: "master contains the plan commits",
     ok: commits.length > 0 && missing.length === 0,
-    detail: missing.length === 0 ? `${commits.length} commits are ancestors of ${BASE}` : `missing ${missing.map((commit) => commit.sha.slice(0, 7)).join(", ")}`,
+    detail:
+      missing.length === 0
+        ? `${commits.length} commits are ancestors of ${BASE}`
+        : `missing ${missing.map((commit) => commit.sha.slice(0, 7)).join(", ")}`,
   });
 
   for (const entry of checks) console.log(`${entry.ok ? "ok" : "FAIL"} ${entry.name}: ${entry.detail}`);

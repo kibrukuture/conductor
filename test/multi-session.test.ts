@@ -9,7 +9,7 @@ import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
-import { standInCompliantCheck } from "#test/conductor-fixture.ts";
+import { standInProject } from "#test/conductor-fixture.ts";
 
 describe("generalization: many sessions and workspaces in one Conductor", () => {
   test("two plans in two workspaces run concurrently and stay isolated", async () => {
@@ -28,7 +28,7 @@ describe("generalization: many sessions and workspaces in one Conductor", () => 
     runtime.addSession("rt-a", "ws-a");
     runtime.addSession("rt-b", "ws-b");
     const conductor = new Conductor({
-      checkTarget: standInCompliantCheck,
+      ...standInProject,
       db,
       clock,
       runtime,

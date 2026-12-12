@@ -1,4 +1,5 @@
 ---
+
 name: repo-structure
 description: Organizing files and folders, naming modules, or deciding where new code belongs. Use when creating a file or moving code.
 ---

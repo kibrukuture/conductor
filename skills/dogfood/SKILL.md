@@ -1,4 +1,5 @@
 ---
+
 name: dogfood
 description: Exercising a change the way a user does before claiming it works. Use when a step adds a CLI command, HTTP route, MCP tool, UI screen, or an error path.
 ---

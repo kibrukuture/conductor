@@ -36,7 +36,12 @@ setting at all (see the enforcement plan, PR-2). The settings shape:
   },
   "classifier": { "askThreshold": 30, "proposeThreshold": 71 },
   "budgets": { "workspace": { "maxTokens": 2000000, "maxMinutes": 480, "maxAttempts": 40, "maxConcurrent": 2 } },
-  "approvals": { "channels": ["cli"], "planExpiryMinutes": 30, "permissionExpiryMinutes": 10, "mergeExpiryMinutes": 1440 },
+  "approvals": {
+    "channels": ["cli"],
+    "planExpiryMinutes": 30,
+    "permissionExpiryMinutes": 10,
+    "mergeExpiryMinutes": 1440
+  },
   "prompt": { "tokenBudget": 12000 },
   "policy": { "blockPlanOnBlockedStep": true },
   "logging": { "level": "info", "redactPromptBodies": true },
@@ -164,16 +169,16 @@ MCP server configuration in OpenCode:
 Everything Conductor trusts lives outside the project it drives, because the
 agent working in that project can read and write every file there:
 
-| What | Where |
-|---|---|
-| Database | `<state>/workspaces/<name>-<hash>/conductor.db` (unless `databasePath` is set) |
-| Owner settings (models, tokens) | `<state>/settings.json`, written by Conductor's own commands |
-| HTTP token | `<state>/workspaces/<name>-<hash>/token` |
-| Kill switch | `<state>/workspaces/<name>-<hash>/KILL` |
-| Daemon lock | `<state>/workspaces/<name>-<hash>/daemon.lock` |
-| Recorded step commands (`record: true`) | `<state>/workspaces/<name>-<hash>/evidence/steps/<step>/<run>/` |
-| Final-gate evidence and plan videos | `<state>/workspaces/<name>-<hash>/evidence/plans`, `videos` |
-| Failure frames | `<state>/workspaces/<name>-<hash>/frames/<step>/` |
+| What                                    | Where                                                                          |
+| --------------------------------------- | ------------------------------------------------------------------------------ |
+| Database                                | `<state>/workspaces/<name>-<hash>/conductor.db` (unless `databasePath` is set) |
+| Owner settings (models, tokens)         | `<state>/settings.json`, written by Conductor's own commands                   |
+| HTTP token                              | `<state>/workspaces/<name>-<hash>/token`                                       |
+| Kill switch                             | `<state>/workspaces/<name>-<hash>/KILL`                                        |
+| Daemon lock                             | `<state>/workspaces/<name>-<hash>/daemon.lock`                                 |
+| Recorded step commands (`record: true`) | `<state>/workspaces/<name>-<hash>/evidence/steps/<step>/<run>/`                |
+| Final-gate evidence and plan videos     | `<state>/workspaces/<name>-<hash>/evidence/plans`, `videos`                    |
+| Failure frames                          | `<state>/workspaces/<name>-<hash>/frames/<step>/`                              |
 
 `<state>` is `CONDUCTOR_STATE_HOME` when set, else
 `~/Library/Application Support/Conductor` on macOS and
@@ -224,13 +229,13 @@ Conductor starts OpenCode itself, one program per prompt, in a sandbox. See the
 
 ## Integrations
 
-| Integration | Reads | Writes |
-| --- | --- | --- |
-| linear | Issues and comments | Plan and PR links when enabled |
-| sentry | New and regressed issues with context | None |
-| slack | Messages when task creation is enabled | Notifications and approvals |
-| notion | Pages and database rows | Only when `writeEnabled` |
-| github | Issues and pull requests | Optional comments |
+| Integration | Reads                                  | Writes                         |
+| ----------- | -------------------------------------- | ------------------------------ |
+| linear      | Issues and comments                    | Plan and PR links when enabled |
+| sentry      | New and regressed issues with context  | None                           |
+| slack       | Messages when task creation is enabled | Notifications and approvals    |
+| notion      | Pages and database rows                | Only when `writeEnabled`       |
+| github      | Issues and pull requests               | Optional comments              |
 
 Every external item is normalized and deduplicated by a stable key, so one
 external event creates at most one task.
@@ -263,3 +268,15 @@ Leases have a TTL (60 seconds by default). After a crash, restart and run
 `conductor daemon` (which recovers on startup) or `conductor tick`. Runs that
 were `running` become `uncertain` and are only resolved by runtime evidence.
 A new daemon cannot drive a session until the old lease expires.
+
+## What Conductor sets up in a project
+
+Before an agent starts a step, and again before its work is checked, Conductor
+writes `tsconfig.json`, `"type": "module"` and the `#src/*` and `#test/*`
+imports of `package.json`, the usual lines of `.gitignore`, and formats the
+changed files. The rest of `package.json` is the project's. The check reads no
+setting of the project, and a script of `package.json` never counts as proof.
+
+When every step is done, Conductor runs `bun test` itself on a fresh copy of the
+finished commit. Failing tests go back to the agent, and so does a project
+without a test that ran.

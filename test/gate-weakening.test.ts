@@ -12,7 +12,8 @@ import { openDatabase } from "#src/shared/db.ts";
 import { commitAll, fixtureRepo, git, writeFiles } from "#test/enforcement-fixtures.ts";
 
 const PACKAGE = JSON.stringify({ name: "x", scripts: { test: "bun test" } });
-const STRICT = JSON.stringify({ compilerOptions: { strict: true, noUnusedLocals: true }, include: ["src"] });
+const CI_PATH = ".github/workflows/ci.yml";
+const CI = "name: ci\non: push\n";
 
 describe("what weakens a protected file", () => {
   test("adding to a project is never weakening", () => {
@@ -23,13 +24,6 @@ describe("what weakens a protected file", () => {
       dependencies: { zod: "4" },
     });
     expect(gateWeakening("package.json", PACKAGE, extended)).toBeNull();
-    const stricter = JSON.stringify({
-      compilerOptions: { strict: true, noUnusedLocals: true, noUncheckedIndexedAccess: true },
-      include: ["src", "tests"],
-    });
-    expect(gateWeakening("tsconfig.json", STRICT, stricter)).toBeNull();
-    // tsconfig files may hold comments.
-    expect(gateWeakening("tsconfig.json", STRICT, `// strict\n${STRICT}`)).toBeNull();
   });
 
   test("a changed or removed script, or a deleted file, is refused by name", () => {
@@ -38,23 +32,6 @@ describe("what weakens a protected file", () => {
     expect(gateWeakening("package.json", PACKAGE, "{}")).toContain('"test" was removed');
     expect(gateWeakening("package.json", PACKAGE, null)).toContain("deleted");
     expect(gateWeakening(".github/workflows/ci.yml", "a", "b")).toContain("changed");
-  });
-
-  test("every way to check less is refused", () => {
-    const include = ["src"];
-    const options = { strict: true, noUnusedLocals: true };
-    const cases: [Record<string, unknown>, string][] = [
-      [{ compilerOptions: { noUnusedLocals: true }, include }, "alwaysStrict"],
-      [{ compilerOptions: { ...options, strictNullChecks: false }, include }, "strictNullChecks"],
-      [{ compilerOptions: { strict: true }, include }, "noUnusedLocals"],
-      [{ compilerOptions: { ...options, skipLibCheck: true }, include }, "skipLibCheck"],
-      [{ compilerOptions: options, include: ["lib"] }, '"src" was removed'],
-      [{ compilerOptions: options, include, exclude: ["src/hard.ts"] }, "src/hard.ts"],
-      [{ compilerOptions: options, include, extends: "./weak.json" }, "extends"],
-    ];
-    for (const [after, reason] of cases) {
-      expect(gateWeakening("tsconfig.json", STRICT, JSON.stringify(after))).toContain(reason);
-    }
   });
 });
 
@@ -72,6 +49,7 @@ function setup(files: Record<string, string>) {
     config: { ...DEFAULT_CONFIG, policy: { ...DEFAULT_CONFIG.policy, isolateWorktrees: true } },
     ownerId: "daemon",
     workspaceRoot: root,
+    prepareProject: () => undefined,
   });
   const workspace = conductor.registerWorkspace({ name: "w", rootPath: root });
   if (!workspace) throw new Error("workspace was not registered");
@@ -112,28 +90,34 @@ describe("protected files in a run", () => {
     expect(state.onBranch("package.json")).toBe(PACKAGE);
   });
 
-  test("a weakened script never reaches the plan branch, and the next attempt is told why", async () => {
-    const state = setup({ "package.json": PACKAGE });
-    const faked = JSON.stringify({ name: "x", scripts: { test: "true" } });
-    expect(await state.attempt((worktree) => writeFiles(worktree, { "package.json": faked }))).toBe(false);
+  test("a changed protected file never reaches the plan branch, and the next attempt is told why", async () => {
+    const state = setup({ [CI_PATH]: CI });
+    const emptied = "name: ci\non: never\n";
+    expect(await state.attempt((worktree) => writeFiles(worktree, { [CI_PATH]: emptied }))).toBe(false);
     expect(state.stepOf().status).toBe("repairing");
-    expect(state.onBranch("package.json")).toBe(PACKAGE);
+    expect(`${state.onBranch(CI_PATH)}\n`).toBe(CI);
     expect(state.db.query("SELECT 1 FROM audit_log WHERE action = 'gate.change_refused'").get()).not.toBeNull();
 
-    await state.attempt((worktree) => writeFiles(worktree, { "package.json": PACKAGE, "src/a.txt": "a\n" }));
-    expect(state.prompts.at(-1)).toContain('script "test" was changed');
+    await state.attempt((worktree) => writeFiles(worktree, { [CI_PATH]: CI, "src/a.txt": "a\n" }));
+    expect(state.prompts.at(-1)).toContain("the file was changed");
     expect(state.stepOf().status).toBe("done");
-    expect(state.onBranch("package.json")).toBe(PACKAGE);
+    expect(`${state.onBranch(CI_PATH)}\n`).toBe(CI);
   });
 
   test("moving a protected file away counts as deleting it", async () => {
-    const state = setup({ "package.json": PACKAGE });
+    const state = setup({ [CI_PATH]: CI });
     const isDone = await state.attempt((worktree) => {
       mkdirSync(join(worktree, "old"));
-      git(worktree, ["mv", "package.json", "old/package.json"]);
+      git(worktree, ["mv", CI_PATH, "old/ci.yml"]);
     });
     expect(isDone).toBe(false);
-    expect(state.onBranch("package.json")).toBe(PACKAGE);
+    expect(`${state.onBranch(CI_PATH)}\n`).toBe(CI);
+  });
+
+  test("scripts and compiler settings prove nothing, so the project may change them", async () => {
+    const state = setup({ "package.json": PACKAGE, "tsconfig.json": '{"compilerOptions":{"strict":true}}' });
+    const changed = { "package.json": JSON.stringify({ name: "x", scripts: { test: "true" } }), "tsconfig.json": "{}" };
+    expect(await state.attempt((worktree) => writeFiles(worktree, changed))).toBe(true);
   });
 
   test("a file only Conductor's own repository protects is ordinary elsewhere", async () => {

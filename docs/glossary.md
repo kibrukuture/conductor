@@ -705,38 +705,38 @@ never edited; the next change appends a new one.
 
 ## Synonyms the gate normalizes
 
-| Word in code | Canonical concept | Rule |
-|---|---|---|
-| verdict, review result, finding | verdict | The verifier's outcome, never an acceptance result. |
-| check, assertion, criterion | acceptance criterion | One mechanical check. |
-| evidence, proof, shot | artifact | Use `artifact` for the row; `evidence` only for the policy-required visual set. |
-| chat, thread, conversation | session | `session` is the stored identity; `thread` is a runtime word. |
-| attempt | step attempt | `runs.attempt`; never the `attempts` row, which is a prompt send. |
-| lock | lease | `lease` is the domain word. |
-| quota, limit | budget | The configured allowance; `used_*` counters are its state. |
-| summary, projection | compaction | The act and its stored artifact. |
-| snapshot | project-start snapshot | A baseline is different; it is compared against. |
+| Word in code                    | Canonical concept      | Rule                                                                            |
+| ------------------------------- | ---------------------- | ------------------------------------------------------------------------------- |
+| verdict, review result, finding | verdict                | The verifier's outcome, never an acceptance result.                             |
+| check, assertion, criterion     | acceptance criterion   | One mechanical check.                                                           |
+| evidence, proof, shot           | artifact               | Use `artifact` for the row; `evidence` only for the policy-required visual set. |
+| chat, thread, conversation      | session                | `session` is the stored identity; `thread` is a runtime word.                   |
+| attempt                         | step attempt           | `runs.attempt`; never the `attempts` row, which is a prompt send.               |
+| lock                            | lease                  | `lease` is the domain word.                                                     |
+| quota, limit                    | budget                 | The configured allowance; `used_*` counters are its state.                      |
+| summary, projection             | compaction             | The act and its stored artifact.                                                |
+| snapshot                        | project-start snapshot | A baseline is different; it is compared against.                                |
 
 ## Schema map
 
-| Table | Concept |
-|---|---|
-| `workspaces` | workspace root and its policy snapshot |
-| `policies` | named, enableable workspace rule sets |
-| `sessions` | session and classification |
-| `leases` | exclusive driver claim |
-| `plans`, `plan_versions`, `steps` | plan, version, step |
-| `runs`, `attempts` | dispatch and prompt send |
-| `approvals` | decision requests and tokens |
-| `artifacts` | tracked files |
-| `budgets`, `budget_ledger` | quota and spend |
-| `campaigns`, `planning_requests`, `tasks` | long goal, planner attempt, imported work |
-| `events`, `outbox`, `integration_cursors` | occurrence, delivery, resume point |
-| `memories`, `search_index` | recall and search |
-| `model_health` | per-model cooldown |
-| `audit_log` | who changed what |
-| `schema_migrations` | applied schema order |
-| `truth_events` | commit, tree, evidence and hash-chained truth per step |
-| `sessions` (busy marker) | when the current thread turn became busy |
-| `runs` (worktree columns) | the worktree a live run owns and its base commit |
-| `runs` (truth columns) | per-run base/result commit, tree, paths and evidence |
+| Table                                     | Concept                                                |
+| ----------------------------------------- | ------------------------------------------------------ |
+| `workspaces`                              | workspace root and its policy snapshot                 |
+| `policies`                                | named, enableable workspace rule sets                  |
+| `sessions`                                | session and classification                             |
+| `leases`                                  | exclusive driver claim                                 |
+| `plans`, `plan_versions`, `steps`         | plan, version, step                                    |
+| `runs`, `attempts`                        | dispatch and prompt send                               |
+| `approvals`                               | decision requests and tokens                           |
+| `artifacts`                               | tracked files                                          |
+| `budgets`, `budget_ledger`                | quota and spend                                        |
+| `campaigns`, `planning_requests`, `tasks` | long goal, planner attempt, imported work              |
+| `events`, `outbox`, `integration_cursors` | occurrence, delivery, resume point                     |
+| `memories`, `search_index`                | recall and search                                      |
+| `model_health`                            | per-model cooldown                                     |
+| `audit_log`                               | who changed what                                       |
+| `schema_migrations`                       | applied schema order                                   |
+| `truth_events`                            | commit, tree, evidence and hash-chained truth per step |
+| `sessions` (busy marker)                  | when the current thread turn became busy               |
+| `runs` (worktree columns)                 | the worktree a live run owns and its base commit       |
+| `runs` (truth columns)                    | per-run base/result commit, tree, paths and evidence   |

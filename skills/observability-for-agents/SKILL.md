@@ -1,4 +1,5 @@
 ---
+
 name: observability-for-agents
 description: Adding metrics, spans, logs or audit events to Conductor, or tracing what a dispatch actually did. Use when a change must stay explainable after it ships.
 ---

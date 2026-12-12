@@ -32,7 +32,8 @@ function openReadOnly(): Database {
 }
 
 function requireIdentifier(identifier: string | undefined, label: string): string {
-  if (!identifier || !IDENTIFIER.test(identifier)) fail(`${label} is not a plain identifier: ${identifier ?? "(missing)"}`);
+  if (!identifier || !IDENTIFIER.test(identifier))
+    fail(`${label} is not a plain identifier: ${identifier ?? "(missing)"}`);
   return identifier;
 }
 

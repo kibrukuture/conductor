@@ -14,7 +14,7 @@ import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { type Clock, mustExist, toJson } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { checkedRow } from "#src/shared/schema.ts";
-import { makeCtx, projectDir, standInCompliantCheck } from "#test/conductor-fixture.ts";
+import { makeCtx, projectDir, standInProject } from "#test/conductor-fixture.ts";
 
 const PROOF = `bun -e "if (!require('node:fs').existsSync('added.txt')) process.exit(1)"`;
 
@@ -183,7 +183,7 @@ function runImpossibleStep(verdict: (count: number) => string) {
   const db = openDatabase(":memory:");
   const config = { ...DEFAULT_CONFIG, daemon: { ...DEFAULT_CONFIG.daemon, tickMs: 5 } };
   const conductor = new Conductor({
-    checkTarget: standInCompliantCheck,
+    ...standInProject,
     db,
     clock,
     runtime,

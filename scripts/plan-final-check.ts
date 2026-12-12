@@ -1,6 +1,6 @@
-import { recordList } from "#src/shared/core.ts";
 import { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
+import { recordList } from "#src/shared/core.ts";
 import { defaultDatabasePath } from "#src/shared/state-dir.ts";
 
 /**
@@ -53,9 +53,7 @@ function commandsOf(finalCheckJson: string | null): string[] {
 }
 
 export function refusedBrowserCommands(finalCheckJson: string | null): string[] {
-  return commandsOf(finalCheckJson).filter((command) =>
-    BROWSER_TOKENS.some((token) => command.includes(token)),
-  );
+  return commandsOf(finalCheckJson).filter((command) => BROWSER_TOKENS.some((token) => command.includes(token)));
 }
 
 function changesProofArea(steps: readonly PlanStepAudit[]): boolean {
@@ -103,11 +101,11 @@ function readPlans(db: Database): PlanAudit[] {
         )
         .all(plan.id, plan.id),
     ).map((step) => ({
-        planId: plan.id,
-        title: typeof step["title"] === "string" ? step["title"] : "",
-        description: typeof step["description"] === "string" ? step["description"] : "",
-        acceptanceJson: typeof step["acceptance_json"] === "string" ? step["acceptance_json"] : "",
-      }));
+      planId: plan.id,
+      title: typeof step["title"] === "string" ? step["title"] : "",
+      description: typeof step["description"] === "string" ? step["description"] : "",
+      acceptanceJson: typeof step["acceptance_json"] === "string" ? step["acceptance_json"] : "",
+    }));
     stepsByPlan.set(plan.id, steps);
   }
   return plans.map((plan) => ({ ...plan, steps: stepsByPlan.get(plan.id) ?? [] }));
@@ -119,9 +117,7 @@ function openDatabase(): Database {
   return new Database(path, { readonly: true });
 }
 
-const FIXTURE_BROWSER = JSON.stringify([
-  { kind: "command", command: "bun test ./test/proofs/browser-dogfood.ts" },
-]);
+const FIXTURE_BROWSER = JSON.stringify([{ kind: "command", command: "bun test ./test/proofs/browser-dogfood.ts" }]);
 
 function main(argv: readonly string[]): number {
   if (argv.includes("--fixture")) {
@@ -144,7 +140,8 @@ function main(argv: readonly string[]): number {
     const outcome = auditPlans(readPlans(db));
     if (outcome.refused.length > 0 || outcome.missingProof.length > 0) {
       for (const entry of outcome.refused) console.error(`refused browser final check: ${entry}`);
-      for (const planId of outcome.missingProof) console.error(`plan ${planId} changes a proof area without a proof step`);
+      for (const planId of outcome.missingProof)
+        console.error(`plan ${planId} changes a proof area without a proof step`);
       return 1;
     }
     console.log("plan final checks are default-only");

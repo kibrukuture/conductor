@@ -13,7 +13,7 @@ import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { type Clock, FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { messageOf, rejectionOf } from "#test/checked-reads.ts";
-import { projectDir, standInCompliantCheck } from "#test/conductor-fixture.ts";
+import { projectDir, standInProject } from "#test/conductor-fixture.ts";
 
 const NOW = 1_700_000_000_000;
 const MINUTE = 60_000;
@@ -67,7 +67,7 @@ class PlanningRuntime extends FakeRuntime {
 function engine(runtime: FakeRuntime, clock: Clock = new FixedClock(NOW), root = realpathSync(projectDir())) {
   const db = openDatabase(":memory:");
   const conductor = new Conductor({
-    checkTarget: standInCompliantCheck,
+    ...standInProject,
     db,
     clock,
     runtime,

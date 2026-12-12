@@ -8,6 +8,7 @@ suite green and has a regression test.
 Problem: memories accumulate, duplicate and go stale, and recall degrades.
 
 Design:
+
 - Config `memory.consolidateDays` (default 0, off), `memory.maxPerWorkspace`
   (default 500).
 - `consolidateMemories(now)`: normalize text (lowercase, collapse whitespace),
@@ -25,6 +26,7 @@ Problem: every delegate is the same shape, with no notion of an explorer, a
 reviewer or a heavy implementer.
 
 Design:
+
 - `StepInput.delegate.kind?: "explore" | "review" | "implement" | "test"` and
   `tier?: "small" | "standard" | "large"`.
 - The child plan's steps inherit a model role: `explore` -> plan, `review` ->
@@ -42,6 +44,7 @@ entry, and a child without a kind behaves as before.
 Problem: the agent cannot see the engine's own state while it works.
 
 Design:
+
 - New read-only MCP tools: `conductor_runs_list` (recent runs with step, status,
   duration), `conductor_events_recent` (recent normalized events), and
   `conductor_metrics_get` (the metrics snapshot when one is configured).

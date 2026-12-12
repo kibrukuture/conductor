@@ -6,7 +6,7 @@ import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
-import { projectDir, standInCompliantCheck } from "#test/conductor-fixture.ts";
+import { projectDir, standInProject } from "#test/conductor-fixture.ts";
 
 const PROJECT_ROOT = projectDir();
 
@@ -17,7 +17,7 @@ describe("soak (fast)", () => {
     const runtime = new FakeRuntime({ now: () => clock.now() });
     runtime.addSession("rt-soak", "ws");
     const conductor = new Conductor({
-      checkTarget: standInCompliantCheck,
+      ...standInProject,
       db,
       clock,
       runtime,

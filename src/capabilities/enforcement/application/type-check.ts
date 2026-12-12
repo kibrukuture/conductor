@@ -1,55 +1,19 @@
 import { existsSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import type { Diagnostic } from "typescript-compiler";
 import * as ts from "typescript-compiler";
 import { anyLeaks, UNTYPED_IMPORT_CODE } from "#src/capabilities/enforcement/application/any-leaks.ts";
 import { scanProject } from "#src/capabilities/enforcement/application/project-scan.ts";
 import { typedTraps } from "#src/capabilities/enforcement/application/typed-traps.ts";
+import { COMPILER_OPTIONS, libsFor } from "#src/capabilities/enforcement/domain/compiler-options.ts";
 import { CHECK_RULES } from "#src/capabilities/enforcement/domain/rule-catalog.ts";
 import type { CheckDiagnostic } from "#src/capabilities/enforcement/domain/verdict.ts";
-import { asRecord } from "#src/shared/core.ts";
 
 /**
  * The target is type-checked with Conductor's compiler and Conductor's
- * settings. The target's tsconfig may only say where things are (paths, jsx,
- * lib, types); it can never turn a strictness flag off,
- * and its `extends` is not followed.
+ * settings. Nothing in its own tsconfig.json is read: a setting that only says
+ * where things are can still hide a file or swap a type.
  */
-const TARGET_OPTION_KEYS: readonly string[] = ["paths", "baseUrl", "jsx", "lib", "types"];
-
-const BASE_OPTIONS: Readonly<Record<string, unknown>> = {
-  lib: ["ESNext"],
-  target: "ESNext",
-  module: "Preserve",
-  moduleDetection: "force",
-  jsx: "react-jsx",
-  types: ["bun"],
-  moduleResolution: "bundler",
-  allowImportingTsExtensions: true,
-  verbatimModuleSyntax: true,
-};
-
-const FORCED_OPTIONS: Readonly<Record<string, unknown>> = {
-  strict: true,
-  exactOptionalPropertyTypes: true,
-  noPropertyAccessFromIndexSignature: true,
-  noUncheckedIndexedAccess: true,
-  noImplicitOverride: true,
-  noFallthroughCasesInSwitch: true,
-  noImplicitReturns: true,
-  noUnusedLocals: true,
-  noUnusedParameters: true,
-  allowUnreachableCode: false,
-  allowUnusedLabels: false,
-  strictBuiltinIteratorReturn: true,
-  erasableSyntaxOnly: true,
-  noUncheckedSideEffectImports: true,
-  allowJs: false,
-  checkJs: false,
-  noEmit: true,
-  skipLibCheck: true,
-};
-
 function typeError(file: string, line: number, column: number, code: number, text: string): CheckDiagnostic {
   return {
     ruleId: `${CHECK_RULES.typeError.id}-${code}`,
@@ -61,23 +25,10 @@ function typeError(file: string, line: number, column: number, code: number, tex
   };
 }
 
-/** Only the location options of the target's own tsconfig, as raw JSON. */
-function targetLocationOptions(root: string): { options: Record<string, unknown>; errors: CheckDiagnostic[] } {
-  const path = join(root, "tsconfig.json");
-  if (!existsSync(path)) return { options: {}, errors: [] };
-  const parsed = ts.readConfigFile(path, (file) => ts.sys.readFile(file));
-  if (parsed.error) {
-    const text = ts.flattenDiagnosticMessageText(parsed.error.messageText, " ");
-    return { options: {}, errors: [typeError("tsconfig.json", 1, 1, parsed.error.code, text)] };
-  }
-  const config: unknown = parsed.config;
-  const compilerOptions = asRecord(asRecord(config)?.["compilerOptions"]);
-  if (!compilerOptions) return { options: {}, errors: [] };
-  const options: Record<string, unknown> = {};
-  for (const key of TARGET_OPTION_KEYS) {
-    if (key in compilerOptions) options[key] = compilerOptions[key];
-  }
-  return { options, errors: [] };
+/** The types of Bun, from the project when it has them. A project is not refused for a package only the check needs. */
+function bunTypesPath(root: string): string {
+  if (existsSync(join(root, "node_modules", "@types", "bun"))) return "bun";
+  return dirname(Bun.resolveSync("@types/bun/package.json", import.meta.dir));
 }
 
 function toDiagnostic(root: string, diagnostic: Diagnostic): CheckDiagnostic {
@@ -89,12 +40,10 @@ function toDiagnostic(root: string, diagnostic: Diagnostic): CheckDiagnostic {
   return typeError(path, position.line + 1, position.character + 1, diagnostic.code, text);
 }
 
-/** Every type error in the target's TypeScript sources under the forced settings. */
-export function typeCheck(root: string, sourceFiles: readonly string[]): CheckDiagnostic[] {
-  const target = targetLocationOptions(root);
-  const raw = { ...BASE_OPTIONS, ...target.options, ...FORCED_OPTIONS };
+/** Every type error in the target's TypeScript sources under Conductor's settings. */
+export function typeCheck(root: string, sourceFiles: readonly string[], files: readonly string[]): CheckDiagnostic[] {
+  const raw = { ...COMPILER_OPTIONS, lib: libsFor(files), types: [bunTypesPath(root)] };
   const compilerConfig = ts.convertCompilerOptionsFromJson(raw, root);
-  const errors = [...target.errors, ...compilerConfig.errors.map((diagnostic) => toDiagnostic(root, diagnostic))];
   const host = ts.createCompilerHost(compilerConfig.options, true);
   // Type roots and relative lookups resolve from the target, never from Conductor's cwd.
   host.getCurrentDirectory = () => root;
@@ -109,7 +58,6 @@ export function typeCheck(root: string, sourceFiles: readonly string[]): CheckDi
     .filter((diagnostic) => diagnostic.code !== UNTYPED_IMPORT_CODE)
     .map((diagnostic) => toDiagnostic(root, diagnostic));
   return [
-    ...errors,
     ...findings,
     ...anyLeaks(program, root, sourceFiles),
     ...typedTraps(program, root, sourceFiles),

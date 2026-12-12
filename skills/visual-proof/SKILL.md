@@ -1,4 +1,5 @@
 ---
+
 name: visual-proof
 description: Proving a UI change with visual evidence. Use when changing an interface, styling, layout, or anything a person sees.
 ---

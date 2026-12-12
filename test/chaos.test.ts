@@ -13,7 +13,7 @@ import { FakeRuntime, type RuntimeCapabilities, type RuntimeEvent } from "#src/r
 import { FixedClock, mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { checkedRow } from "#src/shared/schema.ts";
-import { projectDir, standInCompliantCheck } from "#test/conductor-fixture.ts";
+import { projectDir, standInProject } from "#test/conductor-fixture.ts";
 
 const PROJECT_ROOT = projectDir();
 
@@ -62,7 +62,7 @@ describe("chaos", () => {
     runtime.addSession("rt-1", "ws");
     const dbA = openDatabase(dbPath);
     const a = new Conductor({
-      checkTarget: standInCompliantCheck,
+      ...standInProject,
       db: dbA,
       clock,
       runtime,
@@ -91,7 +91,7 @@ describe("chaos", () => {
 
     const dbB = openDatabase(dbPath);
     const b = new Conductor({
-      checkTarget: standInCompliantCheck,
+      ...standInProject,
       db: dbB,
       clock,
       runtime,
@@ -124,7 +124,7 @@ describe("chaos", () => {
     const runtime = new FakeRuntime({ now: () => clock.now() });
     runtime.addSession("rt", "ws");
     const a = new Conductor({
-      checkTarget: standInCompliantCheck,
+      ...standInProject,
       db,
       clock,
       runtime,
@@ -139,7 +139,7 @@ describe("chaos", () => {
     a.attachSession(session.id, "t");
     clock.advance(61_000);
     const b = new Conductor({
-      checkTarget: standInCompliantCheck,
+      ...standInProject,
       db,
       clock,
       runtime,
@@ -157,7 +157,7 @@ describe("chaos", () => {
     const runtime = new FakeRuntime({ now: () => clock.now() });
     runtime.addSession("rt", "ws");
     const a = new Conductor({
-      checkTarget: standInCompliantCheck,
+      ...standInProject,
       db,
       clock,
       runtime,
@@ -173,7 +173,7 @@ describe("chaos", () => {
     expect(mustExist(getActiveLease(db, session.id), "getActiveLease(db, session.id)").owner_id).toBe("a");
     clock.advance(61_000);
     const b = new Conductor({
-      checkTarget: standInCompliantCheck,
+      ...standInProject,
       db,
       clock,
       runtime,
@@ -193,7 +193,7 @@ describe("chaos", () => {
     const runtime = new FakeRuntime();
     runtime.addSession("rt", "ws");
     const conductor = new Conductor({
-      checkTarget: standInCompliantCheck,
+      ...standInProject,
       db,
       clock,
       runtime,
@@ -220,7 +220,7 @@ describe("chaos", () => {
     const clock = new FixedClock(1_000);
     const runtime = new FakeRuntime();
     const conductor = new Conductor({
-      checkTarget: standInCompliantCheck,
+      ...standInProject,
       db,
       clock,
       runtime,
@@ -245,7 +245,7 @@ describe("chaos", () => {
     const streaming = new StreamingRuntime({ now: () => clock.now() });
     streaming.addSession("rt", "ws");
     const conductor = new Conductor({
-      checkTarget: standInCompliantCheck,
+      ...standInProject,
       db,
       clock,
       runtime: streaming,
@@ -258,7 +258,7 @@ describe("chaos", () => {
     );
     conductor.ensureSession({ workspaceId: workspace.id, runtimeSessionId: "rt" });
     const push = new Conductor({
-      checkTarget: standInCompliantCheck,
+      ...standInProject,
       db,
       clock,
       runtime: streaming,
@@ -294,7 +294,7 @@ describe("chaos", () => {
     const runtime = new FakeRuntime({ now: () => clock.now() });
     runtime.addSession("rt", "ws");
     const conductor = new Conductor({
-      checkTarget: standInCompliantCheck,
+      ...standInProject,
       db,
       clock,
       runtime,

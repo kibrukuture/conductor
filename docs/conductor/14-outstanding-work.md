@@ -11,16 +11,16 @@ to external events across many sessions and workspaces.
 
 ## Status tags
 
-| Tag | Meaning |
-|---|---|
-| REAL | Code exists and a test passes, verified in this session |
-| REAL, OFF | Code exists and passes, but disabled in `conductor.json` |
-| REAL, UNCOMMITTED | Exists only in the working tree, a reset erases it |
-| INERT | Code exists, but its required input is absent, so the path can never run |
-| PARTIAL | Some of it exists, not the whole behaviour |
-| NOT BUILT | No code at all |
-| DESIGN ONLY | Written design, no code |
-| UNVERIFIED | Not checked in this audit, do not assume either way |
+| Tag               | Meaning                                                                  |
+| ----------------- | ------------------------------------------------------------------------ |
+| REAL              | Code exists and a test passes, verified in this session                  |
+| REAL, OFF         | Code exists and passes, but disabled in `conductor.json`                 |
+| REAL, UNCOMMITTED | Exists only in the working tree, a reset erases it                       |
+| INERT             | Code exists, but its required input is absent, so the path can never run |
+| PARTIAL           | Some of it exists, not the whole behaviour                               |
+| NOT BUILT         | No code at all                                                           |
+| DESIGN ONLY       | Written design, no code                                                  |
+| UNVERIFIED        | Not checked in this audit, do not assume either way                      |
 
 ## The database lies in three ways
 
@@ -50,54 +50,54 @@ These are constraints, not features. They must hold in every change.
 
 ## 1. Plan engine
 
-| Feature | Status | Evidence |
-|---|---|---|
-| Versioned plans, steps, DAG with `dependsOn` | REAL | `src/domain.ts`, plan tables, `test/plans*.test.ts` |
-| Plan document plus executable steps | REAL | `.conductor/plans/*.md`, `createPlan` |
-| Idle-gated dispatch, no queue | REAL | Queue mode removed in `705ceb4`. `src/runtime.ts:33` still accepts `sendMode: "queue"` as a transport option, not the dispatch queue. |
-| Failed step blocks the plan and its dependents | REAL | `policy.blockPlanOnBlockedStep`, hardened in `705ceb4` |
-| Step retries with attempt budget | REAL | `max_attempts`, selfcheck `attempt budgets` |
-| Escalation to a stronger model once | REAL | `policy.escalation`, `src/service.ts:2040` |
-| Repair batch on a blocked step | REAL | campaign planner, `test/campaign*` |
-| Subtask planning from tasks | REAL | `policy.autoPlanFromTasks` |
-| Plan submit and approval | REAL | `POST /plans/{id}/submit`, `conductor_plan_approve` needs a pending approval |
-| Rematerialize a lost runtime session | REAL, OFF | `policy.rematerializeSession` defaults false |
+| Feature                                        | Status    | Evidence                                                                                                                              |
+| ---------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Versioned plans, steps, DAG with `dependsOn`   | REAL      | `src/domain.ts`, plan tables, `test/plans*.test.ts`                                                                                   |
+| Plan document plus executable steps            | REAL      | `.conductor/plans/*.md`, `createPlan`                                                                                                 |
+| Idle-gated dispatch, no queue                  | REAL      | Queue mode removed in `705ceb4`. `src/runtime.ts:33` still accepts `sendMode: "queue"` as a transport option, not the dispatch queue. |
+| Failed step blocks the plan and its dependents | REAL      | `policy.blockPlanOnBlockedStep`, hardened in `705ceb4`                                                                                |
+| Step retries with attempt budget               | REAL      | `max_attempts`, selfcheck `attempt budgets`                                                                                           |
+| Escalation to a stronger model once            | REAL      | `policy.escalation`, `src/service.ts:2040`                                                                                            |
+| Repair batch on a blocked step                 | REAL      | campaign planner, `test/campaign*`                                                                                                    |
+| Subtask planning from tasks                    | REAL      | `policy.autoPlanFromTasks`                                                                                                            |
+| Plan submit and approval                       | REAL      | `POST /plans/{id}/submit`, `conductor_plan_approve` needs a pending approval                                                          |
+| Rematerialize a lost runtime session           | REAL, OFF | `policy.rematerializeSession` defaults false                                                                                          |
 
 ## 2. Acceptance and verification
 
-| Feature | Status | Evidence |
-|---|---|---|
-| Command, file, artifact, model criteria | REAL | `src/verify.ts` discriminated union |
-| Artifact criterion: exists, minBytes, sha256, mustChange, path containment | REAL | `src/verify.ts:171`, `test/artifact.test.ts` 17 tests pass across three files |
-| `weak_artifact` lint | REAL | `src/acceptance.ts:52` |
-| Strong acceptance policy | REAL, OFF | `policy.requireStrongAcceptance` defaults false, not set in `conductor.json` |
-| Independent verifier child per step | REAL | verifier prompt, verdict file, `test/design-review.test.ts` |
-| Verdict must be a file the engine checks | REAL | verdict command reads `.conductor/verdicts/<step>.json` |
-| Negative cases in acceptance | PRACTICE | Required by `conductor-plan` skill, not enforced by code |
+| Feature                                                                    | Status    | Evidence                                                                      |
+| -------------------------------------------------------------------------- | --------- | ----------------------------------------------------------------------------- |
+| Command, file, artifact, model criteria                                    | REAL      | `src/verify.ts` discriminated union                                           |
+| Artifact criterion: exists, minBytes, sha256, mustChange, path containment | REAL      | `src/verify.ts:171`, `test/artifact.test.ts` 17 tests pass across three files |
+| `weak_artifact` lint                                                       | REAL      | `src/acceptance.ts:52`                                                        |
+| Strong acceptance policy                                                   | REAL, OFF | `policy.requireStrongAcceptance` defaults false, not set in `conductor.json`  |
+| Independent verifier child per step                                        | REAL      | verifier prompt, verdict file, `test/design-review.test.ts`                   |
+| Verdict must be a file the engine checks                                   | REAL      | verdict command reads `.conductor/verdicts/<step>.json`                       |
+| Negative cases in acceptance                                               | PRACTICE  | Required by `conductor-plan` skill, not enforced by code                      |
 
 ## 3. Visual evidence
 
-| Feature | Status | Evidence |
-|---|---|---|
-| Screenshot artifact required for a UI step | REAL, OFF | `src/service.ts:1086`, `test/ui-evidence.test.ts`. Policy false in `conductor.json`. |
-| UI detection is generic, no test-workload surfaces | REAL | `ui/`, `desktop/`, `web/`, `.tsx`, `.jsx`, `.html`, `.css`, `.scss`. `.vela` deliberately excluded, fixed in `397facc` |
-| Real renderer for capture | NOT BUILT | `playwright`, `pixelmatch`, `ffmpeg` appear only in `package.json`, used nowhere in `src/`, `bench/` or `test/` |
-| Non-blank pixel assertion and expected regions | PARTIAL | `sharp` and `pixelmatch` installed, no capture or assertion code exists |
-| Baseline diff per page | NOT BUILT | No baseline store |
-| Short video at plan completion | NOT BUILT | `ffmpeg` installed, nothing drives it |
-| Failure frames before and after | NOT BUILT | No failure capture hook |
-| Deterministic renders: fixed viewport, data, clock | NOT BUILT | No renderer to make deterministic yet |
-| Video for the owner, screenshot for the agent | REAL as policy | `skills/visual-proof/SKILL.md`. No engine enforcement of video. |
+| Feature                                            | Status         | Evidence                                                                                                               |
+| -------------------------------------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Screenshot artifact required for a UI step         | REAL, OFF      | `src/service.ts:1086`, `test/ui-evidence.test.ts`. Policy false in `conductor.json`.                                   |
+| UI detection is generic, no test-workload surfaces | REAL           | `ui/`, `desktop/`, `web/`, `.tsx`, `.jsx`, `.html`, `.css`, `.scss`. `.vela` deliberately excluded, fixed in `397facc` |
+| Real renderer for capture                          | NOT BUILT      | `playwright`, `pixelmatch`, `ffmpeg` appear only in `package.json`, used nowhere in `src/`, `bench/` or `test/`        |
+| Non-blank pixel assertion and expected regions     | PARTIAL        | `sharp` and `pixelmatch` installed, no capture or assertion code exists                                                |
+| Baseline diff per page                             | NOT BUILT      | No baseline store                                                                                                      |
+| Short video at plan completion                     | NOT BUILT      | `ffmpeg` installed, nothing drives it                                                                                  |
+| Failure frames before and after                    | NOT BUILT      | No failure capture hook                                                                                                |
+| Deterministic renders: fixed viewport, data, clock | NOT BUILT      | No renderer to make deterministic yet                                                                                  |
+| Video for the owner, screenshot for the agent      | REAL as policy | `skills/visual-proof/SKILL.md`. No engine enforcement of video.                                                        |
 
 ## 4. Design review
 
-| Feature | Status | Evidence |
-|---|---|---|
-| Checklist: hierarchy, spacing, typography, contrast, empty, loading, error, accessibility, motion | REAL | `src/compaction.ts:38` `DESIGN_SECTIONS` |
-| Trigger on rubric text | REAL | `designReviewSections` regex at `src/compaction.ts:51` |
-| Force on every verifier via policy | REAL, OFF | `policy.requireDesignReview` defaults false, not set in `conductor.json` |
-| Verdict fails when a section is missing | REAL | verdict command at `src/service.ts:2789` |
-| Design review skill | NOT BUILT | `skills/design-review/` absent |
+| Feature                                                                                           | Status    | Evidence                                                                 |
+| ------------------------------------------------------------------------------------------------- | --------- | ------------------------------------------------------------------------ |
+| Checklist: hierarchy, spacing, typography, contrast, empty, loading, error, accessibility, motion | REAL      | `src/compaction.ts:38` `DESIGN_SECTIONS`                                 |
+| Trigger on rubric text                                                                            | REAL      | `designReviewSections` regex at `src/compaction.ts:51`                   |
+| Force on every verifier via policy                                                                | REAL, OFF | `policy.requireDesignReview` defaults false, not set in `conductor.json` |
+| Verdict fails when a section is missing                                                           | REAL      | verdict command at `src/service.ts:2789`                                 |
+| Design review skill                                                                               | NOT BUILT | `skills/design-review/` absent                                           |
 
 ## 5. Skills
 
@@ -113,13 +113,13 @@ Existing and loading (7):
 
 Missing, all NOT BUILT:
 
-| Skill | Content it must carry |
-|---|---|
-| `design-review` | How to judge hierarchy, spacing scale, typography, contrast, empty/loading/error states, accessibility and motion. Not just that it renders. |
-| `dogfood` | Drive the product before claiming it works. Enumerate every surface: CLI, API, UI, error paths. Report what was exercised, not what was read. An unexercised surface is unproven. A passing unit test is not a substitute for running the thing. |
-| `naming-and-structure` | Feature-first layout, one public entry per feature, no premature extraction, `feature.layer.ts` naming, one concept per file, delete dead code, docs live with the thing. |
-| `observability-for-agents` | What an agent must emit so a failure is diagnosable without a human watching: structured logs, audit rows, stable error codes, artifacts. |
-| `type-safety` | The deep version. No `any`, no `as` outside boundary parsers, no `!`, no `enum`, no `namespace`, no default exports. Discriminated unions, `assertNever` exhaustiveness, branded ids, parse at the boundary, `readonly`, copies from public APIs, typed tests. |
+| Skill                      | Content it must carry                                                                                                                                                                                                                                          |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `design-review`            | How to judge hierarchy, spacing scale, typography, contrast, empty/loading/error states, accessibility and motion. Not just that it renders.                                                                                                                   |
+| `dogfood`                  | Drive the product before claiming it works. Enumerate every surface: CLI, API, UI, error paths. Report what was exercised, not what was read. An unexercised surface is unproven. A passing unit test is not a substitute for running the thing.               |
+| `naming-and-structure`     | Feature-first layout, one public entry per feature, no premature extraction, `feature.layer.ts` naming, one concept per file, delete dead code, docs live with the thing.                                                                                      |
+| `observability-for-agents` | What an agent must emit so a failure is diagnosable without a human watching: structured logs, audit rows, stable error codes, artifacts.                                                                                                                      |
+| `type-safety`              | The deep version. No `any`, no `as` outside boundary parsers, no `!`, no `enum`, no `namespace`, no default exports. Discriminated unions, `assertNever` exhaustiveness, branded ids, parse at the boundary, `readonly`, copies from public APIs, typed tests. |
 
 A skill is advisory. `naming-and-structure` explains the convention, but the enforcement is
 `bun run lint:naming` (head-noun facts, specificity, siblings, cohesion, synonyms) and
@@ -131,17 +131,17 @@ reader. A skill alone is the AGENTS.md failure mode.
 
 Measured 2026-12-07 with ripgrep and `tsc`:
 
-| Requirement | Status | Evidence |
-|---|---|---|
-| `strict` on, no `any` | PARTIAL | 7 explicit `any` remain, e.g. `src/routing.ts:119` |
-| No `as` outside boundary parsers | NOT MET | 308 raw `as`, 10 of them `as const`, so 298 assertions |
-| No non-null assertions | NOT MET | 76 `!` assertions |
-| `assertNever` on every exhaustive switch | NOT MET | `assertNever` appears once in `src/` |
-| Branded ids | NOT BUILT | No `readonly kind` brand type exists |
-| Parse at boundaries | PARTIAL | MCP and config parsers exist, not uniformly applied |
-| Codebase-wide enforcement | NOT BUILT | No lint rule or type test for `as`, `!`, `enum`, default exports |
-| Full strictest compiler flags | FAILING | 571 `error TS` lines under `exactOptionalPropertyTypes`, `noUnused*`, `noImplicitReturns`, `noPropertyAccessFromIndexSignature`, `allowUnreachableCode: false` |
-| `enum`, `namespace`, default exports | CLEAN | 0 found, so `erasableSyntaxOnly` is free to turn on |
+| Requirement                              | Status    | Evidence                                                                                                                                                       |
+| ---------------------------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `strict` on, no `any`                    | PARTIAL   | 7 explicit `any` remain, e.g. `src/routing.ts:119`                                                                                                             |
+| No `as` outside boundary parsers         | NOT MET   | 308 raw `as`, 10 of them `as const`, so 298 assertions                                                                                                         |
+| No non-null assertions                   | NOT MET   | 76 `!` assertions                                                                                                                                              |
+| `assertNever` on every exhaustive switch | NOT MET   | `assertNever` appears once in `src/`                                                                                                                           |
+| Branded ids                              | NOT BUILT | No `readonly kind` brand type exists                                                                                                                           |
+| Parse at boundaries                      | PARTIAL   | MCP and config parsers exist, not uniformly applied                                                                                                            |
+| Codebase-wide enforcement                | NOT BUILT | No lint rule or type test for `as`, `!`, `enum`, default exports                                                                                               |
+| Full strictest compiler flags            | FAILING   | 571 `error TS` lines under `exactOptionalPropertyTypes`, `noUnused*`, `noImplicitReturns`, `noPropertyAccessFromIndexSignature`, `allowUnreachableCode: false` |
+| `enum`, `namespace`, default exports     | CLEAN     | 0 found, so `erasableSyntaxOnly` is free to turn on                                                                                                            |
 
 This is the largest honesty gap in the repo: the rules exist in a skill and in the
 operating manual, but the code violates them at scale. The skill alone will not fix it.
@@ -248,146 +248,146 @@ stale-thread recovery, no CLI contract check.
 
 ## 7. Observability for agents
 
-| Feature | Status | Evidence |
-|---|---|---|
-| Audit log for every transition | REAL | `audit()` calls throughout `src/service.ts` |
-| Event tape | REAL | `events` table, `readTape` |
-| Run metrics and token settlement | REAL | `settleRunUsage`, `ctp` counters, `metrics` config |
-| Stable typed error codes | REAL | `ConductorError` with codes such as `policy_denied`, `not_found`, `conflict` |
-| Self-check with 11 checks | REAL | `src/selfcheck.ts`: database integrity, daemon lock, leases, in-flight runs, orphaned steps, blocked plans with ready work, stale planning requests, approvals, outbox locks, model cooldowns, attempt budgets |
-| Prompt body redaction | REAL | `logging.redactPromptBodies` |
-| A skill that teaches agents what to emit | NOT BUILT | `skills/observability-for-agents/` absent |
+| Feature                                  | Status    | Evidence                                                                                                                                                                                                       |
+| ---------------------------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Audit log for every transition           | REAL      | `audit()` calls throughout `src/service.ts`                                                                                                                                                                    |
+| Event tape                               | REAL      | `events` table, `readTape`                                                                                                                                                                                     |
+| Run metrics and token settlement         | REAL      | `settleRunUsage`, `ctp` counters, `metrics` config                                                                                                                                                             |
+| Stable typed error codes                 | REAL      | `ConductorError` with codes such as `policy_denied`, `not_found`, `conflict`                                                                                                                                   |
+| Self-check with 11 checks                | REAL      | `src/selfcheck.ts`: database integrity, daemon lock, leases, in-flight runs, orphaned steps, blocked plans with ready work, stale planning requests, approvals, outbox locks, model cooldowns, attempt budgets |
+| Prompt body redaction                    | REAL      | `logging.redactPromptBodies`                                                                                                                                                                                   |
+| A skill that teaches agents what to emit | NOT BUILT | `skills/observability-for-agents/` absent                                                                                                                                                                      |
 
 ## 8. Dogfooding
 
-| Feature | Status | Evidence |
-|---|---|---|
-| A rule that an unexercised surface is unproven | NOT BUILT | No skill, no prompt line |
-| Surface enumeration in the step prompt | NOT BUILT | Not in `composePrompt` |
+| Feature                                        | Status    | Evidence                        |
+| ---------------------------------------------- | --------- | ------------------------------- |
+| A rule that an unexercised surface is unproven | NOT BUILT | No skill, no prompt line        |
+| Surface enumeration in the step prompt         | NOT BUILT | Not in `composePrompt`          |
 | A recorded list of surfaces exercised per plan | NOT BUILT | No artifact or audit row for it |
 
 ## 9. Model configuration through MCP
 
-| Feature | Status | Evidence |
-|---|---|---|
-| `conductor_models_get` | PARTIAL | Returns roles plus health, not the live catalog with labels, context limits and variants (`src/mcp.ts:534`) |
-| `conductor_models_validate` | NOT BUILT | No tool |
-| `conductor_models_catalog` | NOT BUILT | No tool |
-| `conductor_models_set` persists to disk | NOT BUILT | `setRoleModels` mutates memory only (`src/service.ts:2089`); only the CLI writes `conductor.json` via `writeRoleModels` (`src/routing.ts:118`) |
-| Set changes `runtime.t3code.model` | NOT BUILT | Two separate fields, MCP touches one |
-| Atomic write: temp, fsync, rename | PARTIAL | `writeRoleModels` uses plain `writeFileSync`, not atomic |
-| `models.changed` audit with before and after | NOT BUILT | No such audit event |
-| Validate variant against the catalog | NOT BUILT | Parses `#variant` but does not check the model offers it |
-| Refuse SubQ unless explicitly allowed | NOT BUILT | No guard |
-| No hard-coded model list | NOT MET | `src/mcp.ts:524` example, 11 files under `bench/` and `demo/` |
-| Engine default model | CORRECT BY DESIGN | `src/config.ts:188` has empty role lists, nothing baked in |
-| Live model location | FACT | `conductor.json` lines 10, 20, 23, 26 |
+| Feature                                      | Status            | Evidence                                                                                                                                       |
+| -------------------------------------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `conductor_models_get`                       | PARTIAL           | Returns roles plus health, not the live catalog with labels, context limits and variants (`src/mcp.ts:534`)                                    |
+| `conductor_models_validate`                  | NOT BUILT         | No tool                                                                                                                                        |
+| `conductor_models_catalog`                   | NOT BUILT         | No tool                                                                                                                                        |
+| `conductor_models_set` persists to disk      | NOT BUILT         | `setRoleModels` mutates memory only (`src/service.ts:2089`); only the CLI writes `conductor.json` via `writeRoleModels` (`src/routing.ts:118`) |
+| Set changes `runtime.t3code.model`           | NOT BUILT         | Two separate fields, MCP touches one                                                                                                           |
+| Atomic write: temp, fsync, rename            | PARTIAL           | `writeRoleModels` uses plain `writeFileSync`, not atomic                                                                                       |
+| `models.changed` audit with before and after | NOT BUILT         | No such audit event                                                                                                                            |
+| Validate variant against the catalog         | NOT BUILT         | Parses `#variant` but does not check the model offers it                                                                                       |
+| Refuse SubQ unless explicitly allowed        | NOT BUILT         | No guard                                                                                                                                       |
+| No hard-coded model list                     | NOT MET           | `src/mcp.ts:524` example, 11 files under `bench/` and `demo/`                                                                                  |
+| Engine default model                         | CORRECT BY DESIGN | `src/config.ts:188` has empty role lists, nothing baked in                                                                                     |
+| Live model location                          | FACT              | `conductor.json` lines 10, 20, 23, 26                                                                                                          |
 
 ## 10. Auth and transport
 
-| Feature | Status | Evidence |
-|---|---|---|
-| One forced refresh on a 401 | REAL | `src/oauth.ts:309`, `src/mcp-http.ts:136` |
-| Re-init a stale MCP session | REAL | `src/mcp-http.ts` |
-| Single auto-reauth consent flow | REAL but INERT | `src/service.ts:3333` returns false without `runtime.t3code.mcpUrl` |
-| Reauth timeout from config | REAL | `auth.reauthTimeoutMs` |
-| Health probe with backoff | REAL | `src/service.ts:2541`, `src/health.ts` |
-| Dispatch pause on unhealthy runtime | REAL | `4051436` |
-| Then ask the human, only after the ladder | REAL | approval stays pending on timeout |
-| Decide MCP URL or CLI-only | OPEN | `mcpUrl` removed from `conductor.json`; CLI is the de facto path |
+| Feature                                   | Status         | Evidence                                                            |
+| ----------------------------------------- | -------------- | ------------------------------------------------------------------- |
+| One forced refresh on a 401               | REAL           | `src/oauth.ts:309`, `src/mcp-http.ts:136`                           |
+| Re-init a stale MCP session               | REAL           | `src/mcp-http.ts`                                                   |
+| Single auto-reauth consent flow           | REAL but INERT | `src/service.ts:3333` returns false without `runtime.t3code.mcpUrl` |
+| Reauth timeout from config                | REAL           | `auth.reauthTimeoutMs`                                              |
+| Health probe with backoff                 | REAL           | `src/service.ts:2541`, `src/health.ts`                              |
+| Dispatch pause on unhealthy runtime       | REAL           | `4051436`                                                           |
+| Then ask the human, only after the ladder | REAL           | approval stays pending on timeout                                   |
+| Decide MCP URL or CLI-only                | OPEN           | `mcpUrl` removed from `conductor.json`; CLI is the de facto path    |
 
 ## 11. Runtime resilience
 
-| Feature | Status | Evidence |
-|---|---|---|
-| Singleton daemon lock | REAL | `src/selfcheck.ts:30`, `src/cli.ts:606` |
-| Daemon supervisor plist | REAL, JUST LANDED | `deploy/com.conductor.daemon.plist` has absolute paths and no placeholder; `deploy/install-daemon.sh` appeared during this audit |
-| Recover on every tick, not only at start | NOT VERIFIED | Other session's plan step `recover-on-tick` |
-| Stall detection from runtime activity | NOT VERIFIED | Other session's plan step `stall-activity` |
-| Dead thread maps to `not_found` | NOT BUILT | No mapping for `Thread ... is no longer available` |
-| `createSession` on the CLI adapter | NOT BUILT | Other session's `reconnect-taxonomy` |
-| Max run time and stall time caps | REAL | `daemon.maxRunMs`, `daemon.stallMs` |
-| Disk space guard before dispatch | REAL | `daemon.minFreeBytes` |
+| Feature                                  | Status            | Evidence                                                                                                                         |
+| ---------------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Singleton daemon lock                    | REAL              | `src/selfcheck.ts:30`, `src/cli.ts:606`                                                                                          |
+| Daemon supervisor plist                  | REAL, JUST LANDED | `deploy/com.conductor.daemon.plist` has absolute paths and no placeholder; `deploy/install-daemon.sh` appeared during this audit |
+| Recover on every tick, not only at start | NOT VERIFIED      | Other session's plan step `recover-on-tick`                                                                                      |
+| Stall detection from runtime activity    | NOT VERIFIED      | Other session's plan step `stall-activity`                                                                                       |
+| Dead thread maps to `not_found`          | NOT BUILT         | No mapping for `Thread ... is no longer available`                                                                               |
+| `createSession` on the CLI adapter       | NOT BUILT         | Other session's `reconnect-taxonomy`                                                                                             |
+| Max run time and stall time caps         | REAL              | `daemon.maxRunMs`, `daemon.stallMs`                                                                                              |
+| Disk space guard before dispatch         | REAL              | `daemon.minFreeBytes`                                                                                                            |
 
 ## 12. Compaction and context
 
-| Feature | Status | Evidence |
-|---|---|---|
-| Mechanical projection, original tape kept | REAL | `src/compaction.ts`, `test/compaction.test.ts` |
-| Facts verbatim, data not instructions | REAL | `FACTS_HEADER`, prompt framing |
-| Scored trigger over several signals | REAL | `decideCompaction` |
-| Min fill, cooldown, hysteresis | REAL | policy weights in `CompactionPolicy` |
-| Canary verification against the database | REAL | `test/compaction-canary.test.ts`, `compaction-canary-loop.test.ts` |
-| Checkpoint and re-injection of project rules | REAL | `compaction-reinject.test.ts` |
-| Strategy selection and paired eval | REAL | `compaction-strategy.test.ts`, 992-case report in `compaction-results.md` |
+| Feature                                        | Status            | Evidence                                                                                                       |
+| ---------------------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------- |
+| Mechanical projection, original tape kept      | REAL              | `src/compaction.ts`, `test/compaction.test.ts`                                                                 |
+| Facts verbatim, data not instructions          | REAL              | `FACTS_HEADER`, prompt framing                                                                                 |
+| Scored trigger over several signals            | REAL              | `decideCompaction`                                                                                             |
+| Min fill, cooldown, hysteresis                 | REAL              | policy weights in `CompactionPolicy`                                                                           |
+| Canary verification against the database       | REAL              | `test/compaction-canary.test.ts`, `compaction-canary-loop.test.ts`                                             |
+| Checkpoint and re-injection of project rules   | REAL              | `compaction-reinject.test.ts`                                                                                  |
+| Strategy selection and paired eval             | REAL              | `compaction-strategy.test.ts`, 992-case report in `compaction-results.md`                                      |
 | Compaction on a runtime with no `contextUsage` | REAL, UNCOMMITTED | `fillUnknown` in `src/compaction.ts`, gate removed in `src/service.ts`; `test/compaction-t3.test.ts` untracked |
-| Tape scoped per session | NOT BUILT | `events` has no `session_id` |
-| Canary loop wiring on T3 | PARTIAL | Tests exist, live wiring unproven |
-| Prompt budget 12k, profile deliberate | REAL | `conductor.json` `prompt` |
-| Re-inject rules after every compaction | REAL | verified by `compaction-reinject.test.ts` |
+| Tape scoped per session                        | NOT BUILT         | `events` has no `session_id`                                                                                   |
+| Canary loop wiring on T3                       | PARTIAL           | Tests exist, live wiring unproven                                                                              |
+| Prompt budget 12k, profile deliberate          | REAL              | `conductor.json` `prompt`                                                                                      |
+| Re-inject rules after every compaction         | REAL              | verified by `compaction-reinject.test.ts`                                                                      |
 
 ## 13. Database and performance
 
-| Feature | Status | Evidence |
-|---|---|---|
-| `bun:sqlite`, WAL, `FULL` durability | REAL | `src/db.ts`, `conductor.json` |
-| `mmap_size` 256MB, `cache_size` about 20MB | REAL | `src/db.ts` |
-| Payloads as files plus hashes | REAL | `artifacts` table, `runArtifact` |
-| FTS5 search | REAL | `conductor search`, schema |
-| Guarded updates for every transition | REAL by convention | `WHERE status = ...` updates across `src/service.ts` |
-| Migration tests | REAL | `test/migrations*`, `sqlite-migrations` skill |
-| No hand-patching state | PRACTICE | Violations are forbidden, not detectable by code |
+| Feature                                    | Status             | Evidence                                             |
+| ------------------------------------------ | ------------------ | ---------------------------------------------------- |
+| `bun:sqlite`, WAL, `FULL` durability       | REAL               | `src/db.ts`, `conductor.json`                        |
+| `mmap_size` 256MB, `cache_size` about 20MB | REAL               | `src/db.ts`                                          |
+| Payloads as files plus hashes              | REAL               | `artifacts` table, `runArtifact`                     |
+| FTS5 search                                | REAL               | `conductor search`, schema                           |
+| Guarded updates for every transition       | REAL by convention | `WHERE status = ...` updates across `src/service.ts` |
+| Migration tests                            | REAL               | `test/migrations*`, `sqlite-migrations` skill        |
+| No hand-patching state                     | PRACTICE           | Violations are forbidden, not detectable by code     |
 
 ## 14. Classifier
 
-| Feature | Status | Evidence |
-|---|---|---|
-| Rule-based classifier, no LLM call | REAL | `src/classifier.ts` |
-| Configurable thresholds | REAL | `classifier.askThreshold`, `proposeThreshold`, env overrides |
-| Threshold version recorded | REAL | `classifier.version = "rules-1"` |
-| Reasons visible and testable | UNVERIFIED | Need to read `src/classifier.ts` and its tests before claiming |
-| Ask, propose and auto-plan routing | REAL | `src/service.ts:812` |
+| Feature                            | Status     | Evidence                                                       |
+| ---------------------------------- | ---------- | -------------------------------------------------------------- |
+| Rule-based classifier, no LLM call | REAL       | `src/classifier.ts`                                            |
+| Configurable thresholds            | REAL       | `classifier.askThreshold`, `proposeThreshold`, env overrides   |
+| Threshold version recorded         | REAL       | `classifier.version = "rules-1"`                               |
+| Reasons visible and testable       | UNVERIFIED | Need to read `src/classifier.ts` and its tests before claiming |
+| Ask, propose and auto-plan routing | REAL       | `src/service.ts:812`                                           |
 
 ## 15. Approvals and permissions
 
-| Feature | Status | Evidence |
-|---|---|---|
-| Plan, permission and merge approvals | REAL | `approvals` config, `decide` |
-| Expiry per kind | REAL | `planExpiryMinutes`, `permissionExpiryMinutes`, `mergeExpiryMinutes` |
-| Permission modes ask, safe, all | REAL | `policy.permissionMode` |
-| No approval from MCP without a pending approval | REAL | `conductor_plan_approve` requires one |
-| Auto-accept plans | REAL, ON | `policy.autoAcceptPlans: true` in `conductor.json` |
-| Notification sound on plan finish | REAL | `notifications.sound` |
+| Feature                                         | Status   | Evidence                                                             |
+| ----------------------------------------------- | -------- | -------------------------------------------------------------------- |
+| Plan, permission and merge approvals            | REAL     | `approvals` config, `decide`                                         |
+| Expiry per kind                                 | REAL     | `planExpiryMinutes`, `permissionExpiryMinutes`, `mergeExpiryMinutes` |
+| Permission modes ask, safe, all                 | REAL     | `policy.permissionMode`                                              |
+| No approval from MCP without a pending approval | REAL     | `conductor_plan_approve` requires one                                |
+| Auto-accept plans                               | REAL, ON | `policy.autoAcceptPlans: true` in `conductor.json`                   |
+| Notification sound on plan finish               | REAL     | `notifications.sound`                                                |
 
 ## 16. Cost and routing
 
-| Feature | Status | Evidence |
-|---|---|---|
-| Role catalogs with ordered fallbacks | REAL | `models.roles` |
-| Cooldown on model failure | REAL | `model_health`, `recordModelFailure` |
-| Cheapest-first execution option | REAL | `policy.preferCheapExecution` |
-| Per-model prices and budget settlement | REAL | `models.prices`, `settleRunUsage` |
-| Mid-run model switch by the agent | REAL | `conductor_model_switch` |
-| Stale SubQ literals removed | NOT BUILT | `bench/`, `demo/`, `src/mcp.ts:524` |
+| Feature                                | Status    | Evidence                             |
+| -------------------------------------- | --------- | ------------------------------------ |
+| Role catalogs with ordered fallbacks   | REAL      | `models.roles`                       |
+| Cooldown on model failure              | REAL      | `model_health`, `recordModelFailure` |
+| Cheapest-first execution option        | REAL      | `policy.preferCheapExecution`        |
+| Per-model prices and budget settlement | REAL      | `models.prices`, `settleRunUsage`    |
+| Mid-run model switch by the agent      | REAL      | `conductor_model_switch`             |
+| Stale SubQ literals removed            | NOT BUILT | `bench/`, `demo/`, `src/mcp.ts:524`  |
 
 ## 17. Campaigns and supervision
 
-| Feature | Status | Evidence |
-|---|---|---|
-| Campaign driver with a 48 hour budget | REAL | `bench/campaign-day.ts` |
-| One database per campaign | REAL | `CAMPAIGN_DB` |
-| Pidfile per database | REAL | `.conductor/pids/` |
-| launchd supervisor for drivers | REAL | `deploy/com.conductor.campaigns.plist`, `campaign-supervisor.sh` |
-| Two campaigns never drive one thread | PRACTICE | Stated in the skill, not enforced |
-| Repair batch when a step blocks | REAL | campaign planner |
+| Feature                               | Status   | Evidence                                                         |
+| ------------------------------------- | -------- | ---------------------------------------------------------------- |
+| Campaign driver with a 48 hour budget | REAL     | `bench/campaign-day.ts`                                          |
+| One database per campaign             | REAL     | `CAMPAIGN_DB`                                                    |
+| Pidfile per database                  | REAL     | `.conductor/pids/`                                               |
+| launchd supervisor for drivers        | REAL     | `deploy/com.conductor.campaigns.plist`, `campaign-supervisor.sh` |
+| Two campaigns never drive one thread  | PRACTICE | Stated in the skill, not enforced                                |
+| Repair batch when a step blocks       | REAL     | campaign planner                                                 |
 
 ## 18. Research-first instruction
 
-| Feature | Status | Evidence |
-|---|---|---|
-| Detect an unknown API, error, version or compatibility question | REAL | `agent/research.ts`, `detectResearchTriggers` |
-| Order the agent to research with its own tools | REAL | `researchInstruction`, prompt context, `skills/research-first` |
-| Require citations and a saved source artifact | REAL | `saveResearch`, artifact criterion `.conductor/research/<step>.json` |
+| Feature                                                         | Status | Evidence                                                             |
+| --------------------------------------------------------------- | ------ | -------------------------------------------------------------------- |
+| Detect an unknown API, error, version or compatibility question | REAL   | `agent/research.ts`, `detectResearchTriggers`                        |
+| Order the agent to research with its own tools                  | REAL   | `researchInstruction`, prompt context, `skills/research-first`       |
+| Require citations and a saved source artifact                   | REAL   | `saveResearch`, artifact criterion `.conductor/research/<step>.json` |
 
 Triggers encoded: unknown API, unknown error, version or compatibility question,
 external outage, a library upgrade, a behaviour claim about a dependency. A triggered
@@ -396,12 +396,12 @@ supports the claim, and the prompt names the file to write.
 
 ## 19. Takeover policy
 
-| Feature | Status | Evidence |
-|---|---|---|
-| Design document | REAL | `docs/conductor/12-takeover-policy.md` |
-| Priority ladder | REAL | `src/engine/takeover.ts`, `decideTakeover` |
-| Score with hysteresis | REAL | `scoreTakeover`, `PREEMPT_COOLDOWN_MS` |
-| Negative test: a user turn is never steered | REAL | `test/takeover.test.ts` |
+| Feature                                     | Status | Evidence                                   |
+| ------------------------------------------- | ------ | ------------------------------------------ |
+| Design document                             | REAL   | `docs/conductor/12-takeover-policy.md`     |
+| Priority ladder                             | REAL   | `src/engine/takeover.ts`, `decideTakeover` |
+| Score with hysteresis                       | REAL   | `scoreTakeover`, `PREEMPT_COOLDOWN_MS`     |
+| Negative test: a user turn is never steered | REAL   | `test/takeover.test.ts`                    |
 
 This is the largest item that is fully designed and completely unbuilt.
 

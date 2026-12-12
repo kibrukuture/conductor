@@ -12,7 +12,7 @@ import {
 } from "#src/capabilities/enforcement/domain/verdict.ts";
 
 /** Bumped whenever a rule is added, removed or changes meaning. */
-export const CHECKER_VERSION = `cts-8+typescript-${ts.version}`;
+export const CHECKER_VERSION = `cts-9+typescript-${ts.version}`;
 
 export interface ConductorCheckOptions {
   /**
@@ -53,7 +53,7 @@ function inspect(targetRoot: string, ref: string | null): { treeHash: string | n
     for (const file of tree.sourceFiles) {
       diagnostics.push(...scanSyntax(readFileSync(join(checkRoot, file), "utf8"), file, packageDirOf(checkRoot, file)));
     }
-    diagnostics.push(...typeCheck(checkRoot, tree.sourceFiles));
+    diagnostics.push(...typeCheck(checkRoot, tree.sourceFiles, tree.files));
     return { treeHash: tree.treeHash, diagnostics };
   } finally {
     releaseTargetTree(tree);

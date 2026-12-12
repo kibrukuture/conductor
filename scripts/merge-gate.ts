@@ -9,11 +9,7 @@ import {
   type MergeVerdict,
   reviewMergeChunks,
 } from "#src/capabilities/truth/index.ts";
-import { parseJson, asRecord, recordList } from "#src/shared/core.ts";
-
-
-
-
+import { asRecord, parseJson, recordList } from "#src/shared/core.ts";
 
 export interface PriorPlanFacts {
   readonly id: string;

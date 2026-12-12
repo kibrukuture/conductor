@@ -5,12 +5,12 @@ hand-editing `conductor.json`, no editing the provider config, no restart.
 
 ## Tools
 
-| Tool | What it does |
-|---|---|
-| `conductor_models_catalog` | Live catalog: provider, id, label, context, variants, plus current roles |
-| `conductor_models_get` | Same, plus health and the resolved runtime model |
-| `conductor_models_validate` | Validate one reference and variant without writing anything |
-| `conductor_models_set` | Validate, write `conductor.json` atomically, audit `models.changed` |
+| Tool                        | What it does                                                             |
+| --------------------------- | ------------------------------------------------------------------------ |
+| `conductor_models_catalog`  | Live catalog: provider, id, label, context, variants, plus current roles |
+| `conductor_models_get`      | Same, plus health and the resolved runtime model                         |
+| `conductor_models_validate` | Validate one reference and variant without writing anything              |
+| `conductor_models_set`      | Validate, write `conductor.json` atomically, audit `models.changed`      |
 
 ## Examples
 

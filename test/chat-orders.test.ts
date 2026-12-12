@@ -17,7 +17,7 @@ import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { type Clock, ConductorError, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { messageOf } from "#test/checked-reads.ts";
-import { projectDir, standInCompliantCheck } from "#test/conductor-fixture.ts";
+import { projectDir, standInProject } from "#test/conductor-fixture.ts";
 
 const CONFIG = { ...DEFAULT_CONFIG, daemon: { ...DEFAULT_CONFIG.daemon, tickMs: 5 } };
 const step = {
@@ -90,7 +90,7 @@ function engine(folderPath?: string) {
   const root = realpathSync(folderPath ?? projectDir());
   const db = openDatabase(":memory:");
   const runtime = new ChatRuntime();
-  const options = { checkTarget: standInCompliantCheck, db, clock, runtime, ownerId: "daemon", config: CONFIG };
+  const options = { ...standInProject, db, clock, runtime, ownerId: "daemon", config: CONFIG };
   const conductor = new Conductor({ ...options, workspaceRoot: root });
   conductor.registerWorkspace({ name: "w", rootPath: root });
   return { conductor, db, root, runtime };

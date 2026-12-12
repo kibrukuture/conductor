@@ -6,11 +6,11 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { z } from "zod";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { openDatabase } from "#src/shared/db.ts";
-import { defaultDatabasePath } from "#src/shared/state-dir.ts";
-import { z } from "zod";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";
+import { defaultDatabasePath } from "#src/shared/state-dir.ts";
 
 const WORKTREE = process.cwd();
 
@@ -32,7 +32,10 @@ const runPathRowSchema = z.object({ id: z.string(), worktree_path: z.string() })
 
 function countRuns(): { total: number; atRoot: number; isolated: number } {
   const db = openDatabase(defaultDatabasePath(ROOT));
-  const paths = checkedRows(runPathRowSchema, db.query("SELECT id, worktree_path FROM runs WHERE worktree_path IS NOT NULL").all());
+  const paths = checkedRows(
+    runPathRowSchema,
+    db.query("SELECT id, worktree_path FROM runs WHERE worktree_path IS NOT NULL").all(),
+  );
   return {
     total: paths.length,
     atRoot: paths.filter((entry) => entry.worktree_path === ROOT).length,
@@ -94,7 +97,7 @@ function main(): number {
     ),
     bindingDirtyRoot:
       sourceText("src/capabilities/runs/application/binding.ts").includes("git(request.root") &&
-      sourceText("src/capabilities/runs/application/binding.ts").includes("status\", \"--porcelain\""),
+      sourceText("src/capabilities/runs/application/binding.ts").includes('status", "--porcelain"'),
     worktreeFileExists: existsSync(join(ROOT, "src/capabilities/runs/application/worktree.ts")),
     seatWorktreeFileExists: existsSync(join(ROOT, "src/capabilities/sessions/application/seat-worktree.ts")),
   };
