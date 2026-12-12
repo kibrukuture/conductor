@@ -246,6 +246,7 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
     return false;
   }
   let workspaceText = "";
+  let worktreePath: string | null = null;
   if (hasWorktree) {
     try {
       const worktree = createStepWorktree(host.db, {
@@ -256,7 +257,8 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
         now,
         ...(plan.branch ? { baseRef: plan.branch } : {}),
       });
-      workspaceText = `\n\n## Workspace\nWork in ${worktree.path} on branch ${worktree.branch}.${describeStepWork(worktree.work, step.id)}`;
+      worktreePath = worktree.path;
+      workspaceText = `\n\n## Workspace\nWork in ${worktree.path} on branch ${worktree.branch}. Do not commit: Conductor commits what you leave in this folder.${describeStepWork(worktree.work, step.id)}`;
     } catch (error) {
       const detail = `could not create a run worktree: ${String(error)}`;
       // The run never started: close it and hand its attempt back, so the
@@ -276,6 +278,7 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
   try {
     const runReply = await adapter.sendPrompt(target.runtime_session_id, promptText, {
       idempotencyKey: run.id,
+      ...(worktreePath ? { worktree: worktreePath } : {}),
       metadata: { runId: run.id, planId: plan.id, stepId: step.id, title: `${step.key}: ${step.title}` },
     });
     host.runs.markRunning(run.id, now);

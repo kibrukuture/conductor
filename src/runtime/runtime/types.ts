@@ -27,6 +27,8 @@ export interface PromptOptions {
   metadata?: Record<string, unknown>;
   /** How to reach a busy thread: wait (default), queue a new turn, steer, restart. */
   mode?: "auto" | "queue" | "steer" | "restart";
+  /** The only project folder the agent may change. Without one it may only read. */
+  worktree?: string;
 }
 
 export interface RuntimeEvent {
