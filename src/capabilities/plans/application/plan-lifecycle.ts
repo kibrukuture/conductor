@@ -135,11 +135,10 @@ export function submitPlan(host: PlanLifecycleHost, planId: string): { plan: Pla
   if (host.workspaceRoot) {
     refreshPlanBranch({ db: host.db, root: host.workspaceRoot, planId, now });
   }
-  submitPlanRow(host.db, planId, now);
+  attachPlanBranch(host, planId);
   // No human approves a plan: Conductor checked it on admission and its own
   // checks judge every step, so a submitted plan starts at once.
-  attachPlanBranch(host, planId);
-  const activatedPlan = activatePlan(host.db, planId, now);
+  const activatedPlan = submitPlanRow(host.db, planId, now);
   preflightPlan(host, planId);
   return { plan: activatedPlan, approval: null };
 }

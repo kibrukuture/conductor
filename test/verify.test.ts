@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { decodeAcceptance } from "#src/agent/acceptance.ts";
 import { attributeFailure, classifyRetryable, runAcceptance } from "#src/agent/verify.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/index.ts";
 import { ConductorError, mustExist } from "#src/shared/core.ts";
@@ -66,21 +67,8 @@ describe("verification runner", () => {
     expect(failure).toBeInstanceOf(ConductorError);
   });
 
-  test("model acceptance needs a judge and records only the rubric hash", async () => {
-    const cwd = root();
-    const noJudge = await runAcceptance([{ kind: "model", rubric: "the diff is correct" }], { workspaceRoot: cwd });
-    expect(noJudge.hasPassed).toBe(false);
-    expect(noJudge.isRetryable).toBe(false);
-    expect(mustExist(noJudge.results[0], "noJudge.results[0]").detail).not.toContain("the diff is correct");
-
-    const judged = await runAcceptance([{ kind: "model", rubric: "the diff is correct" }], {
-      workspaceRoot: cwd,
-      judge: async () => {
-        await Promise.resolve();
-        return { hasPassed: true, reason: "looks right" };
-      },
-    });
-    expect(judged.hasPassed).toBe(true);
+  test("a step is never passed on an opinion: a criterion a model would judge is refused", () => {
+    expect(decodeAcceptance([{ kind: "model", rubric: "the diff is correct" }])).toBeNull();
   });
 
   test("a timeout kills grandchildren that hold the output pipe", async () => {

@@ -1,5 +1,4 @@
 import type { Database } from "bun:sqlite";
-import type { JudgeContext } from "#src/agent/verify.ts";
 import type { ConductorCheck, ProjectPreparation, ProjectTestRun } from "#src/capabilities/enforcement/index.ts";
 import type { ModelCatalogSource } from "#src/capabilities/models/index.ts";
 import type { Integration } from "#src/runtime/integrations.ts";
@@ -22,7 +21,6 @@ export interface ConductorOptions {
   integrations?: Integration[] | undefined;
   ownerId?: string | undefined;
   workspaceRoot?: string | undefined;
-  judge?: ((rubric: string, context: JudgeContext) => Promise<{ hasPassed: boolean; reason: string }>) | undefined;
   logger?: Logger | undefined;
   notifiers?: Notifier[] | undefined;
   metrics?: Metrics | undefined;

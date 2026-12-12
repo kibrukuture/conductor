@@ -1061,12 +1061,11 @@ Rules:
     "expectedExit": 0,
     "expectedStdout": "0 fail"
   },
-  { "kind": "file", "path": "src/leases.ts", "exists": true, "contains": "withLease" },
-  { "kind": "model", "rubric": "The diff removes the race and adds a test.", "maxTokens": 800 }
+  { "kind": "file", "path": "src/leases.ts", "exists": true, "contains": "withLease" }
 ]
 ```
 
-Commands are preferred. The model kind is a last resort and logs only hashes.
+Commands are preferred. No criterion is judged by a model: an opinion never passes a step.
 
 ### 14.2 Execution
 

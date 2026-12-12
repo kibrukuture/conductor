@@ -35,6 +35,7 @@ import type {
 import { audit } from "#src/engine/domain.ts";
 import { ConductorError, killGroup, messageOf } from "#src/shared/core.ts";
 import { checkedRow, checkedRows, idRowSchema } from "#src/shared/schema.ts";
+import { assertNotOwnSource } from "#src/shared/state-dir.ts";
 
 const planOfRunRowSchema = z.object({ plan_id: z.string() });
 
@@ -127,6 +128,7 @@ export function createRunWorktree(db: Database, request: WorktreeRequest): Workt
   if (run.worktree_path) {
     throw new ConductorError("conflict", `run ${request.runId} already has ${run.worktree_path}`);
   }
+  assertNotOwnSource(request.root);
   const path = worktreePath(request.root, request.planId, request.runId);
   const branchRef = runBranch(request.planId, request.runId);
   const baseCommit = gitText(request.root, ["rev-parse", request.baseRef ?? "HEAD"]);

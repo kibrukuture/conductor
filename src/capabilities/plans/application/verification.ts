@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { join } from "node:path";
 import { z } from "zod";
 import { storedAcceptance } from "#src/agent/acceptance.ts";
-import { attributeFailure, type JudgeContext, runAcceptance } from "#src/agent/verify.ts";
+import { attributeFailure, runAcceptance } from "#src/agent/verify.ts";
 import type { ConductorCheck, ProjectPreparation } from "#src/capabilities/enforcement/index.ts";
 import { checkStepCommit } from "#src/capabilities/plans/application/evidence/step-check.ts";
 import {
@@ -65,7 +65,6 @@ export interface VerificationHost {
   readonly logger: Logger;
   readonly metrics?: Metrics;
   readonly tracer?: Tracer;
-  readonly judge?: (rubric: string, context: JudgeContext) => Promise<{ hasPassed: boolean; reason: string }>;
   changedFiles(rootPath: string): string[];
   /** Conductor's own check. Production always wires the real checker. */
   readonly checkTarget: ConductorCheck;
@@ -241,7 +240,6 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
   const checkCriteria = () =>
     runAcceptance(rest, {
       workspaceRoot: acceptanceRoot,
-      judge: host.judge,
       stepTitle: step.title,
       maxOutputBytes: host.config.tuning.verifyOutputBytes,
       defaultTimeoutMs: host.config.acceptance.defaultTimeoutMs,
