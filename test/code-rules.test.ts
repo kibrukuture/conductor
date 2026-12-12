@@ -12,7 +12,7 @@ describe("every source rule proves itself", () => {
     test(`${rule.id} rejects its bad examples and accepts its good ones`, () => {
       expect(rule.bad.length).toBeGreaterThan(0);
       expect(rule.good.length).toBeGreaterThan(0);
-      for (const source of rule.bad) expect(new Set(ruleIds(source))).toEqual(new Set([rule.id]));
+      for (const source of rule.bad) expect(ruleIds(source)).toEqual([rule.id]);
       for (const source of rule.good) expect(ruleIds(source)).toEqual([]);
     });
   }

@@ -116,6 +116,8 @@ const ALLOWED_KINDS: ReadonlySet<ts.SyntaxKind> = new Set([
   K.MetaProperty,
   K.DotDotDotToken,
   K.QuestionToken,
+  // `let a!: T`: the non-null rule reports it on the declaration.
+  K.ExclamationToken,
   K.QuestionDotToken,
   K.ColonToken,
   // Operators.
