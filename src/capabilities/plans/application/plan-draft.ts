@@ -90,7 +90,7 @@ export async function sendPlanningPrompt(
 ): Promise<void> {
   const session = getSession(host.db, request.session_id);
   if (!session) throw new ConductorError("not_found", `session ${request.session_id}`);
-  if (!session.attached_at || session.detached_at) {
+  if (session.attached_at === null || session.detached_at !== null) {
     throw new ConductorError("policy_denied", "session is not attached; accept the plan approval first");
   }
   try {
@@ -123,7 +123,7 @@ export async function proposePlan(
 ): Promise<{ requestId: string; promptHash: string }> {
   const session = getSession(host.db, input.sessionId);
   if (!session) throw new ConductorError("not_found", `session ${input.sessionId}`);
-  if (!session.attached_at || session.detached_at) {
+  if (session.attached_at === null || session.detached_at !== null) {
     throw new ConductorError("policy_denied", "session is not attached; accept the plan approval first");
   }
   const now = host.now();

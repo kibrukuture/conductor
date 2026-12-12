@@ -223,7 +223,7 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
         host.db.query("UPDATE steps SET model_variant = ? WHERE id = ?").run(to, step.id);
         audit(host.db, now, "system", "session.effort_escalated", "step", step.id, undefined, { from, to });
       }
-    } else if (!step.effort_noted_at) {
+    } else if (step.effort_noted_at === null) {
       audit(host.db, now, "system", "session.effort_unsupported", "step", step.id, undefined, {});
       host.db.query("UPDATE steps SET effort_noted_at = ? WHERE id = ?").run(now, step.id);
     }
@@ -273,7 +273,8 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
   }
   // The marker is outside the composed budget and identifies this run, so a
   // retried send can be recognized in the thread instead of duplicated.
-  const canaryExpected = target.canary_pending_at ? jsonOrNull(canaryFactsSchema, target.canary_expected_json) : null;
+  const canaryExpected =
+    target.canary_pending_at !== null ? jsonOrNull(canaryFactsSchema, target.canary_expected_json) : null;
   const canary = canaryExpected ? `\n\n## Canary\n${buildCanary(canaryExpected)}` : "";
   const promptText = `${composed.text}${canary}${workspaceText}\n\n<!-- conductor:run:${run.id} -->`;
   appendAttempt(host.db, { runId: run.id, number: run.attempt, promptHash: hashString(promptText), now });

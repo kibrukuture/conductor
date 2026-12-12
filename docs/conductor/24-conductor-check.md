@@ -42,6 +42,10 @@ the final gate.
    `eval`, `Proxy`, `Object.assign` and friends (`CTS-DYNAMIC-CODE`), and `import()`
    of a computed path (`CTS-IMPORT-PATH`). A relative import is rejected with its
    exact replacement and the `package.json` line it needs (`CTS-RELATIVE-IMPORT`).
+   Three more are read from the types: a promise that is started and forgotten
+   (`CTS-FORGOTTEN-PROMISE`), a number that may be missing used as a condition or
+   with `||`, where a real 0 counts as missing (`CTS-NUMBER-CONDITION`), and
+   changing a list that came in as a parameter (`CTS-CHANGED-INPUT`).
 4. **No leaked `any` (`CTS-ANY-LEAK`)**, read from the type checker. A value from
    `JSON.parse`, `response.json()` or an untyped package may only go where `unknown`
    is expected, so it has to be decoded before anything reads it. A file with a type

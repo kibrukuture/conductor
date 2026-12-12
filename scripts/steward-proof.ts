@@ -240,7 +240,7 @@ function runProof(conductor: ReturnType<typeof buildConductor>["conductor"]): nu
   if (!workspace) throw new ConductorError("not_found", "workspace is not registered");
   const proofSessionId = resolveProofSessionId(db, workspace.id);
   const session = getSession(db, proofSessionId);
-  if (!session || session.workspace_id !== workspace.id || !session.attached_at || session.detached_at) {
+  if (!session || session.workspace_id !== workspace.id || session.attached_at === null || session.detached_at !== null) {
     throw new ConductorError("policy_denied", `proof session ${proofSessionId} is not attached in this workspace`);
   }
 

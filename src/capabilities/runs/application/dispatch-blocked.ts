@@ -141,7 +141,7 @@ export function reapStaleThreads(db: Database, now: number, stallMs: number): nu
         .query("SELECT MAX(at) AS at FROM audit_log WHERE action = 'thread.stale_running' AND entity_id = ? AND at > ?")
         .get(session.id, now - 60_000),
     );
-    if (!seen?.at) {
+    if (typeof seen?.at !== "number") {
       audit(db, now, "system", "thread.stale_running", "session", session.id, undefined, {
         busySince: session.thread_busy_since,
         runId: run?.id ?? null,

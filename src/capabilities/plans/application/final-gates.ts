@@ -281,7 +281,7 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
           .query("SELECT MAX(at) AS at FROM audit_log WHERE action = ? AND entity_id = ?")
           .get("plan.final_check_waiting", plan.id),
       );
-      if (!lastWaitingAudit?.at || now - lastWaitingAudit.at >= 60_000) {
+      if (typeof lastWaitingAudit?.at !== "number" || now - lastWaitingAudit.at >= 60_000) {
         audit(host.db, now, "system", "plan.final_check_waiting", "plan", plan.id, undefined, {
           reason: "waiting_for_capacity",
           gate: "final-gate",

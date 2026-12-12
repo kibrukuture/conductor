@@ -287,6 +287,21 @@ export const CHECK_RULES = {
     "an unchecked `any` value is used here as if its type were known",
     "Hold it as `unknown` (`const body: unknown = JSON.parse(text)`) and decode it with a schema before using it.",
   ),
+  forgottenPromise: rule(
+    "CTS-FORGOTTEN-PROMISE",
+    "this promise is started and forgotten; its failure reaches nobody and the code goes on too early",
+    "Write `await` before it, or handle its failure with `.catch(...)`. Only work that must go on by itself and handles its own failures may be written `void run()`.",
+  ),
+  numberCondition: rule(
+    "CTS-NUMBER-CONDITION",
+    "0 counts as false here, so a real 0 is treated as if the number were missing",
+    "Say what you mean: `count !== undefined`, `count !== 0`, or `count ?? 5` for a default.",
+  ),
+  changedInput: rule(
+    "CTS-CHANGED-INPUT",
+    "this changes a list that belongs to the caller, who does not expect it",
+    "Make a new list and return it: `list.toSorted(...)`, `list.toReversed()`, `[...list, next]`. The caller then uses what you return.",
+  ),
   typeError: rule(
     "CTS-TSC",
     "type error under Conductor's strict compiler settings",

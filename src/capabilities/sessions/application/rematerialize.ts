@@ -44,7 +44,7 @@ export async function rematerializeLostSessions(
   let paused = 0;
   for (const plan of listPlans(host.db, "active")) {
     const session = getSession(host.db, plan.session_id);
-    if (!session?.attached_at || session.detached_at) continue;
+    if (typeof session?.attached_at !== "number" || session.detached_at !== null) continue;
     const adapter = host.runtimes[session.runtime] ?? host.runtime;
     if (!isAbandoned(host.db, session.id, session.runtime_session_id)) {
       try {

@@ -120,38 +120,31 @@ export function writeRecordingBundle(input: RecordingInput): RecordingManifest {
 }
 
 interface EntryCheck {
-  readonly path: string;
-  readonly record: Record<string, unknown>;
+  /** The file and its record, when there is one to look at further. */
+  readonly found: { readonly path: string; readonly record: Record<string, unknown> } | null;
+  readonly errors: readonly string[];
 }
 
-function checkEntry(
-  entry: unknown,
-  root: string,
-  label: string,
-  errors: string[],
-  isBytesRequired: boolean,
-): EntryCheck | null {
+function checkEntry(entry: unknown, root: string, label: string, isBytesRequired: boolean): EntryCheck {
   const entryRecord = asRecord(entry);
   if (!entryRecord) {
-    errors.push(`${label} entry is missing`);
-    return null;
+    return { found: null, errors: [`${label} entry is missing`] };
   }
   if (typeof entryRecord["path"] !== "string" || entryRecord["path"].trim().length === 0) {
-    errors.push(`${label} has no path`);
-    return null;
+    return { found: null, errors: [`${label} has no path`] };
   }
   const path = resolve(root, entryRecord["path"]);
   if (!existsSync(path)) {
-    errors.push(`${label} file is missing: ${entryRecord["path"]}`);
-    return null;
+    return { found: null, errors: [`${label} file is missing: ${entryRecord["path"]}`] };
   }
+  const errors: string[] = [];
   if (isBytesRequired && (typeof entryRecord["bytes"] !== "number" || entryRecord["bytes"] < 1 || sizeOf(path) < 1)) {
     errors.push(`${label} file is empty: ${entryRecord["path"]}`);
   }
   if (typeof entryRecord["sha256"] !== "string" || entryRecord["sha256"] !== hashOf(path)) {
     errors.push(`${label} hash does not match the file: ${entryRecord["path"]}`);
   }
-  return { path, record: entryRecord };
+  return { found: { path, record: entryRecord }, errors };
 }
 
 /** Every reason the bundle is not a finished recording. Empty means valid. */
@@ -168,7 +161,8 @@ export function auditRecordingBundle(bundlePath: string): string[] {
   const errors: string[] = [];
   const root = dirname(resolve(bundlePath));
 
-  const video = checkEntry(parsedRecord["video"], root, "video", errors, true);
+  const { found: video, errors: videoErrors } = checkEntry(parsedRecord["video"], root, "video", true);
+  errors.push(...videoErrors);
   if (video) {
     if (!VIDEO_SUFFIXES.has(extname(video.path).toLowerCase())) {
       errors.push(`video is not a recording format: ${String(video.record["path"])}`);
@@ -178,7 +172,8 @@ export function auditRecordingBundle(bundlePath: string): string[] {
     }
   }
 
-  const actions = checkEntry(parsedRecord["actions"], root, "action log", errors, false);
+  const { found: actions, errors: actionErrors } = checkEntry(parsedRecord["actions"], root, "action log", false);
+  errors.push(...actionErrors);
   if (actions) {
     if (typeof actions.record["count"] !== "number" || actions.record["count"] < 1) errors.push("action log is empty");
     try {
@@ -194,7 +189,7 @@ export function auditRecordingBundle(bundlePath: string): string[] {
     errors.push("screenshots are missing");
   } else {
     for (const [index, frame] of parsedRecord["screenshots"].entries())
-      checkEntry(frame, root, `screenshot ${index}`, errors, true);
+      errors.push(...checkEntry(frame, root, `screenshot ${index}`, true).errors);
   }
 
   const checkRecord = asRecord(parsedRecord["deterministic"]);

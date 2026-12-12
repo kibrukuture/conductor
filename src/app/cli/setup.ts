@@ -76,7 +76,7 @@ export function createRuntime(config: ConductorConfig, workspaceRoot: string, co
     settings: () => (configPath ? loadConfig(configPath).runtime.opencode : null) ?? settings,
     projectPath: workspaceRoot,
     stateDir: join(workspaceStateDir(workspaceRoot), "agent"),
-    limitMs: config.daemon.maxRunMs || MAX_AGENT_MS,
+    limitMs: config.daemon.maxRunMs > 0 ? config.daemon.maxRunMs : MAX_AGENT_MS,
     ownPorts: [config.http.port],
   });
 }

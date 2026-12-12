@@ -21,7 +21,7 @@ export interface CanaryHost {
  */
 export function checkCanaryOutcome(host: CanaryHost, run: RunRow, payload: Record<string, unknown>, now: number): void {
   const session = getSession(host.db, run.session_id);
-  if (!session?.canary_pending_at) return;
+  if (typeof session?.canary_pending_at !== "number") return;
   const expected = jsonOrNull(canaryFactsSchema, session.canary_expected_json);
   const summary = typeof payload["summary"] === "string" ? payload["summary"] : "";
   const canary: { isOk: boolean; wrongSections: string[] } = expected

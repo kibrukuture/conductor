@@ -79,7 +79,7 @@ export async function checkContextPressure(host: PressureHost): Promise<number> 
       );
       if (decision.compact && (await compactSession(host, session, now, decision.reasons))) flagged++;
     }
-    if (!usage?.limit || usage.limit <= 0) continue;
+    if (typeof usage?.limit !== "number" || usage.limit <= 0) continue;
     const measured = usage.tokens / usage.limit;
     if (session.force_handoff_at !== null) continue;
     if (measured < ratio) continue;

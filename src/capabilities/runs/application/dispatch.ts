@@ -53,7 +53,7 @@ export function diskGuard(host: RunDispatchHost): boolean {
     ),
     "row",
   );
-  if (!last.at || now - last.at >= 60_000) {
+  if (last.at === null || now - last.at >= 60_000) {
     audit(host.db, now, "system", "daemon.disk_low", "workspace", host.workspaceRoot, undefined, {
       freeBytes: free,
       minFreeBytes: host.config.daemon.minFreeBytes,
