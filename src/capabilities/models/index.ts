@@ -23,13 +23,11 @@ export {
   catalogFromCapabilities,
   closestModels,
   createModelCatalog,
-  FallbackCatalogSource,
   type ModelCatalogEntry,
   type ModelCatalogSource,
   OpencodeCatalogSource,
   StaticModelCatalog,
   splitModelId,
-  T3CatalogSource,
   writeJsonAtomic,
 } from "#src/capabilities/models/model-catalog.ts";
 export {

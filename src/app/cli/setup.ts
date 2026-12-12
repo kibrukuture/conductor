@@ -2,7 +2,6 @@ import { existsSync, readFileSync, statfsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { resolveConfig } from "#src/app/config-source.ts";
-import { McpHttpClient } from "#src/app/mcp-http.ts";
 import { createModelCatalog } from "#src/capabilities/models/index.ts";
 import { getSession } from "#src/capabilities/sessions/index.ts";
 import { openRegistry, type Registry } from "#src/engine/registry.ts";
@@ -10,10 +9,9 @@ import { type Conductor, jsonLogger } from "#src/engine/service.ts";
 import { createIntegration, type Integration } from "#src/runtime/integrations.ts";
 import { createNotifiers } from "#src/runtime/notify.ts";
 import { OpenCodeProgram } from "#src/runtime/program/opencode-program.ts";
-import { GenericHttpAdapter, OpenCodeAdapter, type RuntimeAdapter, T3CodeAdapter } from "#src/runtime/runtime.ts";
-import { T3CliAdapter } from "#src/runtime/t3-cli.ts";
-import { type ConductorConfig, t3Transport } from "#src/shared/config.ts";
-import { ConductorError, mustExist, textOf } from "#src/shared/core.ts";
+import { missingRuntime, type RuntimeAdapter } from "#src/runtime/runtime.ts";
+import type { ConductorConfig } from "#src/shared/config.ts";
+import { ConductorError, mustExist } from "#src/shared/core.ts";
 import type { Database } from "#src/shared/db.ts";
 import { createRotatingLogger } from "#src/shared/logging.ts";
 import { checkedRow, countRowSchema, idRowSchema } from "#src/shared/schema.ts";
@@ -68,49 +66,16 @@ export function parseArgs(argv: string[]): Parsed {
 const MAX_AGENT_MS = 6 * 60 * 60_000;
 
 export function createRuntime(config: ConductorConfig, workspaceRoot: string): RuntimeAdapter {
-  switch (config.runtime.id) {
-    case "opencode":
-      if (config.runtime.opencode) {
-        return new OpenCodeProgram({
-          settings: config.runtime.opencode,
-          projectPath: workspaceRoot,
-          stateDir: join(workspaceStateDir(workspaceRoot), "agent"),
-          limitMs: config.daemon.maxRunMs || MAX_AGENT_MS,
-          ownPorts: [config.http.port],
-        });
-      }
-      return new OpenCodeAdapter({
-        baseUrl: config.runtime.baseUrl ?? "http://127.0.0.1:49374",
-        token: config.runtime.token ?? "",
-      });
-    case "generic-http":
-      return new GenericHttpAdapter({
-        baseUrl: config.runtime.baseUrl ?? "http://127.0.0.1:8080",
-        token: config.runtime.token,
-      });
-    case "t3code": {
-      const t3 = config.runtime.t3code;
-      const mode = t3Transport(config);
-      if (mode === "mcp") {
-        if (!t3?.mcpUrl)
-          throw new ConductorError("invalid_input", "the t3code mcp transport needs runtime.t3code.mcpUrl");
-        return new T3CodeAdapter(new McpHttpClient({ url: t3.mcpUrl }), {
-          projectId: t3.projectId,
-          runtimeMode: t3.runtimeMode,
-          modelSelection: t3.provider && t3.model ? { provider: t3.provider, model: t3.model } : undefined,
-        });
-      }
-      return new T3CliAdapter({
-        projectPath: t3?.projectPath ?? config.workspaceRoot ?? process.cwd(),
-        bin: t3?.bin,
-        baseDir: t3?.baseDir,
-        provider: t3?.provider,
-        model: t3?.model,
-      });
-    }
-    default:
-      throw new ConductorError("invalid_input", `unknown runtime ${textOf(config.runtime.id)}`);
-  }
+  const settings = config.runtime.opencode;
+  // Without an agent every command that needs none still works.
+  if (!settings) return missingRuntime();
+  return new OpenCodeProgram({
+    settings,
+    projectPath: workspaceRoot,
+    stateDir: join(workspaceStateDir(workspaceRoot), "agent"),
+    limitMs: config.daemon.maxRunMs || MAX_AGENT_MS,
+    ownPorts: [config.http.port],
+  });
 }
 
 export function createIntegrations(config: ConductorConfig): Integration[] {
@@ -162,20 +127,11 @@ export function buildConductor(
       : jsonLogger(config.logging.level),
     sound: createSoundPlayer(config.notifications.sound),
     integrations: createIntegrations(config),
-    notifiers: createNotifiers(
-      {
-        channels: config.approvals.channels,
-        httpUrl: config.approvals.httpUrl,
-        httpToken: config.approvals.httpToken,
-        t3ThreadId: config.approvals.t3ThreadId,
-      },
-      {
-        mcpClient:
-          config.runtime.id === "t3code" && config.runtime.t3code?.mcpUrl
-            ? new McpHttpClient({ url: config.runtime.t3code.mcpUrl })
-            : undefined,
-      },
-    ),
+    notifiers: createNotifiers({
+      channels: config.approvals.channels,
+      httpUrl: config.approvals.httpUrl,
+      httpToken: config.approvals.httpToken,
+    }),
   });
   const conductor = registry.get(options.database);
   const db = conductor.db;

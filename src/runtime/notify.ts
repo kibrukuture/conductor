@@ -1,5 +1,4 @@
 import { recordOf } from "#src/runtime/payloads.ts";
-import type { McpToolClient } from "#src/runtime/runtime.ts";
 import { ConductorError } from "#src/shared/core.ts";
 
 export interface ApprovalMessage {
@@ -54,28 +53,6 @@ export class HttpNotifier implements Notifier {
     if (!response.ok) {
       throw new ConductorError("internal", `approval notification failed: ${response.status}`, undefined, true);
     }
-  }
-}
-
-/** Sends the approval into a T3 thread through the documented MCP tool. */
-export class T3Notifier implements Notifier {
-  readonly id = "t3";
-  private client: McpToolClient;
-  private threadId: string;
-
-  constructor(client: McpToolClient, threadId: string) {
-    this.client = client;
-    this.threadId = threadId;
-  }
-
-  async send(message: ApprovalMessage): Promise<void> {
-    const lines = [`Approval needed: ${message.title}`, "", message.body, "", `Approval id: ${message.approvalId}`];
-    if (message.url) lines.push(message.url);
-    await this.client.callTool("t3_thread_send", {
-      threadId: this.threadId,
-      message: lines.join("\n"),
-      mode: "queue",
-    });
   }
 }
 
@@ -150,12 +127,10 @@ export function createNotifiers(
     channels: string[];
     httpUrl?: string | undefined;
     httpToken?: string | undefined;
-    t3ThreadId?: string | undefined;
     slackToken?: string | undefined;
     slackChannel?: string | undefined;
   },
   deps: {
-    mcpClient?: McpToolClient | undefined;
     write?: ((line: string) => void) | undefined;
     fetch?: typeof fetch | undefined;
   } = {},
@@ -165,8 +140,6 @@ export function createNotifiers(
     if (channel === "cli") notifiers.push(new CliNotifier(deps.write));
     else if (channel === "http" && config.httpUrl) {
       notifiers.push(new HttpNotifier({ url: config.httpUrl, token: config.httpToken }));
-    } else if (channel === "t3" && deps.mcpClient && config.t3ThreadId) {
-      notifiers.push(new T3Notifier(deps.mcpClient, config.t3ThreadId));
     } else if (channel === "slack" && config.slackToken && config.slackChannel) {
       notifiers.push(
         new SlackApprovalNotifier({

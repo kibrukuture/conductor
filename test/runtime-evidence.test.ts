@@ -1,12 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
 import { getLatestRunForStep } from "#src/capabilities/runs/index.ts";
-import { probeRuntimeHealth } from "#src/capabilities/sessions/index.ts";
 import { getSession } from "#src/engine/store.ts";
 import type { PromptOptions, RunHandle, WorkspaceRef } from "#src/runtime/runtime/types.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { ConductorError, FixedClock, mustExist } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { checkedRow, countRowSchema, idRowSchema } from "#src/shared/schema.ts";
 import { makeCtx, type TestCtx } from "#test/helpers.ts";
 
@@ -171,35 +170,6 @@ describe("who has to wait", () => {
     expect(getSession(ctx.db, ctx.sessionId)?.runtime_session_id).not.toBe("rt-1");
     // Once is enough: the new conversation is kept.
     expect((await ctx.conductor.rematerializeLostSessions()).replaced).toBe(0);
-  });
-});
-
-describe("logging in again", () => {
-  test("is tried for an expired login only", async () => {
-    const runtime = new UnlistedRuntime();
-    const ctx = makeCtx({ attach: true, runtime });
-    const logins: string[] = [];
-    const probe = () =>
-      probeRuntimeHealth({
-        db: ctx.db,
-        config: { ...DEFAULT_CONFIG, auth: { ...DEFAULT_CONFIG.auth, autoReauth: true } },
-        now: ctx.clock.now(),
-        runtimes: { [runtime.id]: runtime },
-        health: ctx.conductor.health,
-        workspaceRoot: ctx.root,
-        autoReauthorize: (sessionId) => {
-          logins.push(sessionId);
-          return Promise.resolve(false);
-        },
-      });
-    for (let failure = 0; failure < 4; failure++) {
-      await probe();
-      ctx.clock.advance(10 * 60_000);
-    }
-    expect(logins).toEqual([]);
-    runtime.listError = new ConductorError("internal", "login expired", { reauth: true });
-    await probe();
-    expect(logins).toEqual([ctx.sessionId]);
   });
 });
 

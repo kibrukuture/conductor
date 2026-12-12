@@ -3,15 +3,9 @@ import { existsSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { handleMcpMessage } from "#src/app/mcp.ts";
-import {
-  FakeRuntime,
-  type McpToolClient,
-  materializeManifest,
-  T3CodeAdapter,
-  type WorkspaceManifest,
-} from "#src/runtime/runtime.ts";
+import { FakeRuntime, materializeManifest, type WorkspaceManifest } from "#src/runtime/runtime.ts";
 import { ConductorError, mustExist } from "#src/shared/core.ts";
-import { jsonRecord, makeCtx, rejectionOf, textIn, toolResultOf } from "#test/helpers.ts";
+import { jsonRecord, makeCtx, textIn, toolResultOf } from "#test/helpers.ts";
 
 function base(): string {
   return mkdtempSync(join(tmpdir(), "conductor-manifest-"));
@@ -65,26 +59,6 @@ describe("adapter dispatch", () => {
     const result = await dispatch(MANIFEST, "rt-1");
     expect(runtime.manifests).toEqual([MANIFEST]);
     expect(result).toEqual({ rootPath: "run-1", sessionId: "rt-1" });
-  });
-
-  test("the T3 adapter maps a manifest to the thread workspace", async () => {
-    const client: McpToolClient = {
-      async callTool(name) {
-        await Promise.resolve();
-        if (name === "t3_thread_read") {
-          return { thread: { threadId: "th_1", worktreePath: "/tmp/thread-wt", status: "idle" }, items: [] };
-        }
-        return {};
-      },
-    };
-    const adapter = new T3CodeAdapter(client);
-    const dispatch = adapter.dispatch.bind(adapter);
-    expect(await dispatch({ rootPath: "/tmp/thread-wt/sub" }, "th_1")).toEqual({
-      rootPath: "/tmp/thread-wt",
-      sessionId: "th_1",
-    });
-    const failure = await rejectionOf(dispatch({ rootPath: "/etc" }, "th_1"));
-    expect(failure).toBeInstanceOf(ConductorError);
   });
 });
 

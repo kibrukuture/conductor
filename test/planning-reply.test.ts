@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { parseCompletion, parsePlanProposal } from "#src/agent/planner.ts";
 import { TAPE_TEXT_LIMIT, tapeText } from "#src/capabilities/events/application/read-tape.ts";
-import { turnSummary } from "#src/runtime/t3-cli.ts";
 
 const LONG = "x".repeat(4000);
 
@@ -35,13 +34,6 @@ describe("a planning reply longer than the old cap", () => {
     const message = `${LONG}\n${fenced({ complete: true, reason })}`;
     expect(message.length).toBeGreaterThan(2000);
     expect(parseCompletion(message)?.reason).toBe(reason);
-  });
-
-  test("the adapter payload carries the full text and its character count", () => {
-    const payload = turnSummary(LONG);
-    expect(payload.summary.length).toBe(4000);
-    expect(payload.summaryChars).toBe(4000);
-    expect(turnSummary(undefined)).toEqual({ summary: "turn completed", summaryChars: 14 });
   });
 
   test("the stored telemetry rendering is bounded without touching parser input", () => {

@@ -4,7 +4,6 @@ import type { ConductorCheck } from "#src/capabilities/enforcement/index.ts";
 import type { ModelCatalogSource } from "#src/capabilities/models/index.ts";
 import type { Integration } from "#src/runtime/integrations.ts";
 import type { Notifier } from "#src/runtime/notify.ts";
-import type { OAuthSession } from "#src/runtime/oauth.ts";
 import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 import type { Clock } from "#src/shared/core.ts";
@@ -29,9 +28,6 @@ export interface ConductorOptions {
   metrics?: Metrics | undefined;
   sound?: SoundPlayer | undefined;
   tracer?: Tracer | undefined;
-  /** Test seams for the automatic reauthorization. */
-  reauthOAuth?: ((capture: (url: string) => void) => OAuthSession) | undefined;
-  reauthMintCode?: (() => { code: string; expiresAt: string }) | undefined;
   /** The conductor.json this process owns, so model changes can be persisted. */
   configPath?: string | undefined;
   /** The live model catalog, used to validate changes before they are written. */

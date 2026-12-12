@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { listApprovals } from "#src/capabilities/approvals/index.ts";
-import { CliNotifier, createNotifiers, HttpNotifier, type Notifier, T3Notifier } from "#src/runtime/notify.ts";
-import type { McpToolClient } from "#src/runtime/runtime.ts";
+import { CliNotifier, createNotifiers, HttpNotifier, type Notifier } from "#src/runtime/notify.ts";
 import { mustExist, textOf } from "#src/shared/core.ts";
 import {
   fetchDouble,
@@ -47,34 +46,9 @@ describe("notifiers", () => {
     expect(messageOf(failure)).toMatch(/500/);
   });
 
-  test("t3 sends a rendered message through t3_thread_send", async () => {
-    const calls: { name: string; args: Record<string, unknown> }[] = [];
-    const client: McpToolClient = {
-      async callTool(name, args) {
-        await Promise.resolve();
-        calls.push({ name, args });
-        return {};
-      },
-    };
-    await new T3Notifier(client, "thread-1").send(MESSAGE);
-    expect(mustExist(calls[0], "calls[0]").name).toBe("t3_thread_send");
-    expect(mustExist(calls[0], "calls[0]").args).toMatchObject({ threadId: "thread-1", mode: "queue" });
-    expect(String(mustExist(calls[0], "calls[0]").args["message"])).toContain("Approval id: ap_1");
-  });
-
   test("createNotifiers selects by channel", () => {
-    const ids = createNotifiers(
-      { channels: ["cli", "http", "t3"], httpUrl: "https://hook", t3ThreadId: "th" },
-      {
-        mcpClient: {
-          callTool: async () => {
-            await Promise.resolve();
-            return {};
-          },
-        },
-      },
-    ).map((n) => n.id);
-    expect(ids).toEqual(["cli", "http", "t3"]);
+    const ids = createNotifiers({ channels: ["cli", "http", "unknown"], httpUrl: "https://hook" }).map((n) => n.id);
+    expect(ids).toEqual(["cli", "http"]);
     expect(createNotifiers({ channels: ["http"] }).length).toBe(0);
   });
 });

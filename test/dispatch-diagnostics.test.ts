@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
-import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
@@ -8,7 +8,6 @@ import { runCli } from "#src/app/cli/run.ts";
 import { getPlan, getPlanSteps, planSummary } from "#src/capabilities/plans/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime/fake.ts";
-import { checkT3Cli, recordT3CliCheck } from "#src/runtime/t3-cli-contract.ts";
 import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
@@ -320,40 +319,6 @@ describe("dispatch diagnostics", () => {
     );
     expect(session.thread_busy_since).toBeNull();
     expect(w.conductor.reapStaleThreads()).toBe(0);
-  });
-
-  test("the T3 CLI contract checks version and JSON, and a parse failure is visible", () => {
-    const directory = mkdtempSync(join(tmpdir(), "conductor-t3-"));
-    const good = join(directory, "t3-good");
-    writeFileSync(
-      good,
-      '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "t3 1.2.3"; exit 0; fi\nif [ "$1" = "thread" ]; then echo \'{"id":"t1"}\'; exit 0; fi\nexit 1\n',
-    );
-    chmodSync(good, 0o755);
-    const okCheck = checkT3Cli({ now: NOW, command: good, threadId: "t1" });
-    expect(okCheck.version).toBe("t3 1.2.3");
-    expect(okCheck.isJsonOk).toBe(true);
-    expect(okCheck.error).toBeNull();
-
-    const bad = join(directory, "t3-bad");
-    writeFileSync(
-      bad,
-      '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "t3 1.2.3"; exit 0; fi\nif [ "$1" = "thread" ]; then echo "not json"; exit 0; fi\nexit 1\n',
-    );
-    chmodSync(bad, 0o755);
-    const badCheck = checkT3Cli({ now: NOW, command: bad, threadId: "t1" });
-    expect(badCheck.isJsonOk).toBe(false);
-    expect(badCheck.error).toContain("unparseable thread JSON");
-    const db = openDatabase(":memory:");
-    recordT3CliCheck(db, badCheck, NOW);
-    const stored = mustExist(
-      checkedRow(
-        countRowSchema,
-        db.query("SELECT COUNT(*) AS n FROM audit_log WHERE action = 't3.contract_checked'").get(),
-      ),
-      "row",
-    );
-    expect(stored.n).toBe(1);
   });
 
   test("conductor why prints the decision and one line per gate", async () => {

@@ -144,7 +144,6 @@ function composeReviewPrompt(host: PlanDraftHost, step: StepRow): string {
     },
     {
       tokenBudget: host.config.prompt.tokenBudget,
-      secrets: host.config.runtime.token ? [host.config.runtime.token] : [],
       delta: false,
     },
   ).text;

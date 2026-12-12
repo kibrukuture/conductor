@@ -16,14 +16,12 @@ import {
 } from "#src/capabilities/models/index.ts";
 import type { StepRow } from "#src/capabilities/plans/index.ts";
 import { getActiveRunForSession, type RunRow } from "#src/capabilities/runs/index.ts";
-import type * as sessionAttachment from "#src/capabilities/sessions/index.ts";
-import type { SessionAuth, SessionRow } from "#src/capabilities/sessions/index.ts";
+import type { SessionRow } from "#src/capabilities/sessions/index.ts";
 import { EngineApi } from "#src/engine/api.ts";
 import type { ModelTarget } from "#src/runtime/runtime.ts";
 
 export abstract class ServiceModels extends EngineApi {
   abstract readonly maintenance: EngineMaintenance;
-  abstract readonly sessionAuth: SessionAuth;
   modelCatalog(): ModelCatalogView {
     return modelCatalog(this);
   }
@@ -93,15 +91,6 @@ export abstract class ServiceModels extends EngineApi {
 
   compactionStats(days = 7, now = this.now): ReturnType<EngineMaintenance["compactionStats"]> {
     return this.maintenance.compactionStats(days, now);
-  }
-
-  async autoReauthorize(sessionId: string): Promise<boolean> {
-    return this.sessionAuth.autoReauthorize(sessionId);
-  }
-
-  /** After a successful reauth, blocked steps get a fresh attempt and their plans come back. */
-  async startT3Login(input: sessionAttachment.T3LoginInput): Promise<sessionAttachment.T3LoginResult> {
-    return this.sessionAuth.startT3Login(input);
   }
 
   /** Read-only views for the agent: recent runs, recent events, currentStep metrics. */

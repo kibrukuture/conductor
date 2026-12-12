@@ -28,7 +28,7 @@ export interface RuntimeSettlementHost {
 
 export interface RuntimeFailedRun {
   readonly runId: string;
-  /** The runtime adapter name the run's session uses, e.g. `t3code`. */
+  /** The runtime adapter name the run's session uses. */
   readonly runtime: string;
   readonly kind: RuntimeFailureKind;
   readonly error: string;

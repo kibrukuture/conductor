@@ -68,7 +68,6 @@ export interface RunStepHost {
     expiresAt: number;
     now: number;
   }): { id: string };
-  autoReauthorize(sessionId: string): Promise<boolean>;
 }
 
 /**
@@ -305,8 +304,7 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
     span?.end("ok", { runId: run.id });
     return true;
   } catch (error) {
-    // The runtime itself failed (its CLI, an unreachable or vanished thread, an
-    // expired login) or refused the prompt: the work was never attempted, so
+    // The runtime itself failed (its program, a vanished session) or refused the prompt: the work was never attempted, so
     // the attempt is handed back and the runtime is backed off instead of the
     // step being charged or blocked.
     const runtimeFailure = runtimeFailureKindOf(error);
@@ -316,7 +314,6 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
         { runId: run.id, runtime: target.runtime, kind: runtimeFailure, error: String(error) },
         now,
       );
-      if (runtimeFailure === "login_expired") requestLogin(host, target.id, String(error), now);
       host.logger.warn("dispatch hit a runtime failure", {
         stepId: step.id,
         kind: runtimeFailure,
@@ -330,32 +327,4 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
     span?.end("error", { runId: run.id, error: String(error).slice(0, 200) });
     return false;
   }
-}
-
-/**
- * Tells the owner a login expired, once while the notice is open, and starts
- * the automatic login. Nothing waits on the answer: the runtime is backed off
- * and tried again, so the plan goes on however the login gets renewed.
- */
-function requestLogin(host: RunStepHost, sessionId: string, error: string, now: number): void {
-  audit(host.db, now, "system", "session.reauth_required", "session", sessionId, undefined, {
-    error: error.slice(0, 300),
-  });
-  const pendingRequest = host.db
-    .query(
-      `SELECT 1 FROM approvals WHERE session_id = ? AND status = 'pending' AND kind = 'permission_reply'
-         AND json_extract(payload_json, '$.reauth') = 1`,
-    )
-    .get(sessionId);
-  if (!pendingRequest) {
-    host.requestApproval({
-      sessionId,
-      kind: "permission_reply",
-      payload: { reauth: true, message: "T3 authorization expired: run `conductor t3 login --url <mcp url>`" },
-      channel: host.config.approvals.channels[0] ?? "cli",
-      expiresAt: now + 24 * 3_600_000,
-      now,
-    });
-  }
-  if (host.config.auth.autoReauth) void host.autoReauthorize(sessionId);
 }

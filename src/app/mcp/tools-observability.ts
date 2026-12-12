@@ -69,13 +69,6 @@ export const OBSERVABILITY_TOOLS: McpTool[] = [
     handler: (c) => callTool(c, "conductor_metrics_get", {}),
   },
   {
-    name: "conductor_t3_login",
-    description:
-      "Start a T3 authorization flow and return the consent URL plus a one-time sign-in code to paste there. Use when T3 calls fail with 401.",
-    inputSchema: objectSchema({ mcpUrl: str("T3 MCP endpoint, defaults to the configured one") }),
-    handler: (c, a) => callTool(c, "conductor_t3_login", a),
-  },
-  {
     name: "conductor_manifest_materialize",
     description:
       "Validate a workspace manifest against a workspace root, create its directories, and return the resolved manifest. A path that escapes the root is refused.",
@@ -175,8 +168,8 @@ export const OBSERVABILITY_TOOLS: McpTool[] = [
         sessionId: str("Session id"),
         model: str("Model id, for example opencode-go/deepseek-v4.1-flash#high"),
         variant: str("Optional variant or effort, for example high, max, low"),
-        provider: str("Optional provider instance (T3)"),
-        instanceId: str("Optional provider instance id (T3)"),
+        provider: str("Optional provider instance"),
+        instanceId: str("Optional provider instance id"),
       },
       ["sessionId", "model"],
     ),
@@ -185,21 +178,21 @@ export const OBSERVABILITY_TOOLS: McpTool[] = [
   {
     name: "conductor_models_get",
     description:
-      "Read the configured role catalog, model health, the resolved runtime model, and the live T3 catalog when a source is available.",
+      "Read the configured role catalog, model health, the resolved runtime model, and the live model catalog when a source is available.",
     inputSchema: objectSchema({}),
     handler: (c) => callTool(c, "conductor_models_get", {}),
   },
   {
     name: "conductor_models_catalog",
     description:
-      "List the live T3 catalog with provider, id, label, context and reasoning variants, plus the current role assignments.",
+      "List the live model catalog with provider, id, label, context and reasoning variants, plus the current role assignments.",
     inputSchema: objectSchema({}),
     handler: (c) => callTool(c, "conductor_models_catalog", {}),
   },
   {
     name: "conductor_models_validate",
     description:
-      "Validate a model reference and optional variant against the live T3 catalog. Returns valid, label, context, offered variants, a reason, and the closest ids when unknown.",
+      "Validate a model reference and optional variant against the live model catalog. Returns valid, label, context, offered variants, a reason, and the closest ids when unknown.",
     inputSchema: objectSchema(
       {
         model: str("Model reference, for example opencode-go/deepseek-v4.1-flash"),
@@ -217,7 +210,7 @@ export const OBSERVABILITY_TOOLS: McpTool[] = [
       {
         role: { type: "string", enum: ["plan", "execute", "review"] },
         models: { type: "array", items: { type: "string" }, description: "Ordered model ids, first is preferred" },
-        runtimeModel: str("Set runtime.t3code.model, for example opencode-go/deepseek-v4.1-flash#high"),
+        runtimeModel: str("Set runtime.opencode.model, for example opencode-go/deepseek-v4.1-flash#high"),
         allowSubq: { type: "boolean", description: "Allow a SubQ model (default false)" },
         actor: str("Who made the change, recorded in the audit row"),
         approvalToken: str("One-time destructive approval token"),

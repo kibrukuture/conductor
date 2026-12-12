@@ -1,4 +1,4 @@
-import { asRecord, ConductorError } from "#src/shared/core.ts";
+import { ConductorError } from "#src/shared/core.ts";
 
 /**
  * A failure of the runtime itself (its CLI exiting non-zero, unreadable
@@ -23,24 +23,23 @@ export class RuntimeUnavailableError extends ConductorError {
  * How a runtime failure is named in a run_failed event payload. `turn_broken`
  * is a turn the model provider broke off: the runtime is up and said so.
  */
-const RUNTIME_FAILURE_KINDS = ["thread_missing", "unavailable", "login_expired", "refused", "turn_broken"] as const;
+const RUNTIME_FAILURE_KINDS = ["thread_missing", "unavailable", "refused", "turn_broken"] as const;
 export type RuntimeFailureKind = (typeof RUNTIME_FAILURE_KINDS)[number];
 
 /**
  * Names the runtime failure behind an error, or null when the error may be
- * retried as it is. A rejected login and a prompt the runtime refuses for good
- * never reached the agent, so they say nothing about the work either.
+ * retried as it is. A prompt the runtime refuses for good never reached the
+ * agent, so it says nothing about the work either.
  */
 export function runtimeFailureKindOf(error: unknown): RuntimeFailureKind | null {
   if (error instanceof RuntimeUnavailableError) return error.isThreadMissing ? "thread_missing" : "unavailable";
   if (!(error instanceof ConductorError)) return null;
-  if (asRecord(error.details)?.["reauth"] === true) return "login_expired";
   return error.isRetryable ? null : "refused";
 }
 
 /** Whether a failure says the whole runtime is down, rather than one conversation on it. */
 export function isRuntimeWide(kind: RuntimeFailureKind): boolean {
-  return kind === "unavailable" || kind === "login_expired";
+  return kind === "unavailable";
 }
 
 /** Reads the runtime failure a run_failed payload carries, if any. */

@@ -7,11 +7,6 @@ import { asRecord, ConductorError, parseJson } from "#src/shared/core.ts";
 export { DEFAULT_CONFIG } from "#src/shared/config-defaults.ts";
 export type { BudgetLimits, ConductorConfig } from "#src/shared/config-types.ts";
 
-export function t3Transport(config: ConductorConfig): "cli" | "mcp" {
-  const t3 = config.runtime.t3code;
-  return t3?.transport ?? (t3?.mcpUrl ? "mcp" : "cli");
-}
-
 function merge(base: unknown, override: unknown): unknown {
   if (override === undefined || override === null) return base;
   const baseRecord = asRecord(base);
