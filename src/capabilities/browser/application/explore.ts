@@ -1,6 +1,6 @@
 import type { ExplorationRecord, ExplorationStep, ExplorationTask } from "#src/capabilities/browser/domain/dogfood.ts";
 import type { ComputerSession } from "#src/capabilities/computer/index.ts";
-import { ConductorError } from "#src/shared/core.ts";
+import { ConductorError, messageOf } from "#src/shared/core.ts";
 
 /**
  * Bounded exploration. The adapter owns the real Stagehand or Browser Use
@@ -24,10 +24,6 @@ export interface ExplorationOptions {
   readonly session: ComputerSession;
   readonly adapter: ExplorationAdapter;
   readonly task: ExplorationTask;
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 export async function runExplorationTask(options: ExplorationOptions): Promise<ExplorationRecord> {

@@ -44,10 +44,10 @@ export function extractChallenge(rawBody: string): string | null {
       const challenge = "challenge" in parsed ? parsed.challenge : null;
       if (type === "url_verification" && typeof challenge === "string") return challenge;
     }
+    return null;
   } catch {
-    // not JSON
+    return null;
   }
-  return null;
 }
 
 function parse(rawBody: string): unknown {

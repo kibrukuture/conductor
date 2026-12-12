@@ -93,11 +93,7 @@ export function resolveImport(from: string, spec: string): string | null {
   if (!base) return null;
   const candidates = [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts"), join(base, "index.tsx")];
   for (const candidate of candidates) {
-    try {
-      if (statSync(candidate).isFile()) return relative(ROOT, candidate);
-    } catch {
-      // try the next candidate
-    }
+    if (statSync(candidate, { throwIfNoEntry: false })?.isFile()) return relative(ROOT, candidate);
   }
   return null;
 }

@@ -58,11 +58,8 @@ export class Registry {
 
   closeAll(): void {
     for (const conductor of this.conductors.values()) {
-      try {
-        conductor.db.close();
-      } catch {
-        // already closed
-      }
+      // Closing a closed database does nothing.
+      conductor.db.close();
     }
     this.conductors.clear();
   }
@@ -113,7 +110,7 @@ export function openRegistry(config: ConductorConfig, options: RegistryOptions =
   if (defaultConductor && migration.moved.length > 0) {
     audit(
       defaultConductor.db,
-      defaultConductor.now,
+      defaultConductor.now(),
       "system",
       "state.migrated",
       "workspace",

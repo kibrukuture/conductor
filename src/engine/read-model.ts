@@ -57,7 +57,7 @@ export interface ReadModelHost {
   readonly workspaceRoot: string;
   readonly ownerId: string;
   readonly metrics?: Metrics;
-  readonly now: number;
+  now(): number;
   readonly health?: ConnectionHealth;
   readonly runtime?: { id: string };
   isKilled(): boolean;
@@ -94,7 +94,7 @@ export function status(host: ReadModelHost): Record<string, unknown> {
       )
       .all(),
   );
-  const period = new Date(host.now).toISOString().slice(0, 10);
+  const period = new Date(host.now()).toISOString().slice(0, 10);
   const budget = workspace ? getBudgetByScope(host.db, "day", workspace.id, period) : null;
   const thread = checkedRow(
     statusThreadRowSchema,
@@ -106,7 +106,7 @@ export function status(host: ReadModelHost): Record<string, unknown> {
       .query(
         "SELECT owner_id FROM leases WHERE released_at IS NULL AND expires_at > ? ORDER BY created_at DESC LIMIT 1",
       )
-      .get(host.now),
+      .get(host.now()),
   );
   const health = host.health && host.runtime ? host.health.state(host.runtime.id) : null;
   return {
@@ -114,10 +114,10 @@ export function status(host: ReadModelHost): Record<string, unknown> {
     statusLine: statusLine(host),
     workspaceRoot: host.workspaceRoot,
     killed: host.isKilled(),
-    steward: workspace ? stewardStatus(host.db, workspace.id, host.now) : null,
+    steward: workspace ? stewardStatus(host.db, workspace.id, host.now()) : null,
     ...counts,
     active_plan_branches: activeBranchList,
-    plans: statusPlans(host.db, host.now),
+    plans: statusPlans(host.db, host.now()),
     budget_period: period,
     budget_attempts_used: budget?.used_attempts ?? null,
     budget_attempts_max: budget?.max_attempts ?? null,
@@ -176,7 +176,7 @@ export function remember(
     tags?: string[] | undefined;
   },
 ) {
-  return rememberRow(host.db, { ...input, now: host.now });
+  return rememberRow(host.db, { ...input, now: host.now() });
 }
 
 export function recall(
@@ -237,5 +237,5 @@ export function updateTaskStatus(
   id: string,
   status: Parameters<typeof setTaskStatus>[2],
 ): TaskRow {
-  return setTaskStatus(host.db, id, status, host.now);
+  return setTaskStatus(host.db, id, status, host.now());
 }

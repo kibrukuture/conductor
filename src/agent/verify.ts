@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { VerifyCommit } from "#src/agent/verify-commit.ts";
 import { verifyArtifact } from "#src/capabilities/artifacts/index.ts";
 import { openShellCommand } from "#src/runtime/program/project-command.ts";
-import { asRecord, hashString, textOf } from "#src/shared/core.ts";
+import { asRecord, hashString, killGroup, textOf } from "#src/shared/core.ts";
 import { resolveInside } from "#src/shared/fs.ts";
 
 export type AcceptanceCriterion =
@@ -132,27 +132,15 @@ async function runCommand(
   let hasTimedOut = false;
   const timer = setTimeout(() => {
     hasTimedOut = true;
-    try {
-      process.kill(-proc.pid, "SIGKILL");
-    } catch {
-      try {
-        proc.kill("SIGKILL");
-      } catch {
-        // already exited
-      }
-    }
+    killGroup(proc.pid);
   }, timeoutMs);
   let exitCode: number | null = null;
   try {
     exitCode = await proc.exited;
   } finally {
     clearTimeout(timer);
-    try {
-      // A server the command left running ends with it.
-      process.kill(-proc.pid, "SIGKILL");
-    } catch {
-      // nothing was left
-    }
+    // A server the command left running ends with it.
+    killGroup(proc.pid);
     projectCommand.close();
     closeSync(outputStream);
     closeSync(errorStream);

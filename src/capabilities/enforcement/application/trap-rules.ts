@@ -1,0 +1,160 @@
+import { posix } from "node:path";
+import type { Expression, Identifier, Node, Statement } from "typescript-compiler";
+import * as ts from "typescript-compiler";
+import { CHECK_RULES, type CheckRule } from "#src/capabilities/enforcement/domain/rule-catalog.ts";
+
+/** Code that compiles and still does the wrong thing: the traps of JavaScript itself. */
+const K = ts.SyntaxKind;
+
+const RELATIVE_PATH = /^\.\.?(?:\/|$)/;
+
+/** Names that build or change code while it runs, so no check can follow them. */
+const DYNAMIC_NAMES: ReadonlySet<string> = new Set(["eval", "arguments", "Proxy", "Reflect", "__proto__"]);
+const DYNAMIC_OBJECT_METHODS: ReadonlySet<string> = new Set([
+  "assign",
+  "defineProperty",
+  "defineProperties",
+  "setPrototypeOf",
+]);
+
+/** The path an import or export names, when the node is one. */
+function importedPath(node: Node): Expression | null {
+  if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return node.moduleSpecifier ?? null;
+  if (ts.isCallExpression(node) && node.expression.kind === K.ImportKeyword) return node.arguments[0] ?? null;
+  return null;
+}
+
+/** What to write instead of a relative path, worked out from where the file is. */
+function relativeImportRule(path: string, file: string, packageDir: string): CheckRule {
+  const rule = CHECK_RULES.relativeImport;
+  const target = posix.relative(packageDir, posix.join(posix.dirname(file), path));
+  if (target.startsWith("..")) {
+    return {
+      ...rule,
+      message: `${rule.message}: "${path}" leaves the package`,
+      fixRecipe: "Import the other package by its name, and list it in this package's package.json.",
+    };
+  }
+  const [folder, ...rest] = target.split("/");
+  const hasFolderPath = folder !== undefined && rest.length > 0;
+  const name = hasFolderPath ? `#${folder}/${rest.join("/")}` : `#root/${target}`;
+  const mappingText = hasFolderPath ? `"#${folder}/*": "./${folder}/*"` : `"#root/*": "./*"`;
+  const manifest = posix.join(packageDir, "package.json");
+  return {
+    ...rule,
+    message: `${rule.message}: "${path}"`,
+    fixRecipe: `Write "${name}". ${manifest} needs "imports": { ${mappingText} } for it.`,
+  };
+}
+
+function importRule(node: Node, file: string, packageDir: string): CheckRule | null {
+  const path = importedPath(node);
+  if (!path) return null;
+  if (!ts.isStringLiteralLike(path)) return CHECK_RULES.importPath;
+  return RELATIVE_PATH.test(path.text) ? relativeImportRule(path.text, file, packageDir) : null;
+}
+
+/** Whether the name is used as a value here, not only as the name of a member. */
+function isReadHere(nameIdentifier: Identifier): boolean {
+  const parent = nameIdentifier.parent;
+  if (ts.isPropertyAccessExpression(parent)) return parent.name !== nameIdentifier;
+  if (ts.isBindingElement(parent)) return parent.initializer === nameIdentifier;
+  return !("name" in parent && parent.name === nameIdentifier) || ts.isShorthandPropertyAssignment(parent);
+}
+
+function isDynamicCode(node: Node): boolean {
+  if (ts.isPropertyAccessExpression(node)) {
+    if (node.name.text === "__proto__") return true;
+    return (
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "Object" &&
+      DYNAMIC_OBJECT_METHODS.has(node.name.text)
+    );
+  }
+  if (ts.isNewExpression(node) || ts.isCallExpression(node)) {
+    return ts.isIdentifier(node.expression) && node.expression.text === "Function";
+  }
+  return ts.isIdentifier(node) && DYNAMIC_NAMES.has(node.text) && isReadHere(node);
+}
+
+function unwrapped(expression: Expression): Expression {
+  if (ts.isParenthesizedExpression(expression) || ts.isAwaitExpression(expression)) {
+    return unwrapped(expression.expression);
+  }
+  return expression;
+}
+
+/** A thrownNode value that can be seen not to be an error: text, a plain object, nothing. */
+function isPlainThrow(node: Node): boolean {
+  if (!ts.isThrowStatement(node)) return false;
+  const thrownNode = unwrapped(node.expression);
+  if (ts.isBinaryExpression(thrownNode)) return thrownNode.operatorToken.kind === K.PlusToken;
+  return (
+    ts.isStringLiteralLike(thrownNode) ||
+    ts.isTemplateExpression(thrownNode) ||
+    ts.isNumericLiteral(thrownNode) ||
+    ts.isObjectLiteralExpression(thrownNode) ||
+    ts.isArrayLiteralExpression(thrownNode) ||
+    thrownNode.kind === K.NullKeyword ||
+    (ts.isIdentifier(thrownNode) && thrownNode.text === "undefined")
+  );
+}
+
+function isExported(topStatement: Statement): boolean {
+  if (ts.isExportDeclaration(topStatement) || ts.isExportAssignment(topStatement)) return true;
+  return (
+    ts.canHaveModifiers(topStatement) &&
+    ts.getModifiers(topStatement)?.some((modifier) => modifier.kind === K.ExportKeyword) === true
+  );
+}
+
+/** `let` at the top of a file others import: every importer shares it. A script nobody imports may have one. */
+function isModuleState(node: Node): boolean {
+  if (!ts.isVariableStatement(node) || !ts.isSourceFile(node.parent)) return false;
+  return (node.declarationList.flags & ts.NodeFlags.Let) !== 0 && node.parent.statements.some(isExported);
+}
+
+/** The one expression a function consists of, or null when it does more. */
+function onlyExpression(bodyNode: Node): Expression | null {
+  if (!ts.isBlock(bodyNode)) return ts.isExpression(bodyNode) ? unwrapped(bodyNode) : null;
+  const [statement, ...rest] = bodyNode.statements;
+  if (!statement || rest.length > 0) return null;
+  const hasOneNode = ts.isReturnStatement(statement) || ts.isExpressionStatement(statement);
+  return hasOneNode && statement.expression ? unwrapped(statement.expression) : null;
+}
+
+/** A function that does nothing but call itself never ends. */
+function isSelfCall(node: Node): boolean {
+  const isFunction = ts.isFunctionDeclaration(node) || ts.isArrowFunction(node) || ts.isMethodDeclaration(node);
+  if (!isFunction || !node.body) return false;
+  const nameNode = ts.isArrowFunction(node)
+    ? ts.isVariableDeclaration(node.parent)
+      ? node.parent.name
+      : null
+    : node.name;
+  if (!nameNode || !ts.isIdentifier(nameNode)) return false;
+  const callNode = onlyExpression(node.body);
+  if (!callNode || !ts.isCallExpression(callNode)) return false;
+  const calleeNode = callNode.expression;
+  if (ts.isMethodDeclaration(node)) {
+    return (
+      ts.isPropertyAccessExpression(calleeNode) &&
+      calleeNode.expression.kind === K.ThisKeyword &&
+      calleeNode.name.text === nameNode.text
+    );
+  }
+  const isShadowed = node.parameters.some((parameter) => parameter.name.getText() === nameNode.text);
+  return ts.isIdentifier(calleeNode) && calleeNode.text === nameNode.text && !isShadowed;
+}
+
+/** The trap a node falls into, or null. `packageDir` is the folder of the package.json that covers the file. */
+export function trapRule(node: Node, file: string, packageDir: string): CheckRule | null {
+  const importFinding = importRule(node, file, packageDir);
+  if (importFinding) return importFinding;
+  if (isDynamicCode(node)) return CHECK_RULES.dynamicCode;
+  if (ts.isCatchClause(node) && node.block.statements.length === 0) return CHECK_RULES.emptyCatch;
+  if (isPlainThrow(node)) return CHECK_RULES.plainThrow;
+  if (isModuleState(node)) return CHECK_RULES.moduleState;
+  if (isSelfCall(node)) return CHECK_RULES.selfCall;
+  return null;
+}

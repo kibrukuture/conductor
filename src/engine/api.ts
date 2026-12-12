@@ -32,7 +32,7 @@ export interface ConductorHost {
   readonly db: Database;
   readonly configPath?: string;
   readonly config: ConductorConfig;
-  readonly now: number;
+  now(): number;
   readonly runtime: RuntimeAdapter;
   readonly runtimes: Record<string, RuntimeAdapter>;
   readonly integrations: Integration[];
@@ -55,7 +55,7 @@ export abstract class EngineApi {
   abstract readonly db: Database;
   abstract readonly configPath?: string;
   abstract readonly config: ConductorConfig;
-  abstract get now(): number;
+  abstract now(): number;
   abstract readonly runtime: RuntimeAdapter;
   abstract readonly runtimes: Record<string, RuntimeAdapter>;
   abstract readonly integrations: Integration[];
@@ -82,7 +82,7 @@ export abstract class EngineApi {
   }
 
   heartbeatOwnedLeases(): number {
-    return leaseLifecycle.heartbeatOwnedLeases(this.db, this.ownerId, this.config.daemon.leaseTtlMs, this.now);
+    return leaseLifecycle.heartbeatOwnedLeases(this.db, this.ownerId, this.config.daemon.leaseTtlMs, this.now());
   }
 
   /**
@@ -106,7 +106,7 @@ export abstract class EngineApi {
   async compactSession(
     this: ConductorHost,
     session: SessionRow,
-    now = this.now,
+    now = this.now(),
     reasons: string[] = [],
   ): Promise<boolean> {
     return compactSession(this, session, now, reasons);
@@ -224,7 +224,7 @@ export abstract class EngineApi {
     const scope = input.scope ?? "day";
     const scopeId = input.scopeId ?? workspace?.id;
     if (!scopeId) throw new ConductorError("not_found", "workspace is not registered");
-    const period = input.period ?? new Date(this.now).toISOString().slice(0, 10);
+    const period = input.period ?? new Date(this.now()).toISOString().slice(0, 10);
     this.requireDestructiveToken(input.approvalToken, ["destructive_action"], {
       payload: {
         tool: "conductor_budget_set",
@@ -247,7 +247,7 @@ export abstract class EngineApi {
       maxTokens: input.tokens,
       maxMinutes: input.minutes,
       maxConcurrent: input.concurrent,
-      now: this.now,
+      now: this.now(),
     });
     if (this.configPath && (scope === "day" || scope === "workspace")) {
       const limits = {
@@ -261,7 +261,7 @@ export abstract class EngineApi {
     return updated;
   }
 
-  reapStaleThreads(now = this.now): number {
+  reapStaleThreads(now = this.now()): number {
     return runLifecycle.reapStaleThreads(this.db, now, this.config.daemon.stallMs);
   }
 }

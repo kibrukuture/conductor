@@ -48,7 +48,7 @@ const unchangedRepairCountRowSchema = z.object({ hash: z.string().nullable() });
 export interface FinalGateHost {
   readonly db: Database;
   readonly config: ConductorConfig;
-  readonly now: number;
+  now(): number;
   readonly logger: Logger;
   readonly ownerId: string;
   /** Conductor's own check. Production always wires the real checker. */
@@ -132,7 +132,7 @@ function backoffMs(attempts: number): number {
 }
 
 export async function runFinalGates(host: FinalGateHost): Promise<number> {
-  const now = host.now;
+  const now = host.now();
   const plans = checkedRows(
     planRowSchema,
     host.db
@@ -172,7 +172,7 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
       detail: { head, attempts },
     });
     const effectRun = await withEffect(
-      { db: host.db, owner: host.ownerId, now: () => host.now },
+      { db: host.db, owner: host.ownerId, now: () => host.now() },
       {
         kind: "final-gate",
         entityId: plan.id,
@@ -357,7 +357,7 @@ function recordFinalFailure(
   context: { readonly token: number; isCurrent(): boolean },
   failure: FinalFailure,
 ): void {
-  const now = host.now;
+  const now = host.now();
   const outputHash = hashString(failure.output);
   const retryLimit = EXTERNAL_FAILURE.test(`${failure.summary}\n${failure.output}`.toLowerCase())
     ? OUTSIDE_RETRY_LIMIT
@@ -540,7 +540,7 @@ async function recordPlanVideo(
     }
   }
   if (frames.length < 2) {
-    audit(host.db, host.now, "system", "plan.video_skipped", "plan", planId, undefined, {
+    audit(host.db, host.now(), "system", "plan.video_skipped", "plan", planId, undefined, {
       reason: "fewer than two image artifacts",
       attempt,
       effectToken,
@@ -556,7 +556,7 @@ async function recordPlanVideo(
       minSeconds: 15,
       maxSeconds: 45,
     });
-    audit(host.db, host.now, "system", "plan.video_recorded", "plan", planId, undefined, {
+    audit(host.db, host.now(), "system", "plan.video_recorded", "plan", planId, undefined, {
       path: video.path,
       bytes: video.bytes,
       durationMs: video.durationMs,
@@ -564,7 +564,7 @@ async function recordPlanVideo(
       effectToken,
     });
   } catch (error) {
-    audit(host.db, host.now, "system", "plan.video_skipped", "plan", planId, undefined, {
+    audit(host.db, host.now(), "system", "plan.video_skipped", "plan", planId, undefined, {
       reason: String(error),
     });
   }

@@ -57,7 +57,7 @@ export interface ModelAdminHost {
   readonly config: ConductorConfig;
   readonly configPath?: string;
   readonly modelCatalogSource?: ModelCatalogSource;
-  readonly now: number;
+  now(): number;
   requireDestructiveToken(
     token: string | undefined,
     kinds: string[],
@@ -253,7 +253,7 @@ export async function setModels(
     if (input.runtimeModel && host.config.runtime.opencode) {
       host.config.runtime.opencode.model = input.runtimeModel;
     }
-    audit(host.db, host.now, input.actor ?? "mcp", "models.changed", "config", host.configPath, before, next);
+    audit(host.db, host.now(), input.actor ?? "mcp", "models.changed", "config", host.configPath, before, next);
     return modelCatalogWithLive(host);
   }
 

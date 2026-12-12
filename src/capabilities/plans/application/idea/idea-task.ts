@@ -51,9 +51,9 @@ export function submitIdea(
       title: (text.split("\n")[0] ?? text).slice(0, 120),
       body,
       dedupeKey: `${keyPrefix}${id}`,
-      now: host.now,
+      now: host.now(),
     });
-    addTaskFiles(host.db, task.id, files, host.now);
+    addTaskFiles(host.db, task.id, files, host.now());
     return task;
   });
 }
@@ -122,9 +122,9 @@ export async function planIdeaTasks(host: IdeaTaskHost): Promise<number> {
       if (await advanceIdea(host, task)) sentCount++;
     } catch (error) {
       // Remembering the time here is what spaces out the next try.
-      host.db.query("UPDATE tasks SET updated_at = ? WHERE id = ?").run(host.now, task.id);
+      host.db.query("UPDATE tasks SET updated_at = ? WHERE id = ?").run(host.now(), task.id);
       const message = String(error).slice(0, 300);
-      audit(host.db, host.now, "system", "idea.delayed", "task", task.id, undefined, { error: message });
+      audit(host.db, host.now(), "system", "idea.delayed", "task", task.id, undefined, { error: message });
       host.logger.warn("the idea could not be sent yet; it is tried again", { taskId: task.id, error: message });
     }
   }
@@ -133,25 +133,30 @@ export async function planIdeaTasks(host: IdeaTaskHost): Promise<number> {
 
 async function advanceIdea(host: IdeaTaskHost, task: TaskRow): Promise<boolean> {
   const request = readTaskRequest(host, task.id);
-  const retryDelayMs = finishRetryDelayMs(task.created_at, host.now);
+  const retryDelayMs = finishRetryDelayMs(task.created_at, host.now());
   // A task that was touched after it was created had a failed try.
-  const hasRecentRetry = task.updated_at > task.created_at && host.now - task.updated_at < retryDelayMs;
+  const hasRecentRetry = task.updated_at > task.created_at && host.now() - task.updated_at < retryDelayMs;
   if (hasRecentRetry) return false;
 
   if (!request) {
     const sessionId = await openPlanningSession(host, task.title);
     const goal = task.body ?? task.title;
-    createPlanningRequest(host.db, { id: ulid(), sessionId, taskId: task.id, goal, now: host.now });
+    createPlanningRequest(host.db, { id: ulid(), sessionId, taskId: task.id, goal, now: host.now() });
     return sendWhenIdle(host, mustExist(readTaskRequest(host, task.id), "planning request"));
   }
   if (request.status === "pending") {
-    if (host.now - request.updated_at > host.config.daemon.maxRunMs) {
-      failPlanningRequest(host, request, request.run_id ? "no reply came" : "the session never became free", host.now);
+    if (host.now() - request.updated_at > host.config.daemon.maxRunMs) {
+      failPlanningRequest(
+        host,
+        request,
+        request.run_id ? "no reply came" : "the session never became free",
+        host.now(),
+      );
       return false;
     }
     return request.run_id ? false : sendWhenIdle(host, request);
   }
-  if (host.now - request.updated_at < retryDelayMs) return false;
+  if (host.now() - request.updated_at < retryDelayMs) return false;
   const sessionId = (await isSessionUsable(host, request))
     ? request.session_id
     : await openPlanningSession(host, task.title);
@@ -168,7 +173,7 @@ export async function sendWhenIdle(host: IdeaTaskHost, request: PlanningRequestR
     await sendPlanningPrompt(host, request, prompt);
     return true;
   } catch (error) {
-    failPlanningRequest(host, request, String(error).slice(0, 300), host.now);
+    failPlanningRequest(host, request, String(error).slice(0, 300), host.now());
     return false;
   }
 }

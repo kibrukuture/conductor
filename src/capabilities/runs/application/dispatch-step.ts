@@ -50,7 +50,7 @@ export interface RunStepHost {
   readonly runtime: RuntimeAdapter;
   readonly runtimes: Record<string, RuntimeAdapter>;
   readonly ownerId: string;
-  readonly now: number;
+  now(): number;
   readonly workspaceRoot: string;
   isKilled(): boolean;
   readonly logger: Logger;
@@ -85,7 +85,7 @@ function announceBudgetHold(db: Database, planId: string, gate: string, reason: 
 }
 
 export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<boolean> {
-  const now = host.now;
+  const now = host.now();
   // Every refusal names a gate. The same decision is what `conductor why`
   // prints and what status shows, so there is no second explanation path.
   const decision = await explainDispatch(host, step);

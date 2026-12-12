@@ -66,27 +66,16 @@ function decisionCount(ctx: TestCtx): number {
   return checkedRow(countRowSchema, ctx.db.query("SELECT COUNT(*) AS n FROM steward_decisions").get())?.n ?? 0;
 }
 
-/** Simulates another owner taking the fence after the lease was read. */
+/** Another owner takes the fence between the moment the lease was read and the preflight. */
 function forceStaleStateRead(ctx: TestCtx): void {
   const originalQuery = ctx.db.query.bind(ctx.db);
   let stateRead = 0;
-  Object.defineProperty(ctx.db, "query", {
-    value: (sql: string) => {
-      const statement = originalQuery(sql);
-      if (!sql.includes("FROM steward_state")) return statement;
-      return {
-        get: (param: string) => {
-          stateRead += 1;
-          const rowValue = statement.get(param);
-          // Read 4 is the preflight; 1 is the lease read, 2 the acquire and 3 the view.
-          if (stateRead === 4 && rowValue !== null && typeof rowValue === "object") {
-            return { ...rowValue, fencing_token: 99 };
-          }
-          return rowValue;
-        },
-      };
-    },
-  });
+  ctx.db.query = (sql) => {
+    if (sql.includes("FROM steward_state")) stateRead += 1;
+    // Read 4 is the preflight; 1 is the lease read, 2 the acquire and 3 the view.
+    if (stateRead === 4) ctx.db.exec("UPDATE steward_state SET fencing_token = 99");
+    return originalQuery(sql);
+  };
 }
 
 describe("the Steward handoff preflight", () => {

@@ -10,7 +10,7 @@ import type { Logger } from "#src/shared/logging.ts";
 export interface AutoDecideHost {
   readonly db: Database;
   readonly config: ConductorConfig;
-  readonly now: number;
+  now(): number;
   readonly logger: Logger;
   decide(approvalId: string, decision: "approved" | "denied", decidedBy: string, reason?: string): Promise<ApprovalRow>;
 }

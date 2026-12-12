@@ -132,12 +132,9 @@ function castText(provider: ProofProvider, actions: readonly { kind: string; det
 async function waitForHealth(url: string, timeoutMs: number): Promise<void> {
   const startedAt = Date.now();
   while (Date.now() - startedAt < timeoutMs) {
-    try {
-      const response = await fetch(url);
-      if (response.ok) return;
-    } catch {
-      // The server is still binding; retry until the named timeout.
-    }
+    // A failed call means the server is still binding; retry until the named timeout.
+    const response = await fetch(url).catch(() => null);
+    if (response?.ok) return;
     await Bun.sleep(100);
   }
   throw new ConductorError("internal", `browser proof health timeout after ${timeoutMs} ms`);

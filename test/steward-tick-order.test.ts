@@ -15,7 +15,7 @@ function tickHarness(ctx: TestCtx, overrides: Partial<TickHost> = {}): TickHarne
   const host: TickHost = {
     db: ctx.db,
     config: ctx.conductor.config,
-    now: ctx.conductor.now,
+    now: () => ctx.conductor.now(),
     sound: ctx.conductor.sound,
     logger: {
       info: () => undefined,

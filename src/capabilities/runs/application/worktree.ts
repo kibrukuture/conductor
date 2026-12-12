@@ -21,7 +21,8 @@ import type {
   WorktreeRecord,
   WorktreeRequest,
 } from "#src/capabilities/runs/domain/worktree.ts";
-import { ConductorError } from "#src/shared/core.ts";
+import { audit } from "#src/engine/domain.ts";
+import { ConductorError, killGroup, messageOf } from "#src/shared/core.ts";
 import { checkedRow, checkedRows, idRowSchema } from "#src/shared/schema.ts";
 
 const planOfRunRowSchema = z.object({ plan_id: z.string() });
@@ -208,8 +209,9 @@ export function createStepWorktree(
   for (const run of earlierRuns) {
     try {
       deleteRunWorktree(db, { root: request.root, runId: run.id, now: request.now });
-    } catch {
+    } catch (error) {
       // Its folder stays for the reaper; the new attempt must not wait for it.
+      recordKeptWorktree(db, run.id, request.now, error);
     }
   }
   const worktree = createRunWorktree(db, request);
@@ -446,12 +448,8 @@ function cwdPids(worktree: string): number[] {
     for (const entry of readdirSync("/proc")) {
       const pid = Number(entry);
       if (!Number.isInteger(pid) || pid <= 1) continue;
-      try {
-        const cwd = readlinkSync(`/proc/${pid}/cwd`).replace(/ \(deleted\)$/, "");
-        if (targets.some((target) => cwd === target || cwd.startsWith(target + sep))) pids.add(pid);
-      } catch {
-        // the process exited between readdir and readlink
-      }
+      const cwd = processFolder(pid);
+      if (cwd && targets.some((target) => cwd === target || cwd.startsWith(target + sep))) pids.add(pid);
     }
     return [...pids];
   }
@@ -474,6 +472,15 @@ function cwdPids(worktree: string): number[] {
   return [...pids];
 }
 
+/** The folder a process works in, or null when it ended while we were looking. */
+function processFolder(pid: number): string | null {
+  try {
+    return readlinkSync(`/proc/${pid}/cwd`).replace(/ \(deleted\)$/, "");
+  } catch {
+    return null;
+  }
+}
+
 /** Kills processes whose working directory is inside a worktree being removed. */
 function killWorktreeProcesses(worktree: string): number {
   const pids = new Set<number>(cwdPids(worktree));
@@ -491,17 +498,7 @@ function killWorktreeProcesses(worktree: string): number {
   }
   let killCount = 0;
   for (const pid of pids) {
-    if (pid <= 1 || pid === process.pid) continue;
-    try {
-      process.kill(-pid, "SIGKILL");
-    } catch {
-      try {
-        process.kill(pid, "SIGKILL");
-      } catch {
-        continue;
-      }
-    }
-    killCount += 1;
+    if (killGroup(pid)) killCount += 1;
   }
   return killCount;
 }
@@ -531,14 +528,8 @@ function deleteWorktreeDirectory(db: Database, root: string, runId: string, work
       stderr: "pipe",
     });
   }
-  if (existsSync(worktree)) {
-    // Git refused or the registration is gone: clear the directory directly.
-    try {
-      rmSync(worktree, { recursive: true, force: true });
-    } catch {
-      // a hand-removed directory is already the desired state
-    }
-  }
+  // When git refused or the registration is gone, the directory is cleared directly.
+  rmSync(worktree, { recursive: true, force: true });
   // Prune even when the directory was already gone by hand: the admin entry
   // under .git/worktrees must not survive the claim.
   Bun.spawnSync(["git", "-C", root, "worktree", "prune", "--expire", "now"], { stdout: "pipe", stderr: "pipe" });
@@ -580,6 +571,12 @@ function isTerminalCandidate(candidate: ReapCandidate): boolean {
   return candidate.plan_status === "paused";
 }
 
+/** A folder that could not be removed is written down once, not on every sweep. */
+function recordKeptWorktree(db: Database, runId: string, now: number, error: unknown): void {
+  const knownRow = db.query("SELECT 1 FROM audit_log WHERE action = 'worktree.kept' AND entity_id = ?").get(runId);
+  if (!knownRow) audit(db, now, "system", "worktree.kept", "run", runId, undefined, { reason: messageOf(error) });
+}
+
 /** Reaps every worktree whose run, step or plan has reached a terminal state. */
 export function reapWorktrees(db: Database, request: ReapRequest): number {
   const candidates = checkedRows(
@@ -599,8 +596,9 @@ export function reapWorktrees(db: Database, request: ReapRequest): number {
       if (deleteRunWorktree(db, { root: request.root, runId: candidate.run_id, now: request.now, force: true })) {
         reaped += 1;
       }
-    } catch {
+    } catch (error) {
       // Work that could not be saved keeps its folder; the next sweep tries again.
+      recordKeptWorktree(db, candidate.run_id, request.now, error);
     }
   }
   return reaped;
@@ -673,11 +671,8 @@ export function reapOrphanWorktrees(db: Database, request: ReapRequest): number 
     stdout: "pipe",
     stderr: "pipe",
   });
-  try {
-    rmdirSync(base);
-  } catch {
-    // another run still owns a directory under it
-  }
+  // Another run may still own a folder under it.
+  if (existsSync(base) && readdirSync(base).length === 0) rmdirSync(base);
   deleteFinishedWork(db, request.root);
   const worktreeRows = checkedRows(
     runWorktreeRowSchema,

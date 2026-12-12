@@ -1,3 +1,5 @@
+import { messageOf } from "#src/shared/core.ts";
+
 type StatusNotifier = () => void;
 
 const notifierSet = new Set<StatusNotifier>();
@@ -15,8 +17,10 @@ export function publishStatus(): void {
   for (const notifier of [...notifierSet]) {
     try {
       notifier();
-    } catch {
-      // A broken listener must never break the write that published.
+    } catch (error) {
+      // A broken listener must never break the write that published; it is dropped.
+      notifierSet.delete(notifier);
+      console.error(`a status listener failed and was removed: ${messageOf(error)}`);
     }
   }
 }

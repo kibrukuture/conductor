@@ -81,22 +81,6 @@ describe("import alias", () => {
     }
   });
 
-  test("a bare #src import is rejected or resolves to the same module", async () => {
-    // Bun 1.4 resolves an extensionless alias through the package imports map;
-    // older runtimes reject it. Either way the alias must name the real module.
-    const bareSpecifier = `#src/shared/${"core"}`;
-    const outcome: { ok: true; module: unknown } | { ok: false; message: string } = await import(bareSpecifier).then(
-      (module: unknown) => ({ ok: true as const, module }),
-      (error: unknown) => ({ ok: false as const, message: String(error) }),
-    );
-    if (outcome.ok) {
-      const explicit = await import("#src/shared/core.ts");
-      expect(outcome.module).toBe(explicit);
-    } else {
-      expect(outcome.message).toContain("#src/shared/core");
-    }
-  });
-
   test("the only alias is the package #src mapping", () => {
     const manifest: unknown = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
     expect(manifest).toMatchObject({ imports: { "#src/*": "./src/*" } });

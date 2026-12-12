@@ -83,11 +83,8 @@ export function tx<T>(db: Database, fn: () => T): T {
     db.exec("COMMIT");
     return outcome;
   } catch (error) {
-    try {
-      db.exec("ROLLBACK");
-    } catch {
-      // the transaction may already be closed by SQLite
-    }
+    // SQLite may have closed the transaction by itself.
+    if (db.inTransaction) db.exec("ROLLBACK");
     throw error;
   } finally {
     txDepth.set(db, 0);

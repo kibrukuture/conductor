@@ -89,4 +89,4 @@ export function numberOf(input: unknown): number | undefined {
 }
 
 /** Request headers from any HeadersInit form, so no spread of a Headers object. */
-export * from "#src/runtime/payloads-webhooks.ts";
+export { decodeWebhook, type WebhookPayload } from "#src/runtime/payloads-webhooks.ts";

@@ -910,11 +910,19 @@ export function exportedNames(sourceText: string): string[] {
   return names;
 }
 
+/** Whether a file holds no code of its own and only passes on what other files export. */
+function isOnlyExports(sourceText: string): boolean {
+  const source = parse(sourceText, { sourceType: "module", plugins: ["typescript"], errorRecovery: true });
+  const statements = source.program.body;
+  return statements.length > 0 && statements.every((entry) => t.isExportNamedDeclaration(entry) && entry.source);
+}
+
 /** One concept per file: the exported head nouns must stay concentrated. */
 export function checkFileCohesion(sourceText: string, file: string): CohesionViolation | null {
   const base = file.split("/").pop() ?? file;
   // Aggregators and seams re-export other concepts on purpose.
   if (/^(index|types|store|read-model)\.ts$/.test(base) || /-repository\.ts$/.test(base)) return null;
+  if (isOnlyExports(sourceText)) return null;
   const heads = new Map<string, string>();
   for (const name of exportedNames(sourceText)) {
     const tokens = tokenize(name);

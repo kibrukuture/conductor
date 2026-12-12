@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { decideCompaction } from "#src/capabilities/compaction/index.ts";
 import { Conductor } from "#src/engine/service.ts";
-import type { FakeRuntime } from "#src/runtime/runtime.ts";
+import type { FakeRuntime, RuntimeAdapter } from "#src/runtime/runtime.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist as mustExistRow } from "#src/shared/core.ts";
 import { checkedRow, countRowSchema, idRowSchema } from "#src/shared/schema.ts";
@@ -12,24 +12,19 @@ import { makeCtx, type TestCtx } from "#test/helpers.ts";
  * that shape: compaction must still be able to fire from degradation signals,
  * and it must not call a runtime compact that does not exist.
  */
-function withoutUsage(runtime: FakeRuntime): FakeRuntime {
-  return new Proxy(runtime, {
-    get(target, property, receiver) {
-      if (property === "contextUsage" || property === "compact") return undefined;
-      const value: unknown = Reflect.get(target, property, receiver);
-      if (typeof value === "function") {
-        return (...args: unknown[]): unknown => {
-          const output: unknown = Reflect.apply(value, target, args);
-          return output;
-        };
-      }
-      return value;
-    },
-    has(target, property) {
-      if (property === "contextUsage" || property === "compact") return false;
-      return Reflect.has(target, property);
-    },
-  });
+function withoutUsage(runtime: FakeRuntime): RuntimeAdapter {
+  return {
+    id: runtime.id,
+    listSessions: (workspace) => runtime.listSessions(workspace),
+    getSession: (id) => runtime.getSession(id),
+    sendPrompt: (id, prompt, options) => runtime.sendPrompt(id, prompt, options),
+    interrupt: (id) => runtime.interrupt(id),
+    replyPermission: (id, requestId, decision) => runtime.replyPermission(id, requestId, decision),
+    subscribeEvents: () => runtime.subscribeEvents(),
+    capabilities: () => runtime.capabilities(),
+    poll: () => runtime.poll(),
+    createSession: (workspace) => runtime.createSession(workspace),
+  };
 }
 
 function setup(): { ctx: TestCtx; conductor: Conductor } {

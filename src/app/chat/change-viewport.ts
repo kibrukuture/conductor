@@ -24,7 +24,7 @@ export class ChangeViewport {
     this.conductor = conductor;
   }
 
-  get isOpen(): boolean {
+  isOpen(): boolean {
     return this.changes !== null;
   }
 

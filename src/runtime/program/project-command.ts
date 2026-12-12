@@ -75,7 +75,7 @@ export function openProjectCommand(spec: ProjectCommandSpec): ProjectCommand {
       const setting = process.env[name];
       if (setting !== undefined) env[name] = setting;
     }
-    Object.assign(env, spec.env ?? {});
+    for (const [name, setting] of Object.entries(spec.env ?? {})) env[name] = setting;
     if (process.platform !== "darwin") return { args: [...spec.args], env, close: deleteFiles };
     const profilePath = join(homeDir, "profile.sb");
     writeFileSync(

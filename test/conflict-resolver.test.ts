@@ -65,7 +65,7 @@ function mergiraf(content: string): string {
 }
 
 interface FakeModel extends ConflictModel {
-  readonly calls: number;
+  calls(): number;
 }
 
 function model(contents: readonly string[]): FakeModel {
@@ -76,7 +76,7 @@ function model(contents: readonly string[]): FakeModel {
       calls += 1;
       return Promise.resolve({ content });
     },
-    get calls() {
+    calls() {
       return calls;
     },
   };
@@ -101,7 +101,7 @@ describe("conflict resolver", () => {
     expect(outcome.resolved).toBe(true);
     if (!outcome.resolved) return;
     expect(outcome.solvedByModel).toBe(0);
-    expect(fake.calls).toBe(0);
+    expect(fake.calls()).toBe(0);
     expect(outcome.files).toContain("branch.txt");
     expect(git(setup.root, ["rev-parse", setup.branch])).toBe(setup.branchHead);
     expect(git(setup.root, ["show", `${outcome.ref}:branch.txt`])).toBe("branch");
@@ -123,7 +123,7 @@ describe("conflict resolver", () => {
     if (!outcome.resolved) return;
     expect(outcome.solvedByMergiraf).toBe(1);
     expect(outcome.solvedByModel).toBe(0);
-    expect(fake.calls).toBe(0);
+    expect(fake.calls()).toBe(0);
     expect(git(setup.root, ["show", `${outcome.ref}:src/value.ts`])).toBe("export const value = 4;");
     expect(git(setup.root, ["rev-parse", setup.branch])).toBe(setup.branchHead);
   });
@@ -138,7 +138,7 @@ describe("conflict resolver", () => {
     expect(outcome.resolved).toBe(true);
     if (!outcome.resolved) return;
     expect(outcome.solvedByModel).toBe(1);
-    expect(fake.calls).toBe(1);
+    expect(fake.calls()).toBe(1);
     expect(git(setup.root, ["show", `${outcome.ref}:src/value.ts`])).toBe("export const value = 5;");
   });
 
@@ -154,7 +154,7 @@ describe("conflict resolver", () => {
     expect(outcome.resolved).toBe(false);
     if (outcome.resolved) return;
     expect(outcome.kind).toBe("invalid_output");
-    expect(fake.calls).toBe(2);
+    expect(fake.calls()).toBe(2);
     expect(git(setup.root, ["rev-parse", setup.branch])).toBe(setup.branchHead);
   });
 
@@ -183,7 +183,7 @@ describe("conflict resolver", () => {
     expect(outcome.resolved).toBe(false);
     if (outcome.resolved) return;
     expect(outcome.kind).toBe("gate_file_conflict");
-    expect(fake.calls).toBe(0);
+    expect(fake.calls()).toBe(0);
   });
 
   test("a protected conflict blocks before the model", async () => {
@@ -196,7 +196,7 @@ describe("conflict resolver", () => {
     expect(outcome.resolved).toBe(false);
     if (outcome.resolved) return;
     expect(outcome.kind).toBe("protected_conflict");
-    expect(fake.calls).toBe(0);
+    expect(fake.calls()).toBe(0);
   });
 
   test("a secret in the resolved file blocks", async () => {
@@ -228,7 +228,7 @@ describe("conflict resolver", () => {
     );
     expect(outcome.resolved).toBe(true);
     if (!outcome.resolved) return;
-    expect(fake.calls).toBe(0);
+    expect(fake.calls()).toBe(0);
     expect(git(setup.root, ["show", `${outcome.ref}:bun.lock`])).toBe("lock-resolved");
   });
 

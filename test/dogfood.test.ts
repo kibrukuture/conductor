@@ -48,7 +48,7 @@ function hostFor(base: {
   return {
     db: base.db,
     config: base.conductor.config,
-    now: NOW,
+    now: () => NOW,
     runtime: base.runtime,
     runtimes: { [base.runtime.id]: base.runtime },
     logger: jsonLogger("error"),
@@ -180,7 +180,11 @@ describe("the prompt enumerates the surfaces", () => {
       steps: [{ key: "http", title: "HTTP", description: "Add the HTTP endpoint", acceptance: [] }],
     });
     const step = mustExist(getPlanSteps(base.db, plan.id)[0], "step");
-    const prompt = composeForStep({ db: base.db, config: base.conductor.config, skills: [] }, step, plan);
+    const prompt = composeForStep(
+      { db: base.db, config: base.conductor.config, skills: [], now: () => NOW },
+      step,
+      plan,
+    );
     expect(prompt.text).toContain("## Dogfood");
     expect(prompt.text).toContain("http");
     expect(prompt.text).toContain(dogfoodArtifactPath("http"));

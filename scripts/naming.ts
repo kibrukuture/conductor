@@ -92,11 +92,10 @@ function readVocabulary(): Set<string> {
     const parsed: unknown = JSON.parse(readFileSync(resolve(ROOT, "naming-vocabulary.json"), "utf8"));
     const parsedRecord = asRecord(parsed);
     const heads = parsedRecord ? stringList(parsedRecord["heads"]) : null;
-    if (heads) return new Set(heads);
+    return new Set(heads ?? []);
   } catch {
-    // no vocabulary yet
+    return new Set();
   }
-  return new Set();
 }
 
 function main(): number {

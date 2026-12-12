@@ -78,21 +78,36 @@ export function scanSecrets(
 ): SecretFinding[] {
   const findings: SecretFinding[] = [];
   for (const path of paths) {
-    const full = `${root}/${path}`;
-    if (!existsSync(full)) continue;
-    try {
-      if (statSync(full).size > 2_000_000) continue;
-      const body = readFileSync(full, "utf8");
-      if (body.includes("\0")) continue;
-      for (const rule of SECRET_RULES) {
-        if (rule.pattern.test(body)) findings.push({ path, rule: rule.rule });
-      }
-      for (const secret of extraSecrets) {
-        if (secret.length >= 8 && body.includes(secret)) findings.push({ path, rule: "configured-secret" });
-      }
-    } catch {}
+    const body = readScanText(`${root}/${path}`);
+    if (body === null) continue;
+    if (body === UNREADABLE_FILE) {
+      // Nobody can say what it holds, so it is kept out like a secret.
+      findings.push({ path, rule: "unreadable-file" });
+      continue;
+    }
+    for (const rule of SECRET_RULES) {
+      if (rule.pattern.test(body)) findings.push({ path, rule: rule.rule });
+    }
+    for (const secret of extraSecrets) {
+      if (secret.length >= 8 && body.includes(secret)) findings.push({ path, rule: "configured-secret" });
+    }
   }
   return findings;
+}
+
+const UNREADABLE_FILE = Symbol("unreadable");
+
+/** The text to search for secrets, or null when there is none: a missing, binary or very large file, or a folder. */
+function readScanText(path: string): string | null | typeof UNREADABLE_FILE {
+  if (!existsSync(path)) return null;
+  try {
+    const stats = statSync(path);
+    if (!stats.isFile() || stats.size > 2_000_000) return null;
+    const body = readFileSync(path, "utf8");
+    return body.includes("\0") ? null : body;
+  } catch {
+    return UNREADABLE_FILE;
+  }
 }
 
 export interface CommitRequest {

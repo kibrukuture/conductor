@@ -59,7 +59,7 @@ const verifiedRunRowSchema = z.object({ result_commit: z.string().nullable(), ev
 export interface VerificationHost {
   readonly db: Database;
   readonly config: ConductorConfig;
-  readonly now: number;
+  now(): number;
   readonly runtime: RuntimeAdapter;
   readonly runtimes: Record<string, RuntimeAdapter>;
   readonly logger: Logger;
@@ -159,10 +159,10 @@ function commitVerifiedWork(host: VerificationHost, work: VerifiedWork): string 
     secretScan: host.config.git.secretScan,
     db: host.db,
     runId: work.runId,
-    now: host.now,
+    now: host.now(),
   });
   if (outcome.committed) {
-    audit(host.db, host.now, "system", "step.auto_committed", "step", work.step.id, undefined, {
+    audit(host.db, host.now(), "system", "step.auto_committed", "step", work.step.id, undefined, {
       runId: work.runId,
       commit: outcome.commit,
       paths: outcome.changedPaths,
@@ -197,8 +197,8 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
     });
     if (cached === true) {
       tx(host.db, () => {
-        completeVerification(host.db, { stepId: step.id, hasPassed: true, now: host.now, failure: "" });
-        audit(host.db, host.now, "system", "step.verdict_reused", "step", step.id, undefined, {
+        completeVerification(host.db, { stepId: step.id, hasPassed: true, now: host.now(), failure: "" });
+        audit(host.db, host.now(), "system", "step.verdict_reused", "step", step.id, undefined, {
           runId: run.id,
           resultCommit: run.result_commit,
           evidenceHash: run.evidence_hash,
@@ -228,7 +228,7 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
         baseCommit: files.base_commit,
         resultCommit: files.result_commit,
         untrackedPaths: checkedJson(textListSchema, files.untracked_paths_json, []),
-        now: host.now,
+        now: host.now(),
       });
     }
   }
@@ -250,7 +250,7 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
     ? (
         await verifyWithFrames({
           db: host.db,
-          now: host.now,
+          now: host.now(),
           stepId: step.id,
           stepKey: step.key,
           // Conductor's frames, kept where the agent cannot rewrite them.
@@ -294,7 +294,7 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
       stepId: step.id,
       runId: run?.id ?? "no-run",
       cwd: acceptanceRoot,
-      now: host.now,
+      now: host.now(),
       recordedCriteria,
     });
     if (capture.hash !== null) {
@@ -307,7 +307,7 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
       // cannot run is not, and retrying would only repeat it.
       isRetryable = capture.hash !== null;
       failureSummary = capture.failure;
-      audit(host.db, host.now, "system", "step.recorded_command_failed", "step", step.id, undefined, {
+      audit(host.db, host.now(), "system", "step.recorded_command_failed", "step", step.id, undefined, {
         runId: run?.id ?? null,
         reason: capture.failure,
         manifest: capture.path,
@@ -320,7 +320,7 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
       hasPassed = false;
       isRetryable = false;
       failureSummary = isMissing.reason;
-      audit(host.db, host.now, "system", isMissing.action, "step", step.id, undefined, { reason: isMissing.reason });
+      audit(host.db, host.now(), "system", isMissing.action, "step", step.id, undefined, { reason: isMissing.reason });
     }
   }
   if (hasPassed && run && host.config.policy.isolateWorktrees && run.worktree_path) {
@@ -336,7 +336,7 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
       hasPassed = false;
       isRetryable = false;
       failureSummary = `auto-commit refused: ${commitReason}`;
-      audit(host.db, host.now, "system", "step.auto_commit_refused", "step", step.id, undefined, {
+      audit(host.db, host.now(), "system", "step.auto_commit_refused", "step", step.id, undefined, {
         runId: run.id,
         reason: commitReason,
       });
@@ -350,7 +350,7 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
       runId: run.id,
       base: run.base_commit,
       planBase: plan.base_commit,
-      now: host.now,
+      now: host.now(),
     });
     if (refusalReason) {
       hasPassed = false;
@@ -374,7 +374,7 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
       failureOutput = check.output.slice(0, host.config.tuning.verifyOutputBytes);
       if (check.kind === "failed") repairFiles = check.files;
     }
-    audit(host.db, host.now, "system", `step.check_${check.kind}`, "step", step.id, undefined, {
+    audit(host.db, host.now(), "system", `step.check_${check.kind}`, "step", step.id, undefined, {
       runId: run.id,
       commit: stepHead,
       ...(check.kind === "passed" ? {} : { summary: check.summary }),
@@ -385,7 +385,7 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
       root: workspace.root_path,
       planId: plan.id,
       runId: run.id,
-      now: host.now,
+      now: host.now(),
       verifyAcceptance: false,
     });
     if (!mergeOutcome.merged) {
@@ -394,7 +394,7 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
       isRetryable = isMergeDeferred;
       repairFiles = mergeOutcome.paths ?? [];
       failureSummary = `worktree merge failed: ${mergeOutcome.kind}: ${mergeOutcome.reason}`;
-      audit(host.db, host.now, "system", "step.worktree_merge_failed", "step", step.id, undefined, {
+      audit(host.db, host.now(), "system", "step.worktree_merge_failed", "step", step.id, undefined, {
         runId: run.id,
         reason: mergeOutcome.reason,
       });
@@ -404,7 +404,7 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
     const recorded = recordRunBinding(host.db, {
       runId: run.id,
       root: workspace.root_path,
-      now: host.now,
+      now: host.now(),
       evidence: evidenceHash ? { hash: evidenceHash, path: evidencePath } : null,
       planBase: plan.base_commit,
       hasGateVerdict: isMergedFromWorktree,
@@ -414,7 +414,7 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
       hasPassed = false;
       isRetryable = false;
       failureSummary = `run binding missing: ${recorded.reason ?? bindingCheck.reason ?? "unknown"}`;
-      audit(host.db, host.now, "system", "step.binding_missing", "step", step.id, undefined, {
+      audit(host.db, host.now(), "system", "step.binding_missing", "step", step.id, undefined, {
         runId: run.id,
         reason: failureSummary,
       });
@@ -434,7 +434,7 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
           resultCommit: runFacts.result_commit,
           evidenceHash: runFacts.evidence_hash,
         },
-        host.now,
+        host.now(),
         acceptance.outputTail,
       );
     }
@@ -454,13 +454,13 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
       failureSummary = `unrelated failure (no changed file in the output; saw ${attribution.foreignFiles
         .slice(0, 3)
         .join(", ")}): ${acceptance.failureSummary}`;
-      audit(host.db, host.now, "system", "step.failure_unrelated", "step", step.id, undefined, {
+      audit(host.db, host.now(), "system", "step.failure_unrelated", "step", step.id, undefined, {
         mentioned: attribution.mentioned.slice(0, 10),
         changed: changed.slice(0, 10),
       });
     }
   }
-  const now = host.now;
+  const now = host.now();
   const repairKind = hasPassed ? null : classifyFailure(failureSummary ?? "");
   // Repair replaces an immediate block. A failure that is already retryable
   // keeps the existing retry path, with its transient budget and session.
@@ -580,7 +580,7 @@ export async function verifyPendingSteps(
       .query(
         "SELECT * FROM steps WHERE status = 'verifying' AND (verify_next_at IS NULL OR verify_next_at <= ?) ORDER BY updated_at LIMIT ?",
       )
-      .all(host.now, limit),
+      .all(host.now(), limit),
   );
   let verified = 0;
   for (const step of steps) {

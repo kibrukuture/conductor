@@ -59,15 +59,14 @@ export interface Integration {
 export class HttpError extends Error {
   public readonly status: number;
   public readonly retryAfterMs: number | undefined;
+  public readonly isRetryable: boolean;
 
   constructor(status: number, message: string, retryAfterMs?: number) {
     super(message);
     this.status = status;
     this.retryAfterMs = retryAfterMs;
+    this.isRetryable = status === 429 || status >= 500;
     this.name = "HttpError";
-  }
-  get isRetryable(): boolean {
-    return this.status === 429 || this.status >= 500;
   }
 }
 

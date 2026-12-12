@@ -165,14 +165,14 @@ export async function reviewStep(host: IdeaTaskHost, step: StepRow): Promise<Ste
         sessionId,
         stepId: step.id,
         goal: `judge step ${step.key}`,
-        now: host.now,
+        now: host.now(),
       });
     } catch (error) {
       host.logger.warn("the stuck step could not be judged", { stepId: step.id, error: String(error).slice(0, 300) });
       return "finished";
     }
-  } else if (host.now - review.created_at > host.config.daemon.maxRunMs) {
-    failPlanningRequest(host, review, "no reply came", host.now);
+  } else if (host.now() - review.created_at > host.config.daemon.maxRunMs) {
+    failPlanningRequest(host, review, "no reply came", host.now());
     return "finished";
   } else if (review.run_id) {
     return "waiting";

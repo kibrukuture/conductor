@@ -10,7 +10,7 @@ import {
 import { deleteRunWorktree } from "#src/capabilities/runs/index.ts";
 import { audit } from "#src/engine/domain.ts";
 import type { Conductor } from "#src/engine/service.ts";
-import { ConductorError, mustExist } from "#src/shared/core.ts";
+import { ConductorError, messageOf, mustExist } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { checkedRow, checkedRows, countRowSchema, idRowSchema } from "#src/shared/schema.ts";
 
@@ -67,14 +67,14 @@ function retirePlan(conductor: Conductor, planId: string, confirmTitle: string):
         deleteRunWorktree(conductor.db, {
           root: conductor.workspaceRoot,
           runId: run.id,
-          now: conductor.now,
+          now: conductor.now(),
           force: true,
         })
       ) {
         worktrees++;
       }
-    } catch {
-      // A missing directory is already clean; the reaper has the same rule.
+    } catch (error) {
+      conductor.logger.warn("a worktree could not be removed yet", { runId: run.id, error: messageOf(error) });
     }
   }
   const branch = plan.branch
@@ -84,7 +84,7 @@ function retirePlan(conductor: Conductor, planId: string, confirmTitle: string):
         branch: plan.branch,
         planId,
         actor: "board",
-        now: conductor.now,
+        now: conductor.now(),
       })
     : null;
   return { status: "cancelled", worktrees, branch };
@@ -118,7 +118,7 @@ function moveDraft(conductor: Conductor, planId: string, direction: string): unk
     for (const [position, row] of next.entries()) {
       conductor.db
         .query("UPDATE plans SET priority = ?, updated_at = ? WHERE id = ? AND status = 'draft'")
-        .run((position + 1) * 10, conductor.now, row.id);
+        .run((position + 1) * 10, conductor.now(), row.id);
     }
     setPlanPriority(conductor, planId, (target + 1) * 10, "moved from the board queue");
     return { moved: true, position: target + 1 };
@@ -149,15 +149,15 @@ export function deletePlanHard(conductor: Conductor, planId: string, confirmTitl
         deleteRunWorktree(conductor.db, {
           root: conductor.workspaceRoot,
           runId: run.id,
-          now: conductor.now,
+          now: conductor.now(),
           force: true,
           isDiscarded: true,
         })
       ) {
         worktrees++;
       }
-    } catch {
-      // A missing directory is already clean.
+    } catch (error) {
+      conductor.logger.warn("a worktree could not be removed yet", { runId: run.id, error: messageOf(error) });
     }
   }
   const branch = plan.branch
@@ -167,11 +167,11 @@ export function deletePlanHard(conductor: Conductor, planId: string, confirmTitl
         branch: plan.branch,
         planId,
         actor: "board",
-        now: conductor.now,
+        now: conductor.now(),
       })
     : null;
   conductor.db.query("DELETE FROM plans WHERE id = ?").run(planId);
-  audit(conductor.db, conductor.now, "owner", "plan.deleted", "plan", planId, undefined, {
+  audit(conductor.db, conductor.now(), "owner", "plan.deleted", "plan", planId, undefined, {
     title: plan.title,
     worktrees,
     branch,

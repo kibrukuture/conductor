@@ -45,7 +45,7 @@ export async function decide(
   decidedBy: string,
   reason?: string,
 ): Promise<ApprovalRow & { token?: string }> {
-  const now = host.now;
+  const now = host.now();
   const approval = decideApproval(host.db, { id: approvalId, decision, decidedBy, reason, now });
   const payload = parseRecord(approval.payload_json);
   if (payload["scope"] === "attachment" && approval.session_id) {
@@ -109,7 +109,7 @@ export async function decide(
 }
 
 export function abandonPlan(host: PlanLifecycleHost, planId: string, reason?: string): PlanRow {
-  const now = host.now;
+  const now = host.now();
   const plan = getPlan(host.db, planId);
   if (!plan) throw new ConductorError("not_found", `plan ${planId}`);
   appendTruthEvent(host.db, {
@@ -128,7 +128,7 @@ export function abandonPlan(host: PlanLifecycleHost, planId: string, reason?: st
 }
 
 export function submitPlan(host: PlanLifecycleHost, planId: string): { plan: PlanRow; approval: ApprovalRow | null } {
-  const now = host.now;
+  const now = host.now();
   const draftPlan = getPlan(host.db, planId);
   if (!draftPlan) throw new ConductorError("not_found", `plan ${planId}`);
   assertPlanAdmission(host.db, planId);
@@ -156,18 +156,18 @@ export function approvePlan(
 }
 
 export function pausePlan(host: PlanLifecycleHost, planId: string): PlanRow {
-  return pausePlanRow(host.db, planId, host.now);
+  return pausePlanRow(host.db, planId, host.now());
 }
 
 export function resumePlan(host: PlanLifecycleHost, planId: string): PlanRow {
   const plan = getPlan(host.db, planId);
   if (!plan) throw new ConductorError("not_found", `plan ${planId}`);
   if (plan.status === "paused") assertPlanAdmission(host.db, planId);
-  return resumePlanRow(host.db, planId, host.now);
+  return resumePlanRow(host.db, planId, host.now());
 }
 
 export function cancelPlan(host: PlanLifecycleHost, planId: string, reason?: string): PlanRow {
-  return cancelPlanRow(host.db, planId, host.now, reason);
+  return cancelPlanRow(host.db, planId, host.now(), reason);
 }
 
 /** Only a draft has a queue position. The value is the order, not a score. */
@@ -177,7 +177,7 @@ export function setPlanPriority(
   priority: number,
   reason: string | null,
 ): PlanRow {
-  const now = host.now;
+  const now = host.now();
   const plan = getPlan(host.db, planId);
   if (!plan) throw new ConductorError("not_found", `plan ${planId}`);
   if (plan.status !== "draft") {
@@ -196,5 +196,5 @@ export function setPlanPriority(
 }
 
 export function unblockStep(host: PlanLifecycleHost, stepId: string): StepRow {
-  return unblockStepRow(host.db, stepId, host.now);
+  return unblockStepRow(host.db, stepId, host.now());
 }

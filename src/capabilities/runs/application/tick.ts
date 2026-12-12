@@ -26,7 +26,7 @@ interface MaintenanceLoop {
 export interface TickHost {
   readonly db: Database;
   readonly config: ConductorConfig;
-  readonly now: number;
+  now(): number;
   readonly sound: SoundPlayer;
   readonly logger: Logger;
   readonly maintenance: MaintenanceLoop;
@@ -75,7 +75,7 @@ export class TickLoop {
   }
 
   async tick(): Promise<TickResult> {
-    const now = this.host.now;
+    const now = this.host.now();
     this.host.pruneHistory(now);
     if (this.host.maintenance.dueForConsolidation(now)) this.host.maintenance.consolidateMemories(now);
     this.host.recordPlanOutcomes(now);

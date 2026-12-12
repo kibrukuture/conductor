@@ -186,15 +186,13 @@ async function solveWithModel(
   return { solved: solvedCount, failure: null };
 }
 
-function linkModules(root: string, worktree: string): void {
-  for (const relative of ["node_modules", "tools/typecheck/node_modules"]) {
-    const source = join(root, relative);
-    if (!existsSync(source)) continue;
-    try {
-      symlinkSync(source, join(worktree, relative), "dir");
-    } catch {
-      // A missing link surfaces as a gate failure.
-    }
+/** Gives a worktree the packages of the main folder. One that is missing shows up as a failed gate. */
+export function linkModules(root: string, worktree: string): void {
+  for (const modulesDir of ["node_modules", "tools/typecheck/node_modules"]) {
+    const source = join(root, modulesDir);
+    const linkPath = join(worktree, modulesDir);
+    if (existsSync(source) && existsSync(dirname(linkPath)) && !existsSync(linkPath))
+      symlinkSync(source, linkPath, "dir");
   }
 }
 

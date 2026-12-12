@@ -196,6 +196,88 @@ export const SOURCE_RULES = {
       "function fit(size: number): number { return size; }\nfit(1);",
     ],
   ),
+  relativeImport: source(
+    "CTS-RELATIVE-IMPORT",
+    "an import by relative path is not allowed",
+    'Import through the package\'s own map: `"imports": { "#src/*": "./src/*" }` in package.json, one entry for each top folder, then `#src/file.ts`.',
+    [
+      'import { a } from "./a.ts";',
+      'import type { A } from "../a.ts";',
+      'export { a } from "./a.ts";',
+      'import "./style.css";',
+      'const a = await import("./a.ts");',
+    ],
+    ['import { a } from "#src/a.ts";', 'import { z } from "zod";', 'const path = "./a.ts";'],
+  ),
+  importPath: source(
+    "CTS-IMPORT-PATH",
+    "`import()` of a path that is worked out while running is not allowed; nothing can check what it loads",
+    "Write the path as a plain string. To choose between modules, import each one by its own path and pick from a record.",
+    ["const a = await import(name);", "const a = await import(`#src/${name}.ts`);"],
+    ['const a = await import("#src/a.ts");'],
+  ),
+  dynamicCode: source(
+    "CTS-DYNAMIC-CODE",
+    "code that builds or changes code while it runs is not allowed; no check can follow it",
+    "Instead of `Object.assign` build a new object with spread. Instead of `arguments` use a rest parameter. Instead of `eval`, `Function`, `Proxy`, `Reflect`, `Object.defineProperty` and prototypes write an ordinary function.",
+    [
+      "eval(text);",
+      "const a = new Function(text);",
+      "const a = new Proxy(target, {});",
+      'const a = Reflect.get(target, "name");',
+      "function f() { return arguments.length; }",
+      "Object.assign(target, extra);",
+      'Object.defineProperty(target, "name", {});',
+      "const a = target.__proto__;",
+    ],
+    [
+      "const a = { ...target, ...extra };",
+      "const a = { arguments: [1] };",
+      "const a = call.arguments;",
+      "const { arguments: list } = call;",
+      "const a = Object.entries(target);",
+    ],
+  ),
+  emptyCatch: source(
+    "CTS-EMPTY-CATCH",
+    "an empty `catch` is not allowed; the failure disappears and nobody learns of it",
+    "Say in code what a failure means here: return a value, record it, or throw. If nothing can fail, remove the `try`.",
+    ["try { run(); } catch {}", "try { run(); } catch (error) { /* ignore */ }"],
+    [
+      "function f(): string | null { try { return run(); } catch { return null; } }",
+      "try { run(); } catch (error) { report(error); }",
+      "try { run(); } finally { stop(); }",
+    ],
+  ),
+  plainThrow: source(
+    "CTS-THROW",
+    "only an error may be thrown; other values carry no stack and no type",
+    'Throw an error: `throw new Error("what went wrong")`.',
+    ['throw "failed";', "throw `failed ${name}`;", "throw { code: 1 };", 'throw "failed " + name;', "throw null;"],
+    ['throw new Error("failed");', "try { run(); } catch (error) { stop(); throw error; }"],
+  ),
+  moduleState: source(
+    "CTS-MODULE-STATE",
+    "`let` at the top of a module is not allowed; everyone who imports the file shares and changes it",
+    "Keep the value in a function or an object that is created and passed on.",
+    ["export let count = 0;", "let count = 0;\nexport function next(): number { count += 1; return count; }"],
+    ["export function count(): number { let total = 0; total += 1; return total; }", "let count = 0;\ncount += 1;"],
+  ),
+  selfCall: source(
+    "CTS-SELF-CALL",
+    "this function only calls itself, so it never ends",
+    "Write what the function should do. If it was meant to call another function of the same name, import that one under its own name.",
+    [
+      "function size(list: string[]): number { return size(list); }",
+      "const size = (list: string[]): number => size(list);",
+      "class A { size(): number { return this.size(); } }",
+    ],
+    [
+      "function sum(list: number[]): number { if (list.length === 0) return 0; return sum(list.slice(1)); }",
+      "class A { size(): number { return size(); } }",
+      "const size = (size: () => number): number => size();",
+    ],
+  ),
 } as const satisfies Readonly<Record<string, SourceRule>>;
 
 export const CHECK_RULES = {

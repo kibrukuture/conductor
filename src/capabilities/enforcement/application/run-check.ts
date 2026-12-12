@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { join, posix } from "node:path";
 import * as ts from "typescript-compiler";
 import { scanSyntax } from "#src/capabilities/enforcement/application/syntax-scan.ts";
 import { readTargetTree, releaseTargetTree } from "#src/capabilities/enforcement/application/target-tree.ts";
@@ -12,7 +12,7 @@ import {
 } from "#src/capabilities/enforcement/domain/verdict.ts";
 
 /** Bumped whenever a rule is added, removed or changes meaning. */
-export const CHECKER_VERSION = `cts-5+typescript-${ts.version}`;
+export const CHECKER_VERSION = `cts-6+typescript-${ts.version}`;
 
 export interface ConductorCheckOptions {
   /**
@@ -37,6 +37,13 @@ function failure(error: unknown): CheckDiagnostic {
   };
 }
 
+/** The folder of the nearest package.json above the file, relative to the tree. */
+function packageDirOf(checkRoot: string, file: string): string {
+  let dir = posix.dirname(file);
+  while (dir !== "." && !existsSync(join(checkRoot, dir, "package.json"))) dir = posix.dirname(dir);
+  return dir === "." ? "" : dir;
+}
+
 function inspect(targetRoot: string, ref: string | null): { treeHash: string | null; diagnostics: CheckDiagnostic[] } {
   const tree = readTargetTree(targetRoot, ref);
   try {
@@ -44,7 +51,7 @@ function inspect(targetRoot: string, ref: string | null): { treeHash: string | n
     const checkRoot = tree.checkRoot;
     if (checkRoot === null) return { treeHash: tree.treeHash, diagnostics };
     for (const file of tree.sourceFiles) {
-      diagnostics.push(...scanSyntax(readFileSync(join(checkRoot, file), "utf8"), file));
+      diagnostics.push(...scanSyntax(readFileSync(join(checkRoot, file), "utf8"), file, packageDirOf(checkRoot, file)));
     }
     diagnostics.push(...typeCheck(checkRoot, tree.sourceFiles));
     return { treeHash: tree.treeHash, diagnostics };

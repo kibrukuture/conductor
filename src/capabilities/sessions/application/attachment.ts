@@ -23,7 +23,7 @@ type ApprovalInput = Parameters<typeof createApproval>[1];
 export interface SessionAttachmentHost {
   readonly db: Database;
   readonly config: ConductorConfig;
-  readonly now: number;
+  now(): number;
   readonly runtime: RuntimeAdapter;
   readonly ownerId: string;
   requestApproval(input: ApprovalInput): ApprovalRow;
@@ -44,7 +44,7 @@ export function registerWorkspace(
     host.db.query("SELECT * FROM workspaces WHERE root_path = ?").get(input.rootPath),
   );
   if (isExisting) return getWorkspace(host.db, isExisting.id);
-  const now = host.now;
+  const now = host.now();
   const id = ulid();
   host.db
     .query(
@@ -68,12 +68,12 @@ export function ensureSession(
     runtime: input.runtime ?? host.runtime.id,
     runtimeSessionId: input.runtimeSessionId,
     mode: input.mode,
-    now: host.now,
+    now: host.now(),
   });
 }
 
 export function setMode(host: SessionAttachmentHost, sessionId: string, mode: SessionMode): SessionRow {
-  return setSessionMode(host.db, sessionId, mode, host.now);
+  return setSessionMode(host.db, sessionId, mode, host.now());
 }
 
 export function classifyRequest(
@@ -95,7 +95,7 @@ export function classifyRequest(
 export function requestAttachment(host: SessionAttachmentHost, sessionId: string, request: string): AttachmentResult {
   const session = getSession(host.db, sessionId);
   if (!session) throw new ConductorError("not_found", `session ${sessionId}`);
-  const now = host.now;
+  const now = host.now();
   const classification = classifyRequest(host, request, { mode: session.mode });
   recordClassification(host.db, sessionId, {
     score: classification.score,
@@ -126,7 +126,7 @@ export function requestAttachment(host: SessionAttachmentHost, sessionId: string
 export function attachSession(host: SessionAttachmentHost, sessionId: string, actor: string): void {
   const session = getSession(host.db, sessionId);
   if (!session) throw new ConductorError("not_found", `session ${sessionId}`);
-  const now = host.now;
+  const now = host.now();
   let lease = getActiveLease(host.db, sessionId);
   // An expired lease belongs to nobody: reclaim it instead of refusing forever.
   if (lease && lease.expires_at <= now) {
@@ -151,7 +151,7 @@ export function attachSession(host: SessionAttachmentHost, sessionId: string, ac
 }
 
 export function detachSession(host: SessionAttachmentHost, sessionId: string, actor: string): void {
-  const now = host.now;
+  const now = host.now();
   const lease = getActiveLease(host.db, sessionId);
   if (lease && lease.owner_id === host.ownerId) releaseLease(host.db, lease.id, now);
   markSessionDetached(host.db, sessionId, now);
@@ -178,7 +178,7 @@ export function promote(
     decision: "promoted",
     requestHash: classification.requestHash,
     classifierVersion: classification.classifierVersion,
-    now: host.now,
+    now: host.now(),
   });
   attachSession(host, sessionId, actor);
   return classification;

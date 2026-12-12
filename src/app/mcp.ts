@@ -1,6 +1,5 @@
 // MCP schema, dispatch and server, split by role.
 
-export * from "#src/app/mcp/call-tool.ts";
-export * from "#src/app/mcp/schema.ts";
-export * from "#src/app/mcp/server.ts";
-export * from "#src/app/mcp/tools.ts";
+export { type JsonRpcRequest, type JsonRpcResponse, validateAgainstSchema } from "#src/app/mcp/schema.ts";
+export { handleMcpMessage, serveMcpStdio } from "#src/app/mcp/server.ts";
+export { MCP_TOOLS } from "#src/app/mcp/tools.ts";

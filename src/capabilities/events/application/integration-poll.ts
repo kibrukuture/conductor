@@ -6,7 +6,7 @@ import { asRecord, textOf } from "#src/shared/core.ts";
 /** The state one integration poll reads. */
 export interface IntegrationPollHost {
   readonly db: Database;
-  readonly now: number;
+  now(): number;
   ingestIntegrationEvent(event: NormalizedEvent, now?: number): boolean;
 }
 
@@ -25,7 +25,7 @@ export async function pollIntegration(host: IntegrationPollHost, integration: In
   }
   if (newest && newest !== cursor) {
     await integration.ack(newest);
-    setIntegrationCursor(host.db, integration.id, newest, host.now);
+    setIntegrationCursor(host.db, integration.id, newest, host.now());
   }
   return events.length;
 }

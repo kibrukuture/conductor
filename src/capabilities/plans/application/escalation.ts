@@ -20,7 +20,7 @@ const currentStepLevelRowSchema = z.object({ level: z.string().nullable() });
 export interface EscalationHost {
   readonly db: Database;
   readonly config: ConductorConfig;
-  readonly now: number;
+  now(): number;
 }
 
 /** Fresh attempts a stuck step gets at each new level. */
@@ -45,7 +45,7 @@ export async function escalateBlockedSteps(
 ): Promise<number> {
   const escalation = host.config.policy.escalation;
   if (!escalation.enabled) return 0;
-  const now = host.now;
+  const now = host.now();
   const steps = checkedRows(
     stepRowSchema,
     host.db

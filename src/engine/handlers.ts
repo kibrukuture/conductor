@@ -36,7 +36,7 @@ type Handler = (event: EventRow, now: number) => void;
 export interface HandlerHost {
   readonly db: Database;
   readonly config: ConductorConfig;
-  readonly now: number;
+  now(): number;
   readonly runtime: RuntimeAdapter;
   readonly logger: Logger;
   readonly metrics?: Metrics;

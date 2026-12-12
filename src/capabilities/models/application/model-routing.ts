@@ -12,7 +12,7 @@ export interface ModelRoutingHost {
   readonly db: Database;
   readonly config: ConductorConfig;
   readonly runtime: RuntimeAdapter;
-  readonly now: number;
+  now(): number;
 }
 
 export async function switchSessionModel(host: ModelRoutingHost, sessionId: string, spec: ModelTarget): Promise<void> {
@@ -22,8 +22,8 @@ export async function switchSessionModel(host: ModelRoutingHost, sessionId: stri
     throw new ConductorError("policy_denied", "this runtime cannot switch models");
   }
   await host.runtime.switchModel(session.runtime_session_id, spec);
-  recordModelSuccess(host, spec.model, host.now);
-  audit(host.db, host.now, "system", "session.model_switched", "session", session.id, undefined, spec);
+  recordModelSuccess(host, spec.model, host.now());
+  audit(host.db, host.now(), "system", "session.model_switched", "session", session.id, undefined, spec);
 }
 
 export function recordModelFailure(host: ModelRoutingHost, model: string, now: number): void {

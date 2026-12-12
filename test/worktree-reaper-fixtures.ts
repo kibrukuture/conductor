@@ -51,12 +51,9 @@ export interface Case {
   readonly runId: string;
 }
 
-let sequence = 0;
-
 export function seedCase(root: string): Case {
   const db = openDatabase(":memory:");
-  sequence += 1;
-  const suffix = `c${sequence}`;
+  const suffix = `c${crypto.randomUUID().slice(0, 8)}`;
   const planId = `pl-${suffix}`;
   const stepId = `st-${suffix}`;
   const runId = `rn-${suffix}`;

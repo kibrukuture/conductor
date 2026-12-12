@@ -100,13 +100,13 @@ export async function sendPlanningPrompt(
       metadata: { planningRequestId: request.id, title: "Plan: draft" },
     });
     // A recorded run means the agent was asked and a reply is expected.
-    updatePlanningRequest(host.db, request.id, { runId: runHandle.runtimeRunId }, host.now);
+    updatePlanningRequest(host.db, request.id, { runId: runHandle.runtimeRunId }, host.now());
   } catch (error) {
     updatePlanningRequest(
       host.db,
       request.id,
       { status: "failed", error: error instanceof Error ? error.message : String(error) },
-      host.now,
+      host.now(),
     );
     throw error;
   }
@@ -126,7 +126,7 @@ export async function proposePlan(
   if (!session.attached_at || session.detached_at) {
     throw new ConductorError("policy_denied", "session is not attached; accept the plan approval first");
   }
-  const now = host.now;
+  const now = host.now();
   const requestId = ulid();
   createPlanningRequest(host.db, {
     id: requestId,
@@ -179,14 +179,14 @@ export function replacePlanningRequest(
   endedRequest: PlanningRequestRow,
   input: { readonly sessionId: string; readonly actor: string; readonly reason: string },
 ): string {
-  const retryId = ulid(host.now);
+  const retryId = ulid(host.now());
   tx(host.db, () => {
     const changed = host.db
       .query(
         `UPDATE planning_requests SET status = 'cancelled', task_id = NULL, retry_request_id = ?, updated_at = ?
          WHERE id = ? AND status IN ('failed','cancelled') AND retry_request_id IS NULL`,
       )
-      .run(retryId, host.now, endedRequest.id).changes;
+      .run(retryId, host.now(), endedRequest.id).changes;
     if (changed !== 1)
       throw new ConductorError("conflict", `planning request ${endedRequest.id} changed while retrying`);
     createPlanningRequest(host.db, {
@@ -194,11 +194,11 @@ export function replacePlanningRequest(
       sessionId: input.sessionId,
       taskId: endedRequest.task_id,
       goal: endedRequest.goal,
-      now: host.now,
+      now: host.now(),
     });
     audit(
       host.db,
-      host.now,
+      host.now(),
       input.actor,
       "planning.retried",
       "planning_request",

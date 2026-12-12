@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { createRunWorktree, reapOrphanWorktrees, reapWorktrees } from "#src/capabilities/runs/index.ts";
 import { proofState } from "#src/capabilities/truth/application/reconcile.ts";
+import { killGroup } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { checkedRow } from "#src/shared/schema.ts";
 
@@ -364,26 +365,14 @@ async function runReaperCase(item: ReaperCase, root: string, sentinel: number): 
     return null;
   } finally {
     for (const pid of pids) {
-      try {
-        process.kill(-pid, "SIGKILL");
-      } catch {
-        try {
-          process.kill(pid, "SIGKILL");
-        } catch {
-          // gone
-        }
-      }
+      killGroup(pid);
     }
     if (claim.worktree_path !== null) {
-      try {
-        Bun.spawnSync(["git", "-C", root, "worktree", "remove", "--force", record.path], {
-          stdout: "pipe",
-          stderr: "pipe",
-        });
-        Bun.spawnSync(["git", "-C", root, "branch", "-D", record.branch], { stdout: "pipe", stderr: "pipe" });
-      } catch {
-        // best effort cleanup for the next case
-      }
+      Bun.spawnSync(["git", "-C", root, "worktree", "remove", "--force", record.path], {
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      Bun.spawnSync(["git", "-C", root, "branch", "-D", record.branch], { stdout: "pipe", stderr: "pipe" });
       rmSync(record.path, { recursive: true, force: true });
     }
   }
@@ -418,13 +407,7 @@ async function runChunk(cases: StressCase[]): Promise<CaseFailure[]> {
       if (failure) failures.push(failure);
     }
   } finally {
-    if (sentinel > 0) {
-      try {
-        process.kill(sentinel, "SIGKILL");
-      } catch {
-        // gone
-      }
-    }
+    killGroup(sentinel);
     if (root) rmSync(root, { recursive: true, force: true });
   }
   return failures;

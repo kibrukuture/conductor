@@ -1,8 +1,9 @@
 import type { Database } from "bun:sqlite";
-import { existsSync, mkdirSync, rmSync, symlinkSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { mkdirSync, rmSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { z } from "zod";
 import { planBranch } from "#src/capabilities/truth/application/commit-graph.ts";
+import { linkModules } from "#src/capabilities/truth/application/conflict-resolver.ts";
 import { mainBranch } from "#src/capabilities/truth/application/plan-branch.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
 import { openShellCommand } from "#src/runtime/program/project-command.ts";
@@ -147,18 +148,6 @@ async function runGate(command: string, cwd: string, timeoutMs: number): Promise
     hasTimedOut,
     durationMs: Math.round(performance.now() - started),
   };
-}
-
-function linkModules(root: string, worktree: string): void {
-  for (const relative of ["node_modules", "tools/typecheck/node_modules"]) {
-    const source = join(root, relative);
-    if (!existsSync(source)) continue;
-    try {
-      symlinkSync(source, join(worktree, relative), "dir");
-    } catch {
-      // A missing link surfaces as a gate failure, which is already named.
-    }
-  }
 }
 
 function removeWorktree(root: string, worktree: string, landingRef: string): void {

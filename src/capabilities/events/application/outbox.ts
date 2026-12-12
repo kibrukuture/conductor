@@ -29,7 +29,7 @@ const processOutboxRowSchema = z.object({ status: z.string() });
 export interface OutboxHost {
   readonly db: Database;
   readonly config: ConductorConfig;
-  readonly now: number;
+  now(): number;
   readonly logger: Logger;
   readonly handlers: Record<string, (event: EventRow, now: number) => void>;
   readonly integrations: Integration[];
@@ -106,12 +106,12 @@ export function ingestIntegrationEvent(db: Database, event: NormalizedEvent, now
 export async function processOutbox(host: OutboxHost, limit = host.config.tuning.outboxBatch): Promise<number> {
   let processed = 0;
   for (let i = 0; i < limit; i++) {
-    const now = host.now;
+    const now = host.now();
     const row = claimOutbox(host.db, { now, lockMs: 30_000 });
     if (!row) break;
     const payload = jsonOr(outboxPayloadSchema, row.payload_json, {});
     const effectRun = await withEffect(
-      { db: host.db, owner: host.ownerId, now: () => host.now },
+      { db: host.db, owner: host.ownerId, now: () => host.now() },
       {
         kind: "outbox",
         entityId: row.id,

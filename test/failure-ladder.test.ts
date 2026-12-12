@@ -96,26 +96,26 @@ describe("failure classes and the ladder", () => {
   test("escalation is on by default and has no cap: a stuck step always climbs again", async () => {
     expect(DEFAULT_CONFIG.policy.escalation.enabled).toBe(true);
     const blocked = seed(3);
-    expect(await escalateBlockedSteps({ db: blocked.db, config: DEFAULT_CONFIG, now: NOW })).toBe(1);
+    expect(await escalateBlockedSteps({ db: blocked.db, config: DEFAULT_CONFIG, now: () => NOW })).toBe(1);
     expect(stepOf(blocked.db).status).toBe("ready");
     expect(stepOf(blocked.db).max_attempts).toBe(5);
     expect(stepOf(blocked.db).escalated_at).not.toBeNull();
     // Reopened, so nothing to do until it is stuck again.
-    expect(await escalateBlockedSteps({ db: blocked.db, config: DEFAULT_CONFIG, now: NOW + 1 })).toBe(0);
+    expect(await escalateBlockedSteps({ db: blocked.db, config: DEFAULT_CONFIG, now: () => NOW + 1 })).toBe(0);
     blocked.db.query("UPDATE steps SET status = 'blocked', attempt_count = 5 WHERE id = 'st'").run();
-    expect(await escalateBlockedSteps({ db: blocked.db, config: DEFAULT_CONFIG, now: NOW + 2 })).toBe(1);
+    expect(await escalateBlockedSteps({ db: blocked.db, config: DEFAULT_CONFIG, now: () => NOW + 2 })).toBe(1);
     expect(stepOf(blocked.db).max_attempts).toBe(7);
 
     // A step blocked before using its attempts was blocked on purpose (by the
     // owner or a dispatch gate), and a stale step waits on truth: both stay.
     const held = seed(1, "blocked", "active");
-    expect(await escalateBlockedSteps({ db: held.db, config: DEFAULT_CONFIG, now: NOW })).toBe(0);
+    expect(await escalateBlockedSteps({ db: held.db, config: DEFAULT_CONFIG, now: () => NOW })).toBe(0);
     expect(stepOf(held.db).status).toBe("blocked");
     const stale = seed(3, "stale", "active");
-    expect(await escalateBlockedSteps({ db: stale.db, config: DEFAULT_CONFIG, now: NOW })).toBe(0);
+    expect(await escalateBlockedSteps({ db: stale.db, config: DEFAULT_CONFIG, now: () => NOW })).toBe(0);
 
     const capped = seed(MAX_ATTEMPTS, "blocked", "active");
-    expect(await escalateBlockedSteps({ db: capped.db, config: DEFAULT_CONFIG, now: NOW })).toBe(1);
+    expect(await escalateBlockedSteps({ db: capped.db, config: DEFAULT_CONFIG, now: () => NOW })).toBe(1);
     expect(stepOf(capped.db).status).toBe("ready");
   });
 

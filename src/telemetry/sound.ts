@@ -23,23 +23,21 @@ export function createSoundPlayer(mode: SoundMode, options: SoundOptions = {}): 
   const spawn =
     options.spawn ??
     ((commandArgs: string[]) => {
-      try {
-        Bun.spawn(commandArgs, { stdout: "ignore", stderr: "ignore", stdin: "ignore" });
-      } catch {
-        // no audio device, no permission, no problem
-      }
+      Bun.spawn(commandArgs, { stdout: "ignore", stderr: "ignore", stdin: "ignore" });
     });
   const soundFile = options.soundFile ?? "/System/Library/Sounds/Glass.aiff";
+  let hasFailed = false;
 
   return {
     play(event: SoundEvent): void {
-      if (mode === "none") return;
+      if (mode === "none" || hasFailed) return;
       if (mode === "plan" && event !== "plan") return;
       try {
         write("\x07");
         if (platform === "darwin") spawn(["afplay", soundFile]);
       } catch {
-        // sound is never a reason to fail
+        // Sound is never a reason to fail, and a machine without it is not asked again.
+        hasFailed = true;
       }
     },
   };

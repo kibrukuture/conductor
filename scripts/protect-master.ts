@@ -80,11 +80,11 @@ function queueMode(): "github" | "serialized-cas" {
   if (!existsSync(path)) return "github";
   try {
     const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
-    if (asRecord(parsed)?.["mergeQueue"] === "serialized-cas") return "serialized-cas";
+    return asRecord(parsed)?.["mergeQueue"] === "serialized-cas" ? "serialized-cas" : "github";
   } catch {
     // A malformed marker is treated as no marker, so the check fails.
+    return "github";
   }
-  return "github";
 }
 
 function desiredRuleset(): Record<string, unknown> {

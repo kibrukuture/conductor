@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 import { chromium, type Page } from "playwright";
 import type { ActionRecord, DeterministicRun, DogfoodAction } from "#src/capabilities/browser/domain/dogfood.ts";
 import { assertNonBlank, recordCompletionVideo, writeRecordingBundle } from "#src/capabilities/visual/index.ts";
-import { assertNever, ConductorError } from "#src/shared/core.ts";
+import { assertNever, ConductorError, messageOf } from "#src/shared/core.ts";
 
 /**
  * Deterministic browser dogfood. No model, no discovery: the caller writes the
@@ -49,10 +49,6 @@ export interface BrowserPort {
 }
 
 const DEFAULT_VIEWPORT = { width: 1280, height: 720 } as const;
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 function playwrightPage(page: Page): BrowserActionPage {
   return {

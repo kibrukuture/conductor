@@ -10,8 +10,22 @@ export {
   projectTape,
   sanitizeText,
 } from "#src/capabilities/compaction/application/compaction.ts";
-export * from "#src/capabilities/compaction/application/compaction-canary.ts";
-export * from "#src/capabilities/compaction/application/compaction-decision.ts";
+export {
+  buildCanary,
+  type CanaryExpected,
+  canaryFactsSchema,
+  checkCanary,
+  expectedCanary,
+} from "#src/capabilities/compaction/application/compaction-canary.ts";
+export {
+  buildCheckpoint,
+  type Checkpoint,
+  type CompactionDecision,
+  type CompactionPolicyFull,
+  decideCompaction,
+  type PressureSignals,
+  renderCheckpoint,
+} from "#src/capabilities/compaction/application/compaction-decision.ts";
 export { EngineMaintenance, type MaintenanceHost } from "#src/capabilities/compaction/application/maintenance.ts";
 export {
   checkContextPressure,

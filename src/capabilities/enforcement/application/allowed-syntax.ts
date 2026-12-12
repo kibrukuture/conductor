@@ -65,7 +65,6 @@ const ALLOWED_KINDS: ReadonlySet<ts.SyntaxKind> = new Set([
   K.Constructor,
   K.MethodDeclaration,
   K.PropertyDeclaration,
-  K.GetAccessor,
   K.PublicKeyword,
   K.PrivateKeyword,
   K.OverrideKeyword,
@@ -253,6 +252,20 @@ export const REJECTED_KINDS: ReadonlyMap<ts.SyntaxKind | string, RejectedSyntax>
   [K.DebuggerStatement, { label: "`debugger`", fixRecipe: "Delete it." }],
   [K.EmptyStatement, { label: "an empty statement `;`", fixRecipe: "Delete the extra semicolon." }],
   [K.Decorator, { label: "a decorator", fixRecipe: "Call a plain function instead." }],
+  [
+    K.GetAccessor,
+    {
+      label: "a getter",
+      fixRecipe: "Use a method. A getter looks like a fixed value, but can answer differently each time it is read.",
+    },
+  ],
+  [
+    "export-star",
+    {
+      label: "`export *`",
+      fixRecipe: "Export each name by itself. Two files that export the same name silently drop it.",
+    },
+  ],
   [K.SetAccessor, { label: "a setter", fixRecipe: "Use a method whose name says what it changes." }],
   [K.StaticKeyword, { label: "`static`", fixRecipe: "Use a function or constant of the module." }],
   [K.ProtectedKeyword, { label: "`protected`", fixRecipe: "Use `private`, or pass the function in." }],
@@ -289,6 +302,7 @@ function specialName(node: Node): string | null {
     if ((node.flags & ts.NodeFlags.BlockScoped) === 0) return "var";
     return (node.flags & ts.NodeFlags.Using) === 0 ? null : "using";
   }
+  if (ts.isExportDeclaration(node) && !node.exportClause) return "export-star";
   if (ts.isExportAssignment(node) && node.isExportEquals) return "export-equals";
   if (ts.isMetaProperty(node) && node.keywordToken === K.NewKeyword) return "new-target";
   return null;

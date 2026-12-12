@@ -6,7 +6,8 @@
  * worker can outlive the pass. A no-progress watchdog stops a silent hang long
  * before the total ceiling.
  */
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { killGroup } from "#src/shared/core.ts";
+import { mkdtempSync, readFileSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -89,20 +90,6 @@ function isAlive(pid: number): boolean {
   }
 }
 
-function killPid(pid: number): void {
-  if (pid <= 1 || pid === process.pid) return;
-  // A worker leads its own group, so kill the group to take its children too.
-  try {
-    process.kill(-pid, "SIGKILL");
-  } catch {
-    try {
-      process.kill(pid, "SIGKILL");
-    } catch {
-      // already gone
-    }
-  }
-}
-
 export async function runProcessTree(input: ProcessTreeInput): Promise<ProcessTreeOutcome> {
   const startedAt = performance.now();
   const startedEpoch = Date.now() / 1000;
@@ -119,13 +106,11 @@ export async function runProcessTree(input: ProcessTreeInput): Promise<ProcessTr
   });
   const recorded = new Set<number>([child.pid]);
   const sample = () => {
-    try {
-      for (const line of readFileSync(markerFile, "utf8").split("\n")) {
-        const pid = Number(line.trim());
-        if (Number.isInteger(pid) && pid > 1) recorded.add(pid);
-      }
-    } catch {
-      // no worker loaded the preload yet
+    // Without the file no worker has loaded the preload yet.
+    const markerText = existsSync(markerFile) ? readFileSync(markerFile, "utf8") : "";
+    for (const line of markerText.split("\n")) {
+      const pid = Number(line.trim());
+      if (Number.isInteger(pid) && pid > 1) recorded.add(pid);
     }
     const rows = processTable();
     const byPid = new Map(rows.map((row) => [row.pid, row]));
@@ -146,17 +131,9 @@ export async function runProcessTree(input: ProcessTreeInput): Promise<ProcessTr
     }
   };
   const reap = () => {
-    try {
-      process.kill(-child.pid, "SIGKILL");
-    } catch {
-      try {
-        child.kill("SIGKILL");
-      } catch {
-        // already gone
-      }
-    }
+    killGroup(child.pid);
     sample();
-    for (const pid of recorded) killPid(pid);
+    for (const pid of recorded) killGroup(pid);
   };
   const onSignal = () => {
     reap();

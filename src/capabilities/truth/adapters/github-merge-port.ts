@@ -49,6 +49,15 @@ export interface GitHubMergePortOptions {
 }
 
 /** GitHub adapter for the merge decision engine. */
+function namesSerializedQueue(markerText: string): boolean {
+  try {
+    const parsed: unknown = JSON.parse(markerText);
+    return asRecord(parsed)?.["mergeQueue"] === "serialized-cas";
+  } catch {
+    return false;
+  }
+}
+
 export class GitHubMergePort implements MergePort {
   private readonly repo: string;
   private readonly base: string;
@@ -80,14 +89,8 @@ export class GitHubMergePort implements MergePort {
     }
     let queue: "github" | "serialized-cas" = ruleTypes.includes("merge_queue") ? "github" : "serialized-cas";
     const marker = join(this.root, ".github", "protection.json");
-    if (existsSync(marker)) {
-      try {
-        const parsed: unknown = JSON.parse(readFileSync(marker, "utf8"));
-        if (asRecord(parsed)?.["mergeQueue"] === "serialized-cas") queue = "serialized-cas";
-      } catch {
-        // A malformed marker leaves the rule-based decision in place.
-      }
-    }
+    // A malformed marker leaves the rule-based decision in place.
+    if (existsSync(marker) && namesSerializedQueue(readFileSync(marker, "utf8"))) queue = "serialized-cas";
     return {
       mergeQueue: queue,
       hasAdminBypass,

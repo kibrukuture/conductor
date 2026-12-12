@@ -22,8 +22,9 @@ the final gate.
    construct nobody listed is rejected, so a new TypeScript feature or an unknown
    trick fails by default. Rejected today, each with what to write instead:
    `enum`, `namespace`, `var`, `==`, `delete`, `for...in`, decorators, setters,
-   `static`, labels and more. Getters, `export *` and `export default` are still
-   listed; PR-7 decides them.
+   `static`, getters, `export *`, labels and more. `export default`, side-effect
+   imports and `extends` stay allowed: tools and frameworks need the first two, and
+   banning the third prevents no bug.
 3. **Named syntax rules**, read with the same TypeScript parser as the type check:
    no `as` (except `as const`), no `<T>value`, no non-null `!` (including
    `let x!: T` and `field!: T`), no `any`, and no `@ts-ignore`,
@@ -34,6 +35,13 @@ the final gate.
    (`CTS-VAGUE-TYPE`). A function's type parameter that no parameter uses is
    rejected as well (`CTS-RETURN-GENERIC`): in `read<T>(text: string): T` the
    caller picks the type and nothing checks it.
+   Traps of JavaScript itself are rejected because they compile and still do the
+   wrong thing: an empty `catch` (`CTS-EMPTY-CATCH`), throwing something that is not
+   an error (`CTS-THROW`), `let` at the top of a module others import
+   (`CTS-MODULE-STATE`), a function that only calls itself (`CTS-SELF-CALL`),
+   `eval`, `Proxy`, `Object.assign` and friends (`CTS-DYNAMIC-CODE`), and `import()`
+   of a computed path (`CTS-IMPORT-PATH`). A relative import is rejected with its
+   exact replacement and the `package.json` line it needs (`CTS-RELATIVE-IMPORT`).
 4. **No leaked `any` (`CTS-ANY-LEAK`)**, read from the type checker. A value from
    `JSON.parse`, `response.json()` or an untyped package may only go where `unknown`
    is expected, so it has to be decoded before anything reads it. A file with a type
@@ -44,7 +52,7 @@ the final gate.
    `noImplicitReturns`, `noUnusedLocals`, `noUnusedParameters`,
    `erasableSyntaxOnly`, `noUncheckedSideEffectImports`, `allowJs: false`, and
    the rest of `tsconfig.strict.json`). From the target's `tsconfig.json` only
-   `paths`, `baseUrl`, `jsx`, `lib`, `types` and `moduleResolution` are read.
+   `paths`, `baseUrl`, `jsx`, `lib` and `types` are read.
    `extends` is not followed. Every strictness flag is forced.
 
 ## The verdict

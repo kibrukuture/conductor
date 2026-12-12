@@ -1,7 +1,7 @@
 import { afterAll } from "bun:test";
-import { appendFileSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 // Everything a test file writes goes into one folder, removed when its process ends.
 const testDir = realpathSync(mkdtempSync(join(tmpdir(), "conductor-tests-")));
@@ -16,10 +16,5 @@ process.env["CONDUCTOR_STATE_HOME"] = mkdtempSync(join(testDir, "state-"));
 // Every worker of a suite pass records its pid, so the runner can reap a worker
 // that escapes its parent's process group instead of trusting the group alone.
 const runMarker = process.env["CONDUCTOR_SUITE_RUN"];
-if (runMarker) {
-  try {
-    appendFileSync(runMarker, `${process.pid}\n`);
-  } catch {
-    // the runner already finished; there is nothing to reap
-  }
-}
+// Without its folder the runner already finished, and there is nothing to reap.
+if (runMarker && existsSync(dirname(runMarker))) appendFileSync(runMarker, `${process.pid}\n`);

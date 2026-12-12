@@ -8,7 +8,7 @@ import type { Logger } from "#src/shared/logging.ts";
 export interface StreamHost {
   readonly db: Database;
   readonly config: ConductorConfig;
-  readonly now: number;
+  now(): number;
   readonly runtime: RuntimeAdapter;
   readonly logger: Logger;
   ingestRuntimeEvent(event: RuntimeEvent, now?: number): boolean;
@@ -29,7 +29,7 @@ export class EventStream {
     this.host = host;
   }
 
-  get streaming(): boolean {
+  streaming(): boolean {
     return this.abort !== null;
   }
 
@@ -52,7 +52,7 @@ export class EventStream {
             await this.host.processOutbox(50);
             // The cursor marks consumption: an event we have seen is never
             // replayed, even if it could not be attributed to a session.
-            setIntegrationCursor(this.host.db, cursorKey, event.sourceEventId, this.host.now);
+            setIntegrationCursor(this.host.db, cursorKey, event.sourceEventId, this.host.now());
           }
         } catch (error) {
           if (!abort.signal.aborted && String(error) !== lastError) {

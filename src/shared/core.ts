@@ -218,3 +218,23 @@ export function mustExist<T>(input: T | null | undefined, what: string): T {
   }
   return input;
 }
+
+/** What went wrong, in words, whatever was thrown. */
+export function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** Stops a process and everything in its group at once. False when it had already ended. */
+export function killGroup(pid: number): boolean {
+  // -1 and -0 would mean every process of the user, or Conductor's own group.
+  if (!Number.isInteger(pid) || pid <= 1 || pid === process.pid) return false;
+  return sendKill(-pid) || sendKill(pid);
+}
+
+function sendKill(pid: number): boolean {
+  try {
+    return process.kill(pid, "SIGKILL");
+  } catch {
+    return false;
+  }
+}

@@ -35,7 +35,7 @@ function insertStep(db: Database, status: string, staleReason: string | null = n
   ).run(PLAN, status, staleReason, NOW, NOW);
 }
 
-const HOST = { now: NOW, ownerId: "daemon-a", isKilled: () => false };
+const HOST = { now: () => NOW, ownerId: "daemon-a", isKilled: () => false };
 
 describe("status line", () => {
   test("driving names the daemon, plan and step", () => {

@@ -13,7 +13,7 @@ export type ApprovalInput = Parameters<typeof createApproval>[1];
 export interface PlanLifecycleHost {
   readonly db: Database;
   readonly config: ConductorConfig;
-  readonly now: number;
+  now(): number;
   readonly runtime: RuntimeAdapter;
   readonly logger: Logger;
   readonly ownerId?: string;

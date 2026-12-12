@@ -182,7 +182,7 @@ export class TapeReplayer implements RuntimeAdapter {
     return { approvals: true, questions: true, mcp: true, worktrees: false, streaming: false };
   }
 
-  get remaining(): number {
+  remaining(): number {
     return this.tapeEntries.length - this.index;
   }
 }

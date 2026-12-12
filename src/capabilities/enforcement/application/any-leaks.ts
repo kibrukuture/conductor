@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { Expression, Node, Program, Type, TypeChecker } from "typescript-compiler";
+import type { Expression, Node, Program, SourceFile, Type, TypeChecker } from "typescript-compiler";
 import * as ts from "typescript-compiler";
 import { CHECK_RULES } from "#src/capabilities/enforcement/domain/rule-catalog.ts";
 import type { CheckDiagnostic } from "#src/capabilities/enforcement/domain/verdict.ts";
@@ -10,6 +10,9 @@ import type { CheckDiagnostic } from "#src/capabilities/enforcement/domain/verdi
  * `unknown` is expected, so it has to be decoded before anything reads it.
  */
 const K = ts.SyntaxKind;
+
+/** An import of a package without types is allowed: it reads as `any`, and the any-leak rule makes every use check it. */
+export const UNTYPED_IMPORT_CODE = 7016;
 
 const COMPARISONS: ReadonlySet<ts.SyntaxKind> = new Set([
   K.EqualsEqualsEqualsToken,
@@ -97,6 +100,10 @@ function isLeaking(typeCheck: TypeChecker, expression: Expression): boolean {
   return expected === undefined ? isAny(type) : isLeak(typeCheck, type, expected);
 }
 
+function hasTypeError(program: Program, sourceFile: SourceFile): boolean {
+  return program.getSemanticDiagnostics(sourceFile).some((diagnostic) => diagnostic.code !== UNTYPED_IMPORT_CODE);
+}
+
 /** Every place in the sources where an `any` is used as a known type. */
 export function anyLeaks(program: Program, root: string, sourceFiles: readonly string[]): CheckDiagnostic[] {
   const typeCheck = program.getTypeChecker();
@@ -104,7 +111,7 @@ export function anyLeaks(program: Program, root: string, sourceFiles: readonly s
   for (const file of sourceFiles) {
     const sourceFile = program.getSourceFile(join(root, file));
     // A type the compiler could not resolve reads as `any` too; its own error comes first.
-    if (!sourceFile || program.getSemanticDiagnostics(sourceFile).length > 0) continue;
+    if (!sourceFile || hasTypeError(program, sourceFile)) continue;
     const visit = (node: Node): void => {
       if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return;
       if (ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node)) return;
