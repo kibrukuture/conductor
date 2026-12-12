@@ -3,6 +3,7 @@ import { dirname, join, resolve } from "node:path";
 import { scanSecrets } from "#src/capabilities/truth/application/git-policy.ts";
 import { GATE_PATHS } from "#src/capabilities/truth/application/merge-referee.ts";
 import { mainBranch } from "#src/capabilities/truth/application/plan-branch.ts";
+import { openShellCommand } from "#src/runtime/program/project-command.ts";
 import { asRecord, ulid } from "#src/shared/core.ts";
 
 export interface ConflictRequest {
@@ -202,7 +203,8 @@ async function runGate(
   cwd: string,
   timeoutMs: number,
 ): Promise<{ code: number | null; output: string }> {
-  const child = Bun.spawn(["/bin/sh", "-c", command], { cwd, stdout: "pipe", stderr: "pipe" });
+  const projectCommand = openShellCommand(command, cwd);
+  const child = Bun.spawn(projectCommand.args, { cwd, env: projectCommand.env, stdout: "pipe", stderr: "pipe" });
   let hasTimedOut = false;
   const timer = setTimeout(() => {
     hasTimedOut = true;
@@ -211,6 +213,7 @@ async function runGate(
   const [stdout, stderr] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
   const code = await child.exited;
   clearTimeout(timer);
+  projectCommand.close();
   return { code: hasTimedOut ? null : code, output: `${stdout}\n${stderr}`.slice(-4000) };
 }
 
@@ -282,7 +285,14 @@ export async function resolveConflicts(request: ConflictRequest): Promise<Confli
       const lockPaths = paths.filter((path) => LOCK_PATHS.includes(path));
       if (lockPaths.length > 0) {
         const command = request.lockfileCommand ?? "bun install --lockfile-only --ignore-scripts";
-        const lockRun = Bun.spawnSync(["/bin/sh", "-c", command], { cwd: worktree, stdout: "pipe", stderr: "pipe" });
+        const projectCommand = openShellCommand(command, worktree);
+        const lockRun = Bun.spawnSync(projectCommand.args, {
+          cwd: worktree,
+          env: projectCommand.env,
+          stdout: "pipe",
+          stderr: "pipe",
+        });
+        projectCommand.close();
         if (lockRun.exitCode !== 0) {
           git(worktree, ["rebase", "--abort"]);
           return failure("lockfile_failed", "lockfile regeneration failed", lockRun.stderr.toString().slice(-2000));

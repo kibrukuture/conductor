@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { landPlan } from "#src/capabilities/truth/index.ts";
+import { mustExist } from "#src/shared/core.ts";
 import { MIGRATIONS, openDatabase } from "#src/shared/db.ts";
 import { checkedJson, checkedRows } from "#src/shared/schema.ts";
 
@@ -234,7 +235,12 @@ describe("land policy", () => {
     git(other, ["add", "."]);
     git(other, ["commit", "-q", "-m", "other landing"]);
 
-    const outcome = await landPlan(request(f, { gateCommand: `git -C ${other} push origin master` }));
+    // The gate waits in its worktree until the other landing has been pushed.
+    const landing = landPlan(request(f, { gateCommand: "until [ -f pushed ]; do sleep 0.05; done" }));
+    git(other, ["push", "-q", "origin", "master"]);
+    const gatePaths = git(f.root, ["worktree", "list", "--porcelain"]).matchAll(/^worktree (.+)$/gm);
+    writeFileSync(join(mustExist([...gatePaths].at(-1)?.[1], "the gate's worktree"), "pushed"), "");
+    const outcome = await landing;
     expect(outcome.landed).toBe(false);
     expect(outcome.landed ? "" : outcome.kind).toBe("moved");
     expect(git(f.root, ["rev-parse", "master"])).toBe(f.base);

@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { readOpenCodeOutput } from "#src/runtime/program/opencode-output.ts";
 import {
   lastWriteAt,
@@ -9,7 +9,12 @@ import {
   startProgram,
   stopProgram,
 } from "#src/runtime/program/program-run.ts";
-import { listeningPorts, sandboxedCommand, sandboxProfile } from "#src/runtime/program/sandbox-profile.ts";
+import {
+  listeningPorts,
+  PROGRAM_PATHS,
+  sandboxedCommand,
+  sandboxProfile,
+} from "#src/runtime/program/sandbox-profile.ts";
 import type {
   PromptOptions,
   RunHandle,
@@ -37,9 +42,6 @@ export interface OpenCodeProgramOptions {
   readonly wrapCommand?: (profilePath: string, args: readonly string[]) => string[];
   readonly now?: () => number;
 }
-
-/** Where programs are found: the system's own folders and the one Bun runs from. */
-const SYSTEM_PATHS = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"];
 
 const DEFAULT_PROVIDER = "@opencode/ai/providers/openai-compatible";
 
@@ -137,7 +139,7 @@ export class OpenCodeProgram implements RuntimeAdapter {
     closedPorts.delete(providerPort);
     const projectPath = realpathSync(this.options.projectPath);
     const profile = sandboxProfile({
-      projectPath,
+      closeInstructionsIn: projectPath,
       readPaths: [projectPath, realpathSync(this.configDir), programPath, realpathSync(process.execPath)],
       writePaths: [realpathSync(this.homeDir), ...(worktree ? [worktree] : [])],
       // Conductor runs git here later: what git reads must not come from the agent.
@@ -153,7 +155,7 @@ export class OpenCodeProgram implements RuntimeAdapter {
     return {
       HOME: this.homeDir,
       TMPDIR: join(this.homeDir, "tmp"),
-      PATH: [dirname(process.execPath), ...SYSTEM_PATHS].join(":"),
+      PATH: PROGRAM_PATHS.join(":"),
       LANG: "en_US.UTF-8",
       GIT_OPTIONAL_LOCKS: "0",
       GIT_TERMINAL_PROMPT: "0",

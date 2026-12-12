@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { runProcessTree } from "#scripts/suite-tree.ts";
 import { join } from "node:path";
@@ -129,10 +129,6 @@ interface SuiteOutcome {
   readonly failedFiles: readonly string[];
 }
 
-function suiteStateHome(): string {
-  return mkdtempSync(join(tmpdir(), "conductor-suite-state-"));
-}
-
 async function runOnce(
   root: string,
   files: readonly string[],
@@ -143,6 +139,8 @@ async function runOnce(
 ): Promise<SuiteOutcome> {
   const timeoutArgs = perTestTimeoutMs === undefined ? [] : [`--timeout=${perTestTimeoutMs}`];
   const parallelArgs = serial ? [] : [`--parallel=${SUITE_WORKERS}`, ...suiteTimingsArgs(root)];
+  // Everything the tests write goes into one folder, and it goes with the pass.
+  const suiteDir = mkdtempSync(join(tmpdir(), "conductor-suite-"));
   const outcome = await runProcessTree({
     args: ["bun", "test", ...parallelArgs, ...timeoutArgs, ...files],
     cwd: root,
@@ -150,8 +148,8 @@ async function runOnce(
     limitMs,
     // A suite run never touches the owner's real Conductor state folder, even
     // from a process a test spawns.
-    env: { ...process.env, CONDUCTOR_STATE_HOME: suiteStateHome() },
-  });
+    env: { ...process.env, TMPDIR: suiteDir, CONDUCTOR_STATE_HOME: join(suiteDir, "state") },
+  }).finally(() => rmSync(suiteDir, { recursive: true, force: true }));
   if (outcome.hasTimedOut) {
     console.error(`${label} failed: exceeded ${limitMs} ms or stalled`);
     return { code: 1, hasTimedOut: true, failedFiles: outcome.failedFiles };

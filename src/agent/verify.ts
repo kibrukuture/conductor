@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { VerifyCommit } from "#src/agent/verify-commit.ts";
 import { verifyArtifact } from "#src/capabilities/artifacts/index.ts";
+import { openShellCommand } from "#src/runtime/program/project-command.ts";
 import { asRecord, hashString, textOf } from "#src/shared/core.ts";
 import { resolveInside } from "#src/shared/fs.ts";
 
@@ -117,9 +118,10 @@ async function runCommand(
   const errorPath = join(captureDir, "stderr");
   const outputStream = openSync(outputPath, "w");
   const errorStream = openSync(errorPath, "w");
-  const proc = Bun.spawn(["sh", "-c", criterion.command], {
+  const projectCommand = openShellCommand(criterion.command, ctx.workspaceRoot, ctx.env);
+  const proc = Bun.spawn(projectCommand.args, {
     cwd,
-    env: { ...process.env, ...(ctx.env ?? {}) },
+    env: projectCommand.env,
     // Never let an acceptance command wait on input.
     stdin: "ignore",
     stdout: outputStream,
@@ -145,6 +147,13 @@ async function runCommand(
     exitCode = await proc.exited;
   } finally {
     clearTimeout(timer);
+    try {
+      // A server the command left running ends with it.
+      process.kill(-proc.pid, "SIGKILL");
+    } catch {
+      // nothing was left
+    }
+    projectCommand.close();
     closeSync(outputStream);
     closeSync(errorStream);
   }
