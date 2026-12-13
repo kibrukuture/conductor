@@ -97,6 +97,51 @@ describe("Conductor owns the setup", () => {
     expect(readFileSync(join(root, "src/old.ts"), "utf8")).toBe("export const   old = 1\n");
   });
 
+  test("imports are written the one allowed way, and what they need is declared", () => {
+    const root = setupWith({
+      "package.json": JSON.stringify({ ...PACKAGE, workspaces: ["shared", "web"] }),
+      "shared/package.json": JSON.stringify({ name: "@shop/shared" }),
+      "shared/price.ts": "export const price = 1;\n",
+      "web/package.json": JSON.stringify({ name: "@shop/web" }),
+      "web/src/lib/sum/index.ts": "export interface Sum { readonly total: number }\nexport const sum = 1;\n",
+      "web/hooks/use-sum.tsx": "export const useSum = 1;\n",
+      "web/env.ts": "export const ENV = 1;\n",
+      "web/src/old.ts": 'export { sum } from "./lib/sum";\n',
+    });
+    writeFiles(root, {
+      "web/src/page.ts": `import { mock } from "bun:test";
+import { gone } from "./gone";
+import { Sum, sum } from "./lib/sum";
+import { useSum } from "@/hooks/use-sum";
+import { ENV } from "../env.js";
+import { price } from "../../shared/price";
+import { price as again } from "@shop/shared/price.ts";
+import { unused } from "@/lib/sum";
+mock.module("@/lib/sum", () => ({ sum: 2 }));
+export const page: Sum = { total: sum + useSum + ENV + price + again + gone };
+`,
+    });
+    prepareProject(root);
+    const page = readFileSync(join(root, "web/src/page.ts"), "utf8");
+    for (const line of [
+      'import { type Sum, sum } from "#src/lib/sum/index.ts";',
+      'import { useSum } from "#hooks/use-sum.tsx";',
+      'import { ENV } from "#root/env.ts";',
+      'import { price as again, price } from "@shop/shared/price.ts";',
+      'mock.module("#src/lib/sum/index.ts", ',
+      'import { gone } from "./gone";',
+    ]) {
+      expect(page).toContain(line);
+    }
+    expect(page).not.toContain("unused");
+    expect(jsonAt(root, "web/package.json")).toMatchObject({
+      imports: { "#hooks/*": "./hooks/*", "#root/*": "./*", "#src/*": "./src/*" },
+      dependencies: { "@shop/shared": "workspace:*" },
+    });
+    // A file this step did not touch is not its business.
+    expect(readFileSync(join(root, "web/src/old.ts"), "utf8")).toContain('"./lib/sum"');
+  });
+
   test("a package.json that cannot be read is left for the agent to repair", () => {
     const root = setupWith({ "src/a.ts": CLEAN_SOURCE, "package.json": "{ broken" });
     prepareProject(root);

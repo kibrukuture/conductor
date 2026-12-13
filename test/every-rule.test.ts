@@ -7,7 +7,7 @@ import {
   PROJECT_RULES,
   runConductorCheck,
   runProjectTests,
-  SOURCE_RULES,
+  type SOURCE_RULES,
   stateOfDiagnostics,
 } from "#src/capabilities/enforcement/index.ts";
 import { CLEAN_SOURCE, fixtureRepo, git, projectFolder } from "#test/enforcement-fixtures.ts";

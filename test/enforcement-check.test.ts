@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type CheckVerdict, runConductorCheck, scanSyntax } from "#src/capabilities/enforcement/index.ts";
@@ -140,6 +140,23 @@ describe("the Conductor check on fixture repositories", () => {
     expect(verdict.state).toBe("compliant");
     expect(existsSync(marker)).toBe(false);
     expect(existsSync(join(root, "node_modules"))).toBe(false);
+  });
+
+  test("a package of the repository is read from the checked commit, not from the owner's folder", () => {
+    const root = fixtureRepo({
+      ".gitignore": "node_modules\n",
+      "package.json": JSON.stringify({ name: "shop", workspaces: ["shared", "web"], dependencies: { units: "1.0.0" } }),
+      "shared/package.json": JSON.stringify({ name: "@shop/shared" }),
+      "shared/price.ts": "export const price = 1;\n",
+      "web/package.json": JSON.stringify({ name: "@shop/web", dependencies: { "@shop/shared": "workspace:*" } }),
+      "web/src/page.ts": 'import { price } from "@shop/shared/price.ts";\nexport const page: number = price;\n',
+      "sample/package.json": JSON.stringify({ name: "sample", dependencies: { "no-such-package": "9.9.9" } }),
+    });
+    writeFiles(root, { "node_modules/units/package.json": "{}", "node_modules/@shop/other/package.json": "{}" });
+    symlinkSync(join(root, "shared"), join(root, "node_modules/@shop/shared"));
+    writeFiles(root, { "shared/price.ts": 'export const price = "changed later";\n' });
+    const verdict = runConductorCheck(root, { ref: "master" });
+    expect(verdict.diagnostics).toEqual([]);
   });
 
   test("a declared package that does not exist is a finding that names it", () => {
