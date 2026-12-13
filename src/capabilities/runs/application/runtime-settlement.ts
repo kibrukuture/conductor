@@ -105,6 +105,26 @@ function runtimeFailureStreak(db: Database, stepId: string): number {
 export const RUNTIME_PAUSE_WAIT_MS = 5 * 60_000;
 const RUNTIME_PAUSE_PREFIX = "runtime ";
 
+export interface RuntimePause {
+  readonly reason: string;
+  readonly resumesAt: number;
+}
+
+/** Why Conductor paused a plan for its runtime and when it goes on, or null when the pause is someone's decision. */
+export function readRuntimePause(db: Database, planId: string): RuntimePause | null {
+  const pause = checkedRow(
+    runtimePauseRowSchema,
+    db
+      .query(
+        `SELECT at, json_extract(after_json, '$.reason') AS reason FROM audit_log
+         WHERE action = 'plan.paused' AND entity_id = ? ORDER BY id DESC LIMIT 1`,
+      )
+      .get(planId),
+  );
+  if (!pause?.reason?.startsWith(RUNTIME_PAUSE_PREFIX)) return null;
+  return { reason: pause.reason, resumesAt: pause.at + RUNTIME_PAUSE_WAIT_MS };
+}
+
 /**
  * A plan Conductor paused for its runtime (repeated runtime failures, or a
  * lost runtime session) is waiting on an outside cause, not on a person. Once
@@ -128,21 +148,12 @@ export function resumeRuntimePauses(host: {
   );
   let resumeCount = 0;
   for (const plan of paused) {
-    const pauseRecord = checkedRow(
-      runtimePauseRowSchema,
-      host.db
-        .query(
-          `SELECT at, json_extract(after_json, '$.reason') AS reason FROM audit_log
-           WHERE action = 'plan.paused' AND entity_id = ? ORDER BY id DESC LIMIT 1`,
-        )
-        .get(plan.id),
-    );
-    if (!pauseRecord?.reason?.startsWith(RUNTIME_PAUSE_PREFIX)) continue;
-    if (host.now() - pauseRecord.at < RUNTIME_PAUSE_WAIT_MS) continue;
+    const pause = readRuntimePause(host.db, plan.id);
+    if (!pause || host.now() < pause.resumesAt) continue;
     if (host.health.isUnhealthy(plan.runtime)) continue;
     resumePlan(host.db, plan.id, host.now());
     audit(host.db, host.now(), "system", "plan.auto_resumed", "plan", plan.id, undefined, {
-      pausedFor: pauseRecord.reason,
+      pausedFor: pause.reason,
       runtime: plan.runtime,
     });
     resumeCount++;

@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { createDraftPlan, parsePlanProposal, validateProposal, WORK_ONLY_RULE } from "#src/agent/planner.ts";
+import {
+  createDraftPlan,
+  parseNoWork,
+  parsePlanProposal,
+  validateProposal,
+  WORK_ONLY_RULE,
+} from "#src/agent/planner.ts";
 import { composePrompt } from "#src/agent/prompt.ts";
 import { renderCodeRules } from "#src/capabilities/enforcement/index.ts";
 import type { PlanLifecycleHost } from "#src/capabilities/plans/application/plan-lifecycle.ts";
@@ -22,6 +28,13 @@ import { checkedRow } from "#src/shared/schema.ts";
 const previousRejectionRowSchema = z.object({ error: z.string().nullable() });
 
 export type PlanDraftHost = PlanLifecycleHost;
+
+/** How the error of a request begins whose planner found nothing honest to do. */
+const NO_WORK_START = "No work was planned: ";
+
+export function saysNoWork(request: PlanningRequestRow): boolean {
+  return request.error?.startsWith(NO_WORK_START) ?? false;
+}
 
 /**
  * Asks the agent in an attached session to turn a goal into a plan. The reply
@@ -48,6 +61,7 @@ function composePlanningPrompt(host: PlanDraftHost, goal: string, rejection: str
         "Every path is relative to the project folder you are in. It exists already, and nothing outside it can be written.",
         "Every step must be possible under the code rules below. Acceptance proves what the program does by running it, never that a certain text or type declaration is in a file.",
         'Shape: {"title": string, "goal": string, "steps": [{"key": string, "title": string, "description": string, "acceptance": [{"kind": "command", "command": string}], "dependsOn": string[]}]}',
+        'When no honest change to the project gives what the goal asks for, or everything it asks for is there already, the fenced json block is {"noWork": string} instead: one or two plain sentences that tell the one who asked why. Work that is hard, large or unclear is planned, never refused. Another planner is asked before this is believed.',
       ],
       context: {},
       notDo: ["Do not edit files in this turn."],
@@ -55,7 +69,9 @@ function composePlanningPrompt(host: PlanDraftHost, goal: string, rejection: str
       ...(rejection
         ? {
             previousAttempt: {
-              summary: `Your last plan was not accepted: ${rejection}`,
+              summary: rejection.startsWith(NO_WORK_START)
+                ? `Another planner sees nothing to do. ${rejection} Look for yourself: plan the work when there is an honest way.`
+                : `Your last plan was not accepted: ${rejection}`,
               exitCode: null,
               outputTail: "",
             },
@@ -222,6 +238,11 @@ export function settlePlanningRequest(
   now: number,
 ): void {
   const summary = typeof payload["summary"] === "string" ? payload["summary"] : "";
+  const noWorkReason = parseNoWork(summary);
+  if (noWorkReason) {
+    settleNoWork(host, request, noWorkReason, now);
+    return;
+  }
   try {
     // Every planned piece of work is merged; the planner cannot opt out of it.
     const proposal = { ...parsePlanProposal(summary), finish: undefined };
@@ -248,6 +269,26 @@ export function settlePlanningRequest(
       : " (empty reply)";
     failPlanningRequest(host, request, `${message}${hint}`, now);
   }
+}
+
+/**
+ * One planner that sees nothing to do may be lazy or wrong, so a second one is
+ * asked in a session of its own. When it says the same, the order ends: asking
+ * on would cost the owner money for ever.
+ */
+function settleNoWork(host: PlanDraftHost, request: PlanningRequestRow, reason: string, now: number): void {
+  const error = `${NO_WORK_START}${reason}`;
+  const isSecondWord = previousRejection(host, request.id)?.startsWith(NO_WORK_START) ?? false;
+  const taskId = request.task_id;
+  if (!taskId || !isSecondWord) {
+    failPlanningRequest(host, request, error, now);
+    return;
+  }
+  tx(host.db, () => {
+    updatePlanningRequest(host.db, request.id, { status: "failed", error }, now);
+    setTaskStatus(host.db, taskId, "dropped", now);
+    audit(host.db, now, "system", "idea.refused", "task", taskId, undefined, { reason });
+  });
 }
 
 /** Records why a planning turn gave no plan. An idea is then asked again. */

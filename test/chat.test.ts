@@ -273,6 +273,7 @@ describe("the chat screen", () => {
     now: "Edited form.ts",
     events: [],
     summary: null,
+    refusal: null,
   };
   const empty: ChatSnapshot = {
     project: "my-app",

@@ -41,6 +41,7 @@ const MAX_WIDTH = 96;
 const MIN_WIDTH = 40;
 const CHANGED_LIMIT = 8;
 const GOAL_LIMIT = 3;
+const REFUSAL_LIMIT = 12;
 const LABEL_WIDTH = 7;
 /** How many steps a crowded line still names after the active one. */
 const NEXT_LIMIT = 2;
@@ -226,6 +227,7 @@ function lastStop(snapshot: IdeaSnapshot, options: LineOptions): string {
   if (snapshot.state === "merged") {
     return ` ${colored("green", "◉", isColor)}  ${colored("bold", `Merged into ${base}`, isColor)}`;
   }
+  if (snapshot.refusal) return ` ${colored("red", "◎  Not done", isColor)}`;
   if (snapshot.state === "cancelled") return ` ${colored("red", "◎  Cancelled", isColor)}`;
   if (snapshot.state !== "finishing") return ` ${colored("dim", `◎  Merge into ${base}`, isColor)}`;
   const symbol = colored(lineColor, beatSymbol(options.beat), isColor);
@@ -237,7 +239,9 @@ function beatSymbol(beat: number): string {
 }
 
 function drawSummary(snapshot: IdeaSnapshot, options: LineOptions): string[] {
-  const { summary } = snapshot;
+  const { summary, refusal } = snapshot;
+  if (refusal)
+    return ["", ...wrapText(cleanText(refusal), options.width - 5, REFUSAL_LIMIT).map((text) => `    ${text}`)];
   if (!summary) return [];
   const { changedPaths, checkCount } = summary;
   const textWidth = options.width - LABEL_WIDTH - 5;
