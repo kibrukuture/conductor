@@ -112,7 +112,7 @@ function fixture(options: Options = {}): Fixture {
 }
 
 function request(setup: Fixture) {
-  return { db: setup.db, planId: PLAN, now: NOW, waitMs: 0, port: setup.port, repo: setup.repo };
+  return { db: setup.db, planId: PLAN, now: NOW, waitMs: 0, port: setup.port, repo: setup.repo, isProven: () => true };
 }
 
 function planOf(db: Database) {

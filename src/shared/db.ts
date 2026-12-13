@@ -1,4 +1,5 @@
 import { Database } from "bun:sqlite";
+import { chmodSync } from "node:fs";
 import { MIGRATIONS, type Migration } from "#src/shared/migrations.ts";
 
 export { MIGRATIONS, type Migration } from "#src/shared/migrations.ts";
@@ -12,6 +13,8 @@ export function openDatabase(
   db.exec("PRAGMA foreign_keys = ON;");
   db.exec("PRAGMA busy_timeout = 5000;");
   if (path !== ":memory:") {
+    // Set before the first write: the files SQLite puts beside it get the same rights.
+    chmodSync(path, 0o600);
     db.exec("PRAGMA journal_mode = WAL;");
     db.exec(`PRAGMA synchronous = ${options.synchronous ?? "NORMAL"};`);
   }

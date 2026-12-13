@@ -93,6 +93,7 @@ describe("the final gate classifier", () => {
         now: () => ctx.clock.now(),
         logger: ctx.conductor.logger,
         ownerId: "test",
+        provenCommits: new Set(),
         ...standInProject,
       });
     const state = () =>
@@ -206,6 +207,7 @@ describe("the final gate classifier", () => {
         now: () => ctx.clock.now(),
         logger: ctx.conductor.logger,
         ownerId: "test",
+        provenCommits: new Set(),
         ...standInProject,
         checkTarget: () => {
           calls += 1;
@@ -240,6 +242,7 @@ describe("the final gate classifier", () => {
       now: () => ctx.clock.now(),
       logger: ctx.conductor.logger,
       ownerId: "test",
+      provenCommits: new Set(),
       ...standInProject,
     });
     expect(ran).toBe(1);
@@ -301,6 +304,7 @@ describe("the final gate claim", () => {
       now: () => ctx.clock.now(),
       logger: ctx.conductor.logger,
       ownerId: "test",
+      provenCommits: new Set(),
       ...standInProject,
     });
     expect(ran).toBe(0);
@@ -334,6 +338,7 @@ describe("the final gate claim", () => {
       now: () => ctx.clock.now(),
       logger: ctx.conductor.logger,
       ownerId: "test",
+      provenCommits: new Set(),
       ...standInProject,
     });
     expect(ran).toBe(1);

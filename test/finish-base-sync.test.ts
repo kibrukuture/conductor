@@ -100,6 +100,7 @@ describe("the finish keeps the local base current", () => {
       db: ctx.db,
       planId: plan.id,
       now: NOW,
+      isProven: () => true,
       port: {
         openOrFind: (input) => Promise.resolve({ number: 7, headSha: input.headSha, url: "https://example/7" }),
         gateState: () => Promise.resolve("success"),
@@ -132,7 +133,14 @@ describe("the finish keeps the local base current", () => {
       isAncestor: () => true,
       deleteLocal: () => undefined,
     };
-    const outcome = await finishPlan({ db: setup.db, planId: setup.planId, now: NOW, port, repo });
+    const outcome = await finishPlan({
+      db: setup.db,
+      planId: setup.planId,
+      now: NOW,
+      port,
+      repo,
+      isProven: () => true,
+    });
     expect(outcome.merged).toBe(true);
     expect(calls).toEqual({ synced: 1, base: "master" });
   });

@@ -195,6 +195,7 @@ describe("plan finish with a recorded demo", () => {
       now: () => NOW,
       logger: jsonLogger("error"),
       ownerId: "test",
+      provenCommits: new Set(),
       ...standInProject,
     });
 
@@ -233,6 +234,7 @@ describe("plan finish with a recorded demo", () => {
       now: () => NOW,
       logger: jsonLogger("error"),
       ownerId: "test",
+      provenCommits: new Set(),
       ...standInProject,
     });
 

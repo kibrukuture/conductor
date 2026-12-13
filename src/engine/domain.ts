@@ -43,6 +43,7 @@ export {
   recordFinishNoChange,
   recordFinishWaiting,
   recoverSubmittedPlans,
+  requestFinalCheck,
   resumePlan,
   setPlanFinishStatus,
   submitPlan,

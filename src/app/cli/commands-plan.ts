@@ -103,14 +103,21 @@ export async function handlePlanCommand(
       }
       if (sub === "finish") {
         const planId = String(parsed.positionalArgs[2]);
-        const outcome = await finishPlan({
-          db: conductor.db,
-          planId,
-          now: conductor.clock.now(),
-          ...finishPortsFor(conductor.workspaceRoot),
-          baseRef: mainBranch(conductor.workspaceRoot),
-          waitMs: 15 * 60_000,
-        });
+        const finish = () =>
+          finishPlan({
+            db: conductor.db,
+            planId,
+            now: conductor.clock.now(),
+            ...finishPortsFor(conductor.workspaceRoot),
+            baseRef: mainBranch(conductor.workspaceRoot),
+            isProven: (commit) => conductor.provenCommits.has(commit),
+            waitMs: 15 * 60_000,
+          });
+        let outcome = await finish();
+        // This process has not judged the commit yet, so the first try asked for the check.
+        if (!outcome.merged && outcome.kind === "gate_not_passed" && (await conductor.runFinalGates()) > 0) {
+          outcome = await finish();
+        }
         print(outcome, ctx.out);
         return outcome.merged ? 0 : 1;
       }

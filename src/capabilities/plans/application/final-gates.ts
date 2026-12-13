@@ -64,6 +64,11 @@ export interface FinalGateHost {
   readonly checkTarget: ConductorCheck;
   /** The project's tests, run by Conductor itself. */
   readonly testTarget: ProjectTestRun;
+  /**
+   * The commits this process checked and found good. Only these are merged: a
+   * status in the database can be old, or written by somebody else.
+   */
+  readonly provenCommits: Set<string>;
 }
 
 /**
@@ -252,6 +257,7 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
         const hasPassed = acceptance.hasPassed && recordedFailure === null;
         const summary = recordedFailure ?? acceptance.failureSummary;
         if (hasPassed) {
+          if (head) host.provenCommits.add(head);
           await recordPlanVideo(host, plan.id, workspace.root_path, attempts, context.token);
           tx(host.db, () => {
             if (!context.isCurrent()) return;

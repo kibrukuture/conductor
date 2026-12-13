@@ -32,6 +32,7 @@ describe("work-only plans", () => {
       planId: plan.id,
       now: ctx.clock.now(),
       waitMs: 0,
+      isProven: () => true,
       port: {
         openOrFind: (input) => Promise.resolve({ number: 1, headSha: input.headSha, url: "https://example/1" }),
         gateState: () => Promise.resolve("success"),

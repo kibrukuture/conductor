@@ -27,6 +27,7 @@ function createSettled(ctx: TestCtx): string {
       "UPDATE plans SET status = 'active', final_check_status = 'passed', branch = 'conductor/x', base_commit = 'base-sha' WHERE id = ?",
     )
     .run(plan.id);
+  ctx.conductor.provenCommits.add("head-5");
   return plan.id;
 }
 

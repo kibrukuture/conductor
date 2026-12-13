@@ -98,6 +98,7 @@ function request(setup: Fixture, overrides: Record<string, unknown> = {}) {
     waitMs: 0,
     port: setup.port,
     repo: setup.repo,
+    isProven: () => true,
     ...overrides,
   };
 }
