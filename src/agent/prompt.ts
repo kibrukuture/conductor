@@ -1,5 +1,4 @@
 import type { AcceptanceCriterion } from "#src/agent/verify.ts";
-import { clamp } from "#src/shared/core.ts";
 
 export interface PromptContext {
   artifactPaths?: string[] | undefined;
@@ -259,8 +258,4 @@ export function composePrompt(input: PromptInput, options: ComposeOptions): Comp
     sections,
     isRedacted: hasAnyRedacted || final.isRedacted,
   };
-}
-
-export function summarizeRun(summary: string, maxChars = 400): string {
-  return clamp(summary.length, 0, maxChars) === summary.length ? summary : `${summary.slice(0, maxChars)}...`;
 }

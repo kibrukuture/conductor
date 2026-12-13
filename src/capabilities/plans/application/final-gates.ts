@@ -42,7 +42,7 @@ import type { ConductorConfig } from "#src/shared/config.ts";
 import { hashString } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { resolveInside } from "#src/shared/fs.ts";
-import { GIT } from "#src/shared/git.ts";
+import { gitText } from "#src/shared/git.ts";
 import type { Logger } from "#src/shared/logging.ts";
 import { checkedRow, checkedRows, countRowSchema, idRowSchema } from "#src/shared/schema.ts";
 import { workspaceStateDir } from "#src/shared/state-dir.ts";
@@ -134,11 +134,6 @@ export function classifyFinalGateFailure(summary: string, output: string): "tran
     return "transient";
   }
   return "deterministic";
-}
-
-function gitText(root: string, args: readonly string[]): string | null {
-  const run = Bun.spawnSync([...GIT, "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
-  return run.exitCode === 0 ? run.stdout.toString().trim() : null;
 }
 
 function finalGateHead(plan: PlanRow, root: string): string | null {

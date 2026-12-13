@@ -29,16 +29,24 @@ function textsIn(field: unknown): string[] {
   return Object.values(asRecord(field) ?? {}).flatMap(textsIn);
 }
 
+/** Whether a path of a package.json means this file. `./routes/*.ts` stands for every file that starts the same way. */
+function isNamedBy(text: string, packageDir: string, file: string): boolean {
+  const [start = "", ...rest] = posix.join(packageDir, text).split("*");
+  return rest.length > 0 ? file.startsWith(start) : file === start;
+}
+
+/** Whether others load this file from the package, so that what it exports is for them. */
+export function isLoadedByOthers(packageText: string, packageDir: string, file: string): boolean {
+  const fields = asRecord(parseJson(packageText));
+  return LOADED_FIELDS.some((name) => textsIn(fields?.[name]).some((text) => isNamedBy(text, packageDir, file)));
+}
+
 /** Whether a package.json says how its code is started or loaded, with files or packages that are there. */
 function hasEntry(packageText: string, packageDir: string, sourceFiles: readonly string[]): boolean {
   const fields = asRecord(parseJson(packageText));
   if (!fields) return false;
-  // `./routes/*.ts` stands for every file that starts the same way.
-  const isSource = (text: string) => {
-    const [start = "", ...rest] = posix.join(packageDir, text).split("*");
-    return sourceFiles.some((file) => (rest.length > 0 ? file.startsWith(start) : file === start));
-  };
-  if (LOADED_FIELDS.some((name) => textsIn(fields[name]).some(isSource))) return true;
+  if (sourceFiles.some((file) => isLoadedByOthers(packageText, packageDir, file))) return true;
+  const isSource = (text: string) => sourceFiles.some((file) => isNamedBy(text, packageDir, file));
   const packages = Object.keys({ ...asRecord(fields["dependencies"]), ...asRecord(fields["devDependencies"]) });
   const scripts = asRecord(fields["scripts"]);
   return START_SCRIPTS.some((name) => {

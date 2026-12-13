@@ -34,7 +34,7 @@ import type {
 } from "#src/capabilities/runs/domain/worktree.ts";
 import { audit } from "#src/engine/domain.ts";
 import { ConductorError, killGroup, messageOf } from "#src/shared/core.ts";
-import { GIT } from "#src/shared/git.ts";
+import { GIT, gitText, type WorktreeEntry, worktreeEntries } from "#src/shared/git.ts";
 import { checkedRow, checkedRows, idRowSchema } from "#src/shared/schema.ts";
 import { assertNotOwnSource } from "#src/shared/state-dir.ts";
 
@@ -47,11 +47,6 @@ const runWorktreeRowSchema = z.object({ id: z.string(), worktree_path: z.string(
 const claimedWorktreesRowSchema = z.object({ run_id: z.string(), worktree_path: z.string() });
 
 const LIVE_RUN_STATES = ["queued", "running", "uncertain"] as const;
-
-interface WorktreeEntry {
-  readonly path: string;
-  readonly branch: string | null;
-}
 
 function runBranch(planId: string, runId: string): string {
   // A slash after the plan id would collide with the plan branch ref.
@@ -68,27 +63,6 @@ function git(cwd: string, args: readonly string[]): string {
     throw new ConductorError("internal", `git ${args.join(" ")} failed: ${outcome.stderr.toString().trim()}`);
   }
   return outcome.stdout.toString().trim();
-}
-
-function gitText(cwd: string, args: readonly string[]): string | null {
-  const outcome = Bun.spawnSync([...GIT, "-C", cwd, ...args], { stdout: "pipe", stderr: "pipe" });
-  return outcome.exitCode === 0 ? outcome.stdout.toString().trim() : null;
-}
-
-function worktreeEntries(root: string): WorktreeEntry[] {
-  const text = gitText(root, ["worktree", "list", "--porcelain"]) ?? "";
-  const entries: WorktreeEntry[] = [];
-  for (const block of text.split("\n\n")) {
-    const lines = block.split("\n").filter((line) => line.length > 0);
-    const pathLine = lines.find((line) => line.startsWith("worktree "));
-    if (!pathLine) continue;
-    const branchLine = lines.find((line) => line.startsWith("branch "));
-    entries.push({
-      path: pathLine.slice("worktree ".length),
-      branch: branchLine ? branchLine.slice("branch ".length) : null,
-    });
-  }
-  return entries;
 }
 
 /**

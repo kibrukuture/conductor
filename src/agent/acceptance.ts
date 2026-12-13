@@ -56,8 +56,6 @@ export const acceptanceSchema: z.ZodType<AcceptanceCriterion> = z.discriminatedU
   z.object({ kind: z.literal("clean"), files: z.array(z.string()) }),
 ]);
 
-export type AcceptanceCriterionShape = z.infer<typeof acceptanceSchema>;
-
 export function decodeAcceptance(input: unknown): AcceptanceCriterion[] | null {
   const parsed = z.array(acceptanceSchema).safeParse(input ?? []);
   return parsed.success ? parsed.data : null;

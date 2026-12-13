@@ -16,26 +16,6 @@ import { tx } from "#src/shared/db.ts";
 import { PROTECTED_GATE_FILES } from "#src/shared/gates.ts";
 import { checkedRows } from "#src/shared/schema.ts";
 
-interface GitOutcome {
-  readonly code: number;
-  readonly stdout: string;
-  readonly stderr: string;
-}
-
-function gitOutput(root: string, args: readonly string[]): GitOutcome {
-  const outcome = Bun.spawnSync([...GIT, "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
-  return {
-    code: outcome.exitCode,
-    stdout: outcome.stdout.toString().trim(),
-    stderr: outcome.stderr.toString().trim(),
-  };
-}
-
-function gitText(root: string, args: readonly string[]): string | null {
-  const outcome = gitOutput(root, args);
-  return outcome.code === 0 ? outcome.stdout : null;
-}
-
 function pathList(text: string): string[] {
   return text
     .split("\n")
@@ -87,7 +67,7 @@ export type ProofReachability = "ancestor" | "content" | "missing" | "unknown";
  * replay; anything else means the proof is gone.
  */
 export function proofState(root: string, commit: string, tree: string | null, ref: string): ProofReachability {
-  const ancestor = gitOutput(root, ["merge-base", "--is-ancestor", commit, ref]);
+  const ancestor = runGit(root, ["merge-base", "--is-ancestor", commit, ref]);
   if (ancestor.code === 0) return "ancestor";
   if (ancestor.code !== 1) return "unknown";
   if (!tree) return "missing";
@@ -104,7 +84,7 @@ async function checkStep(
   ref: string,
   options: TruthOptions,
 ): Promise<CommitCheck | null> {
-  const exists = gitOutput(root, ["cat-file", "-e", `${commit}^{commit}`]);
+  const exists = runGit(root, ["cat-file", "-e", `${commit}^{commit}`]);
   if (exists.code !== 0) {
     return { reason: "commit_missing", detail: `${commit} is not a commit in ${root}` };
   }
@@ -218,7 +198,7 @@ import {
   restoreMergedPlans,
   staleStep,
 } from "#src/capabilities/truth/application/reconcile-stale.ts";
-import { GIT } from "#src/shared/git.ts";
+import { gitText, runGit } from "#src/shared/git.ts";
 
 function gateWorkPaths(root: string, ref: string): Set<string> {
   const paths = new Set<string>();

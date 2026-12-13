@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import type { PlanningRequestRow, PlanningStatus } from "#src/engine/domain/types.ts";
 import { planningRequestRowSchema } from "#src/engine/domain/types.ts";
 import { mustExist } from "#src/shared/core.ts";
-import { checkedRow, checkedRows } from "#src/shared/schema.ts";
+import { checkedRow } from "#src/shared/schema.ts";
 
 export function createPlanningRequest(
   db: Database,
@@ -24,16 +24,6 @@ export function createPlanningRequest(
 
 export function getPlanningRequest(db: Database, id: string): PlanningRequestRow | null {
   return checkedRow(planningRequestRowSchema, db.query("SELECT * FROM planning_requests WHERE id = ?").get(id)) ?? null;
-}
-
-export function listPlanningRequests(db: Database, status?: PlanningStatus): PlanningRequestRow[] {
-  if (status) {
-    return checkedRows(
-      planningRequestRowSchema,
-      db.query("SELECT * FROM planning_requests WHERE status = ? ORDER BY created_at").all(status),
-    );
-  }
-  return checkedRows(planningRequestRowSchema, db.query("SELECT * FROM planning_requests ORDER BY created_at").all());
 }
 
 export function updatePlanningRequest(

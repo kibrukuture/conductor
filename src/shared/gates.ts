@@ -33,5 +33,3 @@ const GATE_SET: ReadonlySet<string> = new Set(PROTECTED_GATE_FILES);
 export function isGateFile(path: string): boolean {
   return GATE_SET.has(path);
 }
-
-export type ProtectedGateFile = (typeof PROTECTED_GATE_FILES)[number];

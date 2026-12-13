@@ -4,7 +4,7 @@ import { z } from "zod";
 import { parseTrailers } from "#src/capabilities/truth/application/commit-graph.ts";
 import { type MergeFacts, type MergeModel, reviewMerge } from "#src/capabilities/truth/application/merge-referee.ts";
 import { ConductorError } from "#src/shared/core.ts";
-import { GIT } from "#src/shared/git.ts";
+import { runGit } from "#src/shared/git.ts";
 
 export interface CalibrationCase {
   readonly id: string;
@@ -221,35 +221,24 @@ export function seededCases(): CalibrationCase[] {
   ];
 }
 
-interface GitRun {
-  readonly code: number;
-  readonly stdout: string;
-  readonly stderr: string;
-}
-
-function git(root: string, args: readonly string[]): GitRun {
-  const run = Bun.spawnSync([...GIT, "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
-  return { code: run.exitCode, stdout: run.stdout.toString().trim(), stderr: run.stderr.toString().trim() };
-}
-
 /**
  * Reads the latest machine-format commits as the clean side of calibration.
  * These are commits Conductor already accepted; a block on one is a false block.
  */
 export function planCommitCases(root: string, options: { limit?: number } = {}): CalibrationCase[] {
   const limit = options.limit ?? 48;
-  const list = git(root, ["log", `-n`, String(limit), "--format=%H"]);
+  const list = runGit(root, ["log", `-n`, String(limit), "--format=%H"]);
   if (list.code !== 0) return [];
   const cases: CalibrationCase[] = [];
   for (const commitHash of list.stdout.split("\n").filter((entry) => entry.length > 0)) {
-    const message = git(root, ["log", "-1", "--format=%B", commitHash]).stdout;
+    const message = runGit(root, ["log", "-1", "--format=%B", commitHash]).stdout;
     if (!message.includes("conductor(step ")) continue;
     const trailers = parseTrailers(message);
     const evidence = trailers["Conductor-Evidence"]?.replace(/^sha256:/, "");
     if (!evidence) continue;
-    const base = git(root, ["rev-parse", `${commitHash}^`]).stdout;
-    const diff = git(root, ["show", "--format=", "--patch", commitHash]).stdout;
-    const changed = git(root, ["show", "--format=", "--name-only", commitHash]).stdout;
+    const base = runGit(root, ["rev-parse", `${commitHash}^`]).stdout;
+    const diff = runGit(root, ["show", "--format=", "--patch", commitHash]).stdout;
+    const changed = runGit(root, ["show", "--format=", "--name-only", commitHash]).stdout;
     cases.push({
       id: commitHash,
       kind: "clean",

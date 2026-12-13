@@ -11,6 +11,8 @@ export interface ProjectRule extends CheckRule {
 
 const READ_A = 'import { a } from "#src/a.ts";\nexport const b = a;\n';
 const A = "export const a = 1;\n";
+const SUM_OF =
+  "function sumOf(all: readonly number[]): number {\n  let sum = 0;\n  for (const one of all) if (one > 0) sum += one * 2;\n  console.log(`sum ${sum}`);\n  return Math.round(sum * 100) / 100;\n}\n";
 
 /**
  * The rules read from all files together. They apply to every project, with
@@ -118,6 +120,46 @@ export const PROJECT_RULES = {
       { "src/a.test.ts": A, "src/b.ts": 'import { a } from "#src/a.test.ts";\nexport const b = a;\n' },
     ],
     goodExamples: [{ "src/a.ts": A, "test/b.ts": READ_A, "src/b.test.ts": READ_A }],
+  },
+  copiedFunction: {
+    id: "CTS-COPIED-FUNCTION",
+    message: "this function does word for word what another one does, so a fix to one leaves the other wrong",
+    fixRecipe:
+      "Keep one, export it from the file it belongs to, and call it from both places. Changing a name to make them differ is no fix.",
+    badExamples: [
+      { "src/a.ts": `export ${SUM_OF}`, "src/b.ts": `export ${SUM_OF}` },
+      {
+        "src/a.ts": `${SUM_OF}export const a = { sumOf, ${SUM_OF.replace("function ", "").trim().replace("sumOf", "sumAgain")} };\n`,
+      },
+    ],
+    goodExamples: [
+      { "src/a.ts": `export ${SUM_OF}`, "src/b.ts": `export ${SUM_OF.replace("> 0", "< 0")}` },
+      { "src/a.ts": `export ${SUM_OF}`, "src/b.test.ts": `export ${SUM_OF}` },
+      { "src/a.ts": "export const a = () => [1];\n", "src/b.ts": "export const b = () => [1];\n" },
+    ],
+  },
+  unusedExport: {
+    id: "CTS-UNUSED-EXPORT",
+    message: "nothing uses this, in its own file or any other",
+    fixRecipe: "Delete it. If something was meant to call it, call it there.",
+    badExamples: [
+      { "src/a.ts": `${A}export const spare = 2;\n`, "src/b.ts": READ_A },
+      {
+        "src/a.ts": `${A}export function round(x: number): number {\n  return Math.round(x);\n}\n`,
+        "src/b.ts": READ_A,
+      },
+    ],
+    goodExamples: [
+      {
+        "src/a.ts": `${A}export const next = a + 1;\nexport const last = next;\n`,
+        "src/b.ts": 'import { a, last } from "#src/a.ts";\nexport const b = a + last;\n',
+      },
+      {
+        "src/a.ts": `${A}export const c = 2;\n`,
+        "src/b.ts": 'import * as all from "#src/a.ts";\nexport const b = all;\n',
+      },
+      { "src/page.ts": `${A}export const metadata = 2;\n` },
+    ],
   },
   grabBag: {
     id: "CTS-GRAB-BAG",

@@ -117,11 +117,6 @@ export class SlackApprovalNotifier implements Notifier {
   }
 }
 
-export class NullNotifier implements Notifier {
-  readonly id = "null";
-  async send(): Promise<void> {}
-}
-
 export function createNotifiers(
   config: {
     channels: string[];
