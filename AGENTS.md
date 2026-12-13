@@ -7,7 +7,6 @@ Conductor is a durable orchestration engine that sits beside a coding agent runt
 - `bun test` - the whole suite
 - `bunx tsc --noEmit` - typecheck
 - `bun run lint` - format check (`bun run format` fixes)
-- `bun run bench/mutation.ts` - does the suite catch regressions
 - `conductor status` / `conductor daemon` / `conductor mcp` - the running surfaces
 
 ## Layout

@@ -189,11 +189,29 @@ export const SOURCE_RULES = {
       'xit("adds", () => {});',
     ],
     [
-      'test("skip is a word", () => {});',
-      'test.each([1, 2])("adds %d", () => {});',
+      'test("skip is a word", () => run());',
+      'test.each([1, 2])("adds %d", () => run());',
       "const page = cursor.skip(10);",
       'import { test } from "#src/regex.ts";\ntest.only(1);',
       "function fit(size: number): number { return size; }\nfit(1);",
+    ],
+  ),
+  emptyTest: source(
+    "CTS-TEST-EMPTY",
+    "this test passes whatever the project does",
+    "Call the code it is about and compare what comes back with what you expect.",
+    [
+      'test("adds", () => {});',
+      'test("adds", () => { expect(true).toBe(true); });',
+      'it("adds", async () => { const total = 2; expect(1 + 1).toBe(2); });',
+      'test.each([1, 2])("adds %d", () => expect("a").not.toBe("b"));',
+    ],
+    [
+      'test("adds", () => { expect(add(1, 1)).toBe(2); });',
+      'test("starts", () => start());',
+      'test("reads", async () => { await read(); });',
+      'describe("sums", () => { test("adds", () => checkSum(2)); });',
+      'test("adds", checkSum);',
     ],
   ),
   relativeImport: source(

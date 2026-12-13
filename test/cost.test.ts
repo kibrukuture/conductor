@@ -28,8 +28,6 @@ describe("cost math", () => {
   test("an unknown model costs zero", () => {
     expect(modelCost("unknown", { input: 1_000_000 }, PRICES)).toBe(0);
   });
-
-  test("estimated cost sorts a cheaper model first and unknown models last", () => {});
 });
 
 function setup() {
