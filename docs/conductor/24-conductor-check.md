@@ -3,14 +3,12 @@
 The Conductor check is the one verdict a target's code must pass before a plan can
 finish. It is Conductor's own code, rules and compiler. Nothing in the target
 (scripts, configs, AGENTS.md, skills, environment) can change what it checks or
-how. This replaces the old configurable repository gate (`policy.repoGateCommand`,
-default `bun run gate`), which ran whatever the target's `package.json` said. A
-target whose `gate` script was `true` passed every plan.
+how.
 
 ## What runs
 
-`conductor check [path] [--ref <commit>] [--json]`, and the same function from
-the final gate.
+`conductor check [path] [--ref <commit>] [--json]`, and the same function after
+every step and before every merge.
 
 1. **Git decides the files.** The commit (`--ref`, or HEAD) is read with
    `git ls-tree` and `git cat-file --batch`, and Conductor writes the blobs into
@@ -50,28 +48,27 @@ the final gate.
    `JSON.parse`, `response.json()` or an untyped package may only go where `unknown`
    is expected, so it has to be decoded before anything reads it. A file with a type
    error is judged on that error first.
-5. **Type check** with Conductor's pinned TypeScript 5.9 compiler API and its
-   strict flag set (`strict`, `exactOptionalPropertyTypes`,
-   `noUncheckedIndexedAccess`, `noPropertyAccessFromIndexSignature`,
-   `noImplicitReturns`, `noUnusedLocals`, `noUnusedParameters`,
-   `erasableSyntaxOnly`, `noUncheckedSideEffectImports`, `allowJs: false`, and
-   the rest of `tsconfig.strict.json`). From the target's `tsconfig.json` only
-   `paths`, `baseUrl`, `jsx`, `lib` and `types` are read.
-   `extends` is not followed. Every strictness flag is forced.
+5. **Type check** with Conductor's pinned TypeScript 6.0.3 compiler and the
+   settings in `domain/compiler-options.ts`: `strict` and every stricter switch,
+   `allowJs: false`. Nothing is read from the target's `tsconfig.json`: a setting
+   that only says where things are can still hide a file or swap a type. Conductor
+   writes that file itself, with the same settings, so an editor says what the
+   check says. Aliases a project had of its own (`@/x`) therefore mean nothing
+   here; Conductor rewrites such imports to `#src/…`.
 
 ## The verdict
 
-| State          | Meaning                                                                      | Final gate                                 |
-| -------------- | ---------------------------------------------------------------------------- | ------------------------------------------ |
-| `compliant`    | no finding                                                                   | passes, then the plan's extra criteria run |
-| `noncompliant` | a rule or type finding                                                       | plan blocked (deterministic)               |
-| `unverified`   | JavaScript source, a symlinked source, no TypeScript, or uncommitted changes | plan blocked                               |
-| `error`        | not a repository root, no such commit, or the checker failed                 | one retry, then blocked                    |
+| State          | Meaning                                                                  |
+| -------------- | ------------------------------------------------------------------------ |
+| `compliant`    | no finding                                                               |
+| `noncompliant` | a rule or type finding                                                   |
+| `unverified`   | nothing to check, a file that cannot be judged, or changes not committed |
+| `error`        | not a repository root, no such commit, or the checker failed             |
 
 Only `compliant` passes. Every verdict carries the git tree hash it judged and
-the checker version, and the final gate writes the whole verdict into the
-`plan.final_check_passed`, `plan.final_check_failed` or
-`plan.final_check_retried` audit row.
+the checker version, and the final check writes the whole verdict into the audit
+log. A step or plan that does not pass goes back to an agent with the findings,
+as often as it takes.
 
 Each finding is `{ ruleId, file, line, column, message, fixRecipe }`; the fix
 recipe says what to write instead.
@@ -83,14 +80,24 @@ check applies (`renderCodeRules`), so the text and the check cannot drift. It is
 never cut to fit the token budget. Each source rule holds its own bad and good
 examples, and a test runs the checker on all of them.
 
-## What does not exist yet
+## Projects Conductor did not write
 
-- **A repair loop after a failed final check.** A noncompliant plan is blocked;
-  the agent is not yet sent the diagnostics to fix them (PR-3).
-- **Per-step checks.** Steps still pass on their own acceptance criteria; the
-  Conductor check runs only in the final gate (PR-3).
-- **Lockdown.** The check reads the target's installed `node_modules` for type
-  declarations, Conductor state still lives inside the target, and the agent is
-  not sandboxed (LOCK-1 to LOCK-3).
-- **The plan's extra final criteria** still run as shell commands in the
-  workspace root, not on the plan branch, with Conductor's environment.
+Such a project starts with findings of its own, often thousands.
+
+- **Work on it answers for what it adds.** A step or an order passes when it brings
+  no finding that was not there before, and its tests fail nowhere they did not
+  fail before. The comparison is made against the commit the work started from,
+  with Conductor's setup in place there too. If that commit cannot be checked,
+  the work does not pass.
+- **Conductor cleans up the rest by itself.** When no order is open, it first does
+  what needs no agent: settings, imports, layout. Then agents rewrite the
+  remaining files in small plans that each merge, with the files that most others
+  depend on first. The task is to change how the code is written and never what it
+  does; where code has no test, one is written first that records what it does.
+- **Orders go first.** An order that comes in during a clean-up stops it: finished
+  steps are merged, the rest is dropped and found again later. An order is not
+  made to clean the files it touches, because that would hide the change the
+  owner asked for in a rewrite.
+- A file no agent manages to clean waits until everything else is clean.
+
+The number of findings left is kept in Conductor's own state, never in the project.

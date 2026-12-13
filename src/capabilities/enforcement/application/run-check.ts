@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import * as ts from "typescript-compiler";
+import { setUpCopy } from "#src/capabilities/enforcement/application/project-setup.ts";
 import { scanSyntax } from "#src/capabilities/enforcement/application/syntax-scan.ts";
 import { readTargetTree, releaseTargetTree } from "#src/capabilities/enforcement/application/target-tree.ts";
 import { typeCheck } from "#src/capabilities/enforcement/application/type-check.ts";
@@ -20,6 +21,11 @@ export interface ConductorCheckOptions {
    * must match it.
    */
   readonly ref?: string | null;
+  /**
+   * Judge the commit as it would be once Conductor's own setup, import paths
+   * and layout were in every file. What is left then needs an agent.
+   */
+  readonly isPrepared?: boolean;
 }
 
 /** The check as a port, so a host can be given the real checker or a test stand-in. */
@@ -44,12 +50,16 @@ function packageDirOf(checkRoot: string, file: string): string {
   return dir === "." ? "" : dir;
 }
 
-function inspect(targetRoot: string, ref: string | null): { treeHash: string | null; diagnostics: CheckDiagnostic[] } {
+function inspect(
+  targetRoot: string,
+  { ref = null, isPrepared = false }: ConductorCheckOptions,
+): { treeHash: string | null; diagnostics: CheckDiagnostic[] } {
   const tree = readTargetTree(targetRoot, ref);
   try {
     const diagnostics: CheckDiagnostic[] = [...tree.diagnostics];
     const checkRoot = tree.checkRoot;
     if (checkRoot === null) return { treeHash: tree.treeHash, diagnostics };
+    if (isPrepared) setUpCopy(checkRoot, tree.files);
     for (const file of tree.sourceFiles) {
       diagnostics.push(...scanSyntax(readFileSync(join(checkRoot, file), "utf8"), file, packageDirOf(checkRoot, file)));
     }
@@ -70,7 +80,7 @@ export function runConductorCheck(targetRoot: string, options: ConductorCheckOpt
   let treeHash: string | null = null;
   let diagnostics: CheckDiagnostic[];
   try {
-    const outcome = inspect(targetRoot, options.ref ?? null);
+    const outcome = inspect(targetRoot, options);
     treeHash = outcome.treeHash;
     diagnostics = outcome.diagnostics;
   } catch (error) {

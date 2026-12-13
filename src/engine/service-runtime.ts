@@ -61,6 +61,13 @@ export abstract class ServiceRuntime extends ServicePlans {
   abstract readonly checkTarget: ConductorCheck;
   abstract readonly prepareProject: ProjectPreparation;
   abstract readonly testTarget: ProjectTestRun;
+  /** Whether old code is cleaned up when no order is open. A run for one order leaves it off. */
+  canStartCleanUp = false;
+
+  async advanceCleanUp(): Promise<boolean> {
+    return planLifecycle.advanceCleanUp(this, { canStart: this.canStartCleanUp });
+  }
+
   async autoDecideApprovals(limit = 50): Promise<number> {
     return approvalFlow.autoDecideApprovals(this, limit);
   }

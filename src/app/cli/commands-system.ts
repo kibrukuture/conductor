@@ -122,6 +122,7 @@ export async function handleSystemCommand(
             })
           : undefined;
       const daemon = new Daemon(conductor, ctx.config.daemon.tickMs, exporter, ctx.config.metricsFlushMs);
+      conductor.canStartCleanUp = true;
       await daemon.start();
       ctx.out(`conductord listening on http://127.0.0.1:${server.port}`);
       await new Promise<void>((resolve) => {

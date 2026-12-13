@@ -6,11 +6,18 @@ import { COMPILER_OPTIONS, libsFor } from "#src/capabilities/enforcement/domain/
 import { openProjectCommand } from "#src/runtime/program/project-command.ts";
 import { asRecord } from "#src/shared/core.ts";
 
+/**
+ * `changed`: the code this step wrote. `all`: every source file, which is how a
+ * project Conductor did not write gets the one import style and layout.
+ */
+export type PreparationScope = "changed" | "all";
+
 /** Puts Conductor's setup and formatting into a folder an agent works in. */
-export type ProjectPreparation = (rootPath: string) => void;
+export type ProjectPreparation = (rootPath: string, scope?: PreparationScope) => void;
 
 const FORMATTER_PATH = Bun.resolveSync("@biomejs/biome/bin/biome", import.meta.dir);
 const FORMATTER_SETTINGS = /(?:^|\/)\.?biome\.jsonc?$/;
+const SOURCE_FILE = /\.tsx?$/;
 const FORMATTED_FILE = /\.(?:tsx?|css|jsonc?)$/;
 const FORMATTER_CONFIG = join(import.meta.dir, "..", "domain", "formatter.json");
 const FORMAT_TIMEOUT_MS = 60_000;
@@ -119,10 +126,8 @@ function changedPaths(rootPath: string): string[] {
  * It happens on copies in a folder of their own: a formatter reads every
  * settings file it finds around a file, and the project's do not count.
  */
-function formatChangedFiles(rootPath: string): void {
-  const changedFiles = changedPaths(rootPath).filter(
-    (file) => FORMATTED_FILE.test(file) && !FORMATTER_SETTINGS.test(file),
-  );
+function formatFiles(rootPath: string, paths: readonly string[]): void {
+  const changedFiles = paths.filter((file) => FORMATTED_FILE.test(file) && !FORMATTER_SETTINGS.test(file));
   if (changedFiles.length === 0) return;
   const copyRoot = mkdtempSync(join(tmpdir(), "conductor-format-"));
   try {
@@ -155,6 +160,22 @@ function writeIn(rootPath: string, file: string, text: string): void {
   writeFileSync(path, text);
 }
 
+/** Writes the settings and the imports of `sourceFiles`. Returns whether the packages to install changed. */
+function writeSetup(rootPath: string, files: readonly string[], sourceFiles: readonly string[]): boolean {
+  writeIgnoreFile(rootPath);
+  writeTsconfig(rootPath, files);
+  const packageFiles = [...new Set(["package.json", ...files.filter((file) => file.endsWith("/package.json"))])];
+  const needs = rewriteImports({ rootPath, packageFiles, sourceFiles });
+  return packageFiles.map((file) => writePackageFile(rootPath, file, needs)).includes(true);
+}
+
+/** Sets up a copy of a whole project, so the check can tell what would be left for an agent to clean up. */
+export function setUpCopy(rootPath: string, files: readonly string[]): void {
+  const sourceFiles = files.filter((file) => SOURCE_FILE.test(file));
+  writeSetup(rootPath, files, sourceFiles);
+  formatFiles(rootPath, sourceFiles);
+}
+
 /**
  * Conductor owns how a project is set up: the compiler settings, what `#src`
  * means, how files import each other, what git leaves out, and how code is laid
@@ -162,13 +183,12 @@ function writeIn(rootPath: string, file: string, text: string): void {
  * work is checked, so what an agent does to these files lasts until then and no
  * longer.
  */
-export const prepareProject: ProjectPreparation = (rootPath) => {
+export const prepareProject: ProjectPreparation = (rootPath, scope = "changed") => {
   const files = pathsOf(rootPath, ["ls-files", "--cached", "--others", "--exclude-standard"]);
-  writeIgnoreFile(rootPath);
-  writeTsconfig(rootPath, files);
-  const packageFiles = [...new Set(["package.json", ...files.filter((file) => file.endsWith("/package.json"))])];
-  const needs = rewriteImports({ rootPath, packageFiles, sourceFiles: changedPaths(rootPath) });
-  const hasNewPackages = packageFiles.map((file) => writePackageFile(rootPath, file, needs)).includes(true);
-  if (hasNewPackages) installPackages(rootPath);
-  formatChangedFiles(rootPath);
+  const allSources = scope === "all" ? files.filter((file) => SOURCE_FILE.test(file)) : [];
+  if (writeSetup(rootPath, files, [...new Set([...allSources, ...changedPaths(rootPath)])])) installPackages(rootPath);
+  formatFiles(
+    rootPath,
+    [...new Set([...allSources, ...changedPaths(rootPath)])].filter((file) => existsSync(join(rootPath, file))),
+  );
 };

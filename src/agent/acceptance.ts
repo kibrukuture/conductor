@@ -53,6 +53,7 @@ export const acceptanceSchema: z.ZodType<AcceptanceCriterion> = z.discriminatedU
     minCount: z.number().int().positive().optional(),
     sinceStepStart: z.boolean().optional(),
   }),
+  z.object({ kind: z.literal("clean"), files: z.array(z.string()) }),
 ]);
 
 export type AcceptanceCriterionShape = z.infer<typeof acceptanceSchema>;
@@ -65,6 +66,17 @@ export function decodeAcceptance(input: unknown): AcceptanceCriterion[] | null {
 /** The criteria stored with a step or a plan. An unreadable list must never pass as "nothing to check". */
 export function storedAcceptance(text: string | null | undefined): AcceptanceCriterion[] {
   return checkedJson(z.array(acceptanceSchema), text, []);
+}
+
+/** The files a clean-up step has to leave without a finding, or null for any other step. */
+export function filesToClean(criteria: readonly AcceptanceCriterion[]): readonly string[] | null {
+  const cleanCriteria = criteria.filter((criterion) => criterion.kind === "clean");
+  return cleanCriteria.length > 0 ? cleanCriteria.flatMap((criterion) => criterion.files) : null;
+}
+
+/** Only a clean-up rewrites files nobody is working on. */
+export function preparationScope(criteria: readonly AcceptanceCriterion[]): "changed" | "all" {
+  return filesToClean(criteria) === null ? "changed" : "all";
 }
 
 const STRONG_RUNNERS = ["bun", "bunx", "npm", "node", "docker", "tsc", "pytest", "go", "cargo", "make", "bash", "sh"];
