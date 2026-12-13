@@ -8,6 +8,7 @@ import { mainBranch } from "#src/capabilities/truth/application/plan-branch.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
 import { openShellCommand } from "#src/runtime/program/project-command.ts";
 import { ulid } from "#src/shared/core.ts";
+import { GIT } from "#src/shared/git.ts";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 import { worktreesDir } from "#src/shared/state-dir.ts";
 
@@ -90,7 +91,7 @@ function failure(kind: LandFailure, reason: string, detail?: string): LandOutcom
 }
 
 function git(root: string, args: readonly string[]): GitRun {
-  const run = Bun.spawnSync(["git", "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
+  const run = Bun.spawnSync([...GIT, "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
   return { code: run.exitCode, stdout: run.stdout.toString().trim(), stderr: run.stderr.toString().trim() };
 }
 

@@ -5,6 +5,7 @@ import { GATE_PATHS } from "#src/capabilities/truth/application/merge-referee.ts
 import { mainBranch } from "#src/capabilities/truth/application/plan-branch.ts";
 import { openShellCommand } from "#src/runtime/program/project-command.ts";
 import { asRecord, ulid } from "#src/shared/core.ts";
+import { GIT } from "#src/shared/git.ts";
 import { worktreesDir } from "#src/shared/state-dir.ts";
 
 export interface ConflictRequest {
@@ -65,7 +66,7 @@ function failure(kind: ConflictFailure, reason: string, detail?: string): Confli
 }
 
 function git(root: string, args: readonly string[], extraEnv: Record<string, string> = {}): GitRun {
-  const run = Bun.spawnSync(["git", "-C", root, ...args], {
+  const run = Bun.spawnSync([...GIT, "-C", root, ...args], {
     stdout: "pipe",
     stderr: "pipe",
     env: { ...process.env, ...extraEnv },

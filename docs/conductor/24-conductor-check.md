@@ -56,6 +56,10 @@ every step and before every merge.
    check says. Aliases a project had of its own (`@/x`) therefore mean nothing
    here; Conductor rewrites such imports to `#src/…`.
 
+6. **A way in (`CTS-NO-ENTRY`)**, judged before a merge only. Code that nothing but
+   its own tests can reach is not finished: package.json must name a file or package
+   that starts it (`start`, `bin`, `exports`), or there is an `index.html`.
+
 ## The verdict
 
 | State          | Meaning                                                                  |

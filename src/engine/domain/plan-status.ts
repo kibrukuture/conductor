@@ -10,6 +10,7 @@ import type { FinishStatus, PlanStatus } from "#src/capabilities/plans/domain/pl
 import { audit, transition } from "#src/engine/domain/audit.ts";
 import { ConductorError, mustExist, parseRecord } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
+import { GIT } from "#src/shared/git.ts";
 import { checkedRow, idRowSchema } from "#src/shared/schema.ts";
 
 const isRepositoryPlanRowSchema = z.object({ root_path: z.string() });
@@ -32,7 +33,7 @@ function isRepositoryPlan(db: Database, planId: string): boolean {
       .get(planId),
   );
   if (!workspace) return false;
-  const gitRun = Bun.spawnSync(["git", "-C", workspace.root_path, "rev-parse", "--is-inside-work-tree"], {
+  const gitRun = Bun.spawnSync([...GIT, "-C", workspace.root_path, "rev-parse", "--is-inside-work-tree"], {
     stdout: "pipe",
     stderr: "pipe",
   });

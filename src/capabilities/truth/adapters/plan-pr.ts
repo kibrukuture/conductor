@@ -13,6 +13,7 @@ import type {
   OpenPullRequest,
 } from "#src/capabilities/truth/domain/finish.ts";
 import { ConductorError } from "#src/shared/core.ts";
+import { GIT_SETTINGS } from "#src/shared/git.ts";
 
 const GIT_TIMEOUT_MS = 10_000;
 const GH_TIMEOUT_MS = 20_000;
@@ -27,7 +28,7 @@ function ensureRepository(root: string): void {
 
 function git(root: string, args: readonly string[]): { code: number; stdout: string } {
   ensureRepository(root);
-  const full = ["-C", root, ...args];
+  const full = [...GIT_SETTINGS, "-C", root, ...args];
   const outcome = runExternalSync("git", full, { timeoutMs: GIT_TIMEOUT_MS });
   if (outcome.timedOut) throw new ExternalCommandError("git", full, "timeout", `killed after ${GIT_TIMEOUT_MS}ms`);
   return { code: outcome.code, stdout: outcome.stdout.trim() };

@@ -5,6 +5,7 @@ import { snapshotCommit } from "#src/capabilities/runs/index.ts";
 import { getTask } from "#src/engine/domain.ts";
 import type { Conductor } from "#src/engine/service.ts";
 import { ConductorError } from "#src/shared/core.ts";
+import { GIT } from "#src/shared/git.ts";
 import { checkedRow } from "#src/shared/schema.ts";
 
 /** Every change an order made so far, read from git, and what Conductor's rules say about it. */
@@ -69,7 +70,7 @@ export function readChangeSet(conductor: Conductor, taskId: string): ChangeSet {
 /** A command or filter the project names for git never runs here. */
 function readDiff(root: string, refs: readonly string[]): ChangedFile[] {
   const options = ["--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "--unified=3"];
-  const args = ["git", "-C", root, "-c", "core.fsmonitor=false", "-c", "core.quotePath=false", "diff", ...options];
+  const args = [...GIT, "-C", root, "-c", "core.quotePath=false", "diff", ...options];
   const run = Bun.spawnSync([...args, ...refs, "--"], { stdout: "pipe", stderr: "pipe" });
   if (run.exitCode !== 0) throw new ConductorError("internal", run.stderr.toString().trim().slice(0, 200));
   return sortFiles(parseDiff(run.stdout.toString()));

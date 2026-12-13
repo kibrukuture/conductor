@@ -55,6 +55,8 @@ writing: their code changes only through orders.
   Conductor's own rules say about it. `/stop`, `/resume`, `/cancel` and
   `/undo` do what they say.
 - `/tools` opens the toolbox, see below.
+- Start Conductor with these commands, not with `bun bin/conductor.ts`: Bun would then
+  run the `bunfig.toml` and read the `.env` of the folder you are in.
 - `conductor update` brings Conductor itself to the latest version.
 
 ## The toolbox

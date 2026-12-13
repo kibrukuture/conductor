@@ -1,5 +1,6 @@
 import { gateWeakening } from "#src/capabilities/approvals/application/gate-weakening.ts";
 import { isGateFile } from "#src/shared/gates.ts";
+import { GIT } from "#src/shared/git.ts";
 
 /**
  * Protected in every project; the other gate files are Conductor's own sources.
@@ -33,7 +34,7 @@ export interface GateDiff {
 }
 
 function fileAt(cwd: string, commit: string, path: string): string | null {
-  const run = Bun.spawnSync(["git", "-C", cwd, "show", `${commit}:${path}`], { stdout: "pipe", stderr: "ignore" });
+  const run = Bun.spawnSync([...GIT, "-C", cwd, "show", `${commit}:${path}`], { stdout: "pipe", stderr: "ignore" });
   return run.exitCode === 0 ? run.stdout.toString() : null;
 }
 
@@ -45,7 +46,7 @@ function fileAt(cwd: string, commit: string, path: string): string | null {
 export function readGateDiff(request: GateDiffRequest): GateDiff {
   const { cwd, base, head, planBase } = request;
   // Without --no-renames a protected file moved away would be listed only under its new name.
-  const diffRun = Bun.spawnSync(["git", "-C", cwd, "diff", "--no-renames", "--name-only", "-z", `${base}..${head}`], {
+  const diffRun = Bun.spawnSync([...GIT, "-C", cwd, "diff", "--no-renames", "--name-only", "-z", `${base}..${head}`], {
     stdout: "pipe",
     stderr: "pipe",
   });

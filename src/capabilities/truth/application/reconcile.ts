@@ -23,7 +23,7 @@ interface GitOutcome {
 }
 
 function gitOutput(root: string, args: readonly string[]): GitOutcome {
-  const outcome = Bun.spawnSync(["git", "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
+  const outcome = Bun.spawnSync([...GIT, "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
   return {
     code: outcome.exitCode,
     stdout: outcome.stdout.toString().trim(),
@@ -218,6 +218,7 @@ import {
   restoreMergedPlans,
   staleStep,
 } from "#src/capabilities/truth/application/reconcile-stale.ts";
+import { GIT } from "#src/shared/git.ts";
 
 function gateWorkPaths(root: string, ref: string): Set<string> {
   const paths = new Set<string>();

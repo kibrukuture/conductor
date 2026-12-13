@@ -7,6 +7,7 @@ import {
 } from "#src/capabilities/truth/application/repair.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
 import { tx } from "#src/shared/db.ts";
+import { GIT } from "#src/shared/git.ts";
 import { checkedRows } from "#src/shared/schema.ts";
 
 const readUnboundDonePlansRowSchema = z.object({ plan_id: z.string(), root_path: z.string() });
@@ -71,7 +72,7 @@ function readLegacySteps(db: Database): LegacyRow[] {
 
 /** A base commit is required only inside a repository. */
 function isRepoRoot(rootPath: string): boolean {
-  const gitRun = Bun.spawnSync(["git", "-C", rootPath, "rev-parse", "--is-inside-work-tree"], {
+  const gitRun = Bun.spawnSync([...GIT, "-C", rootPath, "rev-parse", "--is-inside-work-tree"], {
     stdout: "pipe",
     stderr: "pipe",
   });

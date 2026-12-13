@@ -1,6 +1,7 @@
 import { existsSync, lstatSync, realpathSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { ConductorError } from "#src/shared/core.ts";
+import { GIT } from "#src/shared/git.ts";
 
 /** Resolves a workspace-relative path and refuses anything that escapes the root. */
 export function resolveInside(root: string, relative: string): string {
@@ -40,7 +41,7 @@ export function changedFiles(rootPath: string): string[] {
       // optional lock, and retry a transient failure instead of calling the
       // change set empty and burning an attempt.
       const child = Bun.spawnSync([
-        "git",
+        ...GIT,
         "-C",
         rootPath,
         "--no-optional-locks",

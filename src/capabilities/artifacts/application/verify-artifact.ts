@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { selectLatestArtifactDigest } from "#src/capabilities/artifacts/application/artifact-store.ts";
 import type { ArtifactCheck, ArtifactCheckResult } from "#src/capabilities/artifacts/domain/artifact.ts";
 import { resolveInside } from "#src/shared/fs.ts";
+import { GIT } from "#src/shared/git.ts";
 
 /** Checks one artifact criterion: existence, minimum size, digest change. */
 export async function verifyArtifact(
@@ -16,7 +17,7 @@ export async function verifyArtifact(
   }
   if (ctx.resultCommit && existsSync(join(ctx.workspaceRoot, ".git"))) {
     const inCommit = Bun.spawnSync(
-      ["git", "-C", ctx.workspaceRoot, "cat-file", "-e", `${ctx.resultCommit}:${criterion.path}`],
+      [...GIT, "-C", ctx.workspaceRoot, "cat-file", "-e", `${ctx.resultCommit}:${criterion.path}`],
       { stdout: "pipe", stderr: "pipe" },
     );
     if (inCommit.exitCode !== 0) {

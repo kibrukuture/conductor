@@ -429,6 +429,11 @@ export const CHECK_RULES = {
     "`bun test` ran no test, so nothing shows that this works",
     'Write tests in `test/` as `name.test.ts`, with `test` and `expect` from "bun:test", for what the project promises to do.',
   ),
+  noEntry: rule(
+    "CTS-NO-ENTRY",
+    "nothing starts this project: only its tests reach the code",
+    'Say in package.json how it is used, with a file that exists: a server or program has `"scripts": { "start": "bun src/main.ts" }`, a command line tool has `bin`, a library has `exports`. A page needs its `index.html`. Write the missing file too, and a test that really starts it.',
+  ),
   packagesMissing: rule(
     "CTS-PACKAGES",
     "the declared packages could not be installed",

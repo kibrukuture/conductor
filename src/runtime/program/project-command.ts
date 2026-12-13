@@ -6,6 +6,7 @@ import {
   sandboxedCommand,
   sandboxProfile,
 } from "#src/runtime/program/sandbox-profile.ts";
+import { GIT } from "#src/shared/git.ts";
 import { packageLinkPaths, stateHome, workspaceKey } from "#src/shared/state-dir.ts";
 
 /**
@@ -32,7 +33,7 @@ const PROXY_NAMES = ["HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "htt
 
 /** The project a worktree belongs to: its packages are there, and its git data. */
 function projectPathOf(rootPath: string): string | null {
-  const run = Bun.spawnSync(["git", "-C", rootPath, "rev-parse", "--path-format=absolute", "--git-common-dir"], {
+  const run = Bun.spawnSync([...GIT, "-C", rootPath, "rev-parse", "--path-format=absolute", "--git-common-dir"], {
     stdout: "pipe",
     stderr: "ignore",
   });

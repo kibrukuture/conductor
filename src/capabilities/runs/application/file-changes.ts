@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { readFileSync, statSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
+import { GIT } from "#src/shared/git.ts";
 
 export interface CaptureFileChangesInput {
   readonly db: Database;
@@ -27,7 +28,7 @@ const MAX_FILES = 1_000;
 const MAX_TEXT_BYTES = 2 * 1024 * 1024;
 
 function git(cwd: string, args: readonly string[]): string | null {
-  const run = Bun.spawnSync(["git", "-C", cwd, ...args], { stdout: "pipe", stderr: "pipe" });
+  const run = Bun.spawnSync([...GIT, "-C", cwd, ...args], { stdout: "pipe", stderr: "pipe" });
   return run.exitCode === 0 ? run.stdout.toString() : null;
 }
 

@@ -13,6 +13,7 @@ import { evidenceManifestSchema } from "#src/capabilities/truth/domain/evidence.
 import { recordTerminal, replayCast } from "#src/capabilities/visual/index.ts";
 import { openShellCommand, shellLineOf } from "#src/runtime/program/project-command.ts";
 import { ConductorError, redact } from "#src/shared/core.ts";
+import { GIT_SETTINGS } from "#src/shared/git.ts";
 
 const SECRET_KEY = /(token|secret|password|passwd|api[_-]?key|authorization|credential)/i;
 const DEFAULT_ENV = ["CI", "NODE_ENV", "CONDUCTOR_KILL"];
@@ -242,7 +243,7 @@ export async function captureEvidence(options: EvidenceOptions): Promise<Evidenc
   const artifacts = [...(options.artifacts ?? []), ...recordedPaths].map(artifactOf);
   const commit = await (async () => {
     try {
-      const output = await runCapture("git", ["-C", cwd, "rev-parse", "HEAD"], cwd);
+      const output = await runCapture("git", [...GIT_SETTINGS, "-C", cwd, "rev-parse", "HEAD"], cwd);
       const text = new TextDecoder().decode(output.stdout).trim();
       return output.exitCode === 0 ? text : null;
     } catch {

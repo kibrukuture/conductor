@@ -8,6 +8,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { GIT } from "#src/shared/git.ts";
 
 /** What the next attempt's worktree starts from. */
 export type StepWorkState = "none" | "applied" | "conflict";
@@ -22,7 +23,7 @@ const GIT_CONFIG_ARGS = [
 ];
 
 function gitText(cwd: string, args: readonly string[], env: Record<string, string> = {}): string | null {
-  const run = Bun.spawnSync(["git", "-C", cwd, ...GIT_CONFIG_ARGS, ...args], {
+  const run = Bun.spawnSync([...GIT, "-C", cwd, ...GIT_CONFIG_ARGS, ...args], {
     stdout: "pipe",
     stderr: "pipe",
     env: { ...process.env, ...env },

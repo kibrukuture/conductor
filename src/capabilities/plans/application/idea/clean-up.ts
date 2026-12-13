@@ -31,6 +31,7 @@ import type { StepRow, TaskRow } from "#src/engine/rows.ts";
 import { getPlan, getPlanSteps } from "#src/engine/store.ts";
 import { ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
+import { GIT } from "#src/shared/git.ts";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 
 /**
@@ -133,7 +134,7 @@ async function endSteps(host: CleanUpHost, steps: readonly StepRow[], reason: st
 }
 
 function treeOf(root: string, commit: string): string {
-  return Bun.spawnSync(["git", "-C", root, "rev-parse", `${commit}^{tree}`], { stdout: "pipe", stderr: "ignore" })
+  return Bun.spawnSync([...GIT, "-C", root, "rev-parse", `${commit}^{tree}`], { stdout: "pipe", stderr: "ignore" })
     .stdout.toString()
     .trim();
 }

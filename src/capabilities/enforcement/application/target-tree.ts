@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { providePackages } from "#src/capabilities/enforcement/application/package-install.ts";
 import { CHECK_RULES, type CheckRule } from "#src/capabilities/enforcement/domain/rule-catalog.ts";
 import type { CheckDiagnostic } from "#src/capabilities/enforcement/domain/verdict.ts";
+import { GIT } from "#src/shared/git.ts";
 
 /**
  * The tree under check, read from git objects and written by Conductor into
@@ -47,7 +48,7 @@ function gitIn(root: string, args: readonly string[], stdin?: string): GitOutput
   for (const [name, value] of Object.entries(process.env)) {
     if (value !== undefined && !name.startsWith("GIT_")) env[name] = value;
   }
-  const run = Bun.spawnSync(["git", "-C", root, "-c", "core.fsmonitor=false", ...args], {
+  const run = Bun.spawnSync([...GIT, "-C", root, ...args], {
     stdin: stdin === undefined ? "ignore" : new TextEncoder().encode(stdin),
     stdout: "pipe",
     stderr: "pipe",

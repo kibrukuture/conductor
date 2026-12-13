@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { authorizeGateChange, readGateDiff } from "#src/capabilities/approvals/index.ts";
 import { findRemovedTests } from "#src/capabilities/enforcement/index.ts";
 import { audit } from "#src/engine/domain.ts";
+import { GIT } from "#src/shared/git.ts";
 
 export interface GateGuardRequest {
   readonly cwd: string;
@@ -43,7 +44,7 @@ export function refusedGateChange(db: Database, request: GateGuardRequest): stri
     audit(db, now, "system", "gate.change_allowed", "run", request.runId, undefined, { paths: gateDiff.gatePaths });
     return null;
   }
-  const message = Bun.spawnSync(["git", "-C", cwd, "show", "-s", "--format=%B", "HEAD"], { stdout: "pipe" });
+  const message = Bun.spawnSync([...GIT, "-C", cwd, "show", "-s", "--format=%B", "HEAD"], { stdout: "pipe" });
   const weakenedPaths = gateDiff.weakenedFiles.map((entry) => entry.path);
   if (authorizeGateChange(db, message.stdout.toString(), weakenedPaths, now).ok) return null;
   return reasonsOf(gateDiff.weakenedFiles);

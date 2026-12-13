@@ -1,4 +1,5 @@
 import { ConductorError } from "#src/shared/core.ts";
+import { GIT_SETTINGS } from "#src/shared/git.ts";
 
 export type ExternalFailure = "timeout" | "not-a-repository" | "command-failed";
 
@@ -70,7 +71,7 @@ export function runExternal(
 
 /** A root outside a repository is a typed, fast failure rather than a slow gh call. */
 export function assertRepository(root: string, timeoutMs = 10_000): void {
-  const args = ["-C", root, "rev-parse", "--is-inside-work-tree"];
+  const args = [...GIT_SETTINGS, "-C", root, "rev-parse", "--is-inside-work-tree"];
   const outcome = runExternalSync("git", args, { cwd: root, timeoutMs });
   if (outcome.timedOut) throw new ExternalCommandError("git", args, "timeout", `killed after ${timeoutMs}ms`);
   if (outcome.code !== 0 || outcome.stdout.trim() !== "true") {
