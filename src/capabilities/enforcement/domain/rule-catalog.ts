@@ -77,7 +77,7 @@ export const SOURCE_RULES = {
   predicate: source(
     "CTS-PREDICATE",
     "a hand-written `value is T` or `asserts value is T` is not allowed; the compiler believes it without checking",
-    "For outside data use a schema (zod safeParse). For a filter or a small check leave the return type out: TypeScript works out a true predicate by itself. Instead of an assertion function, return the checked value or throw.",
+    'For outside data use a schema (zod safeParse). A small check may leave the return type out, but TypeScript only works out a predicate when the body is one `return` of one condition, such as `return typeof x === "string"`; with a second `return` it stays a plain boolean. Then write the check where the value is used, or return the checked value itself (`string[] | null`). Instead of an assertion function, return the checked value or throw.',
     [
       "function isUser(input: unknown): input is User { return true; }",
       "const names = list.filter((name): name is string => name !== null);",
