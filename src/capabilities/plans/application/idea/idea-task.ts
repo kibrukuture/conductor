@@ -4,6 +4,7 @@ import {
   failPlanningRequest,
   previousRejection,
   replacePlanningRequest,
+  saysNoWork,
   sendPlanningPrompt,
 } from "#src/capabilities/plans/application/plan-draft.ts";
 import { finishRetryDelayMs } from "#src/capabilities/truth/index.ts";
@@ -17,6 +18,8 @@ import { tx } from "#src/shared/db.ts";
 import { checkedRow, checkedRows, countRowSchema, idRowSchema } from "#src/shared/schema.ts";
 
 const readIdeaErrorRowSchema = z.object({ error: z.string().nullable() });
+
+const readRefusalRowSchema = z.object({ reason: z.string() });
 
 const openIdeaSessionRowSchema = z.object({ id: z.string(), root_path: z.string() });
 
@@ -100,6 +103,20 @@ export function readIdeaError(host: Pick<PlanDraftHost, "db">, taskId: string): 
   return errorRecord?.error ?? null;
 }
 
+/** Why an order ended without work, when two planners found nothing honest to do. */
+export function readRefusal(host: Pick<PlanDraftHost, "db">, taskId: string): string | null {
+  const row = checkedRow(
+    readRefusalRowSchema,
+    host.db
+      .query(
+        `SELECT json_extract(after_json, '$.reason') AS reason FROM audit_log
+         WHERE action = 'idea.refused' AND entity_id = ? ORDER BY rowid DESC LIMIT 1`,
+      )
+      .get(taskId),
+  );
+  return row?.reason ?? null;
+}
+
 /** The current planning request of a task, if it was ever asked for a plan. */
 export function readTaskRequest(host: Pick<PlanDraftHost, "db">, taskId: string): PlanningRequestRow | null {
   return checkedRow(
@@ -109,7 +126,7 @@ export function readTaskRequest(host: Pick<PlanDraftHost, "db">, taskId: string)
 }
 
 /**
- * Moves every idea one step closer to a plan. Nothing here ends an idea: a
+ * Moves every idea one step closer to a plan. No failure ends an idea: a
  * runtime that is down, a reply that never comes and a plan that cannot be
  * read are all tried again, less often the longer it has been going on.
  */
@@ -156,7 +173,8 @@ async function advanceIdea(host: IdeaTaskHost, task: TaskRow): Promise<boolean> 
     }
     return request.run_id ? false : sendWhenIdle(host, request);
   }
-  if (host.now() - request.updated_at < retryDelayMs) return false;
+  // A second opinion has nothing to wait for.
+  if (!saysNoWork(request) && host.now() - request.updated_at < retryDelayMs) return false;
   const sessionId = (await isSessionUsable(host, request))
     ? request.session_id
     : await openPlanningSession(host, task.title);
@@ -204,9 +222,11 @@ export async function openPlanningSession(host: IdeaTaskHost, title: string): Pr
 
 /**
  * The same session keeps what the agent learned about the project. It is left
- * when it is gone, still hangs on the last turn, or keeps giving bad plans.
+ * when it is gone, still hangs on the last turn, keeps giving bad plans, or
+ * sees nothing to do: the second opinion must be a fresh one.
  */
 async function isSessionUsable(host: IdeaTaskHost, request: PlanningRequestRow): Promise<boolean> {
+  if (saysNoWork(request)) return false;
   const session = getSession(host.db, request.session_id);
   if (typeof session?.attached_at !== "number" || session.detached_at !== null) return false;
   const requestCount = mustExist(

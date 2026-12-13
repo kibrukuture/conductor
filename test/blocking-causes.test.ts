@@ -3,14 +3,15 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
-import { getPlanSteps } from "#src/capabilities/plans/index.ts";
+import { pausedText } from "#src/app/live/run-snapshot.ts";
+import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { getLatestRunForStep, RUNTIME_FAILURE_LIMIT, RUNTIME_PAUSE_WAIT_MS } from "#src/capabilities/runs/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import type { PromptOptions, RunHandle } from "#src/runtime/runtime/types.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
 import { RuntimeUnavailableError } from "#src/runtime/runtime-failure.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
-import { FixedClock } from "#src/shared/core.ts";
+import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { checkedJson, checkedRow, countRowSchema } from "#src/shared/schema.ts";
 
@@ -248,6 +249,10 @@ describe("a runtime that cannot carry the run", () => {
       state.db.query("SELECT after_json FROM audit_log WHERE action = 'plan.paused' ORDER BY at DESC LIMIT 1").get(),
     );
     expect(reason?.after_json).toContain(`${RUNTIME_FAILURE_LIMIT} times in a row`);
+    const pausedPlan = mustExist(getPlan(state.db, state.plan.id), "plan");
+    expect(pausedText(state.conductor, pausedPlan)).toMatch(
+      /^Waiting for the model: .+\. Going on by itself at \d\d:\d\d$/,
+    );
 
     // The pause waits on the runtime, not on a person: after the wait Conductor
     // resumes it itself, tries again, and pauses again while it still fails.
@@ -257,11 +262,12 @@ describe("a runtime that cannot carry the run", () => {
     expect(runtime.sends).toBe(RUNTIME_FAILURE_LIMIT + 1);
     expect(planStatus()).toBe("paused");
     expect(stepOf(state).attempt_count).toBe(0);
-  });
+  }, 30_000);
 
   test("a pause the owner made is never resumed by Conductor", async () => {
     const state = setup(repo(), new FakeRuntime());
     state.conductor.pausePlan(state.plan.id);
+    expect(pausedText(state.conductor, mustExist(getPlan(state.db, state.plan.id), "plan"))).toBe("Paused");
     state.clock.advance(RUNTIME_PAUSE_WAIT_MS * 10);
     await state.conductor.tick();
     expect(

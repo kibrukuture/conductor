@@ -24,6 +24,7 @@ function ideaOf(fields: Partial<IdeaSnapshot> = {}): IdeaSnapshot {
     now: "Edited src/login/submit.ts",
     events: [],
     summary: null,
+    refusal: null,
     ...fields,
   };
 }
@@ -116,6 +117,15 @@ describe("the live screen", () => {
     expect(text).toContain("1, all solved without you");
     expect(text).toContain("src/login.ts");
     expect(text).not.toContain("Edited");
+  });
+
+  test("an order that cannot be done says why", () => {
+    const text = textOf(
+      ideaOf({ state: "cancelled", steps: [], now: null, refusal: "One test wants 4, the other 5." }),
+    );
+    expect(text).toContain("Not done");
+    expect(text).toContain("One test wants 4, the other 5.");
+    expect(text).not.toContain("Cancelled");
   });
 
   test("other ideas keep one line each, and the open one is drawn in full", () => {

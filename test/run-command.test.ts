@@ -3,7 +3,14 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { join } from "node:path";
 import { runCli } from "#src/app/cli.ts";
 import { renderCodeRules } from "#src/capabilities/enforcement/index.ts";
-import { getPlan, listPlans, readIdeaError, readTaskRequest, submitIdea } from "#src/capabilities/plans/index.ts";
+import {
+  getPlan,
+  listPlans,
+  readIdeaError,
+  readRefusal,
+  readTaskRequest,
+  submitIdea,
+} from "#src/capabilities/plans/index.ts";
 import { ensureProjectRepository, resolveBase } from "#src/capabilities/truth/index.ts";
 import { getTask } from "#src/engine/domain.ts";
 import { Conductor } from "#src/engine/service.ts";
@@ -128,6 +135,32 @@ describe("planning an idea", () => {
     const sessions = runtime.planningPrompts.map((sent) => sent.sessionId);
     expect(sessions).toHaveLength(8);
     expect(new Set(sessions).size).toBe(3);
+  });
+
+  const NO_WORK = '```json\n{"noWork": "One test wants 4 and the other wants 5."}\n```';
+
+  test("an order ends when two planners, each in its own session, find nothing honest to do", async () => {
+    const { runtime, conductor, db, idea, tick, planId } = fixture([NO_WORK, NO_WORK]);
+    await tick(8, 1);
+    const [first, second, ...others] = runtime.planningPrompts;
+    expect(others).toEqual([]);
+    expect(second?.sessionId).not.toBe(mustExist(first, "first").sessionId);
+    expect(second?.prompt).toContain("Another planner sees nothing to do");
+    expect(second?.prompt).toContain("One test wants 4");
+    expect(planId()).toBeNull();
+    expect(getTask(db, idea.id)?.status).toBe("dropped");
+    expect(readRefusal(conductor, idea.id)).toBe("One test wants 4 and the other wants 5.");
+  });
+
+  test("one planner that sees nothing to do is not believed, also when it only leaves the steps out", async () => {
+    const empty = '```json\n{"title": "t", "goal": "it cannot be done", "steps": []}\n```';
+    for (const replies of [[NO_WORK], [empty], [NO_WORK, "Sure!", empty]]) {
+      const { runtime, conductor, idea, tick, planId } = fixture([...replies]);
+      await tick(60);
+      expect(planId()).not.toBeNull();
+      expect(runtime.planningPrompts).toHaveLength(replies.length + 1);
+      expect(readRefusal(conductor, idea.id)).toBeNull();
+    }
   });
 
   test("an agent that is down is waited for, and asked less and less often", async () => {

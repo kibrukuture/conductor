@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { type PlanRow, type StepInput, validatePlanSteps } from "#src/engine/store.ts";
-import { asRecord, ConductorError, textOf } from "#src/shared/core.ts";
+import { asRecord, ConductorError, parseJson, textOf } from "#src/shared/core.ts";
 
 export interface ProposedStep extends StepInput {
   acceptance: unknown[];
@@ -99,6 +99,18 @@ export function parseCompletion(text: string): { reason: string } | null {
     return null;
   }
   return null;
+}
+
+/**
+ * The planner's word that there is nothing honest to plan, or null when it
+ * says no such thing. A plan without steps that gives its reason says the same.
+ */
+export function parseNoWork(text: string): string | null {
+  const reply = asRecord(parseJson(extractFencedJson(text) ?? ""));
+  const reason = textOf(reply?.["noWork"]).trim();
+  if (reason) return reason;
+  const hasNoSteps = Array.isArray(reply?.["steps"]) && reply["steps"].length === 0;
+  return (hasNoSteps && textOf(reply["goal"]).trim()) || null;
 }
 
 export function validateProposal(proposal: PlanProposal): void {

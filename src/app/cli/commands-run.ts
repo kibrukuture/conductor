@@ -2,6 +2,7 @@ import type { CliContext, parseArgs } from "#src/app/cli/setup.ts";
 import { Daemon } from "#src/app/daemon.ts";
 import type { TerminalOutput } from "#src/app/live/live-terminal.ts";
 import { ProgressTerminal, REDRAW_MS } from "#src/app/live/progress-terminal.ts";
+import { pausedText } from "#src/app/live/run-snapshot.ts";
 import { savedWorkLines } from "#src/app/live/saved-work.ts";
 import {
   getPlan,
@@ -10,6 +11,7 @@ import {
   listUnfinishedIdeas,
   readIdeaError,
   readLeftFindings,
+  readRefusal,
   submitIdea,
 } from "#src/capabilities/plans/index.ts";
 import { ensureProjectRepository } from "#src/capabilities/truth/index.ts";
@@ -188,7 +190,8 @@ function showIdea(
   const task = getTask(db, taskId);
   if (!task) return "cancelled";
   if (task.status === "dropped") {
-    printLine(taskId, `${task.title}: cancelled`);
+    const refusal = readRefusal(conductor, taskId);
+    printLine(taskId, refusal ? `${task.title}: not done. ${refusal}` : `${task.title}: cancelled`);
     return "cancelled";
   }
   const plan = task.plan_id ? getPlan(conductor.db, task.plan_id) : null;
@@ -205,6 +208,7 @@ function showIdea(
     printLine(taskId, `${plan.title}: done and merged`);
     return "done";
   }
-  printLine(taskId, `${plan.title}: ${plan.status}`);
+  const statusText = plan.status === "paused" ? pausedText(conductor, plan) : plan.status;
+  printLine(taskId, `${plan.title}: ${statusText}`);
   return plan.status === "cancelled" ? "cancelled" : "open";
 }

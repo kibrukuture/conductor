@@ -56,6 +56,7 @@ export {
   RUNTIME_PAUSE_WAIT_MS,
   type RuntimeFailedRun,
   type RuntimeSettlementHost,
+  readRuntimePause,
   resumeRuntimePauses,
   settleRuntimeFailure,
 } from "#src/capabilities/runs/application/runtime-settlement.ts";

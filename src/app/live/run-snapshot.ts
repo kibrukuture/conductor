@@ -8,9 +8,11 @@ import {
   getPlanSteps,
   type PlanRow,
   readIdeaError,
+  readRefusal,
   readTaskRequest,
   type StepRow,
 } from "#src/capabilities/plans/index.ts";
+import { readRuntimePause } from "#src/capabilities/runs/index.ts";
 import { mainBranch } from "#src/capabilities/truth/index.ts";
 import { getTask } from "#src/engine/domain.ts";
 import type { Conductor } from "#src/engine/service.ts";
@@ -50,6 +52,8 @@ export interface IdeaSnapshot {
   readonly now: string | null;
   readonly events: readonly EventLine[];
   readonly summary: IdeaSummary | null;
+  /** Why the order ended without work, or null. */
+  readonly refusal: string | null;
 }
 
 export interface RunSnapshot {
@@ -105,6 +109,7 @@ async function readIdea(conductor: Conductor, taskId: string, now: number): Prom
       now: task.status === "dropped" ? null : await planningText(conductor, taskId, now),
       events,
       summary: null,
+      refusal: readRefusal(conductor, taskId),
     };
   }
   const steps = readSteps(db, plan, now);
@@ -117,6 +122,7 @@ async function readIdea(conductor: Conductor, taskId: string, now: number): Prom
     now: await currentText(conductor, plan, state, steps, now),
     events,
     summary: state === "merged" ? readSummary(conductor, plan) : null,
+    refusal: null,
   };
 }
 
@@ -183,6 +189,15 @@ function ideaState(plan: PlanRow, steps: readonly StepLine[]): IdeaState {
   return isWorkDone ? "finishing" : "working";
 }
 
+/** A pause the model caused ends by itself, and the owner must not think it waits for them. */
+export function pausedText(conductor: Pick<Conductor, "db">, plan: PlanRow): string {
+  const pause = readRuntimePause(conductor.db, plan.id);
+  if (!pause) return "Paused";
+  const cause = pause.reason.split("): ").slice(1).join("): ").trim() || "the conversation was lost";
+  const timeText = new Date(pause.resumesAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return `Waiting for the model: ${cause.replace(/\.$/, "")}. Going on by itself at ${timeText}`;
+}
+
 /** What the agent does for the plan, or why it is asked for it again. */
 async function planningText(conductor: Conductor, taskId: string, now: number): Promise<string> {
   if (conductor.isKilled()) return "Stopped";
@@ -211,7 +226,7 @@ async function currentText(
 ): Promise<string | null> {
   if (state === "merged" || state === "cancelled") return null;
   if (conductor.isKilled()) return "Stopped";
-  if (state === "paused") return "Paused";
+  if (state === "paused") return pausedText(conductor, plan);
   if (state === "finishing") {
     if (plan.finish_status === "waiting") return "Waiting for the project's own checks on GitHub";
     return plan.final_check_status === "passed" ? "Merging" : "Checking the whole project against Conductor's rules";
