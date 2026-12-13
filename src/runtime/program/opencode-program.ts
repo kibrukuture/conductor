@@ -224,7 +224,9 @@ export class OpenCodeProgram implements RuntimeAdapter {
     const { programPath, configPath, modelTarget } = this.prepare(sessionId);
     const worktree = options.worktree ? realpathSync(options.worktree) : null;
     const { model } = this.options.settings();
-    const args = ["run", "--standalone", "--format", "json", "--auto", "--model", model, "--session", sessionId];
+    // OpenCode ties a session to the folder it began in, and every try has a folder of its own.
+    const threadId = worktree ? `ses_${runId}` : sessionId;
+    const args = ["run", "--standalone", "--format", "json", "--auto", "--model", model, "--session", threadId];
     const files = (options.files ?? []).filter((path) => existsSync(path)).map((path) => realpathSync(path));
     args.push(...files.flatMap((path) => ["--file", path]));
     const profilePath = this.writeProfile(runId, programPath, modelTarget, {
