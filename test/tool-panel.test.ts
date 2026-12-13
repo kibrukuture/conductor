@@ -129,7 +129,7 @@ describe("the keys of the toolbox", () => {
   test("a tool that acts waits on the screen for the owner's answer", async () => {
     const { control, toolbox, textOf, calls } = await controlWithMail();
     const { signal } = new AbortController();
-    const using = toolbox.use("mail.mail_send", { to: "a@b.c", body: "See you at 8" }, signal);
+    const usePromise = toolbox.use("mail.mail_send", { to: "a@b.c", body: "See you at 8" }, signal);
     expect(textOf()).toContain("May I? Mail: send");
     expect(textOf()).toContain("See you at 8");
     expect(calls).toEqual([]);
@@ -137,7 +137,7 @@ describe("the keys of the toolbox", () => {
     control.handleRequestKey(typed("k"));
     expect(control.request()).not.toBeNull();
     control.handleRequestKey(key("enter"));
-    await using;
+    await usePromise;
     expect(calls).toHaveLength(1);
     expect(textOf()).not.toContain("May I?");
   });
@@ -145,12 +145,12 @@ describe("the keys of the toolbox", () => {
   test("stopping the answer is a no", async () => {
     const { control, toolbox, calls } = await controlWithMail();
     const stopping = new AbortController();
-    const using = toolbox.use("mail.mail_send", {}, stopping.signal).catch(String);
+    const usePromise = toolbox.use("mail.mail_send", {}, stopping.signal).catch(String);
     stopping.abort();
-    expect(await using).toContain("said no");
-    const secondUsing = toolbox.use("mail.mail_send", {}, new AbortController().signal).catch(String);
+    expect(await usePromise).toContain("said no");
+    const secondUsePromise = toolbox.use("mail.mail_send", {}, new AbortController().signal).catch(String);
     control.endAnswer();
-    expect(await secondUsing).toContain("said no");
+    expect(await secondUsePromise).toContain("said no");
     expect(calls).toEqual([]);
   });
 });
