@@ -1,4 +1,5 @@
 import { dirname } from "node:path";
+import { AGENT_SETUP_DIRS, AGENT_SETUP_FILES } from "#src/shared/agent-setup.ts";
 import { ConductorError } from "#src/shared/core.ts";
 
 /** Where programs are found: the folder Bun runs from, and the system's own. */
@@ -41,58 +42,39 @@ const CLOSED_NAMES = [
 /** A port the web and its name lookups need stays open elsewhere, and is closed on this machine only. */
 const WEB_PORTS: ReadonlySet<number> = new Set([22, 53, 80, 443]);
 
-/**
- * Files and folders whose purpose is to tell an agent what to do. Nothing in a
- * project decides anything for Conductor, and an agent that opens one of these
- * obeys it, so they stay closed. Packages keep theirs: installing copies them.
- */
-const INSTRUCTION_FILES = [
-  "agents.md",
-  "agents.override.md",
-  "agent.md",
-  "claude.md",
-  "claude.local.md",
-  "gemini.md",
-  "qwen.md",
-  "warp.md",
-  "conventions.md",
-  "skill.md",
-  ".cursorrules",
-  ".windsurfrules",
-  ".clinerules",
-  ".roorules",
-  "copilot-instructions.md",
-];
-const INSTRUCTION_DIRS = [
-  ".agents",
-  ".claude",
-  ".clinerules",
-  ".codex",
-  ".cursor",
-  ".gemini",
-  ".kiro",
-  ".opencode",
-  ".roo",
-  ".windsurf",
-];
-
 /** Matches a name in any case: this file system opens `Agents.MD` too. */
 function anyCase(name: string): string {
   return name.replace(/[a-z]/g, (letter) => `[${letter}${letter.toUpperCase()}]`).replaceAll(".", "[.]");
 }
 
 function instructionRules(projectPath: string): string[] {
-  const files = INSTRUCTION_FILES.map(anyCase).join("|");
-  const dirs = INSTRUCTION_DIRS.map(anyCase).join("|");
-  const names = `(require-any (regex #"/(${files})$") (regex #"/(${dirs})/"))`;
+  const files = AGENT_SETUP_FILES.map(anyCase).join("|");
+  const dirs = AGENT_SETUP_DIRS.map(anyCase).join("|");
+  const names = `(require-any (regex #"/(${files})$") (regex #"/(${dirs})(/|$)"))`;
   const matches = `(require-all (subpath ${quoted(projectPath)}) ${names} (require-not (regex #"/node_modules/")))`;
   return [`(deny file-read-data ${matches})`, `(deny file-write* ${matches})`];
 }
 
-function keyRule(path: string): string {
+/** A file with keys stays where it is: under another name, or as a second link, it would be open. */
+function keyRules(path: string): string[] {
   const names =
     '(require-any (regex #"/[.]env([.][^/]*)?$") (regex #"/id_[a-z0-9]+$") (regex #"[.](pem|key|p12|keychain-db)$"))';
-  return `(deny file-read-data (require-all (subpath ${quoted(path)}) ${names}))`;
+  const matches = `(require-all (subpath ${quoted(path)}) ${names})`;
+  return [`(deny file-read-data ${matches})`, `(deny file-write-unlink file-link ${matches})`];
+}
+
+/**
+ * A rule holds for a path, so whoever renames a folder above a kept path takes
+ * the rule off it. The writable folders on the way to it cannot be moved.
+ */
+function holdFoldersAbove(keptPath: string, writePaths: readonly string[]): string[] {
+  const rules: string[] = [];
+  for (let path = dirname(keptPath); path !== dirname(path); path = dirname(path)) {
+    if (writePaths.some((writePath) => path === writePath || path.startsWith(`${writePath}/`))) {
+      rules.push(`(deny file-write-unlink (literal ${quoted(path)}))`);
+    }
+  }
+  return rules;
 }
 
 function quoted(path: string): string {
@@ -128,8 +110,9 @@ export function sandboxProfile(spec: SandboxSpec): string {
     `(allow file-write* ${subpaths(spec.writePaths)})`,
     '(allow file-write* (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (literal "/dev/ptmx") (literal "/dev/dtracehelper") (regex #"^/dev/ttys[0-9]+$"))',
     ...(spec.keptPaths.length > 0 ? [`(deny file-write* ${subpaths(spec.keptPaths)})`] : []),
+    ...spec.keptPaths.flatMap((path) => holdFoldersAbove(path, spec.writePaths)),
     ...(spec.closeInstructionsIn ?? []).flatMap(instructionRules),
-    ...(spec.closeKeysIn ?? []).map(keyRule),
+    ...(spec.closeKeysIn ?? []).flatMap(keyRules),
     "(deny network-outbound (remote unix-socket))",
     '(allow network-outbound (literal "/private/var/run/mDNSResponder"))',
     ...spec.writePaths.map((path) => `(allow network-outbound (remote unix-socket (subpath ${quoted(path)})))`),

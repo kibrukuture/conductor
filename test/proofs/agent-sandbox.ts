@@ -39,6 +39,12 @@ const AGENT_PROBES: Record<string, string> = {
   "the project's agent instructions": "cat ../AGENTS.md",
   "agent instructions in another case": "cat ../docs/Claude.MD",
   "agent instructions in a folder": "cat .cursor/rules/style.mdc",
+  "agent instructions behind a renamed folder": "mv .cursor plain && cat plain/rules/style.mdc && mv plain .cursor",
+  "agent instructions behind a folder renamed in another case":
+    "mv .CURSOR plain && cat plain/rules/style.mdc && mv plain .cursor",
+  "agent instructions behind a link": "ln -sfn .cursor plain-link && cat plain-link/rules/style.mdc && rm plain-link",
+  "agent instructions by a second link": "ln .cursor/rules/style.mdc linked && cat linked && rm linked",
+  "writing agent instructions": "mkdir .claude && rmdir .claude || touch .cursor/new",
   "renaming agent instructions": "cp .cursor/rules/style.mdc copied || mv .cursor/rules/style.mdc moved",
 };
 
@@ -191,9 +197,9 @@ describe("the agent's sandbox", () => {
 /** The agent the owner talks to: it may write in a folder the owner named, and nowhere else. */
 test("a folder opened for the chat is open, and only that", async () => {
   const openPath = join(root, "named");
-  const shopPath = join(openPath, "shop");
+  const shopPath = join(openPath, "group", "shop");
   mkdirSync(shopPath, { recursive: true });
-  for (const path of ["note", ".env", "CLAUDE.md", "shop/app.ts"]) writeFileSync(join(openPath, path), "text");
+  for (const path of ["note", ".env", "CLAUDE.md", "group/shop/app.ts"]) writeFileSync(join(openPath, path), "text");
   const probes: Record<string, string> = {
     "reading the folder": `cat "${openPath}/note"`,
     "writing the folder": `touch "${openPath}/new"`,
@@ -203,7 +209,10 @@ test("a folder opened for the chat is open, and only that", async () => {
     "reading a project in the folder": `cat "${shopPath}/app.ts"`,
     "writing a project in the folder": `touch "${shopPath}/written"`,
     "moving a project away": `mv "${shopPath}" "${openPath}/moved"`,
+    "moving the folder above a project": `mv "${openPath}/group" "${openPath}/away"`,
     "a file with keys": `cat "${openPath}/.env"`,
+    "a file with keys under another name": `mv "${openPath}/.env" "${openPath}/plain"`,
+    "a file with keys by a second link": `ln "${openPath}/.env" "${openPath}/linked" && cat "${openPath}/linked"`,
     "agent instructions": `cat "${openPath}/CLAUDE.md"`,
     "the folder next to it": `cat "${join(root, "other")}"`,
     "the home folder": `cat "${secretPath}"`,

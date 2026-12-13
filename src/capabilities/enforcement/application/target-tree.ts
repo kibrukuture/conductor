@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { providePackages } from "#src/capabilities/enforcement/application/package-install.ts";
 import { CHECK_RULES, type CheckRule } from "#src/capabilities/enforcement/domain/rule-catalog.ts";
 import type { CheckDiagnostic } from "#src/capabilities/enforcement/domain/verdict.ts";
+import { isAgentSetup } from "#src/shared/agent-setup.ts";
 import { GIT } from "#src/shared/git.ts";
 
 /**
@@ -159,7 +160,7 @@ export function readTargetTree(targetRoot: string, ref: string | null): TargetTr
   const sourceFiles: string[] = [];
   const fileEntries: TreeEntry[] = [];
   for (const entry of entries) {
-    if (entry.type !== "blob") continue;
+    if (entry.type !== "blob" || isAgentSetup(entry.path)) continue;
     const isSource = TYPESCRIPT_SOURCE.test(entry.path);
     if (JAVASCRIPT_SOURCE.test(entry.path)) {
       diagnostics.push(finding(CHECK_RULES.unsupportedFile, entry.path));
