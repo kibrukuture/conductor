@@ -235,3 +235,17 @@ describe("the syntax rules", () => {
     expect(syntaxRules("export const a = <div>{1}</div>;", "src/a.tsx")).toEqual([]);
   });
 });
+
+test("files that set up an agent are no part of the program, and the program cannot use them", () => {
+  const files = {
+    "package.json": JSON.stringify({ name: "x", imports: { "#src/*": "./src/*" } }),
+    ".opencode/plugin/own.js": "module.exports = 1;\n",
+    "src/.Cursor/a.ts": "export const a: any = 1;\n",
+    "src/b.ts": "export const b = 1;\n",
+  };
+  expect(runConductorCheck(fixtureRepo(files)).diagnostics).toEqual([]);
+  const using = { ...files, "src/b.ts": 'import { a } from "#src/.Cursor/a.ts";\nexport const b = a;\n' };
+  const [finding] = runConductorCheck(fixtureRepo(using)).diagnostics;
+  expect(finding?.file).toBe("src/b.ts");
+  expect(finding?.message).toContain("Cannot find module");
+});
