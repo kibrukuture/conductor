@@ -288,6 +288,7 @@ describe("the chat screen", () => {
     answerText: null,
     answerState: EMPTY_ANSWER_STATE,
     workTexts: new Map(),
+    toolRequest: null,
     isStopped: false,
     scrollOffset: 0,
   };

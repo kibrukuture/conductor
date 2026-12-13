@@ -19,6 +19,8 @@ export class TextMarker {
   /** The last marked cell, or null when nothing is marked. */
   private head: TextCursor | null = null;
   private isActive = false;
+  /** Where a second column begins. Marking stays in the column it began in. */
+  private splitX: number | null = null;
   private clickCount = 0;
   private pressedAt = 0;
   private releasedAt = 0;
@@ -33,9 +35,10 @@ export class TextMarker {
   }
 
   /** The lines to show: the new ones, or the ones being marked. */
-  draw(lines: readonly string[]): readonly string[] {
+  draw(lines: readonly string[], splitX: number | null = null): readonly string[] {
     if (!this.isActive) {
       this.lines = lines;
+      this.splitX = splitX;
       if (this.head && Date.now() - this.releasedAt > MARK_MS) this.head = null;
     }
     return this.lines.map((line, y) => {
@@ -70,10 +73,11 @@ export class TextMarker {
 
   /** The word under the pointer, or the whole line from the third click on. */
   private markAround(y: number, x: number): void {
-    const text = Bun.stripANSI(this.lines[y] ?? "");
+    const { left, right } = this.columnAt(x);
+    const text = Bun.sliceAnsi(Bun.stripANSI(this.lines[y] ?? ""), left, right);
     const pattern = this.clickCount === 2 ? /\S+/g : /\S(?:.*\S)?/g;
     for (const match of text.matchAll(pattern)) {
-      const from = Bun.stringWidth(text.slice(0, match.index));
+      const from = left + Bun.stringWidth(text.slice(0, match.index));
       const to = from + Bun.stringWidth(match[0]);
       if (this.clickCount === 2 && (x < from || x >= to)) continue;
       this.anchor = { y, x: from };
@@ -82,14 +86,21 @@ export class TextMarker {
     }
   }
 
+  private columnAt(x: number): { readonly left: number; readonly right: number } {
+    if (this.splitX === null) return { left: 0, right: Number.MAX_SAFE_INTEGER };
+    return x < this.splitX ? { left: 0, right: this.splitX } : { left: this.splitX, right: Number.MAX_SAFE_INTEGER };
+  }
+
   /** The marked columns of one row; `to` is the first one after them. */
   private columnsOf(y: number): { readonly from: number; readonly to: number } {
     if (!this.head) return { from: 0, to: 0 };
     const hasOrder = this.head.y > this.anchor.y || (this.head.y === this.anchor.y && this.head.x >= this.anchor.x);
     const [first, last] = hasOrder ? [this.anchor, this.head] : [this.head, this.anchor];
     if (y < first.y || y > last.y) return { from: 0, to: 0 };
-    const width = Bun.stringWidth(this.lines[y] ?? "");
-    return { from: y === first.y ? first.x : 0, to: Math.min(width, y === last.y ? last.x + 1 : width) };
+    const { left, right } = this.columnAt(this.anchor.x);
+    const width = Math.min(right, Bun.stringWidth(this.lines[y] ?? ""));
+    const from = Math.max(left, y === first.y ? first.x : 0);
+    return { from, to: Math.min(width, y === last.y ? last.x + 1 : width) };
   }
 
   private markedText(): string {

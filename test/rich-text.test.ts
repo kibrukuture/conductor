@@ -38,9 +38,9 @@ test("steps, notes and thinking are shown while they happen and counted at the e
   const events: readonly AgentUpdate[] = [
     { kind: "thought", text: "Two things to find." },
     { kind: "text", text: "Let me look." },
-    { kind: "action", id: "1", text: "Searched the web: bun", state: "active" },
-    { kind: "action", id: "1", text: "", state: "done" },
-    { kind: "action", id: "2", text: "Read https://bun.com", state: "failed" },
+    { kind: "action", id: "1", tool: "read", text: "Searched the web: bun", state: "active" },
+    { kind: "action", id: "1", tool: "read", text: "", state: "done" },
+    { kind: "action", id: "2", tool: "read", text: "Read https://bun.com", state: "failed" },
     { kind: "todo", items: [{ text: "Find it", state: "done" }] },
     { kind: "thought", text: "Now I know." },
   ];

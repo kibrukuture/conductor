@@ -77,7 +77,7 @@ test("one program answers every question, shows what it does, and can be stopped
     expect(await ask("first")).toBe("Question 1");
     expect(updates).toEqual([
       { kind: "text", text: "Let me look." },
-      { kind: "action", id: "c", text: "Read notes.md", state: "active" },
+      { kind: "action", id: "c", tool: "read", text: "Read notes.md", state: "active" },
       { kind: "text", text: "Question " },
       { kind: "text", text: "Question 1" },
     ]);
@@ -110,8 +110,8 @@ test("thinking, the plan and what helpers find later are told as they are", asyn
     ]);
     await told.promise;
     expect(laterUpdates).toEqual([
-      { kind: "action", id: "s", text: "Newest Bun: Searched the web: bun", state: "active" },
-      { kind: "action", id: "s", text: "", state: "failed" },
+      { kind: "action", id: "s", tool: "websearch", text: "Newest Bun: Searched the web: bun", state: "active" },
+      { kind: "action", id: "s", tool: "websearch", text: "", state: "failed" },
       { kind: "text", text: "Bun is new." },
     ]);
   } finally {

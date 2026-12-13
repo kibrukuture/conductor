@@ -52,6 +52,8 @@ export interface OpenCodeProgramOptions {
   readonly now?: () => number;
 }
 
+/** Longer than a tool and the owner's answer together take. */
+const TOOL_LIMIT_MS = 30 * 60_000;
 const DEFAULT_PROVIDER = "@opencode/ai/providers/openai-compatible";
 
 /**
@@ -68,6 +70,12 @@ const TOOL_RULES = {
   "generate_*": "deny",
   "opencode_*": "deny",
 };
+
+/** The toolbox is the only outside service an agent gets. Its calls may wait for the owner. */
+function toolServer({ url, token }: NonNullable<LiveAgentAccess["toolTarget"]>): Readonly<Record<string, unknown>> {
+  const limits = { startup: 10_000, catalog: 10_000, execution: TOOL_LIMIT_MS };
+  return { type: "remote", url, oauth: false, headers: { Authorization: `Bearer ${token}` }, timeout: limits };
+}
 
 /** Run and session ids become folder names. */
 function safeId(id: string): string {
@@ -116,7 +124,7 @@ export class OpenCodeProgram implements RuntimeAdapter {
   }
 
   /** The agent's whole configuration. It lies outside every folder the agent can write. */
-  private writeConfig(sessionId: string, modelTarget: ModelTarget): string {
+  private writeConfig(sessionId: string, modelTarget: ModelTarget, toolTarget?: LiveAgentAccess["toolTarget"]): string {
     const { model, provider } = this.options.settings();
     const modelName = model.slice(provider.id.length + 1);
     const config = {
@@ -127,6 +135,7 @@ export class OpenCodeProgram implements RuntimeAdapter {
       // The one search service that answers without a key of the owner's.
       websearch: { provider: "parallel" },
       experimental: { todo: true },
+      ...(toolTarget ? { mcp: { servers: { toolbox: toolServer(toolTarget) } } } : {}),
       providers: {
         [provider.id]: {
           name: provider.id,
@@ -154,6 +163,7 @@ export class OpenCodeProgram implements RuntimeAdapter {
     const providerPort = Number(providerUrl.port || (providerUrl.protocol === "https:" ? 443 : 80));
     const closedPorts = new Set([...listeningPorts(), ...(this.options.ownPorts ?? [])]);
     closedPorts.delete(providerPort);
+    if (access.toolTarget) closedPorts.delete(Number(new URL(access.toolTarget.url).port));
     const projectPath = realpathSync(this.options.projectPath);
     const profile = sandboxProfile({
       closeInstructionsIn: [projectPath, ...access.readPaths, ...access.writePaths],
@@ -244,7 +254,10 @@ export class OpenCodeProgram implements RuntimeAdapter {
     return runHandle;
   }
 
-  private prepare(sessionId: string): {
+  private prepare(
+    sessionId: string,
+    toolTarget?: LiveAgentAccess["toolTarget"],
+  ): {
     readonly programPath: string;
     readonly configPath: string;
     readonly modelTarget: ModelTarget;
@@ -252,12 +265,12 @@ export class OpenCodeProgram implements RuntimeAdapter {
     const modelTarget = this.modelHost.targetFor(this.options.settings().provider, sessionId);
     const programPath = this.programPath();
     mkdirSync(join(this.homeDir, "tmp"), { recursive: true, mode: 0o700 });
-    return { programPath, configPath: this.writeConfig(sessionId, modelTarget), modelTarget };
+    return { programPath, configPath: this.writeConfig(sessionId, modelTarget, toolTarget), modelTarget };
   }
 
   openLiveAgent(access: LiveAgentAccess, onLater: (update: AgentUpdate) => void): LiveAgent {
     const chatId = `chat_${ulid()}`;
-    const { programPath, configPath, modelTarget } = this.prepare(chatId);
+    const { programPath, configPath, modelTarget } = this.prepare(chatId, access.toolTarget);
     const profilePath = this.writeProfile(chatId, programPath, modelTarget, access);
     const spec = {
       command: (this.options.wrapCommand ?? sandboxedCommand)(profilePath, [programPath, "acp"]),

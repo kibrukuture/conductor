@@ -10,6 +10,7 @@ export interface MenuEntry {
 
 export const COMMANDS = [
   { label: "/model", detail: "Choose the model that does the work" },
+  { label: "/tools", detail: "Your connected services: add, sign in, switch off" },
   { label: "/diff", detail: "See every change, checked against the rules" },
   { label: "/stop", detail: "Stop the work now; nothing is lost" },
   { label: "/resume", detail: "Continue work that was stopped" },
