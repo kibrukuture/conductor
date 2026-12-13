@@ -1,6 +1,7 @@
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { type ImportNeeds, rewriteImports } from "#src/capabilities/enforcement/application/import-paths.ts";
 import { COMPILER_OPTIONS, libsFor } from "#src/capabilities/enforcement/domain/compiler-options.ts";
 import { openProjectCommand } from "#src/runtime/program/project-command.ts";
 import { asRecord } from "#src/shared/core.ts";
@@ -47,25 +48,34 @@ function writeTsconfig(rootPath: string, files: readonly string[]): void {
   writeJson(path, readJson(path), { compilerOptions: { ...COMPILER_OPTIONS, lib: libsFor(files) } });
 }
 
+/** `#lib/*` for each top folder that is imported from, `#root/*` for files next to package.json. */
+function importPathsFor(folders: ReadonlySet<string> | undefined): Record<string, string> {
+  const importPaths: Record<string, string> = { ...IMPORT_PATHS };
+  for (const folder of folders ?? [])
+    importPaths[folder ? `#${folder}/*` : "#root/*"] = `./${folder ? `${folder}/` : ""}*`;
+  return importPaths;
+}
+
 /** `#src/...` has to mean the same in every package. Returns whether the packages to install changed. */
-function writePackageFile(rootPath: string, file: string): boolean {
+function writePackageFile(rootPath: string, file: string, needs: ImportNeeds): boolean {
   const path = join(rootPath, file);
   const before = readJson(path);
   // A broken file is the agent's to repair: the check says where it is broken.
   if (!before) return false;
+  const packageDir = dirname(file) === "." ? "" : dirname(file);
+  const declared = { ...asRecord(before["dependencies"]), ...asRecord(before["devDependencies"]) };
+  const missingPackages = [...(needs.packages.get(packageDir) ?? [])].filter((name) => !(name in declared));
   const after: Record<string, unknown> = {
     ...before,
     type: "module",
-    imports: { ...IMPORT_PATHS, ...asRecord(before["imports"]) },
+    imports: { ...importPathsFor(needs.folders.get(packageDir)), ...asRecord(before["imports"]) },
   };
-  if (file !== "package.json") {
-    writeJson(path, before, after);
-    return false;
+  if (missingPackages.length > 0) {
+    const ownPackages = Object.fromEntries(missingPackages.map((name) => [name, "workspace:*"]));
+    after["dependencies"] = { ...asRecord(before["dependencies"]), ...ownPackages };
   }
-  const declared = { ...asRecord(before["dependencies"]), ...asRecord(before["devDependencies"]) };
-  if ("@types/bun" in declared) {
-    writeJson(path, before, after);
-    return false;
+  if (file !== "package.json" || "@types/bun" in declared) {
+    return writeJson(path, before, after) && missingPackages.length > 0;
   }
   after["private"] ??= true;
   after["devDependencies"] = { ...asRecord(before["devDependencies"]), "@types/bun": BUN_TYPES_VERSION };
@@ -96,16 +106,23 @@ function installPackages(rootPath: string): void {
   projectCommand.close();
 }
 
+/** The files with uncommitted changes. */
+function changedPaths(rootPath: string): string[] {
+  return [
+    ...pathsOf(rootPath, ["diff", "--name-only", "--no-renames", "--diff-filter=d", "HEAD"]),
+    ...pathsOf(rootPath, ["ls-files", "--others", "--exclude-standard"]),
+  ];
+}
+
 /**
  * Formats the files with uncommitted changes, so no one's diff is about spaces.
  * It happens on copies in a folder of their own: a formatter reads every
  * settings file it finds around a file, and the project's do not count.
  */
 function formatChangedFiles(rootPath: string): void {
-  const changedFiles = [
-    ...pathsOf(rootPath, ["diff", "--name-only", "--no-renames", "--diff-filter=d", "HEAD"]),
-    ...pathsOf(rootPath, ["ls-files", "--others", "--exclude-standard"]),
-  ].filter((file) => FORMATTED_FILE.test(file) && !FORMATTER_SETTINGS.test(file));
+  const changedFiles = changedPaths(rootPath).filter(
+    (file) => FORMATTED_FILE.test(file) && !FORMATTER_SETTINGS.test(file),
+  );
   if (changedFiles.length === 0) return;
   const copyRoot = mkdtempSync(join(tmpdir(), "conductor-format-"));
   try {
@@ -140,16 +157,18 @@ function writeIn(rootPath: string, file: string, text: string): void {
 
 /**
  * Conductor owns how a project is set up: the compiler settings, what `#src`
- * means, what git leaves out, and how code is laid out on the page. It writes
- * them before the agent starts and again before its work is checked, so what an
- * agent does to these files lasts until then and no longer.
+ * means, how files import each other, what git leaves out, and how code is laid
+ * out on the page. It writes them before the agent starts and again before its
+ * work is checked, so what an agent does to these files lasts until then and no
+ * longer.
  */
 export const prepareProject: ProjectPreparation = (rootPath) => {
   const files = pathsOf(rootPath, ["ls-files", "--cached", "--others", "--exclude-standard"]);
   writeIgnoreFile(rootPath);
   writeTsconfig(rootPath, files);
-  const packageFiles = new Set(["package.json", ...files.filter((file) => file.endsWith("/package.json"))]);
-  const hasNewPackages = [...packageFiles].map((file) => writePackageFile(rootPath, file)).includes(true);
+  const packageFiles = [...new Set(["package.json", ...files.filter((file) => file.endsWith("/package.json"))])];
+  const needs = rewriteImports({ rootPath, packageFiles, sourceFiles: changedPaths(rootPath) });
+  const hasNewPackages = packageFiles.map((file) => writePackageFile(rootPath, file, needs)).includes(true);
   if (hasNewPackages) installPackages(rootPath);
   formatChangedFiles(rootPath);
 };

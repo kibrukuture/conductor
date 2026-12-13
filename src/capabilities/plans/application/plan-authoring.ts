@@ -3,7 +3,7 @@ import type { AcceptanceCriterion } from "#src/agent/verify.ts";
 import { ensureResearchEvidence } from "#src/capabilities/plans/application/evidence/research-evidence.ts";
 import { ensureRecordingEvidence } from "#src/capabilities/plans/application/evidence/step-evidence.ts";
 import { ensureVisualEvidence } from "#src/capabilities/plans/application/evidence/visual-evidence.ts";
-import { type PlanLifecycleHost } from "#src/capabilities/plans/application/plan-host.ts";
+import type { PlanLifecycleHost } from "#src/capabilities/plans/application/plan-host.ts";
 import { keptStepKeyList } from "#src/capabilities/plans/application/version/plan-version.ts";
 import { ensurePlanBranch } from "#src/capabilities/truth/index.ts";
 import { audit, createPlan as createPlanRow, indexFor, refreshReadySteps, transition } from "#src/engine/domain.ts";
