@@ -34,6 +34,7 @@ import type {
 } from "#src/capabilities/runs/domain/worktree.ts";
 import { audit } from "#src/engine/domain.ts";
 import { ConductorError, killGroup, messageOf } from "#src/shared/core.ts";
+import { GIT } from "#src/shared/git.ts";
 import { checkedRow, checkedRows, idRowSchema } from "#src/shared/schema.ts";
 import { assertNotOwnSource } from "#src/shared/state-dir.ts";
 
@@ -62,7 +63,7 @@ function planBranchName(planId: string): string {
 }
 
 function git(cwd: string, args: readonly string[]): string {
-  const outcome = Bun.spawnSync(["git", "-C", cwd, ...args], { stdout: "pipe", stderr: "pipe" });
+  const outcome = Bun.spawnSync([...GIT, "-C", cwd, ...args], { stdout: "pipe", stderr: "pipe" });
   if (outcome.exitCode !== 0) {
     throw new ConductorError("internal", `git ${args.join(" ")} failed: ${outcome.stderr.toString().trim()}`);
   }
@@ -70,7 +71,7 @@ function git(cwd: string, args: readonly string[]): string {
 }
 
 function gitText(cwd: string, args: readonly string[]): string | null {
-  const outcome = Bun.spawnSync(["git", "-C", cwd, ...args], { stdout: "pipe", stderr: "pipe" });
+  const outcome = Bun.spawnSync([...GIT, "-C", cwd, ...args], { stdout: "pipe", stderr: "pipe" });
   return outcome.exitCode === 0 ? outcome.stdout.toString().trim() : null;
 }
 
@@ -234,7 +235,10 @@ export async function mergeRunWorktree(db: Database, request: MergeRequest): Pro
   // Conductor's own files (evidence) are written into the
   // worktree and never merged; only the agent's uncommitted work refuses it.
   // Raw output: trimming would eat the first line's leading status column.
-  const statusRun = Bun.spawnSync(["git", "-C", worktree, "status", "--porcelain"], { stdout: "pipe", stderr: "pipe" });
+  const statusRun = Bun.spawnSync([...GIT, "-C", worktree, "status", "--porcelain"], {
+    stdout: "pipe",
+    stderr: "pipe",
+  });
   if (statusRun.exitCode !== 0) return mergeFailure("dirty", "git status could not be read in the worktree");
   const dirtyPaths = statusRun.stdout
     .toString()
@@ -256,11 +260,11 @@ export async function mergeRunWorktree(db: Database, request: MergeRequest): Pro
     return mergeFailure("moved", `${planBranchName(request.planId)} is checked out at ${checkedOut.path}`);
   }
 
-  const ancestryCheck = Bun.spawnSync(["git", "-C", worktree, "merge-base", "--is-ancestor", target, "HEAD"]);
+  const ancestryCheck = Bun.spawnSync([...GIT, "-C", worktree, "merge-base", "--is-ancestor", target, "HEAD"]);
   let kind: "fast_forward" | "rebase" = "fast_forward";
   if (ancestryCheck.exitCode !== 0) {
     kind = "rebase";
-    const rebaseRun = Bun.spawnSync(["git", "-C", worktree, "rebase", planBranchName(request.planId)], {
+    const rebaseRun = Bun.spawnSync([...GIT, "-C", worktree, "rebase", planBranchName(request.planId)], {
       stdout: "pipe",
       stderr: "pipe",
     });
@@ -269,7 +273,7 @@ export async function mergeRunWorktree(db: Database, request: MergeRequest): Pro
         .split("\n")
         .map((line) => line.trim())
         .filter((line) => line.length > 0);
-      Bun.spawnSync(["git", "-C", worktree, "rebase", "--abort"], { stdout: "pipe", stderr: "pipe" });
+      Bun.spawnSync([...GIT, "-C", worktree, "rebase", "--abort"], { stdout: "pipe", stderr: "pipe" });
       markStepOnMergeFailure(db, run, request.now);
       const suffix = conflictPaths.length > 0 ? `: ${conflictPaths.slice(0, 20).join(", ")}` : "";
       return {
@@ -308,7 +312,7 @@ export async function mergeRunWorktree(db: Database, request: MergeRequest): Pro
   }
 
   const refCheck = Bun.spawnSync(
-    ["git", "-C", request.root, "update-ref", `refs/heads/${planBranchName(request.planId)}`, candidate, target],
+    [...GIT, "-C", request.root, "update-ref", `refs/heads/${planBranchName(request.planId)}`, candidate, target],
     { stdout: "pipe", stderr: "pipe" },
   );
   if (refCheck.exitCode !== 0) {
@@ -397,7 +401,7 @@ function planOfRun(db: Database, runId: string): string | null {
 /** Deletes the run branch if it exists; an absent branch is success. */
 function deleteRunBranch(root: string, planId: string | null, runId: string): void {
   if (!planId) return;
-  Bun.spawnSync(["git", "-C", root, "branch", "-D", runBranch(planId, runId)], {
+  Bun.spawnSync([...GIT, "-C", root, "branch", "-D", runBranch(planId, runId)], {
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -479,7 +483,7 @@ function deleteWorktreeDirectory(db: Database, root: string, runId: string, work
   settleStepWork(db, root, runId, worktree);
   const isRegistered = worktreeEntries(root).some((entry) => realPath(entry.path) === realPath(worktree));
   if (isRegistered) {
-    Bun.spawnSync(["git", "-C", root, "worktree", "remove", "--force", worktree], {
+    Bun.spawnSync([...GIT, "-C", root, "worktree", "remove", "--force", worktree], {
       stdout: "pipe",
       stderr: "pipe",
     });
@@ -488,7 +492,7 @@ function deleteWorktreeDirectory(db: Database, root: string, runId: string, work
   rmSync(worktree, { recursive: true, force: true });
   // Prune even when the directory was already gone by hand: the admin entry
   // under .git/worktrees must not survive the claim.
-  Bun.spawnSync(["git", "-C", root, "worktree", "prune", "--expire", "now"], { stdout: "pipe", stderr: "pipe" });
+  Bun.spawnSync([...GIT, "-C", root, "worktree", "prune", "--expire", "now"], { stdout: "pipe", stderr: "pipe" });
   deleteEmptyParents(worktree, root);
   db.query("UPDATE runs SET worktree_path = NULL, updated_at = ? WHERE id = ? AND worktree_path = ?").run(
     now,
@@ -608,13 +612,13 @@ export function reapOrphanWorktrees(db: Database, request: ReapRequest): number 
     } catch {
       continue;
     }
-    const outcome = Bun.spawnSync(["git", "-C", request.root, "worktree", "remove", "--force", path], {
+    const outcome = Bun.spawnSync([...GIT, "-C", request.root, "worktree", "remove", "--force", path], {
       stdout: "pipe",
       stderr: "pipe",
     });
     if (outcome.exitCode !== 0 || existsSync(path)) rmSync(path, { recursive: true, force: true });
     if (entry.branch?.startsWith("refs/heads/")) {
-      Bun.spawnSync(["git", "-C", request.root, "branch", "-D", entry.branch.slice("refs/heads/".length)], {
+      Bun.spawnSync([...GIT, "-C", request.root, "branch", "-D", entry.branch.slice("refs/heads/".length)], {
         stdout: "pipe",
         stderr: "pipe",
       });
@@ -622,7 +626,7 @@ export function reapOrphanWorktrees(db: Database, request: ReapRequest): number 
     deleteEmptyParents(path, request.root);
     reaped += 1;
   }
-  Bun.spawnSync(["git", "-C", request.root, "worktree", "prune", "--expire", "now"], {
+  Bun.spawnSync([...GIT, "-C", request.root, "worktree", "prune", "--expire", "now"], {
     stdout: "pipe",
     stderr: "pipe",
   });

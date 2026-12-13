@@ -43,6 +43,7 @@ function composePlanningPrompt(host: PlanDraftHost, goal: string, rejection: str
         "Reply with exactly one fenced json block and nothing else that matters.",
         WORK_ONLY_RULE,
         "Use as few steps as the work needs; a small thing is one step. Every step leaves a part of the result that works. Never plan a step that only checks tools, makes folders, starts a server or tests what an earlier step already proved.",
+        "The one who asked must be able to use the result. A server or program has a `start` script in package.json that names its file, a command line tool has `bin`, a library has `exports`, a page has `index.html`. The step that adds this proves it with a test that really starts it. The description says which of these it is.",
         "Every path is relative to the project folder you are in. It exists already, and nothing outside it can be written.",
         "Every step must be possible under the code rules below. Acceptance proves what the program does by running it, never that a certain text or type declaration is in a file.",
         'Shape: {"title": string, "goal": string, "steps": [{"key": string, "title": string, "description": string, "acceptance": [{"kind": "command", "command": string}], "dependsOn": string[]}]}',

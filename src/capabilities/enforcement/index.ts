@@ -3,6 +3,7 @@ export {
   findScriptCommand,
   renderCodeRules,
 } from "#src/capabilities/enforcement/application/code-rules.ts";
+export { findMissingEntry } from "#src/capabilities/enforcement/application/entry-point.ts";
 export { countImporters } from "#src/capabilities/enforcement/application/importer-count.ts";
 export {
   type PreparationScope,

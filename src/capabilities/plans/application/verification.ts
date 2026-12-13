@@ -41,6 +41,7 @@ import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 import { toJson } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
+import { GIT } from "#src/shared/git.ts";
 import type { Logger } from "#src/shared/logging.ts";
 import { checkedJson, checkedRow, checkedRows, textListSchema } from "#src/shared/schema.ts";
 import { workspaceStateDir } from "#src/shared/state-dir.ts";
@@ -171,7 +172,7 @@ function commitVerifiedWork(host: VerificationHost, work: VerifiedWork): string 
 }
 
 function readHead(worktree: string): string {
-  const run = Bun.spawnSync(["git", "-C", worktree, "rev-parse", "HEAD"], { stdout: "pipe", stderr: "pipe" });
+  const run = Bun.spawnSync([...GIT, "-C", worktree, "rev-parse", "HEAD"], { stdout: "pipe", stderr: "pipe" });
   return run.exitCode === 0 ? run.stdout.toString().trim() : "HEAD";
 }
 

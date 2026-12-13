@@ -16,6 +16,7 @@ import { getTask } from "#src/engine/domain.ts";
 import type { Conductor } from "#src/engine/service.ts";
 import { getSession } from "#src/engine/store.ts";
 import type { AgentAction } from "#src/runtime/runtime/types.ts";
+import { GIT } from "#src/shared/git.ts";
 import { checkedRow, checkedRows, jsonOrNull } from "#src/shared/schema.ts";
 
 /** Everything the live screen shows about one idea, read fresh from the database. */
@@ -248,7 +249,7 @@ function readSummary(conductor: Conductor, plan: PlanRow): IdeaSummary {
 }
 
 function changedNames(root: string, rangeRefs: readonly string[]): string {
-  const run = Bun.spawnSync(["git", "-C", root, "diff", "--name-only", ...rangeRefs], {
+  const run = Bun.spawnSync([...GIT, "-C", root, "diff", "--name-only", ...rangeRefs], {
     stdout: "pipe",
     stderr: "ignore",
   });

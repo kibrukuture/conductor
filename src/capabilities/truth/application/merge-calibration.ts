@@ -4,6 +4,7 @@ import { z } from "zod";
 import { parseTrailers } from "#src/capabilities/truth/application/commit-graph.ts";
 import { type MergeFacts, type MergeModel, reviewMerge } from "#src/capabilities/truth/application/merge-referee.ts";
 import { ConductorError } from "#src/shared/core.ts";
+import { GIT } from "#src/shared/git.ts";
 
 export interface CalibrationCase {
   readonly id: string;
@@ -227,7 +228,7 @@ interface GitRun {
 }
 
 function git(root: string, args: readonly string[]): GitRun {
-  const run = Bun.spawnSync(["git", "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
+  const run = Bun.spawnSync([...GIT, "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
   return { code: run.exitCode, stdout: run.stdout.toString().trim(), stderr: run.stderr.toString().trim() };
 }
 

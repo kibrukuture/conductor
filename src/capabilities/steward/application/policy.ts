@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { StewardView } from "#src/capabilities/steward/application/view.ts";
+import { GIT } from "#src/shared/git.ts";
 import { checkedRows, idRowSchema } from "#src/shared/schema.ts";
 
 export type StewardSelectionResult =
@@ -39,7 +40,7 @@ export function selectNext(db: Database, stewardSnapshot: StewardView): StewardS
 
 /** A base commit is required only inside a repository; elsewhere it is absent by design. */
 function isRepoWorkspace(rootPath: string): boolean {
-  const gitRun = Bun.spawnSync(["git", "-C", rootPath, "rev-parse", "--is-inside-work-tree"], {
+  const gitRun = Bun.spawnSync([...GIT, "-C", rootPath, "rev-parse", "--is-inside-work-tree"], {
     stdout: "pipe",
     stderr: "pipe",
   });

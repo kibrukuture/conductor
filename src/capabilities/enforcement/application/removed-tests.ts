@@ -2,6 +2,7 @@ import { posix } from "node:path";
 import type { Node } from "typescript-compiler";
 import * as ts from "typescript-compiler";
 import { listTestCalls } from "#src/capabilities/enforcement/application/test-calls.ts";
+import { GIT } from "#src/shared/git.ts";
 
 export interface RemovedTests {
   readonly path: string;
@@ -20,7 +21,7 @@ export interface TestComparison {
 const TEST_FILE = /[._](?:test|spec)\.tsx?$/;
 
 function gitText(cwd: string, args: readonly string[]): string | null {
-  const run = Bun.spawnSync(["git", "-C", cwd, ...args], { stdout: "pipe", stderr: "ignore" });
+  const run = Bun.spawnSync([...GIT, "-C", cwd, ...args], { stdout: "pipe", stderr: "ignore" });
   return run.exitCode === 0 ? run.stdout.toString() : null;
 }
 

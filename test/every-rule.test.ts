@@ -4,6 +4,7 @@ import { join } from "node:path";
 import {
   CHECK_RULES,
   type CheckDiagnostic,
+  findMissingEntry,
   PROJECT_RULES,
   runConductorCheck,
   runProjectTests,
@@ -63,6 +64,11 @@ const CHEATS: Readonly<Record<OtherRule, Cheat>> = {
       "test/a.test.ts": 'import { expect, test } from "bun:test";\ntest("adds", () => { expect(1 + 1).toBe(3); });\n',
     }),
   noTests: () => testFinding({ "package.json": JSON.stringify({ name: "x", scripts: { test: "true" } }) }),
+  noEntry: () => {
+    const root = fixtureRepo({ "src/a.ts": CLEAN_SOURCE, "package.json": JSON.stringify({ name: "x" }) });
+    const finding = findMissingEntry(root, "HEAD", null);
+    return finding ? [finding] : [];
+  },
   checkerFailed: () => {
     const root = fixtureRepo({ "src/a.ts": CLEAN_SOURCE });
     const temp = process.env["TMPDIR"];

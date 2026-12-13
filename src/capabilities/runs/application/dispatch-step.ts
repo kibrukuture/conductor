@@ -26,17 +26,18 @@ import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import { runtimeFailureKindOf } from "#src/runtime/runtime-failure.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 import { hashString, mustExist } from "#src/shared/core.ts";
+import { GIT } from "#src/shared/git.ts";
 import type { Logger } from "#src/shared/logging.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";
 import type { Tracer } from "#src/telemetry/tracing.ts";
 
 function gitText(root: string, args: readonly string[]): string | null {
-  const run = Bun.spawnSync(["git", "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
+  const run = Bun.spawnSync([...GIT, "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
   return run.exitCode === 0 ? run.stdout.toString().trim() : null;
 }
 
 function isAncestor(root: string, ancestor: string, descendant: string): boolean {
-  const run = Bun.spawnSync(["git", "-C", root, "merge-base", "--is-ancestor", ancestor, descendant], {
+  const run = Bun.spawnSync([...GIT, "-C", root, "merge-base", "--is-ancestor", ancestor, descendant], {
     stdout: "pipe",
     stderr: "pipe",
   });

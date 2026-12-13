@@ -5,6 +5,7 @@ import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.
 import { advancePlanReadiness, releaseDependentSteps } from "#src/engine/domain/plan-readiness.ts";
 import { evaluatePlan } from "#src/engine/domain/plans.ts";
 import { tx } from "#src/shared/db.ts";
+import { GIT } from "#src/shared/git.ts";
 import { checkedRow, checkedRows, idRowSchema } from "#src/shared/schema.ts";
 
 const rebindRowSchema = z.object({ status: z.string() });
@@ -53,7 +54,7 @@ interface GitOutcome {
 }
 
 function gitOutput(root: string, args: readonly string[]): GitOutcome {
-  const outcome = Bun.spawnSync(["git", "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
+  const outcome = Bun.spawnSync([...GIT, "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
   return {
     code: outcome.exitCode,
     stdout: outcome.stdout.toString().trim(),

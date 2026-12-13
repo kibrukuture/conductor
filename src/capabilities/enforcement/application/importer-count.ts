@@ -1,3 +1,5 @@
+import { GIT } from "#src/shared/git.ts";
+
 const IMPORT_LINE = /(?:from|import)\s*\(?\s*["']([^"']+)["']/;
 
 /** The part of an import that names the file, however it was written: `@/lib/sum`, `../lib/sum.ts`, `#src/lib/sum`. */
@@ -14,7 +16,7 @@ function fileKey(path: string): string {
  */
 export function countImporters(root: string, ref: string, files: readonly string[]): ReadonlyMap<string, number> {
   const search = Bun.spawnSync(
-    ["git", "-C", root, "grep", "-hE", "(from|import) *\\(? *[\"']", ref, "--", "*.ts", "*.tsx", "*.js", "*.jsx"],
+    [...GIT, "-C", root, "grep", "-hE", "(from|import) *\\(? *[\"']", ref, "--", "*.ts", "*.tsx", "*.js", "*.jsx"],
     { stdout: "pipe", stderr: "ignore" },
   );
   const keyCounts = new Map<string, number>();

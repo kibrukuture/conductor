@@ -5,6 +5,7 @@ import { type ImportNeeds, rewriteImports } from "#src/capabilities/enforcement/
 import { COMPILER_OPTIONS, libsFor } from "#src/capabilities/enforcement/domain/compiler-options.ts";
 import { openProjectCommand } from "#src/runtime/program/project-command.ts";
 import { asRecord } from "#src/shared/core.ts";
+import { GIT } from "#src/shared/git.ts";
 
 /**
  * `changed`: the code this step wrote. `all`: every source file, which is how a
@@ -28,7 +29,7 @@ const IMPORT_PATHS = { "#src/*": "./src/*", "#test/*": "./test/*" } as const;
 const IGNORED_PATHS = ["node_modules/", "dist/", "coverage/", ".env", ".env.*", "!.env.example", "*.log", ".DS_Store"];
 
 function pathsOf(rootPath: string, args: readonly string[]): string[] {
-  const run = Bun.spawnSync(["git", "-C", rootPath, ...args, "-z"], { stdout: "pipe", stderr: "ignore" });
+  const run = Bun.spawnSync([...GIT, "-C", rootPath, ...args, "-z"], { stdout: "pipe", stderr: "ignore" });
   return run.stdout.toString().split("\0").filter(Boolean);
 }
 

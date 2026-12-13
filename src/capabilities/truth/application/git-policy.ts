@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { commitMessage, planBranch } from "#src/capabilities/truth/application/commit-graph.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
+import { GIT } from "#src/shared/git.ts";
 
 const BRANCH_PREFIX = "conductor/";
 
@@ -27,7 +28,7 @@ export interface GitChange {
 }
 
 function run(root: string, args: readonly string[]): { code: number; stdout: string; stderr: string } {
-  const outcome = Bun.spawnSync(["git", "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
+  const outcome = Bun.spawnSync([...GIT, "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
   return {
     code: outcome.exitCode,
     stdout: outcome.stdout.toString(),

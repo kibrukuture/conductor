@@ -11,6 +11,7 @@ import {
   type CheckState,
   type CheckVerdict,
   type ConductorCheck,
+  findMissingEntry,
   formatVerdict,
   isPassingState,
   type ProjectTestRun,
@@ -41,6 +42,7 @@ import type { ConductorConfig } from "#src/shared/config.ts";
 import { hashString } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { resolveInside } from "#src/shared/fs.ts";
+import { GIT } from "#src/shared/git.ts";
 import type { Logger } from "#src/shared/logging.ts";
 import { checkedRow, checkedRows, countRowSchema, idRowSchema } from "#src/shared/schema.ts";
 import { workspaceStateDir } from "#src/shared/state-dir.ts";
@@ -135,7 +137,7 @@ export function classifyFinalGateFailure(summary: string, output: string): "tran
 }
 
 function gitText(root: string, args: readonly string[]): string | null {
-  const run = Bun.spawnSync(["git", "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
+  const run = Bun.spawnSync([...GIT, "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
   return run.exitCode === 0 ? run.stdout.toString().trim() : null;
 }
 
@@ -203,8 +205,10 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
         const ref = plan.branch ? (head ?? plan.branch) : null;
         const planBase = { root: workspace.root_path, base: plan.base_commit };
         const codeVerdict = newFindingsOnly(host, planBase, host.checkTarget(workspace.root_path, { ref }));
+        const commit = ref ?? "HEAD";
         const testFailure = isPassingState(codeVerdict.state)
-          ? await newTestFailure(host, planBase, ref ?? "HEAD")
+          ? (findMissingEntry(workspace.root_path, commit, plan.base_commit) ??
+            (await newTestFailure(host, planBase, commit)))
           : null;
         const verdict = testFailure
           ? { ...codeVerdict, state: stateOfDiagnostics([testFailure]), diagnostics: [testFailure] }

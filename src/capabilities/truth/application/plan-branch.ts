@@ -3,6 +3,7 @@ import { z } from "zod";
 import { planBranch } from "#src/capabilities/truth/application/commit-graph.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
 import { ConductorError } from "#src/shared/core.ts";
+import { GIT } from "#src/shared/git.ts";
 import { checkedRow, idRowSchema } from "#src/shared/schema.ts";
 
 const planBranchRowSchema = z.object({
@@ -55,7 +56,7 @@ interface GitRun {
 }
 
 export function git(root: string, args: readonly string[]): GitRun {
-  const run = Bun.spawnSync(["git", "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
+  const run = Bun.spawnSync([...GIT, "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
   return {
     code: run.exitCode,
     stdout: run.stdout.toString().trim(),

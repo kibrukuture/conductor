@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { refusedGateChange } from "#src/capabilities/runs/application/gate-guard.ts";
 import { runRowSchema } from "#src/capabilities/runs/domain/run.ts";
 import { ConductorError, toJson } from "#src/shared/core.ts";
+import { GIT } from "#src/shared/git.ts";
 import { checkedRow } from "#src/shared/schema.ts";
 
 export interface BindingRequest {
@@ -32,7 +33,7 @@ interface GitRun {
 }
 
 function git(root: string, args: readonly string[]): GitRun {
-  const run = Bun.spawnSync(["git", "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
+  const run = Bun.spawnSync([...GIT, "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
   return { code: run.exitCode, stdout: run.stdout.toString().trim() };
 }
 
@@ -165,7 +166,7 @@ export function recordRunBinding(db: Database, request: BindingRequest): Binding
     untrackedRun.code === 0 ? untrackedRun.stdout.split("\n").filter((entry) => entry.length > 0) : [];
   // Porcelain keeps a leading status space, so read the raw stdout; the
   // trimmed git() helper would eat the first path's first character.
-  const dirtyRun = Bun.spawnSync(["git", "-C", cwd, "status", "--porcelain", "--untracked-files=no"], {
+  const dirtyRun = Bun.spawnSync([...GIT, "-C", cwd, "status", "--porcelain", "--untracked-files=no"], {
     stdout: "pipe",
     stderr: "pipe",
   });

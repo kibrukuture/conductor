@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { appendTruthEvent, mainBranch } from "#src/capabilities/truth/index.ts";
 import { audit } from "#src/engine/domain.ts";
+import { GIT } from "#src/shared/git.ts";
 import { checkedRow, idRowSchema } from "#src/shared/schema.ts";
 
 /**
@@ -41,7 +42,7 @@ interface GitRun {
 }
 
 function git(root: string, args: readonly string[]): GitRun {
-  const run = Bun.spawnSync(["git", "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
+  const run = Bun.spawnSync([...GIT, "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
   return { code: run.exitCode, stdout: run.stdout.toString().trim(), stderr: run.stderr.toString().trim() };
 }
 
