@@ -12,6 +12,7 @@ const HELP_GROUPS: readonly HelpGroup[] = [
       ["conduct status", "Watch what is being built; Ctrl+C closes only the screen (--json for programs)"],
       ["conduct check [path]", "Check a project against Conductor's rules (--ref <commit>, --json)"],
       ["conduct key", "Give your OpenCode Go key once, for its models in /model (--remove forgets it)"],
+      ["conduct tools", "Your connected tools; add <address, command or JSON>, copy, sign-in, on, off, remove, check"],
       ["conduct update", "Bring Conductor itself to the latest version"],
       ["conduct help", "This list"],
     ],

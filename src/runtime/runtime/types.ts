@@ -71,6 +71,8 @@ export type AgentUpdate =
   | {
       readonly kind: "action";
       readonly id: string;
+      /** The agent's own name for the tool. */
+      readonly tool: string;
       readonly text: string;
       readonly state: "active" | "done" | "failed";
     }
@@ -99,6 +101,8 @@ export interface LiveAgentAccess {
   readonly keptPaths: readonly string[];
   /** The owner's folders, where files that hold keys stay closed. */
   readonly closeKeysIn?: readonly string[];
+  /** Conductor's toolbox, where the agent uses the owner's connected services without seeing a key. */
+  readonly toolTarget?: { readonly url: string; readonly token: string };
 }
 
 export interface RuntimeAdapter {

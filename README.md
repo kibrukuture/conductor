@@ -54,7 +54,33 @@ writing: their code changes only through orders.
 - `/model` tries a model before using it. `/diff` shows every change next to what
   Conductor's own rules say about it. `/stop`, `/resume`, `/cancel` and
   `/undo` do what they say.
+- `/tools` opens the toolbox, see below.
 - `conductor update` brings Conductor itself to the latest version.
+
+## The toolbox
+
+To the right of the chat stands the toolbox: the agent's built-in tools and the
+services you connected, such as GitHub, Slack or your mail. A service that is in use
+shows what it does. `/tools` opens it (in a narrow window that is the only way to see it):
+
+- `a`, or simply pasting, adds a service: an address, a command like
+  `npx -y @playwright/mcp`, or the JSON from the service's page. Everything that
+  speaks the Model Context Protocol works.
+- `c` copies the services you use in OpenCode. They are copies: what you change
+  there later changes nothing here.
+- Enter on a service that says "sign in" opens its own page in your browser.
+- Space switches a service off or on, and `x` twice removes it with its key.
+
+`conductor tools` does the same without the chat.
+
+What only looks runs by itself. What sends, changes or buys something is shown to you
+first, with everything it would send; you can say yes once, for good for that tool, or
+for the whole service.
+
+Keys and sign-ins are kept in the keychain of this computer and in no file. The agent
+never gets one: it asks Conductor for a tool, and Conductor uses it. A service's program
+starts when it is used and ends after five quiet minutes. Only the chat has the toolbox;
+agents that build software work without it.
 
 ## Watch it work
 

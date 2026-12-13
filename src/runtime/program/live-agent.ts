@@ -224,6 +224,7 @@ class Turn {
     this.tellEvent({
       kind: "action",
       id: event.toolCallId,
+      tool: name,
       text,
       state: event.status === "in_progress" ? "active" : doneState,
     });

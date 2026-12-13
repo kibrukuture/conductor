@@ -50,6 +50,7 @@ const COUNT_WORDS: readonly (readonly [pattern: RegExp, one: string, many: strin
   [/Read https?:/, "page read", "pages read"],
   [/Asked a helper/, "helper", "helpers"],
   [/Read (?!https?:)|Looked |Searched the (?!web)/, "look at files", "looks at files"],
+  [/Used /, "tool used", "tools used"],
   [/Ran /, "command", "commands"],
   [/(?:Wrote|Changed|Edited) /, "file written", "files written"],
 ];
