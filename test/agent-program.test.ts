@@ -72,7 +72,7 @@ describe("the agent program", () => {
     const read = (name: string) => readFileSync(join(worktree, name), "utf8").trim();
     expect(read("seen-prompt")).toBe("build it");
     expect(read("seen-cwd")).toBe(worktree);
-    expect(read("seen-args")).toContain(`--standalone --format json --auto --model local/small --session ${id}`);
+    expect(read("seen-args")).toContain(`--standalone --format json --auto --model local/small --session ses_run1`);
     const names = read("seen-env")
       .split("\n")
       .filter((name) => !["_", "SHLVL", "PWD", "OLDPWD"].includes(name));
@@ -92,6 +92,19 @@ describe("the agent program", () => {
     expect(config).toMatchObject({ model: "local/small", providers: { local: { models: { small: {} } } } });
     expect(config).not.toHaveProperty("mcp");
     expect(config).not.toHaveProperty("plugin");
+  });
+
+  test("a second try in a new folder does not continue the session of the first folder", async () => {
+    const { program, worktree, projectPath } = programOf(`echo "$@" > seen-args; ${say("done")}`);
+    const { id } = await program.createSession(WORKSPACE);
+    await program.sendPrompt(id, "x", { idempotencyKey: "run1", worktree });
+    await eventOf(program, id, "run1");
+    rmSync(worktree, { recursive: true });
+    const secondPath = join(projectPath, "second");
+    mkdirSync(secondPath);
+    await program.sendPrompt(id, "x", { idempotencyKey: "run2", worktree: secondPath });
+    expect((await eventOf(program, id, "run2")).type).toBe("turn_completed");
+    expect(readFileSync(join(secondPath, "seen-args"), "utf8")).toContain("--session ses_run2");
   });
 
   test("the reply is the last message in full, not the ones before it", async () => {
