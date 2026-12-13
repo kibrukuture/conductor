@@ -5,7 +5,7 @@ import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.
 import { advancePlanReadiness, releaseDependentSteps } from "#src/engine/domain/plan-readiness.ts";
 import { evaluatePlan } from "#src/engine/domain/plans.ts";
 import { tx } from "#src/shared/db.ts";
-import { GIT } from "#src/shared/git.ts";
+import { gitText, isAncestor, isRepository } from "#src/shared/git.ts";
 import { checkedRow, checkedRows, idRowSchema } from "#src/shared/schema.ts";
 
 const rebindRowSchema = z.object({ status: z.string() });
@@ -46,34 +46,6 @@ const unverifiedRowSchema = z.object({
 });
 
 type UnverifiedRow = z.infer<typeof unverifiedRowSchema>;
-
-interface GitOutcome {
-  readonly code: number;
-  readonly stdout: string;
-  readonly stderr: string;
-}
-
-function gitOutput(root: string, args: readonly string[]): GitOutcome {
-  const outcome = Bun.spawnSync([...GIT, "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
-  return {
-    code: outcome.exitCode,
-    stdout: outcome.stdout.toString().trim(),
-    stderr: outcome.stderr.toString().trim(),
-  };
-}
-
-function gitText(root: string, args: readonly string[]): string | null {
-  const outcome = gitOutput(root, args);
-  return outcome.code === 0 ? outcome.stdout : null;
-}
-
-function isRepository(root: string): boolean {
-  return gitText(root, ["rev-parse", "--is-inside-work-tree"]) === "true";
-}
-
-function isAncestor(root: string, commitRef: string, ref: string): boolean {
-  return gitOutput(root, ["merge-base", "--is-ancestor", commitRef, ref]).code === 0;
-}
 
 /** The newest commit in any branch carrying this step's trailer and on ref. */
 function findTrailerCommit(root: string, stepId: string, ref: string): string | null {

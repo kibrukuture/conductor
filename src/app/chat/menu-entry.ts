@@ -21,7 +21,6 @@ export const COMMANDS = [
   { label: "/help", detail: "Keys, files and pictures" },
   { label: "/quit", detail: "Close the chat; the work goes on" },
 ] as const satisfies readonly MenuEntry[];
-export type CommandName = (typeof COMMANDS)[number]["label"];
 
 const MATCH_LIMIT = 50;
 

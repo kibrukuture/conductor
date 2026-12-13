@@ -4,16 +4,9 @@ import type { OutboxRow } from "#src/engine/domain/types.ts";
 import { outboxRowSchema } from "#src/engine/domain/types.ts";
 import { mustExist, toJson, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
-import { checkedRow, checkedRows, idRowSchema } from "#src/shared/schema.ts";
+import { checkedRow, idRowSchema } from "#src/shared/schema.ts";
 
 const getIntegrationCursorRowSchema = z.object({ cursor: z.string().nullable() });
-
-const listPoliciesRowSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  rules_json: z.string(),
-  enabled: z.number(),
-});
 
 export function enqueueOutbox(
   db: Database,
@@ -103,15 +96,6 @@ export function recoverOutbox(db: Database, now: number): number {
     .run(now, now).changes;
 }
 
-export function listOutbox(db: Database, status?: OutboxRow["status"]): OutboxRow[] {
-  if (status)
-    return checkedRows(
-      outboxRowSchema,
-      db.query("SELECT * FROM outbox WHERE status = ? ORDER BY created_at").all(status),
-    );
-  return checkedRows(outboxRowSchema, db.query("SELECT * FROM outbox ORDER BY created_at").all());
-}
-
 // ------------------------------------------------------- integration cursors
 
 export function getIntegrationCursor(db: Database, integration: string): string | null {
@@ -134,50 +118,6 @@ export function setIntegrationCursor(db: Database, integration: string, cursor: 
       "INSERT INTO integration_cursors (id, integration, cursor, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
     ).run(ulid(), integration, cursor, now, now);
   }
-}
-
-// -------------------------------------------------------------------- policies
-
-export function upsertPolicy(
-  db: Database,
-  input: { workspaceId: string; name: string; rules: unknown; enabled?: boolean; now: number },
-): void {
-  const isExisting = checkedRow(
-    idRowSchema,
-    db.query("SELECT id FROM policies WHERE workspace_id = ? AND name = ?").get(input.workspaceId, input.name),
-  );
-  if (isExisting) {
-    db.query("UPDATE policies SET rules_json = ?, enabled = ?, updated_at = ? WHERE id = ?").run(
-      toJson(input.rules),
-      input.enabled === false ? 0 : 1,
-      input.now,
-      isExisting.id,
-    );
-  } else {
-    db.query(
-      "INSERT INTO policies (id, workspace_id, name, rules_json, enabled, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-    ).run(
-      ulid(),
-      input.workspaceId,
-      input.name,
-      toJson(input.rules),
-      input.enabled === false ? 0 : 1,
-      input.now,
-      input.now,
-    );
-  }
-}
-
-export function listPolicies(
-  db: Database,
-  workspaceId: string,
-): { id: string; name: string; rules_json: string; enabled: number }[] {
-  return checkedRows(
-    listPoliciesRowSchema,
-    db
-      .query("SELECT id, name, rules_json, enabled FROM policies WHERE workspace_id = ? ORDER BY name")
-      .all(workspaceId),
-  );
 }
 
 // ------------------------------------------------------------------- counters

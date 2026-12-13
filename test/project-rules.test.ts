@@ -87,3 +87,32 @@ describe("a plan cannot ask for a file no commit may hold", () => {
     expect(findForbiddenFile("test -f /Users/ada/lib/a.ts")).toBeNull();
   });
 });
+
+describe("spare code", () => {
+  const unusedIn = (example: ProjectExample) =>
+    findingsOf(example)
+      .filter((finding) => finding.ruleId === PROJECT_RULES.unusedExport.id)
+      .map((finding) => finding.message.split(": ").at(-1));
+
+  test("what a package hands out is for others to use", () => {
+    const files = {
+      "src/index.ts": "export const a = 1;\nexport const spare = 2;\n",
+      "src/cli.ts": 'import { a } from "#src/index.ts";\nconsole.log(a);\n',
+    };
+    expect(unusedIn(files)).toEqual(["spare"]);
+    const packageText = JSON.stringify({ name: "example", imports: IMPORTS, exports: { ".": "./src/index.ts" } });
+    expect(unusedIn({ ...files, "package.json": packageText })).toEqual([]);
+  });
+
+  test("a use inside an object, a type, a template or a test is a use; the same word elsewhere is none", () => {
+    const names = unusedIn({
+      "src/a.ts":
+        "export const a = 1;\nexport const b = 2;\nexport interface Row {\n  readonly id: number;\n}\nexport const c = 3;\nexport const round = 4;\n",
+      "src/b.ts":
+        'import { a, b, type Row } from "#src/a.ts";\nexport const row: Row = { id: 1 };\nexport const all = { a };\nconsole.log(`${b}`, Math.round(1), row, all);\n',
+      "src/b.test.ts":
+        'import { expect, test } from "bun:test";\nimport { c } from "#src/a.ts";\ntest("c", () => expect(c).toBe(3));\n',
+    });
+    expect(names).toEqual(["round"]);
+  });
+});

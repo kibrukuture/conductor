@@ -3,10 +3,6 @@ import type { NormalizedEvent } from "#src/runtime/integrations.ts";
 import { decodeWebhook, type WebhookPayload } from "#src/runtime/payloads.ts";
 import { asRecord, assertNever } from "#src/shared/core.ts";
 
-export interface WebhookResult {
-  events: NormalizedEvent[];
-}
-
 function safeEqual(a: string, b: string): boolean {
   const left = Buffer.from(a, "utf8");
   const right = Buffer.from(b, "utf8");

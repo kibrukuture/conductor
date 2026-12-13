@@ -12,7 +12,7 @@ import { audit } from "#src/engine/domain.ts";
 import type { Conductor } from "#src/engine/service.ts";
 import { ConductorError, messageOf, mustExist } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
-import { checkedRow, checkedRows, countRowSchema, idRowSchema } from "#src/shared/schema.ts";
+import { checkedRows, idRowSchema } from "#src/shared/schema.ts";
 
 export type BoardAction = "pause" | "resume" | "retire" | "priority";
 
@@ -200,19 +200,4 @@ export function runBoardAction(input: BoardActionInput): unknown {
     return moveDraft(conductor, planId, direction);
   }
   throw new ConductorError("invalid_input", `unknown board action ${String(action)}`);
-}
-
-/** The number of drafts, used by the board header. */
-export function draftCount(conductor: Conductor, workspaceId: string): number {
-  return (
-    checkedRow(
-      countRowSchema,
-      conductor.db
-        .query(
-          `SELECT COUNT(*) AS n FROM plans p JOIN sessions s ON s.id = p.session_id
-           WHERE p.status = 'draft' AND s.workspace_id = ?`,
-        )
-        .get(workspaceId),
-    )?.n ?? 0
-  );
 }

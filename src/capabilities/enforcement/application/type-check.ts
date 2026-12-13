@@ -4,6 +4,7 @@ import type { Diagnostic } from "typescript-compiler";
 import * as ts from "typescript-compiler";
 import { anyLeaks, UNTYPED_IMPORT_CODE } from "#src/capabilities/enforcement/application/any-leaks.ts";
 import { scanProject } from "#src/capabilities/enforcement/application/project-scan.ts";
+import { spareCode } from "#src/capabilities/enforcement/application/spare-code.ts";
 import { typedTraps } from "#src/capabilities/enforcement/application/typed-traps.ts";
 import { COMPILER_OPTIONS, libsFor } from "#src/capabilities/enforcement/domain/compiler-options.ts";
 import { CHECK_RULES } from "#src/capabilities/enforcement/domain/rule-catalog.ts";
@@ -62,5 +63,6 @@ export function typeCheck(root: string, sourceFiles: readonly string[], files: r
     ...anyLeaks(program, root, sourceFiles),
     ...typedTraps(program, root, sourceFiles),
     ...scanProject(program, root, sourceFiles),
+    ...spareCode(program, root, sourceFiles, files),
   ];
 }

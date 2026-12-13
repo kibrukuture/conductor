@@ -7,7 +7,7 @@ import {
 } from "#src/capabilities/truth/application/repair.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
 import { tx } from "#src/shared/db.ts";
-import { GIT } from "#src/shared/git.ts";
+import { isRepository } from "#src/shared/git.ts";
 import { checkedRows } from "#src/shared/schema.ts";
 
 const readUnboundDonePlansRowSchema = z.object({ plan_id: z.string(), root_path: z.string() });
@@ -70,15 +70,6 @@ function readLegacySteps(db: Database): LegacyRow[] {
   );
 }
 
-/** A base commit is required only inside a repository. */
-function isRepoRoot(rootPath: string): boolean {
-  const gitRun = Bun.spawnSync([...GIT, "-C", rootPath, "rev-parse", "--is-inside-work-tree"], {
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  return gitRun.exitCode === 0 && gitRun.stdout.toString().trim() === "true";
-}
-
 interface UnboundDoneRow {
   readonly plan_id: string;
 }
@@ -100,7 +91,7 @@ function readUnboundDonePlans(db: Database): UnboundDoneRow[] {
       )
       .all(),
   );
-  return planList.filter((plan) => isRepoRoot(plan.root_path)).map((plan) => ({ plan_id: plan.plan_id }));
+  return planList.filter((plan) => isRepository(plan.root_path)).map((plan) => ({ plan_id: plan.plan_id }));
 }
 
 function factsOf(legacyRow: LegacyRow): RepairStepFacts {

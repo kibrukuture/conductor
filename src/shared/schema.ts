@@ -61,11 +61,9 @@ export type JsonShape = z.infer<typeof jsonShape>;
 
 /** The row of a query that selects only an id. */
 export const idRowSchema = z.object({ id: z.string() });
-export type IdRow = z.infer<typeof idRowSchema>;
 
 /** The row of a query that counts as `n`. */
 export const countRowSchema = z.object({ n: z.number() });
-export type CountRow = z.infer<typeof countRowSchema>;
 
 /** Stored JSON that decides something. Absent is the fallback; malformed stops the read. */
 export function checkedJson<S extends z.ZodType>(
@@ -97,4 +95,3 @@ export function jsonOrNull<S extends z.ZodType>(schema: S, text: string | null |
 
 /** A stored list of names, keys or paths. */
 export const textListSchema = z.array(z.string());
-export type TextList = z.infer<typeof textListSchema>;

@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { StewardView } from "#src/capabilities/steward/application/view.ts";
-import { GIT } from "#src/shared/git.ts";
+import { isRepository } from "#src/shared/git.ts";
 import { checkedRows, idRowSchema } from "#src/shared/schema.ts";
 
 export type StewardSelectionResult =
@@ -15,7 +15,7 @@ export type StewardSelectionResult =
  */
 export function selectNext(db: Database, stewardSnapshot: StewardView): StewardSelectionResult {
   const workspaceId = stewardSnapshot.workspace.id;
-  const baseScope = isRepoWorkspace(stewardSnapshot.workspace.rootPath) ? "p.base_commit IS NOT NULL" : "1 = 1";
+  const baseScope = isRepository(stewardSnapshot.workspace.rootPath) ? "p.base_commit IS NOT NULL" : "1 = 1";
   const selectionRow = checkedRows(
     idRowSchema,
     db
@@ -36,13 +36,4 @@ export function selectNext(db: Database, stewardSnapshot: StewardView): StewardS
   )[0];
   if (!selectionRow) return { reason: "empty", detail: "no eligible draft" };
   return { planId: selectionRow.id };
-}
-
-/** A base commit is required only inside a repository; elsewhere it is absent by design. */
-function isRepoWorkspace(rootPath: string): boolean {
-  const gitRun = Bun.spawnSync([...GIT, "-C", rootPath, "rev-parse", "--is-inside-work-tree"], {
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  return gitRun.exitCode === 0 && gitRun.stdout.toString().trim() === "true";
 }

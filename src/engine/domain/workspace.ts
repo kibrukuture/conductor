@@ -3,19 +3,8 @@ import type { ClassificationDecision, SessionRow } from "#src/capabilities/sessi
 import { sessionRowSchema } from "#src/capabilities/sessions/domain/session.ts";
 import type { WorkspaceRow } from "#src/engine/domain/types.ts";
 import { decodeWorkspaceRow, decodeWorkspaceRows } from "#src/engine/row-decoders.ts";
-import { mustExist, toJson, ulid } from "#src/shared/core.ts";
+import { mustExist, toJson } from "#src/shared/core.ts";
 import { checkedRow } from "#src/shared/schema.ts";
-
-export function createWorkspace(
-  db: Database,
-  input: { name: string; rootPath: string; policy?: unknown; now: number },
-): WorkspaceRow {
-  const id = ulid();
-  db.query(
-    "INSERT INTO workspaces (id, name, root_path, policy_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
-  ).run(id, input.name, input.rootPath, toJson(input.policy ?? {}), input.now, input.now);
-  return mustExist(getWorkspace(db, id), "row");
-}
 
 export function getWorkspace(db: Database, id: string): WorkspaceRow | null {
   const raw = db.query("SELECT * FROM workspaces WHERE id = ?").get(id);
@@ -63,12 +52,6 @@ export function recordClassification(
     checkedRow(sessionRowSchema, db.query("SELECT * FROM sessions WHERE id = ?").get(sessionId)),
     "session",
   );
-}
-
-export function recordContinuation(db: Database, sessionId: string, now: number): void {
-  db.query(
-    "UPDATE sessions SET continuation_count = continuation_count + 1, last_continuation_at = ?, updated_at = ? WHERE id = ?",
-  ).run(now, now, sessionId);
 }
 
 // --------------------------------------------------------------------- plans

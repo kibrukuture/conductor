@@ -251,15 +251,6 @@ export function cancelSteps(db: Database, steps: readonly StepRow[], now: number
   });
 }
 
-export function setFinalCheckStatus(
-  db: Database,
-  planId: string,
-  status: "pending" | "passed" | "failed",
-  now: number,
-): void {
-  db.query("UPDATE plans SET final_check_status = ?, updated_at = ? WHERE id = ?").run(status, now, planId);
-}
-
 /** Sends a plan that counts as checked through its final check again, for a commit nobody here has judged. */
 export function requestFinalCheck(db: Database, planId: string, commit: string, now: number): void {
   tx(db, () => {

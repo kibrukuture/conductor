@@ -92,10 +92,6 @@ function readGoKey(): Promise<string | null> {
   return Bun.secrets.get(KEY_NAME);
 }
 
-export async function hasGoKey(): Promise<boolean> {
-  return (await readGoKey()) !== null;
-}
-
 /** Keeps the key only when the service takes it. */
 export async function keepGoKey(key: string): Promise<void> {
   const reply = await fetch(`${GO_URL}/v1/usage`, {

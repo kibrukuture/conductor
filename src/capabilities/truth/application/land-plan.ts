@@ -8,7 +8,7 @@ import { mainBranch } from "#src/capabilities/truth/application/plan-branch.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
 import { openShellCommand } from "#src/runtime/program/project-command.ts";
 import { ulid } from "#src/shared/core.ts";
-import { GIT } from "#src/shared/git.ts";
+import { gitText, runGit, worktreeEntries } from "#src/shared/git.ts";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 import { worktreesDir } from "#src/shared/state-dir.ts";
 
@@ -66,12 +66,6 @@ export type LandOutcome =
     }
   | { readonly landed: false; readonly kind: LandFailure; readonly reason: string; readonly detail?: string };
 
-interface GitRun {
-  readonly code: number;
-  readonly stdout: string;
-  readonly stderr: string;
-}
-
 const planFactsSchema = z.object({
   id: z.string(),
   status: z.string(),
@@ -81,39 +75,8 @@ const planFactsSchema = z.object({
 
 const stepFactsSchema = z.object({ key: z.string(), status: z.string() });
 
-interface WorktreeEntry {
-  readonly path: string;
-  readonly branch: string | null;
-}
-
 function failure(kind: LandFailure, reason: string, detail?: string): LandOutcome {
   return detail === undefined ? { landed: false, kind, reason } : { landed: false, kind, reason, detail };
-}
-
-function git(root: string, args: readonly string[]): GitRun {
-  const run = Bun.spawnSync([...GIT, "-C", root, ...args], { stdout: "pipe", stderr: "pipe" });
-  return { code: run.exitCode, stdout: run.stdout.toString().trim(), stderr: run.stderr.toString().trim() };
-}
-
-function gitText(root: string, args: readonly string[]): string | null {
-  const run = git(root, args);
-  return run.code === 0 ? run.stdout : null;
-}
-
-function worktreeEntries(root: string): WorktreeEntry[] {
-  const text = gitText(root, ["worktree", "list", "--porcelain"]) ?? "";
-  const entries: WorktreeEntry[] = [];
-  for (const block of text.split("\n\n")) {
-    const lines = block.split("\n").filter((line) => line.length > 0);
-    const pathLine = lines.find((line) => line.startsWith("worktree "));
-    if (!pathLine) continue;
-    const branchLine = lines.find((line) => line.startsWith("branch "));
-    entries.push({
-      path: pathLine.slice("worktree ".length),
-      branch: branchLine ? branchLine.slice("branch ".length) : null,
-    });
-  }
-  return entries;
 }
 
 function shortRef(ref: string): string {
@@ -153,12 +116,12 @@ async function runGate(command: string, cwd: string, timeoutMs: number): Promise
 }
 
 function removeWorktree(root: string, worktree: string, landingRef: string): void {
-  git(root, ["worktree", "remove", "--force", worktree]);
+  runGit(root, ["worktree", "remove", "--force", worktree]);
   if (gitText(root, ["rev-parse", "--verify", `refs/heads/${landingRef}`])) {
-    git(root, ["branch", "-D", landingRef]);
+    runGit(root, ["branch", "-D", landingRef]);
   }
   rmSync(worktree, { recursive: true, force: true });
-  git(root, ["worktree", "prune"]);
+  runGit(root, ["worktree", "prune"]);
 }
 
 /**
@@ -226,7 +189,7 @@ export async function landPlan(request: LandRequest): Promise<LandOutcome> {
   const branchHead = gitText(request.root, ["rev-parse", "--verify", `refs/heads/${branchName}`]);
   if (!branchHead) return failure("branch_missing", `branch ${branchName} does not exist`);
 
-  const fetchRun = git(request.root, ["fetch", "--prune", remoteName]);
+  const fetchRun = runGit(request.root, ["fetch", "--prune", remoteName]);
   if (fetchRun.code !== 0) {
     return failure("remote", `cannot fetch ${remoteName}: ${fetchRun.stderr || `exit ${fetchRun.code}`}`);
   }
@@ -245,15 +208,15 @@ export async function landPlan(request: LandRequest): Promise<LandOutcome> {
   if (targetCommit && trackedTarget) {
     if (targetCommit === trackedTarget) {
       // in sync
-    } else if (git(request.root, ["merge-base", "--is-ancestor", targetCommit, trackedTarget]).code === 0) {
-      const ffRun = git(request.root, ["update-ref", `refs/heads/${target}`, trackedTarget, targetCommit]);
+    } else if (runGit(request.root, ["merge-base", "--is-ancestor", targetCommit, trackedTarget]).code === 0) {
+      const ffRun = runGit(request.root, ["update-ref", `refs/heads/${target}`, trackedTarget, targetCommit]);
       if (ffRun.code !== 0) return failure("moved", `${target} moved during the fetch: ${ffRun.stderr}`);
       targetCommit = trackedTarget;
     } else {
       return failure("moved", `local ${target} has commits that ${remoteName}/${target} does not`);
     }
   } else if (!targetCommit && trackedTarget) {
-    const created = git(request.root, ["update-ref", `refs/heads/${target}`, trackedTarget]);
+    const created = runGit(request.root, ["update-ref", `refs/heads/${target}`, trackedTarget]);
     if (created.code !== 0) return failure("internal", `cannot create local ${target}: ${created.stderr}`);
     targetCommit = trackedTarget;
   }
@@ -273,10 +236,10 @@ export async function landPlan(request: LandRequest): Promise<LandOutcome> {
     )?.base_commit ??
     null;
   if (base) {
-    if (git(request.root, ["merge-base", "--is-ancestor", base, targetCommit]).code !== 0) {
+    if (runGit(request.root, ["merge-base", "--is-ancestor", base, targetCommit]).code !== 0) {
       return failure("base_not_ancestor", `${base} is not an ancestor of ${target}`);
     }
-    if (git(request.root, ["merge-base", "--is-ancestor", base, branchHead]).code !== 0) {
+    if (runGit(request.root, ["merge-base", "--is-ancestor", base, branchHead]).code !== 0) {
       return failure("base_not_ancestor", `${branchName} does not descend from ${base}`);
     }
   }
@@ -284,16 +247,16 @@ export async function landPlan(request: LandRequest): Promise<LandOutcome> {
   const worktree = join(worktreesDir(request.root), `land-${ulid(request.now)}`);
   const landingRef = `conductor-land-${ulid(request.now + 1)}`;
   mkdirSync(dirname(worktree), { recursive: true });
-  const addRun = git(request.root, ["worktree", "add", "-b", landingRef, worktree, branchName]);
+  const addRun = runGit(request.root, ["worktree", "add", "-b", landingRef, worktree, branchName]);
   if (addRun.code !== 0) {
     return failure("internal", `cannot create the landing worktree: ${addRun.stderr}`);
   }
   linkModules(request.root, worktree);
 
   try {
-    const rebaseRun = git(worktree, ["rebase", target]);
+    const rebaseRun = runGit(worktree, ["rebase", target]);
     if (rebaseRun.code !== 0) {
-      git(worktree, ["rebase", "--abort"]);
+      runGit(worktree, ["rebase", "--abort"]);
       return failure("conflict", `rebase onto ${target} conflicted`, rebaseRun.stderr);
     }
     const candidate = gitText(worktree, ["rev-parse", "HEAD"]);
@@ -308,7 +271,7 @@ export async function landPlan(request: LandRequest): Promise<LandOutcome> {
       );
     }
 
-    git(request.root, ["worktree", "remove", "--force", worktree]);
+    runGit(request.root, ["worktree", "remove", "--force", worktree]);
 
     const remoteNow = gitText(request.root, ["ls-remote", "--heads", remoteName, target]);
     const remoteCommit = remoteNow?.split(/\s+/)[0] ?? "";
@@ -320,19 +283,19 @@ export async function landPlan(request: LandRequest): Promise<LandOutcome> {
       );
     }
 
-    const swapCheck = git(request.root, ["update-ref", `refs/heads/${target}`, candidate, targetCommit]);
+    const swapCheck = runGit(request.root, ["update-ref", `refs/heads/${target}`, candidate, targetCommit]);
     if (swapCheck.code !== 0) {
       return failure("moved", `${target} changed before the ref update`, swapCheck.stderr);
     }
 
-    const pushRun = git(request.root, [
+    const pushRun = runGit(request.root, [
       "push",
       `--force-with-lease=refs/heads/${target}:${targetCommit}`,
       remoteName,
       `${candidate}:refs/heads/${target}`,
     ]);
     if (pushRun.code !== 0) {
-      git(request.root, ["update-ref", `refs/heads/${target}`, targetCommit, candidate]);
+      runGit(request.root, ["update-ref", `refs/heads/${target}`, targetCommit, candidate]);
       return failure("push_failed", `push of ${target} failed`, pushRun.stderr || pushRun.stdout);
     }
 
@@ -363,6 +326,6 @@ export async function landPlan(request: LandRequest): Promise<LandOutcome> {
     };
   } finally {
     removeWorktree(request.root, worktree, landingRef);
-    git(request.root, ["worktree", "prune"]);
+    runGit(request.root, ["worktree", "prune"]);
   }
 }
