@@ -1,14 +1,10 @@
 import type { Database } from "bun:sqlite";
-import { z } from "zod";
 import { audit, remember } from "#src/engine/domain.ts";
 import { decodeMemoryRows } from "#src/engine/row-decoders.ts";
 import { planRowSchema } from "#src/engine/rows.ts";
 import { getPlan, getPlanSteps, getSession } from "#src/engine/store.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { parseRecord } from "#src/shared/core.ts";
 import { checkedRows } from "#src/shared/schema.ts";
-
-const compactionStatsRowSchema = z.object({ action: z.string(), after_json: z.string().nullable() });
 
 /** The state periodic maintenance reads. */
 export interface MaintenanceHost {
@@ -19,7 +15,6 @@ export interface MaintenanceHost {
 }
 
 export class EngineMaintenance {
-  private lastPruneAt = 0;
   private lastOptimizeAt = 0;
   private lastConsolidateAt = 0;
 
@@ -79,12 +74,12 @@ export class EngineMaintenance {
   }
 
   /**
-   * Keeps the memory store healthy: one copy per normalized text, no stale
-   * unlinked memories, and a bounded number per workspace. A memory whose plan
+   * Keeps the memory store healthy: one copy per normalized text and a
+   * bounded number per workspace. A memory whose plan
    * still exists is never deleted.
    */
-  consolidateMemories(now = this.host.now()): { duplicates: number; stale: number; overflow: number } {
-    const counts = { duplicates: 0, stale: 0, overflow: 0 };
+  consolidateMemories(now = this.host.now()): { duplicates: number; overflow: number } {
+    const counts = { duplicates: 0, overflow: 0 };
     const rows = decodeMemoryRows(
       this.host.db.query("SELECT * FROM memories ORDER BY created_at DESC, rowid DESC").all(),
     );
@@ -104,159 +99,16 @@ export class EngineMaintenance {
         continue;
       }
       seen.add(key);
-      const days = this.host.config.memory.consolidateDays;
-      if (days > 0 && row.created_at < now - days * 86_400_000) {
-        remove(row.id);
-        counts.stale++;
-        continue;
-      }
       const count = (perWorkspace.get(row.workspace_id) ?? 0) + 1;
       perWorkspace.set(row.workspace_id, count);
-      if (count > this.host.config.memory.maxPerWorkspace) {
+      if (count > this.host.config.maxMemories) {
         remove(row.id);
         counts.overflow++;
       }
     }
-    if (counts.duplicates + counts.stale + counts.overflow > 0) {
+    if (counts.duplicates + counts.overflow > 0) {
       audit(this.host.db, now, "system", "memory.consolidated", "workspace", "*", undefined, counts);
     }
     return counts;
-  }
-
-  /**
-   * Deletes only what is safely old: processed events and audit rows past their
-   * windows. Pending events are never touched. Throttled to once an hour.
-   */
-  pruneHistory(now = this.host.now()): { events: number; audit: number; outbox: number } {
-    if (now - this.lastPruneAt < this.host.config.tuning.pruneIntervalMs) return { events: 0, audit: 0, outbox: 0 };
-    this.lastPruneAt = now;
-    const { eventsDays, auditDays, outboxDays } = this.host.config.retention;
-    let events = 0;
-    let auditRows = 0;
-    let outbox = 0;
-    if (eventsDays > 0) {
-      const cutoff = now - eventsDays * 86_400_000;
-      events = this.host.db
-        .query("DELETE FROM events WHERE status = 'processed' AND received_at < ?")
-        .run(cutoff).changes;
-      // Pruned events must not leave searchable ghosts behind.
-      if (events > 0) {
-        this.host.db
-          .query("DELETE FROM search_index WHERE kind = 'event' AND entity_id NOT IN (SELECT id FROM events)")
-          .run();
-      }
-    }
-    if (auditDays > 0) {
-      const cutoff = now - auditDays * 86_400_000;
-      auditRows = this.host.db.query("DELETE FROM audit_log WHERE at < ?").run(cutoff).changes;
-    }
-    if (outboxDays > 0) {
-      const cutoff = now - outboxDays * 86_400_000;
-      // Only dead letters: pending and processing work is never dropped.
-      outbox = this.host.db.query("DELETE FROM outbox WHERE status = 'failed' AND updated_at < ?").run(cutoff).changes;
-    }
-    if (events + auditRows + outbox > 0) {
-      audit(this.host.db, now, "system", "retention.pruned", "workspace", this.host.workspaceRoot, undefined, {
-        events,
-        audit: auditRows,
-        outbox,
-      });
-    }
-    return { events, audit: auditRows, outbox };
-  }
-
-  /**
-   * What compaction has actually done over a window, and whether the policy
-   * should get more or less eager. It recommends; it never changes thresholds.
-   */
-  compactionStats(
-    days = 7,
-    now = this.host.now(),
-  ): {
-    windowDays: number;
-    compactions: number;
-    canaryPassed: number;
-    canaryFailed: number;
-    averageTokenReduction: number;
-    averageRunMs: number | null;
-    averageBaselineMs: number | null;
-    improved: number;
-    worsened: number;
-    recommendation: "lower-threshold" | "raise-threshold" | "keep";
-    reason: string;
-  } {
-    const since = now - days * 86_400_000;
-    const rows = checkedRows(
-      compactionStatsRowSchema,
-      this.host.db
-        .query(
-          "SELECT action, after_json FROM audit_log WHERE at >= ? AND action IN ('session.compacted','session.canary_passed','session.canary_failed','session.compaction_outcome')",
-        )
-        .all(since),
-    );
-    let compactions = 0;
-    let canaryPassed = 0;
-    let canaryFailed = 0;
-    let reductionSum = 0;
-    let runSum = 0;
-    let runCount = 0;
-    let baselineSum = 0;
-    let baselineCount = 0;
-    let improved = 0;
-    let worsened = 0;
-    for (const row of rows) {
-      const payload = parseRecord(row.after_json);
-      if (row.action === "session.compacted") {
-        compactions++;
-        const before = Number(payload["tokensBefore"] ?? 0);
-        const after = Number(payload["tokensAfter"] ?? 0);
-        if (before > 0) reductionSum += 1 - after / before;
-      } else if (row.action === "session.canary_passed") {
-        canaryPassed++;
-      } else if (row.action === "session.canary_failed") {
-        canaryFailed++;
-      } else {
-        if (typeof payload["runDurationMs"] === "number") {
-          runSum += payload["runDurationMs"];
-          runCount++;
-        }
-        if (typeof payload["baselineAvgMs"] === "number") {
-          baselineSum += payload["baselineAvgMs"];
-          baselineCount++;
-        }
-        if (payload["improved"] === true) improved++;
-        if (payload["improved"] === false) worsened++;
-      }
-    }
-    const averageTokenReduction = compactions > 0 ? reductionSum / compactions : 0;
-    const averageRunMs = runCount > 0 ? runSum / runCount : null;
-    const averageBaselineMs = baselineCount > 0 ? baselineSum / baselineCount : null;
-    let recommendation: "lower-threshold" | "raise-threshold" | "keep" = "keep";
-    let reason = "not enough evidence yet";
-    if (canaryFailed > 0) {
-      recommendation = "raise-threshold";
-      reason = `${canaryFailed} canary failure(s): the context was not good enough after compacting`;
-    } else if (compactions >= 5 && canaryPassed > 0 && improved > worsened && averageTokenReduction >= 0.4) {
-      recommendation = "lower-threshold";
-      reason = `compaction is helping (${improved} improved vs ${worsened} worsened, ${(averageTokenReduction * 100).toFixed(0)}% average reduction)`;
-    } else if (compactions >= 5 && worsened > improved) {
-      recommendation = "raise-threshold";
-      reason = `${worsened} worsened vs ${improved} improved: it is compacting too eagerly`;
-    } else if (compactions > 0) {
-      reason = `${compactions} compaction(s), ${canaryPassed} canary pass(es), no clear signal`;
-    }
-    return {
-      windowDays: days,
-      compactions,
-      canaryPassed,
-      canaryFailed,
-      averageTokenReduction,
-      averageRunMs,
-      averageBaselineMs,
-      improved,
-      worsened,
-      recommendation,
-      reason,
-    };
   }
 }

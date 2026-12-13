@@ -4,13 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
-import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 const DISCIPLINE = "write a 2-3 line approach before editing";
 
-function setup(profile: ConductorConfig["prompt"]["profile"]) {
+function setup() {
   const db = openDatabase(":memory:");
   const clock = new FixedClock(1_700_000_000_000);
   const root = mkdtempSync(join(tmpdir(), "conductor-profile-"));
@@ -30,7 +30,7 @@ function setup(profile: ConductorConfig["prompt"]["profile"]) {
     runtime,
     ownerId: "daemon-a",
     workspaceRoot: root,
-    config: { ...DEFAULT_CONFIG, prompt: { ...DEFAULT_CONFIG.prompt, profile } },
+    config: DEFAULT_CONFIG,
   });
   const workspace = mustExist(
     conductor.registerWorkspace({ name: "p", rootPath: root }),
@@ -63,28 +63,18 @@ const PLAIN_STEP = {
 };
 
 describe("prompt profile", () => {
-  test("auto is deliberate when a step has a command acceptance", async () => {
-    const prompt = await run(setup("auto"), COMMAND_STEP);
+  test("the prompt is deliberate when a step has a command acceptance", async () => {
+    const prompt = await run(setup(), COMMAND_STEP);
     expect(prompt).toContain(DISCIPLINE);
   });
 
-  test("auto is deliberate when the description names a code change", async () => {
-    const prompt = await run(setup("auto"), { ...PLAIN_STEP, description: "refactor the parser" });
+  test("the prompt is deliberate when the description names a code change", async () => {
+    const prompt = await run(setup(), { ...PLAIN_STEP, description: "refactor the parser" });
     expect(prompt).toContain(DISCIPLINE);
   });
 
-  test("auto is concise for a plain step", async () => {
-    const prompt = await run(setup("auto"), PLAIN_STEP);
+  test("the prompt is concise for a plain step", async () => {
+    const prompt = await run(setup(), PLAIN_STEP);
     expect(prompt).not.toContain(DISCIPLINE);
-  });
-
-  test("an explicit concise wins over a command step", async () => {
-    const prompt = await run(setup("concise"), COMMAND_STEP);
-    expect(prompt).not.toContain(DISCIPLINE);
-  });
-
-  test("an explicit deliberate wins over a plain step", async () => {
-    const prompt = await run(setup("deliberate"), PLAIN_STEP);
-    expect(prompt).toContain(DISCIPLINE);
   });
 });

@@ -19,7 +19,7 @@ const STEP = {
  */
 describe("the final check criteria", () => {
   test("the config has no gate command a target could set", () => {
-    expect("repoGateCommand" in DEFAULT_CONFIG.policy).toBe(false);
+    expect(Object.keys(DEFAULT_CONFIG)).not.toContain("policy");
   });
 
   test("createPlan stores no command when the caller supplies none", () => {

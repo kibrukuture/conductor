@@ -2,7 +2,6 @@ import type { Database } from "bun:sqlite";
 import { z } from "zod";
 import { requestFromPayload } from "#src/agent/policy.ts";
 import type { createApproval } from "#src/capabilities/approvals/index.ts";
-import { checkCanaryOutcome } from "#src/capabilities/compaction/index.ts";
 import type { EventRow } from "#src/capabilities/events/domain/event.ts";
 import * as planLifecycle from "#src/capabilities/plans/index.ts";
 import type { RunPort } from "#src/capabilities/runs/application/port.ts";
@@ -90,7 +89,6 @@ export function buildHandlers(host: HandlerHost): Record<string, Handler> {
       finishRunSucceeded(host.db, run.id, payload, now);
       host.health.recordSuccess(threadHealthId(run.session_id), now);
       settleRunUsage(host, run.id, now);
-      checkCanaryOutcome(host, run, payload, now);
       host.metrics?.increment("runs_succeeded");
     },
     run_failed: (event, now) => {
@@ -138,7 +136,7 @@ export function buildHandlers(host: HandlerHost): Record<string, Handler> {
           runtimeSessionId: payload["runtimeSessionId"] ?? null,
           request: requestFromPayload(payload),
         },
-        channel: host.config.approvals.channels[0] ?? "cli",
+        channel: host.config.notifications.channels[0] ?? "cli",
         expiresAt: now + host.config.approvals.permissionExpiryMinutes * 60_000,
         now,
       });
@@ -151,7 +149,7 @@ export function buildHandlers(host: HandlerHost): Record<string, Handler> {
         sessionId,
         kind: "step_approval",
         payload: { question: payload["question"] ?? payload["form"] ?? null },
-        channel: host.config.approvals.channels[0] ?? "cli",
+        channel: host.config.notifications.channels[0] ?? "cli",
         expiresAt: now + host.config.approvals.planExpiryMinutes * 60_000,
         now,
       });

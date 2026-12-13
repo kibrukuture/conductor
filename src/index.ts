@@ -10,6 +10,6 @@ export { OpenCodeProgram } from "#src/runtime/program/opencode-program.ts";
 export type { RuntimeAdapter, RuntimeEvent, RuntimeSession } from "#src/runtime/runtime.ts";
 export { FakeRuntime } from "#src/runtime/runtime.ts";
 export type { ConductorConfig } from "#src/shared/config.ts";
-export { DEFAULT_CONFIG, loadConfig, mergeConfig } from "#src/shared/config.ts";
+export { DEFAULT_CONFIG, loadConfig, readOwnerSettings } from "#src/shared/config.ts";
 export { ConductorError, FixedClock, hashString, systemClock, ulid } from "#src/shared/core.ts";
 export { MIGRATIONS, migrate, openDatabase } from "#src/shared/db.ts";

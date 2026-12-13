@@ -9,11 +9,6 @@ const NOW = 1_700_000_000_000;
 
 const AUTO = {
   ...DEFAULT_CONFIG,
-  policy: {
-    ...DEFAULT_CONFIG.policy,
-    requireVisualEvidence: false,
-    requireResearchEvidence: false,
-  },
 };
 
 const PLAN = {

@@ -56,7 +56,6 @@ const HELP_GROUPS: readonly HelpGroup[] = [
     [
       ["conduct models", "Which model does what; models set <role> <model...> changes it"],
       ["conduct budget", "What was used; budget set --scope day --attempts N --reason <text> limits it"],
-      ["conduct compaction-stats", "How often long conversations were shortened (--days N)"],
     ],
   ],
   [

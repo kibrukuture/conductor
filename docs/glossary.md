@@ -13,21 +13,13 @@ The filesystem root a session works in, plus its policy snapshot. One database c
 - Witness: `workspaces` table, `WorkspaceRow`, `registerWorkspace`.
 - Not: a repository checkout inside the workspace, or a session.
 
-## Policy (configuration)
-
-The process-wide behaviour switches in `conductor.json`: permission mode, visual
-evidence, design review and escalation.
-
-- Witness: `ConductorConfig.policy`, `DEFAULT_CONFIG.policy`.
-- Not: the `policies` table. Configuration is deployment-wide; a policy row is workspace data.
-
 ## Workspace policy rule
 
 A named, enableable rule set stored against one workspace. Its shape lives in `rules_json`, so
 the row is data rather than a typed engine switch.
 
 - Witness: `policies` table, `upsertPolicy`, `listPolicies`.
-- Not: `config.policy`, which the process reads at startup.
+- Not: Conductor's own behaviour, which is fixed in `src/shared/fixed-behaviour.ts`.
 
 ## Session
 
@@ -295,7 +287,7 @@ reopened one level higher in `REPAIR_LEVEL_ORDER` (research, stronger model, new
 repair, then the order repeats) with fresh attempts and that level's orders in its prompt, and
 the plan is reopened if it was blocked. There is no "the agent failed".
 
-- Witness: `escalated_at`, `escalateBlockedSteps`, `policy.escalation`.
+- Witness: `escalated_at`, `escalateBlockedSteps`.
 - Not: a retry. A retry stays in the same role and budget.
 
 ## Dispatch
@@ -493,36 +485,12 @@ forever.
 - Witness: `model_health`, `SqliteModelHealth`, `recordModelFailure`.
 - Not: connection health, which belongs to a runtime.
 
-## Compaction
-
-Rewriting a session's observed context into a smaller projection while preserving the tape.
-The original stored events are never destroyed.
-
-- Witness: `projectSession`, `compactSession`, `session.compacted` audit.
-- Not: deletion or retention. Compaction changes what is sent, not what is stored.
-
 ## Checkpoint
 
 A rendered summary of plan state re-injected after a handoff or compaction.
 
 - Witness: `buildCheckpoint`, `renderCheckpoint`.
 - Not: a plan version.
-
-## Canary
-
-The re-injection check after compaction: the next prompt asks the agent to restate the goal,
-current step, acceptance command, and next action. A wrong answer re-injects the handoff.
-
-- Witness: `canary_pending_at`, `buildCanary`, `checkCanary`.
-- Not: a test fixture.
-
-## Pressure signal
-
-One measured reason to compact: context fill, slowing turns, failures, connection resets,
-repairs, a failed canary.
-
-- Witness: `PressureSignals`, `pressureSignals`, `decideCompaction`.
-- Not: a budget limit. Pressure is observed; a budget is configured.
 
 ## Kill switch
 
@@ -714,7 +682,6 @@ never edited; the next change appends a new one.
 | attempt                         | step attempt           | `runs.attempt`; never the `attempts` row, which is a prompt send.               |
 | lock                            | lease                  | `lease` is the domain word.                                                     |
 | quota, limit                    | budget                 | The configured allowance; `used_*` counters are its state.                      |
-| summary, projection             | compaction             | The act and its stored artifact.                                                |
 | snapshot                        | project-start snapshot | A baseline is different; it is compared against.                                |
 
 ## Schema map

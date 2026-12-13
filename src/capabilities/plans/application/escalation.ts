@@ -26,6 +26,9 @@ export interface EscalationHost {
 /** Fresh attempts a stuck step gets at each new level. */
 const LEVEL_ATTEMPTS = 2;
 
+/** The owner's strongest models are the ones chosen for planning. */
+export const STRONGER_ROLE = "plan";
+
 /**
  * A step that used up its attempts is stuck, not failed: there is no such
  * thing as "the agent failed". Each time it gets stuck Conductor reopens it one
@@ -43,8 +46,6 @@ export async function escalateBlockedSteps(
   host: EscalationHost,
   judgeStep: (step: StepRow) => Promise<StepReviewState> = () => Promise.resolve("finished"),
 ): Promise<number> {
-  const escalation = host.config.policy.escalation;
-  if (!escalation.enabled) return 0;
   const now = host.now();
   const steps = checkedRows(
     stepRowSchema,
@@ -69,9 +70,8 @@ export async function escalateBlockedSteps(
     const level = review === "corrected" ? "repair" : nextLevel;
     const model =
       level === "stronger_model"
-        ? resolveModel({ roles: host.config.models.roles }, escalation.role, health, now).model
+        ? resolveModel({ roles: host.config.models.roles }, STRONGER_ROLE, health, now).model
         : null;
-    const extraAttempts = Math.max(LEVEL_ATTEMPTS, escalation.extraAttempts);
     const changed = tx(host.db, () => {
       const updated = host.db
         .query(
@@ -79,14 +79,14 @@ export async function escalateBlockedSteps(
              escalated_at = ?, updated_at = ?
            WHERE id = ? AND status = 'blocked' AND attempt_count >= max_attempts`,
         )
-        .run(extraAttempts, model, now, now, step.id).changes;
+        .run(LEVEL_ATTEMPTS, model, now, now, step.id).changes;
       if (updated !== 1) return 0;
       audit(host.db, now, "system", "step.escalated", "step", step.id, undefined, {
-        extraAttempts,
+        extraAttempts: LEVEL_ATTEMPTS,
         level,
         levelNumber,
         model,
-        role: escalation.role,
+        role: STRONGER_ROLE,
       });
       enqueueOutbox(host.db, {
         topic: "step.escalated",

@@ -2,7 +2,6 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { AcceptanceCriterion } from "#src/agent/verify.ts";
 import { artifactCriteria } from "#src/capabilities/plans/application/evidence/artifact-criteria.ts";
-import { dogfoodGap } from "#src/capabilities/plans/application/evidence/dogfood-evidence.ts";
 import type { StepInput } from "#src/capabilities/plans/domain/plan.ts";
 import { captureEvidence } from "#src/capabilities/truth/index.ts";
 import { auditRecordingBundle } from "#src/capabilities/visual/index.ts";
@@ -111,18 +110,15 @@ export async function captureStepEvidence(input: {
 }
 
 export interface StepEvidenceGap {
-  readonly action: "step.dogfood_missing" | "step.recording_missing";
+  readonly action: "step.recording_missing";
   readonly reason: string;
 }
 
 /**
  * The first gap in the agent's own work products for a passed step: a claimed
- * dogfood record or recording bundle. These are the agent's deliverables and
- * are audited in depth; Conductor's own evidence is captured, never read here.
+ * recording bundle. It is the agent's deliverable and is audited in depth; Conductor's own evidence is captured, never read here.
  */
 export function stepEvidenceGap(step: StepRow, root: string): StepEvidenceGap | null {
-  const record = dogfoodGap(step, root);
-  if (record) return { action: "step.dogfood_missing", reason: record };
   const recordingFailure = recordingGap(step, root);
   if (recordingFailure) return { action: "step.recording_missing", reason: recordingFailure };
   return null;
@@ -146,8 +142,7 @@ export function touchesRecordingSession(step: { title: string; description: stri
  * Adds the recording artifact to a triggered step. The artifact alone only
  * proves the file exists; `recordingGap` is the deep audit after acceptance.
  */
-export function ensureRecordingEvidence(steps: readonly StepInput[], isEnabled: boolean): StepInput[] {
-  if (!isEnabled) return steps.map((step) => ({ ...step }));
+export function ensureRecordingEvidence(steps: readonly StepInput[]): StepInput[] {
   return steps.map((step) => {
     if (!touchesRecordingSession(step)) return step;
     const artifacts = artifactCriteria(step.acceptance);

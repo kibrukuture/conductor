@@ -1,12 +1,11 @@
 import type { Database } from "bun:sqlite";
-import type { PressureSignals } from "#src/capabilities/compaction/index.ts";
-import { checkContextPressure, compactSession, pressureSignals } from "#src/capabilities/compaction/index.ts";
+import { checkContextPressure } from "#src/capabilities/compaction/index.ts";
 import * as eventLifecycle from "#src/capabilities/events/index.ts";
 import * as leaseLifecycle from "#src/capabilities/leases/index.ts";
 import { stepRowSchema } from "#src/capabilities/plans/domain/plan.ts";
 import type { PlanRow } from "#src/capabilities/plans/index.ts";
 import * as runLifecycle from "#src/capabilities/runs/index.ts";
-import type { SessionRow } from "#src/capabilities/sessions/index.ts";
+import type {} from "#src/capabilities/sessions/index.ts";
 import {
   type ensureBudget,
   type SearchHit,
@@ -92,24 +91,6 @@ export abstract class EngineApi {
    */
   async checkContextPressure(): Promise<number> {
     return checkContextPressure(this);
-  }
-
-  pressureSignals(
-    this: ConductorHost,
-    session: SessionRow,
-    usage: { tokens: number; limit?: number },
-    now: number,
-  ): PressureSignals {
-    return pressureSignals(this, session, usage, now);
-  }
-
-  async compactSession(
-    this: ConductorHost,
-    session: SessionRow,
-    now = this.now(),
-    reasons: string[] = [],
-  ): Promise<boolean> {
-    return compactSession(this, session, now, reasons);
   }
 
   async pollIntegration(integration: Integration): Promise<number> {

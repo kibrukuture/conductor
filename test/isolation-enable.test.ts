@@ -42,11 +42,6 @@ function setup(root: string, runtime: FakeRuntime) {
   const db = openDatabase(":memory:");
   const config = {
     ...DEFAULT_CONFIG,
-    policy: {
-      ...DEFAULT_CONFIG.policy,
-      isolateWorktrees: true,
-      graphAdmission: true,
-    },
   };
   const conductor = new Conductor({
     db,

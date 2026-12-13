@@ -89,7 +89,7 @@ describe("named database registry", () => {
   test("the CLI selects a named database with --database", () => {
     const dir = mkdtempSync(join(tmpdir(), "conductor-registry-"));
     const path = join(dir, "conductor.json");
-    writeFileSync(path, JSON.stringify(config(dir)));
+    writeFileSync(path, JSON.stringify({ workspaceRoot: config(dir).workspaceRoot, databases: config(dir).databases }));
     const cli = join(process.cwd(), "bin", "conductor.ts");
     const good = Bun.spawnSync(["bun", "run", cli, "models", "--database", "alpha", "--config", path], {
       env: { ...process.env },

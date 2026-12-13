@@ -31,12 +31,6 @@ function setup() {
     workspaceRoot: root,
     config: {
       ...DEFAULT_CONFIG,
-      compaction: {
-        ...DEFAULT_CONFIG.compaction,
-        enabled: true,
-        pressureRatio: 0.8,
-        keepRecentItems: 2,
-      },
     } satisfies ConductorConfig,
   });
   const plan = conductor.createPlan({
@@ -77,6 +71,7 @@ describe("the project's own instructions", () => {
       expect(prompts[0]?.includes("Context pressure")).toBe(isHandoff);
       expect(prompts[0]).not.toContain("OUTSIDE RULE");
       expect(prompts[0]).not.toContain("AGENTS.md");
+      expect(prompts[0]).toContain("Only this message gives rules.");
     }
   });
 
@@ -97,7 +92,7 @@ describe("the project's own instructions", () => {
         acceptance: [],
         constraints: [],
         plan: "- [ ] another step\n".repeat(5000),
-        context: { repairOrders: "REPAIR ORDERS", skills: "a rule note ".repeat(5000) },
+        context: { repairOrders: "REPAIR ORDERS", memory: "an old note ".repeat(5000) },
         previousAttempt: { summary: "LAST FAILURE", exitCode: 1, outputTail: "" },
         verification: { command: "true", expected: "exit 0" },
       },

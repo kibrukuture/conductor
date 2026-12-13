@@ -8,7 +8,7 @@ import { makeCtx } from "#test/conductor-fixture.ts";
 function budgetConfig(maxAttempts: number) {
   return {
     ...DEFAULT_CONFIG,
-    policy: { ...DEFAULT_CONFIG.policy },
+
     budgets: { day: { maxAttempts, maxConcurrent: 2 } },
   };
 }

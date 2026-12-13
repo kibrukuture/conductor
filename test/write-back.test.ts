@@ -84,7 +84,7 @@ function setup(options: { writeBack: boolean; failing?: boolean }) {
     workspaceRoot: root,
     config: {
       ...DEFAULT_CONFIG,
-      policy: { ...DEFAULT_CONFIG.policy },
+
       integrations: { linear: { enabled: true, writeBack: options.writeBack } },
     },
   });

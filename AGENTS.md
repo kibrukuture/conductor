@@ -7,7 +7,6 @@ Conductor is a durable orchestration engine that sits beside a coding agent runt
 - `bun test` - the whole suite
 - `bunx tsc --noEmit` - typecheck
 - `bun run lint` - format check (`bun run format` fixes)
-- `bun run bench/compaction.ts` - compaction fidelity benchmark
 - `bun run bench/mutation.ts` - does the suite catch regressions
 - `conductor status` / `conductor daemon` / `conductor mcp` - the running surfaces
 
@@ -16,13 +15,11 @@ Conductor is a durable orchestration engine that sits beside a coding agent runt
 - `src/` the engine, one capability per module; `bin/conductor.ts` is the CLI entry
 - `test/` tests next to the capability they test
 - `bench/` runnable harnesses and benchmarks
-- `docs/conductor/` design, research and plans
-- `skills/` agent skills; `deploy/` service units
+- `docs/conductor/` how it works; `deploy/` service units
 
 ## Rules
 
-- [docs/conductor/03-house-rules.md](docs/conductor/03-house-rules.md) is the source of truth for structure, naming, types and tests.
+- `bun run lint:conductor-check` is the one rulebook, the same for this repository and every project. It names the file, the line and what to do.
 - No `any`. `unknown` only at a boundary, narrowed immediately.
 - Every state transition is a guarded SQL update. Every external effect is idempotent by a stable key.
 - Acceptance must run something real, never a grep.
-- A skill in `skills/` loads when its description matches the task. Read it before acting.

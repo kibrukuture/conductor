@@ -53,7 +53,7 @@ describe("day budget durability", () => {
   test("raising the day budget writes the config so tomorrow inherits it", async () => {
     const dir = mkdtempSync(join(tmpdir(), "budget-config-"));
     const configPath = join(dir, "conductor.json");
-    writeFileSync(configPath, JSON.stringify({ models: { cooldownMs: 1234 } }));
+    writeFileSync(configPath, JSON.stringify({ http: { port: 1234 } }));
 
     const db = openDatabase(":memory:");
     const clock = new FixedClock(NOW);
@@ -88,7 +88,7 @@ describe("day budget durability", () => {
     expect(updated.max_attempts).toBe(150);
 
     const written = readRecord(configPath);
-    expect(numberIn(recordIn(written, "models"), "cooldownMs")).toBe(1234);
+    expect(numberIn(recordIn(written, "http"), "port")).toBe(1234);
     expect(numberIn(recordIn(recordIn(written, "budgets"), "day"), "maxAttempts")).toBe(150);
 
     const reloaded = loadConfig(configPath);
@@ -99,10 +99,10 @@ describe("day budget durability", () => {
   test("persistBudgetLimits keeps every other config key", () => {
     const dir = mkdtempSync(join(tmpdir(), "budget-merge-"));
     const path = join(dir, "conductor.json");
-    writeFileSync(path, JSON.stringify({ models: { cooldownMs: 9 }, budgets: { workspace: { maxAttempts: 7 } } }));
+    writeFileSync(path, JSON.stringify({ http: { port: 9 }, budgets: { workspace: { maxAttempts: 7 } } }));
     persistBudgetLimits(path, "day", { maxAttempts: 33 });
     const parsed = readRecord(path);
-    expect(numberIn(recordIn(parsed, "models"), "cooldownMs")).toBe(9);
+    expect(numberIn(recordIn(parsed, "http"), "port")).toBe(9);
     expect(numberIn(recordIn(recordIn(parsed, "budgets"), "workspace"), "maxAttempts")).toBe(7);
     expect(numberIn(recordIn(recordIn(parsed, "budgets"), "day"), "maxAttempts")).toBe(33);
   });

@@ -44,7 +44,6 @@ const HEAVY_LIMIT_MS = 480_000;
  */
 export const HEAVY_TEST_FILES: readonly string[] = [
   // Drives the full tick loop; it has hung under load and belongs in the heavy pass.
-  "test/approach.test.ts",
   "test/branch-cleanup.test.ts",
   "test/commit-push-policy.test.ts",
   "test/conflict-resolver.test.ts",

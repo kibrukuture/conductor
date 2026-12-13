@@ -46,7 +46,7 @@ function setup(files: Record<string, string>) {
     db,
     clock,
     runtime,
-    config: { ...DEFAULT_CONFIG, policy: { ...DEFAULT_CONFIG.policy, isolateWorktrees: true } },
+    config: { ...DEFAULT_CONFIG },
     ownerId: "daemon",
     workspaceRoot: root,
     prepareProject: () => undefined,

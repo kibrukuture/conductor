@@ -17,6 +17,7 @@ import {
   summarizeVerdict,
 } from "#src/capabilities/enforcement/index.ts";
 import { resolveModel, SqliteModelHealth } from "#src/capabilities/models/index.ts";
+import { STRONGER_ROLE } from "#src/capabilities/plans/application/escalation.ts";
 import {
   recordedCommandSpecs,
   recordedExitFailure,
@@ -408,12 +409,7 @@ function recordFinalFailure(
     const level = repairLevelAt(stuckCount);
     const model =
       level === "stronger_model"
-        ? resolveModel(
-            { roles: host.config.models.roles },
-            host.config.policy.escalation.role,
-            new SqliteModelHealth(host.db),
-            now,
-          ).model
+        ? resolveModel({ roles: host.config.models.roles }, STRONGER_ROLE, new SqliteModelHealth(host.db), now).model
         : null;
     const step = addPlanStep(host.db, {
       planId: failure.planId,

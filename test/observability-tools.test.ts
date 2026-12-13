@@ -35,7 +35,7 @@ async function setup(withMetrics: boolean) {
     ownerId: "daemon-a",
     workspaceRoot: PROJECT_ROOT,
     metrics,
-    config: { ...DEFAULT_CONFIG, policy: { ...DEFAULT_CONFIG.policy } },
+    config: { ...DEFAULT_CONFIG },
   });
   const workspace = mustExist(
     conductor.registerWorkspace({ name: "o", rootPath: PROJECT_ROOT }),

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { lintStepAcceptance } from "#src/agent/acceptance.ts";
+import { lintAcceptance } from "#src/agent/acceptance.ts";
 import { createDraftPlan, parsePlanProposal } from "#src/agent/planner.ts";
 import { instantiateTemplate } from "#src/agent/templates.ts";
 import { deletePlanHard } from "#src/app/board-actions.ts";
@@ -45,7 +45,6 @@ export async function handlePlanCommand(
           goal: String(parsed.flags["goal"] ?? ""),
           steps,
           finalCheck,
-          requireApproach: parsed.flags["require-approach"] === true,
         });
         print(plan, ctx.out);
         return 0;
@@ -80,16 +79,12 @@ export async function handlePlanCommand(
         const file = parsed.flags["file"];
         if (!file) throw new ConductorError("invalid_input", "pass --file <proposal>");
         const proposal = parsePlanProposal(readFileSync(String(file), "utf8"));
-        const strong = conductor.config.policy.requireStrongAcceptance;
         const lints = proposal.steps.map((step) => {
-          const lint = lintStepAcceptance(
-            { description: `${step.key} ${step.title} ${step.description}`, acceptance: step.acceptance },
-            { requireNegative: strong },
-          );
+          const lint = lintAcceptance(step.acceptance);
           return { key: step.key, ok: lint.level === "ok", ...lint };
         });
         print(lints, ctx.out);
-        return strong && lints.some((entry) => !entry.ok) ? 1 : 0;
+        return lints.some((entry) => !entry.ok) ? 1 : 0;
       }
       if (sub === "propose") {
         const file = parsed.flags["file"];

@@ -89,8 +89,9 @@ describe("Conductor's config comes from Conductor, never the project", () => {
 
   test("an explicit --config inside the project is refused", () => {
     const root = hostileProject();
+    writeFileSync(join(root, "mine.json"), "{}");
     const failure = failureOf(() =>
-      resolveConfig({ explicitPath: join(root, "conductor.json"), cwd: root, env: process.env }),
+      resolveConfig({ explicitPath: join(root, "mine.json"), cwd: root, env: process.env }),
     );
     expect(failure.code).toBe("policy_denied");
     expect(failure.message).toContain("Conductor's config");

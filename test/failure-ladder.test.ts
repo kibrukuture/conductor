@@ -93,8 +93,7 @@ describe("failure classes and the ladder", () => {
     expect(digestFor("merge_failed", { files: ["x.ts", "y.ts"] }).files).toEqual(["x.ts", "y.ts"]);
   });
 
-  test("escalation is on by default and has no cap: a stuck step always climbs again", async () => {
-    expect(DEFAULT_CONFIG.policy.escalation.enabled).toBe(true);
+  test("escalation has no cap: a stuck step always climbs again", async () => {
     const blocked = seed(3);
     expect(await escalateBlockedSteps({ db: blocked.db, config: DEFAULT_CONFIG, now: () => NOW })).toBe(1);
     expect(stepOf(blocked.db).status).toBe("ready");

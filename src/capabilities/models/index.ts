@@ -32,7 +32,6 @@ export {
 } from "#src/capabilities/models/model-catalog.ts";
 export {
   EFFORT_LEVELS,
-  estimatedCost,
   formatModelSpec,
   inferRole,
   kindRole,

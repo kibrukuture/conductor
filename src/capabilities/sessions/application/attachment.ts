@@ -116,7 +116,7 @@ export function requestAttachment(host: SessionAttachmentHost, sessionId: string
     sessionId,
     kind: "plan_approval",
     payload: { scope: "attachment", classification, request },
-    channel: host.config.approvals.channels[0] ?? "cli",
+    channel: host.config.notifications.channels[0] ?? "cli",
     expiresAt: now + host.config.approvals.planExpiryMinutes * 60_000,
     now,
   });

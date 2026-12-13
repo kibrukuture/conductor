@@ -19,7 +19,6 @@ import { asRecord, ConductorError, hashString, mustExist, parseRecord } from "#s
 
 export { createPlan, updatePlan } from "#src/capabilities/plans/application/plan-authoring.ts";
 export type { PlanLifecycleHost } from "#src/capabilities/plans/application/plan-host.ts";
-export { APPROACH_FILE, APPROACH_STEP_KEY } from "#src/capabilities/plans/application/plan-host.ts";
 
 interface StoredClassification {
   score: number;

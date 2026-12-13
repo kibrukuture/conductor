@@ -14,8 +14,7 @@ import { join } from "node:path";
 import { OpenCodeProgram } from "#src/runtime/program/opencode-program.ts";
 import { sandboxProfile } from "#src/runtime/program/sandbox-profile.ts";
 import type { RuntimeEvent } from "#src/runtime/runtime.ts";
-import { mergeConfig } from "#src/shared/config.ts";
-import { DEFAULT_CONFIG } from "#src/shared/config-defaults.ts";
+import { readOwnerSettings } from "#src/shared/config.ts";
 import { ConductorError, mustExist } from "#src/shared/core.ts";
 
 const rootDirs: string[] = [];
@@ -208,14 +207,14 @@ describe("the agent settings", () => {
   const opencode = { bin: "opencode", model: "local/small", provider: PROVIDER };
 
   test("are read from Conductor's config", () => {
-    const config = mergeConfig(structuredClone(DEFAULT_CONFIG), { runtime: { id: "opencode", opencode } });
+    const config = readOwnerSettings({ runtime: { id: "opencode", opencode } });
     expect(mustExist(config.runtime.opencode, "settings").model).toBe("local/small");
   });
 
   test("refuse a model of another provider", () => {
     const wrong = { ...opencode, model: "cloud/large" };
-    expect(() =>
-      mergeConfig(structuredClone(DEFAULT_CONFIG), { runtime: { id: "opencode", opencode: wrong } }),
-    ).toThrow("the model must belong to the provider");
+    expect(() => readOwnerSettings({ runtime: { id: "opencode", opencode: wrong } })).toThrow(
+      "the model must belong to the provider",
+    );
   });
 });

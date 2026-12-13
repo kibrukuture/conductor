@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { estimatedCost, inferRole, resolveModel, SqliteModelHealth } from "#src/capabilities/models/routing.ts";
+import { inferRole, resolveModel, SqliteModelHealth } from "#src/capabilities/models/routing.ts";
 import { audit } from "#src/engine/domain.ts";
 import type { SessionRow, StepRow } from "#src/engine/rows.ts";
 import { getSession } from "#src/engine/store.ts";
@@ -27,7 +27,7 @@ export async function switchSessionModel(host: ModelRoutingHost, sessionId: stri
 }
 
 export function recordModelFailure(host: ModelRoutingHost, model: string, now: number): void {
-  const cooldown = now + host.config.models.cooldownMs;
+  const cooldown = now + host.config.modelRestMs;
   host.db
     .query(
       `INSERT INTO model_health (model, failures, cooldown_until, updated_at) VALUES (?, 1, ?, ?)
@@ -77,13 +77,7 @@ export async function applyModelRouting(
   const health = new SqliteModelHealth(host.db);
   let requested = step.model ?? undefined;
   for (;;) {
-    const prices = host.config.models.prices;
-    const rank =
-      role === "execute" && host.config.policy.preferCheapExecution && Object.keys(prices).length > 0
-        ? (a: { model: string }, b: { model: string }) =>
-            estimatedCost(a.model, prices) - estimatedCost(b.model, prices)
-        : undefined;
-    const resolved = resolveModel({ roles: catalog }, role, health, now, requested, { rank });
+    const resolved = resolveModel({ roles: catalog }, role, health, now, requested);
     if (!resolved.model) {
       audit(host.db, now, "system", "session.model_exhausted", "session", session.id, undefined, {
         role,

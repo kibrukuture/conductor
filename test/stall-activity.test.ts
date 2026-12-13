@@ -23,7 +23,7 @@ function setup(options: { stale?: boolean; unreadable?: boolean } = {}): { ctx: 
     workspaceRoot: ctx.root,
     config: {
       ...DEFAULT_CONFIG,
-      policy: { ...DEFAULT_CONFIG.policy },
+
       daemon: { ...DEFAULT_CONFIG.daemon, stallMs: STALL_MS, maxRunMs: MAX_RUN_MS },
     },
   });

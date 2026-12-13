@@ -126,7 +126,7 @@ function main(): number {
   const dir = mkdtempSync(join(tmpdir(), "conductor-mutants-"));
   const rows: { id: string; result: string; note: string }[] = [];
   try {
-    for (const entry of ["src", "test", "bench", "package.json", "tsconfig.json", "conductor.json", "biome.json"]) {
+    for (const entry of ["src", "test", "bench", "package.json", "tsconfig.json"]) {
       cpSync(join(root, entry), join(dir, entry), { recursive: true });
     }
     symlinkSync(join(root, "node_modules"), join(dir, "node_modules"), "dir");

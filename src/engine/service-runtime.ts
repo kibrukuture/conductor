@@ -1,8 +1,6 @@
 import { z } from "zod";
 import type { ComposedPrompt } from "#src/agent/prompt.ts";
-import type { Skill } from "#src/agent/skills.ts";
 import * as approvalFlow from "#src/capabilities/approvals/index.ts";
-import * as compactionLifecycle from "#src/capabilities/compaction/index.ts";
 import { withEffect } from "#src/capabilities/effects/index.ts";
 import type { ConductorCheck, ProjectPreparation, ProjectTestRun } from "#src/capabilities/enforcement/index.ts";
 import * as planLifecycle from "#src/capabilities/plans/index.ts";
@@ -19,7 +17,6 @@ import type { RunPort } from "#src/capabilities/runs/application/port.ts";
 import {
   dispatchReadySteps,
   type RecoveryReport,
-  type RunRow,
   reapStalledRuns,
   reapTimedOutRuns,
   reapWorktrees,
@@ -56,7 +53,6 @@ const finishReadyPlansRowSchema = z.object({ attempts: z.number(), last_head: z.
 
 export abstract class ServiceRuntime extends ServicePlans {
   abstract readonly runs: RunPort;
-  abstract readonly skills: Skill[];
   abstract readonly tickLoop: TickLoop;
   abstract override readonly health: ConnectionHealth;
   abstract override readonly metrics?: Metrics;
@@ -180,16 +176,6 @@ export abstract class ServiceRuntime extends ServicePlans {
   enqueueWriteBacks(now = this.now()): number {
     return planLifecycle.enqueueWriteBacks(this, now);
   }
-
-  checkCanaryOutcome(run: RunRow, payload: Record<string, unknown>, now: number): void {
-    compactionLifecycle.checkCanaryOutcome(this, run, payload, now);
-  }
-
-  /**
-   * The safe-boundary compaction: never while a run is in flight, always
-   * recoverable (the tape is untouched), always audited and verified by a canary
-   * on the next prompt.
-   */
 
   async probeRuntimeHealth(now = this.now()): Promise<number> {
     return sessionAttachment.probeRuntimeHealth(this, now);

@@ -6,20 +6,14 @@ export interface PromptContext {
   files?: { path: string; content: string }[] | undefined;
   taskBody?: string | undefined;
   neighborSteps?: { key: string; title: string; status: string }[] | undefined;
-  /** Written approach produced by the approach step, when the plan has one. */
-  approachFile?: string | undefined;
   /** The chat is near its context limit; re-read the plan before acting. */
   contextPressure?: boolean | undefined;
-  /** Conductor's own rule notes that apply to this step (never the project's). */
-  skills?: string | undefined;
   /** Seven-section structured checkpoint for a handoff. */
   checkpoint?: string | undefined;
   /** Recalled memories for this step, already capped by the memory budget. */
   memory?: string | undefined;
   /** The step depends on an external fact; research first and cite it. */
   researchInstruction?: string | undefined;
-  /** The step touches a user surface; exercise it and record what happened. */
-  dogfoodInstruction?: string | undefined;
   /** The step kept failing; how Conductor wants this attempt approached. */
   repairOrders?: string | undefined;
 }
@@ -177,17 +171,14 @@ function renderContext(context: PromptContext | undefined): string {
   if (context.taskBody) parts.push(context.taskBody);
   // First: the context is cut from its end, and these orders must survive.
   if (context.repairOrders) parts.push(`## How to approach this attempt\n${context.repairOrders}`);
-  if (context.approachFile) parts.push(`Approach file: ${context.approachFile}`);
   if (context.contextPressure) {
     parts.push(
       "Context pressure: this chat is near its limit. Continue from the Plan section of this message, do not rely on memory.",
     );
   }
-  if (context.skills) parts.push(`Conductor rules (apply these):\n${context.skills}`);
   if (context.checkpoint) parts.push(`## Checkpoint\n${context.checkpoint}`);
   if (context.memory) parts.push(`Relevant memory:\n${context.memory}`);
   if (context.researchInstruction) parts.push(context.researchInstruction);
-  if (context.dogfoodInstruction) parts.push(context.dogfoodInstruction);
   if (context.neighborSteps?.length) {
     parts.push(
       `Plan neighbors:\n${context.neighborSteps.map((s) => `- ${s.key}: ${s.title} (${s.status})`).join("\n")}`,

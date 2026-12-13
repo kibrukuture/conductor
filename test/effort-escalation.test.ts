@@ -41,7 +41,6 @@ function setup(options: { canSwitch: boolean } = { canSwitch: true }) {
       ...DEFAULT_CONFIG,
       models: {
         roles: { plan: [], execute: ["m#low", "m#medium", "m#high", "m#max"], review: [] },
-        cooldownMs: 300_000,
         prices: {},
       },
     },

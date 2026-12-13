@@ -5,9 +5,6 @@ import type { RuntimeAdapter } from "#src/runtime/runtime.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 import type { Logger } from "#src/shared/logging.ts";
 
-export const APPROACH_STEP_KEY = "__approach";
-export const APPROACH_FILE = ".conductor/approach.md";
-
 export type ApprovalInput = Parameters<typeof createApproval>[1];
 
 export interface PlanLifecycleHost {

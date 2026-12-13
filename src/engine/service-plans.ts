@@ -26,10 +26,6 @@ export abstract class ServicePlans extends ServiceModels {
     return planLifecycle.proposePlan(this, input);
   }
 
-  async planNewTasks(limit = 10): Promise<number> {
-    return planLifecycle.planNewTasks(this, limit);
-  }
-
   async planIdeaTasks(): Promise<number> {
     return planLifecycle.planIdeaTasks(this);
   }

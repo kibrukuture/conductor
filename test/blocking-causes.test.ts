@@ -37,14 +37,12 @@ function repo(options: { ignoreEngine?: boolean } = {}): string {
   return root;
 }
 
-function setup(root: string, runtime: FakeRuntime, autoCommit: "off" | "onStep" = "onStep") {
+function setup(root: string, runtime: FakeRuntime) {
   const db = openDatabase(":memory:");
   const clock = new FixedClock(NOW);
   runtime.addSession("rt-1", "ws");
   const config = {
     ...DEFAULT_CONFIG,
-    policy: { ...DEFAULT_CONFIG.policy, isolateWorktrees: true },
-    git: { ...DEFAULT_CONFIG.git, autoCommit },
   };
   const conductor = new Conductor({ db, clock, runtime, config, ownerId: "daemon", workspaceRoot: root });
   const workspace = conductor.registerWorkspace({ name: "w", rootPath: root });
@@ -131,16 +129,6 @@ describe("uncommitted agent work", () => {
     expect(await state.conductor.verifyStep(stepOf(state))).toBe(false);
     expect(stepOf(state).status).toBe("repairing");
     expect(repairKind(state)).toBe("commit_refused");
-  });
-
-  test("with auto-commit off, a dirty worktree asks for a commit, not a conflict resolution", async () => {
-    const root = repo();
-    const state = setup(root, new FakeRuntime(), "off");
-    const worktree = await succeededRun(state);
-    writeFileSync(join(worktree, "added.txt"), "added\n");
-
-    expect(await state.conductor.verifyStep(stepOf(state))).toBe(false);
-    expect(repairKind(state)).toBe("binding_missing");
   });
 });
 

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { z } from "zod";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
-import { type ConductorConfig, DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { FixedClock, mustExist, mustExist as mustExistRow } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { checkedRow, checkedRows, countRowSchema } from "#src/shared/schema.ts";
@@ -12,7 +12,7 @@ const PROJECT_ROOT = projectDir();
 
 const DAY = 86_400_000;
 
-function setup(memory: Partial<ConductorConfig["memory"]> = {}) {
+function setup(maxMemories = DEFAULT_CONFIG.maxMemories) {
   const db = openDatabase(":memory:");
   const clock = new FixedClock(1_700_000_000_000);
   const runtime = new FakeRuntime({ now: () => clock.now() });
@@ -23,7 +23,7 @@ function setup(memory: Partial<ConductorConfig["memory"]> = {}) {
     runtime,
     ownerId: "daemon-a",
     workspaceRoot: PROJECT_ROOT,
-    config: { ...DEFAULT_CONFIG, memory: { ...DEFAULT_CONFIG.memory, ...memory } },
+    config: { ...DEFAULT_CONFIG, maxMemories },
   });
   const workspace = mustExist(
     conductor.registerWorkspace({ name: "m", rootPath: PROJECT_ROOT }),
@@ -46,27 +46,8 @@ describe("memory consolidation", () => {
     expect(mustExist(rows[0], "rows[0]").text).toBe("we   USE wal MODE");
   });
 
-  test("an old unlinked memory is dropped when the window is set", () => {
-    const ctx = setup({ consolidateDays: 1 });
-    ctx.conductor.remember({ workspaceId: ctx.workspace.id, kind: "note", text: "old fact" });
-    const counts = ctx.conductor.consolidateMemories(ctx.clock.now() + 2 * DAY);
-    expect(counts.stale).toBe(1);
-    expect(
-      mustExistRow(checkedRow(countRowSchema, ctx.db.query("SELECT COUNT(*) AS n FROM memories").get()), "row").n,
-    ).toBe(0);
-  });
-
-  test("0 disables the stale window", () => {
-    const ctx = setup({ consolidateDays: 0 });
-    ctx.conductor.remember({ workspaceId: ctx.workspace.id, kind: "note", text: "old fact" });
-    expect(ctx.conductor.consolidateMemories(ctx.clock.now() + 365 * DAY).stale).toBe(0);
-    expect(
-      mustExistRow(checkedRow(countRowSchema, ctx.db.query("SELECT COUNT(*) AS n FROM memories").get()), "row").n,
-    ).toBe(1);
-  });
-
   test("the per-workspace cap drops the oldest unlinked memories", () => {
-    const ctx = setup({ maxPerWorkspace: 2 });
+    const ctx = setup(2);
     ctx.conductor.remember({ workspaceId: ctx.workspace.id, kind: "note", text: "first memory" });
     ctx.clock.advance(10);
     ctx.conductor.remember({ workspaceId: ctx.workspace.id, kind: "note", text: "second memory" });
@@ -82,7 +63,7 @@ describe("memory consolidation", () => {
   });
 
   test("a plan-linked memory survives even when old and over the cap", () => {
-    const ctx = setup({ consolidateDays: 1, maxPerWorkspace: 1 });
+    const ctx = setup(0);
     ctx.conductor.attachSession(ctx.session.id, "tester");
     const plan = ctx.conductor.createPlan({
       sessionId: ctx.session.id,
@@ -94,8 +75,8 @@ describe("memory consolidation", () => {
     ctx.clock.advance(10);
     ctx.conductor.remember({ workspaceId: ctx.workspace.id, kind: "note", text: "newer unlinked" });
     const counts = ctx.conductor.consolidateMemories(ctx.clock.now() + 5 * DAY);
-    // Only the unlinked one is stale; the linked one is exempt.
-    expect(counts.stale).toBe(1);
+    // Only the unlinked one is over the cap; the linked one is exempt.
+    expect(counts.overflow).toBe(1);
     const texts = checkedRows(z.object({ text: z.string() }), ctx.db.query("SELECT text FROM memories").all()).map(
       (r) => r.text,
     );

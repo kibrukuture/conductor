@@ -5,7 +5,7 @@ import { lintAcceptance } from "#src/agent/acceptance.ts";
 import { parsePlanProposal, validateProposal } from "#src/agent/planner.ts";
 import { composePrompt } from "#src/agent/prompt.ts";
 import { attributeFailure } from "#src/agent/verify.ts";
-import { estimatedCost, modelCost, parseModelSpec, readUsage, resolveModel } from "#src/capabilities/models/index.ts";
+import { modelCost, parseModelSpec, readUsage, resolveModel } from "#src/capabilities/models/index.ts";
 import { indexFor, recall, remember, sanitizeFtsQuery, searchIndex } from "#src/engine/domain.ts";
 import { constantTimeEquals, extractChallenge, normalizeWebhook, verifySignature } from "#src/runtime/webhooks.ts";
 import { mustExist } from "#src/shared/core.ts";
@@ -223,9 +223,6 @@ describe("bench: routing and cost", () => {
   });
   test("64 usage shape fallback", () => {
     expect(readUsage({ inputTokens: 5, outputTokens: 2 })).toEqual({ input: 5, output: 2 });
-  });
-  test("65 an unpriced model is infinitely expensive to rank", () => {
-    expect(estimatedCost("unknown", {})).toBe(Number.POSITIVE_INFINITY);
   });
 });
 

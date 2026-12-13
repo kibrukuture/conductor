@@ -21,7 +21,7 @@ function setup(maxTokens = 300) {
     runtime,
     ownerId: "daemon-a",
     workspaceRoot: root,
-    config: { ...DEFAULT_CONFIG, memory: { ...DEFAULT_CONFIG.memory, maxTokens } },
+    config: { ...DEFAULT_CONFIG, prompt: { ...DEFAULT_CONFIG.prompt, memoryTokens: maxTokens } },
   });
   const workspace = mustExist(
     conductor.registerWorkspace({ name: "m", rootPath: root }),
