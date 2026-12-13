@@ -5,8 +5,15 @@ import { CHECK_RULES, type CheckRule } from "#src/capabilities/enforcement/domai
 import type { CheckDiagnostic } from "#src/capabilities/enforcement/domain/verdict.ts";
 import { openProjectCommand } from "#src/runtime/program/project-command.ts";
 
+export interface TestFailure extends CheckDiagnostic {
+  /** The names of the tests that failed, when Bun got as far as naming them. */
+  readonly failedTests?: readonly string[];
+  /** Every failure Bun counted, files that could not be loaded included. */
+  readonly failCount?: number;
+}
+
 /** Runs the tests of one commit. Null means they ran and passed. */
-export type ProjectTestRun = (targetRoot: string, ref: string) => Promise<CheckDiagnostic | null>;
+export type ProjectTestRun = (targetRoot: string, ref: string) => Promise<TestFailure | null>;
 
 const TEST_TIMEOUT_MS = 10 * 60_000;
 const OUTPUT_CHARS = 5000;
@@ -22,6 +29,13 @@ function ranCount(reportPath: string): number {
   const head = /<testsuites\b[^>]*>/.exec(readFileSync(reportPath, "utf8"))?.[0] ?? "";
   const countOf = (name: string) => Number(new RegExp(`\\b${name}="(\\d+)"`).exec(head)?.[1] ?? 0);
   return countOf("tests") - countOf("skipped");
+}
+
+/** What failed. A test can print such lines too, and that only adds failures. */
+function countFailures(output: string): Pick<TestFailure, "failedTests" | "failCount"> {
+  const failedTests = [...output.matchAll(/^\(fail\) (.+?)(?: \[[\d.]+m?s\])?$/gm)].map((match) => match[1] ?? "");
+  const counts = [...output.matchAll(/^ *(\d+) (?:fail|errors?)$/gm)].map((match) => Number(match[1]));
+  return { failedTests, failCount: Math.max(failedTests.length, ...counts) };
 }
 
 /**
@@ -55,11 +69,13 @@ export const runProjectTests: ProjectTestRun = async (targetRoot, ref) => {
         new Response(child.stderr).text(),
         child.exited,
       ]);
-      const output = `${stdout}\n${stderr}`.trim().slice(-OUTPUT_CHARS);
+      const fullOutput = `${stdout}\n${stderr}`.trim();
+      const output = fullOutput.slice(-OUTPUT_CHARS);
       if (child.signalCode !== null)
         return finding(CHECK_RULES.testsFailed, `they were stopped after 10 minutes\n${output}`);
       if (ranCount(reportPath) === 0) return finding(CHECK_RULES.noTests, output);
-      return exitCode === 0 ? null : finding(CHECK_RULES.testsFailed, output);
+      if (exitCode === 0) return null;
+      return { ...finding(CHECK_RULES.testsFailed, output), ...countFailures(fullOutput) };
     } finally {
       testCommand.close();
     }

@@ -7,6 +7,7 @@ import { type AcceptanceCriterion, runAcceptance } from "#src/agent/verify.ts";
 import { withEffect } from "#src/capabilities/effects/index.ts";
 import {
   CHECK_RULES,
+  type CheckDiagnostic,
   type CheckState,
   type CheckVerdict,
   type ConductorCheck,
@@ -18,6 +19,11 @@ import {
 } from "#src/capabilities/enforcement/index.ts";
 import { resolveModel, SqliteModelHealth } from "#src/capabilities/models/index.ts";
 import { STRONGER_ROLE } from "#src/capabilities/plans/application/escalation.ts";
+import {
+  findingsAdded,
+  isOldTestFailure,
+  recordLeftFindings,
+} from "#src/capabilities/plans/application/evidence/old-findings.ts";
 import {
   recordedCommandSpecs,
   recordedExitFailure,
@@ -190,9 +196,10 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
       async (context) => {
         // The plan branch's exact commit is judged, never whatever the main folder has checked out.
         const ref = plan.branch ? (head ?? plan.branch) : null;
-        const codeVerdict = host.checkTarget(workspace.root_path, { ref });
+        const planBase = { root: workspace.root_path, base: plan.base_commit };
+        const codeVerdict = newFindingsOnly(host, planBase, host.checkTarget(workspace.root_path, { ref }));
         const testFailure = isPassingState(codeVerdict.state)
-          ? await host.testTarget(workspace.root_path, ref ?? "HEAD")
+          ? await newTestFailure(host, planBase, ref ?? "HEAD")
           : null;
         const verdict = testFailure
           ? { ...codeVerdict, state: stateOfDiagnostics([testFailure]), diagnostics: [testFailure] }
@@ -339,6 +346,42 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
     });
   }
   return ran;
+}
+
+interface PlanBase {
+  readonly root: string;
+  readonly base: string | null;
+}
+
+/**
+ * The verdict without what the project already had when the plan started. A
+ * project with no code yet has nothing old: an empty base excuses nothing.
+ */
+function newFindingsOnly(host: FinalGateHost, { root, base }: PlanBase, verdict: CheckVerdict): CheckVerdict {
+  if (isPassingState(verdict.state) || verdict.state === "error" || base === null) return verdict;
+  if (verdict.diagnostics.some((entry) => entry.ruleId === CHECK_RULES.noSourceFiles.id)) return verdict;
+  const added = findingsAdded(host.checkTarget, { root, base }, verdict);
+  if (added.kind === "unknown") return verdict;
+  const oldCount = verdict.diagnostics.length - added.diagnostics.length;
+  if (added.diagnostics.length === 0) {
+    recordLeftFindings(host.db, host.now(), root, {
+      tree: verdict.treeHash,
+      checker: verdict.checkerVersion,
+      count: oldCount,
+    });
+  }
+  return { ...verdict, state: stateOfDiagnostics(added.diagnostics), diagnostics: added.diagnostics };
+}
+
+/** The failure of the plan's tests, or null when they pass or only fail where they failed before the plan. */
+async function newTestFailure(
+  host: FinalGateHost,
+  { root, base }: PlanBase,
+  ref: string,
+): Promise<CheckDiagnostic | null> {
+  const failure = await host.testTarget(root, ref);
+  if (!failure || base === null) return failure;
+  return isOldTestFailure(failure, await host.testTarget(root, base)) ? null : failure;
 }
 
 interface FinalFailure {

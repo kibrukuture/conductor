@@ -20,6 +20,7 @@ export {
   renderBriefing,
 } from "#src/capabilities/plans/application/briefing-render.ts";
 export { type EscalationHost, escalateBlockedSteps } from "#src/capabilities/plans/application/escalation.ts";
+export { readLeftFindings } from "#src/capabilities/plans/application/evidence/old-findings.ts";
 export { reviewStep, settleStepReview } from "#src/capabilities/plans/application/failure/step-review.ts";
 export {
   classifyCheckFailure,
@@ -27,6 +28,7 @@ export {
   runFinalGates,
 } from "#src/capabilities/plans/application/final-gates.ts";
 export { cancelIdea } from "#src/capabilities/plans/application/idea/cancel-idea.ts";
+export { advanceCleanUp, type CleanUpHost, planSteps } from "#src/capabilities/plans/application/idea/clean-up.ts";
 export {
   latestIdeaId,
   listUnfinishedIdeas,

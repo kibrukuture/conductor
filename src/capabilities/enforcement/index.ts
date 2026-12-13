@@ -3,7 +3,9 @@ export {
   findScriptCommand,
   renderCodeRules,
 } from "#src/capabilities/enforcement/application/code-rules.ts";
+export { countImporters } from "#src/capabilities/enforcement/application/importer-count.ts";
 export {
+  type PreparationScope,
   type ProjectPreparation,
   prepareProject,
 } from "#src/capabilities/enforcement/application/project-setup.ts";
@@ -15,7 +17,11 @@ export {
   runConductorCheck,
 } from "#src/capabilities/enforcement/application/run-check.ts";
 export { scanSyntax } from "#src/capabilities/enforcement/application/syntax-scan.ts";
-export { type ProjectTestRun, runProjectTests } from "#src/capabilities/enforcement/application/test-run.ts";
+export {
+  type ProjectTestRun,
+  runProjectTests,
+  type TestFailure,
+} from "#src/capabilities/enforcement/application/test-run.ts";
 export { COMPILER_OPTIONS, libsFor } from "#src/capabilities/enforcement/domain/compiler-options.ts";
 export {
   PROJECT_RULES,

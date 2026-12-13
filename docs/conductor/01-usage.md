@@ -73,6 +73,10 @@ that is down, a reply that never comes and a plan that cannot be read are tried 
 without end. When `conductor daemon` already works in the project, `run` hands it the
 idea and shows its progress.
 
+`conductor run` without an idea finishes what is open. In a project Conductor did not
+write it then rewrites the old code to its own rules, in small merges, until
+`conductor check` finds nothing. The daemon does the same whenever no order is open.
+
 ## CLI
 
 ```
