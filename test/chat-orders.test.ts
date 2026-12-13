@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterAll, afterEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,6 +18,7 @@ import { type Clock, ConductorError, mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { messageOf } from "#test/checked-reads.ts";
 import { projectDir, standInProject } from "#test/conductor-fixture.ts";
+import { deleteToolDirs, testToolbox } from "#test/tool-fixture.ts";
 
 const CONFIG = { ...DEFAULT_CONFIG, daemon: { ...DEFAULT_CONFIG.daemon, tickMs: 5 } };
 const step = {
@@ -49,7 +50,7 @@ class ChatRuntime extends FakeRuntime {
         this.questions.push(text);
         const reply = this.replyTo(text);
         onUpdate({ kind: "thought", text: "The owner wants the notes." });
-        onUpdate({ kind: "action", id: "1", text: "Read notes.md", state: "done" });
+        onUpdate({ kind: "action", id: "1", tool: "read", text: "Read notes.md", state: "done" });
         onUpdate({ kind: "text", text: reply.slice(0, 5) });
         if (reply !== "wait") return reply;
         const stopped = Promise.withResolvers<string>();
@@ -96,6 +97,7 @@ function engine(folderPath?: string) {
   return { conductor, db, root, runtime };
 }
 
+const { toolbox: TOOLBOX } = testToolbox();
 const copiedTexts: string[] = [];
 const movedEngines: ReturnType<typeof engine>[] = [];
 
@@ -106,7 +108,15 @@ function chatHost(conductor: Conductor): ChatHost {
     return chatHost(moved.conductor);
   };
   const copyText = (text: string) => copiedTexts.push(text);
-  return { conductor, config: CONFIG, configPath: "unused", startWork: () => undefined, copyText, openProject };
+  return {
+    conductor,
+    config: CONFIG,
+    configPath: "unused",
+    startWork: () => undefined,
+    copyText,
+    openProject,
+    toolbox: TOOLBOX,
+  };
 }
 
 /** Types into a chat and closes it again. Every piece is one chunk, as a terminal sends it. */
@@ -261,7 +271,13 @@ test("what a helper found after the answer is shown and said too", async () => {
   const { conductor, db, runtime } = engine();
   const isSaid = (text: string) => () => listChatMessages(db).at(-1)?.body === text;
   const tellLater = () => {
-    runtime.tellLater({ kind: "action", id: "h", text: "Newest Bun: Searched the web: bun", state: "active" });
+    runtime.tellLater({
+      kind: "action",
+      id: "h",
+      tool: "read",
+      text: "Newest Bun: Searched the web: bun",
+      state: "active",
+    });
     runtime.tellLater({ kind: "text", text: "Bun is at **1.4.5**." });
     return true;
   };
@@ -343,6 +359,8 @@ test("an order from the command line is in the chat, and clearing keeps what is 
 }, 30_000);
 
 const ownHome = process.env["HOME"];
+afterAll(deleteToolDirs);
+
 afterEach(() => {
   process.env["HOME"] = ownHome;
 });

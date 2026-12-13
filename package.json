@@ -42,6 +42,7 @@
   },
   "dependencies": {
     "@biomejs/biome": "^2.6.10",
+    "@modelcontextprotocol/client": "2.5.0",
     "@trycua/cua": "0.31.18",
     "@types/bun": "^1.4.5",
     "typescript-compiler": "npm:typescript@6.0.3",

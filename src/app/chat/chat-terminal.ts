@@ -10,7 +10,7 @@ import {
 } from "#src/app/chat/attached-file.ts";
 import { stopWork } from "#src/app/chat/background-run.ts";
 import { ChangeViewport } from "#src/app/chat/change-viewport.ts";
-import { drawChat } from "#src/app/chat/chat-frame.ts";
+import { drawChatWithTools } from "#src/app/chat/chat-frame.ts";
 import {
   addChatMessage,
   addMissingOrders,
@@ -25,6 +25,7 @@ import { COMMANDS, commandEntries, fileEntries, fileQuery, type MenuEntry } from
 import { chooseModel, listModelOptions, type ModelOption } from "#src/app/chat/model-option.ts";
 import { OwnerConversation, visibleText } from "#src/app/chat/owner-conversation.ts";
 import { TextMarker, unwrappedText } from "#src/app/chat/text-marker.ts";
+import { ToolControl } from "#src/app/chat/tool-control.ts";
 import { undoOrder } from "#src/app/chat/undo-order.ts";
 import { LiveTerminal, type TerminalOutput, type TextCursor } from "#src/app/live/live-terminal.ts";
 import { isEnded } from "#src/app/live/run-frame.ts";
@@ -37,6 +38,8 @@ import type { OwnerFile } from "#src/engine/domain/task-files.ts";
 import { getTask } from "#src/engine/domain.ts";
 import type { Conductor } from "#src/engine/service.ts";
 import type { AgentUpdate } from "#src/runtime/runtime/types.ts";
+import { openToolGate } from "#src/runtime/toolbox/tool-gate.ts";
+import type { Toolbox } from "#src/runtime/toolbox/toolbox.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 import { messageOf } from "#src/shared/core.ts";
 import { isDaemonAlive } from "#src/telemetry/selfcheck.ts";
@@ -48,6 +51,8 @@ export interface ChatHost {
   /** Asked again and again: starts the work when orders are open and nobody builds them. */
   readonly startWork: () => void;
   readonly copyText: (text: string) => void;
+  /** The owner's connected services, the same in every project. */
+  readonly toolbox: Toolbox;
   /** Said when the chat opens, such as why it works in another folder. */
   readonly openingText?: string | undefined;
   /** The same chat in another project. */
@@ -84,6 +89,13 @@ function readBase(root: string): string {
   return git(root, ["rev-parse", "--git-dir"]).code === 0 ? mainBranch(root) : "";
 }
 
+function toolNames(toolbox: Toolbox): string {
+  return toolbox
+    .usableTools()
+    .map(({ id }) => id)
+    .join(" ");
+}
+
 /** `conductor` without arguments in a terminal: the owner says what to build and watches it happen. */
 export class ChatTerminal {
   private host: ChatHost;
@@ -91,6 +103,10 @@ export class ChatTerminal {
   private readonly liveTerminal: LiveTerminal;
   private changeViewport: ChangeViewport;
   private chatSession: OwnerConversation;
+  private readonly toolControl: ToolControl;
+  private readonly toolGate: ReturnType<typeof openToolGate>;
+  /** The tools the open agent was told about. */
+  private knownTools = "";
   private readonly decoder = new KeyDecoder();
   private readonly textMarker = new TextMarker();
   private readonly isColor = !process.env["NO_COLOR"];
@@ -128,6 +144,8 @@ export class ChatTerminal {
     this.terminal = terminal;
     this.liveTerminal = new LiveTerminal(terminal, { hasInput: true });
     this.changeViewport = new ChangeViewport(host.conductor);
+    this.toolControl = new ToolControl(host.toolbox, () => this.redraw());
+    this.toolGate = openToolGate(host.toolbox);
     this.chatSession = this.newConversation();
     this.base = readBase(host.conductor.workspaceRoot);
     this.noticeText = host.openingText ?? null;
@@ -140,6 +158,7 @@ export class ChatTerminal {
   /** Runs until the owner closes it. */
   async run(input: AsyncIterable<Uint8Array>): Promise<void> {
     await this.refresh();
+    this.knownTools = toolNames(this.host.toolbox);
     if (this.host.config.runtime.opencode) this.chatSession.warmUp();
     const timer = setInterval(() => {
       this.beat += 1;
@@ -154,7 +173,10 @@ export class ChatTerminal {
     } finally {
       clearInterval(timer);
       this.chatSession.close();
+      this.toolControl.endAnswer();
+      this.toolGate.close();
       this.liveTerminal.close();
+      await this.host.toolbox.close();
     }
   }
 
@@ -172,7 +194,7 @@ export class ChatTerminal {
       this.show([...lines.slice(0, -1), ...noticeLine], null);
       return;
     }
-    const frame = drawChat(
+    const frame = drawChatWithTools(
       {
         project: this.projectName(),
         base: this.base,
@@ -187,17 +209,19 @@ export class ChatTerminal {
         answerState: this.answerState,
         answerText: visibleText(this.answerState.answerText),
         workTexts: this.workTexts,
+        toolRequest: this.toolControl.request(),
         isStopped: this.host.conductor.isKilled(),
         scrollOffset: this.scrollOffset,
       },
+      this.toolControl.view(),
       options,
     );
     this.scrollLimit = frame.scrollLimit;
-    this.show(frame.lines, frame.cursor);
+    this.show(frame.lines, frame.cursor, frame.splitX);
   }
 
-  private show(lines: readonly string[], cursor: TextCursor | null): void {
-    const shownLines = this.textMarker.draw(lines);
+  private show(lines: readonly string[], cursor: TextCursor | null, splitX: number | null = null): void {
+    const shownLines = this.textMarker.draw(lines, splitX);
     this.liveTerminal.draw(shownLines, this.textMarker.isHeld() ? null : cursor);
   }
 
@@ -267,12 +291,24 @@ export class ChatTerminal {
       return;
     }
     this.noticeText = null;
+    if (this.handleToolKey(event)) return;
     if (event.kind === "paste") {
       this.handlePaste(event.text);
       return;
     }
     if (event.kind === "key" && (this.handleMenuKey(event.name) || this.handleChatKey(event.name))) return;
     this.setComposer(applyKey(this.composerState, event));
+  }
+
+  /** A question about a tool comes before everything else, then the open toolbox. */
+  private handleToolKey(event: KeyEvent): boolean {
+    if (this.toolControl.request()) {
+      this.toolControl.handleRequestKey(event);
+      return true;
+    }
+    if (!this.toolControl.isOpen()) return false;
+    this.toolControl.handleKey(event);
+    return true;
   }
 
   private handleChatKey(name: Extract<KeyEvent, { kind: "key" }>["name"]): boolean {
@@ -317,6 +353,7 @@ export class ChatTerminal {
     }
     this.lastQuitAt = now;
     this.changeViewport.close();
+    this.toolControl.close();
     this.modelEntries = null;
     if (this.composerState.text || this.composerState.files.length > 0) {
       this.setComposer({ ...EMPTY_COMPOSER_STATE, history: this.composerState.history });
@@ -467,6 +504,7 @@ export class ChatTerminal {
 
   private busyLine(): string | null {
     if (!this.busyText) return null;
+    if (this.toolControl.request()) return "Waiting for your answer";
     const seconds = Math.floor((Date.now() - this.busyAt) / 1000);
     const waitingCount = this.waitingMessages.length;
     const waitingText = waitingCount > 0 ? `    ${waitingCount} more to read` : "";
@@ -477,7 +515,9 @@ export class ChatTerminal {
     const tellOwner = (text: string): void => {
       this.say(text);
     };
-    return new OwnerConversation(this.host.conductor, tellOwner, (update) => this.handleLater(update));
+    const { conductor, toolbox } = this.host;
+    const toolAccess = { toolbox, target: this.toolGate.target };
+    return new OwnerConversation(conductor, toolAccess, tellOwner, (update) => this.handleLater(update));
   }
 
   /** Helpers work on after an answer, and the agent speaks again when they are done. */
@@ -503,10 +543,18 @@ export class ChatTerminal {
   }
 
   private handleUpdate(update: AgentUpdate): void {
+    this.toolControl.handleUpdate(update);
     this.answerState = applyUpdate(this.answerState, this.ownerUpdate(update));
     if (update.kind === "text") this.busyText = visibleText(update.text) ? "Writing" : "Getting it ready";
     else this.busyText = this.answerState.steps.some((step) => step.state === "active") ? "Working" : "Thinking";
     this.redraw();
+  }
+
+  /** An agent learns its tools when it starts, so one that knows others starts again. The conversation goes on. */
+  private tellToolChange(): void {
+    const names = toolNames(this.host.toolbox);
+    if (names !== this.knownTools) this.chatSession.close();
+    this.knownTools = names;
   }
 
   /** The agent reads every message first: a question is answered, an order is built. */
@@ -518,6 +566,7 @@ export class ChatTerminal {
       const messageId = addChatMessage(db, { author: "owner", body, now: conductor.clock.now() });
       this.busyText = "Thinking";
       this.answerState = EMPTY_ANSWER_STATE;
+      this.tellToolChange();
       this.busyAt = Date.now();
       this.messages = listChatMessages(db);
       this.redraw();
@@ -556,6 +605,7 @@ export class ChatTerminal {
     } finally {
       this.busyText = null;
       this.answerState = EMPTY_ANSWER_STATE;
+      this.toolControl.endAnswer();
       await this.refresh();
     }
   }
@@ -612,6 +662,9 @@ export class ChatTerminal {
     switch (command) {
       case "/model":
         void this.openModels();
+        return;
+      case "/tools":
+        this.toolControl.open();
         return;
       case "/diff":
         this.openChanges();

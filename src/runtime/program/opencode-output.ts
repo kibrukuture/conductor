@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { AgentAction } from "#src/runtime/runtime/types.ts";
+import { sourceTitle, toolTitle } from "#src/runtime/toolbox/tool-source.ts";
 import { parseJson } from "#src/shared/core.ts";
 
 /** The lines of `opencode run --format json` that Conductor reads. Others are passed over. */
@@ -29,6 +30,7 @@ export const toolInputSchema = z.object({
   url: z.string().optional(),
   pattern: z.string().optional(),
   description: z.string().optional(),
+  tool: z.string().optional(),
 });
 
 const toolLineSchema = z.object({
@@ -75,6 +77,8 @@ export function readLastAction(output: string): AgentAction | null {
 export function actionTextOf(tool: string, input: z.infer<typeof toolInputSchema>): string {
   const path = input.path ?? input.filePath;
   const word = TOOL_WORDS[tool] ?? `Used ${tool}`;
+  if (tool === "toolbox_find") return `Opened the toolbox: ${input.query ?? ""}`;
+  if (tool === "toolbox_use" && input.tool) return usedText(input.tool);
   if (tool === "webfetch" && input.url) return `Read ${input.url}`;
   const detail = tool === "subagent" ? input.description : (input.query ?? input.pattern);
   if (detail && !input.command) return `${word}: ${detail}`;
@@ -83,6 +87,12 @@ export function actionTextOf(tool: string, input: z.infer<typeof toolInputSchema
   // Agents go to their folder in every command; what they do there is what counts.
   const shownText = inProject(target).replace(/^cd \S*\s*(?:&&|;)\s*/, "");
   return `${word} ${shownText}`.trim();
+}
+
+/** `slack.slack_search_public` is "Used Slack: search public". */
+function usedText(id: string): string {
+  const [source = "", ...names] = id.split(".");
+  return `Used ${sourceTitle(source)}: ${toolTitle(source, names.join("."))}`;
 }
 
 /** Paths as the owner knows them, without the plan's own working copy in front. */

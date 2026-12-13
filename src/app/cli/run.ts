@@ -14,9 +14,12 @@ import { handleSystemCommand } from "#src/app/cli/commands-system.ts";
 import { helpText } from "#src/app/cli/help-text.ts";
 import { handleKeyCommand } from "#src/app/cli/key-command.ts";
 import { buildConductor, type CliContext, parseArgs } from "#src/app/cli/setup.ts";
+import { handleToolsCommand } from "#src/app/cli/tools-command.ts";
 import { updateConductor } from "#src/app/cli/update.ts";
 import { ownerSettingsPath } from "#src/app/config-source.ts";
 import { ownerTerminal, type TerminalOutput } from "#src/app/live/live-terminal.ts";
+import { ownerToolbox } from "#src/app/owner-tools.ts";
+import type { Toolbox } from "#src/runtime/toolbox/toolbox.ts";
 import { loadConfig } from "#src/shared/config.ts";
 import { ConductorError, flag } from "#src/shared/core.ts";
 import { parseEvalCases, runClassifierEval, runProposalEval, scoreOutcomes } from "#src/telemetry/eval.ts";
@@ -35,6 +38,7 @@ function openingText(cwd: string, workspaceRoot: string): string | undefined {
 function chatHost(
   terminal: TerminalOutput,
   place: { readonly configPath?: string | undefined; readonly projectPath?: string },
+  toolbox: Toolbox = ownerToolbox(),
 ): ChatHost {
   const { conductor, config } = buildConductor({ ...place, terminal });
   return {
@@ -43,7 +47,8 @@ function chatHost(
     configPath: conductor.configPath ?? ownerSettingsPath(),
     startWork: backgroundRunStarter(conductor),
     copyText: (text) => copyText(text, terminal),
-    openProject: (projectPath) => chatHost(terminal, { projectPath }),
+    toolbox,
+    openProject: (projectPath) => chatHost(terminal, { projectPath }, toolbox),
   };
 }
 
@@ -67,6 +72,9 @@ export async function runCli(argv: string[], context?: Partial<CliContext>): Pro
   if (command === "key") {
     const out = context?.out ?? ((text: string) => process.stdout.write(`${text}\n`));
     return handleKeyCommand(parsed.flags["remove"] === true, out);
+  }
+  if (command === "tools") {
+    return handleToolsCommand(argv.slice(1), context?.out ?? ((text: string) => process.stdout.write(`${text}\n`)));
   }
   // The Conductor check reads no config and no database.
   if (command === "check") {

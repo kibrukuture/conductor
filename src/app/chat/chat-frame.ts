@@ -5,6 +5,7 @@ import { isImageFile } from "#src/app/chat/attached-file.ts";
 import type { ChatMessage } from "#src/app/chat/chat-message.ts";
 import { type ComposerState, composerRows } from "#src/app/chat/composer.ts";
 import type { MenuEntry } from "#src/app/chat/menu-entry.ts";
+import { drawToolPanel, drawToolRequest, type ToolPanelView } from "#src/app/chat/tool-panel.ts";
 import { CREATOR_TEXT } from "#src/app/creator-text.ts";
 import type { TextCursor } from "#src/app/live/live-terminal.ts";
 import {
@@ -22,6 +23,7 @@ import {
   wrapText,
 } from "#src/app/live/run-frame.ts";
 import type { IdeaSnapshot } from "#src/app/live/run-snapshot.ts";
+import type { ToolRequest } from "#src/runtime/toolbox/toolbox.ts";
 
 /** Everything the chat shows at one moment. */
 export interface ChatSnapshot {
@@ -46,6 +48,8 @@ export interface ChatSnapshot {
   readonly answerText: string | null;
   /** What was done for an answer, by message. */
   readonly workTexts: ReadonlyMap<string, string>;
+  /** A use of a connected service that waits for the owner's yes. */
+  readonly toolRequest: ToolRequest | null;
   readonly isStopped: boolean;
   /** How many rows the owner scrolled back. */
   readonly scrollOffset: number;
@@ -65,6 +69,20 @@ export interface ChatFrame {
   readonly scrollLimit: number;
 }
 
+export interface SplitFrame extends Omit<ChatFrame, "cursor"> {
+  /** Nowhere while the owner is in the toolbox. */
+  readonly cursor: TextCursor | null;
+  /** The column where the toolbox begins, or null when it is not beside the chat. */
+  readonly splitX: number | null;
+}
+
+const PANEL_MIN_WIDTH = 34;
+const PANEL_MAX_WIDTH = 46;
+const PANEL_GAP = 4;
+/** A chat narrower than this is worse than a toolbox that has to be opened. */
+const CHAT_MIN_WIDTH = 72;
+/** Where the name stands, below one empty row. */
+const HEAD_ROW = 1;
 const MENU_LIMIT = 8;
 const COMPOSER_LIMIT = 8;
 const RAIL_LIMIT = 3;
@@ -73,12 +91,44 @@ const MESSAGE_LIMIT = 60;
 const FULL_HEIGHT = 10_000;
 const BEAT_SYMBOLS = ["◐", "◓", "◑", "◒"] as const;
 
+/** The chat with the toolbox to the right of it, or over it when the window is too narrow for both. */
+export function drawChatWithTools(
+  snapshot: ChatSnapshot,
+  panelView: ToolPanelView,
+  options: ChatFrameOptions,
+): SplitFrame {
+  const chatWidth = frameWidth(options.width - PANEL_GAP - PANEL_MIN_WIDTH);
+  const isWide = options.width - PANEL_GAP - PANEL_MIN_WIDTH > CHAT_MIN_WIDTH;
+  if (!isWide) {
+    const frame = drawChat(snapshot, options);
+    if (!panelView.focus) return { ...frame, splitX: null };
+    const panelWidth = Math.min(PANEL_MAX_WIDTH + PANEL_GAP, options.width - 1);
+    const panelLines = drawToolPanel(panelView, { ...options, width: panelWidth });
+    const lines = frame.lines.map((_line, y) => (panelLines[y] ? ` ${panelLines[y]}` : ""));
+    return { lines, cursor: null, scrollLimit: frame.scrollLimit, splitX: null };
+  }
+  const splitX = chatWidth + PANEL_GAP;
+  const width = Math.min(PANEL_MAX_WIDTH, options.width - splitX - 1);
+  const panelLines = drawToolPanel(panelView, { ...options, width });
+  const frame = drawChat(snapshot, { ...options, width: chatWidth + 1 });
+  const lines = frame.lines.map((line, y) => {
+    const panelLine = panelLines[y];
+    if (!panelLine) return line;
+    const gapWidth = Math.max(0, splitX - Bun.stringWidth(line));
+    // The toolbox is a branch of Conductor's own line, so the track runs over to it.
+    const gapText =
+      y === HEAD_ROW ? ` ${colored("cyan", "━".repeat(gapWidth - 1), options.isColor)}` : " ".repeat(gapWidth);
+    return `${line}${gapText}${panelLine}`;
+  });
+  return { lines, cursor: panelView.focus ? null : frame.cursor, scrollLimit: frame.scrollLimit, splitX };
+}
+
 export function drawChat(snapshot: ChatSnapshot, options: ChatFrameOptions): ChatFrame {
   const width = frameWidth(options.width);
   const frameOptions = { ...options, width };
   const headLines = drawHead(snapshot, width, options.isColor);
   const composerBox = drawComposer(snapshot, frameOptions);
-  const statusLines = snapshot.menuList ? drawMenu(snapshot.menuList, frameOptions) : drawRails(snapshot, frameOptions);
+  const statusLines = drawStatus(snapshot, frameOptions);
   const height = Math.max(1, options.height - headLines.length - statusLines.length - composerBox.lines.length);
   const transcriptLines = isEmpty(snapshot)
     ? drawWelcome(snapshot.lastTitle, width, options.isColor)
@@ -93,6 +143,11 @@ export function drawChat(snapshot: ChatSnapshot, options: ChatFrameOptions): Cha
     cursor: { y: upperLines.length + composerBox.cursor.y, x: composerBox.cursor.x },
     scrollLimit,
   };
+}
+
+function drawStatus(snapshot: ChatSnapshot, options: ChatFrameOptions): string[] {
+  if (snapshot.toolRequest) return drawToolRequest(snapshot.toolRequest, options);
+  return snapshot.menuList ? drawMenu(snapshot.menuList, options) : drawRails(snapshot, options);
 }
 
 function isEmpty(snapshot: ChatSnapshot): boolean {
