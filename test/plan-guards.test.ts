@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { getPlan, getPlanSteps, planSummary } from "#src/capabilities/plans/index.ts";
 import { completeVerification, evaluatePlan } from "#src/engine/domain.ts";
 import { statusPlan } from "#src/engine/status-model.ts";
-import { DEFAULT_CONFIG } from "#src/shared/config-defaults.ts";
 import { mustExist, parseRecord } from "#src/shared/core.ts";
 import { checkedRow, countRowSchema } from "#src/shared/schema.ts";
 import { makeCtx, type TestCtx } from "#test/conductor-fixture.ts";
@@ -112,13 +111,7 @@ describe("the new plan guards", () => {
   });
 
   test("a second active plan is refused with the holder", () => {
-    const ctx = makeCtx({
-      attach: true,
-      config: {
-        ...DEFAULT_CONFIG,
-        policy: DEFAULT_CONFIG.policy,
-      },
-    });
+    const ctx = makeCtx({ attach: true });
     const first = createPlan(ctx);
     ctx.db.query("UPDATE plans SET status = 'active' WHERE id = ?").run(first.id);
     const second = createPlan(ctx);

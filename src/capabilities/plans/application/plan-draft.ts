@@ -5,7 +5,6 @@ import { renderCodeRules } from "#src/capabilities/enforcement/index.ts";
 import type { PlanLifecycleHost } from "#src/capabilities/plans/application/plan-lifecycle.ts";
 import { createPlan } from "#src/capabilities/plans/application/plan-lifecycle.ts";
 import { listTaskFiles } from "#src/engine/domain/task-files.ts";
-import { taskRowSchema } from "#src/engine/domain/types.ts";
 import {
   audit,
   createPlanningRequest,
@@ -15,11 +14,10 @@ import {
   updatePlanningRequest,
 } from "#src/engine/domain.ts";
 import type { PlanningRequestRow } from "#src/engine/rows.ts";
-import { sessionRowSchema } from "#src/engine/rows.ts";
 import { getSession } from "#src/engine/store.ts";
 import { ConductorError, hashString, mustExist, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
-import { checkedRow, checkedRows } from "#src/shared/schema.ts";
+import { checkedRow } from "#src/shared/schema.ts";
 
 const previousRejectionRowSchema = z.object({ error: z.string().nullable() });
 
@@ -213,47 +211,6 @@ export function replacePlanningRequest(
     );
   });
   return retryId;
-}
-
-/**
- * Turns new tasks into planning requests. The plan is drafted by the agent in
- * the first attached session; the unique index on task_id makes a second
- * request for the same task impossible.
- */
-export async function planNewTasks(host: PlanDraftHost, limit = 10): Promise<number> {
-  if (!host.config.policy.autoPlanFromTasks) return 0;
-  const session = checkedRow(
-    sessionRowSchema,
-    host.db
-      .query("SELECT * FROM sessions WHERE attached_at IS NOT NULL AND detached_at IS NULL ORDER BY created_at LIMIT 1")
-      .get(),
-  );
-  if (!session) return 0;
-  const tasks = checkedRows(
-    taskRowSchema,
-    host.db
-      .query(
-        `SELECT t.* FROM tasks t
-       WHERE t.status = 'new' AND t.dedupe_key NOT LIKE 'idea:%'
-         AND NOT EXISTS (SELECT 1 FROM planning_requests p WHERE p.task_id = t.id)
-       ORDER BY t.priority DESC, t.created_at LIMIT ?`,
-      )
-      .all(limit),
-  );
-  let started = 0;
-  for (const task of tasks) {
-    try {
-      await proposePlan(host, {
-        sessionId: session.id,
-        taskId: task.id,
-        goal: [task.title, task.body ?? "", task.url ? `Source: ${task.url}` : ""].filter(Boolean).join("\n\n"),
-      });
-      started++;
-    } catch (error) {
-      host.logger.warn("could not plan task", { taskId: task.id, error: String(error) });
-    }
-  }
-  return started;
 }
 
 export function settlePlanningRequest(

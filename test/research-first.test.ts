@@ -78,18 +78,15 @@ describe("research triggers", () => {
 
 describe("research evidence", () => {
   test("a triggered step gains one artifact criterion; other steps do not", () => {
-    const steps = ensureResearchEvidence(
-      [
-        {
-          key: "lookup",
-          title: "Check the API",
-          description: "Which version of the SDK supports the streaming endpoint?",
-          acceptance: [{ kind: "command", command: "bun test lookup.test.ts" }],
-        },
-        { key: "rename", title: "Rename", description: "Change the label", acceptance: [] },
-      ],
-      true,
-    );
+    const steps = ensureResearchEvidence([
+      {
+        key: "lookup",
+        title: "Check the API",
+        description: "Which version of the SDK supports the streaming endpoint?",
+        acceptance: [{ kind: "command", command: "bun test lookup.test.ts" }],
+      },
+      { key: "rename", title: "Rename", description: "Change the label", acceptance: [] },
+    ]);
     const lookup = steps[0];
     expect(lookup?.acceptance).toHaveLength(2);
     expect(lookup?.acceptance?.[1]).toEqual({
@@ -100,13 +97,8 @@ describe("research evidence", () => {
     });
     expect(steps[1]?.acceptance).toEqual([]);
 
-    const again = ensureResearchEvidence(steps, true);
+    const again = ensureResearchEvidence(steps);
     expect(again[0]?.acceptance).toHaveLength(2);
-    const disabled = ensureResearchEvidence(
-      [{ key: "lookup", title: "Check", description: "Which version?", acceptance: [] }],
-      false,
-    );
-    expect(disabled[0]?.acceptance).toEqual([]);
   });
 });
 

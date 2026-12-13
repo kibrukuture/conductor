@@ -32,7 +32,7 @@ import {
   recordRunBinding,
   refusedGateChange,
 } from "#src/capabilities/runs/index.ts";
-import { commitStep, readGitChanges, shouldCommit } from "#src/capabilities/truth/index.ts";
+import { commitStep, readGitChanges } from "#src/capabilities/truth/index.ts";
 import type { FrameSource } from "#src/capabilities/visual/index.ts";
 import { audit, completeVerification, getWorkspace } from "#src/engine/domain.ts";
 import type { StepRow } from "#src/engine/rows.ts";
@@ -135,14 +135,12 @@ interface VerifiedWork {
 }
 
 /**
- * With `git.autoCommit: "onStep"`, Conductor commits a verified step's work
- * itself before merging it: the agent is not trusted to commit, and the merge
+ * Conductor commits a verified step's work itself before merging it: the agent is not trusted to commit, and the merge
  * needs a clean worktree. Every change in a run's own worktree belongs to that
  * run. Returns why the commit was refused, or null when there is nothing left
  * uncommitted.
  */
 function commitVerifiedWork(host: VerificationHost, work: VerifiedWork): string | null {
-  if (!shouldCommit(host.config.git)) return null;
   const changes = readGitChanges(work.worktree);
   if (changes === null) return "git status could not be read in the run worktree";
   if (changes.length === 0) return null;
@@ -156,7 +154,6 @@ function commitVerifiedWork(host: VerificationHost, work: VerifiedWork): string 
     evidenceHash: work.evidenceHash,
     acceptance: work.step.acceptance_json,
     changedPaths: changes.map((change) => change.path),
-    secretScan: host.config.git.secretScan,
     db: host.db,
     runId: work.runId,
     now: host.now(),
@@ -324,7 +321,7 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
       audit(host.db, host.now(), "system", isMissing.action, "step", step.id, undefined, { reason: isMissing.reason });
     }
   }
-  if (hasPassed && run && host.config.policy.isolateWorktrees && run.worktree_path) {
+  if (hasPassed && run?.worktree_path) {
     const commitReason = commitVerifiedWork(host, {
       worktree: run.worktree_path,
       planId: plan.id,
@@ -344,7 +341,7 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
     }
   }
   // Judged before the merge: refused work must never reach the plan branch.
-  const isMergedFromWorktree = host.config.policy.isolateWorktrees && Boolean(run?.worktree_path);
+  const isMergedFromWorktree = Boolean(run?.worktree_path);
   if (hasPassed && run?.worktree_path && run.base_commit && isMergedFromWorktree) {
     const refusalReason = refusedGateChange(host.db, {
       cwd: run.worktree_path,
@@ -381,7 +378,7 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
       ...(check.kind === "passed" ? {} : { summary: check.summary }),
     });
   }
-  if (hasPassed && run && host.config.policy.isolateWorktrees && run.worktree_path) {
+  if (hasPassed && run?.worktree_path) {
     const mergeOutcome = await mergeRunWorktree(host.db, {
       root: workspace.root_path,
       planId: plan.id,

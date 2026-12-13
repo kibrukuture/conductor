@@ -11,19 +11,11 @@ Conductor starts the coding agent itself: OpenCode, one program per prompt, in a
 macOS sandbox. The agent can reach its own worktree and the web, and nothing else
 of yours. The project's own tests and installs run in the same sandbox.
 
-## Status
-
-Milestones M0 through M9 are implemented in this repository: schema and state
-machines, the sandboxed OpenCode runtime, the event loop with leases and recovery, the
-prompt composer and verification/repair loop, the session policy classifier, the
-MCP server and CLI, the Linear adapter, the Sentry/Slack/Notion/GitHub adapters,
-and the end-to-end and chaos tests.
-
 ## Quickstart
 
 ```sh
 bun install
-bun test          # 308 tests
+bun test
 bun run bench     # 20-case benchmark of the whole pipeline
 bun run demo      # three-step plan with one repaired step
 bun run typecheck
@@ -33,8 +25,7 @@ bun run lint
 Conductor needs no setup: its rules are built in. Your few choices (which agent
 and model run) are made with commands such as `conductor models set`, and
 Conductor keeps them in its own state folder. A `conductor.json` in a project is
-never read. This repo's [conductor.json](conductor.json) is only an example of
-the settings shape.
+never read.
 
 ## The chat
 
@@ -83,65 +74,19 @@ bun run bin/conductor.ts mcp        # MCP server over stdio
 bun run bin/conductor.ts daemon     # HTTP API + scheduler loop
 ```
 
-## Layout
-
-| Path                  | Contents                                                         |
-| --------------------- | ---------------------------------------------------------------- |
-| `src/db.ts`           | SQLite schema, migrations, transactions                          |
-| `src/domain.ts`       | State machines and persistence for every entity                  |
-| `src/classifier.ts`   | Explainable session policy classifier                            |
-| `src/runtime.ts`      | Runtime adapter interface, fake, the sandboxed OpenCode program  |
-| `src/service.ts`      | Conductor service: attachment, plans, events, dispatch, recovery |
-| `src/scheduler` logic | `dispatchStep`, `tick`, leases and recovery in `src/service.ts`  |
-| `src/prompt.ts`       | Token-budgeted prompt composer with secret redaction             |
-| `src/verify.ts`       | Acceptance runner (command, file, model) and retryability        |
-| `src/integrations.ts` | Linear, Sentry, Slack, Notion, GitHub adapters                   |
-| `src/mcp.ts`          | MCP server and the 19 Conductor tools                            |
-| `src/http.ts`         | Local HTTP API                                                   |
-| `src/cli.ts`          | CLI commands and `doctor`                                        |
-| `src/daemon.ts`       | Tick loop                                                        |
-| `bin/conductor.ts`    | Executable entry point                                           |
-
 ## Documentation
 
-- [Design](docs/conductor/00-design.md): architecture, schema, state machines,
-  classifier, event model, risky parts, assumptions.
-- [Usage](docs/conductor/01-usage.md): configuration, CLI, MCP tools, HTTP API,
-  runtime and integration setup.
-
-## One chat, continuous work
-
-Conductor drives a plan inside one session. When a turn ends, the next step's prompt
-goes into the same chat, never a new one. Context is rehydrated when it may be lost:
-the first prompt in a chat, after the warm window (`continuation.warmWindowMs`,
-default 10 minutes), or after a reattach. A handoff prompt carries the authoritative
-plan ledger, summaries of completed steps, artifacts, the next step and its
-verification command, and the instruction to continue rather than restart. Handoffs
-are capped per session (`continuation.maxHandoffs`).
-
-If a turn dies without an event, the loop does not hang. A stale running run is
-checked against the runtime: busy keeps it, idle marks it `uncertain` (never
-succeeded), and the step is retried in the same chat. Uncertain runs are only
-resolved with runtime evidence.
-
-## Approvals without babysitting
-
-`policy.permissionMode` decides how Conductor's own permission approvals resolve:
-
-- `safe` (default): auto-approve bounded, reversible actions (file edits, tests,
-  linters, local git), ask only for merges, deploys, secrets and privileged
-  commands, and hard-deny default-branch pushes, force pushes, branch deletion
-  and root deletes.
-- `all`: approve everything except the hard denials.
-- `ask`: surface every request.
-
-Plans are never waiting for approval: a submitted plan starts at once.
+- [Usage](docs/conductor/01-usage.md): settings, commands, MCP tools, HTTP API.
+- [The check](docs/conductor/24-conductor-check.md): the rules every project is held to.
+- [The finish](docs/conductor/finish-phase.md): from the last step to the merge.
+- [The steward](docs/conductor/steward.md): which plan runs next.
+- [Models](docs/conductor/15-model-config.md) and [idempotency](docs/conductor/05-idempotency.md).
 
 ## Safety defaults
 
 - Binds to 127.0.0.1 and requires a bearer token (`token` in the state folder, mode 600).
 - No push to the default branch, no force push, no branch deletion.
-- Merge and destructive actions require human approval.
+- No question to a person ever holds up the work: a plan starts, is checked and merges by itself.
 - Secrets are redacted from prompts and never stored in SQLite.
 - The kill switch is `KILL` in the state folder, or `CONDUCTOR_KILL=1`.
 - All state Conductor trusts (database, token, kill switch, daemon lock, final-gate evidence) lives in its state folder, outside every project it drives. See [Where Conductor keeps its state](docs/conductor/01-usage.md#where-conductor-keeps-its-state).

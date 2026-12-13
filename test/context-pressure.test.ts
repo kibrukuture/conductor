@@ -40,7 +40,7 @@ function setup(options: { usage?: { tokens: number; limit?: number } | null; noC
     runtime: adapter,
     ownerId: "daemon-a",
     workspaceRoot: root,
-    config: { ...DEFAULT_CONFIG, continuation: { contextPressureRatio: 0.8 } },
+    config: DEFAULT_CONFIG,
   });
   const workspace = mustExist(
     conductor.registerWorkspace({ name: "c", rootPath: root }),

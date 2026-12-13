@@ -140,10 +140,6 @@ export const OBSERVABILITY_TOOLS: McpTool[] = [
           description: "Plan-level acceptance criteria run before the plan may be marked done",
           items: { type: "object" },
         },
-        requireApproach: {
-          type: "boolean",
-          description: "Prepend a written-approach step that every other step depends on",
-        },
       },
       ["sessionId", "title", "goal", "steps"],
     ),
@@ -269,12 +265,6 @@ export const OBSERVABILITY_TOOLS: McpTool[] = [
     description: "Run the Conductor doctor checks: database integrity, migrations, expired leases and runtime.",
     inputSchema: objectSchema({}),
     handler: (c) => callTool(c, "conductor_doctor", {}),
-  },
-  {
-    name: "conductor_compaction_stats",
-    description: "Compaction outcomes and savings over the last N days.",
-    inputSchema: objectSchema({ days: { type: "number", description: "Days to look back" } }),
-    handler: (c, a) => callTool(c, "conductor_compaction_stats", a),
   },
   {
     name: "conductor_repair",

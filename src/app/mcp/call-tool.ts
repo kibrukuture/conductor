@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { lintStepAcceptance } from "#src/agent/acceptance.ts";
+import { lintAcceptance } from "#src/agent/acceptance.ts";
 import { createDraftPlan, parsePlanProposal } from "#src/agent/planner.ts";
 import { instantiateTemplate, listTemplates } from "#src/agent/templates.ts";
 import { deletePlanHard } from "#src/app/board-actions.ts";
@@ -194,7 +194,6 @@ export async function callTool(conductor: Conductor, name: string, args: Record<
         goal: textOf(args["goal"]),
         steps: stepInputsArg(args, "steps") ?? [],
         finalCheck: acceptanceArg(args, "finalCheck"),
-        requireApproach: args["requireApproach"] === true,
         author: args["author"] ? textOf(args["author"]) : "mcp",
       });
     case "conductor_plan_delete":
@@ -236,8 +235,6 @@ export async function callTool(conductor: Conductor, name: string, args: Record<
         err: () => undefined,
       });
     }
-    case "conductor_compaction_stats":
-      return conductor.compactionStats(args["days"] ? Number(args["days"]) : undefined);
     case "conductor_repair": {
       const entity = repairEntityOf(textOf(args["entity"]));
       const action = repairActionOf(textOf(args["action"]));
@@ -358,12 +355,8 @@ export async function callTool(conductor: Conductor, name: string, args: Record<
     }
     case "conductor_plan_lint": {
       const steps = lintStepsArg(args, "steps");
-      const strong = conductor.config.policy.requireStrongAcceptance;
       return steps.map((step) => {
-        const lint = lintStepAcceptance(
-          { description: `${step.key ?? ""} ${step.description ?? ""}`, acceptance: step.acceptance },
-          { requireNegative: strong },
-        );
+        const lint = lintAcceptance(step.acceptance);
         return { key: step.key ?? null, ok: lint.level === "ok", ...lint };
       });
     }

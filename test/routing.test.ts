@@ -105,7 +105,7 @@ describe("model health", () => {
       runtime: new FakeRuntime(),
       ownerId: "h",
       workspaceRoot: PROJECT_ROOT,
-      config: { ...DEFAULT_CONFIG, models: { ...DEFAULT_CONFIG.models, cooldownMs: 60_000 } },
+      config: { ...DEFAULT_CONFIG, modelRestMs: 60_000 },
     });
     const health = new SqliteModelHealth(db);
     expect(health.isDown("m1", clock.now())).toBe(false);
@@ -142,7 +142,6 @@ describe("dispatch with a catalog", () => {
         ...DEFAULT_CONFIG,
         models: {
           roles: { plan: ["frontier-1"], execute: ["down-model", "up-model"], review: [] },
-          cooldownMs: 300_000,
           prices: {},
         },
       },

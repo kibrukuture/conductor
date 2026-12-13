@@ -117,7 +117,6 @@ describe("model config MCP", () => {
       z.object({
         models: z.object({
           roles: z.object({ plan: z.array(z.string()), execute: z.array(z.string()) }),
-          cooldownMs: z.number(),
         }),
         runtime: z.object({ opencode: z.object({ model: z.string() }) }),
         http: z.object({ port: z.number() }),
@@ -125,7 +124,6 @@ describe("model config MCP", () => {
     );
     expect(written.models.roles.plan).toEqual([MODEL]);
     expect(written.models.roles.execute).toEqual([MODEL]);
-    expect(written.models.cooldownMs).toBe(DEFAULT_CONFIG.models.cooldownMs);
     expect(written.runtime.opencode.model).toBe(MODEL);
     expect(written.http.port).toBe(DEFAULT_CONFIG.http.port);
     const audit = checkedRows(

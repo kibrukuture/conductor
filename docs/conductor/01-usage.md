@@ -18,42 +18,25 @@ the project is refused.
 A `conductor.json` in the project is **never read**. Conductor logs one warning
 that it is ignored, and nothing else happens.
 
-Many settings below still exist today. They are being cut down to the owner
-choices only: anything that changes how strict Conductor is will stop being a
-setting at all (see the enforcement plan, PR-2). The settings shape:
+These are all the settings there are. A name that is not on this list is an
+error that names it, so a removed or mistyped setting never looks as if it
+worked. How strict Conductor is, its timings and its limits are fixed in
+`src/shared/fixed-behaviour.ts`, each with its reason.
 
-```json
-{
-  "workspaceRoot": "/path/to/workspace",
-  "databasePath": "/path/outside/the/workspace/conductor.db",
-  "runtime": { "id": "opencode", "baseUrl": "http://127.0.0.1:49374", "token": "{env:OPENCODE_TOKEN}" },
-  "integrations": {
-    "linear": { "enabled": false },
-    "sentry": { "enabled": false },
-    "slack": { "enabled": false },
-    "notion": { "enabled": false },
-    "github": { "enabled": false }
-  },
-  "classifier": { "askThreshold": 30, "proposeThreshold": 71 },
-  "budgets": { "workspace": { "maxTokens": 2000000, "maxMinutes": 480, "maxAttempts": 40, "maxConcurrent": 2 } },
-  "approvals": {
-    "channels": ["cli"],
-    "planExpiryMinutes": 30,
-    "permissionExpiryMinutes": 10,
-    "mergeExpiryMinutes": 1440
-  },
-  "prompt": { "tokenBudget": 12000 },
-  "policy": { "blockPlanOnBlockedStep": true },
-  "logging": { "level": "info", "redactPromptBodies": true },
-  "http": { "port": 7717 },
-  "daemon": { "tickMs": 1000, "leaseTtlMs": 60000, "heartbeatMs": 20000, "maxConcurrent": 2 }
-}
-```
+| Setting                                      | What you choose                                           |
+| -------------------------------------------- | --------------------------------------------------------- |
+| `runtime.opencode`                           | the OpenCode program, the model and its service           |
+| `models.roles`, `models.prices`              | which models plan, execute and review, and what they cost |
+| `budgets.workspace`, `.plan`, `.day`         | how many tokens, minutes and attempts may be spent        |
+| `notifications`                              | the sound, and where messages go                          |
+| `integrations`                               | Linear, Sentry, Slack, Notion and GitHub                  |
+| `http.port`, `http.token`                    | the status page                                           |
+| `logging.level`, `logging.file`              | how much is logged, and where                             |
+| `metrics`                                    | an address that receives numbers                          |
+| `workspaceRoot`, `databasePath`, `databases` | where the project and the database are                    |
 
-Environment overrides: `CONDUCTOR_RUNTIME`, `CONDUCTOR_DATABASE`,
-`CONDUCTOR_WORKSPACE`, `CONDUCTOR_HTTP_PORT`, `CONDUCTOR_HTTP_TOKEN`,
-`CONDUCTOR_LOG_LEVEL`, `CONDUCTOR_ASK_THRESHOLD`, `CONDUCTOR_PROPOSE_THRESHOLD`,
-`CONDUCTOR_PROMPT_BUDGET`, `CONDUCTOR_KILL`.
+Environment: `CONDUCTOR_DATABASE`, `CONDUCTOR_WORKSPACE`, `CONDUCTOR_HTTP_PORT`,
+`CONDUCTOR_HTTP_TOKEN`, `CONDUCTOR_LOG_LEVEL`, `CONDUCTOR_KILL`.
 
 ## Session policy
 
@@ -194,7 +177,7 @@ worktree at `~/.local/state/conductor/worktrees/<name>-<hash>/<plan>/<run>`
 (`$CONDUCTOR_STATE_HOME/worktrees/…` when that is set), and only finished,
 checked work reaches the project, as commits. A link next to the copies lets
 them use the project's installed packages, read only. The files the agent
-writes for Conductor (the approach, research, screenshots) are in `.conductor/`
+writes for Conductor (research, screenshots) are in `.conductor/`
 inside that copy, are never committed, and Conductor never trusts them. A `record: true` command is run by Conductor under its own
 recorder; a cast or manifest the agent leaves in the project is ignored.
 Dogfood records, screenshots and recording bundles are the agent's own work

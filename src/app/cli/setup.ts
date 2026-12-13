@@ -136,15 +136,15 @@ export function buildConductor(
     metrics,
     configPath,
     modelCatalog: createModelCatalog(config),
-    logger: logPath
-      ? createRotatingLogger(logPath, { maxBytes: config.logging.maxBytes, keep: config.logging.keep })
-      : jsonLogger(config.logging.level),
+    logger: logPath ? createRotatingLogger(logPath, config.logFile) : jsonLogger(config.logging.level),
     sound: createSoundPlayer(config.notifications.sound),
     integrations: createIntegrations(config),
     notifiers: createNotifiers({
-      channels: config.approvals.channels,
-      httpUrl: config.approvals.httpUrl,
-      httpToken: config.approvals.httpToken,
+      channels: config.notifications.channels,
+      httpUrl: config.notifications.httpUrl,
+      httpToken: config.notifications.httpToken,
+      slackToken: config.notifications.slackToken,
+      slackChannel: config.notifications.slackChannel,
     }),
   });
   const conductor = registry.get(options.database);

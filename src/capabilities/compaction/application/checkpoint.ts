@@ -3,7 +3,6 @@ import { z } from "zod";
 import { storedAcceptance } from "#src/agent/acceptance.ts";
 import { estimateTokens } from "#src/agent/prompt.ts";
 import { acceptanceToCommand } from "#src/agent/verify.ts";
-import type { CompactionPolicy } from "#src/capabilities/compaction/application/compaction.ts";
 import { getSession } from "#src/capabilities/sessions/index.ts";
 import { getPlan, getPlanSteps } from "#src/engine/store.ts";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";
@@ -13,85 +12,6 @@ const buildCheckpointRowSchema = z.object({ text: z.string() });
 const checkpointSummaryRowSchema = z.object({ summary: z.string().nullable() });
 
 const checkpointPathRowSchema = z.object({ path: z.string() });
-
-export interface PressureSignals {
-  fillRatio: number;
-  projectedRatio: number;
-  latencyFactor: number;
-  failuresLastHour: number;
-  resets: number;
-  repairs: number;
-  canaryFailed: boolean;
-  minutesSinceLastCompaction: number | null;
-  /** True when the runtime reports no usage at all: fill is unknown, not zero. */
-  fillUnknown?: boolean;
-}
-
-export interface CompactionDecision {
-  compact: boolean;
-  score: number;
-  reasons: string[];
-}
-
-export interface CompactionPolicyFull extends CompactionPolicy {
-  pressureRatio: number;
-  minFillRatio: number;
-  cooldownMs: number;
-  scoreThreshold: number;
-  weights: {
-    fill: number;
-    projected: number;
-    latency: number;
-    failures: number;
-    resets: number;
-    repairs: number;
-    canary: number;
-  };
-}
-
-/**
- * Compaction is a decision, not a threshold: fill is the leading indicator,
- * degradation is the evidence, hysteresis keeps it from thrashing, and a
- * failed canary overrides everything because the context is provably bad.
- */
-export function decideCompaction(signals: PressureSignals, policy: CompactionPolicyFull): CompactionDecision {
-  const reasons: string[] = [];
-  let score = 0;
-  const add = (isTriggered: boolean, weight: number, reason: string) => {
-    if (!isTriggered) return;
-    score += weight;
-    reasons.push(reason);
-  };
-
-  if (signals.fillRatio >= policy.pressureRatio)
-    add(true, policy.weights.fill, `context ${(signals.fillRatio * 100).toFixed(0)}% full`);
-  if (signals.projectedRatio >= policy.pressureRatio)
-    add(true, policy.weights.projected, `next turn would reach ${(signals.projectedRatio * 100).toFixed(0)}%`);
-  if (signals.latencyFactor >= 1.5)
-    add(true, policy.weights.latency, `turns ${signals.latencyFactor.toFixed(1)}x slower than baseline`);
-  if (signals.failuresLastHour >= 2)
-    add(true, policy.weights.failures, `${signals.failuresLastHour} failures in the last hour`);
-  if (signals.resets >= 2) add(true, policy.weights.resets, `${signals.resets} provider resets`);
-  if (signals.repairs >= 2) add(true, policy.weights.repairs, `${signals.repairs} repairs on the open step`);
-  if (signals.canaryFailed)
-    add(true, policy.weights.canary, "the canary failed: the context no longer carries the task");
-
-  // An unknown fill is not a small fill: a runtime with no usage source must be
-  // able to compact on degradation. A known small context stays alone unless
-  // its canary proved the context is already bad.
-  const tooSmall =
-    signals.fillUnknown === true ? false : signals.fillRatio < policy.minFillRatio && !signals.canaryFailed;
-  if (tooSmall) reasons.push(`below the minimum fill ${(policy.minFillRatio * 100).toFixed(0)}%`);
-  const cooling =
-    signals.minutesSinceLastCompaction !== null && signals.minutesSinceLastCompaction * 60_000 < policy.cooldownMs;
-  const minutesSince = signals.minutesSinceLastCompaction;
-  if (cooling && minutesSince !== null) reasons.push(`compacted ${minutesSince.toFixed(0)} minutes ago`);
-
-  const compact = !tooSmall && !cooling && score >= policy.scoreThreshold;
-  return { compact, score, reasons };
-}
-
-// -------------------------------------------------------------- checkpoint
 
 export interface Checkpoint {
   objective: string;
@@ -177,7 +97,7 @@ export function buildCheckpoint(db: Database, planId: string): Checkpoint {
 }
 
 /** Renders the checkpoint under a token cap, truncating whole sections first. */
-export function renderCheckpoint(checkpoint: Checkpoint, maxTokens = 500): string {
+export function renderCheckpoint(checkpoint: Checkpoint, maxTokens: number): string {
   const lines: string[] = [];
   for (const [key, label] of CHECKPOINT_SECTIONS) {
     const candidate = [...lines, `### ${label}`, checkpoint[key]].join("\n");

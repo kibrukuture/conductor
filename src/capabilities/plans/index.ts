@@ -42,7 +42,6 @@ export {
 export type { PlanDraftHost, PlanningRetryResult } from "#src/capabilities/plans/application/plan-draft.ts";
 export {
   failPlanningRequest,
-  planNewTasks,
   proposePlan,
   retryPlanningRequest,
   settlePlanningRequest,

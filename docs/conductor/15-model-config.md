@@ -1,7 +1,7 @@
 # Model configuration over MCP
 
 Change the model, the role catalog and the reasoning variant through MCP. No
-hand-editing `conductor.json`, no editing the provider config, no restart.
+hand-editing the settings file, no editing the provider config, no restart.
 
 ## Tools
 
@@ -10,7 +10,7 @@ hand-editing `conductor.json`, no editing the provider config, no restart.
 | `conductor_models_catalog`  | Live catalog: provider, id, label, context, variants, plus current roles |
 | `conductor_models_get`      | Same, plus health and the resolved runtime model                         |
 | `conductor_models_validate` | Validate one reference and variant without writing anything              |
-| `conductor_models_set`      | Validate, write `conductor.json` atomically, audit `models.changed`      |
+| `conductor_models_set`      | Validate, write the settings file atomically, audit `models.changed`     |
 
 ## Examples
 
@@ -98,7 +98,7 @@ running process and need no token.
 
 ## What the write does
 
-- Reads the current `conductor.json`.
+- Reads the current the settings file.
 - Changes only `models.roles.<role>` and/or `runtime.opencode.model`.
 - Writes a temp file in the same directory, fsyncs it, then renames it. A reader
   never sees a half-written config.

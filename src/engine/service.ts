@@ -1,6 +1,5 @@
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { CONDUCTOR_SKILLS_DIR, loadSkills, type Skill } from "#src/agent/skills.ts";
 import { EngineMaintenance } from "#src/capabilities/compaction/index.ts";
 import {
   type ConductorCheck,
@@ -34,15 +33,12 @@ import type { Metrics } from "#src/telemetry/metrics.ts";
 import { type SoundPlayer, silentSound } from "#src/telemetry/sound.ts";
 import type { Tracer } from "#src/telemetry/tracing.ts";
 
-export type { Logger };
-export { jsonLogger, silentLogger };
-export const APPROACH_STEP_KEY = "__approach";
-export const APPROACH_FILE = ".conductor/approach.md";
 export { parseCompletion } from "#src/agent/planner.ts";
 export { normalizeRuntimeType } from "#src/capabilities/events/index.ts";
 export { kindRole, nextEffort } from "#src/capabilities/models/index.ts";
 export type { AttachmentResult } from "#src/capabilities/sessions/index.ts";
-export type { ConductorOptions };
+export type { ConductorOptions, Logger };
+export { jsonLogger, silentLogger };
 
 export class Conductor extends ServiceRuntime {
   override readonly db: Database;
@@ -60,7 +56,6 @@ export class Conductor extends ServiceRuntime {
   override readonly testTarget: ProjectTestRun;
   override readonly logger: Logger;
   override readonly notifiers: Notifier[];
-  override readonly skills: Skill[];
   override readonly health: ConnectionHealth;
   override readonly metrics?: Metrics;
   override readonly sound: SoundPlayer;
@@ -98,10 +93,9 @@ export class Conductor extends ServiceRuntime {
     this.notifiers = options.notifiers ?? [];
     // Conductor's own rule notes, from Conductor's own folder. A project's
     // skills, AGENTS.md or any other instruction file is never read.
-    this.skills = loadSkills(CONDUCTOR_SKILLS_DIR);
     this.health = new ConnectionHealth({
-      intervalMs: this.config.auth.healthIntervalMs,
-      maxBackoffMs: this.config.auth.maxBackoffMs,
+      intervalMs: this.config.runtimeHealth.intervalMs,
+      maxBackoffMs: this.config.runtimeHealth.maxBackoffMs,
     });
     if (options.metrics !== undefined) this.metrics = options.metrics;
     this.sound = options.sound ?? silentSound;

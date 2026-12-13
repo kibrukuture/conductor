@@ -336,7 +336,7 @@ describe("bench: budgets and safety", () => {
       workspaceRoot: root,
       config: {
         ...DEFAULT_CONFIG,
-        policy: { ...DEFAULT_CONFIG.policy },
+
         budgets: { workspace },
       },
     });

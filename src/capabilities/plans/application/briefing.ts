@@ -42,9 +42,6 @@ export interface BriefingRepo {
 export interface BriefingVerification {
   /** The Conductor checker every plan must pass; not configurable. */
   readonly checker: string;
-  readonly requireVisualEvidence: boolean;
-  readonly requireResearchEvidence: boolean;
-  readonly requireDogfood: boolean;
 }
 
 export interface BriefingInput {
@@ -104,9 +101,6 @@ export function briefingInput(host: BriefingHost, planId: string): BriefingInput
     },
     verification: {
       checker: CHECKER_VERSION,
-      requireVisualEvidence: host.config.policy.requireVisualEvidence,
-      requireResearchEvidence: host.config.policy.requireResearchEvidence,
-      requireDogfood: host.config.policy.requireDogfood,
     },
   };
 }

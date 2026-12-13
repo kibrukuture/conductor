@@ -20,7 +20,6 @@ function config(overrides: Partial<ConductorConfig> = {}): ConductorConfig {
   return {
     ...DEFAULT_CONFIG,
     ...overrides,
-    policy: { ...DEFAULT_CONFIG.policy },
   };
 }
 

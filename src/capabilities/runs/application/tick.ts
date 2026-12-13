@@ -30,7 +30,6 @@ export interface TickHost {
   readonly sound: SoundPlayer;
   readonly logger: Logger;
   readonly maintenance: MaintenanceLoop;
-  pruneHistory(now: number): unknown;
   recordPlanOutcomes(now: number): unknown;
   heartbeatOwnedLeases(): number;
   checkContextPressure(): Promise<number>;
@@ -38,7 +37,6 @@ export interface TickHost {
   ingestRuntimeEvent(event: RuntimeEvent, now?: number): boolean;
   probeRuntimeHealth(now: number): Promise<number>;
   processOutbox(limit: number): Promise<number>;
-  planNewTasks(): Promise<number>;
   planIdeaTasks?(): Promise<number>;
   reconcileStaleRuns(): Promise<number>;
   reapStalledRuns(): Promise<number>;
@@ -76,7 +74,6 @@ export class TickLoop {
 
   async tick(): Promise<TickResult> {
     const now = this.host.now();
-    this.host.pruneHistory(now);
     if (this.host.maintenance.dueForConsolidation(now)) this.host.maintenance.consolidateMemories(now);
     this.host.recordPlanOutcomes(now);
     this.host.heartbeatOwnedLeases();
@@ -89,7 +86,6 @@ export class TickLoop {
     for (const event of events) if (this.host.ingestRuntimeEvent(event, now)) ingested++;
     await this.host.probeRuntimeHealth(now);
     const outboxProcessed = await this.host.processOutbox(this.host.config.tuning.outboxBatch);
-    await this.host.planNewTasks();
     await this.host.planIdeaTasks?.();
     const reconciled =
       (await this.host.reconcileStaleRuns()) +

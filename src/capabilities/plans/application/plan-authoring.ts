@@ -1,15 +1,9 @@
 import { z } from "zod";
-import { lintStepAcceptance } from "#src/agent/acceptance.ts";
 import type { AcceptanceCriterion } from "#src/agent/verify.ts";
-import { ensureDogfoodEvidence } from "#src/capabilities/plans/application/evidence/dogfood-evidence.ts";
 import { ensureResearchEvidence } from "#src/capabilities/plans/application/evidence/research-evidence.ts";
 import { ensureRecordingEvidence } from "#src/capabilities/plans/application/evidence/step-evidence.ts";
 import { ensureVisualEvidence } from "#src/capabilities/plans/application/evidence/visual-evidence.ts";
-import {
-  APPROACH_FILE,
-  APPROACH_STEP_KEY,
-  type PlanLifecycleHost,
-} from "#src/capabilities/plans/application/plan-host.ts";
+import { type PlanLifecycleHost } from "#src/capabilities/plans/application/plan-host.ts";
 import { keptStepKeyList } from "#src/capabilities/plans/application/version/plan-version.ts";
 import { ensurePlanBranch } from "#src/capabilities/truth/index.ts";
 import { audit, createPlan as createPlanRow, indexFor, refreshReadySteps, transition } from "#src/engine/domain.ts";
@@ -55,16 +49,7 @@ export function updatePlan(
         { blockedKeys: blockedStepList.map((step) => step.key) },
       );
     }
-    const withEvidence = ensureRecordingEvidence(
-      ensureDogfoodEvidence(
-        ensureResearchEvidence(
-          ensureVisualEvidence(input.steps, host.config.policy.requireVisualEvidence),
-          host.config.policy.requireResearchEvidence,
-        ),
-        host.config.policy.requireDogfood,
-      ),
-      true,
-    );
+    const withEvidence = ensureRecordingEvidence(ensureResearchEvidence(ensureVisualEvidence(input.steps)));
     // A done step is proved history: the new version may depend on its key but
     // never re-opens it, so the run binding and the truth chain stay intact.
     const versionRow = checkedRow(
@@ -167,7 +152,6 @@ export function createPlan(
     finish?: { status?: string | undefined } | undefined;
     author?: string | undefined;
     finalCheck?: AcceptanceCriterion[] | undefined;
-    requireApproach?: boolean | undefined;
     outcome?: string | undefined;
   },
 ): PlanRow {
@@ -182,43 +166,7 @@ export function createPlan(
       `the finish is engine-owned; a planner may only declare status none, received ${input.finish.status}`,
     );
   }
-  const withEvidence = ensureRecordingEvidence(
-    ensureDogfoodEvidence(
-      ensureResearchEvidence(
-        ensureVisualEvidence(input.steps, host.config.policy.requireVisualEvidence),
-        host.config.policy.requireResearchEvidence,
-      ),
-      host.config.policy.requireDogfood,
-    ),
-    true,
-  );
-  if (host.config.policy.requireStrongAcceptance) {
-    for (const step of withEvidence) {
-      const lint = lintStepAcceptance(
-        { description: `${step.key} ${step.title} ${step.description}`, acceptance: step.acceptance },
-        { requireNegative: true },
-      );
-      if (lint.level === "warn") {
-        throw new ConductorError("invalid_input", `step ${step.key} has weak acceptance criteria`, lint.findings);
-      }
-    }
-  }
-  const requireApproach = input.requireApproach ?? host.config.policy.requireApproach;
-  const steps: StepInput[] = requireApproach
-    ? [
-        {
-          key: APPROACH_STEP_KEY,
-          title: "Write the approach",
-          description:
-            "Before any code, write a short approach: what you will change, in what order, and how you will prove it. Write it to .conductor/approach.md. Do not modify source files in this step.",
-          acceptance: [{ kind: "file", path: APPROACH_FILE, exists: true }],
-        },
-        ...withEvidence.map((step) => ({
-          ...step,
-          dependsOn: [...new Set([APPROACH_STEP_KEY, ...(step.dependsOn ?? [])])],
-        })),
-      ]
-    : withEvidence;
+  const withEvidence = ensureRecordingEvidence(ensureResearchEvidence(ensureVisualEvidence(input.steps)));
   // A plan's own final criteria only add to the Conductor check, which always runs.
   const finalCheck = input.finalCheck ?? [];
   return tx(host.db, () => {
@@ -226,7 +174,7 @@ export function createPlan(
       sessionId: input.sessionId,
       title: input.title,
       goal: input.goal,
-      steps,
+      steps: withEvidence,
       finalCheck,
       outcome: input.outcome ?? null,
       author: input.author ?? "system",

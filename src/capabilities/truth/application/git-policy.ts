@@ -2,9 +2,8 @@ import type { Database } from "bun:sqlite";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { commitMessage, planBranch } from "#src/capabilities/truth/application/commit-graph.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
-import type { ConductorConfig } from "#src/shared/config.ts";
 
-export type GitPolicy = ConductorConfig["git"];
+const BRANCH_PREFIX = "conductor/";
 
 export interface SecretFinding {
   readonly path: string;
@@ -122,7 +121,6 @@ export interface CommitRequest {
   /** Only these paths may be committed; anything else dirty refuses the step. */
   readonly changedPaths: readonly string[];
   readonly extraSecrets?: readonly string[];
-  readonly secretScan?: boolean;
   readonly db?: Database;
   readonly runId?: string | null;
   readonly now: number;
@@ -182,14 +180,12 @@ export function commitStep(request: CommitRequest): CommitOutcome {
   });
   if (candidates.length === 0) return commitFailure("nothing", "the step changed no committable path");
 
-  if (request.secretScan !== false) {
-    const findings = scanSecrets(request.root, candidates, request.extraSecrets ?? []);
-    if (findings.length > 0) {
-      return commitFailure(
-        "secret",
-        `secret scan refused: ${findings.map((finding) => `${finding.rule} in ${finding.path}`).join("; ")}`,
-      );
-    }
+  const findings = scanSecrets(request.root, candidates, request.extraSecrets ?? []);
+  if (findings.length > 0) {
+    return commitFailure(
+      "secret",
+      `secret scan refused: ${findings.map((finding) => `${finding.rule} in ${finding.path}`).join("; ")}`,
+    );
   }
 
   const addOutcome = run(request.root, ["add", "--", ...candidates]);
@@ -257,7 +253,6 @@ export interface PushRequest {
   /** When present, the branch must be exactly `conductor/<planId>`. */
   readonly planId?: string | undefined;
   readonly remote?: string;
-  readonly policy: GitPolicy;
   /** The full suite passed on this exact commit. */
   readonly fullSuitePassed: boolean;
   readonly secretScanClean: boolean;
@@ -314,11 +309,11 @@ export function pushPlanBranch(request: PushRequest): PushOutcome {
   }
 
   const name = shortBranch(request.branch);
-  if (request.policy.protectedBranches.includes(name) || name === "master" || name === "main") {
+  if (name === "master" || name === "main") {
     return pushFailure("protected_branch", `${name} is a protected branch`);
   }
-  if (!name.startsWith(request.policy.branchPrefix)) {
-    return pushFailure("prefix", `${name} does not start with ${request.policy.branchPrefix}`);
+  if (!name.startsWith(BRANCH_PREFIX)) {
+    return pushFailure("prefix", `${name} does not start with ${BRANCH_PREFIX}`);
   }
   if (request.planId !== undefined && name !== planBranch(request.planId)) {
     return pushFailure("prefix", `${name} does not carry plan ${request.planId}`);
@@ -351,13 +346,4 @@ export function pushPlanBranch(request: PushRequest): PushOutcome {
     });
   }
   return { pushed: true, remote: remoteName, branch: name, commit: request.commit };
-}
-
-export function shouldCommit(policy: GitPolicy): boolean {
-  return policy.autoCommit === "onStep";
-}
-
-export function shouldPush(policy: GitPolicy, when: "step" | "plan"): boolean {
-  if (policy.autoPush === "off") return false;
-  return policy.autoPush === "onStep" ? when === "step" : when === "plan";
 }

@@ -4,14 +4,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import type { CommitRequest, PushRequest } from "#src/capabilities/truth/index.ts";
-import { commitStep, pushPlanBranch, shouldCommit, shouldPush, validateCommit } from "#src/capabilities/truth/index.ts";
-import { DEFAULT_CONFIG } from "#src/shared/config.ts";
+import { commitStep, pushPlanBranch, validateCommit } from "#src/capabilities/truth/index.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { checkedRows } from "#src/shared/schema.ts";
 
 const NOW = 1_700_000_000_000;
 const HASH = "a".repeat(64);
-const POLICY = DEFAULT_CONFIG.git;
 
 function git(cwd: string, args: string[]): string {
   const outcome = Bun.spawnSync(["git", "-C", cwd, ...args], { stdout: "pipe", stderr: "pipe" });
@@ -170,7 +168,6 @@ function pushRequest(root: string, branch: string, commit: string, overrides: Pa
     root,
     branch,
     commit,
-    policy: POLICY,
     fullSuitePassed: true,
     secretScanClean: true,
     now: NOW,
@@ -287,16 +284,5 @@ describe("push policy", () => {
       pushed: false,
       kind: "failed",
     });
-  });
-
-  test("policy switches decide when commit and push run", () => {
-    expect(shouldCommit(POLICY)).toBe(true);
-    expect(shouldCommit({ ...POLICY, autoCommit: "off" })).toBe(false);
-    expect(shouldPush({ ...POLICY, autoPush: "off" }, "step")).toBe(false);
-    expect(shouldPush({ ...POLICY, autoPush: "off" }, "plan")).toBe(false);
-    expect(shouldPush({ ...POLICY, autoPush: "onStep" }, "step")).toBe(true);
-    expect(shouldPush({ ...POLICY, autoPush: "onStep" }, "plan")).toBe(false);
-    expect(shouldPush({ ...POLICY, autoPush: "onPlan" }, "step")).toBe(false);
-    expect(shouldPush({ ...POLICY, autoPush: "onPlan" }, "plan")).toBe(true);
   });
 });

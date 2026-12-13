@@ -61,13 +61,6 @@ export function modelCost(model: string, usage: TokenUsage | null | undefined, p
   return (input / 1_000_000) * price.inputPerMTok + (output / 1_000_000) * price.outputPerMTok;
 }
 
-/** A nominal-cost comparator input: what one turn of this model typically costs. */
-export function estimatedCost(model: string, prices: ModelPrices): number {
-  const price = prices[model];
-  if (!price) return Number.POSITIVE_INFINITY;
-  return (price.inputPerMTok + price.outputPerMTok) / 1_000;
-}
-
 /** "provider/model#high" or an object. Provider may contain slashes, variant never. */
 export function parseModelSpec(input: ModelSpecInput): ModelSpec {
   if (typeof input !== "string") return input;
@@ -93,7 +86,6 @@ export function resolveModel(
   health: ModelHealth,
   now: number,
   requestedSpec?: ModelSpecInput,
-  options: { rank?: ((a: ModelSpec, b: ModelSpec) => number) | undefined } = {},
 ): ModelResolution {
   const skippedModels: string[] = [];
   const noteSkipped = (model: string) => {
@@ -110,7 +102,6 @@ export function resolveModel(
     if (health.isDown(spec.model, now)) noteSkipped(spec.model);
     else healthySpecs.push(spec);
   }
-  if (options.rank) healthySpecs.sort(options.rank);
   const spec = healthySpecs[0] ?? null;
   return { model: spec?.model ?? null, spec, role, skippedModels };
 }

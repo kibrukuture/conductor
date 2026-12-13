@@ -63,7 +63,6 @@ export type {
   CommitOutcome,
   CommitRequest,
   GitChange,
-  GitPolicy,
   PushOutcome,
   PushRequest,
   SecretFinding,
@@ -73,8 +72,6 @@ export {
   pushPlanBranch,
   readGitChanges,
   scanSecrets,
-  shouldCommit,
-  shouldPush,
 } from "#src/capabilities/truth/application/git-policy.ts";
 export type { LandFailure, LandOutcome, LandRequest } from "#src/capabilities/truth/application/land-plan.ts";
 export { landPlan } from "#src/capabilities/truth/application/land-plan.ts";

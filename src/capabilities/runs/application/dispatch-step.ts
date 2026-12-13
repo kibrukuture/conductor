@@ -1,6 +1,5 @@
 import type { Database } from "bun:sqlite";
 import type { ComposedPrompt } from "#src/agent/prompt.ts";
-import { buildCanary, canaryFactsSchema } from "#src/capabilities/compaction/index.ts";
 import type { ProjectPreparation } from "#src/capabilities/enforcement/index.ts";
 import { acquireLease, getActiveLease, releaseLease } from "#src/capabilities/leases/index.ts";
 import { nextEffort } from "#src/capabilities/models/index.ts";
@@ -27,7 +26,6 @@ import { runtimeFailureKindOf } from "#src/runtime/runtime-failure.ts";
 import type { ConductorConfig } from "#src/shared/config.ts";
 import { hashString, mustExist } from "#src/shared/core.ts";
 import type { Logger } from "#src/shared/logging.ts";
-import { jsonOrNull } from "#src/shared/schema.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";
 import type { Tracer } from "#src/telemetry/tracing.ts";
 
@@ -154,8 +152,7 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
   // binding path already treats it as an explicit no-code-change run. Every
   // real repository gets its own worktree.
   const isRepository = gitText(host.workspaceRoot, ["rev-parse", "--is-inside-work-tree"]) === "true";
-  const hasWorktree = host.config.policy.isolateWorktrees && isRepository;
-  if (hasWorktree) {
+  if (isRepository) {
     if (!adapter.capabilities().worktrees) {
       const detail = `runtime ${adapter.id} cannot isolate a worktree`;
       recordDispatchBlocked(host.db, step.plan_id, { ok: false, gate: "worktree_unsupported", detail }, now);
@@ -252,7 +249,7 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
   }
   let workspaceText = "";
   let worktreePath: string | null = null;
-  if (hasWorktree) {
+  if (isRepository) {
     try {
       const worktree = createStepWorktree(host.db, {
         root: host.workspaceRoot,
@@ -277,10 +274,7 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
   }
   // The marker is outside the composed budget and identifies this run, so a
   // retried send can be recognized in the thread instead of duplicated.
-  const canaryExpected =
-    target.canary_pending_at !== null ? jsonOrNull(canaryFactsSchema, target.canary_expected_json) : null;
-  const canary = canaryExpected ? `\n\n## Canary\n${buildCanary(canaryExpected)}` : "";
-  const promptText = `${composed.text}${canary}${workspaceText}\n\n<!-- conductor:run:${run.id} -->`;
+  const promptText = `${composed.text}${workspaceText}\n\n<!-- conductor:run:${run.id} -->`;
   appendAttempt(host.db, { runId: run.id, number: run.attempt, promptHash: hashString(promptText), now });
   try {
     const runReply = await adapter.sendPrompt(target.runtime_session_id, promptText, {

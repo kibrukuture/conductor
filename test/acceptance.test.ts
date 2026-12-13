@@ -1,15 +1,14 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { lintAcceptance } from "#src/agent/acceptance.ts";
 import { type CliContext, runCli } from "#src/app/cli.ts";
 import { handleMcpMessage } from "#src/app/mcp.ts";
-import { Conductor } from "#src/engine/service.ts";
 import { recordOf } from "#src/runtime/payloads.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
 import { mustExist } from "#src/shared/core.ts";
 import { listIn, recordsOf, textIn, toolResultOf } from "#test/checked-reads.ts";
-import { makeCtx, type TestCtx } from "#test/conductor-fixture.ts";
+import { makeCtx } from "#test/conductor-fixture.ts";
 
 describe("acceptance linter", () => {
   test("no criteria warns", () => {
@@ -52,52 +51,6 @@ describe("acceptance linter", () => {
   });
 });
 
-describe("strong acceptance policy", () => {
-  let ctx: TestCtx;
-  beforeEach(() => {
-    ctx = makeCtx({ attach: true });
-  });
-
-  const weak = [
-    { key: "s1", title: "t", description: "d", acceptance: [{ kind: "command" as const, command: "grep -q x y" }] },
-  ];
-
-  test("default policy allows weak criteria", () => {
-    const plan = ctx.conductor.createPlan({ sessionId: ctx.sessionId, title: "p", goal: "g", steps: weak });
-    expect(plan.id).toBeTruthy();
-  });
-
-  test("strict policy rejects weak and missing criteria", () => {
-    const strict = new Conductor({
-      db: ctx.db,
-      clock: ctx.clock,
-      runtime: ctx.runtime,
-      ownerId: "daemon-a",
-      workspaceRoot: ctx.root,
-      config: { ...DEFAULT_CONFIG, policy: { ...DEFAULT_CONFIG.policy, requireStrongAcceptance: true } },
-    });
-    expect(() => strict.createPlan({ sessionId: ctx.sessionId, title: "p", goal: "g", steps: weak })).toThrow(
-      /weak acceptance/,
-    );
-    expect(() =>
-      strict.createPlan({
-        sessionId: ctx.sessionId,
-        title: "p",
-        goal: "g",
-        steps: [{ key: "s1", title: "t", description: "d", acceptance: [] }],
-      }),
-    ).toThrow(/weak acceptance/);
-    expect(() =>
-      strict.createPlan({
-        sessionId: ctx.sessionId,
-        title: "p",
-        goal: "g",
-        steps: [{ key: "s1", title: "t", description: "d", acceptance: [{ kind: "command", command: "bun test" }] }],
-      }),
-    ).not.toThrow();
-  });
-});
-
 describe("lint surfaces", () => {
   test("the MCP tool returns findings per step", async () => {
     const ctx = makeCtx();
@@ -123,7 +76,7 @@ describe("lint surfaces", () => {
     expect(textIn(mustExist(parsed[1], "second report"), "level")).toBe("ok");
   });
 
-  test("the CLI lints a proposal file", async () => {
+  test("the CLI names a weak criterion in a proposal file and fails", async () => {
     const ctx = makeCtx();
     const path = join(ctx.root, "proposal.md");
     writeFileSync(
@@ -142,7 +95,7 @@ describe("lint surfaces", () => {
       out: (text) => output.push(text),
       err: (text) => output.push(text),
     };
-    expect(await runCli(["plan", "lint", "--file", path], cli)).toBe(0);
+    expect(await runCli(["plan", "lint", "--file", path], cli)).toBe(1);
     expect(
       textIn(recordOf(listIn(mustExist(recordsOf(JSON.parse(output.join("\n")))[0], "report"), "findings")[0]), "code"),
     ).toBe("weak_file");

@@ -52,9 +52,6 @@ export async function handleSystemCommand(
       ctx.err("fact publish|list");
       return 1;
     }
-    case "compaction-stats":
-      print(conductor.compactionStats(parsed.flags["days"] ? Number(parsed.flags["days"]) : undefined), ctx.out);
-      return 0;
     case "models": {
       if (sub === "set") {
         const role = oneOf(parsed.positionalArgs[2], ["plan", "execute", "review"]);
@@ -124,7 +121,7 @@ export async function handleSystemCommand(
               apiKey: ctx.config.metrics.apiKey,
             })
           : undefined;
-      const daemon = new Daemon(conductor, ctx.config.daemon.tickMs, exporter, ctx.config.metrics.flushMs);
+      const daemon = new Daemon(conductor, ctx.config.daemon.tickMs, exporter, ctx.config.metricsFlushMs);
       await daemon.start();
       ctx.out(`conductord listening on http://127.0.0.1:${server.port}`);
       await new Promise<void>((resolve) => {

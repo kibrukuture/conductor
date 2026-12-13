@@ -54,7 +54,7 @@ describe("configurable tuning", () => {
       workspaceRoot: PROJECT_ROOT,
       config: {
         ...DEFAULT_CONFIG,
-        policy: { ...DEFAULT_CONFIG.policy },
+
         tuning: { ...DEFAULT_CONFIG.tuning, dispatchBatch: 1 },
       },
     });

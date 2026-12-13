@@ -112,13 +112,10 @@ function bundleStep(key: string): { key: string; title: string; description: str
 describe("the plan adds the recording artifact only to session steps", () => {
   test("a browser or computer session gains the bundle, a plain step does not", () => {
     const command = [{ kind: "command" as const, command: "true" }];
-    const steps = ensureRecordingEvidence(
-      [
-        { key: "session", title: "Browser session", description: "browser dogfood", acceptance: command },
-        { key: "plain", title: "Tighten the parser", description: "smaller loop", acceptance: command },
-      ],
-      true,
-    );
+    const steps = ensureRecordingEvidence([
+      { key: "session", title: "Browser session", description: "browser dogfood", acceptance: command },
+      { key: "plain", title: "Tighten the parser", description: "smaller loop", acceptance: command },
+    ]);
     expect(touchesRecordingSession({ title: "Browser session", description: "browser dogfood" })).toBe(true);
     expect(touchesRecordingSession({ title: "Tighten the parser", description: "smaller loop" })).toBe(false);
     const acceptance = steps[0]?.acceptance ?? [];

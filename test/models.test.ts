@@ -38,14 +38,20 @@ describe("model selection surfaces", () => {
   test("conductor models set writes the role into Conductor's config and keeps other keys", async () => {
     const dir = mkdtempSync(join(tmpdir(), "conductor-models-"));
     const path = join(dir, "conductor.json");
-    writeFileSync(path, JSON.stringify({ http: { port: 9999 }, models: { cooldownMs: 1234 } }));
+    writeFileSync(
+      path,
+      JSON.stringify({
+        http: { port: 9999 },
+        models: { prices: { "deepseek/a": { inputPerMTok: 1, outputPerMTok: 2 } } },
+      }),
+    );
     const { cli, output } = cliFor(path);
     const code = await runCli(["models", "set", "execute", "deepseek/a", "deepseek/b"], cli);
     expect(code).toBe(0);
     const written = jsonRecord(readFileSync(path, "utf8"));
     const models = recordIn(written, "models");
     expect(listIn(recordIn(models, "roles"), "execute")).toEqual(["deepseek/a", "deepseek/b"]);
-    expect(numberIn(models, "cooldownMs")).toBe(1234);
+    expect(models["prices"]).toEqual({ "deepseek/a": { inputPerMTok: 1, outputPerMTok: 2 } });
     expect(numberIn(recordIn(written, "http"), "port")).toBe(9999);
     expect(listIn(recordIn(jsonRecord(output.join("\n")), "updated"), "execute")).toEqual(["deepseek/a", "deepseek/b"]);
   });

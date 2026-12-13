@@ -5,8 +5,6 @@ import { decodePlanRow } from "#src/engine/row-decoders.ts";
 import { statusLine } from "#src/engine/status-line.ts";
 import { FakeRuntime } from "#src/runtime/runtime/fake.ts";
 import type { TrackedRun } from "#src/runtime/runtime.ts";
-import { mergeConfig } from "#src/shared/config.ts";
-import { DEFAULT_CONFIG } from "#src/shared/config-defaults.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { checkedRow, checkedRows, countRowSchema, idRowSchema } from "#src/shared/schema.ts";
 
@@ -89,16 +87,5 @@ describe("what is stored or configured is checked, not trusted", () => {
     const db = seededDatabase();
     const plan = planWith(db, []);
     expect(() => decodePlanRow({ ...plan, version: 1.5 })).toThrow("plans.version");
-  });
-
-  test("a config field of the wrong kind is refused by name, and the defaults stay untouched", () => {
-    const before = JSON.stringify(DEFAULT_CONFIG);
-    expect(() => mergeConfig(DEFAULT_CONFIG, { daemon: { tickMs: "fast" } })).toThrow("daemon.tickMs");
-    expect(() => mergeConfig(DEFAULT_CONFIG, { http: { port: Number("x") } })).toThrow("http.port");
-    const merged = mergeConfig(DEFAULT_CONFIG, { daemon: { tickMs: 7 }, approvals: { channels: ["slack"] } });
-    expect(merged.daemon.tickMs).toBe(7);
-    expect(merged.daemon.leaseTtlMs).toBe(DEFAULT_CONFIG.daemon.leaseTtlMs);
-    expect(merged.approvals.channels).toEqual(["slack"]);
-    expect(JSON.stringify(DEFAULT_CONFIG)).toBe(before);
   });
 });

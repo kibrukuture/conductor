@@ -267,7 +267,7 @@ describe("plan branch wiring", () => {
     const context = makeCtx({
       root,
       attach: true,
-      config: { ...DEFAULT_CONFIG, policy: { ...DEFAULT_CONFIG.policy } },
+      config: { ...DEFAULT_CONFIG },
     });
 
     const plan = context.conductor.createPlan({

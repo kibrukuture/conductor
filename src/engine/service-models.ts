@@ -81,16 +81,8 @@ export abstract class ServiceModels extends EngineApi {
     return this.maintenance.optimizeDatabase(now);
   }
 
-  consolidateMemories(now = this.now()): { duplicates: number; stale: number; overflow: number } {
+  consolidateMemories(now = this.now()): { duplicates: number; overflow: number } {
     return this.maintenance.consolidateMemories(now);
-  }
-
-  pruneHistory(now = this.now()): { events: number; audit: number; outbox: number } {
-    return this.maintenance.pruneHistory(now);
-  }
-
-  compactionStats(days = 7, now = this.now()): ReturnType<EngineMaintenance["compactionStats"]> {
-    return this.maintenance.compactionStats(days, now);
   }
 
   /** Read-only views for the agent: recent runs, recent events, currentStep metrics. */

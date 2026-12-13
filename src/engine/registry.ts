@@ -74,7 +74,7 @@ export function openRegistry(config: ConductorConfig, options: RegistryOptions =
     conductors.set(
       name,
       new Conductor({
-        db: openDatabase(path, { synchronous: config.durability?.synchronous }),
+        db: openDatabase(path, { synchronous: "FULL" }),
         config,
         runtime: options.runtime,
         workspaceRoot,
@@ -99,10 +99,10 @@ export function openRegistry(config: ConductorConfig, options: RegistryOptions =
     resolve(workspaceRoot, config.databasePath) === join(resolve(legacyStateDir(workspaceRoot)), "conductor.db");
   const databasePath = isDefaultDatabase ? defaultDatabasePath(workspaceRoot) : (config.databasePath ?? "");
   assertOutsideWorkspace(workspaceRoot, databasePath, "the database");
-  for (const path of Object.values(config.databases ?? {})) assertOutsideWorkspace(workspaceRoot, path, "the database");
+  for (const path of Object.values(config.databases)) assertOutsideWorkspace(workspaceRoot, path, "the database");
   const migration = migrateLegacyState(workspaceRoot, { databasePath, isDefaultDatabase });
   open(DEFAULT_DATABASE, databasePath);
-  for (const [name, path] of Object.entries(config.databases ?? {})) {
+  for (const [name, path] of Object.entries(config.databases)) {
     if (conductors.has(name)) throw new ConductorError("invalid_input", `duplicate database name: ${name}`);
     open(name, path);
   }

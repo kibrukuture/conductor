@@ -9,7 +9,7 @@ import { ConductorError, mustExist } from "#src/shared/core.ts";
 import { decoded, toolResultOf } from "#test/checked-reads.ts";
 import { makeCtx, type TestCtx } from "#test/conductor-fixture.ts";
 
-function setup(requireVisualEvidence: boolean): { ctx: TestCtx; conductor: Conductor } {
+function setup(): { ctx: TestCtx; conductor: Conductor } {
   const ctx = makeCtx({ attach: true });
   const conductor = new Conductor({
     db: ctx.db,
@@ -19,7 +19,6 @@ function setup(requireVisualEvidence: boolean): { ctx: TestCtx; conductor: Condu
     workspaceRoot: ctx.root,
     config: {
       ...DEFAULT_CONFIG,
-      policy: { ...DEFAULT_CONFIG.policy, requireVisualEvidence },
     } satisfies ConductorConfig,
   });
   return { ctx, conductor };
@@ -53,19 +52,14 @@ function criteria(conductor: Conductor, planId: string, stepKey: string): Record
 }
 
 describe("UI evidence policy", () => {
-  test("the shipped defaults demand visual evidence and a design review", () => {
-    expect(DEFAULT_CONFIG.policy.requireVisualEvidence).toBe(true);
-    expect(DEFAULT_CONFIG.policy.requireDesignReview).toBe(true);
-  });
-
   test("a place on the owner's computer and the name of a language are no UI files", () => {
     const step = { title: "Add the parser", description: "In ~/Desktop/todo-app; all .ts/.tsx, no .js" };
     expect(touchesUiSurface(step)).toBe(false);
     expect(touchesUiSurface({ ...step, description: "edit src/App.tsx" })).toBe(true);
   });
 
-  test("policy on: a UI step gets a screenshot criterion appended", () => {
-    const { ctx, conductor } = setup(true);
+  test("a UI step gets a screenshot criterion appended", () => {
+    const { ctx, conductor } = setup();
     const plan = conductor.createPlan({
       sessionId: ctx.sessionId,
       title: "p",
@@ -80,8 +74,8 @@ describe("UI evidence policy", () => {
     expect(evidence[0]?.["minBytes"]).toBe(1024);
   });
 
-  test("policy on: an existing screenshot is kept, not duplicated", () => {
-    const { ctx, conductor } = setup(true);
+  test("an existing screenshot is kept, not duplicated", () => {
+    const { ctx, conductor } = setup();
     const plan = conductor.createPlan({
       sessionId: ctx.sessionId,
       title: "p",
@@ -93,8 +87,8 @@ describe("UI evidence policy", () => {
     expect(evidence[0]?.["path"]).toBe("shots/desktop.png");
   });
 
-  test("policy on: a video without a screenshot is rejected", () => {
-    const { ctx, conductor } = setup(true);
+  test("a video without a screenshot is rejected", () => {
+    const { ctx, conductor } = setup();
     expect(() =>
       conductor.createPlan({
         sessionId: ctx.sessionId,
@@ -115,8 +109,8 @@ describe("UI evidence policy", () => {
     }
   });
 
-  test("policy on: non-UI and Vela-only steps are unaffected", () => {
-    const { ctx, conductor } = setup(true);
+  test("non-UI and Vela-only steps are unaffected", () => {
+    const { ctx, conductor } = setup();
     const plan = conductor.createPlan({
       sessionId: ctx.sessionId,
       title: "p",
@@ -127,19 +121,8 @@ describe("UI evidence policy", () => {
     expect(criteria(conductor, plan.id, "vela1")).toHaveLength(0);
   });
 
-  test("policy off: no criterion is appended", () => {
-    const { ctx, conductor } = setup(false);
-    const plan = conductor.createPlan({
-      sessionId: ctx.sessionId,
-      title: "p",
-      goal: "g",
-      steps: [uiStep],
-    });
-    expect(criteria(conductor, plan.id, "ui1")).toHaveLength(0);
-  });
-
   test("an update that introduces UI work also gets evidence", () => {
-    const { ctx, conductor } = setup(true);
+    const { ctx, conductor } = setup();
     const plan = conductor.createPlan({
       sessionId: ctx.sessionId,
       title: "p",
@@ -151,7 +134,7 @@ describe("UI evidence policy", () => {
   });
 
   test("it also applies to plans created over MCP", async () => {
-    const { ctx, conductor } = setup(true);
+    const { ctx, conductor } = setup();
     const response = await handleMcpMessage(conductor, {
       jsonrpc: "2.0",
       id: 1,
