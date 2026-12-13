@@ -41,7 +41,7 @@ import {
   mainBranch,
   reconcileTruth,
 } from "#src/capabilities/truth/index.ts";
-import { failFinish } from "#src/engine/domain.ts";
+import { failFinish, requestFinalCheck } from "#src/engine/domain.ts";
 import { ServicePlans } from "#src/engine/service-plans.ts";
 import type { ConnectionHealth } from "#src/runtime/health.ts";
 import { checkedRow } from "#src/shared/schema.ts";
@@ -61,6 +61,7 @@ export abstract class ServiceRuntime extends ServicePlans {
   abstract readonly checkTarget: ConductorCheck;
   abstract readonly prepareProject: ProjectPreparation;
   abstract readonly testTarget: ProjectTestRun;
+  readonly provenCommits = new Set<string>();
   /** Whether old code is cleaned up when no order is open. A run for one order leaves it off. */
   canStartCleanUp = false;
 
@@ -100,6 +101,11 @@ export abstract class ServiceRuntime extends ServicePlans {
       // A failed finish retries only when the head moved: the old gate failure
       // is stale for a new commit, and the same head would loop.
       if (plan.finish_status === "failed" && head !== null && finishRow?.last_head === head) continue;
+      // Asked before the attempt starts: an attempt counts as made, and the same commit would not be tried again.
+      if (head !== null && !this.provenCommits.has(head)) {
+        requestFinalCheck(this.db, planId, head, this.now());
+        continue;
+      }
       const key = `finish:${planId}:${head ?? "no-head"}:${(finishRow?.attempts ?? 0) + 1}`;
       const effectRun = await withEffect(
         { db: this.db, owner: this.ownerId, now: () => this.now() },
@@ -120,6 +126,7 @@ export abstract class ServiceRuntime extends ServicePlans {
             port,
             repo,
             baseRef: mainBranch(this.workspaceRoot),
+            isProven: (commit) => this.provenCommits.has(commit),
             waitMs: 0,
           }),
       );

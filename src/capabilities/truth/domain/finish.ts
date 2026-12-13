@@ -103,6 +103,8 @@ export interface FinishRequest {
   readonly baseRef?: string | undefined;
   readonly port: FinishPullRequestPort;
   readonly repo: FinishRepo;
+  /** Whether this process checked the commit itself. What the database says about it lands nothing. */
+  readonly isProven: (commit: string) => boolean;
   readonly waitMs?: number | undefined;
   readonly pollMs?: number | undefined;
 }

@@ -260,6 +260,16 @@ export function setFinalCheckStatus(
   db.query("UPDATE plans SET final_check_status = ?, updated_at = ? WHERE id = ?").run(status, now, planId);
 }
 
+/** Sends a plan that counts as checked through its final check again, for a commit nobody here has judged. */
+export function requestFinalCheck(db: Database, planId: string, commit: string, now: number): void {
+  tx(db, () => {
+    db.query(
+      `UPDATE plans SET final_check_status = 'pending', final_check_next_retry_at = NULL, updated_at = ? WHERE id = ?`,
+    ).run(now, planId);
+    audit(db, now, "system", "plan.final_check_repeated", "plan", planId, undefined, { commit });
+  });
+}
+
 // --------------------------------------------------------------------- steps
 
 export function blockStep(db: Database, stepId: string, now: number, reason?: string): StepRow {

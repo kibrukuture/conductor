@@ -32,6 +32,7 @@ import {
   recordFinishGate,
   recordFinishMerge,
   recordFinishWaiting,
+  requestFinalCheck,
   syncFinishBase,
   transition,
 } from "#src/engine/domain.ts";
@@ -132,6 +133,10 @@ export async function finishPlan(request: FinishRequest): Promise<FinishOutcome>
     }
     if (request.repo.isAncestor(head, remoteBase)) {
       return landNoChange(request, { id: plan.id, branch: plan.branch, baseCommit: plan.base_commit }, head, base);
+    }
+    if (!request.isProven(head)) {
+      requestFinalCheck(request.db, plan.id, head, request.now);
+      return failure("gate_not_passed", `commit ${head} is checked again before it is merged`);
     }
     try {
       request.repo.pushBranch(plan.branch);

@@ -199,6 +199,7 @@ describe("completion video from plan finish", () => {
       now: () => NOW,
       logger: jsonLogger("error"),
       ownerId: "test",
+      provenCommits: new Set(),
       ...standInProject,
     });
 
@@ -233,6 +234,7 @@ describe("completion video from plan finish", () => {
       now: () => NOW,
       logger: jsonLogger("error"),
       ownerId: "test",
+      provenCommits: new Set(),
       ...standInProject,
     });
 
