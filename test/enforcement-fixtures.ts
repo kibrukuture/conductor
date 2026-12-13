@@ -27,6 +27,11 @@ export function commitAll(root: string, message: string): void {
   git(root, ["commit", "-q", "-m", message]);
 }
 
+/** An empty folder that is no repository. */
+export function projectFolder(): string {
+  return mkdtempSync(join(tmpdir(), "conductor-folder-"));
+}
+
 /** A repository on `master` with the files committed. A tsconfig is added unless one is given. */
 export function fixtureRepo(files: Readonly<Record<string, string>>): string {
   const root = mkdtempSync(join(tmpdir(), "conductor-fixture-"));

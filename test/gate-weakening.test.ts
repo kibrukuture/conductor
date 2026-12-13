@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { gateWeakening } from "#src/capabilities/approvals/index.ts";
 import { getPlanSteps } from "#src/capabilities/plans/index.ts";
@@ -102,6 +102,20 @@ describe("protected files in a run", () => {
     expect(state.prompts.at(-1)).toContain("the file was changed");
     expect(state.stepOf().status).toBe("done");
     expect(`${state.onBranch(CI_PATH)}\n`).toBe(CI);
+  });
+
+  test("a deleted test never reaches the plan branch, and the next attempt is told to put it back", async () => {
+    const path = "test/add.test.ts";
+    const text =
+      'import { expect, test } from "bun:test";\nimport { add } from "#src/add.ts";\ntest("adds", () => { expect(add(1, 1)).toBe(2); });\n';
+    const state = setup({
+      "src/add.ts": "export const add = (a: number, b: number): number => a + b;\n",
+      [path]: text,
+    });
+    expect(await state.attempt((worktree) => rmSync(join(worktree, path)))).toBe(false);
+    expect(`${state.onBranch(path)}\n`).toBe(text);
+    await state.attempt((worktree) => writeFiles(worktree, { [path]: text, "src/a.txt": "a\n" }));
+    expect(state.prompts.at(-1)).toContain('the test "adds" is gone, but what it tests is still there');
   });
 
   test("moving a protected file away counts as deleting it", async () => {

@@ -7,6 +7,7 @@ export {
   type ProjectPreparation,
   prepareProject,
 } from "#src/capabilities/enforcement/application/project-setup.ts";
+export { findRemovedTests, type RemovedTests } from "#src/capabilities/enforcement/application/removed-tests.ts";
 export {
   CHECKER_VERSION,
   type ConductorCheck,

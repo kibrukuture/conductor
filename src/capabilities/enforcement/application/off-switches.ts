@@ -1,5 +1,11 @@
 import type { Node } from "typescript-compiler";
 import * as ts from "typescript-compiler";
+import {
+  type FileNames,
+  listTestCalls,
+  readNames,
+  startsAtTest,
+} from "#src/capabilities/enforcement/application/test-calls.ts";
 import { CHECK_RULES, type CheckRule } from "#src/capabilities/enforcement/domain/rule-catalog.ts";
 
 /** A rule broken at a place in the text that is not a syntax node. */
@@ -89,8 +95,6 @@ export function findSuppressions(sourceFile: ts.SourceFile): TextFinding[] {
   return findings;
 }
 
-const TEST_SOURCES: ReadonlySet<string> = new Set(["bun:test", "node:test", "vitest", "@jest/globals"]);
-const TEST_NAMES: ReadonlySet<string> = new Set(["test", "it", "describe", "suite"]);
 const OFF_NAMES: ReadonlySet<string> = new Set([
   "skip",
   "only",
@@ -104,52 +108,6 @@ const OFF_NAMES: ReadonlySet<string> = new Set([
 ]);
 const OFF_FUNCTION_NAMES: ReadonlySet<string> = new Set(["xit", "xtest", "xdescribe", "fit", "fdescribe"]);
 const TEST_HINT = /\b(?:skip|only|todo|failing|fails|skipIf|todoIf|if|runIf|xit|xtest|xdescribe|fit|fdescribe)\b/;
-
-interface FileNames {
-  /** Names that stand for a test function: imported ones, under any alias, and the globals. */
-  readonly testNames: Set<string>;
-  /** `import * as bun from "bun:test"`: names whose members are test functions. */
-  readonly moduleNames: Set<string>;
-  /** Names the file declares itself, which hide a global of the same name. */
-  readonly localNames: Set<string>;
-}
-
-function isTestSource(node: Node): boolean {
-  return ts.isStringLiteral(node) && TEST_SOURCES.has(node.text);
-}
-
-function readNames(sourceFile: ts.SourceFile): FileNames {
-  const names: FileNames = { testNames: new Set(), moduleNames: new Set(), localNames: new Set() };
-  const visit = (node: Node): void => {
-    if (ts.isImportSpecifier(node)) {
-      const hasTestName = TEST_NAMES.has((node.propertyName ?? node.name).text);
-      const isTestName = hasTestName && isTestSource(node.parent.parent.parent.moduleSpecifier);
-      (isTestName ? names.testNames : names.localNames).add(node.name.text);
-    } else if (ts.isNamespaceImport(node)) {
-      (isTestSource(node.parent.parent.moduleSpecifier) ? names.moduleNames : names.localNames).add(node.name.text);
-    } else if (
-      (ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isFunctionDeclaration(node)) &&
-      node.name &&
-      ts.isIdentifier(node.name)
-    ) {
-      names.localNames.add(node.name.text);
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(sourceFile);
-  for (const name of TEST_NAMES) if (!names.localNames.has(name)) names.testNames.add(name);
-  return names;
-}
-
-/** `test`, `bun.test`, `test.concurrent`, `test.each(rows)`: whether the expression starts at a test function. */
-function startsAtTest(node: Node, names: FileNames): boolean {
-  if (ts.isIdentifier(node)) return names.testNames.has(node.text);
-  if (ts.isPropertyAccessExpression(node)) {
-    const isModuleName = ts.isIdentifier(node.expression) && names.moduleNames.has(node.expression.text);
-    return isModuleName ? TEST_NAMES.has(node.name.text) : startsAtTest(node.expression, names);
-  }
-  return ts.isCallExpression(node) && startsAtTest(node.expression, names);
-}
 
 /** `{ skip: true }` as an argument of a test call. */
 function hasOffOption(callExpression: ts.CallExpression): boolean {
@@ -207,4 +165,48 @@ export function findSwitchedOffTests(sourceFile: ts.SourceFile): TextFinding[] {
   };
   visit(sourceFile);
   return findings;
+}
+
+function isLiteral(node: Node): boolean {
+  if (ts.isIdentifier(node)) return node.text === "undefined";
+  if (ts.isLiteralExpression(node) || ts.isToken(node)) return true;
+  const childNodes: Node[] = [];
+  ts.forEachChild(node, (child) => void childNodes.push(child));
+  return !ts.isCallExpression(node) && childNodes.every(isLiteral);
+}
+
+/** `expect(true).toBe(true)`: every value in the chain is written out, so it passes whatever the project does. */
+function isFixedExpect(node: Node): boolean {
+  if (ts.isIdentifier(node)) return node.text === "expect";
+  if (ts.isPropertyAccessExpression(node)) return isFixedExpect(node.expression);
+  return ts.isCallExpression(node) && node.arguments.every(isLiteral) && isFixedExpect(node.expression);
+}
+
+/** Whether the code runs anything that could fail. */
+function canFail(node: Node): boolean {
+  if (ts.isCallExpression(node) && isFixedExpect(node)) return false;
+  const isWork =
+    ts.isCallExpression(node) ||
+    ts.isNewExpression(node) ||
+    ts.isTaggedTemplateExpression(node) ||
+    ts.isAwaitExpression(node) ||
+    ts.isThrowStatement(node);
+  return isWork || ts.forEachChild(node, canFail) === true;
+}
+
+/** Tests that pass whatever the project does. */
+export function findEmptyTests(sourceFile: ts.SourceFile): TextFinding[] {
+  return listTestCalls(sourceFile)
+    .filter((testCall) => {
+      const body = testCall.arguments.find((argument) => ts.isArrowFunction(argument));
+      return body !== undefined && !canFail(body.body) && !isOff(testCall.expression) && !hasOffOption(testCall);
+    })
+    .map((testCall) => ({ rule: CHECK_RULES.emptyTest, offset: testCall.getStart(sourceFile) }));
+}
+
+/** A test that is switched off is reported as that, not as empty too. */
+function isOff(node: Node): boolean {
+  if (ts.isPropertyAccessExpression(node)) return OFF_NAMES.has(node.name.text) || isOff(node.expression);
+  if (ts.isElementAccessExpression(node)) return true;
+  return ts.isCallExpression(node) && isOff(node.expression);
 }

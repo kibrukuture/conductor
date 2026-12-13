@@ -2,7 +2,11 @@ import type { Node } from "typescript-compiler";
 import * as ts from "typescript-compiler";
 import { isAllowedSyntax, syntaxReplacement } from "#src/capabilities/enforcement/application/allowed-syntax.ts";
 import { nameRule } from "#src/capabilities/enforcement/application/name-rules.ts";
-import { findSuppressions, findSwitchedOffTests } from "#src/capabilities/enforcement/application/off-switches.ts";
+import {
+  findEmptyTests,
+  findSuppressions,
+  findSwitchedOffTests,
+} from "#src/capabilities/enforcement/application/off-switches.ts";
 import { TEST_PATH, trapRule } from "#src/capabilities/enforcement/application/trap-rules.ts";
 import { CHECK_RULES, type CheckRule } from "#src/capabilities/enforcement/domain/rule-catalog.ts";
 import type { CheckDiagnostic } from "#src/capabilities/enforcement/domain/verdict.ts";
@@ -105,7 +109,12 @@ export function scanSyntax(source: string, file: string, packageDir = ""): Check
     ts.forEachChild(node, (child) => visit(child, isInsideRejected || isMissing));
   };
   visit(sourceFile, false);
-  for (const { rule, offset } of [...findSuppressions(sourceFile), ...findSwitchedOffTests(sourceFile)]) {
+  const textFindings = [
+    ...findSuppressions(sourceFile),
+    ...findSwitchedOffTests(sourceFile),
+    ...findEmptyTests(sourceFile),
+  ];
+  for (const { rule, offset } of textFindings) {
     const position = sourceFile.getLineAndCharacterOfPosition(offset);
     findings.push({
       ruleId: rule.id,
