@@ -32,6 +32,7 @@ export {
   addPlanStep,
   blockStep,
   cancelPlan,
+  cancelSteps,
   createPlan,
   evaluatePlan,
   pausePlan,

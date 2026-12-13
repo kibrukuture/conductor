@@ -9,6 +9,7 @@ import {
   latestIdeaId,
   listUnfinishedIdeas,
   readIdeaError,
+  readLeftFindings,
   submitIdea,
 } from "#src/capabilities/plans/index.ts";
 import { ensureProjectRepository } from "#src/capabilities/truth/index.ts";
@@ -30,10 +31,12 @@ export async function handleRunCommand(
   if (command !== "run") return null;
   const { conductor } = ctx;
   const ideaText = parsed.positionalArgs.slice(1).join(" ").trim();
-  if (!ideaText && listUnfinishedIdeas(conductor).length === 0) {
+  const repository = await ensureProjectRepository(conductor.workspaceRoot);
+  // Without an order, old code of the project is work too.
+  conductor.canStartCleanUp = !ideaText;
+  if (!ideaText && (await findWork(conductor)).length === 0) {
     throw new ConductorError("invalid_input", 'nothing is unfinished here; pass an idea: conductor run "<idea>"');
   }
-  const repository = await ensureProjectRepository(conductor.workspaceRoot);
   for (const line of savedWorkLines(repository)) ctx.out(line);
   const isQuiet = parsed.flags["quiet"] === true;
   // The owner asked for work, so an earlier stop is over. The chat's own run never decides that.
@@ -43,12 +46,23 @@ export async function handleRunCommand(
     let code = await followIdeas(ctx, firstIds, { signal, isQuiet });
     // Orders given meanwhile are part of "whatever is unfinished".
     while (!ideaText && !signal.aborted && !conductor.isKilled()) {
-      const nextIds = unfinishedIds(conductor);
+      const nextIds = await findWork(conductor);
       if (nextIds.length === 0) break;
       code = await followIdeas(ctx, nextIds, { signal, isQuiet });
     }
+    const left = readLeftFindings(conductor.db, conductor.workspaceRoot);
+    if (ideaText && left && left.count > 0) {
+      ctx.out(`${left.count} findings are left in old code. "conductor run" without an order cleans it up.`);
+    }
     return code;
   });
+}
+
+/** The open orders, or a clean-up of old code when there is none. */
+async function findWork(conductor: CliContext["conductor"]): Promise<string[]> {
+  if (unfinishedIds(conductor).length === 0 && !isDaemonAlive(conductor.workspaceRoot))
+    await conductor.advanceCleanUp();
+  return unfinishedIds(conductor);
 }
 
 function unfinishedIds(conductor: CliContext["conductor"]): string[] {

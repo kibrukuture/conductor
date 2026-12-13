@@ -130,6 +130,9 @@ export function validateProposal(proposal: PlanProposal): void {
     if (!Array.isArray(step.acceptance) || step.acceptance.length === 0) {
       throw new ConductorError("invalid_input", `step ${step.key} has no acceptance criteria`);
     }
+    if (step.acceptance.some((criterion) => asRecord(criterion)?.["kind"] === "clean")) {
+      throw new ConductorError("invalid_input", `step ${step.key} uses "clean", which only Conductor plans with`);
+    }
     for (const dep of step.dependsOn ?? []) {
       if (!keys.has(dep)) throw new ConductorError("invalid_input", `unknown dependency ${dep} on step ${step.key}`);
     }

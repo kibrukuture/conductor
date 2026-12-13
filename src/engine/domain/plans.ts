@@ -233,6 +233,24 @@ export function cancelPlan(db: Database, planId: string, now: number, reason?: s
   });
 }
 
+/**
+ * Ends steps that are not done, so the plan finishes with what is. What an
+ * agent is writing for them right now is dropped.
+ */
+export function cancelSteps(db: Database, steps: readonly StepRow[], now: number, reason: string): void {
+  tx(db, () => {
+    for (const step of steps) {
+      if (step.status === "done" || step.status === "cancelled") continue;
+      transition(db, "steps", step.id, [step.status], "cancelled", {}, now);
+      db.query(
+        "UPDATE runs SET status = 'cancelled', ended_at = ?, updated_at = ? WHERE step_id = ? AND status IN ('queued','running','uncertain')",
+      ).run(now, now, step.id);
+      audit(db, now, "system", "step.cancelled", "step", step.id, undefined, { reason });
+    }
+    for (const planId of new Set(steps.map((step) => step.plan_id))) refreshReadySteps(db, planId, now);
+  });
+}
+
 export function setFinalCheckStatus(
   db: Database,
   planId: string,

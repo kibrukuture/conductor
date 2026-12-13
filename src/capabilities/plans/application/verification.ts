@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { join } from "node:path";
 import { z } from "zod";
-import { storedAcceptance } from "#src/agent/acceptance.ts";
+import { filesToClean, preparationScope, storedAcceptance } from "#src/agent/acceptance.ts";
 import { attributeFailure, runAcceptance } from "#src/agent/verify.ts";
 import type { ConductorCheck, ProjectPreparation } from "#src/capabilities/enforcement/index.ts";
 import { checkStepCommit } from "#src/capabilities/plans/application/evidence/step-check.ts";
@@ -213,7 +213,7 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
   // read that tree, never the shared checkout that happens to be current.
   const acceptanceRoot = run?.worktree_path ?? workspace.root_path;
   // Whatever the agent did to the setup files, the checks meet Conductor's.
-  if (run?.worktree_path) host.prepareProject(run.worktree_path);
+  if (run?.worktree_path) host.prepareProject(run.worktree_path, preparationScope(criteria));
   if (run) {
     const files = checkedRow(
       verifyStepRowSchema,
@@ -363,6 +363,7 @@ export async function verifyStep(host: VerificationHost, step: StepRow): Promise
       root: workspace.root_path,
       base: run.base_commit,
       head: stepHead,
+      filesToClean: filesToClean(criteria),
     });
     if (check.kind !== "passed") {
       hasPassed = false;

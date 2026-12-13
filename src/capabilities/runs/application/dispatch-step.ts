@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { preparationScope, storedAcceptance } from "#src/agent/acceptance.ts";
 import type { ComposedPrompt } from "#src/agent/prompt.ts";
 import type { ProjectPreparation } from "#src/capabilities/enforcement/index.ts";
 import { acquireLease, getActiveLease, releaseLease } from "#src/capabilities/leases/index.ts";
@@ -260,7 +261,7 @@ export async function dispatchStep(host: RunStepHost, step: StepRow): Promise<bo
         ...(plan.branch ? { baseRef: plan.branch } : {}),
       });
       worktreePath = worktree.path;
-      host.prepareProject(worktree.path);
+      host.prepareProject(worktree.path, preparationScope(storedAcceptance(step.acceptance_json)));
       workspaceText = `\n\n## Workspace\nWork in ${worktree.path} on branch ${worktree.branch}. Do not commit: Conductor commits what you leave in this folder.${describeStepWork(worktree.work, step.id)}`;
     } catch (error) {
       const detail = `could not create a run worktree: ${String(error)}`;

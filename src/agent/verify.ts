@@ -51,7 +51,14 @@ export type AcceptanceCriterion =
       minCount?: number | undefined;
       /** Only events at or after the step's run start. */
       sinceStepStart?: boolean | undefined;
-    };
+    }
+  | CleanCriterion;
+
+/** Files that must have no finding left. Only Conductor writes it, into its own clean-up steps. */
+export interface CleanCriterion {
+  kind: "clean";
+  files: string[];
+}
 
 export interface CriterionResult {
   kind: AcceptanceCriterion["kind"];
@@ -384,6 +391,8 @@ export async function runAcceptance(criteria: AcceptanceCriterion[], ctx: Verify
     else if (criterion.kind === "file") outcomes.push(await runFile(criterion, ctx));
     else if (criterion.kind === "artifact") outcomes.push(await verifyArtifact(criterion, ctx));
     else if (criterion.kind === "sql") outcomes.push(runSql(criterion, ctx));
+    else if (criterion.kind === "clean")
+      outcomes.push({ kind: "clean", hasPassed: true, detail: "judged by Conductor's check of the step's commit" });
     else outcomes.push(runEvent(criterion, ctx));
   }
   const failures = outcomes.filter((r) => !r.hasPassed);
