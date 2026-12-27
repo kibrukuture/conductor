@@ -1,15 +1,8 @@
-import { existsSync, readFileSync } from "node:fs";
-import { join, posix } from "node:path";
 import * as ts from "typescript-compiler";
-import { readAppBorders } from "#src/capabilities/enforcement/application/app-borders.ts";
 import type { CheckMemory } from "#src/capabilities/enforcement/application/check-memory.ts";
-import { readScope } from "#src/capabilities/enforcement/application/check-scope.ts";
-import { readApps } from "#src/capabilities/enforcement/application/project-apps.ts";
+import { CheckSession } from "#src/capabilities/enforcement/application/check-session.ts";
 import { setUpCopy } from "#src/capabilities/enforcement/application/project-setup.ts";
-import { copiesIn } from "#src/capabilities/enforcement/application/spare-code.ts";
-import { scanSyntax } from "#src/capabilities/enforcement/application/syntax-scan.ts";
 import { readTargetTree, releaseTargetTree } from "#src/capabilities/enforcement/application/target-tree.ts";
-import { checkApp } from "#src/capabilities/enforcement/application/type-check.ts";
 import { CHECK_RULES, RULES_VERSION } from "#src/capabilities/enforcement/domain/rule-catalog.ts";
 import {
   type CheckDiagnostic,
@@ -51,13 +44,6 @@ function failure(error: unknown): CheckDiagnostic {
   };
 }
 
-/** The folder of the nearest package.json above the file, relative to the tree. */
-function packageDirOf(checkRoot: string, file: string): string {
-  let dir = posix.dirname(file);
-  while (dir !== "." && !existsSync(join(checkRoot, dir, "package.json"))) dir = posix.dirname(dir);
-  return dir === "." ? "" : dir;
-}
-
 interface Inspection {
   readonly treeHash: string | null;
   readonly diagnostics: CheckDiagnostic[];
@@ -74,16 +60,10 @@ function inspect(
     const checkRoot = tree.checkRoot;
     if (checkRoot === null) return { treeHash: tree.treeHash, diagnostics };
     if (isPrepared) setUpCopy(checkRoot, tree.files);
-    const sources = tree.sourceFiles.map((path) => ({ path, text: readFileSync(join(checkRoot, path), "utf8") }));
-    for (const { path, text } of sources) diagnostics.push(...scanSyntax(text, path, packageDirOf(checkRoot, path)));
-    const parsed = new Map(
-      sources.map(({ path, text }) => [path, ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)]),
-    );
-    diagnostics.push(...copiesIn(parsed));
-    const apps = readApps(checkRoot, tree.sourceFiles, tree.files);
-    const project = { root: checkRoot, files: tree.files, borders: readAppBorders(checkRoot, apps, parsed) };
-    for (const app of apps) diagnostics.push(...checkApp(project, app, memory));
-    return { treeHash: tree.treeHash, diagnostics, scope: readScope(apps, tree.files) };
+    const session = new CheckSession(checkRoot, memory);
+    session.open(tree.files, tree.sourceFiles);
+    const report = session.judge();
+    return { treeHash: tree.treeHash, diagnostics: [...diagnostics, ...report.diagnostics], scope: report.scope };
   } finally {
     releaseTargetTree(tree);
   }

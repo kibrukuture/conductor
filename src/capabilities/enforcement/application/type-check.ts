@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Program } from "typescript-compiler";
+import type { Program, SourceFile } from "typescript-compiler";
 import * as ts from "typescript-compiler";
 import { anyLeaks, UNTYPED_IMPORT_CODE } from "#src/capabilities/enforcement/application/any-leaks.ts";
 import type { AppBorders } from "#src/capabilities/enforcement/application/app-borders.ts";
@@ -52,12 +52,17 @@ function typeErrorsOf(root: string, app: ProjectApp): CompilerError[] {
   });
 }
 
+/** Hands out a file that was read before, or reads it. */
+export type SourceReader = (path: string, read: () => SourceFile | undefined) => SourceFile | undefined;
+
 /** The app as the compiler inside Conductor reads it; the rules that need types ask it. */
-export function programOf(root: string, app: ProjectApp, previous?: Program): Program {
+export function programOf(root: string, app: ProjectApp, sourceOf: SourceReader, previous?: Program): Program {
   const compilerConfig = ts.convertCompilerOptionsFromJson(settingsOf(root, app), root);
   const host = ts.createCompilerHost(compilerConfig.options, true);
   // Type roots and relative lookups resolve from the target, never from Conductor's cwd.
   host.getCurrentDirectory = () => root;
+  const readSource = host.getSourceFile.bind(host);
+  host.getSourceFile = (path, languageVersion) => sourceOf(path, () => readSource(path, languageVersion));
   return ts.createProgram({
     rootNames: app.sourceFiles.map((file) => join(root, file)),
     options: compilerConfig.options,
@@ -98,7 +103,7 @@ interface JudgedApp {
 }
 
 /** The rules that look at one file and the types it uses. */
-function judgeFile(
+export function judgeFile(
   program: Program,
   root: string,
   file: string,
@@ -151,10 +156,14 @@ function remembered(memory: CheckMemory, key: string, judge: () => readonly Chec
 }
 
 /** Every finding of one app that needs its types: type errors under Conductor's settings, and what they hide. */
-export function checkApp(project: CheckedProject, app: ProjectApp, memory: CheckMemory | null): CheckDiagnostic[] {
+export function checkApp(
+  project: CheckedProject,
+  app: ProjectApp,
+  program: Program,
+  memory: CheckMemory | null,
+): CheckDiagnostic[] {
   const { root, files, borders } = project;
   const { sourceFiles } = app;
-  const program = programOf(root, app);
   const ownFiles = new Set(sourceFiles);
   const keyOf = memory && keysOf({ program, root, app, files });
   const recall = (file: string, question: string, judge: () => readonly CheckDiagnostic[]) =>

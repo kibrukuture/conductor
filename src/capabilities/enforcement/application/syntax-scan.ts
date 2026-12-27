@@ -87,7 +87,15 @@ function typeRuleOf(node: Node): CheckRule | null {
 
 /** Every syntax rule finding in one source file. `packageDir` is the folder of the package.json that covers it. */
 export function scanSyntax(source: string, file: string, packageDir = ""): CheckDiagnostic[] {
-  const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, scriptKindOf(file));
+  return scanSource(
+    ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, scriptKindOf(file)),
+    file,
+    packageDir,
+  );
+}
+
+/** The same for a file the compiler has read already. */
+export function scanSource(sourceFile: ts.SourceFile, file: string, packageDir: string): CheckDiagnostic[] {
   const findings: CheckDiagnostic[] = [];
   const isTest = TEST_PATH.test(file);
   const visit = (node: Node, isInsideRejected: boolean): void => {
