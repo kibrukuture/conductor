@@ -30,9 +30,17 @@ const findingSchema = z.object({
 const rowSchema = z.object({ findings: z.string() });
 const KEPT_ENTRIES = 200_000;
 
-export function openCheckMemory(path: string): CheckMemory {
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  const db = new Database(path, { create: true });
+/** The memory at this path, or null when it cannot be opened: then everything is judged, which is only slower. */
+export function openCheckMemory(path: string): CheckMemory | null {
+  try {
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+    return memoryIn(new Database(path, { create: true }));
+  } catch {
+    return null;
+  }
+}
+
+function memoryIn(db: Database): CheckMemory {
   db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = OFF; PRAGMA busy_timeout = 5000;");
   db.exec("CREATE TABLE IF NOT EXISTS findings (key TEXT PRIMARY KEY, findings TEXT NOT NULL) WITHOUT ROWID");
   const readQuery = db.query("SELECT findings FROM findings WHERE key = ?");

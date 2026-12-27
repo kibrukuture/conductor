@@ -14,6 +14,12 @@ export interface CheckDiagnostic {
   readonly fixRecipe: string;
 }
 
+/** What the verdict is about. Code it says nothing about is named, so silence is never taken for a pass. */
+export interface CheckScope {
+  readonly apps: readonly { readonly folder: string; readonly kind: string; readonly fileCount: number }[];
+  readonly notChecked: readonly { readonly language: string; readonly fileCount: number }[];
+}
+
 export interface CheckVerdict {
   readonly state: CheckState;
   readonly diagnostics: readonly CheckDiagnostic[];
@@ -21,6 +27,8 @@ export interface CheckVerdict {
   readonly treeHash: string | null;
   readonly checkerVersion: string;
   readonly durationMs: number;
+  /** Missing when nothing could be looked at. */
+  readonly scope?: CheckScope;
 }
 
 /** The only pass condition. Exhaustive on purpose: a new state must be decided here. */

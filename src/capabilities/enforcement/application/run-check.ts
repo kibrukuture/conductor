@@ -3,6 +3,7 @@ import { join, posix } from "node:path";
 import * as ts from "typescript-compiler";
 import { readAppBorders } from "#src/capabilities/enforcement/application/app-borders.ts";
 import type { CheckMemory } from "#src/capabilities/enforcement/application/check-memory.ts";
+import { readScope } from "#src/capabilities/enforcement/application/check-scope.ts";
 import { readApps } from "#src/capabilities/enforcement/application/project-apps.ts";
 import { setUpCopy } from "#src/capabilities/enforcement/application/project-setup.ts";
 import { copiesIn } from "#src/capabilities/enforcement/application/spare-code.ts";
@@ -12,6 +13,7 @@ import { checkApp } from "#src/capabilities/enforcement/application/type-check.t
 import { CHECK_RULES, RULES_VERSION } from "#src/capabilities/enforcement/domain/rule-catalog.ts";
 import {
   type CheckDiagnostic,
+  type CheckScope,
   type CheckVerdict,
   stateOfDiagnostics,
 } from "#src/capabilities/enforcement/domain/verdict.ts";
@@ -56,10 +58,16 @@ function packageDirOf(checkRoot: string, file: string): string {
   return dir === "." ? "" : dir;
 }
 
+interface Inspection {
+  readonly treeHash: string | null;
+  readonly diagnostics: CheckDiagnostic[];
+  readonly scope?: CheckScope;
+}
+
 function inspect(
   targetRoot: string,
   { ref = null, isPrepared = false, memory = null }: ConductorCheckOptions,
-): { treeHash: string | null; diagnostics: CheckDiagnostic[] } {
+): Inspection {
   const tree = readTargetTree(targetRoot, ref);
   try {
     const diagnostics: CheckDiagnostic[] = [...tree.diagnostics];
@@ -75,7 +83,7 @@ function inspect(
     const apps = readApps(checkRoot, tree.sourceFiles, tree.files);
     const project = { root: checkRoot, files: tree.files, borders: readAppBorders(checkRoot, apps, parsed) };
     for (const app of apps) diagnostics.push(...checkApp(project, app, memory));
-    return { treeHash: tree.treeHash, diagnostics };
+    return { treeHash: tree.treeHash, diagnostics, scope: readScope(apps, tree.files) };
   } finally {
     releaseTargetTree(tree);
   }
@@ -88,19 +96,15 @@ function inspect(
  */
 export function runConductorCheck(targetRoot: string, options: ConductorCheckOptions = {}): CheckVerdict {
   const started = performance.now();
-  let treeHash: string | null = null;
-  let diagnostics: CheckDiagnostic[];
+  let inspection: Inspection;
   try {
-    const outcome = inspect(targetRoot, options);
-    treeHash = outcome.treeHash;
-    diagnostics = outcome.diagnostics;
+    inspection = inspect(targetRoot, options);
   } catch (error) {
-    diagnostics = [failure(error)];
+    inspection = { treeHash: null, diagnostics: [failure(error)] };
   }
   return {
-    state: stateOfDiagnostics(diagnostics),
-    diagnostics,
-    treeHash,
+    ...inspection,
+    state: stateOfDiagnostics(inspection.diagnostics),
     checkerVersion: CHECKER_VERSION,
     durationMs: Math.round(performance.now() - started),
   };

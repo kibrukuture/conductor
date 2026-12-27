@@ -30,7 +30,12 @@ export {
   type ProjectExample,
   type ProjectRule,
 } from "#src/capabilities/enforcement/domain/project-rules.ts";
-export { formatDiagnostic, formatVerdict, summarizeVerdict } from "#src/capabilities/enforcement/domain/report.ts";
+export {
+  describeScope,
+  formatDiagnostic,
+  formatVerdict,
+  summarizeVerdict,
+} from "#src/capabilities/enforcement/domain/report.ts";
 export type { CheckRule, SourceRule } from "#src/capabilities/enforcement/domain/rule-catalog.ts";
 export { CHECK_RULES, SOURCE_RULES } from "#src/capabilities/enforcement/domain/rule-catalog.ts";
 export type { CheckDiagnostic, CheckState, CheckVerdict } from "#src/capabilities/enforcement/domain/verdict.ts";

@@ -12,6 +12,7 @@ import type { ProjectApp } from "#src/capabilities/enforcement/application/proje
 import { scanProject } from "#src/capabilities/enforcement/application/project-scan.ts";
 import { unusedExports } from "#src/capabilities/enforcement/application/spare-code.ts";
 import { testsWithoutComparison } from "#src/capabilities/enforcement/application/test-comparisons.ts";
+import { TEST_PATH } from "#src/capabilities/enforcement/application/trap-rules.ts";
 import { typedTraps } from "#src/capabilities/enforcement/application/typed-traps.ts";
 import { COMPILER_OPTIONS } from "#src/capabilities/enforcement/domain/compiler-options.ts";
 import { CHECK_RULES, RULES_VERSION } from "#src/capabilities/enforcement/domain/rule-catalog.ts";
@@ -34,6 +35,21 @@ function bunTypesIn(root: string, folder: string): string {
  */
 function settingsOf(root: string, app: ProjectApp): Record<string, unknown> {
   return { ...COMPILER_OPTIONS, lib: app.libs, types: app.hasBun ? [bunTypesIn(root, app.folder)] : [] };
+}
+
+/**
+ * What runs on a phone has no Bun, and its tests do. So the two are asked about
+ * apart: a name that only the tests know is an error in what ships.
+ */
+function typeErrorsOf(root: string, app: ProjectApp): CompilerError[] {
+  if (app.kind !== "phone" || !app.hasBun) return findTypeErrors(root, app.sourceFiles, settingsOf(root, app));
+  const shipped = { ...app, hasBun: false, sourceFiles: app.sourceFiles.filter((file) => !TEST_PATH.test(file)) };
+  const tests = { ...app, sourceFiles: app.sourceFiles.filter((file) => TEST_PATH.test(file)) };
+  const groups = [shipped, tests].filter((group) => group.sourceFiles.length > 0);
+  return groups.flatMap((group) => {
+    const own = new Set(group.sourceFiles);
+    return findTypeErrors(root, group.sourceFiles, settingsOf(root, group)).filter((error) => own.has(error.file));
+  });
 }
 
 /** The app as the compiler inside Conductor reads it; the rules that need types ask it. */
@@ -143,7 +159,7 @@ export function checkApp(project: CheckedProject, app: ProjectApp, memory: Check
   const keyOf = memory && keysOf({ program, root, app, files });
   const recall = (file: string, question: string, judge: () => readonly CheckDiagnostic[]) =>
     memory && keyOf ? remembered(memory, keyOf(file, question), judge) : judge();
-  const errors = findTypeErrors(root, sourceFiles, settingsOf(root, app))
+  const errors = typeErrorsOf(root, app)
     // A file of another app is judged there. What belongs to no app, such as a setting, is judged here.
     .filter((error) => ownFiles.has(error.file) || !/\.tsx?$/.test(error.file))
     .filter((error) => error.code !== UNTYPED_IMPORT_CODE)
