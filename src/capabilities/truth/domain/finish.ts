@@ -14,6 +14,24 @@ export type FinishFailure =
   | "push_failed"
   | "branch_delete";
 
+/**
+ * While a plan was built, the main branch may have moved. Two good halves can
+ * make a bad whole, so main is brought into the plan's branch first and the
+ * whole is judged again. Nothing is ever merged that was not judged as it is.
+ */
+export type BroughtBase =
+  /** Main has nothing the branch lacks. */
+  | { readonly kind: "current" }
+  | { readonly kind: "joined"; readonly head: string; readonly base: string }
+  /** Both changed the same lines. The branch has main's version; `patch` is what the plan had changed there. */
+  | {
+      readonly kind: "conflict";
+      readonly head: string;
+      readonly base: string;
+      readonly paths: readonly string[];
+      readonly patch: string;
+    };
+
 export interface OpenPullRequest {
   readonly number: number;
   readonly headSha: string;
@@ -40,6 +58,8 @@ export interface FinishPullRequestPort {
   gateState(prNumber: number): Promise<"pending" | "success" | "failure">;
   /** The gate run URL and start time, when the provider exposes them. */
   gateDetail?(prNumber: number): Promise<FinishGateDetail | null>;
+  /** What the failed checks printed, for whoever repairs it. */
+  gateLog?(prNumber: number): Promise<string>;
   merge(prNumber: number, headSha: string): Promise<string>;
   deleteBranch(branch: string): Promise<void>;
 }
@@ -55,6 +75,8 @@ export interface FinishRepo {
   syncBase?(base: string): void;
   pushBranch(branch: string): void;
   branchHead(branch: string): string | null;
+  /** Brings what the main branch gained meanwhile into the plan's branch, before it is judged for the last time. */
+  bringBase?(branch: string, base: string): BroughtBase;
   isAncestor(commit: string, base: string): boolean;
   deleteLocal(branch: string, base?: string): void;
 }

@@ -38,10 +38,30 @@ export function upsertTask(
         input.now,
       );
     const task = mustExist(
-      checkedRow(taskRowSchema, db.query("SELECT * FROM tasks WHERE dedupe_key = ?").get(input.dedupeKey)),
+      checkedRow(
+        taskRowSchema,
+        db
+          .query("SELECT * FROM tasks WHERE dedupe_key = ?1 OR (source = ?2 AND source_id = ?3)")
+          .get(input.dedupeKey, input.source, input.sourceId),
+      ),
       "row",
     );
-    return { task, inserted: change.changes === 1 };
+    const isInserted = change.changes === 1;
+    // The same issue under a new key was edited where it came from. Work that has begun keeps what it began with.
+    const isEdited = !isInserted && task.dedupe_key !== input.dedupeKey && task.status === "new";
+    if (!isEdited) return { task, inserted: isInserted };
+    db.query(
+      "UPDATE tasks SET title = ?, body = ?, url = ?, priority = ?, dedupe_key = ?, updated_at = ? WHERE id = ?",
+    ).run(
+      input.title,
+      input.body ?? null,
+      input.url ?? null,
+      input.priority ?? 0,
+      input.dedupeKey,
+      input.now,
+      task.id,
+    );
+    return { task: mustExist(getTask(db, task.id), "row"), inserted: false };
   });
 }
 

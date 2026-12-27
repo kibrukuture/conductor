@@ -34,6 +34,7 @@ import { LEVEL_ORDERS, type RepairLevel, repairLevelAt } from "#src/capabilities
 import { finishStage, startStage } from "#src/capabilities/plans/application/stage-events.ts";
 import type { PlanRow } from "#src/capabilities/plans/domain/plan.ts";
 import { planRowSchema } from "#src/capabilities/plans/domain/plan.ts";
+import { inCheckoutOf } from "#src/capabilities/runs/application/work/commit-checkout.ts";
 import { captureEvidence } from "#src/capabilities/truth/index.ts";
 import { recordCompletionVideo } from "#src/capabilities/visual/index.ts";
 import { addPlanStep, audit, evaluatePlan, getWorkspace } from "#src/engine/domain.ts";
@@ -168,7 +169,7 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
     const head = finalGateHead(plan, workspace.root_path);
     // The plan's own criteria only add to the Conductor check; none replaces it.
     const criteria = storedAcceptance(plan.final_check_json);
-    const { recordedCriteria, rest } = splitRecorded(criteria);
+    const { rest } = splitRecorded(criteria);
     const attemptsRow = checkedRow(
       countRowSchema,
       host.db.query("SELECT final_check_attempts AS n FROM plans WHERE id = ?").get(plan.id),
@@ -228,31 +229,22 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
           });
           return { hasPassed: false };
         }
-        let recordedFailure: string | null = null;
-        if (recordedCriteria.length > 0) {
-          const evidence = await captureEvidence({
-            // Conductor's own record, kept where the agent cannot rewrite it.
-            outputRoot: join(workspaceStateDir(workspace.root_path), "evidence", "plans"),
-            stepId: plan.id,
-            runId: "final",
-            cwd: workspace.root_path,
-            now,
-            commands: recordedCommandSpecs(recordedCriteria, workspace.root_path),
-          });
-          recordedFailure = recordedExitFailure(
-            recordedCriteria,
-            evidence.manifest.commands.map((command) => command.exitCode),
-          );
-        }
-        if (recordedCriteria.length === 0) {
-          const tapePath = terminalDemoClaim(criteria);
-          if (tapePath) recordedFailure = `terminal demo claims a cast that is missing: ${tapePath}`;
-        }
-        const acceptance = await runAcceptance(rest, {
-          workspaceRoot: workspace.root_path,
-          db: host.db,
-          maxOutputBytes: host.config.tuning.verifyOutputBytes,
-        });
+        // The plan's own criteria run on the finished work, never on whatever the owner's folder holds.
+        const inWork = <T>(work: (path: string) => Promise<T>): Promise<T> =>
+          ref && criteria.length > 0 ? inCheckoutOf(workspace.root_path, ref, work) : work(workspace.root_path);
+        const { acceptance, recordedFailure } = await inWork(async (cwd) => ({
+          recordedFailure: await runRecorded(now, {
+            planId: plan.id,
+            root: workspace.root_path,
+            cwd,
+            criteria,
+          }),
+          acceptance: await runAcceptance(rest, {
+            workspaceRoot: cwd,
+            db: host.db,
+            maxOutputBytes: host.config.tuning.verifyOutputBytes,
+          }),
+        }));
         const hasPassed = acceptance.hasPassed && recordedFailure === null;
         const summary = recordedFailure ?? acceptance.failureSummary;
         if (hasPassed) {
@@ -353,6 +345,36 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
   return ran;
 }
 
+/** Runs the commands whose run is recorded as proof, and says what failed, or null. */
+async function runRecorded(
+  now: number,
+  plan: {
+    readonly planId: string;
+    readonly root: string;
+    readonly cwd: string;
+    readonly criteria: readonly AcceptanceCriterion[];
+  },
+): Promise<string | null> {
+  const { recordedCriteria } = splitRecorded(plan.criteria);
+  if (recordedCriteria.length === 0) {
+    const tapePath = terminalDemoClaim(plan.criteria);
+    return tapePath ? `terminal demo claims a cast that is missing: ${tapePath}` : null;
+  }
+  const evidence = await captureEvidence({
+    // Conductor's own record, kept where the agent cannot rewrite it.
+    outputRoot: join(workspaceStateDir(plan.root), "evidence", "plans"),
+    stepId: plan.planId,
+    runId: "final",
+    cwd: plan.cwd,
+    now,
+    commands: recordedCommandSpecs(recordedCriteria, plan.cwd),
+  });
+  return recordedExitFailure(
+    recordedCriteria,
+    evidence.manifest.commands.map((command) => command.exitCode),
+  );
+}
+
 interface PlanBase {
   readonly root: string;
   readonly base: string | null;
@@ -389,7 +411,7 @@ async function newTestFailure(
   return isOldTestFailure(failure, await host.testTarget(root, base)) ? null : failure;
 }
 
-interface FinalFailure {
+export interface FinalFailure {
   readonly planId: string;
   readonly kind: "transient" | "deterministic";
   readonly attempts: number;
@@ -444,6 +466,33 @@ function recordFinalFailure(
     });
     return;
   }
+  addRepairStep(host, context, failure, {
+    title: "Make the final check pass",
+    opening: "Every step passed, but the plan's final check failed on the merged work.",
+  });
+}
+
+/** What the agent is told a repair is about, before the failure itself. */
+export interface RepairOccasion {
+  readonly title: string;
+  readonly opening: string;
+}
+
+/** The parts of a host a repair step is written with. */
+export type RepairHost = Pick<FinalGateHost, "db" | "config" | "now">;
+
+/**
+ * Sends a failure back to the agent as the plan's next step. The plan is judged
+ * again once that step is done.
+ */
+export function addRepairStep(
+  host: RepairHost,
+  context: { readonly token: number; isCurrent(): boolean },
+  failure: FinalFailure,
+  occasion: RepairOccasion,
+): void {
+  const now = host.now();
+  const outputHash = hashString(failure.output);
   tx(host.db, () => {
     if (!context.isCurrent()) return;
     const plan = checkedRow(
@@ -462,8 +511,8 @@ function recordFinalFailure(
     const step = addPlanStep(host.db, {
       planId: failure.planId,
       key: `${FINAL_REPAIR_PREFIX}${repairNumber}`,
-      title: "Make the final check pass",
-      description: repairBrief(failure, criteria, level, stuckCount),
+      title: occasion.title,
+      description: repairBrief(failure, criteria, level, stuckCount, occasion.opening),
       acceptance: criteria,
       model,
       now,
@@ -519,7 +568,7 @@ function finalRepairCount(db: Database, planId: string): number {
 }
 
 /** How many repairs in a row ended on this exact failure: no progress. */
-function unchangedRepairCount(db: Database, planId: string, outputHash: string): number {
+export function unchangedRepairCount(db: Database, planId: string, outputHash: string): number {
   const hashes = checkedRows(
     unchangedRepairCountRowSchema,
     db
@@ -543,11 +592,12 @@ function repairBrief(
   criteria: readonly AcceptanceCriterion[],
   level: RepairLevel,
   stuckCount: number,
+  opening: string,
 ): string {
   const output =
     failure.output.length > REPAIR_OUTPUT_CHARS ? failure.output.slice(-REPAIR_OUTPUT_CHARS) : failure.output;
   return [
-    "Every step passed, but the plan's final check failed on the merged work.",
+    opening,
     ...LEVEL_ORDERS[level],
     "Never weaken, skip or delete a check or a test to make it pass; fix the work.",
     ...(stuckCount > 0 ? [`The same failure has now come back ${stuckCount} time(s) unchanged.`] : []),

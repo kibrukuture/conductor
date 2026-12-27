@@ -34,6 +34,7 @@ import { rematerializeLostSessions } from "#src/capabilities/sessions/index.ts";
 import { advanceStewardState } from "#src/capabilities/steward/index.ts";
 import { finishCandidates } from "#src/capabilities/truth/adapters/finish-candidates.ts";
 import { requeueStaleSteps } from "#src/capabilities/truth/application/reconcile-stale.ts";
+import type { BroughtBase, FinishRepo } from "#src/capabilities/truth/domain/finish.ts";
 import {
   type FinishPorts,
   finishPlan,
@@ -44,11 +45,13 @@ import {
 import { failFinish, requestFinalCheck } from "#src/engine/domain.ts";
 import { ServicePlans } from "#src/engine/service-plans.ts";
 import type { ConnectionHealth } from "#src/runtime/health.ts";
+import { messageOf } from "#src/shared/core.ts";
 import { checkedRow } from "#src/shared/schema.ts";
 import type { Metrics } from "#src/telemetry/metrics.ts";
 import type { SoundPlayer } from "#src/telemetry/sound.ts";
 import type { Tracer } from "#src/telemetry/tracing.ts";
 
+const pullRequestRowSchema = z.object({ number: z.number().nullable() });
 const finishReadyPlansRowSchema = z.object({ attempts: z.number(), last_head: z.string().nullable() });
 
 export abstract class ServiceRuntime extends ServicePlans {
@@ -101,6 +104,7 @@ export abstract class ServiceRuntime extends ServicePlans {
       // A failed finish retries only when the head moved: the old gate failure
       // is stale for a new commit, and the same head would loop.
       if (plan.finish_status === "failed" && head !== null && finishRow?.last_head === head) continue;
+      if (head !== null && this.bringBaseInto(planId, plan.branch, repo)) continue;
       // Asked before the attempt starts: an attempt counts as made, and the same commit would not be tried again.
       if (head !== null && !this.provenCommits.has(head)) {
         requestFinalCheck(this.db, planId, head, this.now());
@@ -136,9 +140,73 @@ export abstract class ServiceRuntime extends ServicePlans {
         failFinish(this.db, planId, this.now(), "unmerged", "finish", effectRun.reason);
       } else if (effectRun.status === "done" && effectRun.outcome?.merged) {
         finished++;
+      } else if (effectRun.status === "done" && effectRun.outcome?.merged === false) {
+        if (effectRun.outcome.kind === "gate_failed") await this.repairFailedGate(planId, head, port);
       }
     }
     return finished;
+  }
+
+  /**
+   * Brings what main gained since the plan started into the plan's branch. True
+   * when the branch changed, so the plan is judged again before it is merged.
+   */
+  private bringBaseInto(planId: string, branch: string, repo: FinishRepo): boolean {
+    if (!repo.bringBase) return false;
+    const base = mainBranch(this.workspaceRoot);
+    let brought: BroughtBase;
+    try {
+      repo.fetch?.();
+      // A plan that is merged already has nothing left to bring in.
+      const head = repo.branchHead(branch);
+      if (head && repo.isAncestor(head, `origin/${base}`)) return false;
+      brought = repo.bringBase(branch, base);
+    } catch (error) {
+      failFinish(this.db, planId, this.now(), "unmerged", "base", messageOf(error));
+      return true;
+    }
+    if (brought.kind === "current") return false;
+    // From here on the plan answers for what it changed on top of today's main.
+    this.db
+      .query("UPDATE plans SET base_commit = ?, updated_at = ? WHERE id = ?")
+      .run(brought.base, this.now(), planId);
+    if (brought.kind === "joined") {
+      requestFinalCheck(this.db, planId, brought.head, this.now());
+      return true;
+    }
+    planLifecycle.sendBackFinish(this, {
+      planId,
+      head: brought.head,
+      title: `Put the plan's work back on top of ${base}`,
+      opening: `While this plan was built, ${base} changed the same lines. The files below now hold the version of ${base}, without this plan's work. Put the plan's work back into them so that both are kept; the patch shows what the plan had changed.`,
+      summary: `${brought.paths.length} file(s) were changed on both sides: ${brought.paths.join(", ")}`,
+      output: brought.patch,
+    });
+    return true;
+  }
+
+  /** A check that failed on GitHub goes back to the agent with its log. */
+  private async repairFailedGate(planId: string, head: string | null, port: FinishPorts["port"]): Promise<void> {
+    const log = (await port.gateLog?.(this.pullRequestOf(planId))) ?? "";
+    planLifecycle.sendBackFinish(this, {
+      planId,
+      head,
+      title: "Make the project's checks on GitHub pass",
+      opening:
+        "Conductor's own check passed, but a check of this project on GitHub failed. Its files are protected: fix the work, not the check.",
+      summary: "the pull request's checks failed",
+      output: log || "GitHub gave no log. Read the workflow files in .github and run what they run.",
+    });
+  }
+
+  private pullRequestOf(planId: string): number {
+    const row = checkedRow(
+      pullRequestRowSchema,
+      this.db
+        .query("SELECT json_extract(finish_pr_json, '$.number') AS number FROM plan_finish WHERE plan_id = ?")
+        .get(planId),
+    );
+    return row?.number ?? 0;
   }
 
   /**

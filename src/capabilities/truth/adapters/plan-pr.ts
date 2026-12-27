@@ -5,14 +5,16 @@ import {
   runExternal,
   runExternalSync,
 } from "#src/capabilities/truth/adapters/external-command.ts";
+import { bringBase } from "#src/capabilities/truth/application/finish/bring-base.ts";
 import type {
+  BroughtBase,
   FinishGateDetail,
   FinishPullRequestPort,
   FinishRepo,
   MergedPullRequest,
   OpenPullRequest,
 } from "#src/capabilities/truth/domain/finish.ts";
-import { ConductorError } from "#src/shared/core.ts";
+import { ConductorError, messageOf } from "#src/shared/core.ts";
 import { GIT_SETTINGS } from "#src/shared/git.ts";
 
 const GIT_TIMEOUT_MS = 10_000;
@@ -64,6 +66,13 @@ const CHECK = z.object({
   startedAt: z.string().optional(),
 });
 const PR_JSON = z.object({ statusCheckRollup: z.array(CHECK).default([]), updatedAt: z.string().optional() });
+const MERGE_WAYS = z.object({
+  mergeCommitAllowed: z.boolean(),
+  squashMergeAllowed: z.boolean(),
+  rebaseMergeAllowed: z.boolean(),
+});
+/** The end of a log is where it says what failed. */
+const LOG_CHARS = 12_000;
 const MERGE_JSON = z.object({ mergeCommit: z.object({ oid: z.string() }).nullable() });
 
 function gateStatus(
@@ -230,8 +239,34 @@ export class GitHubPullRequestPort implements FinishPullRequestPort {
     return { checks: pullJson.statusCheckRollup, updatedAt: Number.isFinite(updatedAt) ? updatedAt : null };
   }
 
+  gateLog(prNumber: number): Promise<string> {
+    const failed = this.checksOf(prNumber).checks.filter((entry) => gateStatus([entry]) === "failure");
+    const runIds = new Set(failed.flatMap((entry) => /\/actions\/runs\/(\d+)/.exec(entry.detailsUrl ?? "")?.[1] ?? []));
+    const names = failed.map(
+      (entry) => `Failed: ${entry.name ?? entry.context ?? "a check"} ${entry.detailsUrl ?? ""}`,
+    );
+    const logs = [...runIds].map((id) => {
+      try {
+        return gh(this.root, ["run", "view", id, "--log-failed"]).slice(-LOG_CHARS);
+      } catch (error) {
+        return `The log of run ${id} could not be read: ${messageOf(error)}`;
+      }
+    });
+    return Promise.resolve([...names, ...logs].join("\n"));
+  }
+
+  /** A repository may allow only some ways to merge. A merge commit keeps each step, so it comes first. */
+  private mergeFlag(): string {
+    const allowed = decoded(
+      gh(this.root, ["repo", "view", "--json", "mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed"]),
+      MERGE_WAYS,
+    );
+    if (allowed.mergeCommitAllowed) return "--merge";
+    return allowed.squashMergeAllowed ? "--squash" : "--rebase";
+  }
+
   async merge(prNumber: number, headSha: string): Promise<string> {
-    gh(this.root, ["pr", "merge", String(prNumber), "--merge", "--match-head-commit", headSha]);
+    gh(this.root, ["pr", "merge", String(prNumber), this.mergeFlag(), "--match-head-commit", headSha]);
     // gh can return before the merge commit is visible. Poll, rather than
     // reading once and calling a landed merge unmerged.
     for (let attempt = 0; attempt < 40; attempt++) {
@@ -274,6 +309,16 @@ export class GitPlanRepo implements FinishRepo {
 
   branchHead(branch: string): string | null {
     const outcome = git(this.root, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]);
+    return outcome.code === 0 && outcome.stdout ? outcome.stdout : null;
+  }
+
+  bringBase(branch: string, base: string): BroughtBase {
+    const baseCommit = this.baseCommit(base);
+    return baseCommit ? bringBase(this.root, branch, baseCommit, base) : { kind: "current" };
+  }
+
+  baseCommit(base: string): string | null {
+    const outcome = git(this.root, ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${base}`]);
     return outcome.code === 0 && outcome.stdout ? outcome.stdout : null;
   }
 

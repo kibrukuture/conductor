@@ -27,6 +27,7 @@ export {
   type FinalGateHost,
   runFinalGates,
 } from "#src/capabilities/plans/application/final-gates.ts";
+export { type FinishProblem, sendBackFinish } from "#src/capabilities/plans/application/finish-repair.ts";
 export { cancelIdea } from "#src/capabilities/plans/application/idea/cancel-idea.ts";
 export { advanceCleanUp, type CleanUpHost, planSteps } from "#src/capabilities/plans/application/idea/clean-up.ts";
 export {

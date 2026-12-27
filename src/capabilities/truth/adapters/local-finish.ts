@@ -27,6 +27,10 @@ export class LocalPlanRepo extends GitPlanRepo {
     // Nothing to push to; the branch is already where it is merged.
   }
 
+  override baseCommit(base: string): string | null {
+    return this.branchHead(base);
+  }
+
   override originBranchExists(): boolean {
     return false;
   }

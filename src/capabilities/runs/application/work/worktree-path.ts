@@ -1,6 +1,16 @@
-import { existsSync, lstatSync, readdirSync, realpathSync, rmdirSync, symlinkSync, unlinkSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  realpathSync,
+  rmdirSync,
+  symlinkSync,
+  unlinkSync,
+} from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { ConductorError, messageOf } from "#src/shared/core.ts";
+import { GIT } from "#src/shared/git.ts";
 import { legacyStateDir, worktreesDir } from "#src/shared/state-dir.ts";
 
 const MODULES_DIR = "node_modules";
@@ -81,6 +91,32 @@ export function linkProjectPackages(root: string): void {
   } catch (error) {
     // Two plans may start at once; the other one's link is the same.
     if (!lstatSync(linkPath, { throwIfNoEntry: false })) throw new ConductorError("internal", messageOf(error));
+  }
+}
+
+/**
+ * An app inside the project keeps packages of its own next to its package.json.
+ * Its folder in a worktree gets a `node_modules` that points at them one by
+ * one, so installing there replaces the pointers and never the project's files.
+ */
+export function linkAppPackages(root: string, worktree: string): void {
+  const listing = Bun.spawnSync([...GIT, "-C", worktree, "ls-files", "-z", "--", "*/package.json"], {
+    stdout: "pipe",
+    stderr: "ignore",
+  });
+  for (const file of listing.stdout.toString().split("\0").filter(Boolean)) {
+    const source = join(resolve(root), dirname(file), MODULES_DIR);
+    const target = join(worktree, dirname(file), MODULES_DIR);
+    if (existsSync(source) && !existsSync(target)) linkEach(source, target);
+  }
+}
+
+/** A pointer for each package; a folder of a scope, `@name`, holds packages itself. */
+function linkEach(source: string, target: string): void {
+  mkdirSync(target, { recursive: true });
+  for (const name of readdirSync(source)) {
+    if (name.startsWith("@")) linkEach(join(source, name), join(target, name));
+    else symlinkSync(join(source, name), join(target, name));
   }
 }
 

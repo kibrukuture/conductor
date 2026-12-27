@@ -18,6 +18,7 @@ import {
   deleteEmptyWorktreeDirs,
   isManagedWorktree,
   isRunWorktree,
+  linkAppPackages,
   linkProjectPackages,
   realPath,
   safeName,
@@ -119,6 +120,7 @@ export function createRunWorktree(db: Database, request: WorktreeRequest): Workt
   try {
     git(request.root, ["worktree", "add", "-b", branchRef, path, baseCommit]);
     linkProjectPackages(request.root);
+    linkAppPackages(request.root, path);
   } catch (error) {
     releaseWorktree(db, request.runId, path, request.now);
     throw error;
