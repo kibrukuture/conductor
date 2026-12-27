@@ -1,5 +1,4 @@
 import type { z } from "zod";
-import { type ArtifactRow, artifactRowSchema } from "#src/capabilities/artifacts/domain/artifact.ts";
 import { type EventRow, eventRowSchema } from "#src/capabilities/events/domain/event.ts";
 import { type LeaseRow, leaseRowSchema } from "#src/capabilities/leases/domain/workspace-lease.ts";
 import { type PlanRow, planRowSchema, type StepRow, stepRowSchema } from "#src/capabilities/plans/domain/plan.ts";
@@ -98,10 +97,6 @@ export function decodeEventRow(input: unknown): EventRow {
 export function decodeEventRows(input: unknown): EventRow[] {
   if (!Array.isArray(input)) throw new ConductorError("internal", "events.(rows): expected an array");
   return input.map((entry) => decodeEventRow(entry));
-}
-
-export function decodeArtifactRow(input: unknown): ArtifactRow {
-  return decodeRow("artifacts", artifactRowSchema, input);
 }
 
 export function decodeLeaseRow(input: unknown): LeaseRow {

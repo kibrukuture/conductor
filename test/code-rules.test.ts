@@ -250,7 +250,8 @@ export const text: unknown = typeof tool === "function" ? tool("a") : null;
       ([name, source]) => [`src/${name.replace(" ", "-").toLowerCase()}.ts`, prelude + source] as const,
     );
     const good = `${prelude}
-export async function start(): Promise<void> { await run(); run().catch(() => 0); void run(); }
+export async function start(): Promise<void> { await run(); run().catch(report); void run(); }
+function report(error: unknown): void { console.error(error); }
 export function chain(): Promise<number> { return run().then((count) => count + 1, () => 0); }
 export function size(list: readonly string[], a?: number): number { return list.length ? (a ?? 5) : a !== undefined ? a : 0; }
 export function price(a: "s" | "m"): number { switch (a) { case "s": return 1; case "m": return 2; } }

@@ -190,7 +190,7 @@ function idleExports(
   // Asking what a name stands for is slow, and only these words can stand for one of them:
   // to use an export under another name, a file first has to import it under its own.
   const judgedSources = new Set(judged.map((file) => file.source));
-  const words = new Set([...unused.values()].map((entry) => entry.name.getText(entry.file.source)));
+  const words = withNewNames(all, new Set([...unused.values()].map((entry) => entry.name.getText(entry.file.source))));
   const usedSymbol = (node: Node): Symbol | undefined => {
     if (!ts.isIdentifier(node) || !words.has(node.text) || declaredNames.has(node) || isMemberName(node)) return;
     if (isPassedOn(node, judgedSources, borders, root)) return;
@@ -245,6 +245,26 @@ function packagesIn(
   return files
     .filter((file) => posix.basename(file) === "package.json")
     .map((file) => ({ directory: posix.dirname(file), text: readFileSync(join(root, file), "utf8") }));
+}
+
+/** `export { load as read } from`: from there on the export goes by its new name as well. */
+function withNewNames(files: readonly ProjectFile[], names: ReadonlySet<string>): Set<string> {
+  const words = new Set(names);
+  const renamed: [string, string][] = [];
+  for (const { source } of files) {
+    for (const statement of source.statements) {
+      const clause = ts.isExportDeclaration(statement) ? statement.exportClause : undefined;
+      if (!clause || !ts.isNamedExports(clause)) continue;
+      for (const { propertyName, name } of clause.elements) {
+        if (propertyName) renamed.push([propertyName.text, name.text]);
+      }
+    }
+  }
+  for (let count = -1; count !== words.size; ) {
+    count = words.size;
+    for (const [oldName, newName] of renamed) if (words.has(oldName)) words.add(newName);
+  }
+  return words;
 }
 
 interface ExportedName {

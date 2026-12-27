@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { getPlan } from "#src/capabilities/plans/index.ts";
+import { getPlan, getPlanSteps } from "#src/capabilities/plans/index.ts";
 import { finishCandidates } from "#src/capabilities/truth/adapters/finish-candidates.ts";
 import type { FinishGateDetail, FinishPullRequestPort, FinishRepo } from "#src/capabilities/truth/domain/finish.ts";
 import { classifyFinishFailure, finishRetryDelayMs } from "#src/capabilities/truth/domain/finish.ts";
@@ -98,26 +98,52 @@ describe("finish failure classification and retry", () => {
     expect(merged.status).toBe("done");
   });
 
-  test("a deterministic gate failure blocks with the check, owner and reason", async () => {
+  test("a check that fails on GitHub goes back to the agent with its log, and never stops the plan", async () => {
     const ctx = makeCtx({ attach: true });
     const planId = createSettled(ctx);
     const detail: FinishGateDetail = { status: "failure", runUrl: "https://ci/5", startedAt: ctx.clock.now() - 2_000 };
-    expect(await ctx.conductor.finishReadyPlans(forge({ gate: "failure", detail }))).toBe(0);
+    const { port, repo } = forge({ gate: "failure", detail });
+    const leaked = ["sk", "proj", "A1b2C3d4E5f6G7h8I9j0K1l2"].join("-");
+    const log = `lint: src/a.ts is not formatted\nkey ${leaked}`;
+    const ports = { port: { ...port, gateLog: () => Promise.resolve(log) }, repo };
+    expect(await ctx.conductor.finishReadyPlans(ports)).toBe(0);
 
     const plan = mustExist(getPlan(ctx.db, planId), "plan");
-    expect(plan.status).toBe("blocked");
-    expect(plan.finish_status).toBe("failed");
+    expect(plan.status).toBe("active");
+    const repair = mustExist(getPlanSteps(ctx.db, planId).at(-1), "repair step");
+    expect(repair.title).toBe("Make the project's checks on GitHub pass");
+    expect(repair.description).toContain("src/a.ts is not formatted");
+    expect(repair.description).not.toContain(leaked);
     const view = mustExist(statusPlan(ctx.db, planId), "view");
-    expect(view.finishError).toEqual({
+    expect(view.finishGate).toEqual({ status: "failure", runUrl: "https://ci/5", startedAt: ctx.clock.now() - 2_000 });
+    // While the repair is open there is nothing to merge.
+    expect(finishCandidates(ctx.db, ctx.clock.now())).toEqual([]);
+  });
+
+  test("a GitHub failure that no repair changes stops with the check, owner and reason", async () => {
+    const ctx = makeCtx({ attach: true });
+    const planId = createSettled(ctx);
+    const { port, repo } = forge({ gate: "failure" });
+    let round = 0;
+    const ports = {
+      port: { ...port, gateLog: () => Promise.resolve(`the runner has no disk left, after ${round}s`) },
+      repo: { ...repo, branchHead: () => `head-${round}` },
+    };
+    while (mustExist(getPlan(ctx.db, planId), "plan").status === "active" && round < 20) {
+      round += 1;
+      ctx.conductor.provenCommits.add(`head-${round}`);
+      ctx.db.query("UPDATE steps SET status = 'done' WHERE plan_id = ?").run(planId);
+      ctx.db.query("UPDATE plans SET final_check_status = 'passed' WHERE id = ?").run(planId);
+      ctx.clock.advance(10 * 60_000);
+      await ctx.conductor.finishReadyPlans(ports);
+    }
+    expect(getPlanSteps(ctx.db, planId)).toHaveLength(5);
+    expect(mustExist(statusPlan(ctx.db, planId), "view").finishError).toEqual({
       check: "gate",
       owner: "owner",
       reason: "pull request 5 gate failed",
       at: ctx.clock.now(),
     });
-    expect(view.finishGate).toEqual({ status: "failure", runUrl: "https://ci/5", startedAt: ctx.clock.now() - 2_000 });
-    expect(finishCandidates(ctx.db, ctx.clock.now())).toEqual([planId]);
-    // The same head is a stale failure: the candidate is skipped, not looped.
-    expect(await ctx.conductor.finishReadyPlans(forge({ gate: "failure", detail }))).toBe(0);
   });
 
   test("a thrown provider error waits instead of blocking", async () => {

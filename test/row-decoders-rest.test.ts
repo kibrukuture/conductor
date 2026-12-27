@@ -6,7 +6,6 @@ import { SqliteModelHealth } from "#src/capabilities/models/routing.ts";
 import { getBudget } from "#src/engine/domain/budget.ts";
 import {
   decodeApprovalRow,
-  decodeArtifactRow,
   decodeBudgetRow,
   decodeEventRow,
   decodeLeaseRow,
@@ -65,7 +64,6 @@ describe("remaining row decoders", () => {
     expect(decodeBudgetRow(raw(db, "budgets")).id).toBe("budget");
     expect(decodeApprovalRow(raw(db, "approvals")).id).toBe("approval");
     expect(decodeEventRow(raw(db, "events")).id).toBe("event");
-    expect(decodeArtifactRow(raw(db, "artifacts")).id).toBe("artifact");
     expect(decodeLeaseRow(raw(db, "leases")).id).toBe("lease");
     expect(decodeMemoryRow(raw(db, "memories")).id).toBe("memory");
     expect(decodeModelHealthRow(raw(db, "model_health")).model).toBe("m");
@@ -76,7 +74,6 @@ describe("remaining row decoders", () => {
     expect(() => decodeBudgetRow({ ...raw(db, "budgets"), scope: "week" })).toThrow("budgets.scope");
     expect(() => decodeApprovalRow({ ...raw(db, "approvals"), status: "maybe" })).toThrow("approvals.status");
     expect(() => decodeEventRow({ ...raw(db, "events"), status: "maybe" })).toThrow("events.status");
-    expect(() => decodeArtifactRow({ ...raw(db, "artifacts"), bytes: "ten" })).toThrow("artifacts.bytes");
     expect(() => decodeLeaseRow({ ...raw(db, "leases"), expires_at: null })).toThrow("leases.expires_at");
     expect(() => decodeMemoryRow({ ...raw(db, "memories"), tags_json: 1 })).toThrow("memories.tags_json");
     expect(() => decodeModelHealthRow({ ...raw(db, "model_health"), failures: "none" })).toThrow(

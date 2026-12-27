@@ -231,7 +231,7 @@ export async function runFinalGates(host: FinalGateHost): Promise<number> {
         }
         // The plan's own criteria run on the finished work, never on whatever the owner's folder holds.
         const inWork = <T>(work: (path: string) => Promise<T>): Promise<T> =>
-          ref && criteria.length > 0 ? inCheckoutOf(workspace.root_path, ref, work) : work(workspace.root_path);
+          head && criteria.length > 0 ? inCheckoutOf(workspace.root_path, head, work) : work(workspace.root_path);
         const { acceptance, recordedFailure } = await inWork(async (cwd) => ({
           recordedFailure: await runRecorded(now, {
             planId: plan.id,
