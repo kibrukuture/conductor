@@ -13,15 +13,6 @@ export const artifactRowSchema = z.object({
 });
 export type ArtifactRow = z.infer<typeof artifactRowSchema>;
 
-export interface ArtifactInput {
-  runId?: string | null;
-  kind: string;
-  path: string;
-  bytes: number;
-  sha256: string;
-  now: number;
-}
-
 /** The part of an artifact acceptance criterion this capability needs. */
 export interface ArtifactCheck {
   path: string;

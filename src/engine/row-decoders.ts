@@ -104,11 +104,6 @@ export function decodeArtifactRow(input: unknown): ArtifactRow {
   return decodeRow("artifacts", artifactRowSchema, input);
 }
 
-export function decodeArtifactRows(input: unknown): ArtifactRow[] {
-  if (!Array.isArray(input)) throw new ConductorError("internal", "artifacts.(rows): expected an array");
-  return input.map((entry) => decodeArtifactRow(entry));
-}
-
 export function decodeLeaseRow(input: unknown): LeaseRow {
   return decodeRow("leases", leaseRowSchema, input);
 }

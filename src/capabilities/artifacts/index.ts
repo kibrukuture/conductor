@@ -2,6 +2,5 @@ export { verifyArtifact } from "#src/capabilities/artifacts/application/verify-a
 export type {
   ArtifactCheck,
   ArtifactCheckResult,
-  ArtifactInput,
   ArtifactRow,
 } from "#src/capabilities/artifacts/domain/artifact.ts";

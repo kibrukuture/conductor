@@ -1,16 +1,7 @@
 import type { StepCommitInput } from "#src/capabilities/truth/domain/commit-graph.ts";
 import { ConductorError } from "#src/shared/core.ts";
 
-const REQUIRED_TRAILERS = [
-  "Conductor-Plan",
-  "Conductor-Step",
-  "Conductor-Attempt",
-  "Conductor-Evidence",
-  "Change-Id",
-] as const;
-
 const TRAILER_LINE = /^([A-Za-z][A-Za-z0-9-]*): (.+)$/;
-const CHANGE_ID = /^I[0-9a-f]{40}$/;
 
 function safeBranchPart(text: string): string {
   return text
