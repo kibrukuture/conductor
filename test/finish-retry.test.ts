@@ -110,8 +110,10 @@ describe("finish failure classification and retry", () => {
 
     const plan = mustExist(getPlan(ctx.db, planId), "plan");
     expect(plan.status).toBe("active");
-    const repair = mustExist(getPlanSteps(ctx.db, planId).at(-1), "repair step");
-    expect(repair.title).toBe("Make the project's checks on GitHub pass");
+    const repair = mustExist(
+      getPlanSteps(ctx.db, planId).find((step) => step.title === "Make the project's checks on GitHub pass"),
+      "repair step",
+    );
     expect(repair.description).toContain("src/a.ts is not formatted");
     expect(repair.description).not.toContain(leaked);
     const view = mustExist(statusPlan(ctx.db, planId), "view");
