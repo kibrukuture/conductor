@@ -14,6 +14,9 @@ export interface SourceRule extends CheckRule {
   readonly goodExamples: readonly string[];
 }
 
+/** Bumped whenever a rule is added, removed or changes meaning. */
+export const RULES_VERSION = "cts-12";
+
 function rule(id: string, message: string, fixRecipe: string): CheckRule {
   return { id, message, fixRecipe };
 }

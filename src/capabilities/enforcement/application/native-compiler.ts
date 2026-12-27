@@ -34,7 +34,13 @@ export function readCompilerOutput(root: string, output: string): CompilerError[
         text,
       });
     } else if (globalMatch) {
-      errors.push({ file: "package.json", line: 1, column: 1, code: Number(globalMatch[1]), text: globalMatch[2] ?? "" });
+      errors.push({
+        file: "package.json",
+        line: 1,
+        column: 1,
+        code: Number(globalMatch[1]),
+        text: globalMatch[2] ?? "",
+      });
     } else {
       const last = errors.pop();
       if (last) errors.push(line.trim() ? { ...last, text: `${last.text} ${line.trim()}` } : last);

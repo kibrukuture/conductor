@@ -126,6 +126,12 @@ function isLeak(typeCheck: TypeChecker, type: Type, expected: Type, depth = LEAK
   return partsOf(typeCheck, type, shape).some(([part, wanted]) => isLeak(typeCheck, part, wanted, depth - 1));
 }
 
+function isWrittenOut(expression: Expression): boolean {
+  if (ts.isParenthesizedExpression(expression)) return isWrittenOut(expression.expression);
+  if (ts.isObjectLiteralExpression(expression) || ts.isArrayLiteralExpression(expression)) return true;
+  return ts.isNewExpression(expression) && (expression.arguments ?? []).length === 0;
+}
+
 function isLeaking(typeCheck: TypeChecker, expression: Expression): boolean {
   if (isNameOnly(expression) || isPassedOn(expression) || isHarmless(expression)) return false;
   const type = typeCheck.getTypeAtLocation(expression);
@@ -134,6 +140,8 @@ function isLeaking(typeCheck: TypeChecker, expression: Expression): boolean {
     (ts.isPropertyAccessExpression(parent) || ts.isElementAccessExpression(parent) || ts.isCallExpression(parent)) &&
     parent.expression === expression;
   if (hasMemberUsage) return isAny(type);
+  // What is written out is judged part by part, and an empty `new Map()` holds nothing to smuggle.
+  if (isWrittenOut(expression)) return isAny(type);
   const expected = typeCheck.getContextualType(expression);
   return expected === undefined ? isAny(type) : isLeak(typeCheck, type, expected);
 }

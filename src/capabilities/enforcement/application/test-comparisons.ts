@@ -60,6 +60,25 @@ function hasComparison(checker: TypeChecker, node: Node, depth: number, seen: Se
   return ts.forEachChild(node, (child) => hasComparison(checker, child, depth, seen)) === true;
 }
 
+/** `test.connect(...)` where `test` is a variable of the file and no test function. */
+function isOwnName(checker: TypeChecker, testCall: ts.CallExpression): boolean {
+  let called: Expression = testCall.expression;
+  while (ts.isPropertyAccessExpression(called) || ts.isCallExpression(called)) called = called.expression;
+  const declaration = checker.getSymbolAtLocation(called)?.declarations?.[0];
+  return (
+    declaration !== undefined &&
+    (ts.isVariableDeclaration(declaration) || ts.isParameter(declaration)) &&
+    declaration.getSourceFile() === testCall.getSourceFile() &&
+    !isTestAlias(declaration)
+  );
+}
+
+/** `const check = test` or `const each = test.each(rows)`: still a test function. */
+function isTestAlias(declaration: ts.VariableDeclaration | ts.ParameterDeclaration): boolean {
+  const text = declaration.initializer?.getText() ?? "";
+  return /^(?:test|it)\b/.test(text);
+}
+
 /** Every test that compares nothing. One that does not even call anything is reported by its own rule. */
 export function testsWithoutComparison(
   program: Program,
@@ -73,6 +92,7 @@ export function testsWithoutComparison(
       const source = program.getSourceFile(join(root, file));
       if (!source) return [];
       return listTestCalls(source)
+        .filter((testCall) => !isOwnName(checker, testCall))
         .filter((testCall) => !isEmptyTest(testCall))
         .filter((testCall) => !testCall.arguments.some((part) => hasComparison(checker, part, FOLLOW_DEPTH, new Set())))
         .map((testCall): CheckDiagnostic => {

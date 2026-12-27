@@ -190,7 +190,8 @@ describe("the sandbox profile", () => {
     readPaths: ["/p"],
     writePaths: ["/p/w", "/h"],
     keptPaths: ["/p/.git"],
-    closeKeysIn: [], closedPorts: [7717, 443],
+    closeKeysIn: [],
+    closedPorts: [7717, 443],
   };
 
   test("closes the owner's folders before it opens the run's own", () => {

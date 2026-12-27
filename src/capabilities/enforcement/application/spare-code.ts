@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join, posix, relative, sep } from "node:path";
 import type { Node, Program, SourceFile, Statement, Symbol, TypeChecker } from "typescript-compiler";
 import * as ts from "typescript-compiler";
+import type { AppBorders } from "#src/capabilities/enforcement/application/app-borders.ts";
 import { isLoadedByOthers } from "#src/capabilities/enforcement/application/entry-point.ts";
 import { importedPath, TEST_PATH } from "#src/capabilities/enforcement/application/trap-rules.ts";
 import { PROJECT_RULES } from "#src/capabilities/enforcement/domain/project-rules.ts";
@@ -156,9 +157,7 @@ function judgedFiles(
     };
     visit(file.source);
   }
-  const packages = files
-    .filter((file) => posix.basename(file) === "package.json")
-    .map((file) => ({ directory: posix.dirname(file), text: readFileSync(join(root, file), "utf8") }));
+  const packages = packagesIn(root, files);
   return all.filter(
     ({ path }) =>
       imported.has(path) &&
@@ -173,13 +172,16 @@ function idleExports(
   root: string,
   all: readonly ProjectFile[],
   files: readonly string[],
+  borders: AppBorders,
 ): CheckDiagnostic[] {
   const checker = program.getTypeChecker();
   const unused = new Map<Symbol, ExportedName>();
-  for (const file of judgedFiles(program, root, all, files)) {
+  const judged = judgedFiles(program, root, all, files);
+  for (const file of judged) {
     for (const name of file.source.statements.flatMap(exportedNames)) {
       const symbol = checker.getSymbolAtLocation(name);
-      if (symbol) unused.set(symbol, { file, name });
+      const isKept = borders.isUsedElsewhere(file.path, name.getText(file.source));
+      if (symbol && !isKept) unused.set(symbol, { file, name });
     }
   }
   if (unused.size === 0) return [];
@@ -187,9 +189,11 @@ function idleExports(
   const declaredNames = new Set([...unused.values()].map((entry) => entry.name));
   // Asking what a name stands for is slow, and only these words can stand for one of them:
   // to use an export under another name, a file first has to import it under its own.
+  const judgedSources = new Set(judged.map((file) => file.source));
   const words = new Set([...unused.values()].map((entry) => entry.name.getText(entry.file.source)));
   const usedSymbol = (node: Node): Symbol | undefined => {
     if (!ts.isIdentifier(node) || !words.has(node.text) || declaredNames.has(node) || isMemberName(node)) return;
+    if (isPassedOn(node, judgedSources, borders, root)) return;
     const isShorthand = ts.isShorthandPropertyAssignment(node.parent) && node.parent.name === node;
     const symbol = isShorthand
       ? checker.getShorthandAssignmentValueSymbol(node.parent)
@@ -221,6 +225,28 @@ function idleExports(
   });
 }
 
+/**
+ * `export { load } from "#src/load.ts"` uses nothing: it hands the name on, and
+ * whoever takes it there uses it. Only a file whose takers are all known by name
+ * can say that; one that is loaded whole, or by others, hands out to people nobody sees.
+ */
+function isPassedOn(node: Node, judged: ReadonlySet<SourceFile>, borders: AppBorders, root: string): boolean {
+  if (!ts.isExportSpecifier(node.parent)) return false;
+  const source = node.getSourceFile();
+  const isFromElsewhere = node.parent.parent.parent.moduleSpecifier !== undefined;
+  const path = relative(root, source.fileName).split(sep).join("/");
+  return isFromElsewhere && judged.has(source) && !borders.isUsedElsewhere(path, node.parent.name.text);
+}
+
+function packagesIn(
+  root: string,
+  files: readonly string[],
+): readonly { readonly directory: string; readonly text: string }[] {
+  return files
+    .filter((file) => posix.basename(file) === "package.json")
+    .map((file) => ({ directory: posix.dirname(file), text: readFileSync(join(root, file), "utf8") }));
+}
+
 interface ExportedName {
   readonly file: ProjectFile;
   readonly name: Node;
@@ -245,17 +271,13 @@ export function unusedExports(
   root: string,
   sourceFiles: readonly string[],
   files: readonly string[],
+  borders: AppBorders,
 ): CheckDiagnostic[] {
-  return idleExports(program, root, projectFiles(program, root, sourceFiles), files);
+  return idleExports(program, root, projectFiles(program, root, sourceFiles), files, borders);
 }
 
 /** Copies are looked for in all apps at once: a function copied into another app is a copy too. */
-export function copiesIn(sources: readonly { readonly path: string; readonly text: string }[]): CheckDiagnostic[] {
-  const shipped = sources.filter(({ path }) => !TEST_PATH.test(path));
-  return copiedFunctions(
-    shipped.map(({ path, text }) => ({
-      path,
-      source: ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true),
-    })),
-  );
+export function copiesIn(sources: ReadonlyMap<string, SourceFile>): CheckDiagnostic[] {
+  const shipped = [...sources].filter(([path]) => !TEST_PATH.test(path));
+  return copiedFunctions(shipped.map(([path, source]) => ({ path, source })));
 }

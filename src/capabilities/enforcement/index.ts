@@ -1,3 +1,4 @@
+export { type CheckMemory, openCheckMemory } from "#src/capabilities/enforcement/application/check-memory.ts";
 export {
   findForbiddenFile,
   findScriptCommand,

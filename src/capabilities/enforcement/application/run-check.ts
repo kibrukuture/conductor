@@ -1,21 +1,23 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import * as ts from "typescript-compiler";
+import { readAppBorders } from "#src/capabilities/enforcement/application/app-borders.ts";
+import type { CheckMemory } from "#src/capabilities/enforcement/application/check-memory.ts";
 import { readApps } from "#src/capabilities/enforcement/application/project-apps.ts";
 import { setUpCopy } from "#src/capabilities/enforcement/application/project-setup.ts";
 import { copiesIn } from "#src/capabilities/enforcement/application/spare-code.ts";
 import { scanSyntax } from "#src/capabilities/enforcement/application/syntax-scan.ts";
 import { readTargetTree, releaseTargetTree } from "#src/capabilities/enforcement/application/target-tree.ts";
 import { checkApp } from "#src/capabilities/enforcement/application/type-check.ts";
-import { CHECK_RULES } from "#src/capabilities/enforcement/domain/rule-catalog.ts";
+import { CHECK_RULES, RULES_VERSION } from "#src/capabilities/enforcement/domain/rule-catalog.ts";
 import {
   type CheckDiagnostic,
   type CheckVerdict,
   stateOfDiagnostics,
 } from "#src/capabilities/enforcement/domain/verdict.ts";
 
-/** Bumped whenever a rule is added, removed or changes meaning. */
-export const CHECKER_VERSION = `cts-11+typescript-${ts.version}`;
+/** The rules and the compiler that judged. */
+export const CHECKER_VERSION = `${RULES_VERSION}+typescript-${ts.version}`;
 
 export interface ConductorCheckOptions {
   /**
@@ -28,6 +30,8 @@ export interface ConductorCheckOptions {
    * and layout were in every file. What is left then needs an agent.
    */
   readonly isPrepared?: boolean;
+  /** Answers from earlier checks. Without it everything is judged from zero, which is what decides a merge. */
+  readonly memory?: CheckMemory | null;
 }
 
 /** The check as a port, so a host can be given the real checker or a test stand-in. */
@@ -54,7 +58,7 @@ function packageDirOf(checkRoot: string, file: string): string {
 
 function inspect(
   targetRoot: string,
-  { ref = null, isPrepared = false }: ConductorCheckOptions,
+  { ref = null, isPrepared = false, memory = null }: ConductorCheckOptions,
 ): { treeHash: string | null; diagnostics: CheckDiagnostic[] } {
   const tree = readTargetTree(targetRoot, ref);
   try {
@@ -64,9 +68,13 @@ function inspect(
     if (isPrepared) setUpCopy(checkRoot, tree.files);
     const sources = tree.sourceFiles.map((path) => ({ path, text: readFileSync(join(checkRoot, path), "utf8") }));
     for (const { path, text } of sources) diagnostics.push(...scanSyntax(text, path, packageDirOf(checkRoot, path)));
-    diagnostics.push(...copiesIn(sources));
+    const parsed = new Map(
+      sources.map(({ path, text }) => [path, ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)]),
+    );
+    diagnostics.push(...copiesIn(parsed));
     const apps = readApps(checkRoot, tree.sourceFiles, tree.files);
-    for (const app of apps) diagnostics.push(...checkApp(checkRoot, app, tree.files));
+    const project = { root: checkRoot, files: tree.files, borders: readAppBorders(checkRoot, apps, parsed) };
+    for (const app of apps) diagnostics.push(...checkApp(project, app, memory));
     return { treeHash: tree.treeHash, diagnostics };
   } finally {
     releaseTargetTree(tree);

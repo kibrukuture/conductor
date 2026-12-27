@@ -1,8 +1,11 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Program } from "typescript-compiler";
 import * as ts from "typescript-compiler";
 import { anyLeaks, UNTYPED_IMPORT_CODE } from "#src/capabilities/enforcement/application/any-leaks.ts";
+import type { AppBorders } from "#src/capabilities/enforcement/application/app-borders.ts";
+import type { CheckMemory } from "#src/capabilities/enforcement/application/check-memory.ts";
+import { importsByFile, reachOf } from "#src/capabilities/enforcement/application/file-reach.ts";
 import { type CompilerError, findTypeErrors } from "#src/capabilities/enforcement/application/native-compiler.ts";
 import { bunTypesPath } from "#src/capabilities/enforcement/application/program-files.ts";
 import type { ProjectApp } from "#src/capabilities/enforcement/application/project-apps.ts";
@@ -11,11 +14,12 @@ import { unusedExports } from "#src/capabilities/enforcement/application/spare-c
 import { testsWithoutComparison } from "#src/capabilities/enforcement/application/test-comparisons.ts";
 import { typedTraps } from "#src/capabilities/enforcement/application/typed-traps.ts";
 import { COMPILER_OPTIONS } from "#src/capabilities/enforcement/domain/compiler-options.ts";
-import { CHECK_RULES } from "#src/capabilities/enforcement/domain/rule-catalog.ts";
+import { CHECK_RULES, RULES_VERSION } from "#src/capabilities/enforcement/domain/rule-catalog.ts";
 import type { CheckDiagnostic } from "#src/capabilities/enforcement/domain/verdict.ts";
 
 /** "Too complex to represent" is a limit of one compiler and no mistake in the code; the other one decides. */
 const LIMIT_CODE = 2590;
+const LIMIT_RULE = `${CHECK_RULES.typeError.id}-${LIMIT_CODE}`;
 
 /** The types of Bun, from the project when it has them. A project is not refused for a package only the check needs. */
 function bunTypesIn(root: string, folder: string): string {
@@ -51,29 +55,110 @@ function toDiagnostic({ file, line, column, code, text }: CompilerError): CheckD
   return { ruleId: `${id}-${code}`, file, line, column, message: text, fixRecipe };
 }
 
-/** Whether the compiler inside Conductor also refuses the file at this limit. */
-function isConfirmed(program: Program, root: string, error: CompilerError): boolean {
-  if (error.code !== LIMIT_CODE) return true;
-  const source = program.getSourceFile(join(root, error.file));
-  return source !== undefined && program.getSemanticDiagnostics(source).some(({ code }) => code === LIMIT_CODE);
+/** Where the compiler inside Conductor also gives up at this limit. */
+function limitsIn(program: Program, root: string, file: string): CheckDiagnostic[] {
+  const source = program.getSourceFile(join(root, file));
+  if (!source) return [];
+  return program.getSemanticDiagnostics(source).flatMap(({ code, start, messageText }) => {
+    if (code !== LIMIT_CODE || start === undefined) return [];
+    const place = source.getLineAndCharacterOfPosition(start);
+    const text = ts.flattenDiagnosticMessageText(messageText, " ");
+    return [toDiagnostic({ file, line: place.line + 1, column: place.character + 1, code, text })];
+  });
+}
+
+/** The project an app belongs to, written out in a folder of Conductor's. */
+export interface CheckedProject {
+  readonly root: string;
+  readonly files: readonly string[];
+  readonly borders: AppBorders;
+}
+
+interface JudgedApp {
+  readonly program: Program;
+  readonly root: string;
+  readonly app: ProjectApp;
+  readonly files: readonly string[];
+}
+
+/** The rules that look at one file and the types it uses. */
+function judgeFile(
+  program: Program,
+  root: string,
+  file: string,
+  filesWithErrors: ReadonlySet<string>,
+): CheckDiagnostic[] {
+  return [
+    ...anyLeaks(program, root, [file], filesWithErrors),
+    ...typedTraps(program, root, [file]),
+    ...testsWithoutComparison(program, root, [file]),
+  ];
+}
+
+/** What every answer in an app depends on besides its sources: the settings, and which packages are installed. */
+function settingsKey(judged: JudgedApp): string {
+  const { root, app, files } = judged;
+  const packageTexts = files
+    .filter((file) => /(?:^|\/)(?:package\.json|bun\.lock|bun\.lockb)$/.test(file))
+    .map((file) => readFileSync(join(root, file)));
+  const hasher = new Bun.CryptoHasher("sha256").update(
+    JSON.stringify([RULES_VERSION, app.folder, app.libs, app.hasBun]),
+  );
+  for (const text of packageTexts) hasher.update(text);
+  return hasher.digest("hex");
+}
+
+/** A key for each file that changes with anything its judgement depends on. */
+function keysOf(judged: JudgedApp): (file: string, question: string) => string {
+  const { program, root } = judged;
+  const imports = importsByFile(program, root);
+  const contentKeys = new Map(
+    [...imports.keys()].map((file) => [
+      file,
+      Bun.hash(program.getSourceFile(join(root, file))?.text ?? "").toString(36),
+    ]),
+  );
+  const start = settingsKey(judged);
+  return (file, question) => {
+    const reach = reachOf(file, imports).map((reached) => `${reached}:${contentKeys.get(reached) ?? ""}`);
+    return new Bun.CryptoHasher("sha256").update(`${start}\n${question}\n${reach.join("\n")}`).digest("hex");
+  };
+}
+
+/** Takes the answer from last time when nothing it depends on has changed. */
+function remembered(memory: CheckMemory, key: string, judge: () => readonly CheckDiagnostic[]): CheckDiagnostic[] {
+  const known = memory.read(key);
+  if (known) return [...known];
+  const findings = judge();
+  memory.write(key, findings);
+  return [...findings];
 }
 
 /** Every finding of one app that needs its types: type errors under Conductor's settings, and what they hide. */
-export function checkApp(root: string, app: ProjectApp, files: readonly string[]): CheckDiagnostic[] {
+export function checkApp(project: CheckedProject, app: ProjectApp, memory: CheckMemory | null): CheckDiagnostic[] {
+  const { root, files, borders } = project;
   const { sourceFiles } = app;
   const program = programOf(root, app);
   const ownFiles = new Set(sourceFiles);
+  const keyOf = memory && keysOf({ program, root, app, files });
+  const recall = (file: string, question: string, judge: () => readonly CheckDiagnostic[]) =>
+    memory && keyOf ? remembered(memory, keyOf(file, question), judge) : judge();
   const errors = findTypeErrors(root, sourceFiles, settingsOf(root, app))
     // A file of another app is judged there. What belongs to no app, such as a setting, is judged here.
     .filter((error) => ownFiles.has(error.file) || !/\.tsx?$/.test(error.file))
-    .filter((error) => error.code !== UNTYPED_IMPORT_CODE && isConfirmed(program, root, error));
-  const filesWithErrors = new Set(errors.map((error) => error.file));
+    .filter((error) => error.code !== UNTYPED_IMPORT_CODE)
+    .map(toDiagnostic);
+  const isLimit = (error: CheckDiagnostic) => error.ruleId === LIMIT_RULE;
+  const filesAtLimit = [...new Set(errors.filter(isLimit).map((error) => error.file))];
+  const confirmed = filesAtLimit.flatMap((file) => recall(file, "limit", () => limitsIn(program, root, file)));
+  const typeErrors = [...errors.filter((error) => !isLimit(error)), ...confirmed];
+  const filesWithErrors = new Set(typeErrors.map((error) => error.file));
   return [
-    ...errors.map(toDiagnostic),
-    ...anyLeaks(program, root, sourceFiles, filesWithErrors),
-    ...typedTraps(program, root, sourceFiles),
-    ...testsWithoutComparison(program, root, sourceFiles),
+    ...typeErrors,
+    ...sourceFiles.flatMap((file) =>
+      recall(file, `rules ${filesWithErrors.has(file)}`, () => judgeFile(program, root, file, filesWithErrors)),
+    ),
     ...scanProject(program, root, sourceFiles),
-    ...unusedExports(program, root, sourceFiles, files),
+    ...unusedExports(program, root, sourceFiles, files, borders),
   ];
 }
