@@ -41,6 +41,12 @@ const CHEATS: Readonly<Record<OtherRule, Cheat>> = {
     "src/a.ts":
       "export function price(a: 's' | 'm'): number { let sum = 0; switch (a) { case 's': sum = 1; } return sum; }\n",
   },
+  testWithoutComparison: {
+    "src/a.ts": CLEAN_SOURCE,
+    "test/a.test.ts":
+      'import { test } from "bun:test";\nimport { portOf } from "#src/a.ts";\ntest("port", () => { portOf({ port: 1 }); });\n',
+    "package.json": JSON.stringify({ name: "x", imports: { "#src/*": "./src/*" } }),
+  },
   typeError: { "src/a.ts": 'export const port: number = "three";\n' },
   unsupportedFile: { "src/a.ts": CLEAN_SOURCE, "src/b.js": "export const b = 1;\n" },
   noSourceFiles: { "README.md": "# nothing\n" },

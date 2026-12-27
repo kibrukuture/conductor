@@ -1,8 +1,10 @@
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { bubblewrapArgs, bubblewrapProgram } from "#src/runtime/program/linux-box.ts";
 import {
   listeningPorts,
   PROGRAM_PATHS,
+  type SandboxSpec,
   sandboxedCommand,
   sandboxProfile,
 } from "#src/runtime/program/sandbox-profile.ts";
@@ -77,18 +79,20 @@ export function openProjectCommand(spec: ProjectCommandSpec): ProjectCommand {
       if (setting !== undefined) env[name] = setting;
     }
     for (const [name, setting] of Object.entries(spec.env ?? {})) env[name] = setting;
-    if (process.platform !== "darwin") return { args: [...spec.args], env, close: deleteFiles };
     const profilePath = join(homeDir, "profile.sb");
-    writeFileSync(
-      profilePath,
-      sandboxProfile({
-        readPaths: [projectPath, realpathSync(process.execPath)],
-        listPaths: packageLinkPaths(projectPath),
-        writePaths: [rootPath, homeDir, ...(cacheDir ? [cacheDir] : [])],
-        keptPaths: [join(projectPath, ".git"), join(rootPath, ".git"), profilePath],
-        closedPorts: listeningPorts(),
-      }),
-    );
+    const box: SandboxSpec = {
+      readPaths: [projectPath, realpathSync(process.execPath)],
+      listPaths: packageLinkPaths(projectPath),
+      writePaths: [rootPath, homeDir, ...(cacheDir ? [cacheDir] : [])],
+      keptPaths: [join(projectPath, ".git"), join(rootPath, ".git"), profilePath],
+      // The agent wrote what runs here, and the web is open to it: it gets no key either.
+      closeKeysIn: [projectPath, rootPath],
+      closedPorts: listeningPorts(),
+    };
+    if (process.platform === "linux") {
+      return { args: bubblewrapArgs(bubblewrapProgram(), box, spec.args), env, close: deleteFiles };
+    }
+    writeFileSync(profilePath, sandboxProfile(box));
     return { args: sandboxedCommand(profilePath, spec.args), env, close: deleteFiles };
   } catch (error) {
     deleteFiles();

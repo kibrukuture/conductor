@@ -23,8 +23,8 @@ export interface SandboxSpec {
   readonly keptPaths: readonly string[];
   /** Folders whose agent-instruction files stay closed. Set for an agent; a test may read what it likes. */
   readonly closeInstructionsIn?: readonly string[];
-  /** Folders of the owner's where files that hold keys stay closed. */
-  readonly closeKeysIn?: readonly string[];
+  /** Folders where files that hold keys stay closed. */
+  readonly closeKeysIn: readonly string[];
   /** Ports of services the program must not reach. */
   readonly closedPorts: readonly number[];
 }
@@ -55,11 +55,30 @@ function instructionRules(projectPath: string): string[] {
   return [`(deny file-read-data ${matches})`, `(deny file-write* ${matches})`];
 }
 
+/** Files that hold keys, by the names every tool gives them. The file system opens `.ENV` too. */
+const KEY_FILE_PATTERNS: readonly string[] = [
+  "/[.][eE][nN][vV]([.][^/]*)?$",
+  "/[.](dev[.]vars|envrc|netrc|npmrc|pypirc|pgpass|git-credentials)$",
+  "/id_[a-z0-9]+$",
+  "[.](pem|key|p8|p12|pfx|jks|keystore|keychain-db|mobileprovision)$",
+  "/([^/]*[-_])?(credentials|service[-_]?account|client[-_]secret|secrets?)([-_.][^/]*)?[.](json|ya?ml|toml)$",
+];
+/** Written to be read: the example next to the real file, and what packages bring along. */
+const OPEN_FILE_PATTERNS: readonly string[] = ["[.](example|sample|template)$", "/node_modules/"];
+
+const KEY_FILES = KEY_FILE_PATTERNS.map((pattern) => new RegExp(pattern));
+const OPEN_FILES = OPEN_FILE_PATTERNS.map((pattern) => new RegExp(pattern));
+
+/** Whether a file, by its full path, is one that holds keys. */
+export function isKeyFile(path: string): boolean {
+  return KEY_FILES.some((pattern) => pattern.test(path)) && !OPEN_FILES.some((pattern) => pattern.test(path));
+}
+
 /** A file with keys stays where it is: under another name, or as a second link, it would be open. */
 function keyRules(path: string): string[] {
-  const names =
-    '(require-any (regex #"/[.]env([.][^/]*)?$") (regex #"/id_[a-z0-9]+$") (regex #"[.](pem|key|p12|keychain-db)$"))';
-  const matches = `(require-all (subpath ${quoted(path)}) ${names})`;
+  const names = `(require-any ${KEY_FILE_PATTERNS.map((pattern) => `(regex #"${pattern}")`).join(" ")})`;
+  const open = OPEN_FILE_PATTERNS.map((pattern) => `(require-not (regex #"${pattern}"))`).join(" ");
+  const matches = `(require-all (subpath ${quoted(path)}) ${names} ${open})`;
   return [`(deny file-read-data ${matches})`, `(deny file-write-unlink file-link ${matches})`];
 }
 
@@ -112,7 +131,7 @@ export function sandboxProfile(spec: SandboxSpec): string {
     ...(spec.keptPaths.length > 0 ? [`(deny file-write* ${subpaths(spec.keptPaths)})`] : []),
     ...spec.keptPaths.flatMap((path) => holdFoldersAbove(path, spec.writePaths)),
     ...(spec.closeInstructionsIn ?? []).flatMap(instructionRules),
-    ...(spec.closeKeysIn ?? []).flatMap(keyRules),
+    ...spec.closeKeysIn.flatMap(keyRules),
     "(deny network-outbound (remote unix-socket))",
     '(allow network-outbound (literal "/private/var/run/mDNSResponder"))',
     ...spec.writePaths.map((path) => `(allow network-outbound (remote unix-socket (subpath ${quoted(path)})))`),

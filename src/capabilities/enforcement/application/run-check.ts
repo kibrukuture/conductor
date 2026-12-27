@@ -1,10 +1,12 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import * as ts from "typescript-compiler";
+import { readApps } from "#src/capabilities/enforcement/application/project-apps.ts";
 import { setUpCopy } from "#src/capabilities/enforcement/application/project-setup.ts";
+import { copiesIn } from "#src/capabilities/enforcement/application/spare-code.ts";
 import { scanSyntax } from "#src/capabilities/enforcement/application/syntax-scan.ts";
 import { readTargetTree, releaseTargetTree } from "#src/capabilities/enforcement/application/target-tree.ts";
-import { typeCheck } from "#src/capabilities/enforcement/application/type-check.ts";
+import { checkApp } from "#src/capabilities/enforcement/application/type-check.ts";
 import { CHECK_RULES } from "#src/capabilities/enforcement/domain/rule-catalog.ts";
 import {
   type CheckDiagnostic,
@@ -60,10 +62,11 @@ function inspect(
     const checkRoot = tree.checkRoot;
     if (checkRoot === null) return { treeHash: tree.treeHash, diagnostics };
     if (isPrepared) setUpCopy(checkRoot, tree.files);
-    for (const file of tree.sourceFiles) {
-      diagnostics.push(...scanSyntax(readFileSync(join(checkRoot, file), "utf8"), file, packageDirOf(checkRoot, file)));
-    }
-    diagnostics.push(...typeCheck(checkRoot, tree.sourceFiles, tree.files));
+    const sources = tree.sourceFiles.map((path) => ({ path, text: readFileSync(join(checkRoot, path), "utf8") }));
+    for (const { path, text } of sources) diagnostics.push(...scanSyntax(text, path, packageDirOf(checkRoot, path)));
+    diagnostics.push(...copiesIn(sources));
+    const apps = readApps(checkRoot, tree.sourceFiles, tree.files);
+    for (const app of apps) diagnostics.push(...checkApp(checkRoot, app, tree.files));
     return { treeHash: tree.treeHash, diagnostics };
   } finally {
     releaseTargetTree(tree);

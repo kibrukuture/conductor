@@ -233,7 +233,7 @@ test("a folder opened for the chat is open, and only that", async () => {
     stateDir: join(root, "state", "chat"),
     limitMs: 60_000,
   }).openLiveAgent(
-    { readPaths: [], writePaths: [openPath], keptPaths: [shopPath], closeKeysIn: [openPath] },
+    { readPaths: [], writePaths: [openPath], keptPaths: [shopPath] },
     () => undefined,
   );
   try {

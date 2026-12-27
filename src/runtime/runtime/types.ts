@@ -99,8 +99,6 @@ export interface LiveAgentAccess {
   readonly readPaths: readonly string[];
   /** Below a write path, but not to be changed: projects, which only orders change. */
   readonly keptPaths: readonly string[];
-  /** The owner's folders, where files that hold keys stay closed. */
-  readonly closeKeysIn?: readonly string[];
   /** Conductor's toolbox, where the agent uses the owner's connected services without seeing a key. */
   readonly toolTarget?: { readonly url: string; readonly token: string };
 }

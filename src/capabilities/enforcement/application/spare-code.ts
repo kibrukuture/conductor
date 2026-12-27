@@ -168,48 +168,94 @@ function judgedFiles(
   );
 }
 
-function unusedExports(
+function idleExports(
   program: Program,
   root: string,
   all: readonly ProjectFile[],
   files: readonly string[],
 ): CheckDiagnostic[] {
   const checker = program.getTypeChecker();
-  const unused = new Map<Symbol, { readonly file: ProjectFile; readonly name: Node }>();
+  const unused = new Map<Symbol, ExportedName>();
   for (const file of judgedFiles(program, root, all, files)) {
     for (const name of file.source.statements.flatMap(exportedNames)) {
       const symbol = checker.getSymbolAtLocation(name);
       if (symbol) unused.set(symbol, { file, name });
     }
   }
+  if (unused.size === 0) return [];
+  const testOnly = new Map<Symbol, ExportedName>();
   const declaredNames = new Set([...unused.values()].map((entry) => entry.name));
-  const visit = (node: Node): void => {
-    if (ts.isIdentifier(node) && !declaredNames.has(node)) {
-      const isShorthand = ts.isShorthandPropertyAssignment(node.parent) && node.parent.name === node;
-      const symbol = isShorthand
-        ? checker.getShorthandAssignmentValueSymbol(node.parent)
-        : checker.getSymbolAtLocation(node);
-      if (symbol) unused.delete(originOf(checker, symbol));
-    }
-    ts.forEachChild(node, visit);
+  // Asking what a name stands for is slow, and only these words can stand for one of them:
+  // to use an export under another name, a file first has to import it under its own.
+  const words = new Set([...unused.values()].map((entry) => entry.name.getText(entry.file.source)));
+  const usedSymbol = (node: Node): Symbol | undefined => {
+    if (!ts.isIdentifier(node) || !words.has(node.text) || declaredNames.has(node) || isMemberName(node)) return;
+    const isShorthand = ts.isShorthandPropertyAssignment(node.parent) && node.parent.name === node;
+    const symbol = isShorthand
+      ? checker.getShorthandAssignmentValueSymbol(node.parent)
+      : checker.getSymbolAtLocation(node);
+    return symbol && originOf(checker, symbol);
   };
-  if (unused.size > 0) for (const file of all) visit(file.source);
-  return [...unused.values()].map(({ file, name }) =>
-    findingAt(PROJECT_RULES.unusedExport, file, name, name.getText(file.source)),
+  const visitAll = (list: readonly ProjectFile[], see: (symbol: Symbol) => void): void => {
+    const visit = (node: Node): void => {
+      const symbol = usedSymbol(node);
+      if (symbol) see(symbol);
+      ts.forEachChild(node, visit);
+    };
+    for (const file of list) visit(file.source);
+  };
+  visitAll(
+    all.filter((file) => !TEST_PATH.test(file.path)),
+    (symbol) => unused.delete(symbol),
   );
+  visitAll(
+    all.filter((file) => TEST_PATH.test(file.path)),
+    (symbol) => {
+      const entry = unused.get(symbol);
+      if (entry) testOnly.set(symbol, entry);
+    },
+  );
+  return [...unused].map(([symbol, { file, name }]) => {
+    const rule = testOnly.has(symbol) ? PROJECT_RULES.testOnlyExport : PROJECT_RULES.unusedExport;
+    return findingAt(rule, file, name, name.getText(file.source));
+  });
 }
 
-/** Code the project would be better without: copies, and what nothing uses. */
-export function spareCode(
+interface ExportedName {
+  readonly file: ProjectFile;
+  readonly name: Node;
+}
+
+/** `order.total`: the name of a field, which no import can stand for. A file taken whole is not judged at all. */
+function isMemberName(node: Node): boolean {
+  return ts.isPropertyAccessExpression(node.parent) && node.parent.name === node;
+}
+
+/** The files of an app as its program read them. */
+function projectFiles(program: Program, root: string, sourceFiles: readonly string[]): ProjectFile[] {
+  return sourceFiles.flatMap((path): ProjectFile[] => {
+    const source = program.getSourceFile(join(root, path));
+    return source ? [{ path, source }] : [];
+  });
+}
+
+/** The exports of one app that nothing uses, or nothing but its tests. */
+export function unusedExports(
   program: Program,
   root: string,
   sourceFiles: readonly string[],
   files: readonly string[],
 ): CheckDiagnostic[] {
-  const all = sourceFiles.flatMap((path): ProjectFile[] => {
-    const source = program.getSourceFile(join(root, path));
-    return source ? [{ path, source }] : [];
-  });
-  const shipped = all.filter((file) => !TEST_PATH.test(file.path));
-  return [...copiedFunctions(shipped), ...unusedExports(program, root, all, files)];
+  return idleExports(program, root, projectFiles(program, root, sourceFiles), files);
+}
+
+/** Copies are looked for in all apps at once: a function copied into another app is a copy too. */
+export function copiesIn(sources: readonly { readonly path: string; readonly text: string }[]): CheckDiagnostic[] {
+  const shipped = sources.filter(({ path }) => !TEST_PATH.test(path));
+  return copiedFunctions(
+    shipped.map(({ path, text }) => ({
+      path,
+      source: ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true),
+    })),
+  );
 }

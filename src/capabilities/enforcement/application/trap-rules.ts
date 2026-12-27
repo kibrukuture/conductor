@@ -157,12 +157,64 @@ function isLooseSchema(node: Node): boolean {
   return ts.isIdentifier(expression) && expression.text === "z" && name.text === "any";
 }
 
+const CHANGING_OPERATORS: ReadonlySet<ts.SyntaxKind> = new Set([K.PlusPlusToken, K.MinusMinusToken]);
+
+/** Whether running this can be noticed by anyone: it calls, changes, throws, hands back or goes elsewhere. */
+function hasEffect(node: Node): boolean {
+  if (ts.isFunctionLike(node)) return false;
+  const isChange =
+    ts.isBinaryExpression(node) &&
+    node.operatorToken.kind >= K.FirstAssignment &&
+    node.operatorToken.kind <= K.LastAssignment;
+  const isStep =
+    (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) && CHANGING_OPERATORS.has(node.operator);
+  if (ts.isReturnStatement(node)) return node.expression !== undefined || isWayOut(node);
+  if (ts.isContinueStatement(node)) return isWayOut(node);
+  return (
+    isChange ||
+    isStep ||
+    ts.isCallExpression(node) ||
+    ts.isNewExpression(node) ||
+    ts.isTaggedTemplateExpression(node) ||
+    ts.isDeleteExpression(node) ||
+    ts.isAwaitExpression(node) ||
+    ts.isYieldExpression(node) ||
+    ts.isThrowStatement(node) ||
+    ts.isBreakStatement(node) ||
+    ts.forEachChild(node, hasEffect) === true
+  );
+}
+
+/** A bare `return` or `continue` skips something, unless it stands where the function or loop ends anyway. */
+function isWayOut(node: Node): boolean {
+  const parent = node.parent;
+  if (ts.isFunctionLike(parent) || ts.isIterationStatement(parent, false)) return false;
+  if (ts.isBlock(parent) && parent.statements.at(-1) !== node) return true;
+  return ts.isSourceFile(parent) || isWayOut(parent);
+}
+
+/** `run().catch(() => undefined)` when nobody looks at the outcome: the failure is gone. */
+function isSilencedPromise(node: Node): boolean {
+  if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return false;
+  const [handler] = node.arguments;
+  if (node.expression.name.text !== "catch" || !handler || !ts.isArrowFunction(handler)) return false;
+  const isUsed = (used: Node): boolean => {
+    const parent = used.parent;
+    if (ts.isAwaitExpression(parent) || ts.isParenthesizedExpression(parent) || ts.isVoidExpression(parent)) {
+      return isUsed(parent);
+    }
+    return !ts.isExpressionStatement(parent);
+  };
+  return !hasEffect(handler.body) && !isUsed(node);
+}
+
 /** The trap a node falls into, or null. `packageDir` is the folder of the package.json that covers the file. */
 export function trapRule(node: Node, file: string, packageDir: string): CheckRule | null {
   const importFinding = importRule(node, file, packageDir);
   if (importFinding) return importFinding;
   if (isDynamicCode(node)) return CHECK_RULES.dynamicCode;
-  if (ts.isCatchClause(node) && node.block.statements.length === 0) return CHECK_RULES.emptyCatch;
+  if (ts.isCatchClause(node) && !node.block.statements.some(hasEffect)) return CHECK_RULES.emptyCatch;
+  if (isSilencedPromise(node)) return CHECK_RULES.emptyCatch;
   if (isLooseSchema(node)) return CHECK_RULES.looseSchema;
   if (isPlainThrow(node)) return CHECK_RULES.plainThrow;
   if (isModuleState(node)) return CHECK_RULES.moduleState;

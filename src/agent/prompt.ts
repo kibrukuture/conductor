@@ -1,4 +1,5 @@
 import type { AcceptanceCriterion } from "#src/agent/verify.ts";
+import { withoutSecrets } from "#src/shared/secret-shapes.ts";
 
 export interface PromptContext {
   artifactPaths?: string[] | undefined;
@@ -97,15 +98,7 @@ export function estimateTokens(text: string): number {
   return Math.ceil(text.length / 4);
 }
 
-const SECRET_PATTERNS: RegExp[] = [
-  /sk-[A-Za-z0-9_-]{8,}/g,
-  /ghp_[A-Za-z0-9]{10,}/g,
-  /github_pat_[A-Za-z0-9_]{10,}/g,
-  /xox[baprs]-[A-Za-z0-9-]{10,}/g,
-  /AKIA[0-9A-Z]{16}/g,
-  /Bearer\s+[A-Za-z0-9._-]+/g,
-  /(api[_-]?key|token|secret|password)\s*[:=]\s*\S+/gi,
-];
+const NAMED_SECRET = /(api[_-]?key|token|secret|password)\s*[:=]\s*\S+/gi;
 
 export function redactSecrets(text: string, secrets: string[] = []): { text: string; isRedacted: boolean } {
   let isRedacted = false;
@@ -117,17 +110,9 @@ export function redactSecrets(text: string, secrets: string[] = []): { text: str
       isRedacted = true;
     }
   }
-  for (const pattern of SECRET_PATTERNS) {
-    output = output.replace(pattern, (match) => {
-      isRedacted = true;
-      const separator = match.search(/[:=]/);
-      if (separator > 0 && /key|token|secret|password/i.test(match.slice(0, separator))) {
-        return `${match.slice(0, separator + 1)} [REDACTED]`;
-      }
-      return "[REDACTED]";
-    });
-  }
-  return { text: output, isRedacted };
+  output = output.replace(NAMED_SECRET, (match) => `${match.slice(0, match.search(/[:=]/) + 1)} [REDACTED]`);
+  output = withoutSecrets(output);
+  return { text: output, isRedacted: isRedacted || output !== text };
 }
 
 function renderAcceptance(criteria: AcceptanceCriterion[]): string {

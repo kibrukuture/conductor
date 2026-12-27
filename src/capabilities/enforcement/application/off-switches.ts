@@ -194,13 +194,25 @@ function canFail(node: Node): boolean {
   return isWork || ts.forEachChild(node, canFail) === true;
 }
 
+/** A test that runs nothing which could fail, and is not switched off: that is reported as what it is. */
+function runsNothing(testCall: ts.CallExpression): boolean {
+  const body = testCall.arguments.find((argument) => ts.isArrowFunction(argument));
+  return body !== undefined && !canFail(body.body);
+}
+
+function isSwitchedOffCall(testCall: ts.CallExpression): boolean {
+  return isOff(testCall.expression) || hasOffOption(testCall);
+}
+
+/** Whether another rule already says what is wrong with this test. */
+export function isEmptyTest(testCall: ts.CallExpression): boolean {
+  return runsNothing(testCall) || isSwitchedOffCall(testCall);
+}
+
 /** Tests that pass whatever the project does. */
 export function findEmptyTests(sourceFile: ts.SourceFile): TextFinding[] {
   return listTestCalls(sourceFile)
-    .filter((testCall) => {
-      const body = testCall.arguments.find((argument) => ts.isArrowFunction(argument));
-      return body !== undefined && !canFail(body.body) && !isOff(testCall.expression) && !hasOffOption(testCall);
-    })
+    .filter((testCall) => runsNothing(testCall) && !isSwitchedOffCall(testCall))
     .map((testCall) => ({ rule: CHECK_RULES.emptyTest, offset: testCall.getStart(sourceFile) }));
 }
 

@@ -178,7 +178,8 @@ export class OpenCodeProgram implements RuntimeAdapter {
       writePaths: [realpathSync(this.homeDir), ...access.writePaths],
       // Conductor runs git here later: what git reads must not come from the agent.
       keptPaths: [join(projectPath, ".git"), ...access.keptPaths],
-      closeKeysIn: access.closeKeysIn ?? [],
+      // The web is open to an agent, so what it can read it can send: no key is ever readable.
+      closeKeysIn: [projectPath, ...access.readPaths, ...access.writePaths],
       closedPorts: [...closedPorts],
     });
     const path = join(this.configDir, `${safeId(runId)}.sb`);

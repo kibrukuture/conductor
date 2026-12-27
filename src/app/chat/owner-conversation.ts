@@ -151,7 +151,6 @@ export class OwnerConversation {
         readPaths: [...this.readPaths],
         writePaths,
         keptPaths: writePaths.flatMap((path) => projectsIn(path)),
-        closeKeysIn: [...this.readPaths, ...writePaths],
         toolTarget: this.toolAccess.target,
       },
       this.tellLaterEvent,

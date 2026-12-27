@@ -30,6 +30,26 @@ export const PROTECTED_GATE_FILES = [
 
 const GATE_SET: ReadonlySet<string> = new Set(PROTECTED_GATE_FILES);
 
+/**
+ * What judges any project from outside the code: the checks its host runs, who
+ * must agree, the hooks of git, and the note of which Conductor is used. They
+ * are known by where they lie, because every project names its checks itself.
+ */
+const PROJECT_GATE_PATHS: readonly RegExp[] = [
+  /^\.(?:github|gitea|forgejo)\/(?:workflows|actions)\//,
+  /^\.gitlab-ci\.ya?ml$|^\.gitlab\/ci\//,
+  /^\.(?:circleci|buildkite|woodpecker|drone|husky)\//,
+  /^(?:\.woodpecker|\.drone|\.travis|azure-pipelines|bitbucket-pipelines|cloudbuild|lefthook|\.lefthook|\.pre-commit-config)\.ya?ml$/,
+  /^Jenkinsfile$/,
+  /^(?:\.github\/|\.gitlab\/|docs\/)?CODEOWNERS$/,
+  /^conductor\.lock$/,
+];
+
+/** Protected in every project, whatever it is called there. */
+export function isProjectGate(path: string): boolean {
+  return PROJECT_GATE_PATHS.some((pattern) => pattern.test(path));
+}
+
 export function isGateFile(path: string): boolean {
-  return GATE_SET.has(path);
+  return GATE_SET.has(path) || isProjectGate(path);
 }

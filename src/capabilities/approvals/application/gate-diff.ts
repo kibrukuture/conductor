@@ -1,13 +1,6 @@
 import { gateWeakening } from "#src/capabilities/approvals/application/gate-weakening.ts";
-import { isGateFile } from "#src/shared/gates.ts";
+import { isGateFile, isProjectGate } from "#src/shared/gates.ts";
 import { GIT } from "#src/shared/git.ts";
-
-/**
- * Protected in every project; the other gate files are Conductor's own sources.
- * The check reads neither package.json's scripts nor tsconfig.json, so a change
- * there cannot weaken it.
- */
-const PROJECT_GATE_FILES = [".github/workflows/ci.yml"];
 
 /** Only Conductor's own repository has this file. */
 const CONDUCTOR_MARKER = "src/capabilities/enforcement/domain/rule-catalog.ts";
@@ -58,7 +51,9 @@ export function readGateDiff(request: GateDiffRequest): GateDiff {
   const gatePaths = diffRun.stdout
     .toString()
     .split("\0")
-    .filter((path) => isGateFile(path) && (isConductor || PROJECT_GATE_FILES.includes(path)));
+    // The other gate files are Conductor's own sources. The check reads neither package.json's
+    // scripts nor tsconfig.json, so in another project a change there cannot weaken it.
+    .filter((path) => (isConductor ? isGateFile(path) : isProjectGate(path)));
   const weakenedFiles: WeakenedFile[] = [];
   for (const path of gatePaths) {
     const after = fileAt(cwd, head, path);

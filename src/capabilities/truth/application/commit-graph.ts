@@ -1,7 +1,7 @@
 import { gateApprovalId } from "#src/capabilities/approvals/index.ts";
 import type { CommitRecord, HistoryIssue, StepCommitInput } from "#src/capabilities/truth/domain/commit-graph.ts";
 import { ConductorError } from "#src/shared/core.ts";
-import { PROTECTED_GATE_FILES } from "#src/shared/gates.ts";
+import { isGateFile } from "#src/shared/gates.ts";
 
 const REQUIRED_TRAILERS = [
   "Conductor-Plan",
@@ -97,7 +97,7 @@ export function validateCommit(message: string, expectedPlanId?: string): string
  * forgotten and discovered as a stale plan later.
  */
 export function validateGateChanges(message: string, changedPaths: readonly string[]): string[] {
-  const declared = changedPaths.filter((path) => PROTECTED_GATE_FILES.some((gate) => gate === path));
+  const declared = changedPaths.filter(isGateFile);
   if (declared.length === 0) return [];
   const approval = message
     .split("\n")

@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { Expression, Node, Program, Type, TypeChecker } from "typescript-compiler";
+import type { Expression, Identifier, Node, Program, Type, TypeChecker } from "typescript-compiler";
 import * as ts from "typescript-compiler";
 import { CHECK_RULES, type CheckRule } from "#src/capabilities/enforcement/domain/rule-catalog.ts";
 import type { CheckDiagnostic } from "#src/capabilities/enforcement/domain/verdict.ts";
@@ -47,6 +47,50 @@ function isPromise(typeCheck: TypeChecker, type: Type): boolean {
   return unionParts(type).some((part) => {
     return (part.flags & ts.TypeFlags.Any) === 0 && typeCheck.getPropertyOfType(part, "then") !== undefined;
   });
+}
+
+/** A promise, or a list of them. */
+function isWork(typeCheck: TypeChecker, type: Type): boolean {
+  if (isPromise(typeCheck, type)) return true;
+  const entry = typeCheck.isArrayLikeType(type) ? typeCheck.getIndexTypeOfType(type, ts.IndexKind.Number) : undefined;
+  return entry !== undefined && isPromise(typeCheck, entry);
+}
+
+/** Looks at the name and hands it to nobody: `void work`, `typeof work`, `work === other`, `if (work)`. */
+function isGlance(use: Identifier): boolean {
+  const parent = use.parent;
+  if (ts.isVoidExpression(parent) || ts.isTypeOfExpression(parent) || ts.isExpressionStatement(parent)) return true;
+  if (ts.isPropertyAccessExpression(parent)) return parent.expression === use && parent.name.text === "length";
+  const isCompared =
+    ts.isBinaryExpression(parent) &&
+    (parent.operatorToken.kind === K.EqualsEqualsEqualsToken ||
+      parent.operatorToken.kind === K.ExclamationEqualsEqualsToken);
+  return isCompared || isCondition(use);
+}
+
+/** The function or file a variable lives in. */
+function homeOf(node: Node): Node {
+  return ts.isSourceFile(node) || ts.isFunctionLike(node) ? node : homeOf(node.parent);
+}
+
+/** `const work = save()` and then nobody waits for `work`: a name does not catch a failure. */
+function isShelvedWork(typeCheck: TypeChecker, node: Node): boolean {
+  if (!ts.isVariableDeclaration(node) || !ts.isIdentifier(node.name) || !node.initializer) return false;
+  const statement = node.parent.parent;
+  const isExported = ts.isVariableStatement(statement) && statement.modifiers !== undefined;
+  if (isExported || hasFailureHandler(node.initializer)) return false;
+  if (!isWork(typeCheck, typeCheck.getTypeAtLocation(node.initializer))) return false;
+  const name = node.name;
+  const symbol = typeCheck.getSymbolAtLocation(name);
+  const isHandedOn = (child: Node): boolean => {
+    const isUse = ts.isIdentifier(child) && child !== name && child.text === name.text;
+    if (isUse && !isGlance(child)) {
+      const isShorthand = ts.isShorthandPropertyAssignment(child.parent);
+      if (isShorthand || typeCheck.getSymbolAtLocation(child) === symbol) return true;
+    }
+    return ts.forEachChild(child, isHandedOn) === true;
+  };
+  return !isHandedOn(homeOf(node));
 }
 
 /** `p.catch(...)` and `p.then(done, failed)` say what a failure means. */
@@ -165,9 +209,9 @@ function typedRule(typeCheck: TypeChecker, node: Node): CheckRule | null {
   if (ts.isExpressionStatement(node)) {
     const { expression } = node;
     if (ts.isVoidExpression(expression) || hasFailureHandler(expression)) return null;
-    return isPromise(typeCheck, typeCheck.getTypeAtLocation(expression)) ? CHECK_RULES.forgottenPromise : null;
+    return isWork(typeCheck, typeCheck.getTypeAtLocation(expression)) ? CHECK_RULES.forgottenPromise : null;
   }
-  if (isLostInLoop(typeCheck, node)) return CHECK_RULES.forgottenPromise;
+  if (isLostInLoop(typeCheck, node) || isShelvedWork(typeCheck, node)) return CHECK_RULES.forgottenPromise;
   if (hasOpenCase(typeCheck, node)) return CHECK_RULES.openSwitch;
   if (isObjectText(typeCheck, node)) return CHECK_RULES.objectText;
   if (isInputChange(typeCheck, node)) return CHECK_RULES.changedInput;

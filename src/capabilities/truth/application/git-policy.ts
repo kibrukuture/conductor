@@ -3,6 +3,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { commitMessage, planBranch } from "#src/capabilities/truth/application/commit-graph.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
 import { GIT } from "#src/shared/git.ts";
+import { secretRulesIn } from "#src/shared/secret-shapes.ts";
 
 const BRANCH_PREFIX = "conductor/";
 
@@ -10,17 +11,6 @@ export interface SecretFinding {
   readonly path: string;
   readonly rule: string;
 }
-
-/** High-signal credential shapes; a generic assignment would flag fixtures. */
-const SECRET_RULES: readonly { readonly rule: string; readonly pattern: RegExp }[] = [
-  { rule: "private-key", pattern: /-----BEGIN (?:RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----/ },
-  { rule: "aws-access-key", pattern: /\bAKIA[0-9A-Z]{16}\b/ },
-  { rule: "github-token", pattern: /\bgh[pousr]_[A-Za-z0-9]{30,}\b/ },
-  { rule: "github-pat", pattern: /\bgithub_pat_[A-Za-z0-9_]{20,}\b/ },
-  { rule: "slack-token", pattern: /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/ },
-  { rule: "openai-key", pattern: /\bsk-[A-Za-z0-9]{20,}\b/ },
-  { rule: "google-api-key", pattern: /\bAIza[0-9A-Za-z_-]{35}\b/ },
-];
 
 export interface GitChange {
   readonly path: string;
@@ -85,9 +75,7 @@ export function scanSecrets(
       findings.push({ path, rule: "unreadable-file" });
       continue;
     }
-    for (const rule of SECRET_RULES) {
-      if (rule.pattern.test(body)) findings.push({ path, rule: rule.rule });
-    }
+    for (const rule of secretRulesIn(body)) findings.push({ path, rule });
     for (const secret of extraSecrets) {
       if (secret.length >= 8 && body.includes(secret)) findings.push({ path, rule: "configured-secret" });
     }
@@ -97,14 +85,23 @@ export function scanSecrets(
 
 const UNREADABLE_FILE = Symbol("unreadable");
 
-/** The text to search for secrets, or null when there is none: a missing, binary or very large file, or a folder. */
+/** Beyond this a file is not read into memory; nobody can say what it holds. */
+const SCAN_LIMIT_BYTES = 200_000_000;
+
+/**
+ * The text to search for secrets, or null when there is none: a missing file or
+ * a folder. A binary file is searched too: a key in a database or an archive
+ * without compression stands there as plain letters.
+ */
 function readScanText(path: string): string | null | typeof UNREADABLE_FILE {
   if (!existsSync(path)) return null;
   try {
     const stats = statSync(path);
-    if (!stats.isFile() || stats.size > 2_000_000) return null;
-    const body = readFileSync(path, "utf8");
-    return body.includes("\0") ? null : body;
+    if (!stats.isFile()) return null;
+    if (stats.size > SCAN_LIMIT_BYTES) return UNREADABLE_FILE;
+    const bytes = readFileSync(path);
+    // One letter for each byte, so no broken character can split a key in two.
+    return bytes.includes(0) ? bytes.toString("latin1") : bytes.toString("utf8");
   } catch {
     return UNREADABLE_FILE;
   }

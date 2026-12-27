@@ -156,6 +156,7 @@ export {
   appendTruthEvent,
   canonicalJson,
   truthHead,
+  verifyAllTruth,
   verifyTruthChain,
 } from "#src/capabilities/truth/application/truth-log.ts";
 export type { CommitRecord, HistoryIssue, StepCommitInput } from "#src/capabilities/truth/domain/commit-graph.ts";

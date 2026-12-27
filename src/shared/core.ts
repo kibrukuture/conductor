@@ -1,3 +1,5 @@
+import { withoutSecrets } from "#src/shared/secret-shapes.ts";
+
 const ENCODING = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 export function ulid(now: number = Date.now()): Ulid {
@@ -65,12 +67,6 @@ export class ConductorError extends Error {
 }
 
 const SENSITIVE_KEY = /token|secret|password|authorization|api[-_]?key/i;
-const SECRET_SHAPES = [
-  /\bBearer\s+[A-Za-z0-9._-]+/g,
-  /\bsk-[A-Za-z0-9_-]{6,}\b/g,
-  /\bghp_[A-Za-z0-9]{6,}\b/g,
-  /\bxox[baprs]-[A-Za-z0-9-]{6,}\b/g,
-];
 
 /** The value as a plain object, copied, or null when it is not one. */
 export function asRecord(input: unknown): Record<string, unknown> | null {
@@ -137,9 +133,7 @@ export function redact(source: unknown): unknown {
     return output;
   }
   if (typeof source === "string") {
-    let text = source;
-    for (const pattern of SECRET_SHAPES) text = text.replace(pattern, "[REDACTED]");
-    return text;
+    return withoutSecrets(source);
   }
   return source;
 }

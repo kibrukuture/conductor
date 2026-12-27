@@ -444,4 +444,26 @@ CREATE TABLE task_files (
 );
 `,
   },
+  {
+    // Where each chain of proofs ends. A deleted step takes its end with it.
+    version: 57,
+    name: "truth_heads",
+    sql: `
+CREATE TABLE truth_heads (
+  chain_id    TEXT PRIMARY KEY,
+  hash        TEXT NOT NULL,
+  event_count INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL
+);
+INSERT INTO truth_heads (chain_id, hash, event_count, updated_at)
+SELECT COALESCE(e.step_id, 'workspace'), e.hash,
+       (SELECT COUNT(*) FROM truth_events n WHERE n.step_id IS e.step_id), e.created_at
+FROM truth_events e
+WHERE e.rowid = (
+  SELECT l.rowid FROM truth_events l WHERE l.step_id IS e.step_id ORDER BY l.created_at DESC, l.rowid DESC LIMIT 1
+);
+CREATE TRIGGER truth_heads_follow_steps AFTER DELETE ON steps
+BEGIN DELETE FROM truth_heads WHERE chain_id = OLD.id; END;
+`,
+  },
 ];
