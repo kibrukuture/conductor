@@ -7,13 +7,3 @@ export interface StepCommitInput {
   readonly evidenceHash: string;
   readonly acceptance: string;
 }
-
-export interface CommitRecord {
-  readonly sha: string;
-  readonly message: string;
-}
-
-export interface HistoryIssue {
-  readonly sha: string;
-  readonly issue: string;
-}

@@ -16,21 +16,11 @@ const runIdSchema = ulidText.brand<"RunId">();
 const approvalIdSchema = ulidText.brand<"ApprovalId">();
 
 export type Ulid = z.infer<typeof ulidSchema>;
-export type WorkspaceId = z.infer<typeof workspaceIdSchema>;
-export type SessionId = z.infer<typeof sessionIdSchema>;
-export type PlanId = z.infer<typeof planIdSchema>;
-export type StepId = z.infer<typeof stepIdSchema>;
-export type RunId = z.infer<typeof runIdSchema>;
-export type ApprovalId = z.infer<typeof approvalIdSchema>;
 
 function assertId<S extends z.ZodType>(schema: S, text: string, label: string): z.output<S> {
   const parsed = schema.safeParse(text);
   if (!parsed.success) throw new TypeError(`not a ${label}: ${text}`);
   return parsed.data;
-}
-
-export function isUuid(text: string): boolean {
-  return UUID_TEXT.test(text);
 }
 
 export function assertUlid(text: string): Ulid {

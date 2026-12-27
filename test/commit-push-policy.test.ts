@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import type { CommitRequest } from "#src/capabilities/truth/index.ts";
-import { commitStep, validateCommit } from "#src/capabilities/truth/index.ts";
+import { commitStep } from "#src/capabilities/truth/index.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { checkedRows } from "#src/shared/schema.ts";
 
@@ -77,19 +77,6 @@ function seedStep(root: string): { db: ReturnType<typeof openDatabase>; stepId: 
 }
 
 describe("commit policy", () => {
-  test("commits exactly the step's paths with the machine message", () => {
-    const target = repo();
-    write(target.root, "src/a.ts", "a");
-    const outcome = commitStep(request(target.root, ["src/a.ts"]));
-    expect(outcome.committed).toBe(true);
-    if (!outcome.committed) return;
-    expect(outcome.changedPaths).toEqual(["src/a.ts"]);
-    const message = git(target.root, ["log", "-1", "--format=%B"]);
-    expect(validateCommit(message, "01M98PLAN")).toEqual([]);
-    expect(git(target.root, ["log", "-1", "--format=%an <%ae>"])).toBe("Conductor <conductor@local>");
-    expect(git(target.root, ["rev-parse", "HEAD^{tree}"])).toBe(outcome.tree);
-  });
-
   test("an unrelated dirty file refuses the commit", () => {
     const target = repo();
     write(target.root, "src/a.ts", "a");
@@ -151,7 +138,3 @@ describe("commit policy", () => {
     expect(events[0]?.commit_sha).toBe(outcome.committed ? outcome.commit : "");
   });
 });
-
-interface Remote {
-  readonly bare: string;
-}

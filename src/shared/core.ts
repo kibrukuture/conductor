@@ -15,7 +15,7 @@ export function ulid(now: number = Date.now()): Ulid {
   return assertUlid(time + rand);
 }
 
-export type { ApprovalId, PlanId, RunId, SessionId, StepId, Ulid, WorkspaceId } from "#src/shared/ids.ts";
+export type { Ulid } from "#src/shared/ids.ts";
 
 import { assertUlid, type Ulid } from "#src/shared/ids.ts";
 
@@ -95,15 +95,6 @@ export function recordList(input: unknown): Record<string, unknown>[] {
   return unknownList(input)
     .map((entry) => asRecord(entry))
     .filter((entry) => entry !== null);
-}
-
-/** The text entries of an unknown array, skipping the rest. */
-export function textList(input: unknown): string[] {
-  const entries: string[] = [];
-  for (const entry of unknownList(input)) {
-    if (typeof entry === "string") entries.push(entry);
-  }
-  return entries;
 }
 
 /** A JSON array of strings, or null when the value is not one. */

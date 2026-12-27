@@ -25,18 +25,14 @@ export {
 export {
   changeId,
   commitMessage,
-  isFixup,
   parseTrailers,
   planBranch,
-  validateCommit,
 } from "#src/capabilities/truth/application/commit-graph.ts";
 export { captureEvidence } from "#src/capabilities/truth/application/evidence.ts";
 export type {
   CommitOutcome,
   CommitRequest,
   GitChange,
-  PushOutcome,
-  PushRequest,
   SecretFinding,
 } from "#src/capabilities/truth/application/git-policy.ts";
 export {
@@ -51,9 +47,7 @@ export {
   repairLegacyUnverified,
 } from "#src/capabilities/truth/application/legacy-repair.ts";
 export type {
-  PlanBranchDeleteRequest,
   PlanBranchEnsureRequest,
-  PlanBranchRecord,
   PlanBranchRefreshRequest,
   PlanBranchRefreshResult,
   PlanBranchRequest,
@@ -85,7 +79,7 @@ export {
   verifyAllTruth,
   verifyTruthChain,
 } from "#src/capabilities/truth/application/truth-log.ts";
-export type { CommitRecord, HistoryIssue, StepCommitInput } from "#src/capabilities/truth/domain/commit-graph.ts";
+export type { StepCommitInput } from "#src/capabilities/truth/domain/commit-graph.ts";
 export type {
   EvidenceArtifact,
   EvidenceBundle,

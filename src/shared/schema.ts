@@ -20,13 +20,6 @@ export function decode<T>(schema: z.ZodType<T>, input: unknown): DecodeResult<T>
   return { ok: false, issues: parsed.error.issues };
 }
 
-export interface SchemaDefinition<T> {
-  readonly name: string;
-  readonly schema: z.ZodType<T>;
-  /** An input that must not parse. Every schema carries one. */
-  readonly malformed: unknown;
-}
-
 /** One database row, checked. A row of another shape is a bug and stops the read. */
 export function checkedRow<S extends z.ZodType>(schema: S, input: unknown): z.output<S> | null {
   if (input === null || input === undefined) return null;

@@ -14,12 +14,6 @@ const planBranchRowSchema = z.object({
 
 type PlanBranchRow = z.infer<typeof planBranchRowSchema>;
 
-export interface PlanBranchRecord {
-  readonly planId: string;
-  readonly branch: string;
-  readonly baseCommit: string;
-}
-
 export interface PlanBranchRequest {
   readonly db: Database;
   readonly root: string;
@@ -27,13 +21,6 @@ export interface PlanBranchRequest {
   readonly now: number;
   /** The branch a new plan branch starts from. The project's main branch by default. */
   readonly baseRef?: string;
-}
-
-export interface PlanBranchDeleteRequest {
-  readonly db: Database;
-  readonly root: string;
-  readonly planId: string;
-  readonly now: number;
 }
 
 export interface PlanBranchEnsureRequest extends PlanBranchRequest {

@@ -118,14 +118,14 @@ export function openLiveAgent(spec: LiveAgentSpec, onLater: (update: AgentUpdate
     const helperTitle = helperLine.success ? helperLine.data.params.update._meta["opencode/child-session"].title : null;
     (turn ?? laterTurn).read(line.data.params.update, helperTitle);
   };
-  const reading = readLines(child.stdout, readLine).finally(() => {
+  const handleEnd = (): void => {
     isGone = true;
     laterEvents.close();
     for (const answer of answers.values()) answer.reject(goneError());
     answers.clear();
-  });
-  // Nobody waits for the reader: its end is told to every open question.
-  reading.catch(() => undefined);
+  };
+  // Nobody waits for the reader: its end, good or bad, is told to every open question.
+  void readLines(child.stdout, readLine).then(handleEnd, handleEnd);
 
   const sessionRequest = (async () => {
     const closedFiles = { readTextFile: false, writeTextFile: false };

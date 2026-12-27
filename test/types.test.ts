@@ -3,7 +3,6 @@ import { expectTypeOf } from "expect-type";
 import { z } from "zod";
 import type { AcceptanceCriterion, CriterionResult } from "#src/agent/verify.ts";
 import { assertNever, mustExist } from "#src/shared/core.ts";
-import type { PlanId, RunId, SessionId, StepId } from "#src/shared/ids.ts";
 import { checkedJson } from "#src/shared/schema.ts";
 
 function narrowCriterion(criterion: AcceptanceCriterion): string | null {
@@ -38,15 +37,6 @@ function resultFields(result: CriterionResult): void {
 }
 
 describe("compile-time type tests", () => {
-  test("branded ids are not interchangeable with strings or each other", () => {
-    expectTypeOf<PlanId>().toMatchTypeOf<string>();
-    expectTypeOf<string>().not.toMatchTypeOf<PlanId>();
-    expectTypeOf<PlanId>().not.toEqualTypeOf<StepId>();
-    expectTypeOf<PlanId>().not.toEqualTypeOf<SessionId>();
-    expectTypeOf<StepId>().not.toEqualTypeOf<RunId>();
-    expectTypeOf<PlanId>().not.toMatchTypeOf<RunId>();
-  });
-
   test("mustExist removes null and undefined", () => {
     expectTypeOf(mustExistShape).toBeFunction();
   });

@@ -1,3 +1,5 @@
+import { releaseStewardLease } from "#src/capabilities/steward/index.ts";
+import { getWorkspaceByRoot } from "#src/engine/domain.ts";
 import type { Conductor } from "#src/engine/service.ts";
 import type { HttpMetricsExporter } from "#src/telemetry/metrics.ts";
 
@@ -56,6 +58,10 @@ export class Daemon {
     this.conductor.stopEventStream();
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+    // The next process need not wait until this one's claim runs out.
+    const { db, ownerId, workspaceRoot } = this.conductor;
+    const workspace = getWorkspaceByRoot(db, workspaceRoot);
+    if (workspace) releaseStewardLease(db, workspace.id, ownerId, this.conductor.now());
     return Promise.resolve();
   }
 }
