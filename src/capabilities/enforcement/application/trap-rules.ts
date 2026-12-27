@@ -193,11 +193,22 @@ function isWayOut(node: Node): boolean {
   return ts.isSourceFile(parent) || isWayOut(parent);
 }
 
-/** `run().catch(() => undefined)` when nobody looks at the outcome: the failure is gone. */
-function isSilencedPromise(node: Node): boolean {
-  if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return false;
+/** What `.catch(() => undefined)` is called on, or null when the node is something else or the handler does something. */
+export function silencedPromise(node: Node): Expression | null {
+  if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return null;
   const [handler] = node.arguments;
-  if (node.expression.name.text !== "catch" || !handler || !ts.isArrowFunction(handler)) return false;
+  if (node.expression.name.text !== "catch" || !handler || !ts.isArrowFunction(handler)) return null;
+  return hasEffect(handler.body) ? null : node.expression.expression;
+}
+
+/**
+ * `run().catch(() => undefined)` when nobody looks at the outcome: the failure is
+ * gone. On a promise that has a name it only says that someone else waits for it,
+ * and the rule on forgotten promises sees to it that someone does.
+ */
+function isSilencedPromise(node: Node): boolean {
+  const promise = silencedPromise(node);
+  if (!promise || ts.isIdentifier(promise) || ts.isPropertyAccessExpression(promise)) return false;
   const isUsed = (used: Node): boolean => {
     const parent = used.parent;
     if (ts.isAwaitExpression(parent) || ts.isParenthesizedExpression(parent) || ts.isVoidExpression(parent)) {
@@ -205,7 +216,7 @@ function isSilencedPromise(node: Node): boolean {
     }
     return !ts.isExpressionStatement(parent);
   };
-  return !hasEffect(handler.body) && !isUsed(node);
+  return !isUsed(node);
 }
 
 /** The trap a node falls into, or null. `packageDir` is the folder of the package.json that covers the file. */

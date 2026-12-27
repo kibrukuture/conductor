@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { captureEvidence, readEvidenceManifest } from "#src/capabilities/truth/index.ts";
+import { captureEvidence } from "#src/capabilities/truth/index.ts";
+import { readEvidenceManifest } from "#test/evidence-reads.ts";
 
 const NOW = 1_700_000_000_000;
 

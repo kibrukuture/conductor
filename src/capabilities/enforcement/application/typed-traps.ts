@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import type { Expression, Identifier, Node, Program, Type, TypeChecker } from "typescript-compiler";
 import * as ts from "typescript-compiler";
+import { silencedPromise } from "#src/capabilities/enforcement/application/trap-rules.ts";
 import { CHECK_RULES, type CheckRule } from "#src/capabilities/enforcement/domain/rule-catalog.ts";
 import type { CheckDiagnostic } from "#src/capabilities/enforcement/domain/verdict.ts";
 
@@ -60,7 +61,9 @@ function isWork(typeCheck: TypeChecker, type: Type): boolean {
 function isGlance(use: Identifier): boolean {
   const parent = use.parent;
   if (ts.isVoidExpression(parent) || ts.isTypeOfExpression(parent) || ts.isExpressionStatement(parent)) return true;
-  if (ts.isPropertyAccessExpression(parent)) return parent.expression === use && parent.name.text === "length";
+  if (ts.isPropertyAccessExpression(parent)) {
+    return parent.expression === use && (parent.name.text === "length" || silencedPromise(parent.parent) === use);
+  }
   const isCompared =
     ts.isBinaryExpression(parent) &&
     (parent.operatorToken.kind === K.EqualsEqualsEqualsToken ||

@@ -17,24 +17,20 @@ export {
   GitPlanRepo,
   pullRequestGate,
 } from "#src/capabilities/truth/adapters/plan-pr.ts";
+export { ensurePlanBranch } from "#src/capabilities/truth/application/branch/plan-create.ts";
 export {
   ensureProjectRepository,
   type ProjectRepositoryResult,
 } from "#src/capabilities/truth/application/branch/project-repository.ts";
 export {
-  autosquashArgs,
   changeId,
   commitMessage,
-  fixupArgs,
-  fixupMessage,
   isFixup,
   parseTrailers,
   planBranch,
   validateCommit,
-  validateGateChanges,
-  validateHistory,
 } from "#src/capabilities/truth/application/commit-graph.ts";
-export { captureEvidence, readEvidenceManifest } from "#src/capabilities/truth/application/evidence.ts";
+export { captureEvidence } from "#src/capabilities/truth/application/evidence.ts";
 export type {
   CommitOutcome,
   CommitRequest,
@@ -45,7 +41,6 @@ export type {
 } from "#src/capabilities/truth/application/git-policy.ts";
 export {
   commitStep,
-  pushPlanBranch,
   readGitChanges,
   scanSecrets,
 } from "#src/capabilities/truth/application/git-policy.ts";
@@ -65,12 +60,9 @@ export type {
   PlanBranchState,
 } from "#src/capabilities/truth/application/plan-branch.ts";
 export {
-  checkPlanBranch,
   commitIdentityArgs,
-  deletePlanBranch,
   git,
   mainBranch,
-  readPlanBranch,
   refreshPlanBranch,
   resolveBase,
 } from "#src/capabilities/truth/application/plan-branch.ts";
@@ -112,4 +104,3 @@ export type {
   TruthReport,
 } from "#src/capabilities/truth/domain/reconcile.ts";
 export { isGateFile, PROTECTED_GATE_FILES } from "#src/shared/gates.ts";
-export { ensurePlanBranch } from "#src/capabilities/truth/application/branch/plan-create.ts";

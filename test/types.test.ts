@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { expectTypeOf } from "expect-type";
 import { z } from "zod";
 import type { AcceptanceCriterion, CriterionResult } from "#src/agent/verify.ts";
-import { assertNever, mustExist, ulid } from "#src/shared/core.ts";
-import { assertPlanId, type PlanId, type RunId, type SessionId, type StepId, type Ulid } from "#src/shared/ids.ts";
+import { assertNever, mustExist } from "#src/shared/core.ts";
+import type { PlanId, RunId, SessionId, StepId } from "#src/shared/ids.ts";
 import { checkedJson } from "#src/shared/schema.ts";
 
 function narrowCriterion(criterion: AcceptanceCriterion): string | null {
@@ -45,13 +45,6 @@ describe("compile-time type tests", () => {
     expectTypeOf<PlanId>().not.toEqualTypeOf<SessionId>();
     expectTypeOf<StepId>().not.toEqualTypeOf<RunId>();
     expectTypeOf<PlanId>().not.toMatchTypeOf<RunId>();
-  });
-
-  test("ulid and the brand constructor produce the branded types", () => {
-    expectTypeOf(ulid()).toEqualTypeOf<Ulid>();
-    expectTypeOf(ulid()).toMatchTypeOf<string>();
-    expectTypeOf(assertPlanId(ulid())).toEqualTypeOf<PlanId>();
-    expectTypeOf<Ulid>().not.toMatchTypeOf<PlanId>();
   });
 
   test("mustExist removes null and undefined", () => {

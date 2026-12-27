@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { getPlanSteps, runFinalGates, type VerificationHost, verifyStep } from "#src/capabilities/plans/index.ts";
-import { captureEvidence, readEvidenceManifest } from "#src/capabilities/truth/index.ts";
+import { captureEvidence } from "#src/capabilities/truth/index.ts";
 import { replayCast } from "#src/capabilities/visual/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { FakeRuntime } from "#src/runtime/runtime.ts";
@@ -15,6 +15,7 @@ import { jsonLogger } from "#src/shared/logging.ts";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";
 import { workspaceStateDir } from "#src/shared/state-dir.ts";
 import { standInProject } from "#test/conductor-fixture.ts";
+import { readEvidenceManifest } from "#test/evidence-reads.ts";
 
 const NOW = 1_700_000_000_000;
 const PASSING = "printf 'wired evidence\\n'; sleep 1";

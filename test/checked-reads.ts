@@ -1,6 +1,7 @@
 import type { z } from "zod";
-import { contentOf, decodeMcpReply, decodeToolCall, numberOf, recordOf } from "#src/runtime/payloads.ts";
+import { recordOf } from "#src/runtime/payloads.ts";
 import { ConductorError, textOf, unknownList } from "#src/shared/core.ts";
+import { contentOf, decodeMcpReply, decodeToolCall, numberOf } from "#test/mcp-replies.ts";
 
 /** A fetch double with the real fetch signature and no cast. */
 export function fetchDouble(

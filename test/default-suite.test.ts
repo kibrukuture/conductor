@@ -1,71 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readdirSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import sharp from "sharp";
 import { defaultTestFiles, findProofTests, HEAVY_TEST_FILES, runCheck } from "#scripts/default-suite.ts";
-import { type BrowserActionPage, type BrowserPort, runDeterministicDogfood } from "#src/capabilities/browser/index.ts";
-
-function paintColorful(path: string): Promise<void> {
-  const width = 8;
-  const height = 8;
-  const channels = 3;
-  const raw = Buffer.alloc(width * height * channels);
-  for (let index = 0; index < width * height; index += 1) {
-    raw[index * 3] = (index * 37) % 256;
-    raw[index * 3 + 1] = (index * 73) % 256;
-    raw[index * 3 + 2] = (index * 109) % 256;
-  }
-  return sharp(raw, { raw: { width, height, channels } })
-    .png()
-    .toFile(path)
-    .then(() => undefined);
-}
-
-class FakePage implements BrowserActionPage {
-  private text = "Conductor dogfood";
-  private inputs = new Map<string, string>();
-  private visitCount = 0;
-
-  goto(_url: string): Promise<void> {
-    this.visitCount += 1;
-    this.text = this.visitCount > 1 ? "idle" : "Conductor dogfood";
-    return Promise.resolve();
-  }
-
-  click(target: string): Promise<void> {
-    if (target === "#apply") this.text = `applied ${this.inputs.get("#name") ?? ""}`;
-    return Promise.resolve();
-  }
-
-  fill(target: string, text: string): Promise<void> {
-    this.inputs.set(target, text);
-    return Promise.resolve();
-  }
-
-  bodyText(): Promise<string> {
-    return Promise.resolve(this.text);
-  }
-
-  inputValue(target: string): Promise<string> {
-    return Promise.resolve(this.inputs.get(target) ?? "");
-  }
-
-  waitForVisible(target: string): Promise<void> {
-    if (target !== "#banner") return Promise.reject(new Error(`${target} is not visible`));
-    return Promise.resolve();
-  }
-
-  async screenshot(path: string): Promise<void> {
-    await paintColorful(path);
-  }
-}
-
-const fakeBrowser: BrowserPort = {
-  open() {
-    return Promise.resolve({ page: new FakePage(), close: () => Promise.resolve() });
-  },
-};
 
 describe("default suite gate", () => {
   test("the heavy list partitions the test tree with no overlap or gap", () => {
@@ -134,24 +70,4 @@ describe("default suite gate", () => {
     ]);
     expect(findings).toEqual(["fixture/browser.test.ts"]);
   });
-
-  test("the deterministic actions run against a fake browser", async () => {
-    const outputDir = mkdtempSync(join(tmpdir(), "fake-browser-"));
-    const run = await runDeterministicDogfood({
-      url: "http://fake/",
-      outputDir,
-      browser: fakeBrowser,
-      actions: [
-        { kind: "expectVisible", target: "#banner" },
-        { kind: "fill", target: "#name", text: "wedge" },
-        { kind: "click", target: "#apply" },
-        { kind: "expectText", text: "applied wedge" },
-        { kind: "expectValue", target: "#name", text: "wedge" },
-      ],
-    });
-    expect(run.ok).toBe(true);
-    expect(run.failure).toBeNull();
-    expect(run.actions).toHaveLength(5);
-    expect(run.captures.length).toBeGreaterThan(0);
-  }, 60_000);
 });

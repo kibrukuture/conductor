@@ -1,4 +1,4 @@
-import { detectResearchTriggers, researchArtifactPath, researchText } from "#src/agent/research.ts";
+import { detectResearchTriggers, isResearchPath, researchArtifactPath, researchText } from "#src/agent/research.ts";
 import {
   type ArtifactCriterion,
   artifactCriteria,
@@ -6,7 +6,7 @@ import {
 import type { StepInput } from "#src/capabilities/plans/domain/plan.ts";
 
 function isResearchArtifact(criterion: ArtifactCriterion): boolean {
-  return criterion.path.startsWith(".conductor/research/");
+  return isResearchPath(criterion.path);
 }
 
 /**

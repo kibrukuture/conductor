@@ -6,7 +6,6 @@ import {
   checkGateApproval,
   isGateFile,
   PROTECTED_GATE_FILES,
-  validateGateChanges,
 } from "#src/capabilities/truth/index.ts";
 import { checkedRows } from "#src/shared/schema.ts";
 import { makeCtx } from "#test/conductor-fixture.ts";
@@ -46,16 +45,6 @@ describe("gate files", () => {
     }
     expect(PROTECTED_GATE_FILES).toContain("scripts/gate-checks.ts");
     expect(isGateFile("src/agent/prompt.ts")).toBe(false);
-  });
-
-  test("a gate change needs both a declaration and an approval id", () => {
-    const message = "feat: change the gate\n\nConductor-Gate-Work: conductor.json";
-    expect(validateGateChanges(message, ["conductor.json"])).toEqual([
-      "gate files conductor.json changed without a Conductor-Approval id",
-    ]);
-    const approved = `${message}\nConductor-Approval: 01MAPPROVAL`;
-    expect(validateGateChanges(approved, ["conductor.json"])).toEqual([]);
-    expect(validateGateChanges(approved, ["src/agent/prompt.ts"])).toEqual([]);
   });
 });
 

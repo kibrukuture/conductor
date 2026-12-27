@@ -1,4 +1,3 @@
-import { getPlan } from "#src/capabilities/plans/adapters/plan-repository.ts";
 import {
   addRepairStep,
   type RepairHost,
@@ -7,6 +6,7 @@ import {
 } from "#src/capabilities/plans/application/final-gates.ts";
 import { audit, transition } from "#src/engine/domain/audit.ts";
 import { setPlanFinishStatus } from "#src/engine/domain/plan-status.ts";
+import { getPlan } from "#src/engine/store.ts";
 import { hashString } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { withoutSecrets } from "#src/shared/secret-shapes.ts";

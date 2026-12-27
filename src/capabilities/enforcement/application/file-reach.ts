@@ -47,8 +47,3 @@ export function reachOf(file: string, imports: ReadonlyMap<string, readonly stri
   }
   return [...reached].toSorted();
 }
-
-/** The files that a change in `changed` can alter the judgement of. */
-export function dependentsOf(changed: ReadonlySet<string>, imports: ReadonlyMap<string, readonly string[]>): string[] {
-  return [...imports.keys()].filter((file) => reachOf(file, imports).some((reached) => changed.has(reached)));
-}

@@ -1,1 +1,1 @@
-export { type JsonShape, jsonShape } from "#src/shared/schema.ts";
+export { jsonShape } from "#src/shared/schema.ts";

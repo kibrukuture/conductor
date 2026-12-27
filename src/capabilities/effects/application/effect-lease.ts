@@ -7,7 +7,6 @@ import type {
   EffectResult,
 } from "#src/capabilities/effects/domain/effect.ts";
 import { effectLeaseRowSchema } from "#src/capabilities/effects/domain/effect.ts";
-import { audit } from "#src/engine/domain/audit.ts";
 import { toJson, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { checkedRow, jsonOr } from "#src/shared/schema.ts";
@@ -176,27 +175,4 @@ export function backoffMs(attempt: number): number {
   const base = 25;
   const cap = 2_000;
   return Math.min(cap, base * 2 ** (attempt - 1)) * Math.random();
-}
-
-/** Cancels the live effect for an entity. The owner's next write is fenced. */
-export function cancelEffect(host: EffectHost, kind: EffectKind, entityId: string): boolean {
-  return tx(host.db, () => {
-    const lease = activeLease(host.db, kind, entityId);
-    if (lease?.status !== "active") return false;
-    const now = host.now();
-    const changed = host.db
-      .query(
-        `UPDATE effect_leases SET status = 'cancelled', released_at = ?, outcome_json = ?, updated_at = ?
-         WHERE id = ? AND status = 'active' AND released_at IS NULL`,
-      )
-      .run(now, toJson({ reason: "cancelled" }), now, lease.id).changes;
-    if (changed === 1) {
-      audit(host.db, now, host.owner, "effect.cancelled", "effect", lease.id, undefined, {
-        kind,
-        entityId,
-        token: lease.token,
-      });
-    }
-    return changed === 1;
-  });
 }

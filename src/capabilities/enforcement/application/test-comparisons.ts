@@ -73,6 +73,14 @@ function isOwnName(checker: TypeChecker, testCall: ts.CallExpression): boolean {
   );
 }
 
+/** `const bench = (name, run) => test(name, run)`: what it runs is written where `bench` is called. */
+function isWrapper(checker: TypeChecker, testCall: ts.CallExpression): boolean {
+  const body = testCall.arguments.at(-1);
+  if (!body || !ts.isIdentifier(body)) return false;
+  const declaration = checker.getSymbolAtLocation(body)?.valueDeclaration;
+  return declaration !== undefined && ts.isParameter(declaration);
+}
+
 /** `const check = test` or `const each = test.each(rows)`: still a test function. */
 function isTestAlias(declaration: ts.VariableDeclaration | ts.ParameterDeclaration): boolean {
   const text = declaration.initializer?.getText() ?? "";
@@ -93,7 +101,7 @@ export function testsWithoutComparison(
       if (!source) return [];
       return listTestCalls(source)
         .filter((testCall) => !isOwnName(checker, testCall))
-        .filter((testCall) => !isEmptyTest(testCall))
+        .filter((testCall) => !isEmptyTest(testCall) && !isWrapper(checker, testCall))
         .filter((testCall) => !testCall.arguments.some((part) => hasComparison(checker, part, FOLLOW_DEPTH, new Set())))
         .map((testCall): CheckDiagnostic => {
           const position = source.getLineAndCharacterOfPosition(testCall.getStart(source));

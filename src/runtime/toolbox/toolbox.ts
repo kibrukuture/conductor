@@ -280,7 +280,12 @@ export class Toolbox {
     const link = await this.links.get(source)?.catch(() => null);
     this.links.delete(source);
     clearTimeout(this.timers.get(source));
-    await link?.close().catch(() => undefined);
+    try {
+      await link?.close();
+    } catch (error) {
+      // It is dropped either way; a service that does not close well is worth knowing.
+      console.warn(`${source} did not close: ${messageOf(error)}`);
+    }
   }
 
   private setBusy(source: string, isBusy: boolean): void {

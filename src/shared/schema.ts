@@ -27,17 +27,6 @@ export interface SchemaDefinition<T> {
   readonly malformed: unknown;
 }
 
-/**
- * A schema is defined together with a malformed input that it rejects. This
- * makes the negative test part of the definition instead of an afterthought.
- */
-export function defineSchema<T>(name: string, schema: z.ZodType<T>, malformed: unknown): SchemaDefinition<T> {
-  if (schema.safeParse(malformed).success) {
-    throw new Error(`schema ${name} accepts its own malformed input`);
-  }
-  return { name, schema, malformed };
-}
-
 /** One database row, checked. A row of another shape is a bug and stops the read. */
 export function checkedRow<S extends z.ZodType>(schema: S, input: unknown): z.output<S> | null {
   if (input === null || input === undefined) return null;
@@ -56,8 +45,6 @@ export function checkedRows<S extends z.ZodType>(schema: S, input: readonly unkn
 export const jsonShape: z.ZodType<unknown> = z.lazy(() =>
   z.union([z.string(), z.number(), z.boolean(), z.null(), z.array(jsonShape), z.record(z.string(), jsonShape)]),
 );
-
-export type JsonShape = z.infer<typeof jsonShape>;
 
 /** The row of a query that selects only an id. */
 export const idRowSchema = z.object({ id: z.string() });

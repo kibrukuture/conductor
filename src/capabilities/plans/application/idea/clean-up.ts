@@ -29,7 +29,7 @@ import { mainBranch, resolveBase } from "#src/capabilities/truth/index.ts";
 import { audit, cancelSteps, setTaskStatus, upsertTask } from "#src/engine/domain.ts";
 import type { StepRow, TaskRow } from "#src/engine/rows.ts";
 import { getPlan, getPlanSteps } from "#src/engine/store.ts";
-import { ulid } from "#src/shared/core.ts";
+import { messageOf, ulid } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { GIT } from "#src/shared/git.ts";
 import { checkedRow, checkedRows } from "#src/shared/schema.ts";
@@ -130,7 +130,12 @@ async function endSteps(host: CleanUpHost, steps: readonly StepRow[], reason: st
     steps.map((step) => step.id),
   );
   cancelSteps(host.db, steps, host.now(), reason);
-  for (const session of sessions) await host.runtime.interrupt(session).catch(() => undefined);
+  for (const session of sessions) {
+    // An agent that is gone already is as good as stopped, and a real failure is seen by the reaper.
+    await host.runtime.interrupt(session).catch((error: unknown) => {
+      host.logger.warn("an agent could not be stopped", { error: messageOf(error) });
+    });
+  }
 }
 
 function treeOf(root: string, commit: string): string {

@@ -1,16 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve, sep } from "node:path";
+import { join } from "node:path";
 import { storedAcceptance } from "#src/agent/acceptance.ts";
-import type { ResearchRecord, ResearchTrigger } from "#src/agent/research.ts";
+import type { ResearchTrigger } from "#src/agent/research.ts";
 import {
   detectResearchTriggers,
-  needsResearch,
-  readResearch,
+  findResearchProblem,
   researchArtifactPath,
   researchInstruction,
-  saveResearch,
 } from "#src/agent/research.ts";
 import { runAcceptance } from "#src/agent/verify.ts";
 import { ensureResearchEvidence } from "#src/capabilities/plans/application/evidence/research-evidence.ts";
@@ -22,11 +20,7 @@ import { openDatabase } from "#src/shared/db.ts";
 
 const NOW = 1_700_000_000_000;
 
-function sha256(text: string): string {
-  return new Bun.CryptoHasher("sha256").update(text).digest("hex");
-}
-
-function record(overrides: Partial<ResearchRecord> = {}): ResearchRecord {
+function record(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     question: "Which version of Bun supports crypto.hasher?",
     triggers: ["version"],
@@ -63,8 +57,6 @@ describe("research triggers", () => {
       expect(detectResearchTriggers(text)).toContain(trigger);
     }
     expect(detectResearchTriggers("Rename the button label and update the screenshot")).toEqual([]);
-    expect(needsResearch("Rename the button label")).toBe(false);
-    expect(needsResearch("The API for streaming is undocumented")).toBe(true);
   });
 
   test("the prompt block orders research, citations and the artifact", () => {
@@ -103,78 +95,27 @@ describe("research evidence", () => {
 });
 
 describe("research artifact", () => {
-  test("saves the citations with hashes and reads them back", () => {
-    const root = workspace();
-    const saved = saveResearch(record(), { outputRoot: root, stepKey: "lookup", now: NOW });
-    expect(saved.path).toBe(join(root, ".conductor", "research", "lookup.json"));
-    expect(saved.hash).toBe(sha256(readFileSync(saved.path, "utf8")));
-    const stored = readResearch(saved.path);
-    expect(stored.version).toBe(1);
-    expect(stored.sources[0]?.sha256).toBe(sha256(stored.sources[0]?.excerpt ?? ""));
-    expect(stored.triggers).toEqual(["version"]);
-    expect(stored.savedAt).toBe(new Date(NOW).toISOString());
+  test("a record with a question, a citation and findings can be checked", () => {
+    expect(findResearchProblem(JSON.stringify(record()))).toBeNull();
   });
 
-  test("refuses a citation without a source, a URL or an excerpt", () => {
-    const root = workspace();
-    expect(() => saveResearch(record({ sources: [] }), { outputRoot: root })).toThrow("at least one citation");
-    expect(() =>
-      saveResearch(
-        record({
-          sources: [
-            {
-              url: "not-a-url",
-              title: "x",
-              excerpt: "this is a long enough excerpt",
-              accessedAt: new Date(NOW).toISOString(),
-            },
-          ],
-        }),
-        { outputRoot: root },
-      ),
-    ).toThrow("not a URL");
-    expect(() =>
-      saveResearch(
-        record({
-          sources: [
-            {
-              url: "ftp://example.com/doc",
-              title: "x",
-              excerpt: "this is a long enough excerpt",
-              accessedAt: new Date(NOW).toISOString(),
-            },
-          ],
-        }),
-        { outputRoot: root },
-      ),
-    ).toThrow("http(s)");
-    expect(() =>
-      saveResearch(
-        record({
-          sources: [
-            { url: "https://example.com", title: "x", excerpt: "short", accessedAt: new Date(NOW).toISOString() },
-          ],
-        }),
-        { outputRoot: root },
-      ),
-    ).toThrow("meaningful excerpt");
-    expect(() => saveResearch(record({ findings: " " }), { outputRoot: root })).toThrow("findings");
-    expect(() => saveResearch(record({ triggers: [] }), { outputRoot: root })).toThrow("trigger");
+  test("a record that proves nothing says what is missing", () => {
+    const source = { url: "https://example.com/doc", title: "x", accessedAt: new Date(NOW).toISOString() };
+    const excerpt = "this is a long enough excerpt";
+    const cases: [string, unknown][] = [
+      ["at least one citation", record({ sources: [] })],
+      ["http(s) address", record({ sources: [{ ...source, excerpt, url: "not-a-url" }] })],
+      ["http(s) address", record({ sources: [{ ...source, excerpt, url: "ftp://example.com/doc" }] })],
+      ["sentence that supports it", record({ sources: [{ ...source, excerpt: "short" }] })],
+      ["not a date", record({ sources: [{ ...source, excerpt, accessedAt: "yesterday-ish" }] })],
+      ["research needs findings", record({ findings: " " })],
+    ];
+    for (const [reason, made] of cases) expect(findResearchProblem(JSON.stringify(made))).toContain(reason);
+    expect(findResearchProblem("not json")).toContain("the record");
   });
 
   test("a step key cannot escape the research directory", () => {
-    const root = workspace();
-    const saved = saveResearch(record(), { outputRoot: root, stepKey: "../../etc", now: NOW });
-    const base = resolve(root, ".conductor", "research");
-    expect(saved.path.startsWith(base + sep)).toBe(true);
-    expect(saved.path).not.toContain("..");
-  });
-
-  test("a malformed artifact is rejected", () => {
-    const root = workspace();
-    const path = join(root, "bad.json");
-    writeFileSync(path, "{}");
-    expect(() => readResearch(path)).toThrow("not a research artifact");
+    expect(researchArtifactPath("../../etc")).toBe(".conductor/research/etc.json");
   });
 });
 
@@ -223,7 +164,13 @@ describe("research-first is enforced by plan and prompt", () => {
     const before = await runAcceptance(criteria, { workspaceRoot: root });
     expect(before.hasPassed).toBe(false);
 
-    saveResearch(record(), { outputRoot: root, stepKey: "lookup", now: NOW });
+    mkdirSync(join(root, ".conductor", "research"), { recursive: true });
+    const path = join(root, researchArtifactPath("lookup"));
+    writeFileSync(path, JSON.stringify({ padding: "x".repeat(200) }));
+    const guessed = await runAcceptance(criteria, { workspaceRoot: root });
+    expect(guessed.hasPassed).toBe(false);
+
+    writeFileSync(path, JSON.stringify(record()));
     const after = await runAcceptance(criteria, { workspaceRoot: root });
     expect(after.hasPassed).toBe(true);
   });

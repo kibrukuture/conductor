@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
-import { decode, defineSchema } from "#src/shared/schema.ts";
+import { decode } from "#src/shared/schema.ts";
 
 const UserSchema = z.object({ name: z.string().min(1) });
 type User = z.infer<typeof UserSchema>;
@@ -20,15 +20,5 @@ describe("schema kit", () => {
     if (result.ok) return;
     expect(result.issues[0]?.path).toEqual(["name"]);
     expect(() => decode(UserSchema, null)).not.toThrow();
-  });
-
-  test("defineSchema carries a malformed input that must fail", () => {
-    const definition = defineSchema("user", UserSchema, { name: "" });
-    expect(definition.name).toBe("user");
-    expect(definition.schema.safeParse(definition.malformed).success).toBe(false);
-  });
-
-  test("defineSchema refuses a malformed input that actually parses", () => {
-    expect(() => defineSchema("user", UserSchema, { name: "valid" })).toThrow("accepts its own malformed input");
   });
 });

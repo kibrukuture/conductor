@@ -29,43 +29,10 @@ function assertId<S extends z.ZodType>(schema: S, text: string, label: string): 
   return parsed.data;
 }
 
-export function isUlid(text: string): boolean {
-  return ULID_TEXT.test(text);
-}
-
 export function isUuid(text: string): boolean {
   return UUID_TEXT.test(text);
 }
 
 export function assertUlid(text: string): Ulid {
   return assertId(ulidSchema, text, "ULID");
-}
-
-export function assertUuid(text: string): string {
-  if (!isUuid(text)) throw new TypeError(`not a UUID: ${text}`);
-  return text;
-}
-
-export function assertWorkspaceId(text: string): WorkspaceId {
-  return assertId(workspaceIdSchema, text, "workspace id");
-}
-
-export function assertSessionId(text: string): SessionId {
-  return assertId(sessionIdSchema, text, "session id");
-}
-
-export function assertPlanId(text: string): PlanId {
-  return assertId(planIdSchema, text, "plan id");
-}
-
-export function assertStepId(text: string): StepId {
-  return assertId(stepIdSchema, text, "step id");
-}
-
-export function assertRunId(text: string): RunId {
-  return assertId(runIdSchema, text, "run id");
-}
-
-export function assertApprovalId(text: string): ApprovalId {
-  return assertId(approvalIdSchema, text, "approval id");
 }

@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { findResearchProblem, isResearchPath } from "#src/agent/research.ts";
 import { selectLatestArtifactDigest } from "#src/capabilities/artifacts/application/artifact-store.ts";
 import type { ArtifactCheck, ArtifactCheckResult } from "#src/capabilities/artifacts/domain/artifact.ts";
 import { resolveInside } from "#src/shared/fs.ts";
@@ -36,6 +37,10 @@ export async function verifyArtifact(
       hasPassed: false,
       detail: `${criterion.path} is ${content.byteLength} bytes, below the ${minBytes} byte minimum`,
     };
+  }
+  if (isResearchPath(criterion.path)) {
+    const problem = findResearchProblem(new TextDecoder().decode(content));
+    if (problem) return { kind: "artifact", hasPassed: false, detail: `${criterion.path} proves nothing: ${problem}` };
   }
   const digest = new Bun.CryptoHasher("sha256").update(content).digest("hex");
   if (criterion.mustChange && ctx.db) {

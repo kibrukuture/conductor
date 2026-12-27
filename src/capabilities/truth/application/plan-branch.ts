@@ -1,10 +1,9 @@
 import type { Database } from "bun:sqlite";
 import { z } from "zod";
-import { planBranch } from "#src/capabilities/truth/application/commit-graph.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
 import { ConductorError } from "#src/shared/core.ts";
 import { GIT } from "#src/shared/git.ts";
-import { checkedRow, idRowSchema } from "#src/shared/schema.ts";
+import { checkedRow } from "#src/shared/schema.ts";
 
 const planBranchRowSchema = z.object({
   id: z.string(),
@@ -116,30 +115,6 @@ function isAncestor(root: string, baseCommit: string, branch: string): boolean {
   return git(root, ["merge-base", "--is-ancestor", baseCommit, `refs/heads/${branch}`]).code === 0;
 }
 
-/**
- * Verifies the branch is the one the plan recorded and still descends from its
- * recorded base. A branch created from another base is foreign and is refused.
- */
-export function checkPlanBranch(request: PlanBranchRequest): PlanBranchRecord {
-  const plan = planRow(request.db, request.planId);
-  if (!plan.branch || !plan.base_commit) {
-    throw new ConductorError("conflict", `plan ${request.planId} has no recorded branch and base`);
-  }
-  const expected = planBranch(request.planId);
-  if (plan.branch !== expected) {
-    throw new ConductorError("conflict", `plan ${request.planId} recorded foreign branch ${plan.branch}`);
-  }
-  const headCommit = branchCommit(request.root, plan.branch);
-  if (!headCommit) throw new ConductorError("conflict", `branch ${plan.branch} is missing`);
-  if (!isAncestor(request.root, plan.base_commit, plan.branch)) {
-    throw new ConductorError(
-      "conflict",
-      `branch ${plan.branch} does not descend from its recorded base ${plan.base_commit}`,
-    );
-  }
-  return { planId: request.planId, branch: plan.branch, baseCommit: plan.base_commit };
-}
-
 export type PlanBranchRefreshRequest = PlanBranchRequest;
 
 export interface PlanBranchRefreshResult {
@@ -240,60 +215,4 @@ export function refreshPlanBranch(request: PlanBranchRefreshRequest): PlanBranch
     baseCommit: target,
     moved: true,
   };
-}
-
-function hasLandedEvent(db: Database, planId: string): boolean {
-  const landedEvent = checkedRow(
-    idRowSchema,
-    db
-      .query(
-        `SELECT id FROM truth_events
-         WHERE event = 'plan.landed' AND json_extract(payload_json, '$.planId') = ?
-         LIMIT 1`,
-      )
-      .get(planId),
-  );
-  return landedEvent !== null;
-}
-
-/**
- * Deletes the branch only after `plan.landed`, and only the branch the plan
- * recorded. The ref compare-and-swap refuses a branch that moved meanwhile.
- */
-export function deletePlanBranch(request: PlanBranchDeleteRequest): boolean {
-  const plan = planRow(request.db, request.planId);
-  if (!plan.branch) return false;
-  if (!hasLandedEvent(request.db, request.planId)) {
-    throw new ConductorError("policy_denied", `plan ${request.planId} has not landed; its branch stays`);
-  }
-  const headCommit = branchCommit(request.root, plan.branch);
-  if (!headCommit) {
-    request.db
-      .query("UPDATE plans SET branch = NULL, updated_at = ? WHERE id = ? AND branch = ?")
-      .run(request.now, request.planId, plan.branch);
-    return false;
-  }
-  const deleteRun = git(request.root, ["update-ref", "-d", `refs/heads/${plan.branch}`, headCommit]);
-  if (deleteRun.code !== 0) {
-    throw new ConductorError("conflict", `branch ${plan.branch} moved during the landing delete: ${deleteRun.stderr}`);
-  }
-  request.db
-    .query("UPDATE plans SET branch = NULL, updated_at = ? WHERE id = ? AND branch = ?")
-    .run(request.now, request.planId, plan.branch);
-  appendTruthEvent(request.db, {
-    stepId: null,
-    runId: null,
-    event: "plan.branch_deleted",
-    commitSha: headCommit,
-    payload: { planId: request.planId, branch: plan.branch },
-    now: request.now,
-  });
-  return true;
-}
-
-/** Reads the recorded branch without touching git. */
-export function readPlanBranch(db: Database, planId: string): PlanBranchRecord | null {
-  const plan = planRow(db, planId);
-  if (!plan.branch || !plan.base_commit) return null;
-  return { planId, branch: plan.branch, baseCommit: plan.base_commit };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { cancelEffect, type EffectHost, type EffectOptions, withEffect } from "#src/capabilities/effects/index.ts";
+import { type EffectHost, type EffectOptions, withEffect } from "#src/capabilities/effects/index.ts";
 import { openDatabase } from "#src/shared/db.ts";
 
 function setup() {
@@ -137,24 +137,5 @@ describe("withEffect", () => {
       .query<{ n: number }, []>("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'effect.retried'")
       .get();
     expect(retried?.n).toBe(0);
-  });
-
-  test("a cancel stops the run and is audited", async () => {
-    const { db, host, options } = setup();
-    let release = () => {};
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const running = withEffect(host, options({ entityId: "p5", idempotencyKey: "c" }), async () => {
-      await gate;
-      return "late";
-    });
-    expect(cancelEffect(host, "final-gate", "p5")).toBe(true);
-    release();
-    expect(await running).toEqual({ status: "cancelled" });
-    const cancelled = db
-      .query<{ n: number }, []>("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'effect.cancelled'")
-      .get();
-    expect(cancelled?.n).toBe(1);
   });
 });

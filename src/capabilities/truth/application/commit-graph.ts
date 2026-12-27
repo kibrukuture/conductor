@@ -1,7 +1,5 @@
-import { gateApprovalId } from "#src/capabilities/approvals/index.ts";
-import type { CommitRecord, HistoryIssue, StepCommitInput } from "#src/capabilities/truth/domain/commit-graph.ts";
+import type { StepCommitInput } from "#src/capabilities/truth/domain/commit-graph.ts";
 import { ConductorError } from "#src/shared/core.ts";
-import { isGateFile } from "#src/shared/gates.ts";
 
 const REQUIRED_TRAILERS = [
   "Conductor-Plan",
@@ -89,57 +87,4 @@ export function validateCommit(message: string, expectedPlanId?: string): string
     issues.push(`plan trailer is ${trailers["Conductor-Plan"] ?? "missing"}, expected ${expectedPlanId}`);
   }
   return issues;
-}
-
-/**
- * A step commit that touches a gate file must name it in a Gate-Work trailer.
- * The check runs before the commit exists, so the declaration cannot be
- * forgotten and discovered as a stale plan later.
- */
-export function validateGateChanges(message: string, changedPaths: readonly string[]): string[] {
-  const declared = changedPaths.filter(isGateFile);
-  if (declared.length === 0) return [];
-  const approval = message
-    .split("\n")
-    .filter((line) => line.startsWith("Conductor-Gate-Work:"))
-    .join(" ");
-  const issues = declared
-    .filter((path) => !approval.includes(path))
-    .map((path) => `gate file ${path} changed without naming it in Conductor-Gate-Work`);
-  if (!gateApprovalId(message)) {
-    issues.push(`gate files ${declared.join(", ")} changed without a Conductor-Approval id`);
-  }
-  return issues;
-}
-
-/** After autosquash, one commit per step; a fixup before folding is a duplicate. */
-export function validateHistory(records: readonly CommitRecord[], planId: string): HistoryIssue[] {
-  const issues: HistoryIssue[] = [];
-  const steps = new Set<string>();
-  for (const record of records) {
-    if (isFixup(record.message)) continue;
-    for (const issue of validateCommit(record.message, planId)) {
-      issues.push({ sha: record.sha, issue });
-    }
-    const step = parseTrailers(record.message)["Conductor-Step"];
-    if (!step) continue;
-    if (steps.has(step)) issues.push({ sha: record.sha, issue: `duplicate commit for step ${step}` });
-    steps.add(step);
-  }
-  return issues;
-}
-
-/** The message git's autosquash looks for. */
-export function fixupMessage(stepCommitMessage: string): string {
-  const title = stepCommitMessage.split("\n")[0] ?? "";
-  if (!title) throw new ConductorError("invalid_input", "a fixup needs the step commit title");
-  return `fixup! ${title}`;
-}
-
-export function fixupArgs(stepCommitSha: string): string[] {
-  return ["commit", "--fixup", stepCommitSha];
-}
-
-export function autosquashArgs(baseCommit: string): string[] {
-  return ["rebase", "--autosquash", "--interactive", baseCommit];
 }

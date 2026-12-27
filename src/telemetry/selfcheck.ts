@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { z } from "zod";
 import { expireApprovals } from "#src/capabilities/approvals/index.ts";
 import { expireLeases } from "#src/capabilities/leases/index.ts";
+import { verifyAllTruth } from "#src/capabilities/truth/index.ts";
 import { recoverOutbox } from "#src/engine/domain.ts";
 import type { Conductor } from "#src/engine/service.ts";
 import { ConductorError, mustExist } from "#src/shared/core.ts";
@@ -85,6 +86,16 @@ export function selfCheck(conductor: Conductor, options: { fix?: boolean } = {})
     "row",
   ).integrity_check;
   report("database integrity", integrity !== "ok", integrity);
+
+  const truthIssues = verifyAllTruth(db);
+  const firstIssue = truthIssues[0];
+  report(
+    "proofs",
+    truthIssues.length > 0,
+    firstIssue
+      ? `${truthIssues.length} record(s) of what was proven were changed: ${firstIssue.eventId}: ${firstIssue.detail}`
+      : "every record of what was proven is as it was written",
+  );
 
   const lockPath = daemonLockPath(conductor.workspaceRoot);
   if (existsSync(lockPath)) {

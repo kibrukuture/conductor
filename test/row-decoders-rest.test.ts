@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import { getApproval } from "#src/capabilities/approvals/index.ts";
-import { listArtifacts } from "#src/capabilities/artifacts/index.ts";
 import { getEvent } from "#src/capabilities/events/index.ts";
 import { getActiveLease } from "#src/capabilities/leases/index.ts";
 import { SqliteModelHealth } from "#src/capabilities/models/routing.ts";
@@ -90,7 +89,6 @@ describe("remaining row decoders", () => {
     expect(getBudget(db, "budget")?.scope).toBe("day");
     expect(getApproval(db, "approval")?.status).toBe("pending");
     expect(getEvent(db, "event")?.status).toBe("pending");
-    expect(listArtifacts(db)).toHaveLength(1);
     expect(getActiveLease(db, "session")?.owner_id).toBe("owner");
   });
 

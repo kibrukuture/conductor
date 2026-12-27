@@ -63,6 +63,7 @@ export {
 export { settleRunUsage } from "#src/capabilities/runs/application/settlement.ts";
 export { playSounds, type SoundHost } from "#src/capabilities/runs/application/sound.ts";
 export { type TickHost, TickLoop, type TickResult } from "#src/capabilities/runs/application/tick.ts";
+export { inCheckoutOf } from "#src/capabilities/runs/application/work/commit-checkout.ts";
 export { snapshotCommit } from "#src/capabilities/runs/application/work/step-work.ts";
 export {
   claimedWorktrees,

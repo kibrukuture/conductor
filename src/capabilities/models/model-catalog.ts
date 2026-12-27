@@ -2,7 +2,7 @@ import { closeSync, existsSync, fsyncSync, openSync, renameSync, writeSync } fro
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import type { ConductorConfig } from "#src/shared/config.ts";
-import { asRecord, ConductorError, recordList, textList, unknownList } from "#src/shared/core.ts";
+import { ConductorError } from "#src/shared/core.ts";
 
 /** One model as the live runtime advertises it. */
 export interface ModelCatalogEntry {
@@ -25,53 +25,11 @@ export interface ModelCatalogSource {
   list(): Promise<ModelCatalogEntry[]>;
 }
 
-/** A fixed catalog, used by tests and by callers that already know the list. */
-export class StaticModelCatalog implements ModelCatalogSource {
-  readonly name = "static";
-
-  private readonly entries: ModelCatalogEntry[];
-
-  constructor(entries: ModelCatalogEntry[]) {
-    this.entries = entries;
-  }
-
-  list(): Promise<ModelCatalogEntry[]> {
-    return Promise.resolve([...this.entries]);
-  }
-}
-
 /** Splits `provider/model` at the first slash. Providers may contain slashes, variants may not. */
 export function splitModelId(id: string): { provider: string; model: string } {
   const slash = id.indexOf("/");
   if (slash < 0) return { provider: "", model: id };
   return { provider: id.slice(0, slash), model: id.slice(slash + 1) };
-}
-
-/**
- * Normalises the `orchestrator_capabilities` payload into catalog entries.
- * Unknown shapes are ignored rather than guessed.
- */
-export function catalogFromCapabilities(payload: unknown): ModelCatalogEntry[] {
-  const entries: ModelCatalogEntry[] = [];
-  for (const provider of recordList(asRecord(payload)?.["providers"])) {
-    for (const model of recordList(provider["models"])) {
-      const id = model["id"];
-      if (typeof id !== "string" || id.length === 0) continue;
-      const split = splitModelId(id);
-      const options = unknownList(model["options"]);
-      const variant = options.find((option) => asRecord(option)?.["id"] === "variant");
-      const variantList = asRecord(variant)?.["values"];
-      const variants = textList(variantList).filter((value) => value !== "t3:default");
-      entries.push({
-        provider: split.provider,
-        id,
-        model: split.model,
-        label: typeof model["label"] === "string" && model["label"].length > 0 ? model["label"] : id,
-        variants,
-      });
-    }
-  }
-  return entries;
 }
 
 /** Best-effort close matches for an unknown model, so the error is actionable. */

@@ -153,9 +153,11 @@ export function openLiveAgent(spec: LiveAgentSpec, onLater: (update: AgentUpdate
       }
     },
     stop(): void {
-      sessionRequest
-        .then((sessionId) => sendMessage({ method: "session/cancel", params: { sessionId } }))
-        .catch(() => undefined);
+      // Without a session there is nothing to cancel, and the open question already says why.
+      void sessionRequest.then(
+        (sessionId) => sendMessage({ method: "session/cancel", params: { sessionId } }),
+        () => answers.clear(),
+      );
     },
     close(): void {
       isGone = true;

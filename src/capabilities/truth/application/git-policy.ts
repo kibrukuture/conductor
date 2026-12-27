@@ -1,11 +1,9 @@
 import type { Database } from "bun:sqlite";
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { commitMessage, planBranch } from "#src/capabilities/truth/application/commit-graph.ts";
+import { commitMessage } from "#src/capabilities/truth/application/commit-graph.ts";
 import { appendTruthEvent } from "#src/capabilities/truth/application/truth-log.ts";
 import { GIT } from "#src/shared/git.ts";
 import { secretRulesIn } from "#src/shared/secret-shapes.ts";
-
-const BRANCH_PREFIX = "conductor/";
 
 export interface SecretFinding {
   readonly path: string;
@@ -280,68 +278,3 @@ export type PushOutcome =
         | "failed";
       readonly reason: string;
     };
-
-function pushFailure(kind: Extract<PushOutcome, { pushed: false }>["kind"], reason: string): PushOutcome {
-  return { pushed: false, kind, reason };
-}
-
-function shortBranch(branch: string): string {
-  return branch.replace(/^refs\/heads\//, "");
-}
-
-/**
- * Publishes one plan branch. Force and delete are always refused; a protected
- * branch, a failed suite, a dirty secret scan and a non-fast-forward are each
- * named rather than retried.
- */
-export function pushPlanBranch(request: PushRequest): PushOutcome {
-  if (request.force) return pushFailure("force", "force pushes are never allowed");
-  if (request.delete) return pushFailure("delete", "branch deletion is never allowed");
-  if (!request.fullSuitePassed) return pushFailure("suite", "the full suite has not passed on this commit");
-  if (!request.secretScanClean) return pushFailure("secret", "the secret scan is not clean");
-  if ((request.protectedPathsChanged ?? []).length > 0 && request.protectedApproved !== true) {
-    return pushFailure(
-      "protected_path",
-      `protected paths changed without approval: ${(request.protectedPathsChanged ?? []).slice(0, 10).join(", ")}`,
-    );
-  }
-
-  const name = shortBranch(request.branch);
-  if (name === "master" || name === "main") {
-    return pushFailure("protected_branch", `${name} is a protected branch`);
-  }
-  if (!name.startsWith(BRANCH_PREFIX)) {
-    return pushFailure("prefix", `${name} does not start with ${BRANCH_PREFIX}`);
-  }
-  if (request.planId !== undefined && name !== planBranch(request.planId)) {
-    return pushFailure("prefix", `${name} does not carry plan ${request.planId}`);
-  }
-
-  const remoteName = request.remote ?? "origin";
-  const remoteList = run(request.root, ["ls-remote", "--heads", remoteName, name]);
-  if (remoteList.code !== 0) {
-    return pushFailure("failed", `remote ${remoteName} is unreachable: ${remoteList.stderr}`);
-  }
-  const remoteCommit = remoteList.stdout.trim().split(/\s+/)[0] ?? "";
-  if (remoteCommit) {
-    const ancestryCheck = run(request.root, ["merge-base", "--is-ancestor", remoteCommit, request.commit]);
-    if (ancestryCheck.code !== 0) {
-      return pushFailure("not_fast_forward", `${remoteCommit} is not an ancestor of ${request.commit}`);
-    }
-  }
-
-  const pushRun = run(request.root, ["push", "--porcelain", remoteName, `${request.commit}:refs/heads/${name}`]);
-  if (pushRun.code !== 0) return pushFailure("failed", `git push failed: ${pushRun.stderr || pushRun.stdout}`);
-
-  if (request.db) {
-    appendTruthEvent(request.db, {
-      stepId: request.stepId ?? null,
-      runId: request.runId ?? null,
-      event: "step.pushed",
-      commitSha: request.commit,
-      payload: { remote: remoteName, branch: name, commit: request.commit },
-      now: request.now,
-    });
-  }
-  return { pushed: true, remote: remoteName, branch: name, commit: request.commit };
-}

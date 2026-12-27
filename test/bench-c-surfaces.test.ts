@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import { createHmac } from "node:crypto";
-import { z } from "zod";
 import { lintAcceptance } from "#src/agent/acceptance.ts";
 import { parsePlanProposal, validateProposal } from "#src/agent/planner.ts";
 import { composePrompt } from "#src/agent/prompt.ts";
@@ -11,8 +10,7 @@ import { constantTimeEquals, extractChallenge, normalizeWebhook, verifySignature
 import { mustExist } from "#src/shared/core.ts";
 import { openDatabase } from "#src/shared/db.ts";
 import { InMemoryMetrics, metricKey } from "#src/telemetry/metrics.ts";
-import { HttpSpanExporter, RecordingTracer } from "#src/telemetry/tracing.ts";
-import { decoded, fetchDouble } from "#test/checked-reads.ts";
+import { RecordingTracer } from "#test/recording-tracer.ts";
 
 const now = 1_700_000_000_000;
 
@@ -232,50 +230,6 @@ describe("bench: tracing and metrics", () => {
     tracer.startSpan("x").end();
     expect(mustExist(tracer.spans[0], "tracer.spans[0]").traceId).toMatch(/^[0-9a-f]{32}$/);
     expect(mustExist(tracer.spans[0], "tracer.spans[0]").spanId).toMatch(/^[0-9a-f]{16}$/);
-  });
-  test("67 the OTLP payload is valid json with a service name", () => {
-    const tracer = new RecordingTracer();
-    tracer.startSpan("x", { a: 1 }).end();
-    const payload = new HttpSpanExporter(tracer, { endpoint: "http://x", serviceName: "svc" }).buildPayload();
-    const spans = decoded(
-      payload["resourceSpans"],
-      z.array(
-        z.object({
-          resource: z.object({
-            attributes: z.array(z.object({ value: z.object({ stringValue: z.string().optional() }) })),
-          }),
-        }),
-      ),
-    );
-    const resource = mustExist(spans[0], "spans[0]").resource.attributes[0];
-    expect(mustExist(resource, "resource").value.stringValue).toBe("svc");
-    expect(JSON.parse(JSON.stringify(payload))).toBeTruthy();
-  });
-  test("68 a successful export drains the buffer", async () => {
-    const tracer = new RecordingTracer();
-    tracer.startSpan("x").end();
-    const ok = new HttpSpanExporter(tracer, {
-      endpoint: "http://x",
-      fetch: fetchDouble(async () => {
-        await Promise.resolve();
-        return new Response("{}", { status: 200 });
-      }),
-    });
-    expect(await ok.flush()).toBe(true);
-    expect(tracer.spans.length).toBe(0);
-  });
-  test("69 a failed export keeps the spans and does not throw", async () => {
-    const tracer = new RecordingTracer();
-    tracer.startSpan("x").end();
-    const bad = new HttpSpanExporter(tracer, {
-      endpoint: "http://x",
-      fetch: fetchDouble(async () => {
-        await Promise.resolve();
-        return new Response("no", { status: 500 });
-      }),
-    });
-    expect(await bad.flush()).toBe(false);
-    expect(tracer.spans.length).toBe(1);
   });
   test("70 counters and gauges are recorded", () => {
     const metrics = new InMemoryMetrics();

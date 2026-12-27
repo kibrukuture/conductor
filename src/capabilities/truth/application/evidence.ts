@@ -9,7 +9,6 @@ import type {
   EvidenceStream,
   EvidenceTerminal,
 } from "#src/capabilities/truth/domain/evidence.ts";
-import { evidenceManifestSchema } from "#src/capabilities/truth/domain/evidence.ts";
 import { recordTerminal, replayCast } from "#src/capabilities/visual/index.ts";
 import { openShellCommand, shellLineOf } from "#src/runtime/program/project-command.ts";
 import { ConductorError, redact } from "#src/shared/core.ts";
@@ -267,10 +266,4 @@ export async function captureEvidence(options: EvidenceOptions): Promise<Evidenc
   writeFileSync(manifestPath, json);
   const manifestHash = sha256(new TextEncoder().encode(json));
   return { directory: dir, manifestPath, manifestHash, manifest };
-}
-
-export function readEvidenceManifest(path: string): EvidenceManifest {
-  const parsed = evidenceManifestSchema.safeParse(JSON.parse(readFileSync(path).toString("utf8")));
-  if (!parsed.success) throw new ConductorError("invalid_input", `not an evidence manifest: ${path}`);
-  return parsed.data;
 }

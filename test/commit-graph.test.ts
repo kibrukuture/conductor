@@ -2,20 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { CommitRecord, StepCommitInput } from "#src/capabilities/truth/index.ts";
-import {
-  autosquashArgs,
-  changeId,
-  commitMessage,
-  fixupArgs,
-  fixupMessage,
-  isFixup,
-  parseTrailers,
-  planBranch,
-  validateCommit,
-  validateGateChanges,
-  validateHistory,
-} from "#src/capabilities/truth/index.ts";
+import type { StepCommitInput } from "#src/capabilities/truth/index.ts";
+import { changeId, commitMessage, parseTrailers, planBranch, validateCommit } from "#src/capabilities/truth/index.ts";
 
 const PLAN = "01M98PLAN";
 const STEP = "01M98STEP";
@@ -92,28 +80,6 @@ describe("commit graph", () => {
     expect(validateCommit(commitMessage(input), "other-plan").join("\n")).toContain("expected other-plan");
   });
 
-  test("history needs one commit per step, and fixups are not steps", () => {
-    const first = commitMessage(input);
-    const second = commitMessage({ ...input, stepId: "01M98STEP2", stepKey: "second", title: "second" });
-    const records: CommitRecord[] = [
-      { sha: "a", message: first },
-      { sha: "b", message: second },
-    ];
-    expect(validateHistory(records, PLAN)).toEqual([]);
-    const duplicate: CommitRecord[] = [...records, { sha: "c", message: first }];
-    expect(validateHistory(duplicate, PLAN).map((entry) => entry.issue)).toContain(`duplicate commit for step ${STEP}`);
-    const fixup: CommitRecord = { sha: "d", message: fixupMessage(first) };
-    expect(isFixup(fixup.message)).toBe(true);
-    expect(validateHistory([{ sha: "a", message: first }, fixup], PLAN)).toEqual([]);
-  });
-
-  test("fixup and autosquash arguments are the git commands", () => {
-    expect(fixupArgs("abc")).toEqual(["commit", "--fixup", "abc"]);
-    expect(autosquashArgs("base")).toEqual(["rebase", "--autosquash", "--interactive", "base"]);
-    expect(fixupMessage("subject\n\nbody")).toBe("fixup! subject");
-    expect(() => fixupMessage("")).toThrow("title");
-  });
-
   test("real git writes and reads the trailers", () => {
     const directory = repo();
     git(directory, ["checkout", "-q", "-b", planBranch(PLAN)]);
@@ -125,32 +91,5 @@ describe("commit graph", () => {
     expect(validateCommit(message, PLAN)).toEqual([]);
     const parsed = git(directory, ["log", "-1", "--format=%(trailers:key=Conductor-Plan,valueonly)", sha]).trim();
     expect(parsed).toBe(PLAN);
-
-    const fixupSha = commit(directory, fixupMessage(commitMessage(input)), "b.txt", "two");
-    expect(git(directory, ["log", "-1", "--format=%s", fixupSha]).trim()).toBe(
-      `fixup! conductor(step ${STEP}): verify plan step`,
-    );
-    const before = git(directory, ["rev-list", "--count", "HEAD"]).trim();
-    expect(before).toBe("3");
-
-    git(directory, ["rebase", "--autosquash", "--interactive", "HEAD~2"], { GIT_SEQUENCE_EDITOR: "true" });
-    expect(git(directory, ["rev-list", "--count", "HEAD"]).trim()).toBe("2");
-    expect(validateCommit(git(directory, ["log", "-1", "--format=%B"]), PLAN)).toEqual([]);
   }, 30_000);
-
-  test("a gate file needs an explicit declaration naming it", () => {
-    const message = commitMessage(input);
-    expect(validateGateChanges(message, ["src/agent/prompt.ts"])).toEqual([]);
-    expect(validateGateChanges(message, ["conductor.json"])).toContain(
-      "gate file conductor.json changed without naming it in Conductor-Gate-Work",
-    );
-    const declared = `${message}\nConductor-Gate-Work: enable the policy in conductor.json for this plan\nConductor-Approval: 01MAPPROVAL`;
-    expect(validateGateChanges(declared, ["conductor.json", "src/agent/prompt.ts"])).toEqual([]);
-    const wrongPath = `${message}\nConductor-Gate-Work: review src/shared/db.ts\nConductor-Approval: 01MAPPROVAL`;
-    expect(validateGateChanges(wrongPath, ["conductor.json"])).toHaveLength(1);
-    const noApproval = `${message}\nConductor-Gate-Work: enable the policy in conductor.json`;
-    expect(validateGateChanges(noApproval, ["conductor.json"])).toContain(
-      "gate files conductor.json changed without a Conductor-Approval id",
-    );
-  });
 });

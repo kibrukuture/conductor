@@ -1,4 +1,3 @@
-export { cancelEffect } from "#src/capabilities/effects/application/effect-lease.ts";
 export { withEffect } from "#src/capabilities/effects/application/with-effect.ts";
 export type {
   EffectClass,

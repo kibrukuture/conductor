@@ -71,10 +71,6 @@ export function parseModelSpec(input: ModelSpecInput): ModelSpec {
   return { model, ...(variant ? { variant } : {}) };
 }
 
-export function formatModelSpec(spec: ModelSpec): string {
-  return spec.variant ? `${spec.model}#${spec.variant}` : spec.model;
-}
-
 /** Research, design and approach steps think; everything else executes. */
 export function inferRole(step: { key: string; title: string }): ModelRole {
   return /plan|research|design|approach/i.test(`${step.key} ${step.title}`) ? "plan" : "execute";

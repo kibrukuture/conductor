@@ -46,11 +46,9 @@ export const HEAVY_TEST_FILES: readonly string[] = [
   // Drives the full tick loop; it has hung under load and belongs in the heavy pass.
   "test/branch-cleanup.test.ts",
   "test/commit-push-policy.test.ts",
-  "test/conflict-resolver.test.ts",
   "test/fuzz.test.ts",
   "test/dispatch-diagnostics.test.ts",
   "test/event-cursor.test.ts",
-  "test/land-policy.test.ts",
   "test/plan-branch.test.ts",
   "test/properties-state.test.ts",
   "test/properties.test.ts",

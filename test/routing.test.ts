@@ -4,11 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import {
-  formatModelSpec,
   inferRole,
   type ModelCatalog,
   type ModelHealth,
-  parseModelSpec,
   resolveModel,
   SqliteModelHealth,
 } from "#src/capabilities/models/index.ts";
@@ -42,14 +40,6 @@ class FlakySwitchRuntime extends FakeRuntime {
 }
 
 describe("routing", () => {
-  test("a model spec carries its variant", () => {
-    expect(parseModelSpec("openai/gpt-6.1-sol#high")).toEqual({ model: "openai/gpt-6.1-sol", variant: "high" });
-    expect(parseModelSpec("subq/subq-savant-1.4")).toEqual({ model: "subq/subq-savant-1.4" });
-    const object = { model: "m", provider: "p", variant: "max" };
-    expect(parseModelSpec(object)).toBe(object);
-    expect(formatModelSpec({ model: "m", variant: "low" })).toBe("m#low");
-  });
-
   test("resolveModel keeps the variant of the chosen candidate", () => {
     const catalog: ModelCatalog = { roles: { plan: ["frontier/a#high"], execute: [], review: [] } };
     const resolved = resolveModel(catalog, "plan", new Health(), 0);

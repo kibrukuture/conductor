@@ -34,7 +34,7 @@ import { LEVEL_ORDERS, type RepairLevel, repairLevelAt } from "#src/capabilities
 import { finishStage, startStage } from "#src/capabilities/plans/application/stage-events.ts";
 import type { PlanRow } from "#src/capabilities/plans/domain/plan.ts";
 import { planRowSchema } from "#src/capabilities/plans/domain/plan.ts";
-import { inCheckoutOf } from "#src/capabilities/runs/application/work/commit-checkout.ts";
+import { inCheckoutOf } from "#src/capabilities/runs/index.ts";
 import { captureEvidence } from "#src/capabilities/truth/index.ts";
 import { recordCompletionVideo } from "#src/capabilities/visual/index.ts";
 import { addPlanStep, audit, evaluatePlan, getWorkspace } from "#src/engine/domain.ts";

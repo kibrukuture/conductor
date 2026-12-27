@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { decodeMcpReply, decodeToolCall, decodeToolList, decodeWebhook } from "#src/runtime/payloads.ts";
+import { decodeWebhook } from "#src/runtime/payloads.ts";
 import { normalizeWebhook } from "#src/runtime/webhooks.ts";
+import { decodeMcpReply, decodeToolCall, decodeToolList } from "#test/mcp-replies.ts";
 
 const NOW = 1_700_000_000_000;
 

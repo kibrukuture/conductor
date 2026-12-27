@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { handleMcpMessage, type JsonRpcResponse } from "#src/app/mcp.ts";
-import { StaticModelCatalog } from "#src/capabilities/models/index.ts";
+import type { ModelCatalogEntry, ModelCatalogSource } from "#src/capabilities/models/index.ts";
 import { Conductor } from "#src/engine/service.ts";
 import { recordOf } from "#src/runtime/payloads.ts";
 import { DEFAULT_CONFIG } from "#src/shared/config.ts";
@@ -12,9 +12,13 @@ import { checkedRows } from "#src/shared/schema.ts";
 import { decoded, messageOf, rejectionOf, toolResultOf } from "#test/checked-reads.ts";
 import { makeCtx } from "#test/conductor-fixture.ts";
 
+function fixedCatalog(entries: ModelCatalogEntry[]): ModelCatalogSource {
+  return { name: "static", list: () => Promise.resolve(entries) };
+}
+
 const MODEL = "opencode-go/deepseek-v4.1-flash#high";
 
-const catalog = new StaticModelCatalog([
+const catalog = fixedCatalog([
   {
     provider: "opencode-go",
     id: "opencode-go/deepseek-v4.1-flash",

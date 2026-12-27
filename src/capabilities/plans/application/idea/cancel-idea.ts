@@ -4,7 +4,7 @@ import { readTaskRequest } from "#src/capabilities/plans/application/idea/idea-t
 import type { PlanDraftHost } from "#src/capabilities/plans/application/plan-draft.ts";
 import { audit, cancelPlan, getTask, setTaskStatus, updatePlanningRequest } from "#src/engine/domain.ts";
 import { getPlanSteps, getSession } from "#src/engine/store.ts";
-import { ConductorError } from "#src/shared/core.ts";
+import { ConductorError, messageOf } from "#src/shared/core.ts";
 import { tx } from "#src/shared/db.ts";
 import { checkedRows } from "#src/shared/schema.ts";
 
@@ -35,7 +35,7 @@ export interface IdeaCancellation {
  * it stays. The agent working on it is stopped, other ideas go on.
  */
 export async function cancelIdea(
-  host: Pick<PlanDraftHost, "db" | "now" | "runtime">,
+  host: Pick<PlanDraftHost, "db" | "now" | "runtime" | "logger">,
   taskId: string,
   { actor, reason }: IdeaCancellation = { actor: "owner", reason: "the owner cancelled the order" },
 ): Promise<string> {
@@ -59,6 +59,11 @@ export async function cancelIdea(
     setTaskStatus(db, taskId, "dropped", now);
     audit(db, now, actor, "idea.cancelled", "task", taskId, undefined, { reason });
   });
-  for (const session of sessions) await host.runtime.interrupt(session).catch(() => undefined);
+  for (const session of sessions) {
+    // An agent that is gone already is as good as stopped, and a real failure is seen by the reaper.
+    await host.runtime.interrupt(session).catch((error: unknown) => {
+      host.logger.warn("an agent could not be stopped", { error: messageOf(error) });
+    });
+  }
   return task.title;
 }

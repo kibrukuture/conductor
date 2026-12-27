@@ -2,6 +2,7 @@ import { z } from "zod";
 import { CONDUCTOR_ARGV } from "#src/app/chat/conductor-argv.ts";
 import { listUnfinishedIdeas } from "#src/capabilities/plans/index.ts";
 import type { Conductor } from "#src/engine/service.ts";
+import { messageOf } from "#src/shared/core.ts";
 import { checkedRows } from "#src/shared/schema.ts";
 import { isDaemonAlive } from "#src/telemetry/selfcheck.ts";
 
@@ -50,5 +51,10 @@ export async function stopWork(conductor: Conductor): Promise<void> {
       )
       .all(),
   );
-  for (const session of sessions) await conductor.runtime.interrupt(session.runtime_session_id).catch(() => undefined);
+  for (const session of sessions) {
+    // An agent that is gone already is as good as stopped, and a real failure is seen by the reaper.
+    await conductor.runtime.interrupt(session.runtime_session_id).catch((error: unknown) => {
+      conductor.logger.warn("an agent could not be stopped", { error: messageOf(error) });
+    });
+  }
 }

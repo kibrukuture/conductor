@@ -20,19 +20,16 @@ export {
   switchSessionModel,
 } from "#src/capabilities/models/application/model-routing.ts";
 export {
-  catalogFromCapabilities,
   closestModels,
   createModelCatalog,
   type ModelCatalogEntry,
   type ModelCatalogSource,
   OpencodeCatalogSource,
-  StaticModelCatalog,
   splitModelId,
   writeJsonAtomic,
 } from "#src/capabilities/models/model-catalog.ts";
 export {
   EFFORT_LEVELS,
-  formatModelSpec,
   inferRole,
   kindRole,
   type ModelCatalog,

@@ -52,15 +52,7 @@ export function upsertTask(
     if (!isEdited) return { task, inserted: isInserted };
     db.query(
       "UPDATE tasks SET title = ?, body = ?, url = ?, priority = ?, dedupe_key = ?, updated_at = ? WHERE id = ?",
-    ).run(
-      input.title,
-      input.body ?? null,
-      input.url ?? null,
-      input.priority ?? 0,
-      input.dedupeKey,
-      input.now,
-      task.id,
-    );
+    ).run(input.title, input.body ?? null, input.url ?? null, input.priority ?? 0, input.dedupeKey, input.now, task.id);
     return { task: mustExist(getTask(db, task.id), "row"), inserted: false };
   });
 }
