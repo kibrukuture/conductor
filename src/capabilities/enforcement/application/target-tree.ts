@@ -167,7 +167,9 @@ function materialise(root: string, entries: readonly TreeEntry[], into: string):
  */
 export function readTargetTree(targetRoot: string, ref: string | null): TargetTree {
   const root = canonical(targetRoot);
-  const topLevel = gitIn(root, ["rev-parse", "--show-toplevel"]);
+  // A bare repository has no working folder, only commits; so its commits can be judged, by their name.
+  const isBare = ref !== null && textOf(gitIn(root, ["rev-parse", "--is-bare-repository"])).trim() === "true";
+  const topLevel = gitIn(root, ["rev-parse", isBare ? "--absolute-git-dir" : "--show-toplevel"]);
   if (topLevel.code !== 0) return failed(root, finding(CHECK_RULES.notARepository, "."));
   const topLevelPath = textOf(topLevel).trim();
   if (canonical(topLevelPath) !== root) {

@@ -297,6 +297,16 @@ describe("plugging it into a repository", () => {
   const endTurn = (root: string, id: string, isAgain: boolean) =>
     start(root, ["hook", "agent"], JSON.stringify({ cwd: root, session_id: id, stop_hook_active: isAgain }));
 
+  test("GitHub's copy has no working folder, and is judged by its commit all the same", async () => {
+    const root = fixtureRepo({ ...CLEAN, "src/b.ts": BAD_LINE });
+    const bare = `${root}-bare`;
+    git(root, ["clone", "-q", "--bare", root, bare]);
+    const { code, text } = await run("check", bare, "--ref", "HEAD", "--github");
+    expect(code).toBe(1);
+    expect(text).toContain("::error file=src/b.ts,line=1");
+    expect((await run("check", bare)).text).toContain("CTS-NOT-A-REPOSITORY");
+  });
+
   test("an agent gets findings back with the line and the right way, as long as it gets anywhere", () => {
     const root = fixtureRepo(CLEAN);
     expect(endTurn(root, "a", false).code).toBe(0);
