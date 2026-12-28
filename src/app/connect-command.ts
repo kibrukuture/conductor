@@ -43,6 +43,14 @@ jobs:
 `;
 }
 
+/** GitHub's own limits: without these steps the check is silent, or red with the merge button still open. */
+const OWNER_STEPS = `What only the owner of the repository can do, in its settings on GitHub:
+1. Make the check "conductor" required, or a pull request can still be merged without it.
+   A private repository needs a paid plan for that. Without one the check only shows red.
+2. If the repository is public: GitHub does not start this workflow there by itself.
+   Under Actions, Policies, add a policy for ${WORKFLOW_FILE}
+   that allows the events pull_request_target, merge_group and push.`;
+
 function hookText(command: string): string {
   return `#!/bin/sh
 ${HOOK_MARK}
@@ -154,8 +162,6 @@ export function runConnectCommand({ places, options }: Arguments, output: Output
     writeFileSync(path, text);
     if (isProgram) chmodSync(path, 0o755);
   }
-  output.line(
-    `\nConnected. Commit ${WORKFLOW_FILE}. One thing only you can do: in the settings of the repository on GitHub, make the check "conductor" required, or a pull request can still be merged without it.`,
-  );
+  output.line(`\nConnected. Commit ${WORKFLOW_FILE}.\n\n${OWNER_STEPS}`);
   return 0;
 }
