@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { openProjectCommand } from "#src/shared/closed-box/project-command.ts";
@@ -41,7 +41,9 @@ test("no key of the project can be read, copied or renamed, so none can be sent 
 test("nothing outside the project is there for it", () => {
   const { top, root } = project();
   expect(run(root, `cat "${join(top, "neighbour.txt")}"`).text).toBe("");
-  expect(run(root, `touch "${join(top, "written")}"`).code).not.toBe(0);
+  // On Linux the box has a /tmp of its own that is gone with it, so the write may seem to work in there.
+  run(root, `touch "${join(top, "written")}"`);
+  expect(existsSync(join(top, "written"))).toBe(false);
   expect(run(root, `ls "${homedir()}"`).text).toBe("");
   expect(run(root, "echo planted > .git/config").code).not.toBe(0);
 });
