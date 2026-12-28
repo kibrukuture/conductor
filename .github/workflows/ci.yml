@@ -16,14 +16,10 @@ concurrency:
 jobs:
   # The whole suite, against the source and against the one file made from it.
   test:
-    name: test ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
+    name: test linux
+    runs-on: ubuntu-latest
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    steps:
+    steps: &test-steps
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
@@ -46,9 +42,17 @@ jobs:
           CONDUCTOR_TEST_PROGRAM: ${{ github.workspace }}/dist/conduct
       - uses: actions/upload-artifact@v6
         with:
-          name: conduct-${{ matrix.os }}
+          name: conduct-${{ runner.os }}
           path: dist
           retention-days: 7
+
+  # The same on a Mac. GitHub is often short of Macs and cancels the job before it starts,
+  # so it shows its result and holds up no merge. Run the tests on a Mac before merging.
+  test-mac:
+    name: test mac
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps: *test-steps
 
   checks:
     name: checks
@@ -68,7 +72,7 @@ jobs:
       - name: Conductor judges itself
         run: bun bin/conductor.ts check . --ref HEAD
 
-  # The one required check. A skipped, cancelled or failed job fails it.
+  # The one required check: Linux and the static checks. A skipped, cancelled or failed job fails it.
   gate:
     name: gate
     needs: [test, checks]
