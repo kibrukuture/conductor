@@ -1,5 +1,5 @@
-import type { Expression, Identifier, Node, TypeNode } from "typescript-compiler";
-import * as ts from "typescript-compiler";
+import type { Expression, Identifier, Node, TypeNode } from "typescript/ast";
+import * as ts from "typescript/ast";
 import { CHECK_RULES, type CheckRule } from "#src/capabilities/enforcement/domain/rule-catalog.ts";
 
 /** What a name says about the thing it names, judged where the name is given. */
@@ -86,7 +86,7 @@ export function wordsOf(name: string): string[] {
 function isNamedElsewhere(declarationNode: Node): boolean {
   if (!ts.isMethodDeclaration(declarationNode) && !ts.isPropertyDeclaration(declarationNode)) return false;
   const owner = declarationNode.parent;
-  return !ts.isClassLike(owner) || owner.heritageClauses !== undefined;
+  return !ts.isClassLikeDeclaration(owner) || owner.heritageClauses !== undefined;
 }
 
 type NameKind = "variable" | "parameter" | "property" | "function" | "type";
@@ -101,13 +101,18 @@ interface NameSite {
 function nameSiteOf(node: Identifier): NameSite | null {
   const parent = node.parent;
   if (!("name" in parent) || parent.name !== node || isNamedElsewhere(parent)) return null;
-  if (ts.isVariableDeclaration(parent) || ts.isPropertyDeclaration(parent) || ts.isParameter(parent)) {
-    const kind = ts.isParameter(parent) ? "parameter" : ts.isPropertyDeclaration(parent) ? "property" : "variable";
+  if (ts.isVariableDeclaration(parent) || ts.isPropertyDeclaration(parent) || ts.isParameterDeclaration(parent)) {
+    const kind = ts.isParameterDeclaration(parent)
+      ? "parameter"
+      : ts.isPropertyDeclaration(parent)
+        ? "property"
+        : "variable";
     return { kind, type: parent.type, initializer: parent.initializer };
   }
   const site = { type: undefined, initializer: undefined };
   if (ts.isFunctionDeclaration(parent) || ts.isMethodDeclaration(parent)) return { ...site, kind: "function" };
-  const isType = ts.isInterfaceDeclaration(parent) || ts.isTypeAliasDeclaration(parent) || ts.isClassLike(parent);
+  const isType =
+    ts.isInterfaceDeclaration(parent) || ts.isTypeAliasDeclaration(parent) || ts.isClassLikeDeclaration(parent);
   return isType ? { ...site, kind: "type" } : null;
 }
 

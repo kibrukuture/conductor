@@ -1,9 +1,11 @@
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { type Compiler, withCompiler } from "#src/capabilities/enforcement/application/compiler.ts";
 import { type ImportNeeds, rewriteImports } from "#src/capabilities/enforcement/application/import-paths.ts";
+import { programFiles } from "#src/capabilities/enforcement/application/program-files.ts";
 import { COMPILER_OPTIONS, libsFor } from "#src/capabilities/enforcement/domain/compiler-options.ts";
-import { openProjectCommand } from "#src/runtime/program/project-command.ts";
+import { openProjectCommand } from "#src/shared/closed-box/project-command.ts";
 import { asRecord } from "#src/shared/core.ts";
 import { GIT } from "#src/shared/git.ts";
 
@@ -16,11 +18,9 @@ export type PreparationScope = "changed" | "all";
 /** Puts Conductor's setup and formatting into a folder an agent works in. */
 export type ProjectPreparation = (rootPath: string, scope?: PreparationScope) => void;
 
-const FORMATTER_PATH = Bun.resolveSync("@biomejs/biome/bin/biome", import.meta.dir);
 const FORMATTER_SETTINGS = /(?:^|\/)\.?biome\.jsonc?$/;
 const SOURCE_FILE = /\.tsx?$/;
 const FORMATTED_FILE = /\.(?:tsx?|css|jsonc?)$/;
-const FORMATTER_CONFIG = join(import.meta.dir, "..", "domain", "formatter.json");
 const FORMAT_TIMEOUT_MS = 60_000;
 const INSTALL_TIMEOUT_MS = 2 * 60_000;
 const BUN_TYPES_VERSION = "^1.4.5";
@@ -68,7 +68,7 @@ function importPathsFor(folders: ReadonlySet<string> | undefined): Record<string
 function writePackageFile(rootPath: string, file: string, needs: ImportNeeds): boolean {
   const path = join(rootPath, file);
   const before = readJson(path);
-  // A broken file is the agent's to repair: the check says where it is broken.
+  // A broken file is for its writer to repair: the check says where it is broken.
   if (!before) return false;
   const packageDir = dirname(file) === "." ? "" : dirname(file);
   const declared = { ...asRecord(before["dependencies"]), ...asRecord(before["devDependencies"]) };
@@ -137,7 +137,8 @@ function formatFiles(rootPath: string, paths: readonly string[]): void {
       if (lstatSync(path).isFile()) writeIn(copyRoot, file, readFileSync(path, "utf8"));
     }
     // A file that does not parse stays as it is; the check says what is wrong with it.
-    Bun.spawnSync([process.execPath, FORMATTER_PATH, "check", "--write", `--config-path=${FORMATTER_CONFIG}`, "."], {
+    const { formatter, formatterSettings } = programFiles();
+    Bun.spawnSync([formatter, "check", "--write", `--config-path=${formatterSettings}`, "."], {
       cwd: copyRoot,
       stdin: "ignore",
       stdout: "ignore",
@@ -162,32 +163,28 @@ function writeIn(rootPath: string, file: string, text: string): void {
 }
 
 /** Writes the settings and the imports of `sourceFiles`. Returns whether the packages to install changed. */
-function writeSetup(rootPath: string, files: readonly string[], sourceFiles: readonly string[]): boolean {
+function writeSetup(
+  compiler: Compiler,
+  rootPath: string,
+  files: readonly string[],
+  sourceFiles: readonly string[],
+): boolean {
   writeIgnoreFile(rootPath);
   writeTsconfig(rootPath, files);
   const packageFiles = [...new Set(["package.json", ...files.filter((file) => file.endsWith("/package.json"))])];
-  const needs = rewriteImports({ rootPath, packageFiles, sourceFiles });
+  const needs = rewriteImports({ compiler, rootPath, packageFiles, sourceFiles });
   return packageFiles.map((file) => writePackageFile(rootPath, file, needs)).includes(true);
 }
 
-/** Sets up a copy of a whole project, so the check can tell what would be left for an agent to clean up. */
-export function setUpCopy(rootPath: string, files: readonly string[]): void {
-  const sourceFiles = files.filter((file) => SOURCE_FILE.test(file));
-  writeSetup(rootPath, files, sourceFiles);
-  formatFiles(rootPath, sourceFiles);
-}
-
 /**
- * Conductor owns how a project is set up: the compiler settings, what `#src`
- * means, how files import each other, what git leaves out, and how code is laid
- * out on the page. It writes them before the agent starts and again before its
- * work is checked, so what an agent does to these files lasts until then and no
- * longer.
+ * `conduct fix`: the compiler settings, what `#src` means, how files import each
+ * other, what git leaves out, and how code is laid out on the page.
  */
 export const prepareProject: ProjectPreparation = (rootPath, scope = "changed") => {
   const files = pathsOf(rootPath, ["ls-files", "--cached", "--others", "--exclude-standard"]);
   const allSources = scope === "all" ? files.filter((file) => SOURCE_FILE.test(file)) : [];
-  if (writeSetup(rootPath, files, [...new Set([...allSources, ...changedPaths(rootPath)])])) installPackages(rootPath);
+  const written = [...new Set([...allSources, ...changedPaths(rootPath)])];
+  if (withCompiler(rootPath, (compiler) => writeSetup(compiler, rootPath, files, written))) installPackages(rootPath);
   formatFiles(
     rootPath,
     [...new Set([...allSources, ...changedPaths(rootPath)])].filter((file) => existsSync(join(rootPath, file))),

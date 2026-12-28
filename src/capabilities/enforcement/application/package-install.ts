@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { openProjectCommand } from "#src/runtime/program/project-command.ts";
+import { openProjectCommand } from "#src/shared/closed-box/project-command.ts";
 import { asRecord } from "#src/shared/core.ts";
 
 /** A registry that answers needs seconds; one that does not must not hold the check. */
@@ -68,7 +68,7 @@ function hasPackages(root: string, packageDir: string, names: readonly string[])
  * Gives the checked tree the packages its package.json files declare, for type
  * declarations only: no package script ever runs. The project's installed
  * packages are linked when they hold every declared package. They often do
- * not: the agent installs in its own worktree, which is gone by now, so a new
+ * not: whoever wrote the commit may have installed in another working copy, so a new
  * dependency exists nowhere else. Then Conductor installs them itself.
  *
  * Returns why the packages could not be installed, or null.

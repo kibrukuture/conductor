@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { readTargetTree, releaseTargetTree } from "#src/capabilities/enforcement/application/target-tree.ts";
 import { CHECK_RULES, type CheckRule } from "#src/capabilities/enforcement/domain/rule-catalog.ts";
 import type { CheckDiagnostic } from "#src/capabilities/enforcement/domain/verdict.ts";
-import { openProjectCommand } from "#src/runtime/program/project-command.ts";
+import { openProjectCommand } from "#src/shared/closed-box/project-command.ts";
+import { withoutSecrets } from "#src/shared/secret-shapes.ts";
 
 export interface TestFailure extends CheckDiagnostic {
   /** The names of the tests that failed, when Bun got as far as naming them. */
@@ -70,7 +71,7 @@ export const runProjectTests: ProjectTestRun = async (targetRoot, ref) => {
         child.exited,
       ]);
       const fullOutput = `${stdout}\n${stderr}`.trim();
-      const output = fullOutput.slice(-OUTPUT_CHARS);
+      const output = withoutSecrets(fullOutput).slice(-OUTPUT_CHARS);
       if (child.signalCode !== null)
         return finding(CHECK_RULES.testsFailed, `they were stopped after 10 minutes\n${output}`);
       if (ranCount(reportPath) === 0) return finding(CHECK_RULES.noTests, output);

@@ -1,5 +1,5 @@
-import type { Node } from "typescript-compiler";
-import * as ts from "typescript-compiler";
+import type { Node } from "typescript/ast";
+import * as ts from "typescript/ast";
 
 const TEST_SOURCES: ReadonlySet<string> = new Set(["bun:test", "node:test", "vitest", "@jest/globals"]);
 export const TEST_NAMES: ReadonlySet<string> = new Set(["test", "it", "describe", "suite"]);
@@ -12,8 +12,10 @@ export interface FileNames {
   readonly localNames: Set<string>;
 }
 
-function isTestSource(node: Node): boolean {
-  return ts.isStringLiteral(node) && TEST_SOURCES.has(node.text);
+/** Whether a name comes from a package of tests. */
+function isTestSource(importedName: Node): boolean {
+  const path = ts.findAncestor(importedName, ts.isImportDeclaration)?.moduleSpecifier;
+  return path !== undefined && ts.isStringLiteral(path) && TEST_SOURCES.has(path.text);
 }
 
 /** Which names of the file stand for test functions. */
@@ -22,18 +24,18 @@ export function readNames(sourceFile: ts.SourceFile): FileNames {
   const visit = (node: Node): void => {
     if (ts.isImportSpecifier(node)) {
       const hasTestName = TEST_NAMES.has((node.propertyName ?? node.name).text);
-      const isTestName = hasTestName && isTestSource(node.parent.parent.parent.moduleSpecifier);
+      const isTestName = hasTestName && isTestSource(node);
       (isTestName ? names.testNames : names.localNames).add(node.name.text);
     } else if (ts.isNamespaceImport(node)) {
-      (isTestSource(node.parent.parent.moduleSpecifier) ? names.moduleNames : names.localNames).add(node.name.text);
+      (isTestSource(node) ? names.moduleNames : names.localNames).add(node.name.text);
     } else if (
-      (ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isFunctionDeclaration(node)) &&
+      (ts.isVariableDeclaration(node) || ts.isParameterDeclaration(node) || ts.isFunctionDeclaration(node)) &&
       node.name &&
       ts.isIdentifier(node.name)
     ) {
       names.localNames.add(node.name.text);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   for (const name of TEST_NAMES) if (!names.localNames.has(name)) names.testNames.add(name);
@@ -65,10 +67,10 @@ export function listTestCalls(sourceFile: ts.SourceFile): ts.CallExpression[] {
   const testCalls: ts.CallExpression[] = [];
   const visit = (node: Node): void => {
     if (ts.isCallExpression(node) && startsAtTest(node.expression, names) && !isGroup(node.expression)) {
-      const hasBody = node.arguments.some((argument) => !ts.isStringLiteralLike(argument));
+      const hasBody = node.arguments.some((argument) => !ts.isStringLiteralLikeNode(argument));
       if (hasBody && node.arguments.length > 1) testCalls.push(node);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   return testCalls;

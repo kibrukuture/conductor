@@ -6,6 +6,7 @@ import {
   type CheckDiagnostic,
   findMissingEntry,
   PROJECT_RULES,
+  proveTests,
   runConductorCheck,
   runProjectTests,
   type SOURCE_RULES,
@@ -41,12 +42,66 @@ const CHEATS: Readonly<Record<OtherRule, Cheat>> = {
     "src/a.ts":
       "export function price(a: 's' | 'm'): number { let sum = 0; switch (a) { case 's': sum = 1; } return sum; }\n",
   },
+  testWithoutComparison: {
+    "src/a.ts": CLEAN_SOURCE,
+    "test/a.test.ts":
+      'import { test } from "bun:test";\nimport { portOf } from "#src/a.ts";\ntest("port", () => { portOf({ port: 1 }); });\n',
+    "package.json": JSON.stringify({ name: "x", imports: { "#src/*": "./src/*" } }),
+  },
   typeError: { "src/a.ts": 'export const port: number = "three";\n' },
   unsupportedFile: { "src/a.ts": CLEAN_SOURCE, "src/b.js": "export const b = 1;\n" },
   noSourceFiles: { "README.md": "# nothing\n" },
   packagesMissing: {
     "src/a.ts": CLEAN_SOURCE,
     "package.json": JSON.stringify({ name: "x", dependencies: { units: "file:./nowhere" } }),
+  },
+  secret: {
+    "src/a.ts": CLEAN_SOURCE,
+    "notes/setup.txt": `key: ${["sk", "proj", "A1b2C3d4E5f6G7h8I9j0K1l2"].join("-")}\n`,
+  },
+  brokenOwnRule: {
+    "src/a.ts": CLEAN_SOURCE,
+    "conductor.rules.json": JSON.stringify({
+      rules: [
+        {
+          id: "OWN-NEVER",
+          message: "this one never catches anything",
+          fix: "nothing to do about it",
+          patterns: ["neverWritten()"],
+          bad: ["alsoNotCaught();"],
+          good: ["fine();"],
+        },
+      ],
+    }),
+  },
+  removedTest: () => {
+    const path = "test/a.test.ts";
+    const root = fixtureRepo({
+      "package.json": JSON.stringify({ name: "x", imports: { "#src/*": "./src/*" } }),
+      "src/a.ts": CLEAN_SOURCE,
+      [path]:
+        'import { expect, test } from "bun:test";\nimport { portOf } from "#src/a.ts";\ntest("port", () => { expect(portOf({ port: 1 })).toBe(1); });\n',
+    });
+    const base = git(root, ["rev-parse", "HEAD"]);
+    rmSync(join(root, path));
+    git(root, ["commit", "-q", "-a", "-m", "without its test"]);
+    return [...runConductorCheck(root, { ref: "HEAD", base }).diagnostics];
+  },
+  gateChanged: () => {
+    const workflow = ".github/workflows/conductor.yml";
+    const root = fixtureRepo({ "src/a.ts": CLEAN_SOURCE, [workflow]: "on: push\n" });
+    git(root, ["rm", "-q", workflow]);
+    git(root, ["commit", "-q", "-m", "without it"]);
+    return [...runConductorCheck(root, { ref: "HEAD", base: "HEAD~1" }).diagnostics];
+  },
+  blindTest: async () => {
+    const root = fixtureRepo({
+      "package.json": JSON.stringify({ name: "x", type: "module", imports: { "#src/*": "./src/*" } }),
+      "src/a.ts": "export const isAdult = (age: number): boolean => age >= 18;\n",
+      "test/a.test.ts":
+        'import { expect, test } from "bun:test";\nimport { isAdult } from "#src/a.ts";\ntest("grown up", () => { expect(isAdult(40)).toBe(true); });\n',
+    });
+    return [...(await proveTests(root, { ref: "HEAD", base: null, limit: 20 })).findings];
   },
   dirtyTree: () => {
     const root = fixtureRepo({ "src/a.ts": CLEAN_SOURCE });

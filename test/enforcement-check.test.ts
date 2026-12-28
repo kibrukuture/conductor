@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type CheckVerdict, runConductorCheck, scanSyntax } from "#src/capabilities/enforcement/index.ts";
-import { CLEAN_SOURCE, commitAll, fixtureRepo, git, writeFiles } from "#test/enforcement-fixtures.ts";
+import { type CheckVerdict, runConductorCheck } from "#src/capabilities/enforcement/index.ts";
+import { CLEAN_SOURCE, commitAll, fixtureRepo, git, scanSyntax, writeFiles } from "#test/enforcement-fixtures.ts";
 
 /** Each finding as "RULE file:line:col", so a test can name the exact site. */
 function sitesOf(verdict: CheckVerdict): string[] {

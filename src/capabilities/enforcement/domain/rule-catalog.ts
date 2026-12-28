@@ -14,6 +14,9 @@ export interface SourceRule extends CheckRule {
   readonly goodExamples: readonly string[];
 }
 
+/** Bumped whenever a rule is added, removed or changes meaning. */
+export const RULES_VERSION = "cts-14";
+
 function rule(id: string, message: string, fixRecipe: string): CheckRule {
   return { id, message, fixRecipe };
 }
@@ -30,7 +33,7 @@ function source(
 
 /**
  * The rules read from the syntax alone. A rule without both kinds of example
- * fails the build, and the agent's prompt is generated from this list.
+ * fails the build, and `conduct rules` is generated from this list.
  */
 export const SOURCE_RULES = {
   syntax: {
@@ -256,14 +259,32 @@ export const SOURCE_RULES = {
       "const a = Object.entries(target);",
     ],
   ),
+  idleLine: source(
+    "CTS-IDLE-LINE",
+    "this line does nothing; it was meant to do something, or a call is missing its brackets",
+    "Finish what it was meant to do, or delete it.",
+    ["const names = ['a'];\nnames.length;", "const stop = (): void => run();\nstop;", "f() === 2;"],
+    ["names.push(1);", "void box.offsetHeight;", "isOpen && close();", '"use client";'],
+  ),
   emptyCatch: source(
     "CTS-EMPTY-CATCH",
     "an empty `catch` is not allowed; the failure disappears and nobody learns of it",
     "Say in code what a failure means here: return a value, record it, or throw. If nothing can fail, remove the `try`.",
-    ["try { run(); } catch {}", "try { run(); } catch (error) { /* ignore */ }"],
+    [
+      "try { run(); } catch {}",
+      "try { run(); } catch (error) { /* ignore */ }",
+      "try { run(); } catch { void 0; }",
+      "try { run(); } catch (error) { error; }",
+      "function f(): void { try { run(); } catch { return; } }",
+      "void run().catch(() => undefined);",
+      "await run().catch(() => {});",
+    ],
     [
       "function f(): string | null { try { return run(); } catch { return null; } }",
       "try { run(); } catch (error) { report(error); }",
+      "function f(): void { try { run(); } catch { return; } stop(); }",
+      "const text = await run().catch(() => undefined);",
+      "void run().catch(report);",
       "try { run(); } finally { stop(); }",
     ],
   ),
@@ -389,6 +410,11 @@ export const CHECK_RULES = {
     "this `switch` does not say what happens in every case",
     "Add the missing cases. Use `default` only when everything else is really handled the same way.",
   ),
+  testWithoutComparison: rule(
+    "CTS-TEST-NO-COMPARISON",
+    "this test runs the code and compares nothing, so it passes with a wrong answer",
+    "Compare what comes back: `expect(total).toBe(3)`. If the point is that it fails or does not, say so: `await expect(run()).rejects.toThrow(...)` or `expect(() => run()).not.toThrow()`.",
+  ),
   typeError: rule(
     "CTS-TSC",
     "type error under Conductor's strict compiler settings",
@@ -398,6 +424,31 @@ export const CHECK_RULES = {
     "CTS-UNSUPPORTED-FILE",
     "JavaScript source files cannot be verified",
     "Rewrite the file in TypeScript (.ts or .tsx).",
+  ),
+  secret: rule(
+    "CTS-SECRET",
+    "this looks like a real key or password, and whoever reads the code can use it",
+    "Take it out, read it from the environment, and replace the key where it was made: it is known from now on, also when a later commit removes it. An example is written so that nobody can take it for a real one, such as `sk-...`.",
+  ),
+  removedTest: rule(
+    "CTS-TEST-REMOVED",
+    "a test is gone, but what it tests is still there",
+    "Put it back and make it pass. If the project should behave differently now, change what the test expects.",
+  ),
+  brokenOwnRule: rule(
+    "CTS-OWN-RULE",
+    "a rule in conductor.rules.json does not hold what it promises",
+    "Its pattern has to match every bad example and none of the good ones. Correct the pattern or the examples.",
+  ),
+  gateChanged: rule(
+    "CTS-GATE-CHANGED",
+    "this change loosens what judges the project",
+    "Leave it as it was. If the owner of the project wants it changed, the owner merges it, knowing that this check says no.",
+  ),
+  blindTest: rule(
+    "CTS-TEST-BLIND",
+    "the program was broken here on purpose, and every test still passed",
+    "Write a test that fails when this line does the wrong thing: one for the value on each side of the border, or for the case this condition is about.",
   ),
   dirtyTree: rule(
     "CTS-DIRTY-TREE",

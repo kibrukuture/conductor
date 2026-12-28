@@ -1,13 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { composePrompt } from "#src/agent/prompt.ts";
-import {
-  CHECK_RULES,
-  renderCodeRules,
-  runConductorCheck,
-  SOURCE_RULES,
-  scanSyntax,
-} from "#src/capabilities/enforcement/index.ts";
-import { CLEAN_SOURCE, fixtureRepo, writeFiles } from "#test/enforcement-fixtures.ts";
+import { CHECK_RULES, renderCodeRules, runConductorCheck, SOURCE_RULES } from "#src/capabilities/enforcement/index.ts";
+import { CLEAN_SOURCE, fixtureRepo, scanSyntax, writeFiles } from "#test/enforcement-fixtures.ts";
 
 function ruleIds(source: string, file = "src/a.ts"): string[] {
   return scanSyntax(source, file).map((diagnostic) => diagnostic.ruleId);
@@ -126,24 +119,12 @@ export async function list(names: readonly string[]): Promise<string> {
   });
 });
 
-describe("the agent is told the rules", () => {
-  test("the text names every rule and is never cut to fit", () => {
+describe("the rules in words", () => {
+  test("the text names every rule", () => {
     const text = renderCodeRules();
     for (const rule of Object.values(SOURCE_RULES)) expect(text).toContain(`${rule.id}: `);
     expect(text).toContain(`${CHECK_RULES.unsupportedFile.id}: `);
     expect(text).toContain("`enum`");
-    const prompt = composePrompt(
-      {
-        goal: "g",
-        step: { key: "s", title: "t", description: "d" },
-        acceptance: [],
-        constraints: [],
-        codeRules: text,
-        verification: { command: "true", expected: "exit 0" },
-      },
-      { tokenBudget: 1, delta: true },
-    );
-    expect(prompt.text).toContain(text);
   });
 });
 
@@ -250,7 +231,8 @@ export const text: unknown = typeof tool === "function" ? tool("a") : null;
       ([name, source]) => [`src/${name.replace(" ", "-").toLowerCase()}.ts`, prelude + source] as const,
     );
     const good = `${prelude}
-export async function start(): Promise<void> { await run(); run().catch(() => 0); void run(); }
+export async function start(): Promise<void> { await run(); run().catch(report); void run(); }
+function report(error: unknown): void { console.error(error); }
 export function chain(): Promise<number> { return run().then((count) => count + 1, () => 0); }
 export function size(list: readonly string[], a?: number): number { return list.length ? (a ?? 5) : a !== undefined ? a : 0; }
 export function price(a: "s" | "m"): number { switch (a) { case "s": return 1; case "m": return 2; } }

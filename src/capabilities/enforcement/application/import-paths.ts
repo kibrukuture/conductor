@@ -1,7 +1,8 @@
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, posix } from "node:path";
-import type { Node } from "typescript-compiler";
-import * as ts from "typescript-compiler";
+import type { Node } from "typescript/ast";
+import * as ts from "typescript/ast";
+import type { Compiler } from "#src/capabilities/enforcement/application/compiler.ts";
 import { workspacePackages } from "#src/capabilities/enforcement/application/package-install.ts";
 import { importedPath } from "#src/capabilities/enforcement/application/trap-rules.ts";
 
@@ -14,6 +15,7 @@ export interface ImportNeeds {
 }
 
 export interface ImportRewrite {
+  readonly compiler: Compiler;
   readonly rootPath: string;
   /** The files whose imports are written anew. */
   readonly sourceFiles: readonly string[];
@@ -57,16 +59,17 @@ function note(needs: Map<string, Set<string>>, packageDir: string, name: string)
 }
 
 /** The module names written in a file, at their place in the text. */
-function listModuleNames(sourceFile: ts.SourceFile): ts.StringLiteralLike[] {
-  const literals: ts.StringLiteralLike[] = [];
+function listModuleNames(sourceFile: ts.SourceFile): ts.StringLiteralLikeNode[] {
+  const literals: ts.StringLiteralLikeNode[] = [];
   const visit = (node: Node): void => {
     const path = importedPath(node);
-    if (path && ts.isStringLiteralLike(path)) literals.push(path);
+    if (path && ts.isStringLiteralLikeNode(path)) literals.push(path);
     if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
       const [first] = node.arguments;
-      if (first && ts.isStringLiteralLike(first) && MODULE_CALLS.has(node.expression.name.text)) literals.push(first);
+      if (first && ts.isStringLiteralLikeNode(first) && MODULE_CALLS.has(node.expression.name.text))
+        literals.push(first);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   return literals;
@@ -79,7 +82,7 @@ function listModuleNames(sourceFile: ts.SourceFile): ts.StringLiteralLike[] {
  * habit it is: the package's `src` folder, or the package itself. An import
  * that leads to no file is left alone; the check says what is wrong with it.
  */
-export function rewriteImports({ rootPath, sourceFiles, packageFiles }: ImportRewrite): ImportNeeds {
+export function rewriteImports({ compiler, rootPath, sourceFiles, packageFiles }: ImportRewrite): ImportNeeds {
   const needs: ImportNeeds = { folders: new Map(), packages: new Map() };
   const packageDirs = new Set(packageFiles.map((path) => posix.dirname(path)));
   const ownPackages = workspacePackages(rootPath, packageFiles);
@@ -120,8 +123,7 @@ export function rewriteImports({ rootPath, sourceFiles, packageFiles }: ImportRe
     const path = join(rootPath, file);
     if (!SOURCE_FILE.test(file) || !existsSync(path)) continue;
     const before = readFileSync(path, "utf8");
-    const kind = file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-    const sourceFile = ts.createSourceFile(file, before, ts.ScriptTarget.Latest, true, kind);
+    const sourceFile = compiler.parse(file, before);
     const packageDir = packageDirOf(file, packageDirs);
     let after = before;
     // From the end, so the places still to come stay where they are.

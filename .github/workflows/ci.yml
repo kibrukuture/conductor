@@ -14,87 +14,74 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  shard:
-    name: shard ${{ matrix.shard }}/${{ strategy.job-total }}
+  # The whole suite, against the source and against the one file made from it.
+  test:
+    name: test linux
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4]
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
+    timeout-minutes: 20
+    steps: &test-steps
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .bun-version
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Install Chromium and system dependencies
-        run: bunx playwright install --with-deps chromium
-
-      - name: Install terminal recording tools
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Install the closed box
+        if: runner.os == 'Linux'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg fonts-dejavu-core
-          curl -fsSL https://github.com/asciinema/asciinema/releases/latest/download/asciinema-x86_64-unknown-linux-gnu -o /tmp/asciinema
-          sudo install -m 0755 /tmp/asciinema /usr/local/bin/asciinema
-          curl -fsSL https://github.com/asciinema/agg/releases/latest/download/agg-x86_64-unknown-linux-gnu -o /tmp/agg
-          sudo install -m 0755 /tmp/agg /usr/local/bin/agg
-          asciinema --version
-          agg --version
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bubblewrap
+          sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - run: bun scripts/build-binary.ts dist
+      - run: bun test --timeout 60000
+      - name: The same commands with the one file
+        run: bun run test:built
+        env:
+          CONDUCTOR_TEST_PROGRAM: ${{ github.workspace }}/dist/conduct
+      - uses: actions/upload-artifact@v6
+        with:
+          name: conduct-${{ runner.os }}
+          path: dist
+          retention-days: 7
 
-      # Not --parallel: on Linux a parallel worker that touches process.stdout
-      # and process.stderr (Playwright does on import) fails with EEXIST from
-      # epoll_ctl in Bun 1.4.5. macOS is unaffected; the local suite stays parallel.
-      - name: Run shard
-        # One shard takes under a minute; a stall fails here, not at the job limit.
-        timeout-minutes: 10
-        run: bun test --shard=${{ matrix.shard }}/${{ strategy.job-total }} --timeout=30000
+  # The same on a Mac. GitHub is often short of Macs and cancels the job before it starts,
+  # so it shows its result and holds up no merge. Run the tests on a Mac before merging.
+  test-mac:
+    name: test mac
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps: *test-steps
 
-  # The static checks need none of the tests, so they run beside the shards
-  # instead of waiting for all four to finish.
   checks:
     name: checks
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun run typecheck
+      - run: bun run lint
+      - name: Conductor judges itself
+        run: bun bin/conductor.ts check . --ref HEAD
 
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Full gate checks
-        run: bun run gate:checks
-
-  # The one required check. It passes only when every shard and the static
-  # checks passed; a skipped, cancelled or failed job fails it.
+  # The one required check: Linux and the static checks. A skipped, cancelled or failed job fails it.
   gate:
     name: gate
-    needs: [shard, checks]
+    needs: [test, checks]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Require every shard and the checks
-        if: needs.shard.result != 'success' || needs.checks.result != 'success'
+      - if: needs.test.result != 'success' || needs.checks.result != 'success'
         run: |
-          echo "shards: ${{ needs.shard.result }}, checks: ${{ needs.checks.result }}"
+          echo "tests: ${{ needs.test.result }}, checks: ${{ needs.checks.result }}"
           exit 1
-
-      - name: All passed
-        run: echo "every shard and the static checks passed"
+      - run: echo "all tests and checks passed"
