@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Brings the commit GitHub would make by merging, and the one before it, into a
+# repository without a working folder: nothing is checked out, so nothing in it can run.
+set -euo pipefail
+
+folder="$RUNNER_TEMP/conductor-project"
+rm -rf "$folder"
+git init --quiet --bare "$folder"
+login=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+
+fetch() {
+  # The login is handed over for this one command and written down nowhere.
+  GIT_CONFIG_COUNT=1 \
+    GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" \
+    GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $login" \
+    git -C "$folder" fetch --quiet --no-tags --depth=2 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$1"
+}
+
+if [ -z "$PULL_NUMBER" ]; then
+  fetch "$GITHUB_SHA"
+else
+  # GitHub makes the merge a moment after a push. An older one would be about older code.
+  for _ in 1 2 3 4 5 6 7 8 9 10 end; do
+    if fetch "refs/pull/$PULL_NUMBER/merge" && [ "$(git -C "$folder" rev-parse 'FETCH_HEAD^2')" = "$PULL_HEAD" ]; then
+      break
+    fi
+    if [ "$_" = end ]; then
+      echo "::error title=Conductor::GitHub has no merge of $PULL_HEAD. If the branch conflicts with the one it goes into, resolve that first."
+      exit 1
+    fi
+    sleep 3
+  done
+fi
+
+commit=$(git -C "$folder" rev-parse FETCH_HEAD)
+echo "CONDUCTOR_REF=$commit" >>"$GITHUB_ENV"
+if before=$(git -C "$folder" rev-parse --verify --quiet "$commit^1"); then
+  echo "CONDUCTOR_BASE=--base=$before" >>"$GITHUB_ENV"
+else
+  echo "CONDUCTOR_BASE=" >>"$GITHUB_ENV"
+fi

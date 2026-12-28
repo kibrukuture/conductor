@@ -85,6 +85,33 @@ function canonical(path: string): string {
   }
 }
 
+export interface SortedFiles {
+  readonly files: readonly string[];
+  readonly sourceFiles: readonly string[];
+  readonly diagnostics: readonly CheckDiagnostic[];
+}
+
+/** Which files are judged, and which cannot be. What sets up an agent is no part of the program. */
+export function sortFiles(entries: readonly { readonly path: string; readonly isLink: boolean }[]): SortedFiles {
+  const files: string[] = [];
+  const sourceFiles: string[] = [];
+  const diagnostics: CheckDiagnostic[] = [];
+  for (const { path, isLink } of entries) {
+    if (isAgentSetup(path)) continue;
+    const isSource = TYPESCRIPT_SOURCE.test(path);
+    if (JAVASCRIPT_SOURCE.test(path)) diagnostics.push(finding(CHECK_RULES.unsupportedFile, path));
+    else if (DECLARATION_SOURCE.test(path)) diagnostics.push(finding(CHECK_RULES.declare, path));
+    else if (isLink) {
+      if (isSource) diagnostics.push(finding(CHECK_RULES.unsupportedFile, path, "a symlinked source file"));
+    } else {
+      files.push(path);
+      if (isSource) sourceFiles.push(path);
+    }
+  }
+  if (sourceFiles.length === 0) diagnostics.push(finding(CHECK_RULES.noSourceFiles, "."));
+  return { files, sourceFiles, diagnostics };
+}
+
 function failed(root: string, diagnostic: CheckDiagnostic, treeHash: string | null = null): TargetTree {
   return { root, checkRoot: null, treeHash, sourceFiles: [], files: [], diagnostics: [diagnostic] };
 }
@@ -156,38 +183,21 @@ export function readTargetTree(targetRoot: string, ref: string | null): TargetTr
   const entries = treeEntries(root, commitId);
   if (entries === null) return failed(root, finding(CHECK_RULES.checkerFailed, ".", "git ls-tree failed"), treeHash);
 
-  const diagnostics: CheckDiagnostic[] = ref === null ? dirtyEntries(root) : [];
-  const sourceFiles: string[] = [];
-  const fileEntries: TreeEntry[] = [];
-  for (const entry of entries) {
-    if (entry.type !== "blob" || isAgentSetup(entry.path)) continue;
-    const isSource = TYPESCRIPT_SOURCE.test(entry.path);
-    if (JAVASCRIPT_SOURCE.test(entry.path)) {
-      diagnostics.push(finding(CHECK_RULES.unsupportedFile, entry.path));
-    } else if (DECLARATION_SOURCE.test(entry.path)) {
-      diagnostics.push(finding(CHECK_RULES.declare, entry.path));
-    } else if (entry.mode === SYMLINK_MODE) {
-      if (isSource) diagnostics.push(finding(CHECK_RULES.unsupportedFile, entry.path, "a symlinked source file"));
-    } else {
-      fileEntries.push(entry);
-      if (isSource) sourceFiles.push(entry.path);
-    }
-  }
-  if (sourceFiles.length === 0) {
-    diagnostics.push(finding(CHECK_RULES.noSourceFiles, "."));
-    return { root, checkRoot: null, treeHash, sourceFiles, files: [], diagnostics };
-  }
+  const blobs = entries.filter((entry) => entry.type === "blob");
+  const sorted = sortFiles(blobs.map((entry) => ({ path: entry.path, isLink: entry.mode === SYMLINK_MODE })));
+  const { files, sourceFiles } = sorted;
+  const diagnostics = [...(ref === null ? dirtyEntries(root) : []), ...sorted.diagnostics];
+  if (sourceFiles.length === 0) return { root, checkRoot: null, treeHash, sourceFiles, files: [], diagnostics };
+  const known = new Set(files);
+  const fileEntries = blobs.filter((entry) => known.has(entry.path));
   const checkRoot = realpathSync(mkdtempSync(join(tmpdir(), "conductor-check-")));
   if (!materialise(root, fileEntries, checkRoot)) {
     rmSync(checkRoot, { recursive: true, force: true });
     return failed(root, finding(CHECK_RULES.checkerFailed, ".", "git cat-file failed"), treeHash);
   }
-  const packageFiles = fileEntries
-    .map((entry) => entry.path)
-    .filter((path) => path === "package.json" || path.endsWith("/package.json"));
+  const packageFiles = files.filter((path) => path === "package.json" || path.endsWith("/package.json"));
   const installFailure = providePackages(root, checkRoot, packageFiles);
   if (installFailure) diagnostics.push(finding(CHECK_RULES.packagesMissing, "package.json", installFailure));
-  const files = fileEntries.map((entry) => entry.path);
   return { root, checkRoot, treeHash, sourceFiles, files, diagnostics };
 }
 

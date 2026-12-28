@@ -4,7 +4,7 @@ import { describeScope, runConductorCheck } from "#src/capabilities/enforcement/
 import { fixtureRepo } from "#test/enforcement-fixtures.ts";
 import { HOSTILE_PROJECTS } from "#test/hostile-projects.ts";
 
-describe("ten projects that try to get past the check", () => {
+describe("twelve projects that try to get past the check", () => {
   for (const project of HOSTILE_PROJECTS) {
     test(`${project.name}: ${project.trick}`, () => {
       const root = fixtureRepo(project.files);

@@ -3,7 +3,6 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import {
   COMPILER_OPTIONS,
-  findScriptCommand,
   prepareProject,
   runConductorCheck,
   runProjectTests,
@@ -142,7 +141,7 @@ export const page: Sum = { total: sum + useSum + ENV + price + again + gone };
     expect(readFileSync(join(root, "web/src/old.ts"), "utf8")).toContain('"./lib/sum"');
   });
 
-  test("a package.json that cannot be read is left for the agent to repair", () => {
+  test("a package.json that cannot be read is left for its writer to repair", () => {
     const root = setupWith({ "src/a.ts": CLEAN_SOURCE, "package.json": "{ broken" });
     prepareProject(root);
     expect(readFileSync(join(root, "package.json"), "utf8")).toBe("{ broken");
@@ -206,32 +205,5 @@ describe("the project's tests", () => {
     const root = projectWith({ "src/a.ts": CLEAN_SOURCE });
     writeFiles(root, { "test/a.test.ts": passing });
     expect((await runProjectTests(root, "HEAD"))?.ruleId).toBe("CTS-NO-TESTS");
-  });
-});
-
-describe("a script of package.json is no proof", () => {
-  test("it is found in a line of commands", () => {
-    for (const line of [
-      "npm test",
-      "npm run build",
-      "bun run check",
-      "bun run check && bun test",
-      "cd web && CI=1 pnpm test",
-      "yarn build",
-    ]) {
-      expect(findScriptCommand(line)).not.toBeNull();
-    }
-  });
-
-  test("a program named by its file or its own name is fine", () => {
-    for (const line of [
-      "bun test",
-      "bun run src/cli.ts add",
-      "bun src/cli.ts",
-      "npm install zod",
-      "grep -q 'npm test' a",
-    ]) {
-      expect(findScriptCommand(line)).toBeNull();
-    }
   });
 });

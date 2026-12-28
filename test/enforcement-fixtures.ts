@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { Compiler, scanSource } from "#src/capabilities/enforcement/index.ts";
 
 /**
  * Tiny git repositories for the Conductor check, built at test time so no
@@ -52,3 +53,16 @@ export function portOf(settings: Settings): number {
   return settings.port;
 }
 `;
+
+/** One compiler for all tests of a file; it ends with them. */
+const COMPILER = new Compiler("/");
+process.on("exit", () => COMPILER.close());
+
+export function parseText(file: string, text: string) {
+  return COMPILER.parse(file, text);
+}
+
+/** The findings of one file that exists only as text. */
+export function scanSyntax(source: string, file: string, packageDir = "") {
+  return scanSource(COMPILER.parse(file, source), file, packageDir);
+}

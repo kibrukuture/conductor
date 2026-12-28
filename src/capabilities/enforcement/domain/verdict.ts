@@ -12,12 +12,22 @@ export interface CheckDiagnostic {
   readonly column: number;
   readonly message: string;
   readonly fixRecipe: string;
+  /** The line as it stands in the file. Missing where a line says nothing, or holds what nobody should repeat. */
+  readonly code?: string;
 }
 
 /** What the verdict is about. Code it says nothing about is named, so silence is never taken for a pass. */
 export interface CheckScope {
   readonly apps: readonly { readonly folder: string; readonly kind: string; readonly fileCount: number }[];
   readonly notChecked: readonly { readonly language: string; readonly fileCount: number }[];
+}
+
+/** Where to begin when one mistake breaks many files. */
+export interface FirstFix {
+  readonly file: string;
+  readonly line: number;
+  /** How many findings are in files that use this one. */
+  readonly findingCount: number;
 }
 
 export interface CheckVerdict {
@@ -29,6 +39,7 @@ export interface CheckVerdict {
   readonly durationMs: number;
   /** Missing when nothing could be looked at. */
   readonly scope?: CheckScope;
+  readonly firstFix?: FirstFix;
 }
 
 /** The only pass condition. Exhaustive on purpose: a new state must be decided here. */

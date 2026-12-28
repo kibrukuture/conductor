@@ -1,6 +1,6 @@
 import { posix } from "node:path";
-import type { Expression, Identifier, Node, Statement } from "typescript-compiler";
-import * as ts from "typescript-compiler";
+import type { Expression, Identifier, Node, Statement } from "typescript/ast";
+import * as ts from "typescript/ast";
 import { CHECK_RULES, type CheckRule } from "#src/capabilities/enforcement/domain/rule-catalog.ts";
 
 /** Code that compiles and still does the wrong thing: the traps of JavaScript itself. */
@@ -53,7 +53,7 @@ function relativeImportRule(path: string, file: string, packageDir: string): Che
 function importRule(node: Node, file: string, packageDir: string): CheckRule | null {
   const path = importedPath(node);
   if (!path) return null;
-  if (!ts.isStringLiteralLike(path)) return CHECK_RULES.importPath;
+  if (!ts.isStringLiteralLikeNode(path)) return CHECK_RULES.importPath;
   return RELATIVE_PATH.test(path.text) ? relativeImportRule(path.text, file, packageDir) : null;
 }
 
@@ -93,7 +93,7 @@ function isPlainThrow(node: Node): boolean {
   const thrownNode = unwrapped(node.expression);
   if (ts.isBinaryExpression(thrownNode)) return thrownNode.operatorToken.kind === K.PlusToken;
   return (
-    ts.isStringLiteralLike(thrownNode) ||
+    ts.isStringLiteralLikeNode(thrownNode) ||
     ts.isTemplateExpression(thrownNode) ||
     ts.isNumericLiteral(thrownNode) ||
     ts.isObjectLiteralExpression(thrownNode) ||
@@ -107,7 +107,7 @@ function isExported(topStatement: Statement): boolean {
   if (ts.isExportDeclaration(topStatement) || ts.isExportAssignment(topStatement)) return true;
   return (
     ts.canHaveModifiers(topStatement) &&
-    ts.getModifiers(topStatement)?.some((modifier) => modifier.kind === K.ExportKeyword) === true
+    topStatement.getModifiers()?.some((modifier) => modifier.kind === K.ExportKeyword) === true
   );
 }
 
@@ -181,7 +181,7 @@ function hasEffect(node: Node): boolean {
     ts.isYieldExpression(node) ||
     ts.isThrowStatement(node) ||
     ts.isBreakStatement(node) ||
-    ts.forEachChild(node, hasEffect) === true
+    node.forEachChild(hasEffect) === true
   );
 }
 
@@ -211,12 +211,39 @@ function isSilencedPromise(node: Node): boolean {
   if (!promise || ts.isIdentifier(promise) || ts.isPropertyAccessExpression(promise)) return false;
   const isUsed = (used: Node): boolean => {
     const parent = used.parent;
-    if (ts.isAwaitExpression(parent) || ts.isParenthesizedExpression(parent) || ts.isVoidExpression(parent)) {
-      return isUsed(parent);
-    }
+    // `void` throws the outcome away wherever it stands, also as the body of a function.
+    if (ts.isVoidExpression(parent)) return false;
+    if (ts.isAwaitExpression(parent) || ts.isParenthesizedExpression(parent)) return isUsed(parent);
     return !ts.isExpressionStatement(parent);
   };
   return !isUsed(node);
+}
+
+/** Signs after which the right side may still run something. */
+const GOING_ON: ReadonlySet<ts.SyntaxKind> = new Set([
+  K.AmpersandAmpersandToken,
+  K.BarBarToken,
+  K.QuestionQuestionToken,
+  K.CommaToken,
+]);
+
+/**
+ * A line that only names something, such as `names.length;`. `void` in front says
+ * that reading it is the point, and a text on its own is an order to the runtime.
+ */
+function isIdleLine(node: Node): boolean {
+  if (!ts.isExpressionStatement(node) || ts.isStringLiteral(node.expression)) return false;
+  const { expression } = node;
+  if (ts.isVoidExpression(expression) || isInSilentCatch(node)) return false;
+  // `load() === 2;` calls something, and asks a question nobody hears the answer to.
+  const isUnheard = ts.isBinaryExpression(expression) && !GOING_ON.has(expression.operatorToken.kind);
+  return !hasEffect(expression) || (isUnheard && expression.operatorToken.kind < K.FirstAssignment);
+}
+
+/** The whole block is reported already. */
+function isInSilentCatch(node: Node): boolean {
+  const clause = ts.findAncestor(node, ts.isCatchClause);
+  return clause !== undefined && !clause.block.statements.some(hasEffect);
 }
 
 /** The trap a node falls into, or null. `packageDir` is the folder of the package.json that covers the file. */
@@ -226,6 +253,7 @@ export function trapRule(node: Node, file: string, packageDir: string): CheckRul
   if (isDynamicCode(node)) return CHECK_RULES.dynamicCode;
   if (ts.isCatchClause(node) && !node.block.statements.some(hasEffect)) return CHECK_RULES.emptyCatch;
   if (isSilencedPromise(node)) return CHECK_RULES.emptyCatch;
+  if (isIdleLine(node)) return CHECK_RULES.idleLine;
   if (isLooseSchema(node)) return CHECK_RULES.looseSchema;
   if (isPlainThrow(node)) return CHECK_RULES.plainThrow;
   if (isModuleState(node)) return CHECK_RULES.moduleState;

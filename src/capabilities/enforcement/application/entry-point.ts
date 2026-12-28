@@ -42,7 +42,7 @@ export function isLoadedByOthers(packageText: string, packageDir: string, file: 
 }
 
 /** Whether a package.json says how its code is started or loaded, with files or packages that are there. */
-function hasEntry(packageText: string, packageDir: string, sourceFiles: readonly string[]): boolean {
+export function hasEntry(packageText: string, packageDir: string, sourceFiles: readonly string[]): boolean {
   const fields = asRecord(parseJson(packageText));
   if (!fields) return false;
   if (sourceFiles.some((file) => isLoadedByOthers(packageText, packageDir, file))) return true;

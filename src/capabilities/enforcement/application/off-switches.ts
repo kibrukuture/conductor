@@ -1,5 +1,5 @@
-import type { Node } from "typescript-compiler";
-import * as ts from "typescript-compiler";
+import type { Node } from "typescript/ast";
+import * as ts from "typescript/ast";
 import {
   type FileNames,
   listTestCalls,
@@ -115,7 +115,8 @@ function hasOffOption(callExpression: ts.CallExpression): boolean {
     (argument) =>
       ts.isObjectLiteralExpression(argument) &&
       argument.properties.some(
-        (property) => property.name && ts.isIdentifier(property.name) && OFF_NAMES.has(property.name.text),
+        (property) =>
+          "name" in property && property.name && ts.isIdentifier(property.name) && OFF_NAMES.has(property.name.text),
       ),
   );
 }
@@ -124,7 +125,7 @@ function hasOffOption(callExpression: ts.CallExpression): boolean {
 function takesOffSwitch(declaration: ts.VariableDeclaration): boolean {
   return (
     ts.isObjectBindingPattern(declaration.name) &&
-    declaration.name.elements.some((element) => OFF_NAMES.has((element.propertyName ?? element.name).getText()))
+    declaration.name.elements.some((element) => OFF_NAMES.has((element.propertyName ?? element.name)?.getText() ?? ""))
   );
 }
 
@@ -134,7 +135,7 @@ function isSwitchedOff(node: Node, names: FileNames): boolean {
   }
   if (ts.isElementAccessExpression(node)) {
     const key = node.argumentExpression;
-    return ts.isStringLiteralLike(key) && OFF_NAMES.has(key.text) && startsAtTest(node.expression, names);
+    return ts.isStringLiteralLikeNode(key) && OFF_NAMES.has(key.text) && startsAtTest(node.expression, names);
   }
   if (ts.isCallExpression(node)) {
     const target = node.expression;
@@ -161,7 +162,7 @@ export function findSwitchedOffTests(sourceFile: ts.SourceFile): TextFinding[] {
       const { initializer } = node;
       if (!ts.isCallExpression(initializer) && startsAtTest(initializer, names)) names.testNames.add(node.name.text);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   return findings;
@@ -171,7 +172,7 @@ function isLiteral(node: Node): boolean {
   if (ts.isIdentifier(node)) return node.text === "undefined";
   if (ts.isLiteralExpression(node) || ts.isToken(node)) return true;
   const childNodes: Node[] = [];
-  ts.forEachChild(node, (child) => void childNodes.push(child));
+  node.forEachChild((child) => void childNodes.push(child));
   return !ts.isCallExpression(node) && childNodes.every(isLiteral);
 }
 
@@ -191,7 +192,7 @@ function canFail(node: Node): boolean {
     ts.isTaggedTemplateExpression(node) ||
     ts.isAwaitExpression(node) ||
     ts.isThrowStatement(node);
-  return isWork || ts.forEachChild(node, canFail) === true;
+  return isWork || node.forEachChild(canFail) === true;
 }
 
 /** A test that runs nothing which could fail, and is not switched off: that is reported as what it is. */

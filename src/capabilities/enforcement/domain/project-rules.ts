@@ -161,6 +161,31 @@ export const PROJECT_RULES = {
       { "src/page.ts": `${A}export const metadata = 2;\n` },
     ],
   },
+  spareFile: {
+    id: "CTS-SPARE-FILE",
+    message: "nobody imports this file, and nothing names it, so it never runs",
+    fixRecipe: "Delete it. If something was meant to use it, import it there.",
+    badExamples: [
+      {
+        "package.json": '{ "main": "./src/a.ts", "imports": { "#src/*": "./src/*" } }',
+        "src/a.ts": A,
+        "src/left.ts": "export const left = 1;\n",
+      },
+    ],
+    goodExamples: [
+      {
+        "package.json": '{ "main": "./src/a.ts", "scripts": { "tidy": "bun src/tidy.ts" } }',
+        "src/a.ts": A,
+        "src/tidy.ts": "console.log(1);\n",
+      },
+      {
+        "package.json": '{ "main": "./src/a.ts" }',
+        "src/a.ts": 'export const start = (): Worker => new Worker(new URL("./far.ts", import.meta.url));\n',
+        "src/far.ts": "console.log(1);\n",
+      },
+      { "src/a.ts": A, "src/page.ts": "export const metadata = 2;\n" },
+    ],
+  },
   testOnlyExport: {
     id: "CTS-TEST-ONLY",
     message: "only tests use this, so the program never runs it",

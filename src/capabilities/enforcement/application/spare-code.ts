@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs";
 import { join, posix, relative, sep } from "node:path";
-import type { Node, Program, SourceFile, Statement, Symbol, TypeChecker } from "typescript-compiler";
-import * as ts from "typescript-compiler";
+import type { Node, SourceFile, Statement } from "typescript/ast";
+import * as ts from "typescript/ast";
+import { SymbolFlags } from "typescript/sync";
 import type { AppBorders } from "#src/capabilities/enforcement/application/app-borders.ts";
+import type { AppProgram, Question } from "#src/capabilities/enforcement/application/compiler.ts";
 import { isLoadedByOthers } from "#src/capabilities/enforcement/application/entry-point.ts";
-import { importedPath, TEST_PATH } from "#src/capabilities/enforcement/application/trap-rules.ts";
+import { TEST_PATH } from "#src/capabilities/enforcement/application/trap-rules.ts";
 import { PROJECT_RULES } from "#src/capabilities/enforcement/domain/project-rules.ts";
 import type { CheckRule } from "#src/capabilities/enforcement/domain/rule-catalog.ts";
 import type { CheckDiagnostic } from "#src/capabilities/enforcement/domain/verdict.ts";
@@ -62,7 +64,8 @@ function bodyOf(node: Node): Node | null {
     ts.isArrowFunction(node) ||
     ts.isMethodDeclaration(node) ||
     ts.isConstructorDeclaration(node) ||
-    ts.isAccessor(node);
+    ts.isGetAccessorDeclaration(node) ||
+    ts.isSetAccessorDeclaration(node);
   return isWithBody ? (node.body ?? null) : null;
 }
 
@@ -85,21 +88,16 @@ function copiedFunctions(files: readonly ProjectFile[]): CheckDiagnostic[] {
         const line = file.source.getLineAndCharacterOfPosition(node.getStart(file.source)).line + 1;
         firstPlaces.set(key, `${file.path}:${line}`);
       }
-      ts.forEachChild(node, visit);
+      node.forEachChild(visit);
     };
     visit(file.source);
   }
   return findings;
 }
 
-/** What a name stands for, followed through imports and re-exports to where it is written. */
-function originOf(checker: TypeChecker, symbol: Symbol): Symbol {
-  return symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
-}
-
 /** The names a statement exports where it declares them. A default export belongs to whoever loads the file. */
 function exportedNames(statement: Statement): Node[] {
-  const modifiers = ts.canHaveModifiers(statement) ? (ts.getModifiers(statement) ?? []) : [];
+  const modifiers = ts.canHaveModifiers(statement) ? (statement.getModifiers() ?? []) : [];
   const kinds = new Set(modifiers.map((modifier) => modifier.kind));
   if (!kinds.has(ts.SyntaxKind.ExportKeyword) || kinds.has(ts.SyntaxKind.DefaultKeyword)) return [];
   if (ts.isVariableStatement(statement)) {
@@ -130,33 +128,15 @@ function isWholeFile(importing: Node): boolean {
  * out is for others to use.
  */
 function judgedFiles(
-  program: Program,
+  app: AppProgram,
   root: string,
   all: readonly ProjectFile[],
   files: readonly string[],
 ): ProjectFile[] {
-  const imported = new Set<string>();
-  const taken = new Set<string>();
-  for (const file of all) {
-    const visit = (node: Node): void => {
-      const pathNode = importedPath(node);
-      if (pathNode && ts.isStringLiteralLike(pathNode)) {
-        const resolved = ts.resolveModuleName(
-          pathNode.text,
-          file.source.fileName,
-          program.getCompilerOptions(),
-          ts.sys,
-        );
-        const target = relative(root, resolved.resolvedModule?.resolvedFileName ?? root)
-          .split(sep)
-          .join("/");
-        if (isWholeFile(node)) taken.add(target);
-        if (!TEST_PATH.test(file.path)) imported.add(target);
-      }
-      ts.forEachChild(node, visit);
-    };
-    visit(file.source);
-  }
+  const own = new Set(all.map((file) => file.path));
+  const imports = app.imports.filter((entry) => own.has(entry.from));
+  const taken = new Set(imports.filter((entry) => isWholeFile(entry.importing)).map((entry) => entry.target));
+  const imported = new Set(imports.filter((entry) => !TEST_PATH.test(entry.from)).map((entry) => entry.target));
   const packages = packagesIn(root, files);
   return all.filter(
     ({ path }) =>
@@ -167,62 +147,68 @@ function judgedFiles(
   );
 }
 
-function idleExports(
-  program: Program,
+/** What each name stands for, followed through imports and re-exports to where it is written, by its number. */
+function originsOf(app: AppProgram, names: readonly Node[]): (number | undefined)[] {
+  const symbols = app.symbolsAt(names);
+  function* originOf(name: Node, index: number): Question<number | undefined> {
+    const isShorthand = ts.isShorthandPropertyAssignment(name.parent) && name.parent.name === name;
+    const meant = isShorthand ? yield* app.checker.getShorthandAssignmentValueSymbol.gen(name.parent) : symbols[index];
+    if (!meant) return undefined;
+    const isAlias = (meant.flags & SymbolFlags.Alias) !== 0;
+    return isAlias ? (yield* app.checker.getAliasedSymbol.gen(meant)).id : meant.id;
+  }
+  return app.ask(names.map(originOf));
+}
+
+/** The exports of one app that nothing uses, or nothing but its tests. */
+export function unusedExports(
+  app: AppProgram,
   root: string,
-  all: readonly ProjectFile[],
+  sourceFiles: readonly string[],
   files: readonly string[],
   borders: AppBorders,
 ): CheckDiagnostic[] {
-  const checker = program.getTypeChecker();
-  const unused = new Map<Symbol, ExportedName>();
-  const judged = judgedFiles(program, root, all, files);
-  for (const file of judged) {
-    for (const name of file.source.statements.flatMap(exportedNames)) {
-      const symbol = checker.getSymbolAtLocation(name);
-      const isKept = borders.isUsedElsewhere(file.path, name.getText(file.source));
-      if (symbol && !isKept) unused.set(symbol, { file, name });
-    }
+  const all = sourceFiles.flatMap((path): ProjectFile[] => {
+    const source = app.sources.get(path);
+    return source ? [{ path, source }] : [];
+  });
+  const judged = judgedFiles(app, root, all, files);
+  const exported = judged.flatMap((file) =>
+    file.source.statements
+      .flatMap(exportedNames)
+      .filter((name) => !borders.isUsedElsewhere(file.path, name.getText(file.source)))
+      .map((name): ExportedName => ({ file, name })),
+  );
+  if (exported.length === 0) return [];
+  const symbols = app.symbolsAt(exported.map((entry) => entry.name));
+  const unused = new Map<number, ExportedName>();
+  for (const [index, entry] of exported.entries()) {
+    const symbol = symbols[index];
+    if (symbol) unused.set(symbol.id, entry);
   }
-  if (unused.size === 0) return [];
-  const testOnly = new Map<Symbol, ExportedName>();
-  const declaredNames = new Set([...unused.values()].map((entry) => entry.name));
-  // Asking what a name stands for is slow, and only these words can stand for one of them:
-  // to use an export under another name, a file first has to import it under its own.
+  const declaredNames = new Set(exported.map((entry) => entry.name));
+  // Only these words can stand for one of them: to use an export under another
+  // name, a file first has to import it under its own.
   const judgedSources = new Set(judged.map((file) => file.source));
-  const words = withNewNames(all, new Set([...unused.values()].map((entry) => entry.name.getText(entry.file.source))));
-  const usedSymbol = (node: Node): Symbol | undefined => {
-    if (!ts.isIdentifier(node) || !words.has(node.text) || declaredNames.has(node) || isMemberName(node)) return;
-    if (isPassedOn(node, judgedSources, borders, root)) return;
-    const isShorthand = ts.isShorthandPropertyAssignment(node.parent) && node.parent.name === node;
-    const symbol = isShorthand
-      ? checker.getShorthandAssignmentValueSymbol(node.parent)
-      : checker.getSymbolAtLocation(node);
-    return symbol && originOf(checker, symbol);
-  };
-  const visitAll = (list: readonly ProjectFile[], see: (symbol: Symbol) => void): void => {
+  const words = withNewNames(all, new Set(exported.map((entry) => entry.name.getText(entry.file.source))));
+  const usesIn = (list: readonly ProjectFile[]): Set<number | undefined> => {
+    const uses: Node[] = [];
     const visit = (node: Node): void => {
-      const symbol = usedSymbol(node);
-      if (symbol) see(symbol);
-      ts.forEachChild(node, visit);
+      const isUse = ts.isIdentifier(node) && words.has(node.text) && !declaredNames.has(node) && !isMemberName(node);
+      if (isUse && !isPassedOn(node, judgedSources, borders, root)) uses.push(node);
+      node.forEachChild(visit);
     };
     for (const file of list) visit(file.source);
+    return new Set(originsOf(app, uses));
   };
-  visitAll(
-    all.filter((file) => !TEST_PATH.test(file.path)),
-    (symbol) => unused.delete(symbol),
-  );
-  visitAll(
-    all.filter((file) => TEST_PATH.test(file.path)),
-    (symbol) => {
-      const entry = unused.get(symbol);
-      if (entry) testOnly.set(symbol, entry);
-    },
-  );
-  return [...unused].map(([symbol, { file, name }]) => {
-    const rule = testOnly.has(symbol) ? PROJECT_RULES.testOnlyExport : PROJECT_RULES.unusedExport;
-    return findingAt(rule, file, name, name.getText(file.source));
-  });
+  const shippedUses = usesIn(all.filter((file) => !TEST_PATH.test(file.path)));
+  const testUses = usesIn(all.filter((file) => TEST_PATH.test(file.path)));
+  return [...unused]
+    .filter(([symbol]) => !shippedUses.has(symbol))
+    .map(([symbol, { file, name }]) => {
+      const rule = testUses.has(symbol) ? PROJECT_RULES.testOnlyExport : PROJECT_RULES.unusedExport;
+      return findingAt(rule, file, name, name.getText(file.source));
+    });
 }
 
 /**
@@ -233,7 +219,7 @@ function idleExports(
 function isPassedOn(node: Node, judged: ReadonlySet<SourceFile>, borders: AppBorders, root: string): boolean {
   if (!ts.isExportSpecifier(node.parent)) return false;
   const source = node.getSourceFile();
-  const isFromElsewhere = node.parent.parent.parent.moduleSpecifier !== undefined;
+  const isFromElsewhere = ts.findAncestor(node, ts.isExportDeclaration)?.moduleSpecifier !== undefined;
   const path = relative(root, source.fileName).split(sep).join("/");
   return isFromElsewhere && judged.has(source) && !borders.isUsedElsewhere(path, node.parent.name.text);
 }
@@ -275,25 +261,6 @@ interface ExportedName {
 /** `order.total`: the name of a field, which no import can stand for. A file taken whole is not judged at all. */
 function isMemberName(node: Node): boolean {
   return ts.isPropertyAccessExpression(node.parent) && node.parent.name === node;
-}
-
-/** The files of an app as its program read them. */
-function projectFiles(program: Program, root: string, sourceFiles: readonly string[]): ProjectFile[] {
-  return sourceFiles.flatMap((path): ProjectFile[] => {
-    const source = program.getSourceFile(join(root, path));
-    return source ? [{ path, source }] : [];
-  });
-}
-
-/** The exports of one app that nothing uses, or nothing but its tests. */
-export function unusedExports(
-  program: Program,
-  root: string,
-  sourceFiles: readonly string[],
-  files: readonly string[],
-  borders: AppBorders,
-): CheckDiagnostic[] {
-  return idleExports(program, root, projectFiles(program, root, sourceFiles), files, borders);
 }
 
 /** Copies are looked for in all apps at once: a function copied into another app is a copy too. */

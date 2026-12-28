@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import {
-  findForbiddenFile,
   PROJECT_RULES,
   type ProjectExample,
   renderCodeRules,
@@ -31,7 +30,7 @@ describe("every project rule proves itself", () => {
       for (const example of rule.goodExamples) expect(findingsOf(example)).toEqual([]);
     }, 60_000);
 
-    test(`${rule.id} is told to the agent`, () => {
+    test(`${rule.id} is told in words`, () => {
       expect(renderCodeRules()).toContain(`${rule.id}: ${rule.message}. ${rule.fixRecipe}`);
     });
   }
@@ -69,22 +68,6 @@ describe("dependencies", () => {
     const files: Record<string, string> = {};
     for (let index = 0; index < 30; index++) files[`src/part-${index}.ts`] = `export const part = ${index};\n`;
     expect(findingsOf(files)).toEqual([]);
-  });
-});
-
-describe("a plan cannot ask for a file no commit may hold", () => {
-  test("the rule that would refuse it is named", () => {
-    expect(findForbiddenFile("test -f src/TodoList.tsx")).toEqual({
-      path: "src/TodoList.tsx",
-      rule: PROJECT_RULES.fileName,
-    });
-    expect(findForbiddenFile("src/utils.ts")?.rule).toBe(PROJECT_RULES.grabBag);
-    expect(findForbiddenFile("src/types.d.ts")?.rule.id).toBe("CTS-DECLARE");
-  });
-
-  test("other words and paths are no business of it", () => {
-    expect(findForbiddenFile("grep -q TodoList src/todo-list.tsx && bun test README.md")).toBeNull();
-    expect(findForbiddenFile("test -f /Users/ada/lib/a.ts")).toBeNull();
   });
 });
 

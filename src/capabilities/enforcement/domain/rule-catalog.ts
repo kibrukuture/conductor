@@ -15,7 +15,7 @@ export interface SourceRule extends CheckRule {
 }
 
 /** Bumped whenever a rule is added, removed or changes meaning. */
-export const RULES_VERSION = "cts-12";
+export const RULES_VERSION = "cts-14";
 
 function rule(id: string, message: string, fixRecipe: string): CheckRule {
   return { id, message, fixRecipe };
@@ -33,7 +33,7 @@ function source(
 
 /**
  * The rules read from the syntax alone. A rule without both kinds of example
- * fails the build, and the agent's prompt is generated from this list.
+ * fails the build, and `conduct rules` is generated from this list.
  */
 export const SOURCE_RULES = {
   syntax: {
@@ -259,6 +259,13 @@ export const SOURCE_RULES = {
       "const a = Object.entries(target);",
     ],
   ),
+  idleLine: source(
+    "CTS-IDLE-LINE",
+    "this line does nothing; it was meant to do something, or a call is missing its brackets",
+    "Finish what it was meant to do, or delete it.",
+    ["const names = ['a'];\nnames.length;", "const stop = (): void => run();\nstop;", "f() === 2;"],
+    ["names.push(1);", "void box.offsetHeight;", "isOpen && close();", '"use client";'],
+  ),
   emptyCatch: source(
     "CTS-EMPTY-CATCH",
     "an empty `catch` is not allowed; the failure disappears and nobody learns of it",
@@ -417,6 +424,31 @@ export const CHECK_RULES = {
     "CTS-UNSUPPORTED-FILE",
     "JavaScript source files cannot be verified",
     "Rewrite the file in TypeScript (.ts or .tsx).",
+  ),
+  secret: rule(
+    "CTS-SECRET",
+    "this looks like a real key or password, and whoever reads the code can use it",
+    "Take it out, read it from the environment, and replace the key where it was made: it is known from now on, also when a later commit removes it. An example is written so that nobody can take it for a real one, such as `sk-...`.",
+  ),
+  removedTest: rule(
+    "CTS-TEST-REMOVED",
+    "a test is gone, but what it tests is still there",
+    "Put it back and make it pass. If the project should behave differently now, change what the test expects.",
+  ),
+  brokenOwnRule: rule(
+    "CTS-OWN-RULE",
+    "a rule in conductor.rules.json does not hold what it promises",
+    "Its pattern has to match every bad example and none of the good ones. Correct the pattern or the examples.",
+  ),
+  gateChanged: rule(
+    "CTS-GATE-CHANGED",
+    "this change loosens what judges the project",
+    "Leave it as it was. If the owner of the project wants it changed, the owner merges it, knowing that this check says no.",
+  ),
+  blindTest: rule(
+    "CTS-TEST-BLIND",
+    "the program was broken here on purpose, and every test still passed",
+    "Write a test that fails when this line does the wrong thing: one for the value on each side of the border, or for the case this condition is about.",
   ),
   dirtyTree: rule(
     "CTS-DIRTY-TREE",

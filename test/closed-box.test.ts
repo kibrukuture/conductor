@@ -1,0 +1,53 @@
+import { expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
+import { openProjectCommand } from "#src/shared/closed-box/project-command.ts";
+import { git } from "#test/enforcement-fixtures.ts";
+
+/** TEST: a made-up project next to files that are none of its business. */
+function project() {
+  const top = realpathSync(mkdtempSync(join(tmpdir(), "conductor-box-")));
+  const root = join(top, "project");
+  mkdirSync(join(root, "keys"), { recursive: true });
+  writeFileSync(join(top, "neighbour.txt"), "TEST not yours");
+  for (const name of [".env", "keys/server.pem", "service-account.json"]) writeFileSync(join(root, name), "TEST key");
+  for (const name of [".env.example", "plain.txt"]) writeFileSync(join(root, name), "TEST open");
+  git(root, ["init", "-q"]);
+  return { top, root };
+}
+
+function run(root: string, line: string): { readonly code: number; readonly text: string } {
+  const command = openProjectCommand({ args: ["/bin/sh", "-c", line], rootPath: root });
+  const outcome = Bun.spawnSync(command.args, { cwd: root, env: command.env, stdout: "pipe", stderr: "pipe" });
+  command.close();
+  return { code: outcome.exitCode, text: outcome.stdout.toString() };
+}
+
+test("a project's own command reads and writes its project", () => {
+  const { root } = project();
+  expect(run(root, "cat plain.txt .env.example && touch made && ls made").text).toContain("TEST openTEST open");
+});
+
+test("no key of the project can be read, copied or renamed, so none can be sent away", () => {
+  const { root } = project();
+  for (const name of [".env", "keys/server.pem", "service-account.json"]) {
+    expect(run(root, `cat ${name}`).text).not.toContain("TEST key");
+    expect(run(root, `cp ${name} copied; cat copied`).text).not.toContain("TEST key");
+    expect(run(root, `mv ${name} moved && cat moved`).text).not.toContain("TEST key");
+  }
+});
+
+test("nothing outside the project is there for it", () => {
+  const { top, root } = project();
+  expect(run(root, `cat "${join(top, "neighbour.txt")}"`).text).toBe("");
+  expect(run(root, `touch "${join(top, "written")}"`).code).not.toBe(0);
+  expect(run(root, `ls "${homedir()}"`).text).toBe("");
+  expect(run(root, "echo planted > .git/config").code).not.toBe(0);
+});
+
+test("it sees nothing of the environment it was started from", () => {
+  const { root } = project();
+  process.env["TEST_OWNER_KEY"] = "TEST from the owner";
+  expect(run(root, "env").text).not.toContain("TEST_OWNER_KEY");
+});

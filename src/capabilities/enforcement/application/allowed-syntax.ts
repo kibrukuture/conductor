@@ -1,5 +1,5 @@
-import type { Node } from "typescript-compiler";
-import * as ts from "typescript-compiler";
+import type { Node } from "typescript/ast";
+import * as ts from "typescript/ast";
 
 /**
  * Conductor TS is a list of what may be written, not a list of what may not.
@@ -10,7 +10,7 @@ const K = ts.SyntaxKind;
 const ALLOWED_KINDS: ReadonlySet<ts.SyntaxKind> = new Set([
   // Files, imports and exports.
   K.SourceFile,
-  K.EndOfFileToken,
+  K.EndOfFile,
   K.ImportDeclaration,
   K.ImportClause,
   K.NamedImports,

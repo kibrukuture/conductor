@@ -46,9 +46,12 @@ export const SECRET_SHAPES: readonly SecretShape[] = [
   },
 ];
 
-/** The rules a text breaks, each once. The secret itself is never part of the answer. */
-export function secretRulesIn(text: string): string[] {
-  return SECRET_SHAPES.filter(({ pattern }) => pattern.test(text)).map(({ rule }) => rule);
+/** The credentials in a text, by kind and place. The secret itself is never part of the answer. */
+export function findSecrets(text: string): { readonly rule: string; readonly index: number }[] {
+  return SECRET_SHAPES.flatMap(({ rule, pattern }) => {
+    const match = pattern.exec(text);
+    return match ? [{ rule, index: match.index }] : [];
+  });
 }
 
 /** Short or cut-off forms, hidden in what is shown. Refusing a commit for one would stop ordinary work. */

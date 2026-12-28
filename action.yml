@@ -1,0 +1,31 @@
+name: Conductor
+description: Judges what a repository would hold after a merge. It reads the code and never runs any of it.
+author: Kibru Kuture
+
+runs:
+  using: composite
+  steps:
+    - uses: oven-sh/setup-bun@v2
+      with:
+        bun-version: 1.5.0
+
+    - name: Prepare Conductor
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+        bun install --frozen-lockfile --ignore-scripts
+        command -v bwrap >/dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq bubblewrap; }
+        sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+
+    - name: Fetch the code as it would be merged
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        PULL_NUMBER: ${{ github.event.pull_request.number }}
+        PULL_HEAD: ${{ github.event.pull_request.head.sha }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/fetch-merge.sh"
+
+    - name: Judge it
+      shell: bash
+      run: |
+        "$GITHUB_ACTION_PATH/bin/conductor.ts" check "$RUNNER_TEMP/conductor-project" --ref "$CONDUCTOR_REF" $CONDUCTOR_BASE --github

@@ -1,7 +1,5 @@
-import { join, relative, sep } from "node:path";
-import type { Node, Program } from "typescript-compiler";
-import * as ts from "typescript-compiler";
-import { importedPath, TEST_PATH } from "#src/capabilities/enforcement/application/trap-rules.ts";
+import type { AppProgram } from "#src/capabilities/enforcement/application/compiler.ts";
+import { TEST_PATH } from "#src/capabilities/enforcement/application/trap-rules.ts";
 import { PROJECT_RULES } from "#src/capabilities/enforcement/domain/project-rules.ts";
 import type { CheckRule } from "#src/capabilities/enforcement/domain/rule-catalog.ts";
 import type { CheckDiagnostic } from "#src/capabilities/enforcement/domain/verdict.ts";
@@ -27,28 +25,14 @@ function diagnosticOf(rule: CheckRule, edge: ImportEdge, detail: string): CheckD
   };
 }
 
-/** Every import of one project file by another, as the compiler resolves it. */
-function importEdges(program: Program, root: string, sourceFiles: readonly string[]): ImportEdge[] {
-  const options = program.getCompilerOptions();
-  const projectFiles = new Set(sourceFiles);
-  return sourceFiles.flatMap((from) => {
-    const sourceFile = program.getSourceFile(join(root, from));
-    if (!sourceFile) return [];
-    const edges: ImportEdge[] = [];
-    const visit = (node: Node): void => {
-      const pathNode = importedPath(node);
-      if (pathNode && ts.isStringLiteralLike(pathNode)) {
-        const target = ts.resolveModuleName(pathNode.text, sourceFile.fileName, options, ts.sys).resolvedModule;
-        const to = target ? relative(root, target.resolvedFileName).split(sep).join("/") : "";
-        if (projectFiles.has(to)) {
-          const position = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
-          edges.push({ from, to, line: position.line + 1, column: position.character + 1 });
-        }
-      }
-      ts.forEachChild(node, visit);
-    };
-    visit(sourceFile);
-    return edges;
+/** Every import of one file of the app by another, as the compiler resolves it. */
+function importEdges(app: AppProgram, sourceFiles: readonly string[]): ImportEdge[] {
+  const ownFiles = new Set(sourceFiles);
+  return app.imports.flatMap(({ from, importing, target }) => {
+    if (!ownFiles.has(from) || !ownFiles.has(target)) return [];
+    const source = importing.getSourceFile();
+    const position = source.getLineAndCharacterOfPosition(importing.getStart(source));
+    return [{ from, to: target, line: position.line + 1, column: position.character + 1 }];
   });
 }
 
@@ -116,8 +100,8 @@ export function pathRule(file: string): CheckRule | null {
 }
 
 /** Every finding that needs more than one file, or only a file's path. */
-export function scanProject(program: Program, root: string, sourceFiles: readonly string[]): CheckDiagnostic[] {
-  const edges = importEdges(program, root, sourceFiles);
+export function scanProject(app: AppProgram, sourceFiles: readonly string[]): CheckDiagnostic[] {
+  const edges = importEdges(app, sourceFiles);
   const placeFindings = edges.flatMap((edge) => {
     const broken = placeRule(edge);
     return broken ? [diagnosticOf(broken, edge, edge.to)] : [];

@@ -1,13 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
-import { runCli } from "#src/app/cli/run.ts";
+import { main } from "#src/app/main.ts";
 import {
   type CheckDiagnostic,
   type CheckState,
   isPassingState,
   stateOfDiagnostics,
 } from "#src/capabilities/enforcement/index.ts";
-import { classifyCheckFailure } from "#src/capabilities/plans/index.ts";
 import { CLEAN_SOURCE, fixtureRepo } from "#test/enforcement-fixtures.ts";
 
 const STATES: readonly CheckState[] = ["compliant", "noncompliant", "unverified", "error"];
@@ -44,19 +43,16 @@ describe("the check verdict", () => {
     expect(stateOfDiagnostics([finding("CTS-AS"), finding("CTS-DIRTY-TREE")])).toBe("unverified");
     expect(stateOfDiagnostics([finding("CTS-DIRTY-TREE"), finding("CTS-CHECKER-FAILED")])).toBe("error");
   });
-
-  test("a checker error retries once, everything else blocks at once", () => {
-    expect(classifyCheckFailure("error", 1)).toBe("transient");
-    expect(classifyCheckFailure("error", 2)).toBe("deterministic");
-    expect(classifyCheckFailure("noncompliant", 1)).toBe("deterministic");
-    expect(classifyCheckFailure("unverified", 1)).toBe("deterministic");
-  });
 });
 
 describe("conductor check", () => {
   async function check(args: readonly string[]): Promise<{ code: number; text: string }> {
     const lines: string[] = [];
-    const code = await runCli(["check", ...args], { out: (text) => lines.push(text) });
+    const code = await main(["check", ...args], {
+      line: (text) => void lines.push(text),
+      note: (text) => void lines.push(text),
+      isColor: false,
+    });
     return { code, text: lines.join("\n") };
   }
 

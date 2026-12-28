@@ -1,51 +1,31 @@
 {
   "name": "conductor",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "private": true,
-  "module": "src/index.ts",
   "bin": {
     "conduct": "./bin/conductor.ts",
     "conductor": "./bin/conductor.ts"
   },
   "scripts": {
     "test": "bun test",
-    "bench": "bun test test/bench.test.ts",
     "typecheck": "tsc --noEmit",
     "lint": "biome check --config-path=src/capabilities/enforcement/domain/formatter.json .",
     "format": "biome check --write --config-path=src/capabilities/enforcement/domain/formatter.json .",
-    "demo": "bun run demo/demo.ts",
-    "visual:install": "playwright install chromium",
-    "lint:conductor-check": "bun bin/conductor.ts check . --ref HEAD",
-    "proof:browser": "bun run scripts/proof-browser.ts",
-    "proof:sandbox": "bun test --timeout 120000 ./test/proofs/agent-sandbox.ts",
-    "proof:surfaces": "bun test --timeout 900000 ./test/proofs/browser-doctor.ts ./test/proofs/browser-dogfood.ts ./test/proofs/computer-feedback-loop.ts ./test/proofs/computer-sandbox.ts",
-    "gate": "bun run gate:checks && bun run scripts/default-suite.ts --check",
-    "gate:checks": "bun run scripts/gate-checks.ts"
-  },
-  "devDependencies": {
-    "@babel/parser": "^8.1.5",
-    "@babel/types": "^8.1.5",
-    "@types/pixelmatch": "^7.1.0",
-    "expect-type": "^1.4.0",
-    "fast-check": "^4.11.0",
-    "pixelmatch": "^8.0.0",
-    "playwright": "^1.65.2",
-    "sharp": "^0.35.6",
-    "typescript": "^7.0.2"
+    "check": "bun bin/conductor.ts check . --ref HEAD",
+    "build": "bun scripts/build-binary.ts",
+    "hostile": "bun scripts/hostile-projects.ts",
+    "test:built": "bun test --timeout 60000 ./scripts/built-program.ts ./test/commands.test.ts"
   },
   "imports": {
     "#src/*": "./src/*",
     "#test/*": "./test/*",
-    "#bench/*": "./bench/*",
     "#scripts/*": "./scripts/*"
   },
   "dependencies": {
     "@biomejs/biome": "^2.6.10",
-    "@modelcontextprotocol/client": "2.5.0",
-    "@trycua/cua": "0.31.18",
     "@types/bun": "^1.4.5",
-    "typescript-compiler": "npm:typescript@6.0.3",
-    "zod": "^4"
+    "zod": "^4",
+    "typescript": "7.1.2"
   }
 }

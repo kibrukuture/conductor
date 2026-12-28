@@ -1,12 +1,13 @@
 import { posix } from "node:path";
-import type { Node } from "typescript-compiler";
-import * as ts from "typescript-compiler";
+import type { Node } from "typescript/ast";
+import * as ts from "typescript/ast";
+import type { Compiler } from "#src/capabilities/enforcement/application/compiler.ts";
 import { listTestCalls } from "#src/capabilities/enforcement/application/test-calls.ts";
 import { GIT } from "#src/shared/git.ts";
 
 export interface RemovedTests {
   readonly path: string;
-  readonly reason: string;
+  readonly titles: readonly string[];
 }
 
 export interface TestComparison {
@@ -14,8 +15,6 @@ export interface TestComparison {
   /** The commit the work started from, and the one it ended at. */
   readonly base: string;
   readonly head: string;
-  /** The commit the whole plan started from: a test the plan wrote itself, it may remove again. */
-  readonly planBase: string | null;
 }
 
 const TEST_FILE = /[._](?:test|spec)\.tsx?$/;
@@ -25,20 +24,15 @@ function gitText(cwd: string, args: readonly string[]): string | null {
   return run.exitCode === 0 ? run.stdout.toString() : null;
 }
 
-function parse(path: string, text: string): ts.SourceFile {
-  const kind = path.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-  return ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, kind);
-}
-
 function titleOf(testCall: ts.CallExpression): string {
   const title = testCall.arguments[0];
   if (!title) return "";
-  return ts.isStringLiteralLike(title) ? title.text : title.getText();
+  return ts.isStringLiteralLikeNode(title) ? title.text : title.getText();
 }
 
-function titlesAt(request: TestComparison, commit: string, path: string): string[] {
+function titlesAt(compiler: Compiler, request: TestComparison, commit: string, path: string): string[] {
   const text = gitText(request.cwd, ["show", `${commit}:${path}`]);
-  return text === null ? [] : listTestCalls(parse(path, text)).map(titleOf);
+  return text === null ? [] : listTestCalls(compiler.parse(path, text)).map(titleOf);
 }
 
 /** Whether the project still exports this name, from any file. */
@@ -62,12 +56,12 @@ function goneNames(request: TestComparison, sourceFile: ts.SourceFile): Readonly
   );
   const visit = (node: Node): void => {
     if (ts.isImportSpecifier(node)) {
-      const from = node.parent.parent.parent.moduleSpecifier;
-      const isOwn = ts.isStringLiteral(from) && /^[#.]/.test(from.text);
+      const from = ts.findAncestor(node, ts.isImportDeclaration)?.moduleSpecifier;
+      const isOwn = from !== undefined && ts.isStringLiteral(from) && /^[#.]/.test(from.text);
       if (isOwn && !isExported(request, (node.propertyName ?? node.name).text)) gone.add(node.name.text);
     } else if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
       const { text } = node.moduleSpecifier;
-      const path = text.startsWith("#") ? text.slice(1) : posix.join(posix.dirname(sourceFile.fileName), text);
+      const path = text.startsWith("#") ? text.slice(1) : posix.join(posix.dirname(sourceFile.fileName.slice(1)), text);
       const namedParts = [node.importClause?.name, node.importClause?.namedBindings];
       if (oldFiles.has(path) && !newFiles.has(path)) {
         for (const part of namedParts) {
@@ -75,11 +69,11 @@ function goneNames(request: TestComparison, sourceFile: ts.SourceFile): Readonly
           if (part && ts.isNamespaceImport(part)) gone.add(part.name.text);
         }
       }
-    } else if (ts.isStringLiteralLike(node) && !ts.isImportDeclaration(node.parent)) {
+    } else if (ts.isStringLiteralLikeNode(node) && !ts.isImportDeclaration(node.parent)) {
       const path = node.text.replace(/^\.\//, "");
       if (oldFiles.has(path) && !newFiles.has(path)) gone.add(node.text);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   let previousSize = -1;
@@ -97,22 +91,26 @@ function goneNames(request: TestComparison, sourceFile: ts.SourceFile): Readonly
 }
 
 function usesAny(node: Node, names: ReadonlySet<string>): boolean {
-  if ((ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && names.has(node.text)) return true;
-  return ts.forEachChild(node, (child) => usesAny(child, names)) === true;
+  if ((ts.isIdentifier(node) || ts.isStringLiteralLikeNode(node)) && names.has(node.text)) return true;
+  return node.forEachChild((child) => usesAny(child, names)) === true;
 }
 
 /** The tests of one file that are gone although what they tested is still there. */
-function removedFrom(request: TestComparison, path: string, everyTitle: () => ReadonlySet<string>): string[] {
+function removedFrom(
+  compiler: Compiler,
+  request: TestComparison,
+  path: string,
+  everyTitle: () => ReadonlySet<string>,
+): string[] {
   const text = gitText(request.cwd, ["show", `${request.base}:${path}`]);
   if (text === null) return [];
-  const sourceFile = parse(path, text);
+  const sourceFile = compiler.parse(path, text);
   const testCalls = listTestCalls(sourceFile);
   const titlesBefore = new Set(testCalls.map(titleOf));
-  const titlesAfter = titlesAt(request, request.head, path);
-  const planTitles = request.planBase === null ? null : new Set(titlesAt(request, request.planBase, path));
+  const titlesAfter = titlesAt(compiler, request, request.head, path);
   const missing = testCalls.filter((testCall) => {
     const title = titleOf(testCall);
-    return !titlesAfter.includes(title) && planTitles?.has(title) !== false && !everyTitle().has(title);
+    return !titlesAfter.includes(title) && !everyTitle().has(title);
   });
   if (missing.length === 0) return [];
   const gone = goneNames(request, sourceFile);
@@ -127,21 +125,21 @@ function removedFrom(request: TestComparison, path: string, everyTitle: () => Re
  * the shortest way past a failure, so a test may only go together with what it
  * tests. Empty when every change is fine.
  */
-export function findRemovedTests(request: TestComparison): RemovedTests[] {
+export function findRemovedTests(compiler: Compiler, request: TestComparison): RemovedTests[] {
   const { cwd, base, head } = request;
   const changed = gitText(cwd, ["diff", "--no-renames", "--diff-filter=MD", "--name-only", "-z", `${base}..${head}`]);
   const testFiles = (changed ?? "").split("\0").filter((path) => TEST_FILE.test(path));
   let titles: ReadonlySet<string> | null = null;
   const everyTitle = (): ReadonlySet<string> => {
     const files = (gitText(cwd, ["ls-tree", "-r", "--name-only", "-z", head]) ?? "").split("\0");
-    titles ??= new Set(files.filter((path) => TEST_FILE.test(path)).flatMap((path) => titlesAt(request, head, path)));
+    titles ??= new Set(
+      files.filter((path) => TEST_FILE.test(path)).flatMap((path) => titlesAt(compiler, request, head, path)),
+    );
     return titles;
   };
   return testFiles.flatMap((path) => {
-    const removed = removedFrom(request, path, everyTitle);
+    const removed = removedFrom(compiler, request, path, everyTitle);
     if (removed.length === 0) return [];
-    const list = removed.map((title) => `"${title}"`).join(", ");
-    const reason = `the test ${list} is gone, but what it tests is still there; put it back and make it pass. If the project should behave differently now, change what the test expects`;
-    return [{ path, reason }];
+    return [{ path, titles: removed }];
   });
 }
