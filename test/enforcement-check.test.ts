@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type CheckVerdict, runConductorCheck } from "#src/capabilities/enforcement/index.ts";
@@ -248,4 +248,16 @@ test("files that set up an agent are no part of the program, and the program can
   const [finding] = runConductorCheck(fixtureRepo(using)).diagnostics;
   expect(finding?.file).toBe("src/b.ts");
   expect(finding?.message).toContain("Cannot find module");
+});
+
+test("a copy left by a check that was killed is cleared a day later, and one that is in use is not", () => {
+  const [left, used] = ["conductor-check-TEST-left-", "conductor-check-TEST-used-"].map((name) =>
+    mkdtempSync(join(tmpdir(), name)),
+  );
+  if (left === undefined || used === undefined) throw new Error("TEST: no folders");
+  const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60_000);
+  utimesSync(left, twoDaysAgo, twoDaysAgo);
+  runConductorCheck(fixtureRepo({ "src/a.ts": CLEAN_SOURCE }), { ref: "HEAD" });
+  expect([existsSync(left), existsSync(used)]).toEqual([false, true]);
+  rmSync(used, { recursive: true });
 });

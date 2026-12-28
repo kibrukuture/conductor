@@ -53,15 +53,18 @@ function inspect(targetRoot: string, options: ConductorCheckOptions): Inspection
     const { treeHash, checkRoot, files } = tree;
     if (checkRoot === null) return { treeHash, diagnostics: tree.diagnostics };
     return withCompiler(checkRoot, (compiler) => {
-      const session = new CheckSession(checkRoot, memory, compiler);
-      session.open(files, tree.sourceFiles);
-      const report = session.judge();
       const head = ref ?? "HEAD";
       const sinceBase =
         base === null
           ? []
           : [...removedTestFindings(compiler, targetRoot, base, head), ...gateFindings(targetRoot, base, head)];
-      const diagnostics = [...tree.diagnostics, ...scanSecrets(checkRoot, files), ...sinceBase, ...report.diagnostics];
+      const found = [...tree.diagnostics, ...scanSecrets(checkRoot, files), ...sinceBase];
+      // Without its packages nearly every line looks wrong, and the one thing to do would be lost among them.
+      if (!tree.hasPackages) return { treeHash, diagnostics: withCodeLines(checkRoot, found) };
+      const session = new CheckSession(checkRoot, memory, compiler);
+      session.open(files, tree.sourceFiles);
+      const report = session.judge();
+      const diagnostics = [...found, ...report.diagnostics];
       return { ...report, treeHash, diagnostics: withCodeLines(checkRoot, diagnostics) };
     });
   } finally {
@@ -74,6 +77,10 @@ function inspectWork(root: string, memory: CheckMemory | null): Inspection {
   const work = readWorkFiles(root);
   if (!work) return inspect(root, { memory });
   if (work.sourceFiles.length === 0) return { treeHash: null, diagnostics: work.diagnostics };
+  if (!work.hasPackages) {
+    const found = [...work.diagnostics, ...scanSecrets(root, work.files)];
+    return { treeHash: null, diagnostics: withCodeLines(root, found) };
+  }
   const report = withCompiler(root, (compiler) => {
     const session = new CheckSession(root, memory, compiler);
     session.open(work.files, work.sourceFiles);

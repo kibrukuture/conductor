@@ -57,11 +57,36 @@ function linkInstalled(installedDir: string, checkedDir: string, ownNames: Reado
   }
 }
 
-/** Whether `packageDir` resolves every name, from its own node_modules or a parent's up to the root. */
-function hasPackages(root: string, packageDir: string, names: readonly string[]): boolean {
+/** The names `packageDir` cannot resolve, from its own node_modules or a parent's up to the root. */
+function missingIn(root: string, packageDir: string, names: readonly string[]): string[] {
   const dirs = [packageDir];
   while (dirs[dirs.length - 1] !== ".") dirs.push(dirname(dirs[dirs.length - 1] ?? "."));
-  return names.every((name) => dirs.some((dir) => existsSync(join(root, dir, "node_modules", name))));
+  return names.filter((name) => !dirs.some((dir) => existsSync(join(root, dir, "node_modules", name))));
+}
+const hasPackages = (root: string, packageDir: string, names: readonly string[]): boolean =>
+  missingIn(root, packageDir, names).length === 0;
+
+/** Each folder whose package.json counts, the root first, with what it declares and does not hold itself. */
+function declaredIn(root: string, packageFiles: readonly string[], ownPackages: ReadonlyMap<string, string>) {
+  const ownDirs = new Set([".", ...ownPackages.values()]);
+  // A list of workspaces says which folders belong together; any other package.json is a copy or a sample.
+  return packageFiles
+    .map((path) => dirname(path))
+    .filter((packageDir) => ownPackages.size === 0 || ownDirs.has(packageDir))
+    .sort((a, b) => a.length - b.length)
+    .map((packageDir) => {
+      const declared = declaredPackages(join(root, packageDir, "package.json"));
+      return { packageDir, names: declared.filter((name) => !ownPackages.has(name)) };
+    });
+}
+
+/** The declared packages that are not installed in a folder somebody works in. Nothing is installed there for them. */
+export function missingPackages(root: string, files: readonly string[]): readonly string[] {
+  const packageFiles = files.filter((path) => path === "package.json" || path.endsWith("/package.json"));
+  const missing = declaredIn(root, packageFiles, workspacePackages(root, packageFiles)).flatMap((one) =>
+    missingIn(root, one.packageDir, one.names),
+  );
+  return [...new Set(missing)];
 }
 
 /**
@@ -91,15 +116,7 @@ function installDeclared(
   packageFiles: readonly string[],
   ownPackages: ReadonlyMap<string, string>,
 ): string | null {
-  const ownDirs = new Set([".", ...ownPackages.values()]);
-  // A list of workspaces says which folders belong together; any other package.json is a copy or a sample.
-  const packageDirs = packageFiles
-    .map((path) => dirname(path))
-    .filter((packageDir) => ownPackages.size === 0 || ownDirs.has(packageDir))
-    .sort((a, b) => a.length - b.length);
-  for (const packageDir of packageDirs) {
-    const declared = declaredPackages(join(checkRoot, packageDir, "package.json"));
-    const names = declared.filter((name) => !ownPackages.has(name));
+  for (const { packageDir, names } of declaredIn(checkRoot, packageFiles, ownPackages)) {
     if (names.length === 0 || hasPackages(checkRoot, packageDir, names)) continue;
     const installedDir = join(root, packageDir, "node_modules");
     const checkedDir = join(checkRoot, packageDir, "node_modules");
@@ -110,6 +127,8 @@ function installDeclared(
     const projectCommand = openProjectCommand({
       args: [process.execPath, "install", "--ignore-scripts"],
       rootPath: checkRoot,
+      // The checked copy is new each time. Kept under its name, everything would be downloaded for every check.
+      packagesOf: root,
     });
     const run = Bun.spawnSync(projectCommand.args, {
       cwd: join(checkRoot, packageDir),

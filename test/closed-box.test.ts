@@ -19,6 +19,18 @@ function project() {
   return { top, root };
 }
 
+test("a copy without a name of its own uses the packages kept for its project, and leaves none behind under its own", () => {
+  const { top, root } = project();
+  const kept = (rootPath: string, packagesOf?: string) => {
+    const command = openProjectCommand({ args: ["/bin/sh"], rootPath, packagesOf });
+    command.close();
+    return command.env["BUN_INSTALL_CACHE_DIR"];
+  };
+  const copies = ["one", "two"].map((name) => join(top, name));
+  for (const copy of copies) mkdirSync(copy);
+  expect(copies.map((copy) => kept(copy, root))).toEqual([kept(root), kept(root)]);
+});
+
 function run(root: string, line: string): { readonly code: number; readonly text: string } {
   const command = openProjectCommand({ args: ["/bin/sh", "-c", line], rootPath: root });
   const outcome = Bun.spawnSync(command.args, { cwd: root, env: command.env, stdout: "pipe", stderr: "pipe" });
