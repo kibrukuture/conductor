@@ -35,35 +35,53 @@ function titlesAt(compiler: Compiler, request: TestComparison, commit: string, p
   return text === null ? [] : listTestCalls(compiler.parse(path, text)).map(titleOf);
 }
 
-/** Whether the project still exports this name, from any file. */
-function isExported(request: TestComparison, name: string): boolean {
-  const word = `(^|[^A-Za-z0-9_$])${name.replaceAll("$", "\\$")}([^A-Za-z0-9_$]|$)`;
-  const pattern = `export .*${word}`;
-  return gitText(request.cwd, ["grep", "-lE", pattern, request.head, "--", "*.ts", "*.tsx"]) !== null;
+/** What is asked about both commits again and again, read once. */
+interface BothSides {
+  readonly filesBefore: ReadonlySet<string>;
+  readonly filesAfter: ReadonlySet<string>;
+  /** Every name that some file still exports after the change. */
+  readonly exportedAfter: ReadonlySet<string>;
+  /** The titles of all tests after the change: one that moved to another file is not gone. */
+  readonly titlesAfter: ReadonlySet<string>;
+}
+
+function filesAt({ cwd }: TestComparison, commit: string): ReadonlySet<string> {
+  return new Set((gitText(cwd, ["ls-tree", "-r", "--name-only", "-z", commit]) ?? "").split("\0"));
+}
+
+function readBothSides(compiler: Compiler, request: TestComparison): BothSides {
+  const lines = gitText(request.cwd, ["grep", "-hF", "export ", request.head, "--", "*.ts", "*.tsx"]) ?? "";
+  const names = lines
+    .split("\n")
+    .flatMap((line) => line.slice(line.indexOf("export ") + 7).match(/[A-Za-z0-9_$]+/g) ?? []);
+  const filesAfter = filesAt(request, request.head);
+  const titles = [...filesAfter]
+    .filter((path) => TEST_FILE.test(path))
+    .flatMap((path) => titlesAt(compiler, request, request.head, path));
+  return {
+    filesBefore: filesAt(request, request.base),
+    filesAfter,
+    titlesAfter: new Set(titles),
+    exportedAfter: new Set(names),
+  };
 }
 
 /**
  * The names and file paths in a test file that stand for something the project
  * no longer has. A helper of the test file that uses one counts as gone too.
  */
-function goneNames(request: TestComparison, sourceFile: ts.SourceFile): ReadonlySet<string> {
+function goneNames(sides: BothSides, sourceFile: ts.SourceFile): ReadonlySet<string> {
   const gone = new Set<string>();
-  const oldFiles = new Set(
-    (gitText(request.cwd, ["ls-tree", "-r", "--name-only", "-z", request.base]) ?? "").split("\0"),
-  );
-  const newFiles = new Set(
-    (gitText(request.cwd, ["ls-tree", "-r", "--name-only", "-z", request.head]) ?? "").split("\0"),
-  );
   const visit = (node: Node): void => {
     if (ts.isImportSpecifier(node)) {
       const from = ts.findAncestor(node, ts.isImportDeclaration)?.moduleSpecifier;
       const isOwn = from !== undefined && ts.isStringLiteral(from) && /^[#.]/.test(from.text);
-      if (isOwn && !isExported(request, (node.propertyName ?? node.name).text)) gone.add(node.name.text);
+      if (isOwn && !sides.exportedAfter.has((node.propertyName ?? node.name).text)) gone.add(node.name.text);
     } else if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
       const { text } = node.moduleSpecifier;
       const path = text.startsWith("#") ? text.slice(1) : posix.join(posix.dirname(sourceFile.fileName.slice(1)), text);
       const namedParts = [node.importClause?.name, node.importClause?.namedBindings];
-      if (oldFiles.has(path) && !newFiles.has(path)) {
+      if (sides.filesBefore.has(path) && !sides.filesAfter.has(path)) {
         for (const part of namedParts) {
           if (part && ts.isIdentifier(part)) gone.add(part.text);
           if (part && ts.isNamespaceImport(part)) gone.add(part.name.text);
@@ -71,7 +89,7 @@ function goneNames(request: TestComparison, sourceFile: ts.SourceFile): Readonly
       }
     } else if (ts.isStringLiteralLikeNode(node) && !ts.isImportDeclaration(node.parent)) {
       const path = node.text.replace(/^\.\//, "");
-      if (oldFiles.has(path) && !newFiles.has(path)) gone.add(node.text);
+      if (sides.filesBefore.has(path) && !sides.filesAfter.has(path)) gone.add(node.text);
     }
     node.forEachChild(visit);
   };
@@ -96,12 +114,7 @@ function usesAny(node: Node, names: ReadonlySet<string>): boolean {
 }
 
 /** The tests of one file that are gone although what they tested is still there. */
-function removedFrom(
-  compiler: Compiler,
-  request: TestComparison,
-  path: string,
-  everyTitle: () => ReadonlySet<string>,
-): string[] {
+function removedFrom(compiler: Compiler, request: TestComparison, path: string, sides: BothSides): string[] {
   const text = gitText(request.cwd, ["show", `${request.base}:${path}`]);
   if (text === null) return [];
   const sourceFile = compiler.parse(path, text);
@@ -110,10 +123,10 @@ function removedFrom(
   const titlesAfter = titlesAt(compiler, request, request.head, path);
   const missing = testCalls.filter((testCall) => {
     const title = titleOf(testCall);
-    return !titlesAfter.includes(title) && !everyTitle().has(title);
+    return !titlesAfter.includes(title) && !sides.titlesAfter.has(title);
   });
   if (missing.length === 0) return [];
-  const gone = goneNames(request, sourceFile);
+  const gone = goneNames(sides, sourceFile);
   const removed = missing.filter((testCall) => !usesAny(testCall, gone)).map(titleOf);
   // A test that was given another name, or written anew, stands in for an old one.
   const addedCount = titlesAfter.filter((title) => !titlesBefore.has(title)).length;
@@ -129,17 +142,10 @@ export function findRemovedTests(compiler: Compiler, request: TestComparison): R
   const { cwd, base, head } = request;
   const changed = gitText(cwd, ["diff", "--no-renames", "--diff-filter=MD", "--name-only", "-z", `${base}..${head}`]);
   const testFiles = (changed ?? "").split("\0").filter((path) => TEST_FILE.test(path));
-  let titles: ReadonlySet<string> | null = null;
-  const everyTitle = (): ReadonlySet<string> => {
-    const files = (gitText(cwd, ["ls-tree", "-r", "--name-only", "-z", head]) ?? "").split("\0");
-    titles ??= new Set(
-      files.filter((path) => TEST_FILE.test(path)).flatMap((path) => titlesAt(compiler, request, head, path)),
-    );
-    return titles;
-  };
+  if (testFiles.length === 0) return [];
+  const sides = readBothSides(compiler, request);
   return testFiles.flatMap((path) => {
-    const removed = removedFrom(compiler, request, path, everyTitle);
-    if (removed.length === 0) return [];
-    return [{ path, titles: removed }];
+    const removed = removedFrom(compiler, request, path, sides);
+    return removed.length === 0 ? [] : [{ path, titles: removed }];
   });
 }
