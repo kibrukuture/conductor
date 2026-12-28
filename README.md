@@ -54,8 +54,17 @@ It sets up four places, for every branch and working copy there is or will be:
 The first three can be got around by whoever owns the computer. The last cannot be got
 around from a branch: GitHub takes that workflow from the default branch, so a pull request
 cannot change how it is judged, and a change that would loosen it for the next one is a
-finding itself. Make the check named `conductor` required in the repository's settings, or
-a pull request can still be merged without it.
+finding itself.
+
+Two things only the owner of the repository can do, in its settings on GitHub:
+
+- **Make the check named `conductor` required**, or a pull request can still be merged
+  without it. A private repository needs a paid plan for that. Without one the check still
+  runs and shows red, but the merge button stays open.
+- **In a public repository, allow the workflow to start.** GitHub switches
+  `pull_request_target` off there by default. Under Actions, Policies, add a policy for
+  `.github/workflows/conductor.yml` that allows the events `pull_request_target`,
+  `merge_group` and `push`.
 
 On GitHub the code is only read. It is never checked out, and nothing in it is run.
 

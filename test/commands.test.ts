@@ -252,7 +252,11 @@ describe("plugging it into a repository", () => {
     const root = fixtureRepo(CLEAN);
     expect((await run("connect", root)).text).toContain("Nothing is written yet");
     expect(existsSync(join(root, ".github"))).toBe(false);
-    expect((await run("connect", root, "--yes")).code).toBe(0);
+    const connected = await run("connect", root, "--yes");
+    expect(connected.code).toBe(0);
+    // GitHub's two limits are said out loud: no blocking without a paid plan, no start in a public repository.
+    expect(connected.text).toContain("needs a paid plan");
+    expect(connected.text).toContain("allows the events pull_request_target, merge_group and push");
     // Whatever `conduct` is installed on this machine has no say in a test.
     git(root, ["add", "-A"]);
     git(root, ["-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "connect"]);
