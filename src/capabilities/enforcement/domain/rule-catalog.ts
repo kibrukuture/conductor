@@ -487,8 +487,8 @@ export const CHECK_RULES = {
   ),
   packagesMissing: rule(
     "CTS-PACKAGES",
-    "the declared packages could not be installed",
-    "Declare only packages that exist, at versions that exist, and keep the lockfile in step with package.json.",
+    "the declared packages are not installed here and could not be fetched, so the code was not judged yet",
+    "Run `bun install` in the project and check again. If that fails too, declare only packages that exist, at versions that exist, and keep the lockfile in step with package.json.",
   ),
   checkerFailed: rule(
     "CTS-CHECKER-FAILED",

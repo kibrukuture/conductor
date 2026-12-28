@@ -9,7 +9,8 @@ import { drawWatch, findingKey } from "#src/app/watch-screen.ts";
 import { runConductorCheck } from "#src/capabilities/enforcement/index.ts";
 import { CLEAN_SOURCE, commitAll, fixtureRepo, git, writeFiles } from "#test/enforcement-fixtures.ts";
 
-const PACKAGE = JSON.stringify({ name: "test", type: "module", imports: { "#src/*": "./src/*" } });
+const PACKAGE_FILE = { name: "test", type: "module", imports: { "#src/*": "./src/*" } };
+const PACKAGE = JSON.stringify(PACKAGE_FILE);
 const CLEAN = { "package.json": PACKAGE, "src/a.ts": CLEAN_SOURCE };
 const BAD_LINE = "export const wrong = JSON.parse('1') as number;\n";
 /** The program as git and agents start it: its source, or the one file made from it when the environment names one. */
@@ -281,6 +282,28 @@ describe("plugging it into a repository", () => {
     const settings = readFileSync(join(root, ".claude/settings.json"), "utf8");
     await run("connect", root, "--yes");
     expect(readFileSync(join(root, ".claude/settings.json"), "utf8")).toBe(settings);
+  });
+
+  test("packages that are not installed are one finding that says what to do, and never a flood of others", async () => {
+    const root = fixtureRepo({
+      ...CLEAN,
+      "package.json": JSON.stringify({
+        ...PACKAGE_FILE,
+        dependencies: { "test-package-that-is-nowhere": "1.0.0" },
+      }),
+      "src/uses.ts": 'import { made } from "test-package-that-is-nowhere";\n\nexport const used = made.of(1);\n',
+    });
+    for (const options of [{ isWork: true }, { ref: "HEAD" }]) {
+      const { state, diagnostics } = runConductorCheck(root, options);
+      expect(state).toBe("noncompliant");
+      expect(diagnostics.map(({ ruleId }) => ruleId)).toEqual(["CTS-PACKAGES"]);
+      expect(diagnostics[0]?.message).toContain("test-package-that-is-nowhere");
+      expect(diagnostics[0]?.fixRecipe).toContain("bun install");
+    }
+    const live = new LiveJudge(root, null);
+    expect(live.judgeAll().findings.map(({ ruleId }) => ruleId)).toEqual(["CTS-PACKAGES"]);
+    expect(live.answerFor(new Set(["src/uses.ts"])).findings.map(({ ruleId }) => ruleId)).toEqual(["CTS-PACKAGES"]);
+    live.close();
   });
 
   test("a hook somebody else wrote is never overwritten", async () => {

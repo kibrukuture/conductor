@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { providePackages } from "#src/capabilities/enforcement/application/package-install.ts";
@@ -23,12 +23,28 @@ export interface TargetTree {
   /** Every file of the tree. */
   readonly files: readonly string[];
   readonly diagnostics: readonly CheckDiagnostic[];
+  /** Whether all declared packages are there. Without them the types of the code mean nothing. */
+  readonly hasPackages: boolean;
 }
 
 const TYPESCRIPT_SOURCE = /\.(ts|tsx|mts|cts)$/;
 /** `types.d.ts`, `types.d.mts` and `styles.d.css.ts` all declare code nobody checked. */
 export const DECLARATION_SOURCE = /\.d\.(?:[^./]+\.)?[mc]?ts$/;
 const JAVASCRIPT_SOURCE = /\.(js|jsx|mjs|cjs)$/;
+/** How the copies that are judged are called in the folder for temporary files. */
+const COPY_NAME = "conductor-check-";
+/** No check takes anywhere near as long, so whatever is older was left by one that was killed. */
+const LEFT_AFTER_MS = 24 * 60 * 60_000;
+function clearLeftCopies(): void {
+  for (const name of readdirSync(tmpdir())) {
+    if (!name.startsWith(COPY_NAME)) continue;
+    const path = join(tmpdir(), name);
+    const stats = lstatSync(path, { throwIfNoEntry: false });
+    // Only what is the owner's own: others may share the folder.
+    if (stats?.isDirectory() && stats.uid === process.getuid?.() && Date.now() - stats.mtimeMs > LEFT_AFTER_MS)
+      rmSync(path, { recursive: true, force: true });
+  }
+}
 const SYMLINK_MODE = "120000";
 
 interface GitOutput {
@@ -113,7 +129,7 @@ export function sortFiles(entries: readonly { readonly path: string; readonly is
 }
 
 function failed(root: string, diagnostic: CheckDiagnostic, treeHash: string | null = null): TargetTree {
-  return { root, checkRoot: null, treeHash, sourceFiles: [], files: [], diagnostics: [diagnostic] };
+  return { root, checkRoot: null, treeHash, sourceFiles: [], files: [], diagnostics: [diagnostic], hasPackages: true };
 }
 
 function dirtyEntries(root: string): CheckDiagnostic[] {
@@ -189,10 +205,12 @@ export function readTargetTree(targetRoot: string, ref: string | null): TargetTr
   const sorted = sortFiles(blobs.map((entry) => ({ path: entry.path, isLink: entry.mode === SYMLINK_MODE })));
   const { files, sourceFiles } = sorted;
   const diagnostics = [...(ref === null ? dirtyEntries(root) : []), ...sorted.diagnostics];
-  if (sourceFiles.length === 0) return { root, checkRoot: null, treeHash, sourceFiles, files: [], diagnostics };
+  if (sourceFiles.length === 0)
+    return { root, checkRoot: null, treeHash, sourceFiles, files: [], diagnostics, hasPackages: true };
   const known = new Set(files);
   const fileEntries = blobs.filter((entry) => known.has(entry.path));
-  const checkRoot = realpathSync(mkdtempSync(join(tmpdir(), "conductor-check-")));
+  clearLeftCopies();
+  const checkRoot = realpathSync(mkdtempSync(join(tmpdir(), COPY_NAME)));
   if (!materialise(root, fileEntries, checkRoot)) {
     rmSync(checkRoot, { recursive: true, force: true });
     return failed(root, finding(CHECK_RULES.checkerFailed, ".", "git cat-file failed"), treeHash);
@@ -200,7 +218,7 @@ export function readTargetTree(targetRoot: string, ref: string | null): TargetTr
   const packageFiles = files.filter((path) => path === "package.json" || path.endsWith("/package.json"));
   const installFailure = providePackages(root, checkRoot, packageFiles);
   if (installFailure) diagnostics.push(finding(CHECK_RULES.packagesMissing, "package.json", installFailure));
-  return { root, checkRoot, treeHash, sourceFiles, files, diagnostics };
+  return { root, checkRoot, treeHash, sourceFiles, files, diagnostics, hasPackages: installFailure === null };
 }
 
 export function releaseTargetTree(tree: TargetTree): void {

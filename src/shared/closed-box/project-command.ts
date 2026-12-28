@@ -27,6 +27,8 @@ export interface ProjectCommandSpec {
   readonly args: readonly string[];
   /** The folder the command may change. */
   readonly rootPath: string;
+  /** The project whose downloaded packages it may use, where the command runs in a copy that has no name of its own. */
+  readonly packagesOf?: string | undefined;
   readonly env?: Readonly<Record<string, string>> | undefined;
 }
 
@@ -63,7 +65,10 @@ export function openProjectCommand(spec: ProjectCommandSpec): ProjectCommand {
     const programDir = join(homeDir, "bin");
     mkdirSync(programDir);
     symlinkSync(process.execPath, join(programDir, "bun"));
-    const cacheDir = packageCacheOf(projectPath);
+    const { packagesOf } = spec;
+    const cacheDir = packageCacheOf(
+      packagesOf === undefined ? projectPath : (projectPathOf(packagesOf) ?? realpathSync(packagesOf)),
+    );
     const env: Record<string, string> = {
       HOME: homeDir,
       TMPDIR: scratchDir,

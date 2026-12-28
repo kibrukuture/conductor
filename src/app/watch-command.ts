@@ -53,7 +53,7 @@ export class LiveJudge {
   answerFor(changed: ReadonlySet<string>): WatchAnswer {
     const startedAt = performance.now();
     const work = readWorkFiles(this.root);
-    if (!work || work.sourceFiles.length === 0) return this.judgeAll();
+    if (!work?.hasPackages || work.sourceFiles.length === 0) return this.judgeAll();
     this.session.open(work.files, work.sourceFiles);
     const files = work.files.filter((file) => changed.has(file));
     // Type errors come from the whole project, so those that were known stay until it is judged again.
@@ -66,7 +66,8 @@ export class LiveJudge {
   judgeAll(): WatchAnswer {
     const startedAt = performance.now();
     const work = readWorkFiles(this.root);
-    if (work && work.sourceFiles.length > 0) {
+    if (work && !work.hasPackages) this.findings = [...work.diagnostics, ...scanSecrets(this.root, work.files)];
+    else if (work && work.sourceFiles.length > 0) {
       this.session.open(work.files, work.sourceFiles);
       const report = this.session.judge();
       this.scope = report.scope;
