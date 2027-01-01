@@ -1,6 +1,7 @@
 import { posix } from "node:path";
 import type { ProjectFiles } from "#src/capabilities/proofs/application/project-files.ts";
 import { readWishPages } from "#src/capabilities/proofs/application/wishes.ts";
+import { isToolFile } from "#src/capabilities/proofs/domain/tool-files.ts";
 import { AGENT_SETUP_FILES, isAgentSetup } from "#src/shared/agent-setup.ts";
 import { GIT } from "#src/shared/git.ts";
 
@@ -30,7 +31,9 @@ function isReadByCode({ root, commit }: ProjectFiles, path: string): boolean {
 /** Every note that could claim something nobody checks. The page of a wish says only what is wanted. */
 export function looseNotes(project: ProjectFiles): string[] {
   const pages = readWishPages(project);
-  return [...project.paths].filter((path) => isLooseNote(path) && !pages.has(path));
+  return [...project.paths].filter(
+    (path) => isLooseNote(path) && !pages.has(path) && !isToolFile(posix.basename(path), project.text(path) ?? ""),
+  );
 }
 
 /** Notes that are new, or were written on. Old ones may lie there until somebody clears them away. */
