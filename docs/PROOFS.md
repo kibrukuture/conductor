@@ -14,7 +14,8 @@ answers `{"throws": true}`. `needs` names a program without which it can't be as
 - **Wishes** are lines in `WISHES.md`. One that is built names its proof, `- Read blood tests [blood-tests]`.
 - **Notes** have a place only as a README, as a dated reason in `decisions/`, or where the program reads
   them. Old ones may lie there until they are cleared away. They can't be written on.
-- All of this begins with the first proof of a project. Until then none of it says anything.
+- All of this begins with the first proof of a project. Until then none of it says anything, and with it the old
+  notes and wishes may still be put in order.
 
 ## How it is fast
 

@@ -64,6 +64,13 @@ describe("where a project stands", () => {
     rmSync(side, { recursive: true, force: true });
   });
 
+  test("of a long wish only the beginning is shown, without its marks", async () => {
+    const wish = `- **A map** of [shops](MAP.md) ${"nearby ".repeat(40)}`;
+    const text = linesOf(await standing(fixtureRepo({ ...filesOf(ALLERGY), "WISHES.md": `${wish}\n` }))).join("\n");
+    expect(text).toContain("wished: A map of shops nearby");
+    expect(text.split("\n").every((line) => line.length < 160)).toBe(true);
+  });
+
   test("a wish whose proof holds is not shown any more", async () => {
     const files = filesOf(ALLERGY);
     const wishes = (files["WISHES.md"] ?? "").replace("- Read blood tests", "- Read blood tests [calm]");
@@ -98,6 +105,19 @@ describe("while somebody works", () => {
     commitAll(root, "two");
     const findings = await workProofFindings(root);
     expect(findings.map(({ ruleId, file }) => `${ruleId} ${file}`)).toEqual(["CTS-PROOF-GONE proofs/calm.json"]);
+  });
+
+  test("whoever brings the first proof may put the old notes and wishes in order with it, and nobody after that", async () => {
+    const files = filesOf(ALLERGY);
+    const plain = Object.fromEntries(Object.entries(files).filter(([path]) => !path.startsWith("proofs/")));
+    const proofs = Object.fromEntries(Object.entries(files).filter(([path]) => path.startsWith("proofs/")));
+    const root = fixtureRepo({ ...plain, "PLAN.md": "old\n" });
+    writeFiles(root, { ...proofs, "WISHES.md": "- Speak ten languages\n", "PLAN.md": "in order\n" });
+    expect(await workProofFindings(root)).toEqual([]);
+    commitAll(root, "the first proof");
+    writeFiles(root, { "WISHES.md": "# none\n", "PLAN.md": "once more\n" });
+    const findings = await workProofFindings(root);
+    expect(findings.map(({ ruleId }) => ruleId)).toEqual(["CTS-NOTE-PLACE", "CTS-WISH-GONE"]);
   });
 
   test("a project without proofs hears nothing of all this", async () => {
