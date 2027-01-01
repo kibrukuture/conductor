@@ -3,7 +3,7 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { main } from "#src/app/main.ts";
 import { mainBranchOf } from "#src/app/main-branch.ts";
-import { workProofFindings } from "#src/app/proof-findings.ts";
+import { commitProofFindings, workProofFindings } from "#src/app/proof-findings.ts";
 import { type Standing, whereItStands } from "#src/capabilities/proofs/index.ts";
 import { commitAll, fixtureRepo, git, writeFiles } from "#test/enforcement-fixtures.ts";
 import { CALM, codeOf, filesOf, jsonText, PROOF_PROJECTS, TWICE } from "#test/proof-projects.ts";
@@ -118,6 +118,31 @@ describe("while somebody works", () => {
     writeFiles(root, { "WISHES.md": "# none\n", "PLAN.md": "once more\n" });
     const findings = await workProofFindings(root);
     expect(findings.map(({ ruleId }) => ruleId)).toEqual(["CTS-NOTE-PLACE", "CTS-WISH-GONE"]);
+  });
+
+  test("the first proof counts from its first commit, also before its branch is joined", async () => {
+    const files = filesOf(ALLERGY);
+    const plain = Object.fromEntries(Object.entries(files).filter(([path]) => !path.startsWith("proofs/")));
+    const root = fixtureRepo(plain);
+    git(root, ["checkout", "-q", "-b", "work"]);
+    writeFiles(root, files);
+    commitAll(root, "the first proofs");
+    const rulesAfter = async (change: () => void): Promise<readonly string[]> => {
+      change();
+      const inFolder = (await workProofFindings(root)).map(({ ruleId }) => ruleId);
+      commitAll(root, "TEST a lie");
+      const inCommit = (await commitProofFindings(root, "HEAD", null, true)).map(({ ruleId }) => ruleId);
+      git(root, ["reset", "-q", "--hard", "HEAD~1"]);
+      expect(inCommit).toEqual(inFolder);
+      return inFolder;
+    };
+    const spoilt = `${CALM.replace("Math.max(0, n)", "n")}${TWICE}`;
+    expect(await rulesAfter(() => writeFiles(root, { "src/calm.ts": spoilt }))).toEqual(["CTS-PROOF-BROKE"]);
+    expect(await rulesAfter(() => rmSync(join(root, "proofs/calm.json")))).toEqual(["CTS-PROOF-GONE"]);
+    expect(await rulesAfter(() => writeFiles(root, { "HANDOFF.md": "Done.\n" }))).toEqual(["CTS-NOTE-PLACE"]);
+    expect(await rulesAfter(() => writeFiles(root, { "WISHES.md": "# none\n" }))).toEqual(
+      Array.from({ length: 3 }, () => "CTS-WISH-GONE"),
+    );
   });
 
   test("a project without proofs hears nothing of all this", async () => {

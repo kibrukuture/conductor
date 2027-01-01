@@ -1,4 +1,4 @@
-import { basename } from "node:path";
+import { basename, relative } from "node:path";
 import { readProofs, sealedCasesOf, shownText } from "#src/capabilities/proofs/application/check-proofs.ts";
 import { reachOfCode } from "#src/capabilities/proofs/application/code-reach.ts";
 import { type AnswerMemory, type JudgedProof, judgeProof } from "#src/capabilities/proofs/application/judge-proof.ts";
@@ -51,18 +51,26 @@ function named(names: readonly string[]): string {
   return `${names.slice(0, MOST_NAMED).join(", ")}${rest > 0 ? ` and ${rest} more` : ""}`;
 }
 
+/** Short where it lies within the project, and whole where it lies elsewhere. */
+function placeIn(project: string, folder: string): string {
+  const path = relative(project, folder);
+  if (path === "") return "the project's first folder";
+  return path.startsWith("..") ? folder : path;
+}
+
 /** Work that is in no commit, in this folder and in every other working copy. Whoever broke off left it there. */
 function unsavedWork(root: string): StandingLine[] {
   const folders = linesOf(gitText(root, ["worktree", "list", "--porcelain"]))
     .filter((line) => line.startsWith("worktree "))
     .map((line) => line.slice("worktree ".length));
   const here = gitText(root, ["rev-parse", "--show-toplevel"]);
+  const [first = root] = folders;
   return folders.flatMap((folder): StandingLine[] => {
     const changed = gitText(folder, ["ls-files", "--modified", "--others", "--deleted", "--exclude-standard"]);
     const staged = gitText(folder, ["diff", "--cached", "--name-only"]);
     const names = [...new Set([...linesOf(staged), ...linesOf(changed)])];
     if (names.length === 0) return [];
-    return [{ kind: "not saved", text: `${named(names)}${folder === here ? "" : `  (in ${folder})`}` }];
+    return [{ kind: "not saved", text: `${named(names)}${folder === here ? "" : `  (in ${placeIn(first, folder)})`}` }];
   });
 }
 
@@ -95,6 +103,7 @@ async function unjoinedWork(
   const branches = linesOf(
     gitText(root, ["for-each-ref", format, "--sort=-committerdate", `--no-merged=${main}`, "refs/heads"]),
   );
+  const current = gitText(root, ["branch", "--show-current"]);
   const shown = branches.slice(0, MOST_NAMED).map(async (branch): Promise<StandingLine> => {
     const changed = new Set(linesOf(gitText(root, ["diff", "--name-only", `${main}...${branch}`])));
     const mended: string[] = [];
@@ -105,7 +114,10 @@ async function unjoinedWork(
       const sealed = sealedCasesOf(project, name, proof, sealKey);
       if ((await judgeProof({ project, proof, sealed, memory })).state === "holds") mended.push(name);
     }
-    return { kind: "not joined", text: `${branch}${mended.length > 0 ? `  (it mends ${mended.join(", ")})` : ""}` };
+    return {
+      kind: "not joined",
+      text: `${branch}${branch === current ? "  (you are on it)" : ""}${mended.length > 0 ? `  (it mends ${mended.join(", ")})` : ""}`,
+    };
   });
   const rest = branches.length - MOST_NAMED;
   const more: StandingLine[] = rest > 0 ? [{ kind: "not joined", text: `and ${rest} older branches` }] : [];
