@@ -7,7 +7,7 @@ import { CHECK_RULES, type CheckRule } from "#src/capabilities/enforcement/domai
 const K = ts.SyntaxKind;
 
 /** Test code: it ships to nobody, and nothing that ships may use it. */
-export const TEST_PATH = /(?:^|\/)(?:tests?|__tests__)\/|\.(?:test|spec)\.tsx?$/;
+export const TEST_PATH = /(?:^|\/)(?:tests?|__tests__)\/|^proofs\/ways\/|\.(?:test|spec)\.tsx?$/;
 
 const RELATIVE_PATH = /^\.\.?(?:\/|$)/;
 

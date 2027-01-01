@@ -176,6 +176,12 @@ function materialise(root: string, entries: readonly TreeEntry[], into: string):
   return true;
 }
 
+/** Writes the files of a commit into a folder, as git keeps them. Links are left out. Returns their paths, or null when git fails. */
+export function writeCommit(root: string, commit: string, into: string): readonly string[] | null {
+  const entries = treeEntries(root, commit)?.filter(({ type, mode }) => type === "blob" && mode !== SYMLINK_MODE);
+  return entries && materialise(root, entries, into) ? entries.map(({ path }) => path) : null;
+}
+
 /**
  * Reads `ref` (or HEAD) of the repository at `targetRoot`. Without a ref the
  * working tree must also match HEAD: a check of files that are not the

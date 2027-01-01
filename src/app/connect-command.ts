@@ -96,11 +96,23 @@ function agentSettings(root: string): Plan | null {
   const settings = existsSync(path) ? asRecord(parseJson(readFileSync(path, "utf8"))) : {};
   if (!settings) throw new ConductorError("conflict", `${path} cannot be read as JSON`);
   const hooks = asRecord(settings["hooks"]) ?? {};
-  const stopHooks = unknownList(hooks["Stop"]);
-  if (JSON.stringify(stopHooks).includes("conduct hook agent")) return null;
-  const own = { hooks: [{ type: "command", command: "conduct hook agent", timeout: 180 }] };
-  const text = `${JSON.stringify({ ...settings, hooks: { ...hooks, Stop: [...stopHooks, own] } }, null, 2)}\n`;
-  return { path, text, isProgram: false, purpose: "an agent gets the findings when it ends its turn, and mends them" };
+  const withOwn = (name: string, command: string): unknown[] => {
+    const known = unknownList(hooks[name]);
+    if (JSON.stringify(known).includes(command)) return known;
+    return [...known, { hooks: [{ type: "command", command, timeout: 180 }] }];
+  };
+  const own = {
+    SessionStart: withOwn("SessionStart", "conduct hook start"),
+    Stop: withOwn("Stop", "conduct hook agent"),
+  };
+  const isThere = (["SessionStart", "Stop"] as const).every(
+    (name) => own[name].length === unknownList(hooks[name]).length,
+  );
+  if (isThere) return null;
+  const text = `${JSON.stringify({ ...settings, hooks: { ...hooks, ...own } }, null, 2)}\n`;
+  const purpose =
+    "an agent is told where the project stands when it begins, and gets the findings when it ends its turn";
+  return { path, text, isProgram: false, purpose };
 }
 
 function plansFor(root: string): Plan[] {

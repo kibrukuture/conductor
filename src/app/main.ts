@@ -4,12 +4,15 @@ import { runConnectCommand } from "#src/app/connect-command.ts";
 import { HELP_TEXT } from "#src/app/help-text.ts";
 import { runHookCommand } from "#src/app/hook-command.ts";
 import { runLearnCommand } from "#src/app/learn-command.ts";
+import { runNextCommand } from "#src/app/next-command.ts";
 import { type Output, TERMINAL_OUTPUT } from "#src/app/output.ts";
 import { ownVersion } from "#src/app/own-version.ts";
 import { projectRoot } from "#src/app/project-root.ts";
 import { runProveCommand } from "#src/app/prove-command.ts";
+import { runSealCommand } from "#src/app/seal-command.ts";
 import { runWatchCommand } from "#src/app/watch-command.ts";
 import { prepareProject, renderCodeRules } from "#src/capabilities/enforcement/index.ts";
+import { renderProofRules } from "#src/capabilities/proofs/index.ts";
 import { ConductorError } from "#src/shared/core.ts";
 
 type Command = (typed: Arguments, output: Output) => number | Promise<number>;
@@ -21,6 +24,8 @@ const COMMANDS: Readonly<Record<string, Command>> = {
   hook: runHookCommand,
   prove: runProveCommand,
   learn: runLearnCommand,
+  next: runNextCommand,
+  seal: runSealCommand,
   fix: ({ places }, output) => {
     const root = projectRoot(places[0] ?? ".");
     prepareProject(root, "all");
@@ -29,6 +34,7 @@ const COMMANDS: Readonly<Record<string, Command>> = {
   },
   rules: (_typed, output) => {
     output.line(renderCodeRules());
+    output.line(renderProofRules());
     return 0;
   },
   version: (_typed, output) => {

@@ -26,6 +26,8 @@ no environment. There is no way to switch a rule off.
 | Command                    | What it does                                                                       |
 | -------------------------- | ---------------------------------------------------------------------------------- |
 | `conduct check [folder]`   | Judges the last commit, from zero. `--work` judges the folder as it lies there now |
+| `conduct next [folder]`    | Where the project stands: what is broken, unsaved, not joined, wished for          |
+| `conduct seal <name>`      | Hides some cases of a proof from whoever mends the code                            |
 | `conduct watch [folder]`   | Stays open and says what is wrong as soon as a file is saved                       |
 | `conduct connect [folder]` | Plugs Conductor into a repository, once for all its branches                       |
 | `conduct prove [folder]`   | Breaks the code on purpose, in a copy, and shows what no test notices              |
@@ -34,6 +36,35 @@ no environment. There is no way to switch a rule off.
 | `conduct rules`            | Every rule, and what to write instead                                              |
 
 `conduct help` lists the options.
+
+## Where the work stands
+
+Notes about what is done and what is open are wrong as soon as somebody forgets one. So
+there are none. A project keeps **proofs**, which are data and no code:
+
+```json
+{
+  "says": "Other nuts are warned of",
+  "asks": "src/food/eye.ts#warns",
+  "cases": [{ "gives": ["sugar and oats"], "wants": false }, { "gives": ["may contain nuts"], "wants": true }]
+}
+```
+
+Nobody writes whether it holds. Conductor asks the code, in a closed box, and `conduct next`
+says what came. An agent hears it when it begins, however the last session ended:
+
+```
+Conductor asked the code just now: 11 of 12 proofs hold.
+NOT SAVED  src/papers.ts
+BROKEN     Other nuts are warned of  src/food/eye.ts:1
+    given ["may contain nuts"] it says false and not true  [nuts]
+WISHED     Read blood tests
+```
+
+Before a commit, before a push and when an agent wants to stop, what was there is compared with
+what is there now: a proof may not be lost or made easier, what was right may not be wrong now, and
+what is mended has to be right for cases that are sealed as well. `docs/PROOFS.md` has the rest, and
+what it can't do.
 
 ## Plug it into a project
 

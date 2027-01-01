@@ -3,8 +3,10 @@ import { recordTurn } from "#src/app/agent-turn.ts";
 import type { Arguments } from "#src/app/arguments.ts";
 import { sharedMemory } from "#src/app/check-command.ts";
 import { readLiveFindings } from "#src/app/live-state.ts";
+import { standingOf, standingText } from "#src/app/next-command.ts";
 import type { Output } from "#src/app/output.ts";
 import { projectRoot } from "#src/app/project-root.ts";
+import { commitProofFindings, workProofFindings } from "#src/app/proof-findings.ts";
 import {
   type CheckDiagnostic,
   formatFindings,
@@ -75,7 +77,7 @@ async function agentHook(output: Output): Promise<number> {
   const root = projectRoot(event.cwd);
   const changed = changedFiles(root);
   if (changed.size === 0) return 0;
-  const inWork = workFindings(root);
+  const inWork = [...workFindings(root), ...(await workProofFindings(root))];
   const findings = inWork.length > 0 ? inWork : await blindTests(root, output);
   if (findings.length === 0) return 0;
   const turn = recordTurn({ id: event.session_id, isAgain: event.stop_hook_active }, findings);
@@ -98,8 +100,16 @@ async function agentHook(output: Output): Promise<number> {
   return GO_ON_EXIT_CODE;
 }
 
-function commitHook(output: Output): number {
-  const findings = workFindings(projectRoot("."));
+/** Runs when an agent begins: what it is told first is where the project stands, and not what somebody wrote about it. */
+async function startHook(output: Output): Promise<number> {
+  const event = agentEventSchema.parse(parseJson(await Bun.stdin.text()));
+  output.line(standingText(await standingOf(projectRoot(event.cwd))));
+  return 0;
+}
+
+async function commitHook(output: Output): Promise<number> {
+  const root = projectRoot(".");
+  const findings = [...workFindings(root), ...(await workProofFindings(root))];
   if (findings.length === 0) return 0;
   output.note(`Not committed: ${findings.length} findings.\n${formatFindings(findings)}`);
   return 1;
@@ -117,16 +127,19 @@ async function pushHook(output: Output): Promise<number> {
     const ref = gitText(root, ["rev-parse", "--verify", "--quiet", `${commit}^{commit}`]);
     if (!ref) continue;
     const verdict = runConductorCheck(root, { ref });
-    if (isPassingState(verdict.state)) continue;
-    output.note(`Not pushed.\n${formatVerdict(verdict)}`);
+    const unproven = isPassingState(verdict.state) ? await commitProofFindings(root, ref, null, true) : [];
+    if (isPassingState(verdict.state) && unproven.length === 0) continue;
+    output.note(`Not pushed.\n${unproven.length > 0 ? formatFindings(unproven) : formatVerdict(verdict)}`);
     return 1;
   }
   return 0;
 }
 
-/** `conduct hook <agent|commit|push>`: called by the programs that `conduct connect` told about it. */
+/** `conduct hook <start|agent|commit|push>`: called by the programs that `conduct connect` told about it. */
 export async function runHookCommand({ places }: Arguments, output: Output): Promise<number> {
   switch (places[0]) {
+    case "start":
+      return startHook(output);
     case "agent":
       return agentHook(output);
     case "commit":
@@ -134,6 +147,6 @@ export async function runHookCommand({ places }: Arguments, output: Output): Pro
     case "push":
       return pushHook(output);
     default:
-      throw new ConductorError("invalid_input", "a hook is one of: agent, commit, push");
+      throw new ConductorError("invalid_input", "a hook is one of: start, agent, commit, push");
   }
 }

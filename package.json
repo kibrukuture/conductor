@@ -15,7 +15,8 @@
     "check": "bun bin/conductor.ts check . --ref HEAD",
     "build": "bun scripts/build-binary.ts",
     "hostile": "bun scripts/hostile-projects.ts",
-    "test:built": "bun test --timeout 60000 ./scripts/built-program.ts ./test/commands.test.ts"
+    "hostile:proofs": "bun scripts/hostile-proofs.ts",
+    "test:built": "bun test --timeout 60000 ./scripts/built-program.ts ./test/commands.test.ts ./test/proof-hooks.test.ts"
   },
   "imports": {
     "#src/*": "./src/*",
