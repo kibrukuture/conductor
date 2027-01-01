@@ -3,7 +3,7 @@
   <img alt="An agent says: Done. Everything works. Conductor says: No. Given -1 it says -1 and not 0." src="docs/images/hero-light.svg">
 </picture>
 
-An agent says “done” when something *looks* finished. The next one reads an old note, believes it,
+An agent says “done” when something _looks_ finished. The next one reads an old note, believes it,
 and starts in the wrong place.
 
 **Conductor believes neither.** It reads the code, asks it, and answers with the place, the reason and
@@ -72,23 +72,20 @@ A proof is a few lines of data: what the code is given, and what has to come.
 {
   "says": "Other nuts are warned of",
   "asks": "src/food/eye.ts#warns",
-  "cases": [
-    { "gives": ["sugar and oats"], "wants": false },
-    { "gives": ["may contain nuts"], "wants": true }
-  ]
+  "cases": [{ "gives": ["sugar and oats"], "wants": false }, { "gives": ["may contain nuts"], "wants": true }]
 }
 ```
 
 Nobody writes down whether it holds. **The code is asked, every time.** So nobody can finish something
 and forget to say so, and nobody can say so without having done it.
 
-| Somebody…                                  | Conductor…                                                     |
-| ------------------------------------------ | -------------------------------------------------------------- |
-| deletes a proof or makes it easier         | wants it back, word for word                                   |
-| learns the answers by heart                | asks cases that are sealed, and nobody has seen                |
-| mends one thing and breaks its neighbour   | shows the case that was right before                           |
-| leaves a `HANDOFF.md`                      | refuses it, because nobody can tell whether it is still true   |
-| breaks off in the middle                   | tells the next one what lies there unsaved                     |
+| Somebody…                                | Conductor…                                                   |
+| ---------------------------------------- | ------------------------------------------------------------ |
+| deletes a proof or makes it easier       | wants it back, word for word                                 |
+| learns the answers by heart              | asks cases that are sealed, and nobody has seen              |
+| mends one thing and breaks its neighbour | shows the case that was right before                         |
+| leaves a `HANDOFF.md`                    | refuses it, because nobody can tell whether it is still true |
+| breaks off in the middle                 | tells the next one what lies there unsaved                   |
 
 It is quick: only the few files a proof really touches are asked, and a proof nothing has touched is not
 asked at all. More in **[docs/PROOFS.md](docs/PROOFS.md)**.
@@ -105,17 +102,17 @@ one. And whoever owns the computer can get around what runs there.
 
 ## Commands
 
-| Command                | What it does                                                          |
-| ---------------------- | --------------------------------------------------------------------- |
-| `conduct next`         | Where the project stands                                              |
-| `conduct check`        | Judges the last commit from zero; `--work` the folder as it lies there |
-| `conduct watch`        | Stays open, and speaks up as soon as a file is saved                  |
-| `conduct seal <name>`  | Hides some cases of a proof from whoever mends the code               |
-| `conduct prove`        | Breaks the code on purpose and shows what no test notices             |
-| `conduct learn`        | Turns a bug into a rule of this project                               |
-| `conduct fix`          | Writes the settings and import paths Conductor asks for               |
-| `conduct rules`        | Every rule, and what to write instead                                 |
-| `conduct connect`      | Plugs it into a repository, for all its branches                      |
+| Command               | What it does                                                           |
+| --------------------- | ---------------------------------------------------------------------- |
+| `conduct next`        | Where the project stands                                               |
+| `conduct check`       | Judges the last commit from zero; `--work` the folder as it lies there |
+| `conduct watch`       | Stays open, and speaks up as soon as a file is saved                   |
+| `conduct seal <name>` | Hides some cases of a proof from whoever mends the code                |
+| `conduct prove`       | Breaks the code on purpose and shows what no test notices              |
+| `conduct learn`       | Turns a bug into a rule of this project                                |
+| `conduct fix`         | Writes the settings and import paths Conductor asks for                |
+| `conduct rules`       | Every rule, and what to write instead                                  |
+| `conduct connect`     | Plugs it into a repository, for all its branches                       |
 
 <details>
 <summary><b>What <code>conduct connect</code> sets up, and GitHub</b></summary>
