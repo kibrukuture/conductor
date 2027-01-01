@@ -1,3 +1,4 @@
+export { agreedJobs, agreeOnJob, endJob } from "#src/capabilities/proofs/application/agreed-jobs.ts";
 export { checkProofs, type ProofCheck } from "#src/capabilities/proofs/application/check-proofs.ts";
 export { filesAtCommit, filesInFolder } from "#src/capabilities/proofs/application/project-files.ts";
 export { openAnswerMemory } from "#src/capabilities/proofs/application/proof-memory.ts";

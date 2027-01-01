@@ -11,6 +11,7 @@ export const HELP_TEXT = `Conductor judges code. It never writes any.
       --json                  For programs
       --github                Also as notes next to the lines of a pull request
   conduct next [folder]       Where the project stands: broken, unsaved, not joined, wished for
+  conduct job "<line>"        What was agreed, told first to whoever goes on; "job done" ends it
   conduct seal <name>         Hide some cases of proofs/<name>.json from whoever mends the code
   conduct watch [folder]      Stay open and say what is wrong as soon as it is saved
   conduct connect [folder]    Plug it into a repository, for all its branches; --yes writes

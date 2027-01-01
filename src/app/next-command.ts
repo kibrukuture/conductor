@@ -5,6 +5,8 @@ import { projectRoot } from "#src/app/project-root.ts";
 import { openAnswerMemory, openingKey, type Standing, whereItStands } from "#src/capabilities/proofs/index.ts";
 
 const KIND_WIDTH = 11;
+const HOW_TO_AGREE =
+  'No job is agreed on. When you agree on one that takes a while: `conduct job "<what, what comes next, what must not happen>"`, and `conduct job done` at its end.';
 
 export function standingText({ lines, proofCount, holdingCount, looseNoteCount, isSealShut }: Standing): string {
   const shown = lines.map(({ kind, text }) => `${kind.toUpperCase().padEnd(KIND_WIDTH)}${text}`);
@@ -24,6 +26,7 @@ export function standingText({ lines, proofCount, holdingCount, looseNoteCount, 
     ...(isNothingLeft ? ["Nothing is broken, unsaved or wished for."] : []),
     ...seal,
     ...notes,
+    ...(lines.some(({ kind }) => kind === "agreed") ? [] : [HOW_TO_AGREE]),
   ].join("\n");
 }
 

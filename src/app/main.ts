@@ -3,6 +3,7 @@ import { runCheckCommand } from "#src/app/check-command.ts";
 import { runConnectCommand } from "#src/app/connect-command.ts";
 import { HELP_TEXT } from "#src/app/help-text.ts";
 import { runHookCommand } from "#src/app/hook-command.ts";
+import { runJobCommand } from "#src/app/job-command.ts";
 import { runLearnCommand } from "#src/app/learn-command.ts";
 import { runNextCommand } from "#src/app/next-command.ts";
 import { type Output, TERMINAL_OUTPUT } from "#src/app/output.ts";
@@ -25,6 +26,7 @@ const COMMANDS: Readonly<Record<string, Command>> = {
   prove: runProveCommand,
   learn: runLearnCommand,
   next: runNextCommand,
+  job: runJobCommand,
   seal: runSealCommand,
   fix: ({ places }, output) => {
     const root = projectRoot(places[0] ?? ".");
