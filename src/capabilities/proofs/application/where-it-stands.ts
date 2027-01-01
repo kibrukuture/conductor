@@ -34,9 +34,16 @@ export interface StandingRequest {
 
 const MOST_NAMED = 5;
 const MOST_WISHES = 12;
+const SHOWN_WISH = 110;
 
 function linesOf(text: string | null): string[] {
   return (text ?? "").split("\n").filter(Boolean);
+}
+
+/** A wish may be a whole paragraph. Its beginning says which one it is. */
+function beginningOf(text: string): string {
+  const plain = text.replaceAll("**", "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
+  return plain.length > SHOWN_WISH ? `${plain.slice(0, SHOWN_WISH).trimEnd()}…` : plain;
 }
 
 function named(names: readonly string[]): string {
@@ -132,7 +139,7 @@ export async function whereItStands(request: StandingRequest): Promise<Standing>
     ...(await unjoinedWork(request, new Map(broken.map(({ name, proof }) => [name, proof] as const)))),
     ...broken.map((one) => ({ kind: "broken", text: brokenText(project, one.name, one.proof, one.judged) }) as const),
     ...unknown.map((one) => ({ kind: "can't tell", text: `${one.proof.says}  (${one.judged.why})` }) as const),
-    ...wishes.slice(0, MOST_WISHES).map(({ text }) => ({ kind: "wished", text }) as const),
+    ...wishes.slice(0, MOST_WISHES).map(({ text }) => ({ kind: "wished", text: beginningOf(text) }) as const),
     ...(moreWishes > 0 ? [{ kind: "wished", text: `and ${moreWishes} more in ${basename(wishFile)}` } as const] : []),
   ];
   return {

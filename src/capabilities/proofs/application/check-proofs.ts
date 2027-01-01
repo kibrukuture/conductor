@@ -97,7 +97,8 @@ function readFindings({ before, now }: ProofCheck, changed: ReadonlySet<string>)
   }
   const key = before.text(SEAL_FILE);
   if (key !== null && key !== now.text(SEAL_FILE)) found.push(finding("changed", SEAL_FILE));
-  for (const path of newNotes(now, changed)) found.push(finding("notePlace", path));
+  // Whoever brings the first proof may still put the old notes and wishes in order with it.
+  if (hasProofs(before)) for (const path of newNotes(now, changed)) found.push(finding("notePlace", path));
   return found;
 }
 
@@ -174,6 +175,7 @@ async function judgeNew(name: string, proof: Proof, check: ProofCheck): Promise<
 }
 
 async function wishFindings({ before, now, sealKey, memory }: ProofCheck): Promise<CheckDiagnostic[]> {
+  if (!hasProofs(before)) return [];
   const left = readWishes(now);
   const proofs = readProofs(now);
   const found: CheckDiagnostic[] = [];
@@ -189,13 +191,13 @@ async function wishFindings({ before, now, sealKey, memory }: ProofCheck): Promi
 }
 
 /** A project begins with its first proof. Until then nothing here says anything about it. */
-function hasBegun({ before, now }: ProofCheck): boolean {
-  return [...before.paths, ...now.paths].some((path) => proofNameOf(path) !== null);
+function hasProofs({ paths }: ProjectFiles): boolean {
+  return [...paths].some((path) => proofNameOf(path) !== null);
 }
 
 /** Compares what was let through last with what is there now, and says what may not pass. */
 export async function checkProofs(request: ProofCheck): Promise<readonly CheckDiagnostic[]> {
-  if (!hasBegun(request)) return [];
+  if (!hasProofs(request.before) && !hasProofs(request.now)) return [];
   const changed = changedSince(request.before, request.now);
   const check = { ...request, before: sharingFiles(request.before, request.now, changed) };
   const found = readFindings(check, changed);
