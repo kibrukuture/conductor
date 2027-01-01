@@ -15,7 +15,7 @@ export interface SourceRule extends CheckRule {
 }
 
 /** Bumped whenever a rule is added, removed or changes meaning. */
-export const RULES_VERSION = "cts-14";
+export const RULES_VERSION = "cts-15";
 
 function rule(id: string, message: string, fixRecipe: string): CheckRule {
   return { id, message, fixRecipe };

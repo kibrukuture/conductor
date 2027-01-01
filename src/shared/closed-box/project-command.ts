@@ -29,6 +29,8 @@ export interface ProjectCommandSpec {
   readonly rootPath: string;
   /** The project whose downloaded packages it may use, where the command runs in a copy that has no name of its own. */
   readonly packagesOf?: string | undefined;
+  /** Folders outside the project it may read, such as the packages its copy is linked to. */
+  readonly readPaths?: readonly string[] | undefined;
   readonly env?: Readonly<Record<string, string>> | undefined;
 }
 
@@ -87,8 +89,9 @@ export function openProjectCommand(spec: ProjectCommandSpec): ProjectCommand {
     for (const [name, setting] of Object.entries(spec.env ?? {})) env[name] = setting;
     const profilePath = join(homeDir, "profile.sb");
     const box: SandboxSpec = {
-      readPaths: [projectPath, realpathSync(process.execPath)],
+      readPaths: [projectPath, realpathSync(process.execPath), ...(spec.readPaths ?? [])],
       writePaths: [rootPath, homeDir, cacheDir],
+      listedPaths: (spec.readPaths ?? []).map((path) => dirname(path)),
       keptPaths: [join(projectPath, ".git"), join(rootPath, ".git"), profilePath],
       // Whoever wrote the code wrote what runs here, and the web is open to it: it gets no key either.
       closeKeysIn: [projectPath, rootPath],

@@ -18,6 +18,8 @@ export const PROGRAM_PATHS: readonly string[] = [
 export interface SandboxSpec {
   readonly readPaths: readonly string[];
   readonly writePaths: readonly string[];
+  /** Folders whose names may be listed, and nothing in them opened. Bun finds a package by looking through the folder it is installed in. */
+  readonly listedPaths?: readonly string[];
   /** Inside `writePaths`, but not to be changed: what Conductor itself reads or runs later. */
   readonly keptPaths: readonly string[];
   /** Folders whose agent-instruction files stay closed. Set for an agent; a test may read what it likes. */
@@ -124,6 +126,7 @@ export function sandboxProfile(spec: SandboxSpec): string {
     "(allow file-read-metadata)",
     "(deny file-write*)",
     `(allow file-read* ${subpaths([...spec.readPaths, ...spec.writePaths])})`,
+    ...(spec.listedPaths ?? []).map((path) => `(allow file-read-data (literal ${quoted(path)}))`),
     `(allow file-write* ${subpaths(spec.writePaths)})`,
     '(allow file-write* (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (literal "/dev/ptmx") (literal "/dev/dtracehelper") (regex #"^/dev/ttys[0-9]+$"))',
     ...(spec.keptPaths.length > 0 ? [`(deny file-write* ${subpaths(spec.keptPaths)})`] : []),

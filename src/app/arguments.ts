@@ -8,6 +8,7 @@ const OPTIONS = {
   quick: { type: "boolean" },
   work: { type: "boolean" },
   tests: { type: "boolean" },
+  proofs: { type: "boolean" },
   yes: { type: "boolean" },
   ref: { type: "string" },
   base: { type: "string" },

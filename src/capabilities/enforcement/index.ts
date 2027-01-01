@@ -26,6 +26,7 @@ export {
 } from "#src/capabilities/enforcement/application/run-check.ts";
 export { scanSecrets } from "#src/capabilities/enforcement/application/secret-scan.ts";
 export { scanSource } from "#src/capabilities/enforcement/application/syntax-scan.ts";
+export { writeCommit } from "#src/capabilities/enforcement/application/target-tree.ts";
 export {
   type ProjectTestRun,
   runProjectTests,
