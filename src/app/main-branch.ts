@@ -13,15 +13,20 @@ function leftMainAt(root: string, head: string): string | null {
   return main === null ? null : gitText(root, ["merge-base", main, head]);
 }
 
-/** What the folder is compared with: where its branch began, or the last commit when it is the main one. */
-export function startOfFolder(root: string): string | null {
-  return leftMainAt(root, "HEAD") ?? gitText(root, ["rev-parse", "--verify", "--quiet", "HEAD"]);
+/**
+ * What work is compared with: where its branch began, so that nothing goes missing on the way, and the
+ * commit before it, so that what the branch itself has proven counts as well.
+ */
+function startsOf(root: string, names: readonly string[]): readonly string[] {
+  const commits = names.map((name) => gitText(root, ["rev-parse", "--verify", "--quiet", `${name}^{commit}`]));
+  return [...new Set(commits.filter((commit) => commit !== null))];
 }
 
-/** What a commit is compared with: where its branch began, or the commit before when it is on the main one. */
-export function startOfCommit(root: string, ref: string): string | null {
-  const commit = gitText(root, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
-  const start = leftMainAt(root, ref);
-  if (start !== null && start !== commit) return start;
-  return gitText(root, ["rev-parse", "--verify", "--quiet", `${ref}~1`]) ?? commit;
+export function startsOfFolder(root: string): readonly string[] {
+  return startsOf(root, ["HEAD", leftMainAt(root, "HEAD") ?? "HEAD"]);
+}
+
+export function startsOfCommit(root: string, ref: string): readonly string[] {
+  const [commit] = startsOf(root, [ref]);
+  return startsOf(root, [`${ref}~1`, leftMainAt(root, ref) ?? ref]).filter((start) => start !== commit);
 }
