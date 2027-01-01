@@ -14,6 +14,9 @@ answers `{"throws": true}`. `needs` names a program without which it can't be as
 - **Wishes** are lines in `WISHES.md`. One that is built names its proof, `- Read blood tests [blood-tests]`.
   A wish may have one page, `wishes/<name>.md`, for everything that was thought about it. It begins with `# ` and the
   first words of its line, and can't go while the wish stands. It says what is wanted and never what was done.
+- **Bundles.** A heading with a number in `WISHES.md`, `## 2. The camera`, makes a bundle of what stands under it:
+  built whole, tried from beginning to end, and only then the next one. `conduct next` says which one it is now. A
+  bundle is open or done, and nothing between: done when the proof of everything in it holds.
 - **The agreed job** is one line for each branch, `conduct job "<line>"`, until `conduct job done`. It says what is
   meant to happen and never what was done. It lies in git's own folder: every working copy on this computer shows
   it, and it is in no commit and not on GitHub.
