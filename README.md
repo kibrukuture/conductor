@@ -39,11 +39,12 @@ first [proof](#proofs-instead-of-notes), or tell an agent to.
 ### “Where were we?”
 
 Nobody writes a handover. Conductor looks and asks, at that moment, so it does not matter how the last
-session ended.
+session ended. Only what was agreed can't be found in code, so that is one line: `conduct job "<line>"`.
 
 ```console
 $ conduct next
 Conductor asked the code just now: 11 of 12 proofs hold.
+AGREED     Speed up the papers. Next: measure. Never touch the login.  (papers, you are on it, said 2026-12-30 18:02 UTC)
 NOT SAVED  src/papers.ts
 NOT JOINED late-night  (it mends login)
 BROKEN     Other nuts are warned of  src/food/eye.ts:1
@@ -102,17 +103,18 @@ one. And whoever owns the computer can get around what runs there.
 
 ## Commands
 
-| Command               | What it does                                                           |
-| --------------------- | ---------------------------------------------------------------------- |
-| `conduct next`        | Where the project stands                                               |
-| `conduct check`       | Judges the last commit from zero; `--work` the folder as it lies there |
-| `conduct watch`       | Stays open, and speaks up as soon as a file is saved                   |
-| `conduct seal <name>` | Hides some cases of a proof from whoever mends the code                |
-| `conduct prove`       | Breaks the code on purpose and shows what no test notices              |
-| `conduct learn`       | Turns a bug into a rule of this project                                |
-| `conduct fix`         | Writes the settings and import paths Conductor asks for                |
-| `conduct rules`       | Every rule, and what to write instead                                  |
-| `conduct connect`     | Plugs it into a repository, for all its branches                       |
+| Command                | What it does                                                           |
+| ---------------------- | ---------------------------------------------------------------------- |
+| `conduct next`         | Where the project stands                                               |
+| `conduct job "<line>"` | What was agreed, told first to whoever goes on; `job done` ends it     |
+| `conduct check`        | Judges the last commit from zero; `--work` the folder as it lies there |
+| `conduct watch`        | Stays open, and speaks up as soon as a file is saved                   |
+| `conduct seal <name>`  | Hides some cases of a proof from whoever mends the code                |
+| `conduct prove`        | Breaks the code on purpose and shows what no test notices              |
+| `conduct learn`        | Turns a bug into a rule of this project                                |
+| `conduct fix`          | Writes the settings and import paths Conductor asks for                |
+| `conduct rules`        | Every rule, and what to write instead                                  |
+| `conduct connect`      | Plugs it into a repository, for all its branches                       |
 
 <details>
 <summary><b>What <code>conduct connect</code> sets up, and GitHub</b></summary>

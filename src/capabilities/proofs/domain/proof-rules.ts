@@ -51,13 +51,13 @@ export const PROOF_RULES = {
     id: "CTS-NOTE-PLACE",
     message: "a note has no place here, because nobody can tell whether it is still true",
     fixRecipe:
-      "What is broken is a proof in `proofs/`. What is wished for is a line in `WISHES.md`. Why something was decided goes into `decisions/<year>-<month>-<day>-<name>.md`. Where the work stands is worked out by `conduct next`, so nobody writes it down.",
+      "What is broken is a proof in `proofs/`. What is wished for is a line in `WISHES.md`, and all that was thought about it may fill one page, `wishes/<name>.md`, that begins with `# ` and the first words of that line. Why something was decided goes into `decisions/<year>-<month>-<day>-<name>.md`. Where the work stands is worked out by `conduct next`, so nobody writes it down.",
   },
   wishGone: {
     id: "CTS-WISH-GONE",
     message: "a wish is gone, and nothing shows that it was built",
     fixRecipe:
-      "Put the line back as it was. When it is built, write a proof and name it at the end of the line, `- Read blood tests [blood-tests]`: once that holds, the wish is no longer shown, and the line may go.",
+      "Put the line, or its page, back as it was. When it is built, write a proof and name it at the end of the line, `- Read blood tests [blood-tests]`: once that holds, the wish is no longer shown, and the line may go.",
   },
 } as const;
 

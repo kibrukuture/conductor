@@ -1,5 +1,6 @@
 import { posix } from "node:path";
 import type { ProjectFiles } from "#src/capabilities/proofs/application/project-files.ts";
+import { readWishPages } from "#src/capabilities/proofs/application/wishes.ts";
 import { AGENT_SETUP_FILES, isAgentSetup } from "#src/shared/agent-setup.ts";
 import { GIT } from "#src/shared/git.ts";
 
@@ -12,7 +13,7 @@ const KNOWN_NAME =
 const DECISION = /(?:^|\/)decisions\/\d{4}-\d\d-\d\d-[\w-]+\.md$/;
 
 /** Whether this is writing for people that could claim something nobody checks. */
-export function isLooseNote(path: string): boolean {
+function isLooseNote(path: string): boolean {
   const name = posix.basename(path);
   if (!NOTE.test(name) && !BARE_NAME.test(name)) return false;
   if (isAgentSetup(path) || AGENT_SETUP_FILES.includes(name.toLowerCase())) return false;
@@ -26,7 +27,13 @@ function isReadByCode({ root, commit }: ProjectFiles, path: string): boolean {
   return Bun.spawnSync([...GIT, "-C", root, ...args], { stdout: "ignore", stderr: "ignore" }).exitCode === 0;
 }
 
+/** Every note that could claim something nobody checks. The page of a wish says only what is wanted. */
+export function looseNotes(project: ProjectFiles): string[] {
+  const pages = readWishPages(project);
+  return [...project.paths].filter((path) => isLooseNote(path) && !pages.has(path));
+}
+
 /** Notes that are new, or were written on. Old ones may lie there until somebody clears them away. */
 export function newNotes(now: ProjectFiles, changed: ReadonlySet<string>): string[] {
-  return [...changed].filter((path) => now.paths.has(path) && isLooseNote(path) && !isReadByCode(now, path));
+  return looseNotes(now).filter((path) => changed.has(path) && !isReadByCode(now, path));
 }

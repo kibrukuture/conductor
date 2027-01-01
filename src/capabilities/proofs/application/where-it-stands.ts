@@ -1,15 +1,16 @@
-import { basename, relative } from "node:path";
+import { relative } from "node:path";
+import { agreedJobs } from "#src/capabilities/proofs/application/agreed-jobs.ts";
 import { readProofs, sealedCasesOf, shownText } from "#src/capabilities/proofs/application/check-proofs.ts";
 import { reachOfCode } from "#src/capabilities/proofs/application/code-reach.ts";
 import { type AnswerMemory, type JudgedProof, judgeProof } from "#src/capabilities/proofs/application/judge-proof.ts";
-import { isLooseNote } from "#src/capabilities/proofs/application/notes.ts";
+import { looseNotes } from "#src/capabilities/proofs/application/notes.ts";
 import { filesAtCommit, type ProjectFiles } from "#src/capabilities/proofs/application/project-files.ts";
-import { readWishes } from "#src/capabilities/proofs/application/wishes.ts";
+import { plainWords, readWishes, readWishPages, type Wish } from "#src/capabilities/proofs/application/wishes.ts";
 import { askedFileOf, type Proof, sealedPathOf } from "#src/capabilities/proofs/domain/proof.ts";
 import { gitText } from "#src/shared/git.ts";
 
 export interface StandingLine {
-  readonly kind: "not saved" | "put aside" | "not joined" | "broken" | "can't tell" | "wished";
+  readonly kind: "agreed" | "not saved" | "put aside" | "not joined" | "broken" | "can't tell" | "wished";
   readonly text: string;
 }
 
@@ -35,6 +36,7 @@ export interface StandingRequest {
 const MOST_NAMED = 5;
 const MOST_WISHES = 12;
 const SHOWN_WISH = 110;
+const WISH_NAME = 60;
 
 function linesOf(text: string | null): string[] {
   return (text ?? "").split("\n").filter(Boolean);
@@ -42,8 +44,48 @@ function linesOf(text: string | null): string[] {
 
 /** A wish may be a whole paragraph. Its beginning says which one it is. */
 function beginningOf(text: string): string {
-  const plain = text.replaceAll("**", "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
-  return plain.length > SHOWN_WISH ? `${plain.slice(0, SHOWN_WISH).trimEnd()}…` : plain;
+  return shortened(plainWords(text), SHOWN_WISH);
+}
+
+function shortened(text: string, most: number): string {
+  return text.length > most ? `${text.slice(0, most).trimEnd()}…` : text;
+}
+
+/** What a wish is called: its words in bold, or how it begins. */
+function wishName(text: string): string {
+  const bold = /^\*\*(.+?)\*\*/.exec(text)?.[1];
+  const [begin = text] = text.split(/[:.;(]\s|\s\(/);
+  return shortened(plainWords(bold ?? begin).replace(/[.:,]$/, ""), WISH_NAME);
+}
+
+const depthOf = (file: string): number => file.split("/").length;
+
+/**
+ * A few wishes are told as they stand. Of many each one is still named: what lies behind "and 180 more"
+ * is seen by nobody. The list nearest to the project's first folder is the one that counts, and of any
+ * other it is said that it is there.
+ */
+function wishLines(wishes: readonly Wish[], pages: ReadonlyMap<string, Wish>): StandingLine[] {
+  const pageOf = new Map([...pages].map(([path, { text }]) => [text, path] as const));
+  const withPage = (text: string, said: string): string => (pageOf.has(text) ? `${said} [${pageOf.get(text)}]` : said);
+  const files = [...new Set(wishes.map(({ file }) => file))].toSorted((a, b) => depthOf(a) - depthOf(b));
+  const [first, ...others] = files;
+  const own = wishes.filter(({ file }) => file === first);
+  const told =
+    own.length > MOST_WISHES
+      ? [own.map(({ text }) => withPage(text, wishName(text))).join(" · ")]
+      : own.map(({ text }) => withPage(text, beginningOf(text)));
+  const elsewhere = others.map((file) => `${wishes.filter((wish) => wish.file === file).length} lines more in ${file}`);
+  return [...told, ...elsewhere].map((text) => ({ kind: "wished", text }));
+}
+
+/** When it was said stands with it: nobody can ask the code whether it is still meant. */
+function agreedLines(root: string): StandingLine[] {
+  const here = gitText(root, ["branch", "--show-current"]);
+  return agreedJobs(root).map(({ branch, job, saidAt }) => ({
+    kind: "agreed",
+    text: `${job}  (${branch}${branch === here ? ", you are on it" : ""}, said ${saidAt.slice(0, 16).replace("T", " ")} UTC)`,
+  }));
 }
 
 function named(names: readonly string[]): string {
@@ -143,22 +185,20 @@ export async function whereItStands(request: StandingRequest): Promise<Standing>
   const unknown = judged.filter((one) => one.judged.state === "cant-tell");
   const wishes = readWishes(project).filter(({ proofName }) => stateOf.get(proofName ?? "") !== "holds");
   const putAside = linesOf(gitText(root, ["stash", "list", "--format=%gd, %cr"]));
-  const moreWishes = wishes.length - MOST_WISHES;
-  const wishFile = wishes[0]?.file ?? "WISHES.md";
   const lines: StandingLine[] = [
+    ...agreedLines(root),
     ...unsavedWork(root),
     ...(putAside.length > 0 ? [{ kind: "put aside", text: named(putAside) } as const] : []),
     ...(await unjoinedWork(request, new Map(broken.map(({ name, proof }) => [name, proof] as const)))),
     ...broken.map((one) => ({ kind: "broken", text: brokenText(project, one.name, one.proof, one.judged) }) as const),
     ...unknown.map((one) => ({ kind: "can't tell", text: `${one.proof.says}  (${one.judged.why})` }) as const),
-    ...wishes.slice(0, MOST_WISHES).map(({ text }) => ({ kind: "wished", text: beginningOf(text) }) as const),
-    ...(moreWishes > 0 ? [{ kind: "wished", text: `and ${moreWishes} more in ${basename(wishFile)}` } as const] : []),
+    ...wishLines(wishes, readWishPages(project)),
   ];
   return {
     lines,
     proofCount: proofs.length,
     holdingCount: judged.filter((one) => one.judged.state === "holds").length,
-    looseNoteCount: [...project.paths].filter(isLooseNote).length,
+    looseNoteCount: looseNotes(project).length,
     isSealShut: proofs.some(
       ([name, proof]) =>
         project.paths.has(sealedPathOf(name)) && sealedCasesOf(project, name, proof, sealKey).length === 0,
