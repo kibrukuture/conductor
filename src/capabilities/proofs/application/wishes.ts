@@ -1,25 +1,34 @@
 import type { ProjectFiles } from "#src/capabilities/proofs/application/project-files.ts";
 
 const WISH_FILE = /(?:^|\/)WISHES\.md$/;
+/** `## 2. The camera and packs` */
+const BUNDLE = /^## (\d+\. .+?)\s*$/;
 const WISH_PAGE = /^(.*\/)?wishes\/[\w-]+\.md$/;
 
 export interface Wish {
   readonly file: string;
   readonly text: string;
+  /** The numbered heading it stands under. */
+  readonly bundle: string | null;
   /** The proof that it was built, once there is one. */
   readonly proofName: string | null;
 }
 
-/** One line for each wish, `- Read blood tests`, or `- Read blood tests [blood-tests]` with its proof. */
+/**
+ * One line for each wish, `- Read blood tests`, or `- Read blood tests [blood-tests]` with its proof. What stands
+ * under a heading with a number, `## 2. The camera`, is a bundle: it is built in one go, from the top down.
+ */
 export function readWishes(project: ProjectFiles): Wish[] {
   return [...project.paths]
     .filter((path) => WISH_FILE.test(path))
     .toSorted()
     .flatMap((file) => {
-      const lines = (project.text(file) ?? "").split("\n").filter((line) => line.startsWith("- "));
-      return lines.map((line) => {
+      let bundle: string | null = null;
+      return (project.text(file) ?? "").split("\n").flatMap((line): Wish[] => {
+        if (/^##? /.test(line)) bundle = BUNDLE.exec(line)?.[1] ?? null;
+        if (!line.startsWith("- ")) return [];
         const [, text = "", proofName] = /^- (.*?)(?: \[([\w-]+)\])?\s*$/.exec(line) ?? [];
-        return { file, text, proofName: proofName ?? null };
+        return [{ file, text, bundle, proofName: proofName ?? null }];
       });
     });
 }

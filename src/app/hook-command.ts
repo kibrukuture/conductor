@@ -16,6 +16,7 @@ import {
   runConductorCheck,
   workCommit,
 } from "#src/capabilities/enforcement/index.ts";
+import { lacksJob } from "#src/capabilities/proofs/index.ts";
 import { ConductorError, messageOf, parseJson } from "#src/shared/core.ts";
 import { gitText } from "#src/shared/git.ts";
 
@@ -23,6 +24,9 @@ import { gitText } from "#src/shared/git.ts";
 const SHOWN_FINDINGS = 25;
 /** How an agent's program is told that the turn is not over. */
 const GO_ON_EXIT_CODE = 2;
+/** Said after a commit went through. It holds nobody up. */
+const NO_JOB =
+  'Committed. This branch says of no bundle what was agreed, so whoever goes on can\'t know it: `conduct job "<bundle, what comes next, what must not happen>"`.';
 const NO_COMMIT = /^0+$/;
 /** So many of its new lines are broken on purpose, in no more than this time. */
 const PROVEN_LINES = 24;
@@ -110,7 +114,10 @@ async function startHook(output: Output): Promise<number> {
 async function commitHook(output: Output): Promise<number> {
   const root = projectRoot(".");
   const findings = [...workFindings(root), ...(await workProofFindings(root))];
-  if (findings.length === 0) return 0;
+  if (findings.length === 0) {
+    if (lacksJob(root)) output.note(NO_JOB);
+    return 0;
+  }
   output.note(`Not committed: ${findings.length} findings.\n${formatFindings(findings)}`);
   return 1;
 }

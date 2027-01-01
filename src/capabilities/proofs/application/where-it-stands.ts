@@ -61,22 +61,55 @@ function wishName(text: string): string {
 const depthOf = (file: string): number => file.split("/").length;
 
 /**
+ * A bundle is open or done, and nothing between: it is built whole. It is done when the proof of everything in
+ * it holds, and never because somebody says so. The first open one is the one to build, and the others wait.
+ * Null when the list has no bundles.
+ */
+function bundleLines(
+  wishes: readonly Wish[],
+  isBuilt: (wish: Wish) => boolean,
+  names: (some: readonly Wish[]) => string,
+): string[] | null {
+  const bundles = [...new Set(wishes.flatMap(({ bundle }) => bundle ?? []))].map((name) => {
+    const all = wishes.filter(({ bundle }) => bundle === name);
+    return { name, all, isDone: all.every(isBuilt) };
+  });
+  if (bundles.length === 0) return null;
+  const now = bundles.find(({ isDone }) => !isDone);
+  const lines = bundles.map((one) => {
+    if (one.isDone) return `${one.name}: done`;
+    return `${one.name}${one === now ? " (build this one now, whole)" : ""}: ${names(one.all)}`;
+  });
+  const loose = wishes.filter((wish) => wish.bundle === null && !isBuilt(wish));
+  return loose.length === 0 ? lines : [...lines, `in no bundle: ${names(loose)}`];
+}
+
+/**
  * A few wishes are told as they stand. Of many each one is still named: what lies behind "and 180 more"
  * is seen by nobody. The list nearest to the project's first folder is the one that counts, and of any
  * other it is said that it is there.
  */
-function wishLines(wishes: readonly Wish[], pages: ReadonlyMap<string, Wish>): StandingLine[] {
+function wishLines(
+  wishes: readonly Wish[],
+  pages: ReadonlyMap<string, Wish>,
+  isBuilt: (wish: Wish) => boolean,
+): StandingLine[] {
   const pageOf = new Map([...pages].map(([path, { text }]) => [text, path] as const));
   const withPage = (text: string, said: string): string => (pageOf.has(text) ? `${said} [${pageOf.get(text)}]` : said);
   const files = [...new Set(wishes.map(({ file }) => file))].toSorted((a, b) => depthOf(a) - depthOf(b));
   const [first, ...others] = files;
-  const own = wishes.filter(({ file }) => file === first);
-  const told =
-    own.length > MOST_WISHES
-      ? [own.map(({ text }) => withPage(text, wishName(text))).join(" · ")]
-      : own.map(({ text }) => withPage(text, beginningOf(text)));
-  const elsewhere = others.map((file) => `${wishes.filter((wish) => wish.file === file).length} lines more in ${file}`);
-  return [...told, ...elsewhere].map((text) => ({ kind: "wished", text }));
+  const own = wishes.filter((wish) => wish.file === first && !isBuilt(wish));
+  const names = (some: readonly Wish[]): string => some.map(({ text }) => withPage(text, wishName(text))).join(" · ");
+  const bundles = bundleLines(
+    wishes.filter(({ file }) => file === first),
+    isBuilt,
+    names,
+  );
+  const told = own.length > MOST_WISHES ? [names(own)] : own.map(({ text }) => withPage(text, beginningOf(text)));
+  const elsewhere = others.map(
+    (file) => `${wishes.filter((wish) => wish.file === file && !isBuilt(wish)).length} lines more in ${file}`,
+  );
+  return [...(bundles ?? told), ...elsewhere].map((text) => ({ kind: "wished", text }));
 }
 
 /** When it was said stands with it: nobody can ask the code whether it is still meant. */
@@ -183,7 +216,7 @@ export async function whereItStands(request: StandingRequest): Promise<Standing>
   const stateOf = new Map(judged.map((one) => [one.name, one.judged.state] as const));
   const broken = judged.filter((one) => one.judged.state === "broken");
   const unknown = judged.filter((one) => one.judged.state === "cant-tell");
-  const wishes = readWishes(project).filter(({ proofName }) => stateOf.get(proofName ?? "") !== "holds");
+  const isBuilt = ({ proofName }: Wish): boolean => stateOf.get(proofName ?? "") === "holds";
   const putAside = linesOf(gitText(root, ["stash", "list", "--format=%gd, %cr"]));
   const lines: StandingLine[] = [
     ...agreedLines(root),
@@ -192,7 +225,7 @@ export async function whereItStands(request: StandingRequest): Promise<Standing>
     ...(await unjoinedWork(request, new Map(broken.map(({ name, proof }) => [name, proof] as const)))),
     ...broken.map((one) => ({ kind: "broken", text: brokenText(project, one.name, one.proof, one.judged) }) as const),
     ...unknown.map((one) => ({ kind: "can't tell", text: `${one.proof.says}  (${one.judged.why})` }) as const),
-    ...wishLines(wishes, readWishPages(project)),
+    ...wishLines(readWishes(project), readWishPages(project), isBuilt),
   ];
   return {
     lines,
@@ -204,4 +237,11 @@ export async function whereItStands(request: StandingRequest): Promise<Standing>
         project.paths.has(sealedPathOf(name)) && sealedCasesOf(project, name, proof, sealKey).length === 0,
     ),
   };
+}
+
+/** Whether somebody builds by bundles here, and this branch says of none what was agreed. */
+export function lacksJob(root: string): boolean {
+  const here = gitText(root, ["branch", "--show-current"]);
+  if (!here || agreedJobs(root).some(({ branch }) => branch === here)) return false;
+  return readWishes(filesAtCommit(root, "HEAD")).some(({ bundle }) => bundle !== null);
 }
