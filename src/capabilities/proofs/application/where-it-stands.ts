@@ -3,9 +3,9 @@ import { agreedJobs } from "#src/capabilities/proofs/application/agreed-jobs.ts"
 import { readProofs, sealedCasesOf, shownText } from "#src/capabilities/proofs/application/check-proofs.ts";
 import { reachOfCode } from "#src/capabilities/proofs/application/code-reach.ts";
 import { type AnswerMemory, type JudgedProof, judgeProof } from "#src/capabilities/proofs/application/judge-proof.ts";
-import { isLooseNote } from "#src/capabilities/proofs/application/notes.ts";
+import { looseNotes } from "#src/capabilities/proofs/application/notes.ts";
 import { filesAtCommit, type ProjectFiles } from "#src/capabilities/proofs/application/project-files.ts";
-import { readWishes, type Wish } from "#src/capabilities/proofs/application/wishes.ts";
+import { plainWords, readWishes, readWishPages, type Wish } from "#src/capabilities/proofs/application/wishes.ts";
 import { askedFileOf, type Proof, sealedPathOf } from "#src/capabilities/proofs/domain/proof.ts";
 import { gitText } from "#src/shared/git.ts";
 
@@ -47,10 +47,6 @@ function beginningOf(text: string): string {
   return shortened(plainWords(text), SHOWN_WISH);
 }
 
-function plainWords(text: string): string {
-  return text.replaceAll("**", "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
-}
-
 function shortened(text: string, most: number): string {
   return text.length > most ? `${text.slice(0, most).trimEnd()}…` : text;
 }
@@ -69,14 +65,16 @@ const depthOf = (file: string): number => file.split("/").length;
  * is seen by nobody. The list nearest to the project's first folder is the one that counts, and of any
  * other it is said that it is there.
  */
-function wishLines(wishes: readonly Wish[]): StandingLine[] {
+function wishLines(wishes: readonly Wish[], pages: ReadonlyMap<string, Wish>): StandingLine[] {
+  const pageOf = new Map([...pages].map(([path, { text }]) => [text, path] as const));
+  const withPage = (text: string, said: string): string => (pageOf.has(text) ? `${said} [${pageOf.get(text)}]` : said);
   const files = [...new Set(wishes.map(({ file }) => file))].toSorted((a, b) => depthOf(a) - depthOf(b));
   const [first, ...others] = files;
   const own = wishes.filter(({ file }) => file === first);
   const told =
     own.length > MOST_WISHES
-      ? [own.map(({ text }) => wishName(text)).join(" · ")]
-      : own.map(({ text }) => beginningOf(text));
+      ? [own.map(({ text }) => withPage(text, wishName(text))).join(" · ")]
+      : own.map(({ text }) => withPage(text, beginningOf(text)));
   const elsewhere = others.map((file) => `${wishes.filter((wish) => wish.file === file).length} lines more in ${file}`);
   return [...told, ...elsewhere].map((text) => ({ kind: "wished", text }));
 }
@@ -194,13 +192,13 @@ export async function whereItStands(request: StandingRequest): Promise<Standing>
     ...(await unjoinedWork(request, new Map(broken.map(({ name, proof }) => [name, proof] as const)))),
     ...broken.map((one) => ({ kind: "broken", text: brokenText(project, one.name, one.proof, one.judged) }) as const),
     ...unknown.map((one) => ({ kind: "can't tell", text: `${one.proof.says}  (${one.judged.why})` }) as const),
-    ...wishLines(wishes),
+    ...wishLines(wishes, readWishPages(project)),
   ];
   return {
     lines,
     proofCount: proofs.length,
     holdingCount: judged.filter((one) => one.judged.state === "holds").length,
-    looseNoteCount: [...project.paths].filter(isLooseNote).length,
+    looseNoteCount: looseNotes(project).length,
     isSealShut: proofs.some(
       ([name, proof]) =>
         project.paths.has(sealedPathOf(name)) && sealedCasesOf(project, name, proof, sealKey).length === 0,

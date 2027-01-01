@@ -5,7 +5,7 @@ import { newNotes } from "#src/capabilities/proofs/application/notes.ts";
 import { changedSince, type ProjectFiles, sharingFiles } from "#src/capabilities/proofs/application/project-files.ts";
 import { openCases } from "#src/capabilities/proofs/application/sealed-cases.ts";
 import { isWay, knowsWithoutCode } from "#src/capabilities/proofs/application/way-check.ts";
-import { readWishes } from "#src/capabilities/proofs/application/wishes.ts";
+import { readWishes, readWishPages } from "#src/capabilities/proofs/application/wishes.ts";
 import {
   askedFileOf,
   isLostProof,
@@ -186,6 +186,11 @@ async function wishFindings({ before, now, sealKey, memory }: ProofCheck): Promi
     const isBuilt =
       proof !== undefined && (await judgeProof({ project: now, proof, sealed, memory })).state === "holds";
     if (!isBuilt) found.push(finding("wishGone", file, `"${text}"`));
+  }
+  const pages = readWishPages(now);
+  for (const [path, { text }] of readWishPages(before)) {
+    const isWished = left.some((wish) => wish.text === text);
+    if (isWished && !pages.has(path)) found.push(finding("wishGone", path, `the page of "${text}"`));
   }
   return found;
 }

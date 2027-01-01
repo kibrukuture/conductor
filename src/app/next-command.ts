@@ -5,6 +5,7 @@ import { projectRoot } from "#src/app/project-root.ts";
 import { openAnswerMemory, openingKey, type Standing, whereItStands } from "#src/capabilities/proofs/index.ts";
 
 const KIND_WIDTH = 11;
+const WHICH_PAGE = "In brackets is the page of a wish. Read the one you are asked to build, whole, and no other.";
 const HOW_TO_AGREE =
   'No job is agreed on. When you agree on one that takes a while: `conduct job "<what, what comes next, what must not happen>"`, and `conduct job done` at its end.';
 
@@ -25,6 +26,7 @@ export function standingText({ lines, proofCount, holdingCount, looseNoteCount, 
     ...shown,
     ...(isNothingLeft ? ["Nothing is broken, unsaved or wished for."] : []),
     ...seal,
+    ...(lines.some(({ kind, text }) => kind === "wished" && text.includes("wishes/")) ? [WHICH_PAGE] : []),
     ...notes,
     ...(lines.some(({ kind }) => kind === "agreed") ? [] : [HOW_TO_AGREE]),
   ].join("\n");
