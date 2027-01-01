@@ -23,6 +23,7 @@ runs:
         TOKEN: ${{ github.token }}
         PULL_NUMBER: ${{ github.event.pull_request.number }}
         PULL_HEAD: ${{ github.event.pull_request.head.sha }}
+        PUSH_BEFORE: ${{ github.event.before }}
       run: bash "$GITHUB_ACTION_PATH/scripts/fetch-merge.sh"
 
     - name: Judge it

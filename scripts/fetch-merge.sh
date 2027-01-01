@@ -34,7 +34,15 @@ fi
 
 commit=$(git -C "$folder" rev-parse FETCH_HEAD)
 echo "CONDUCTOR_REF=$commit" >>"$GITHUB_ENV"
-if before=$(git -C "$folder" rev-parse --verify --quiet "$commit^1"); then
+# A push may bring many commits, and what the first one took away the last one no longer shows. So it is
+# compared with what the branch held before the push. A branch that is new has nothing before it.
+pushed_on=""
+if [ -z "$PULL_NUMBER" ] && [[ "${PUSH_BEFORE:-}" =~ ^[0-9a-f]{40}$ ]] && ! [[ "$PUSH_BEFORE" =~ ^0+$ ]] && fetch "$PUSH_BEFORE"; then
+  pushed_on="$PUSH_BEFORE"
+  # Only the two ends are here and not what lies between. So git is told that one follows the other.
+  git -C "$folder" replace --graft "$commit" "$pushed_on"
+fi
+if before=$(git -C "$folder" rev-parse --verify --quiet "${pushed_on:-$commit^1}^{commit}"); then
   echo "CONDUCTOR_BASE=--base=$before" >>"$GITHUB_ENV"
 else
   echo "CONDUCTOR_BASE=" >>"$GITHUB_ENV"
