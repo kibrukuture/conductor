@@ -2,7 +2,6 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "n
 import { dirname, join, resolve } from "node:path";
 import type { Arguments } from "#src/app/arguments.ts";
 import type { Output } from "#src/app/output.ts";
-import { ownVersion } from "#src/app/own-version.ts";
 import { projectRoot } from "#src/app/project-root.ts";
 import { WORKFLOW_FILE } from "#src/capabilities/enforcement/index.ts";
 import { asRecord, ConductorError, parseJson, unknownList } from "#src/shared/core.ts";
@@ -15,8 +14,12 @@ const HOOK_MARK = "# conductor: written by `conduct connect`";
  * file judges every branch there is, also one that was cut before this file
  * existed, and no branch can change how it is judged. That is safe here because
  * the code is only read: it is never checked out, and nothing in it is run.
+ *
+ * It follows the main branch of Conductor, where nothing gets in without a pull
+ * request and green checks. With a fixed commit every new Conductor needed a change
+ * of this file in every project, and that change is a finding.
  */
-export function workflowText(defaultBranch: string, commit: string): string {
+export function workflowText(defaultBranch: string): string {
   return `${HOOK_MARK}
 # Judges what the project would hold after the merge, whatever the branch is called.
 name: conductor
@@ -39,7 +42,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: kibrukuture/conductor@${commit}
+      - uses: kibrukuture/conductor@master
 `;
 }
 
@@ -133,7 +136,7 @@ function plansFor(root: string): Plan[] {
     },
     {
       path: join(root, WORKFLOW_FILE),
-      text: workflowText(defaultBranchOf(root), ownVersion().commit),
+      text: workflowText(defaultBranchOf(root)),
       isProgram: false,
       purpose: "GitHub judges every pull request, whatever its branch, and nobody can skip that",
     },
@@ -147,12 +150,6 @@ function plansFor(root: string): Plan[] {
  */
 export function runConnectCommand({ places, options }: Arguments, output: Output): number {
   const root = projectRoot(places[0] ?? ".");
-  if (!/^[0-9a-f]{40}$/.test(ownVersion().commit)) {
-    throw new ConductorError(
-      "conflict",
-      "this Conductor was made from work that is on no branch, so GitHub could not find it",
-    );
-  }
   const plans = plansFor(root);
   const foreign = plans.filter(({ path, isProgram }) => {
     return isProgram && existsSync(path) && !readFileSync(path, "utf8").includes(HOOK_MARK);
