@@ -315,10 +315,10 @@ describe("plugging it into a repository", () => {
   });
 
   test("the workflow judges the merge of any branch and names none but the default one", () => {
-    const text = workflowText("trunk", "a".repeat(40));
+    const text = workflowText("trunk");
     expect(text).toContain("pull_request_target:");
     expect(text).toContain('branches: ["trunk"]');
-    expect(text).toContain(`kibrukuture/conductor@${"a".repeat(40)}`);
+    expect(text).toContain("uses: kibrukuture/conductor@master\n");
   });
 
   const endTurn = (root: string, id: string, isAgain: boolean) =>

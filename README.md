@@ -131,6 +131,7 @@ Without `--yes` it only shows what it would write.
 
 The first four can be got around by whoever owns the computer. The last can't be got around from a branch:
 GitHub takes that workflow from the default branch, and a change that would loosen it is a finding itself.
+It always runs the newest Conductor, so a project has nothing to change when Conductor gets better.
 
 Two things only the owner of the repository can do, in its settings on GitHub:
 
