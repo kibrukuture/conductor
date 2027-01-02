@@ -64,3 +64,20 @@ test("a branch that is new is compared with the commit before", () => {
   commitAll(root, "two");
   expect(fetched(root, "0".repeat(40)).base).toBe(first);
 });
+
+test("a push of a single commit is judged too, and what it took away is missed", async () => {
+  const root = fixtureRepo(filesOf(ALLERGY));
+  const before = git(root, ["rev-parse", "HEAD"]);
+  rmSync(join(root, "proofs/calm.json"));
+  commitAll(root, "the only one");
+  const { folder, base } = fetched(root, before);
+  expect(base).toBe(before);
+  const said: string[] = [];
+  const output = {
+    line: (text: string) => void said.push(text),
+    note: (text: string) => void said.push(text),
+    isColor: false,
+  };
+  await main(["check", folder, "--ref", git(root, ["rev-parse", "HEAD"]), "--base", base], output);
+  expect(said.join("\n")).toContain("proofs/calm.json:1:1 CTS-PROOF-GONE");
+});
